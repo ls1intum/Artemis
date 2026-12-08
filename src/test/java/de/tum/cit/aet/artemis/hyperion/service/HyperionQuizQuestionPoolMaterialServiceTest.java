@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,11 +43,13 @@ import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.SlideCount;
+import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureTranscriptionsRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
+import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureTranscription;
 import de.tum.cit.aet.artemis.lecture.domain.LectureTranscriptionSegment;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -66,6 +69,9 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     @Mock
     private LectureTranscriptionsRepositoryApi transcriptionsApi;
 
+    @Mock
+    private LectureRepositoryApi lectureRepositoryApi;
+
     @TempDir
     private Path uploadRoot;
 
@@ -79,7 +85,8 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     @BeforeEach
     void setup() {
         mocks = MockitoAnnotations.openMocks(this);
-        service = new HyperionQuizQuestionPoolMaterialService(Optional.of(competencyRelationApi), Optional.of(lectureUnitApi), Optional.of(transcriptionsApi), 60000);
+        service = new HyperionQuizQuestionPoolMaterialService(Optional.of(competencyRelationApi), Optional.of(lectureUnitApi), Optional.of(transcriptionsApi),
+                Optional.of(lectureRepositoryApi), 60000);
         // the upload root is process-wide, and the integration test base sets it once per JVM: swap it for this test's and put it back after
         originalFileUploadPath = FilePathConverter.getFileUploadPath();
         FilePathConverter.setFileUploadPath(uploadRoot);
@@ -95,8 +102,8 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
 
     @Test
     void constructor_rejectsAnEmptyMaterialBudget() {
-        assertThatThrownBy(() -> new HyperionQuizQuestionPoolMaterialService(Optional.empty(), Optional.empty(), Optional.empty(), 0)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("max-material-characters");
+        assertThatThrownBy(() -> new HyperionQuizQuestionPoolMaterialService(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 0))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("max-material-characters");
     }
 
     @Test
@@ -118,6 +125,16 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
 
         assertThat(units.keySet()).containsExactly(9L);
         assertThat(units.get(9L)).extracting(LectureUnit::getId).containsExactly(1L, 3L);
+    }
+
+    @Test
+    void findGroundableUnitsOfCourse_keepsTheUnitsWithMaterialOfEveryLectureInCourseOrder() {
+        Lecture later = lecture(2L, ZonedDateTime.now().plusDays(7), textUnit(21L, "Loops repeat their body."), textUnit(22L, " "));
+        Lecture earlier = lecture(3L, ZonedDateTime.now(), textUnit(31L, "Arrays hold elements of one type."));
+        Lecture undated = lecture(1L, null, textUnit(11L, "Recursion calls itself."), new OnlineUnit());
+        when(lectureRepositoryApi.findAllByCourseIdWithEagerLectureUnits(5L)).thenReturn(Set.of(later, undated, earlier));
+
+        assertThat(service.findGroundableUnitsOfCourse(5L)).extracting(LectureUnit::getId).containsExactly(31L, 21L, 11L);
     }
 
     @Test
@@ -256,7 +273,7 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
 
     @Test
     void maxMaterialCharacters_isTheConfiguredBudget() {
-        assertThat(new HyperionQuizQuestionPoolMaterialService(Optional.empty(), Optional.empty(), Optional.empty(), 5).maxMaterialCharacters()).isEqualTo(5);
+        assertThat(new HyperionQuizQuestionPoolMaterialService(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 5).maxMaterialCharacters()).isEqualTo(5);
     }
 
     @Test
@@ -485,6 +502,15 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
             content.showText(line);
             content.endText();
         }
+    }
+
+    /** A lecture with the given start date and units, in this order. */
+    private static Lecture lecture(long id, @Nullable ZonedDateTime startDate, LectureUnit... units) {
+        Lecture lecture = new Lecture();
+        lecture.setId(id);
+        lecture.setStartDate(startDate);
+        lecture.setLectureUnits(new ArrayList<>(List.of(units)));
+        return lecture;
     }
 
     private static TextUnit textUnit(long id, String content) {

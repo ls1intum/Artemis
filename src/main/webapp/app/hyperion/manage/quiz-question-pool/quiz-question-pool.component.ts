@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnDestroy, OnInit, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
@@ -24,13 +24,17 @@ import { faRotate } from '@fortawesome/free-solid-svg-icons/faRotate';
 import { faStop } from '@fortawesome/free-solid-svg-icons/faStop';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
-import { EMPTY, Observable, Subject, Subscription, interval, of } from 'rxjs';
-import { catchError, exhaustMap, finalize, map, shareReplay, switchMap, takeUntil, tap, timeout } from 'rxjs/operators';
+import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
+import { EMPTY, Observable, Subject, Subscription, from, interval, of } from 'rxjs';
+import { catchError, concatMap, exhaustMap, finalize, map, shareReplay, switchMap, takeUntil, tap, timeout } from 'rxjs/operators';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_ATLASLLM } from 'app/app.constants';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
@@ -53,6 +57,8 @@ import { QuizQuestionHandoffService } from 'app/quiz/manage/update/quiz-question
 import { QuizQuestionPoolSettingsDialogComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-settings-dialog/quiz-question-pool-settings-dialog.component';
 import {
     CompetencyOption,
+    PoolAtlasLinkResult,
+    PoolAtlasLinking,
     PoolCompetency,
     PoolLectureUnit,
     PoolLectureUnitGroup,
@@ -67,6 +73,8 @@ import {
     PoolSelectionRequest,
     PoolSettings,
     PoolSettingsUpdate,
+    PoolSetupGap,
+    PoolSetupMaterial,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
 /** What the delete button deletes: every question of the course, or the questions of some competencies, of some lecture units or of both. */
@@ -144,6 +152,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     private readonly confirmationService = inject(TumAetUiConfirmationService);
     private readonly deleteDialogService = inject(DeleteDialogService);
     private readonly injector = inject(Injector);
+    private readonly profileService = inject(ProfileService);
+    private readonly featureToggleService = inject(FeatureToggleService);
     /** The language of the texts the page composes itself, so that they follow a language switch. */
     private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
@@ -156,6 +166,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     readonly faStop = faStop;
     readonly faBan = faBan;
     readonly faTriangleExclamation = faTriangleExclamation;
+    readonly faWandMagicSparkles = faWandMagicSparkles;
     protected readonly faAnglesDown = faAnglesDown;
     protected readonly faAnglesUp = faAnglesUp;
 
@@ -165,6 +176,44 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** The pool a build would plan with the stored settings; reloaded when the settings, the pool or the build state change. */
     readonly plan = signal<PoolPlan | undefined>(undefined);
     readonly setupDetailsFailed = signal(false);
+    /** What the setup finds in the course, loaded while the course needs setup, so that the setup card can say why nothing can be generated. */
+    readonly setupMaterial = signal<PoolSetupMaterial | undefined>(undefined);
+    /**
+     * Why the setup finds nothing to generate from, as far as the material tells: no lecture unit with material, no competency, or units with
+     * material that no competency links; undefined while the material is not loaded or every unit with material is linked.
+     */
+    readonly setupGap = computed<PoolSetupGap | undefined>(() => {
+        const material = this.setupMaterial();
+        if (!material) {
+            return undefined;
+        }
+        if (material.unitsWithMaterial === 0) {
+            return 'noMaterial';
+        }
+        if (material.competencyCount === 0) {
+            return 'noCompetencies';
+        }
+        return material.unlinkedUnits.length > 0 ? 'unlinkedUnits' : undefined;
+    });
+    /**
+     * Whether Atlas can link lecture units to competencies here, under the conditions of its own orchestration trigger: the Atlas and AtlasLLM
+     * module features and the AtlasAgent feature toggle.
+     */
+    private readonly atlasAgentActive = toSignal(this.featureToggleService.getFeatureToggleActive(FeatureToggle.AtlasAgent), { initialValue: false });
+    readonly atlasAvailable = computed(
+        () => this.atlasAgentActive() && this.profileService.isModuleFeatureActive(MODULE_FEATURE_ATLAS) && this.profileService.isModuleFeatureActive(MODULE_FEATURE_ATLASLLM),
+    );
+    /** The unlinked units Atlas can link: it reads the content of a text unit and the description of a unit with slides, not its PDF. */
+    readonly atlasLinkableUnits = computed(() => (this.atlasAvailable() ? (this.setupMaterial()?.unlinkedUnits ?? []).filter((unit) => unit.atlasReadable) : []));
+    /** How many unlinked units Atlas cannot link because it cannot read them, shown while Atlas is offered for the others. */
+    readonly atlasUnreadableUnitCount = computed(() =>
+        this.atlasLinkableUnits().length ? (this.setupMaterial()?.unlinkedUnits.length ?? 0) - this.atlasLinkableUnits().length : 0,
+    );
+    /** The progress of linking the unlinked units with Atlas, one after another; undefined while no run lasts. */
+    readonly atlasLinking = signal<PoolAtlasLinking | undefined>(undefined);
+    /** The outcome of the last series of Atlas runs, shown until the page loads another course. */
+    readonly atlasLinkResult = signal<PoolAtlasLinkResult | undefined>(undefined);
+    private setupMaterialRead?: Subscription;
     readonly questions = signal<PoolQuestion[]>([]);
     /** How many questions match the current competency and lecture unit filters across all pages. */
     readonly totalQuestionCount = signal(0);
@@ -444,6 +493,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.course.set(undefined);
         this.progress.set(undefined);
         this.plan.set(undefined);
+        this.setupMaterialRead?.unsubscribe();
+        this.setupMaterialRead = undefined;
+        this.setupMaterial.set(undefined);
+        this.atlasLinking.set(undefined);
+        this.atlasLinkResult.set(undefined);
         this.questions.set([]);
         this.totalQuestionCount.set(0);
         this.lectureUnits.set([]);
@@ -723,6 +777,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     private applyProgress(progress: PoolProgress): void {
         const wasRunning = !!this.progress()?.running;
         this.progress.set(progress);
+        // the setup card says why nothing can be generated, from the material read once while the course needs setup
+        const setupCourseId = this.courseId();
+        if (setupCourseId && this.isInstructor() && this.needsSetup() && !this.setupMaterial() && !this.setupMaterialRead) {
+            this.loadSetupMaterial(setupCourseId);
+        }
         if (!progress.running) {
             this.isCancelling.set(false);
             const courseId = this.courseId();
@@ -830,6 +889,71 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                 },
                 error: () => {
                     this.setupDetailsLoadFailed();
+                },
+            });
+    }
+
+    /**
+     * Reads what the setup finds in the course and hands it to `then` once the page shows it. A failed read leaves the setup card with its
+     * general message.
+     */
+    private loadSetupMaterial(courseId: number, then?: (material: PoolSetupMaterial) => void): void {
+        this.setupMaterialRead?.unsubscribe();
+        this.setupMaterialRead = this.poolService
+            .getSetupMaterial(courseId)
+            .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (material) => {
+                    if (this.isCurrent(courseId)) {
+                        this.setupMaterial.set(material);
+                        then?.(material);
+                    }
+                },
+                error: () => (this.setupMaterialRead = undefined),
+            });
+    }
+
+    /**
+     * Links the unlinked lecture units Atlas can read to competencies with the Atlas orchestrator, one unit after another, since Atlas refuses a
+     * second run while one runs in the course; Atlas creates competencies where none fits. The setup button waits meanwhile. Afterwards the page
+     * reads the material again, says how many units a competency links now and how many runs failed, and loads the plan and the lecture units
+     * again, so that the estimate and the setup become available. Leaving the page stops after the current unit; the units not linked yet stay
+     * unlinked, and the setup card offers them again.
+     */
+    linkWithAtlas(): void {
+        const courseId = this.courseId();
+        const unitIds = this.atlasLinkableUnits().map((unit) => unit.lectureUnitId);
+        if (!courseId || !unitIds.length || this.atlasLinking() || this.isStartingBuild()) {
+            return;
+        }
+        let failed = 0;
+        this.atlasLinkResult.set(undefined);
+        from(unitIds)
+            .pipe(
+                concatMap((unitId, index) => {
+                    this.atlasLinking.set({ current: index + 1, total: unitIds.length });
+                    return this.poolService.linkWithAtlas(unitId).pipe(
+                        catchError(() => {
+                            failed++;
+                            return of(undefined);
+                        }),
+                    );
+                }),
+                finalize(() => this.atlasLinking.set(undefined)),
+                takeUntil(this.courseChanged),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe({
+                complete: () => {
+                    if (!this.isCurrent(courseId)) {
+                        return;
+                    }
+                    this.loadSetupMaterial(courseId, (material) => {
+                        const stillUnlinked = new Set(material.unlinkedUnits.map((unit) => unit.lectureUnitId));
+                        this.atlasLinkResult.set({ total: unitIds.length, linked: unitIds.filter((unitId) => !stillUnlinked.has(unitId)).length, failed });
+                    });
+                    this.loadPlan(courseId);
+                    this.loadLectureUnits(courseId);
                 },
             });
     }

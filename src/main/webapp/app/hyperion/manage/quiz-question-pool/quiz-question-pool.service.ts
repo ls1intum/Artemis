@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { HyperionQuizQuestionPoolApi } from 'app/openapi/api/hyperion-quiz-question-pool-api';
@@ -9,6 +9,8 @@ import { QuizQuestionPoolProgress } from 'app/openapi/model/quiz-question-pool-p
 import { QuizQuestionPoolLectureUnit } from 'app/openapi/model/quiz-question-pool-lecture-unit';
 import { QuizQuestionPoolSelection } from 'app/openapi/model/quiz-question-pool-selection';
 import { HyperionCourseSettings } from 'app/openapi/model/hyperion-course-settings';
+import { QuizQuestionPoolSetupMaterial } from 'app/openapi/model/quiz-question-pool-setup-material';
+import { CompetencyOrchestrationResultDTO } from 'app/atlas/shared/dto/competency-orchestration-dto';
 import { GeneratedQuestion } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import {
@@ -26,12 +28,14 @@ import {
     PoolSelectionRequest,
     PoolSettings,
     PoolSettingsUpdate,
+    PoolSetupMaterial,
     PoolSlideCoverage,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
 @Service()
 export class QuizQuestionPoolService {
     private readonly api = inject(HyperionQuizQuestionPoolApi);
+    private readonly http = inject(HttpClient);
 
     /**
      * Loads how far the course's pool has come.
@@ -113,6 +117,27 @@ export class QuizQuestionPoolService {
      */
     cancelBuild(courseId: number): Observable<void> {
         return this.api.cancelQuizQuestionPoolBuild(courseId).pipe(map(() => undefined));
+    }
+
+    /**
+     * Loads what the setup finds in the course: its competencies and its lecture units with material, those no competency links among them.
+     *
+     * @param courseId the course
+     */
+    getSetupMaterial(courseId: number): Observable<PoolSetupMaterial> {
+        return this.api.getQuizQuestionPoolSetupMaterial(courseId).pipe(map((material) => this.toSetupMaterial(material)));
+    }
+
+    /**
+     * Runs the Atlas competency orchestrator on one lecture unit, which links it to fitting competencies and creates competencies where none fits.
+     * Atlas refuses a second run while one runs in the course, so the caller runs one unit after another. A refusal is not shown as an alert, since
+     * the page counts the failures of a series of runs.
+     *
+     * @param lectureUnitId the lecture unit
+     * @returns the outcome Atlas reports
+     */
+    linkWithAtlas(lectureUnitId: number): Observable<CompetencyOrchestrationResultDTO> {
+        return this.http.post<CompetencyOrchestrationResultDTO>(`api/atlas/orchestrator/lecture-units/${lectureUnitId}/run`, null, { context: this.withoutErrorAlert() });
     }
 
     /**
@@ -308,6 +333,19 @@ export class QuizQuestionPoolService {
         }
         const covered = unit.slidesWithQuestions ?? 0;
         return { covered, testable: unit.testableSlides, percent: Math.round((100 * covered) / unit.testableSlides) };
+    }
+
+    private toSetupMaterial(material: QuizQuestionPoolSetupMaterial): PoolSetupMaterial {
+        return {
+            competencyCount: material.competencyCount ?? 0,
+            unitsWithMaterial: material.unitsWithMaterial ?? 0,
+            unlinkedUnits: (material.unlinkedUnits ?? []).map((unit) => ({
+                lectureUnitId: unit.lectureUnitId,
+                name: unit.name ?? '',
+                lectureTitle: unit.lectureTitle ?? undefined,
+                atlasReadable: !!unit.atlasReadable,
+            })),
+        };
     }
 
     private toSettings(settings: HyperionCourseSettings): PoolSettings {

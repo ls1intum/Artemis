@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewedDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSetupMaterialDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolToggleDTO;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolService;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -134,6 +135,23 @@ public class HyperionQuizQuestionPoolResource {
             return ResponseEntity.ok(new QuizQuestionPoolPlanDTO(0, 0));
         }
         return ResponseEntity.ok(poolService.getPlan(course));
+    }
+
+    /**
+     * GET /courses/{courseId}/quiz-question-pool/setup-material : What the setup of Smart Quizzes finds in the course: how many competencies it
+     * has, how many lecture units carry material the pool can read, and which of those no competency links, so that the setup can say why the
+     * pool has nothing to generate from.
+     *
+     * @param courseId the id of the course
+     * @return the competencies and the units with material
+     */
+    @EnforceAtLeastInstructorInCourse
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @GetMapping("courses/{courseId}/quiz-question-pool/setup-material")
+    public ResponseEntity<QuizQuestionPoolSetupMaterialDTO> getQuizQuestionPoolSetupMaterial(@PathVariable long courseId) {
+        log.debug("REST request for the material the setup of the Hyperion quiz question pool of course [{}] finds", courseId);
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(poolService.getSetupMaterial(courseId));
     }
 
     /**

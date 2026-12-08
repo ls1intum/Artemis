@@ -3906,6 +3906,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizQuestionPoolDeletion'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/setup-material:
+    get:
+      tags: [hyperion-quiz-question-pool]
+      operationId: getQuizQuestionPoolSetupMaterial
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolSetupMaterial'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/progress:
     get:
       tags: [hyperion-quiz-question-pool]
@@ -8167,6 +8182,36 @@ components:
             the instructor reviewed; marking a question that changed since, such as
             by an edit, is refused'}
       required: [reviewed, version]
+    QuizQuestionPoolUnlinkedUnit:
+      type: object
+      description: A lecture unit with material that no competency of its course links
+      properties:
+        lectureUnitId: {type: integer, format: int64, description: Id of the lecture
+            unit}
+        name: {type: string, description: Name of the lecture unit}
+        lectureTitle: {type: string, description: Title of the lecture of the unit}
+        atlasReadable: {type: boolean, description: 'Whether the Atlas orchestrator
+            can link the unit to competencies: it reads the content of a text unit
+            and the description of an attachment video unit, but neither its PDF nor
+            its transcript'}
+      required: [lectureUnitId]
+    QuizQuestionPoolSetupMaterial:
+      type: object
+      description: 'What the setup of Smart Quizzes finds in a course: its competencies
+        and the lecture units with material that no competency links'
+      properties:
+        competencyCount: {type: integer, format: int32, description: Competencies
+            of the course}
+        unitsWithMaterial: {type: integer, format: int32, description: 'Lecture units
+            of the course with material the pool can read: the content of a text unit,
+            the stored PDF or the transcript of an attachment video unit, linked to
+            a competency or not'}
+        unlinkedUnits:
+          type: array
+          description: The lecture units with material that no competency of the course
+            links, in the order of the course; absent when there are none
+          items: {$ref: '#/components/schemas/QuizQuestionPoolUnlinkedUnit'}
+      required: [competencyCount, unitsWithMaterial, unlinkedUnits]
     IngestionCoverage:
       type: object
       properties:

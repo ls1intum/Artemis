@@ -62,8 +62,10 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSetupMaterialDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolUnlinkedUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
@@ -72,6 +74,7 @@ import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
+import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
 /**
  * Starts pool builds and answers what the pool page shows: progress with the last build and the course's place in the overnight run, the
@@ -306,6 +309,37 @@ public class HyperionQuizQuestionPoolService {
             }
         });
         return units;
+    }
+
+    /**
+     * Tells what the setup of Smart Quizzes finds in the course, so that it can say why the pool has nothing to generate from: how many
+     * competencies the course has, how many of its lecture units carry material the pool can read, and which of those no competency links, with
+     * whether the Atlas orchestrator could link them.
+     *
+     * @param courseId the course
+     * @return the competencies and the units with material, the unlinked ones in the order of the course
+     */
+    public QuizQuestionPoolSetupMaterialDTO getSetupMaterial(long courseId) {
+        List<Long> competencyIds = courseCompetencyApi.map(api -> api.findAllForCourse(courseId).stream().map(CourseCompetency::getId).toList()).orElse(List.of());
+        List<LectureUnit> units = materialService.findGroundableUnitsOfCourse(courseId);
+        Set<Long> linkedUnitIds = materialService.findLinkedUnitIds(competencyIds).values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        List<QuizQuestionPoolUnlinkedUnitDTO> unlinked = units.stream().filter(unit -> !linkedUnitIds.contains(unit.getId())).map(
+                unit -> new QuizQuestionPoolUnlinkedUnitDTO(unit.getId(), unit.getName(), unit.getLecture() == null ? null : unit.getLecture().getTitle(), isReadableByAtlas(unit)))
+                .toList();
+        return new QuizQuestionPoolSetupMaterialDTO(competencyIds.size(), units.size(), unlinked);
+    }
+
+    /**
+     * Whether the Atlas orchestrator can link the unit to competencies, as Atlas decides for its manual runs: it reads the content of a text unit and
+     * the description of an attachment video unit, but neither its PDF nor its transcript.
+     */
+    private static boolean isReadableByAtlas(LectureUnit unit) {
+        String text = switch (unit) {
+            case TextUnit textUnit -> textUnit.getContent();
+            case AttachmentVideoUnit videoUnit -> videoUnit.getDescription();
+            default -> null;
+        };
+        return text != null && !text.isBlank();
     }
 
     /**

@@ -161,6 +161,40 @@ export interface PoolSettings {
  */
 export type PoolSettingsUpdate = Omit<PoolSettings, 'explanationsEnabled' | 'onlyReviewedQuestions'> & { explanationsEnabled?: boolean; onlyReviewedQuestions?: boolean };
 
+/** A lecture unit with material that no competency of its course links, so that the pool cannot generate from it. */
+export interface PoolUnlinkedUnit {
+    lectureUnitId: number;
+    name: string;
+    lectureTitle?: string;
+    /** Whether the Atlas orchestrator can link the unit: it reads the content of a text unit and the description of a unit with slides, not its PDF. */
+    atlasReadable: boolean;
+}
+
+/** What the setup finds in the course: its competencies and its lecture units with material, those no competency links among them. */
+export interface PoolSetupMaterial {
+    competencyCount: number;
+    /** The lecture units with a PDF, a transcript or text, linked to a competency or not. */
+    unitsWithMaterial: number;
+    /** The units with material that no competency links, in the order of the course. */
+    unlinkedUnits: PoolUnlinkedUnit[];
+}
+
+/** Why the setup finds nothing to generate from: no unit with material, no competency, or units with material that no competency links. */
+export type PoolSetupGap = 'noMaterial' | 'noCompetencies' | 'unlinkedUnits';
+
+/** How far linking the unlinked units with Atlas has come: the unit of `total` that Atlas works on now, counted from 1. */
+export interface PoolAtlasLinking {
+    current: number;
+    total: number;
+}
+
+/** The outcome of linking with Atlas: of the `total` units it was run on, how many a competency links now and how many runs failed. */
+export interface PoolAtlasLinkResult {
+    total: number;
+    linked: number;
+    failed: number;
+}
+
 /** The pool a build would plan with the stored settings: its size and how many questions that build would add. */
 export interface PoolPlan {
     planned: number;

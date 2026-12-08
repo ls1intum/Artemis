@@ -105,6 +105,61 @@
             [jhiTranslate]="setupDetailsFailed() ? 'artemisApp.hyperion.quizQuestionPool.setup.unavailable' : 'artemisApp.hyperion.quizQuestionPool.setup.loading'"
         ></p>
     } @else if (needsSetup()) {
+        <!-- Why units with material give the pool nothing to generate from, and how to link them: with Atlas where it can, otherwise by hand. -->
+        <ng-template #linkUnits>
+            @if (setupMaterial(); as material) {
+                @let missingCompetencies = setupGap() === 'noCompetencies';
+                <div class="flex flex-col items-start gap-2" data-testid="pool-setup-link-units">
+                    <p
+                        class="m-0"
+                        data-testid="pool-setup-gap"
+                        [jhiTranslate]="
+                            missingCompetencies ? 'artemisApp.hyperion.quizQuestionPool.setup.noCompetencies' : 'artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits'
+                        "
+                        [translateValues]="{ count: missingCompetencies ? material.unitsWithMaterial : material.unlinkedUnits.length }"
+                    ></p>
+                    @if (atlasLinkableUnits().length) {
+                        @if (atlasLinking(); as linking) {
+                            <p class="m-0 flex items-center gap-2" role="status" data-testid="pool-setup-atlas-progress">
+                                <fa-icon [icon]="faRotate" animation="spin" />
+                                <span
+                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasProgress"
+                                    [translateValues]="{ current: linking.current, total: linking.total }"
+                                ></span>
+                            </p>
+                            <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasLeaveHint"></p>
+                        } @else {
+                            <button tumAetUiButton type="button" data-testid="pool-setup-link-atlas" [disabled]="isStartingBuild()" (click)="linkWithAtlas()">
+                                <fa-icon [icon]="faWandMagicSparkles" />
+                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.linkWithAtlas"></span>
+                            </button>
+                            @if (atlasUnreadableUnitCount(); as unreadable) {
+                                <p
+                                    class="m-0 text-sm text-muted-color"
+                                    data-testid="pool-setup-atlas-unreadable"
+                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadable"
+                                    [translateValues]="{ count: unreadable }"
+                                ></p>
+                            }
+                        }
+                    } @else if (missingCompetencies) {
+                        <a
+                            tumAetUiButton
+                            data-testid="pool-setup-create-competencies"
+                            [routerLink]="['/course-management', courseId(), 'competency-management']"
+                            jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.createCompetencies"
+                        ></a>
+                    } @else {
+                        <a
+                            tumAetUiButton
+                            data-testid="pool-setup-link-lectures"
+                            [routerLink]="['/course-management', courseId(), 'lectures']"
+                            jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.linkLectureUnits"
+                        ></a>
+                    }
+                </div>
+            }
+        </ng-template>
         <tumaet-ui-card class="border border-border" data-testid="pool-setup">
             <section class="flex flex-col items-start gap-4" aria-labelledby="pool-setup-title">
                 <h2 id="pool-setup-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.title"></h2>
@@ -133,6 +188,11 @@
                                     </div>
                                 }
                             </dl>
+                            @if (setupGap() === 'unlinkedUnits') {
+                                <ng-container [ngTemplateOutlet]="linkUnits" />
+                            }
+                        } @else if (setupGap() === 'noCompetencies' || setupGap() === 'unlinkedUnits') {
+                            <ng-container [ngTemplateOutlet]="linkUnits" />
                         } @else {
                             <div class="flex flex-col items-start gap-2" data-testid="pool-setup-no-material">
                                 <p
@@ -146,6 +206,24 @@
                                 <a [routerLink]="['/course-management', courseId(), 'lectures']" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.manageLectures"></a>
                             </div>
                         }
+                    }
+                    @if (atlasLinkResult(); as result) {
+                        <tumaet-ui-message [severity]="result.failed ? 'warn' : 'success'" data-testid="pool-setup-atlas-result">
+                            <span class="flex flex-wrap items-baseline gap-x-1">
+                                <span
+                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasResult"
+                                    [translateValues]="{ linked: result.linked, total: result.total }"
+                                ></span>
+                                @if (result.failed) {
+                                    <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasFailed" [translateValues]="{ failed: result.failed }"></span>
+                                }
+                                <a
+                                    data-testid="pool-setup-review-competencies"
+                                    [routerLink]="['/course-management', courseId(), 'competency-management']"
+                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.reviewCompetencies"
+                                ></a>
+                            </span>
+                        </tumaet-ui-message>
                     }
                     @if (!plan() || !settings()) {
                         <p
@@ -161,7 +239,7 @@
                             tumAetUiButton
                             type="button"
                             data-testid="pool-setup-button"
-                            [disabled]="!plan()?.missing || !settings() || isStartingBuild() || isSavingSettings() || isModelMissing()"
+                            [disabled]="!plan()?.missing || !settings() || isStartingBuild() || isSavingSettings() || isModelMissing() || !!atlasLinking()"
                             (click)="setupSmartQuizzes()"
                         >
                             <fa-icon [icon]="settingUp ? faRotate : faPlay" [animation]="settingUp ? 'spin' : undefined" />

@@ -110,8 +110,10 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewedDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSetupMaterialDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolToggleDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolUnlinkedUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionCourseSettingsService;
@@ -2047,6 +2049,63 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(putSettings(new HyperionCourseSettingsDTO(null, QUESTIONS_PER_TEN_SLIDES, false, 10, 1, 4, 20, 50, 30, null, null, null, false, null, null))
                 .onlyReviewedQuestions()).isFalse();
         assertThat(candidateIds()).containsExactlyInAnyOrderElementsOf(all);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldTellTheSetupWhichUnitsWithMaterialNoCompetencyLinksAndWhetherAtlasCanReadThem() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        // a competency links every unit of the test course, and every one of them carries material
+        QuizQuestionPoolSetupMaterialDTO allLinked = request.get(pool() + "/setup-material", HttpStatus.OK, QuizQuestionPoolSetupMaterialDTO.class);
+        assertThat(allLinked.competencyCount()).isEqualTo(2);
+        assertThat(allLinked.unitsWithMaterial()).isEqualTo(3);
+        assertThat(allLinked.unlinkedUnits()).isNullOrEmpty();
+
+        Lecture lecture = firstTextUnit.getLecture();
+        TextUnit unlinkedText = lectureUtilService.createTextUnit(lecture);
+        // Atlas reads only the description of a slide deck, never its PDF
+        AttachmentVideoUnit undescribedDeck = lectureUtilService.createAttachmentVideoUnitWithSlidesAndFile(lecture, 1, true);
+        undescribedDeck.setDescription(null);
+        undescribedDeck = attachmentVideoUnitRepository.save(undescribedDeck);
+        // units without material do not count
+        lectureUtilService.createOnlineUnit(lecture);
+        TextUnit blank = lectureUtilService.createTextUnit(lecture);
+        blank.setContent(" ");
+        textUnitRepository.save(blank);
+
+        QuizQuestionPoolSetupMaterialDTO setup = request.get(pool() + "/setup-material", HttpStatus.OK, QuizQuestionPoolSetupMaterialDTO.class);
+
+        assertThat(setup.competencyCount()).isEqualTo(2);
+        assertThat(setup.unitsWithMaterial()).isEqualTo(5);
+        assertThat(setup.unlinkedUnits()).containsExactlyInAnyOrder(new QuizQuestionPoolUnlinkedUnitDTO(unlinkedText.getId(), unlinkedText.getName(), lecture.getTitle(), true),
+                new QuizQuestionPoolUnlinkedUnitDTO(undescribedDeck.getId(), undescribedDeck.getName(), lecture.getTitle(), false));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldTellTheSetupOfACourseWithoutCompetenciesAboutItsUnitsWithMaterial() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        Course bare = CourseFactory.generateMinimalCourse();
+        bare.setTitle("Hyperion Pool Course Without Competencies");
+        bare = courseRepository.save(bare);
+        userUtilService.enrollUserInCourse(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"), bare, CourseRole.INSTRUCTOR);
+        Lecture lecture = lectureUtilService.createLecture(bare);
+        TextUnit unit = lectureUtilService.createTextUnit(lecture);
+
+        QuizQuestionPoolSetupMaterialDTO setup = request.get("/api/hyperion/courses/" + bare.getId() + "/quiz-question-pool/setup-material", HttpStatus.OK,
+                QuizQuestionPoolSetupMaterialDTO.class);
+
+        assertThat(setup.competencyCount()).isZero();
+        assertThat(setup.unitsWithMaterial()).isEqualTo(1);
+        assertThat(setup.unlinkedUnits()).containsExactly(new QuizQuestionPoolUnlinkedUnitDTO(unit.getId(), unit.getName(), lecture.getTitle(), true));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldReturnForbiddenForEditorOnSetupMaterial() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "editor1");
+
+        request.get(pool() + "/setup-material", HttpStatus.FORBIDDEN, QuizQuestionPoolSetupMaterialDTO.class);
     }
 
     @Test

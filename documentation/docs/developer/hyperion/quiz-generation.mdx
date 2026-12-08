@@ -178,6 +178,7 @@ On the page, `QuizQuestionPoolItemComponent` shows "Reviewed" and a `tumaet-ui-c
 | POST   | `courses/{courseId}/quiz-exercises/refine-all-questions` | `QuizQuestionBulkRefinementRequestDTO` | `QuizQuestionBulkRefinementResponseDTO` |
 | POST   | `courses/{courseId}/quiz-question-pool/build`            | –                                      | `QuizQuestionPoolBuildStartDTO`         |
 | GET    | `courses/{courseId}/quiz-question-pool/progress`         | –                                      | `QuizQuestionPoolProgressDTO`           |
+| GET    | `courses/{courseId}/quiz-question-pool/setup-material`   | –                                      | `QuizQuestionPoolSetupMaterialDTO`      |
 | GET    | `courses/{courseId}/quiz-question-pool/questions`        | `competencyIds`, `lectureUnitIds`, `page`, `size` (query, optional) | `QuizQuestionPoolPageDTO` |
 | DELETE | `courses/{courseId}/quiz-question-pool/questions`        | `competencyIds`, `lectureUnitIds` (query, optional, each on its own or together; the page sends neither to clear the whole pool) | `QuizQuestionPoolDeletionDTO` |
 | DELETE | `courses/{courseId}/quiz-question-pool/questions/{questionId}` | –                                | –                                       |
@@ -209,7 +210,19 @@ of pool generation and keeps practice sessions intact. Practice offers a questio
 under the competency with the lowest id, and the review of a completed session shows the explanations of the questions
 and their options only when the course has `explanationsEnabled`. See [the instructor workflow](/instructor/exercises/quiz-exercise#open-smart-quizzes-for-student-practice).
 
-Before the first build, the page offers only **Set up Smart Quizzes** and **Customize generation**. Setup opts the course into
+Before the first build, the page offers only **Set up Smart Quizzes** and **Customize generation**. When the plan finds nothing to
+generate from, the setup card says why from `GET …/setup-material` (instructors only, `HyperionQuizQuestionPoolService.getSetupMaterial`),
+which the page reads once while the course needs setup: the course's competency count, its lecture units with material the pool can read,
+linked or not (`HyperionQuizQuestionPoolMaterialService.findGroundableUnitsOfCourse`, the same `isGroundable` rule), and those that no
+competency links (`findLinkedUnitIds`), each with `atlasReadable`, which mirrors Atlas's rule for manual orchestration runs
+(`ContentExtractionService.isLectureUnitEligibleForOrchestration`: the content of a text unit, the description of an attachment video unit).
+Without a unit with material the card keeps its general message; without competencies it offers the competency management, and with
+units no competency links it names them and offers the lectures, also next to an estimate. While Atlas's AI features are available (the
+`atlas` and `atlasllm` module features and the `AtlasAgent` feature toggle, as for Atlas's own orchestration trigger), a single "Link with
+Atlas" replaces the manual button: the page posts `api/atlas/orchestrator/lecture-units/{id}/run` for every unlinked unit Atlas can read,
+one after another since Atlas refuses a second run in the course, shows the unit it works on, keeps the setup button disabled, and afterwards
+reads the setup material, the plan and the lecture units again and reports the units a competency links now and the failed runs, with a
+link to the competency management. Leaving the page cancels the remaining runs; their units stay unlinked and are offered again. Setup opts the course into
 overnight generation, turns student practice on (`PUT …/quiz-question-pool/student-practice?whenPoolComplete=true`), then starts the manual build. The
 practice endpoint opens practice at once only when the pool holds a question students can practice (`QuizQuestionPoolItemRepository.hasPracticeEligibleQuestions`,
 see `PRACTICE_ELIGIBLE_ITEMS`); without one, as before the first build, it sets `open_student_practice_when_complete` of `hyperion_course_settings`

@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 153 features, 1214 REST endpoints in 30 modules, and 77 interaction overrides.
+Currently 20 product areas, 153 features, 1215 REST endpoints in 30 modules, and 78 interaction overrides.
 
 ## Courses
 
@@ -1129,7 +1129,7 @@ Also recorded outside REST by `AthenaFeedbackSuggestionsService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | hyperion | `HyperionQuizQuestionGenerationResource` | 3 | 0 | 0 | 0 |
-| hyperion | `HyperionQuizQuestionPoolResource` | 13 | 1 | 5 | 0 |
+| hyperion | `HyperionQuizQuestionPoolResource` | 13 | 1 | 6 | 0 |
 
 ### AI grading criteria
 
@@ -1550,6 +1550,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/hyperion/courses/{courseId}/quiz-question-pool/progress` (`HYPERION_QUIZ_GENERATION`)
 * `GET api/hyperion/courses/{courseId}/quiz-question-pool/questions` (`HYPERION_QUIZ_GENERATION`)
 * `GET api/hyperion/courses/{courseId}/quiz-question-pool/settings` (`HYPERION_QUIZ_GENERATION`)
+* `GET api/hyperion/courses/{courseId}/quiz-question-pool/setup-material` (`HYPERION_QUIZ_GENERATION`)
 * `GET api/hyperion/programming-exercises/{exerciseId}/code-generation/active-job` (`HYPERION_CODE_GENERATION`)
 * `GET api/hyperion/variant-jobs` (`HYPERION_VARIANT_GENERATION`)
 * `GET api/hyperion/variant-jobs/{jobId}` (`HYPERION_VARIANT_GENERATION`)

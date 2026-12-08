@@ -215,7 +215,23 @@ This kind of question is composed of a statement and spots to fill them out by t
 
 Smart Quizzes gives students ungraded practice questions based on the course's lecture material. Open
 **Course management → Smart Quizzes** to see how many questions the first build plans to generate.
-Link a lecture unit with text, PDF material or a transcript to a competency if the course has no eligible material yet.
+Smart Quizzes generates questions per competency, from the lecture units linked to it that hold text, a PDF or a transcript.
+When the page finds nothing to generate from, it says why:
+
+- No lecture unit holds such material yet: **Manage lectures** opens the lectures, where you add it.
+- Lecture units hold material, but the course has no competencies yet: **Create competencies** opens the competency
+  management, where **Generate Competencies** suggests competencies from the course description.
+- Competencies exist, but some lecture units with material are not linked to any of them: **Link lecture units** opens the
+  lectures, where you link each unit to its competencies. The page names these units also when the linked ones already give
+  an estimate, since Smart Quizzes skips them.
+
+When the Atlas AI features are available in your Artemis instance, the page offers **Link with Atlas** instead of the
+manual button. It runs the Atlas competency orchestrator on every unlinked unit, one after another, shows which unit it
+works on ("Linking 3 of 15 …") and then says how many units are linked now and how many runs failed, with a link to review
+the competencies in the competency management. Atlas links a unit to fitting competencies and creates competencies where
+none fits, so review them before you set up Smart Quizzes. Atlas reads the text of a text unit and the description of a unit
+with slides, not its PDF: link units without a description by hand. If you leave the page during the run, the units not
+linked yet stay unlinked, and the page offers them again on your next visit.
 
 Choose **Set up Smart Quizzes** to start generation immediately and keep the pool up to date overnight, or
 **Customize generation** to adjust the settings first. The **Smart Quizzes** tab opens to students automatically once

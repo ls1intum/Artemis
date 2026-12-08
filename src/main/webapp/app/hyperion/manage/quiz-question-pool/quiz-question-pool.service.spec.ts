@@ -113,6 +113,36 @@ describe('QuizQuestionPoolService', () => {
         expect(completed).toBe(true);
     });
 
+    it('should load what the setup finds in the course, with defaults for omitted fields', () => {
+        const material = call(service.getSetupMaterial(7), 'GET', '/setup-material', {
+            competencyCount: 0,
+            unitsWithMaterial: 2,
+            unlinkedUnits: [{ lectureUnitId: 41, name: 'Loops', lectureTitle: 'Lecture 1', atlasReadable: true }, { lectureUnitId: 42 }],
+        });
+
+        expect(material.value).toEqual({
+            competencyCount: 0,
+            unitsWithMaterial: 2,
+            unlinkedUnits: [
+                { lectureUnitId: 41, name: 'Loops', lectureTitle: 'Lecture 1', atlasReadable: true },
+                { lectureUnitId: 42, name: '', lectureTitle: undefined, atlasReadable: false },
+            ],
+        });
+
+        // the server leaves out an empty list and zero counts
+        expect(call(service.getSetupMaterial(7), 'GET', '/setup-material', {}).value).toEqual({ competencyCount: 0, unitsWithMaterial: 0, unlinkedUnits: [] });
+    });
+
+    it('should run the Atlas orchestrator on one lecture unit without the error alert', () => {
+        let result: unknown;
+        service.linkWithAtlas(41).subscribe((value) => (result = value));
+        const run = httpMock.expectOne({ method: 'POST', url: 'api/atlas/orchestrator/lecture-units/41/run' });
+        expect(run.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        run.flush({ status: 'SUCCESS' });
+
+        expect(result).toEqual({ status: 'SUCCESS' });
+    });
+
     it('should load the plan of the stored settings', () => {
         let result: { planned: number; missing: number } | undefined;
         service.getPlan(7).subscribe((plan) => (result = plan));

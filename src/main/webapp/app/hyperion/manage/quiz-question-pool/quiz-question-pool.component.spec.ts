@@ -23,7 +23,21 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { Course } from 'app/course/shared/entities/course.model';
 import { QuizQuestionPoolComponent } from './quiz-question-pool.component';
 import { QuizQuestionPoolService } from './quiz-question-pool.service';
-import { PoolLectureUnit, PoolProgress, PoolQuestion, PoolQuestionPage, PoolQuestionQuery, PoolSelection, PoolSettings } from './quiz-question-pool.types';
+import {
+    PoolLectureUnit,
+    PoolProgress,
+    PoolQuestion,
+    PoolQuestionPage,
+    PoolQuestionQuery,
+    PoolSelection,
+    PoolSettings,
+    PoolSetupMaterial,
+    PoolUnlinkedUnit,
+} from './quiz-question-pool.types';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
+import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_ATLASLLM } from 'app/app.constants';
+import { CompetencyOrchestrationResultDTO, CompetencyOrchestrationStatus } from 'app/atlas/shared/dto/competency-orchestration-dto';
 
 describe('QuizQuestionPoolComponent', () => {
     let fixture: ComponentFixture<QuizQuestionPoolComponent>;
@@ -157,6 +171,9 @@ describe('QuizQuestionPoolComponent', () => {
     /** The progress of the default pool with the given changes, as a new object. */
     const progressWith = (changes: Partial<PoolProgress>): PoolProgress => ({ ...progress, ...changes });
 
+    /** The material of a course whose units with material a competency links, every one of them. */
+    const linkedMaterial: PoolSetupMaterial = { competencyCount: 2, unitsWithMaterial: 3, unlinkedUnits: [] };
+
     /** The given number of questions of the competency Arrays, with the ids 1 to count. */
     const arrayQuestions = (count: number): PoolQuestion[] => Array.from({ length: count }, (_, index) => question(index + 1, 9, 'Arrays'));
 
@@ -268,6 +285,7 @@ describe('QuizQuestionPoolComponent', () => {
         vi.spyOn(poolService, 'getSettings').mockReturnValue(of(settings));
         vi.spyOn(poolService, 'getPlan').mockReturnValue(of({ planned: 10, missing: 0 }));
         vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of([]));
+        vi.spyOn(poolService, 'getSetupMaterial').mockReturnValue(of(linkedMaterial));
         fixture = TestBed.createComponent(QuizQuestionPoolComponent);
         component = fixture.componentInstance;
         fixture.detectChanges();
@@ -1643,6 +1661,200 @@ describe('QuizQuestionPoolComponent', () => {
         fixture.detectChanges();
         expect(button.disabled).toBe(false);
         expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-estimate"]').textContent.trim()).toBe('6');
+    });
+
+    describe('setup card', () => {
+        const unit = (id: number, atlasReadable = true): PoolUnlinkedUnit => ({ lectureUnitId: id, name: `Unit ${id}`, lectureTitle: 'Lecture', atlasReadable });
+        const withoutCompetencies: PoolSetupMaterial = { competencyCount: 0, unitsWithMaterial: 3, unlinkedUnits: [unit(41), unit(42), unit(43, false)] };
+        const partlyUnlinked: PoolSetupMaterial = { competencyCount: 2, unitsWithMaterial: 5, unlinkedUnits: [unit(41), unit(42, false)] };
+        const success: CompetencyOrchestrationResultDTO = { status: CompetencyOrchestrationStatus.Success };
+
+        /** Shows the setup card of a course with the given material and plan, with Atlas's AI features available or not. */
+        function showSetup(material: PoolSetupMaterial, options: { atlas?: boolean; missing?: number; agentToggle?: boolean } = {}): void {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            const atlas = options.atlas ?? false;
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockImplementation(
+                (feature) => atlas && (feature === MODULE_FEATURE_ATLAS || feature === MODULE_FEATURE_ATLASLLM),
+            );
+            TestBed.inject(FeatureToggleService).initializeFeatureToggles(options.agentToggle === false ? [] : [FeatureToggle.AtlasAgent]);
+            component.progress.set(progressWith({ total: 0 }));
+            const missing = options.missing ?? 0;
+            component.plan.set({ planned: missing, missing });
+            component.setupMaterial.set(material);
+            fixture.detectChanges();
+        }
+
+        const text = (testId: string): string => byTestId(testId)?.textContent ?? '';
+
+        it('keeps the general message and the link to the lectures when no lecture unit has material', () => {
+            showSetup({ competencyCount: 2, unitsWithMaterial: 0, unlinkedUnits: [] }, { atlas: true });
+
+            expect(component.setupGap()).toBe('noMaterial');
+            expect(text('pool-setup-no-material')).toContain('artemisApp.hyperion.quizQuestionPool.setup.noMaterial');
+            expect(element('[data-testid="pool-setup-no-material"] a').getAttribute('href')).toBe('/course-management/1/lectures');
+            expect(byTestId('pool-setup-link-units')).toBeNull();
+        });
+
+        it('asks for competencies when units have material but the course has none, and links to competency management', () => {
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+            showSetup(withoutCompetencies);
+
+            expect(component.setupGap()).toBe('noCompetencies');
+            expect(text('pool-setup-gap')).toContain('artemisApp.hyperion.quizQuestionPool.setup.noCompetencies');
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.noCompetencies', { count: 3 });
+            expect(byTestId('pool-setup-create-competencies').getAttribute('href')).toBe('/course-management/1/competency-management');
+            expect(byTestId('pool-setup-link-lectures')).toBeNull();
+            expect(byTestId('pool-setup-link-atlas')).toBeNull();
+            expect(byTestId('pool-setup-no-material')).toBeNull();
+        });
+
+        it('names the units no competency links and links to the lectures when the course has competencies', () => {
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+            showSetup(partlyUnlinked);
+
+            expect(component.setupGap()).toBe('unlinkedUnits');
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits', { count: 2 });
+            expect(byTestId('pool-setup-link-lectures').getAttribute('href')).toBe('/course-management/1/lectures');
+            expect(byTestId('pool-setup-create-competencies')).toBeNull();
+        });
+
+        it('names the units no competency links next to the estimate when the linked ones give the pool questions', () => {
+            showSetup(partlyUnlinked, { missing: 12 });
+
+            expect(text('pool-setup-estimate')).toContain('12');
+            expect(text('pool-setup-gap')).toContain('artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits');
+            expect(byTestId('pool-setup-link-lectures')).not.toBeNull();
+        });
+
+        it.each([
+            ['no competencies', withoutCompetencies, 1],
+            ['unlinked units', partlyUnlinked, 1],
+        ])('offers one button that links with Atlas instead of the manual one when Atlas can link (%s)', (_case, material, unreadable) => {
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+            showSetup(material, { atlas: true });
+
+            expect(byTestId('pool-setup-link-atlas').textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.linkWithAtlas');
+            expect(byTestId('pool-setup-create-competencies')).toBeNull();
+            expect(byTestId('pool-setup-link-lectures')).toBeNull();
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadable', { count: unreadable });
+        });
+
+        it.each([
+            ['without the Atlas module features', { atlas: false }],
+            ['while the AtlasAgent toggle is off', { atlas: true, agentToggle: false }],
+        ])('offers the manual button %s', (_case, options) => {
+            showSetup(withoutCompetencies, options);
+
+            expect(byTestId('pool-setup-link-atlas')).toBeNull();
+            expect(byTestId('pool-setup-create-competencies')).not.toBeNull();
+        });
+
+        it('offers the manual button when Atlas could read none of the unlinked units', () => {
+            showSetup({ competencyCount: 2, unitsWithMaterial: 4, unlinkedUnits: [unit(42, false)] }, { atlas: true });
+
+            expect(byTestId('pool-setup-link-atlas')).toBeNull();
+            expect(byTestId('pool-setup-atlas-unreadable')).toBeNull();
+            expect(byTestId('pool-setup-link-lectures')).not.toBeNull();
+        });
+
+        it('links the units one after another with progress, counts a failed run, and reloads the material, the plan and the lecture units afterwards', () => {
+            const material: PoolSetupMaterial = { competencyCount: 0, unitsWithMaterial: 3, unlinkedUnits: [unit(41), unit(42), unit(43)] };
+            showSetup(material, { atlas: true });
+            const runs = new Map<number, Subject<CompetencyOrchestrationResultDTO>>([41, 42, 43].map((id) => [id, new Subject<CompetencyOrchestrationResultDTO>()]));
+            const link = vi.spyOn(poolService, 'linkWithAtlas').mockImplementation((id) => runs.get(id)!.asObservable());
+            // afterwards a competency links the first and the last unit; the run on the second one failed
+            vi.mocked(poolService.getSetupMaterial).mockReturnValue(of({ competencyCount: 2, unitsWithMaterial: 3, unlinkedUnits: [unit(42)] }));
+            vi.mocked(poolService.getPlan).mockReturnValue(of({ planned: 20, missing: 20 }));
+            const planReads = vi.mocked(poolService.getPlan).mock.calls.length;
+            const unitReads = vi.mocked(poolService.getLectureUnits).mock.calls.length;
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+
+            byTestId<HTMLButtonElement>('pool-setup-link-atlas').click();
+            fixture.detectChanges();
+
+            expect(link).toHaveBeenCalledExactlyOnceWith(41);
+            expect(component.atlasLinking()).toEqual({ current: 1, total: 3 });
+            expect(text('pool-setup-atlas-progress')).toContain('artemisApp.hyperion.quizQuestionPool.setup.atlasProgress');
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasProgress', { current: 1, total: 3 });
+            expect(byTestId('pool-setup-link-atlas')).toBeNull();
+            expect(byTestId<HTMLButtonElement>('pool-setup-button').disabled).toBe(true);
+
+            runs.get(41)!.next(success);
+            runs.get(41)!.complete();
+            expect(link).toHaveBeenLastCalledWith(42);
+            expect(component.atlasLinking()).toEqual({ current: 2, total: 3 });
+
+            runs.get(42)!.error(new HttpErrorResponse({ status: 502 }));
+            expect(link).toHaveBeenLastCalledWith(43);
+            runs.get(43)!.next(success);
+            runs.get(43)!.complete();
+            fixture.detectChanges();
+
+            expect(component.atlasLinking()).toBeUndefined();
+            expect(component.atlasLinkResult()).toEqual({ total: 3, linked: 2, failed: 1 });
+            expect(text('pool-setup-atlas-result')).toContain('artemisApp.hyperion.quizQuestionPool.setup.atlasFailed');
+            expect(element('[data-testid="pool-setup-review-competencies"]').getAttribute('href')).toBe('/course-management/1/competency-management');
+            expect(vi.mocked(poolService.getPlan).mock.calls.length).toBe(planReads + 1);
+            expect(vi.mocked(poolService.getLectureUnits).mock.calls.length).toBe(unitReads + 1);
+            expect(text('pool-setup-estimate')).toContain('20');
+            // the unit still unlinked stays named, and Atlas can be tried on it again
+            expect(text('pool-setup-gap')).toContain('artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits');
+            expect(byTestId('pool-setup-link-atlas')).not.toBeNull();
+            expect(byTestId<HTMLButtonElement>('pool-setup-button').disabled).toBe(false);
+        });
+
+        it('stops after the current unit when another course is shown, leaving the other units unlinked', () => {
+            const params = new Subject<Record<string, string>>();
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
+            params.next({ courseId: '1' });
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockReturnValue(true);
+            TestBed.inject(FeatureToggleService).initializeFeatureToggles([FeatureToggle.AtlasAgent]);
+            component.progress.set(progressWith({ total: 0 }));
+            component.plan.set({ planned: 0, missing: 0 });
+            component.setupMaterial.set(withoutCompetencies);
+            const run = new Subject<CompetencyOrchestrationResultDTO>();
+            const link = vi.spyOn(poolService, 'linkWithAtlas').mockReturnValue(run.asObservable());
+
+            component.linkWithAtlas();
+            params.next({ courseId: '2' });
+            run.next(success);
+            run.complete();
+
+            expect(link).toHaveBeenCalledExactlyOnceWith(41);
+            expect(component.atlasLinking()).toBeUndefined();
+            expect(component.atlasLinkResult()).toBeUndefined();
+        });
+
+        it('reads the material once while the course needs setup, and only for instructors', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            const reads = vi.mocked(poolService.getSetupMaterial);
+            reads.mockClear();
+            vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ total: 0 })));
+
+            component.refresh();
+            component.refresh();
+
+            expect(reads).toHaveBeenCalledExactlyOnceWith(1);
+            expect(component.setupMaterial()).toEqual(linkedMaterial);
+            expect(component.setupGap()).toBeUndefined();
+        });
+
+        it('does not read the material for an editor', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ total: 0 })));
+
+            component.refresh();
+
+            expect(poolService.getSetupMaterial).not.toHaveBeenCalled();
+        });
+
+        it('does not read the material for a course that does not need setup', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+
+            component.refresh();
+
+            expect(poolService.getSetupMaterial).not.toHaveBeenCalled();
+        });
     });
 
     it('distinguishes an unavailable plan from an empty plan, retries, and leaves setup to instructors', () => {

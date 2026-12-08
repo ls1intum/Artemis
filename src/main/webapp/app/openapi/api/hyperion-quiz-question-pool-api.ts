@@ -24,6 +24,7 @@ import { QuizQuestionPoolProgress } from '../model/quiz-question-pool-progress';
 import { QuizQuestionPoolPage } from '../model/quiz-question-pool-page';
 import { QuizQuestionPoolSelectionCandidate } from '../model/quiz-question-pool-selection-candidate';
 import { HyperionCourseSettings } from '../model/hyperion-course-settings';
+import { QuizQuestionPoolSetupMaterial } from '../model/quiz-question-pool-setup-material';
 import { QuizQuestionPoolSelection } from '../model/quiz-question-pool-selection';
 import { QuizQuestionPoolSelectionRequest } from '../model/quiz-question-pool-selection-request';
 import { QuizQuestionPoolBuildStart } from '../model/quiz-question-pool-build-start';
@@ -165,6 +166,17 @@ export class HyperionQuizQuestionPoolApi {
     getQuizQuestionPoolSettings(courseId: number, options?: import('./request-options').RequestOptions): Observable<HyperionCourseSettings> {
         const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/settings`;
         return this.http.get<HyperionCourseSettings>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getQuizQuestionPoolSetupMaterial(courseId: number, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolSetupMaterial> {
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/setup-material`;
+        return this.http.get<QuizQuestionPoolSetupMaterial>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
