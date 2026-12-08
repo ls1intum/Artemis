@@ -333,6 +333,7 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = ('de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\ndependencies { testImplementation ares1 }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${ares1}\" }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${ares1 + ''}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${'it\\'s' ? ares1 : ''}\" }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies {\\n    testImplementation(/*note*/\"${ares1}\")\\n}\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"org.example:${'hint'}:1.0\" }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation 'org.example:hint:1.0' }\\n||false",

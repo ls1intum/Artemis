@@ -235,7 +235,11 @@ final class BuildFileSyntax {
             char quote = 0;
             for (index = offset + 1; index < closing; index++) {
                 char character = content.charAt(index);
-                if (quote == 0 && (character == '\'' || character == '"')) {
+                if (quote != 0 && character == '\\') {
+                    // An escaped character, e.g. the quote of 'it\'s', does not end the string.
+                    index++;
+                }
+                else if (quote == 0 && (character == '\'' || character == '"')) {
                     quote = character;
                 }
                 else if (character == quote) {
@@ -258,7 +262,10 @@ final class BuildFileSyntax {
         char quote = 0;
         for (int index = from; index < to; index++) {
             char character = content.charAt(index);
-            if (quote == 0 && (character == '\'' || character == '"')) {
+            if (quote != 0 && character == '\\') {
+                index++;
+            }
+            else if (quote == 0 && (character == '\'' || character == '"')) {
                 quote = character;
             }
             else if (character == quote) {
