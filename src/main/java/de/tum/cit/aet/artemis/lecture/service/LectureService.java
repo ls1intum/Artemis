@@ -114,15 +114,12 @@ public class LectureService {
 
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
 
-    private final InteractiveSlidesService interactiveSlidesService;
-
     public LectureService(LectureRepository lectureRepository, AuthorizationCheckService authCheckService, ChannelRepository channelRepository, ChannelService channelService,
             Optional<LectureContentProcessingApi> contentProcessingApi, Optional<CompetencyProgressApi> competencyProgressApi,
             Optional<CompetencyRelationApi> competencyRelationApi, Optional<CompetencyApi> competencyApi, ExerciseService exerciseService,
             LectureUnitRepository lectureUnitRepository, Optional<IrisChatSessionApi> irisChatSessionApi,
             Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional, YouTubeUrlService youTubeUrlService, SlideRepository slideRepository,
-            LectureUnitCompletionRepository lectureUnitCompletionRepository, CourseAthenaConfigRepository courseAthenaConfigRepository,
-            InteractiveSlidesService interactiveSlidesService) {
+            LectureUnitCompletionRepository lectureUnitCompletionRepository, CourseAthenaConfigRepository courseAthenaConfigRepository) {
         this.lectureRepository = lectureRepository;
         this.authCheckService = authCheckService;
         this.channelRepository = channelRepository;
@@ -139,7 +136,6 @@ public class LectureService {
         this.slideRepository = slideRepository;
         this.lectureUnitCompletionRepository = lectureUnitCompletionRepository;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
-        this.interactiveSlidesService = interactiveSlidesService;
     }
 
     /**
@@ -200,9 +196,6 @@ public class LectureService {
             service.deleteEntityAsync(SearchableEntitySchema.TypeValues.LECTURE, lecture.getId());
             service.deleteAllLectureUnitsForLectureAsync(lecture.getId());
         });
-
-        // The database cascade removes the rows of the interactive slides, so the files of their bundles are scheduled for deletion here
-        attachmentVideoUnitList.forEach(unit -> interactiveSlidesService.removeOfDeletedUnit(unit.getId()));
 
         // Removing the lecture cascades to its units, and each attachment video unit cascades to its attachment. An
         // attachment no longer names a lecture of its own, so this is the only path that reaches one, and the
