@@ -580,13 +580,16 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void editorsCannotAskForASuggestionOrReadOne() throws Exception {
+        String head = pushedHead();
+        SandboxPolicyChangeDTO change = anyChange();
+
         startSuggestion(HttpStatus.FORBIDDEN);
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
         // An editor previews a change in the policy editor, but neither previews nor saves a suggested one.
-        request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
-        assertThat(pushedHead()).isEqualTo(anyChange().baseCommitHash());
+        request.postWithResponseBody(basePath + "/policy-suggestion/preview", change, SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
+        assertThat(pushedHead()).isEqualTo(head);
     }
 
     @Test
