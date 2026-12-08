@@ -792,6 +792,31 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.saved()).toBe('ddddddd');
     });
 
+    it('sends a saved change again although the browser could not keep that the server saved it', () => {
+        suggestionApi.saveSuggestedPolicies.mockImplementation(() => {
+            // The session storage took the request before it was sent, and refuses everything from now on.
+            vi.spyOn(TestBed.inject(SessionStorageService), 'store').mockImplementation(() => {
+                throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+            });
+            return refused(500, PROCESSING_FAILED);
+        });
+        openWith(succeeded());
+        reviewAndSave();
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(pendingSaveInStorage()).toContain('"saved":false');
+
+        // The storage still holds the request itself, which is all that sending it again needs.
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
+        button('sandbox-suggestion-retry-save').click();
+        fixture.detectChanges();
+
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledTimes(2);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(comp.failure()).toBeUndefined();
+        expect(comp.saved()).toBe('eeeeeee');
+        expect(comp.pendingSave()).toBeUndefined();
+    });
+
     it('does not send an open save again that the browser no longer keeps and cannot keep', () => {
         suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
         openWith(succeeded());

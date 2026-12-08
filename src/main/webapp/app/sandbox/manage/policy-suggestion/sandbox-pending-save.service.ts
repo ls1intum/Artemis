@@ -32,8 +32,11 @@ interface KeptSave extends PendingSave {
  *
  * The session storage holds a save, so that it is still there after the page was loaded again. The client empties that storage whenever a session ends. If the
  * server ended the session, which signs the account out wherever it is in Artemis, the save is put back: the same account is offered it after it signed in
- * again. A save never reaches another account: it is only handed to the account that sent it and dropped as soon as another account signs in, and an account
- * that signs out itself leaves none behind.
+ * again. A save never reaches another account: it is only handed to the account that sent it, and as soon as another account signs in, every save is removed,
+ * also one that the session storage still holds from before the page was loaded. An account that signs out itself leaves none behind.
+ *
+ * The application creates this service when it starts, see `app.config.ts`, and not only once a dialog asks for a save: a session can end anywhere in Artemis,
+ * and the saves have to be taken up before the client empties the session storage.
  */
 @Service()
 export class SandboxPendingSaveService {
@@ -54,8 +57,9 @@ export class SandboxPendingSaveService {
     /**
      * Keeps a save of the account that is signed in until it is settled.
      *
-     * @returns whether the session storage holds the save now. If it does not, e.g. because it is full or the browser does not allow it, the save must not
-     *          be sent: if its answer got lost and the page was loaded again, nothing could send it again.
+     * @returns whether the session storage holds the request of the save now, be it from before. If it does not, e.g. because it is full or the browser
+     *          does not allow it, the save must not be sent: if its answer got lost and the page was loaded again, nothing could send it again. Whether
+     *          the storage also took that the server saved the change does not matter for that.
      */
     keep(exerciseId: number, save: PendingSave): boolean {
         const login = this.accountService.userIdentity()?.login;
@@ -73,7 +77,8 @@ export class SandboxPendingSaveService {
     /** @returns the save of an exercise that is kept for the account that is signed in; undefined if there is none */
     open(exerciseId: number): PendingSave | undefined {
         const login = this.accountService.userIdentity()?.login;
-        const kept = this.read(exerciseId) ?? this.kept.get(exerciseId);
+        // What this service keeps is never older than what the session storage holds, which may have refused the latest state of a save.
+        const kept = this.kept.get(exerciseId) ?? this.read(exerciseId);
         if (!kept || !login) {
             return undefined;
         }
@@ -91,11 +96,7 @@ export class SandboxPendingSaveService {
     /** Forgets the save of an exercise, because the server gave its verdict. */
     settle(exerciseId: number): void {
         this.kept.delete(exerciseId);
-        try {
-            this.sessionStorageService.remove(PENDING_SAVE_KEY + exerciseId);
-        } catch {
-            // Without the session storage there is nothing to remove.
-        }
+        this.remove(PENDING_SAVE_KEY + exerciseId);
     }
 
     /**
@@ -104,6 +105,9 @@ export class SandboxPendingSaveService {
      * @param login the login of the account that is signed in now; undefined if none is
      */
     private onAccountChanged(login: string | undefined): void {
+        if (login) {
+            this.takeUpStoredSaves(login);
+        }
         const endedByServer = !login && this.loginService.lastLogoutWasForceful();
         for (const [exerciseId, save] of [...this.kept]) {
             if (endedByServer || save.login === login) {
@@ -119,6 +123,46 @@ export class SandboxPendingSaveService {
         }
     }
 
+    /**
+     * Goes through what the session storage holds under the key of a save, e.g. from before the page was loaded: the saves of the account that is signed in
+     * are taken up, and everything else is removed, so that nothing of another account stays readable.
+     */
+    private takeUpStoredSaves(login: string): void {
+        for (const key of this.storedKeys()) {
+            const exerciseId = Number(key.substring(PENDING_SAVE_KEY.length));
+            const stored = this.read(exerciseId);
+            if (stored?.login !== login) {
+                this.remove(key);
+            } else if (!this.kept.has(exerciseId)) {
+                this.kept.set(exerciseId, stored);
+            }
+        }
+    }
+
+    /** @returns the keys of the session storage that are the key of a save */
+    private storedKeys(): string[] {
+        const keys: string[] = [];
+        try {
+            for (let index = 0; index < sessionStorage.length; index++) {
+                const key = sessionStorage.key(index);
+                if (key?.startsWith(PENDING_SAVE_KEY)) {
+                    keys.push(key);
+                }
+            }
+        } catch {
+            // Without the session storage there are no keys.
+        }
+        return keys;
+    }
+
+    private remove(key: string): void {
+        try {
+            this.sessionStorageService.remove(key);
+        } catch {
+            // Without the session storage there is nothing to remove.
+        }
+    }
+
     /** @returns the save the session storage holds for an exercise; undefined if it holds none or something else */
     private read(exerciseId: number): KeptSave | undefined {
         try {
@@ -129,14 +173,15 @@ export class SandboxPendingSaveService {
         }
     }
 
-    /** @returns whether the session storage holds the save afterwards */
+    /** @returns whether the session storage holds the request of the save afterwards: the same change of the same suggestion, sent by the same account */
     private write(exerciseId: number, save: KeptSave): boolean {
         try {
             this.sessionStorageService.store(PENDING_SAVE_KEY + exerciseId, save);
         } catch {
-            // What the storage holds decides: it may still hold the same save from before.
+            // What the storage holds decides: it may still hold the same request from before.
         }
         // A browser may also ignore what is written without an error.
-        return JSON.stringify(this.read(exerciseId)) === JSON.stringify(save);
+        const stored = this.read(exerciseId);
+        return !!stored && stored.login === save.login && stored.startedAt === save.startedAt && JSON.stringify(stored.change) === JSON.stringify(save.change);
     }
 }

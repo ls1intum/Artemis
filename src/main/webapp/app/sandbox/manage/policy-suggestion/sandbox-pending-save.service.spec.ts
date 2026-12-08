@@ -116,13 +116,26 @@ describe('SandboxPendingSaveService', () => {
         expect(service.open(EXERCISE_ID)).toBeUndefined();
     });
 
-    it('counts a save as kept that the session storage still holds, although it refuses to store it again', () => {
+    it('counts a save as kept whose request the session storage still holds, although it refuses to store it again', () => {
         expect(service.keep(EXERCISE_ID, SAVE)).toBe(true);
-        refuseToStore();
+        const store = refuseToStore();
 
         expect(service.keep(EXERCISE_ID, SAVE)).toBe(true);
-        // What it holds is the request as it was sent, not that the server saved it meanwhile.
-        expect(service.keep(EXERCISE_ID, { change: SAVE.change, startedAt: SAVE.startedAt, saved: true })).toBe(false);
+        // That the server saved the change meanwhile is not in the storage then, but the request to send again is, so the save still counts as kept.
+        const saved: PendingSave = { change: SAVE.change, startedAt: SAVE.startedAt, saved: true };
+        expect(service.keep(EXERCISE_ID, saved)).toBe(true);
+        expect(inStorage()).toContain('"saved":false');
+        expect(service.open(EXERCISE_ID)).toEqual(saved);
+        // Another request is not the one the storage holds.
+        expect(service.keep(EXERCISE_ID, { change: { baseCommitHash: 'b'.repeat(40), policies: [], removedPolicyPaths: [] }, startedAt: SAVE.startedAt, saved: false })).toBe(
+            false,
+        );
+        expect(service.keep(EXERCISE_ID, { change: SAVE.change, startedAt: '2026-12-08T11:00:00Z', saved: false })).toBe(false);
+        expect(service.open(EXERCISE_ID)).toEqual(saved);
+
+        // After the page was loaded again, the storage only knows the request as it was sent.
+        store.mockRestore();
+        create();
         expect(service.open(EXERCISE_ID)).toEqual(SAVE);
     });
 
@@ -144,6 +157,13 @@ describe('SandboxPendingSaveService', () => {
         expect(inStorage()).toBeNull();
         signIn(LOGIN);
         expect(service.open(EXERCISE_ID)).toBeUndefined();
+    });
+
+    it('hands out no save of another account, also if the session storage got it after the account signed in', () => {
+        sessionStorage.setItem(PENDING_SAVE_KEY + EXERCISE_ID, JSON.stringify({ change: SAVE.change, saved: true, login: 'instructor2' }));
+
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+        expect(inStorage()).toBeNull();
     });
 
     it('does not hand out a save while no account is signed in, and leaves it for its account', () => {
@@ -169,6 +189,54 @@ describe('SandboxPendingSaveService', () => {
         signIn(LOGIN);
         expect(service.open(EXERCISE_ID)).toEqual(SAVE);
         create();
+        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+    });
+
+    it('takes up the saves that the session storage holds when the page is loaded, so that they outlast a session the server ends before a dialog asks for them', () => {
+        service.keep(EXERCISE_ID, SAVE);
+        service.keep(EXERCISE_ID + 1, { change: SAVE.change, saved: true });
+
+        // The page is loaded again, and a request anywhere in Artemis learns that the session ended.
+        create();
+        signOut(true);
+
+        expect(inStorage()).toContain(LOGIN);
+        expect(inStorage(EXERCISE_ID + 1)).toContain(LOGIN);
+        signIn(LOGIN);
+        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID + 1)?.saved).toBe(true);
+    });
+
+    it('removes the saves of the account from before when another account signs in after the page was loaded again', () => {
+        service.keep(EXERCISE_ID, SAVE);
+        service.keep(EXERCISE_ID + 1, SAVE);
+        signOut(true);
+        sessionStorage.setItem('previousUrl', '"/course-management"');
+
+        // The page is loaded again while no account is signed in, so only the session storage knows the saves, which wait for their account.
+        create();
+        expect(inStorage()).toContain(LOGIN);
+        signIn('instructor2');
+
+        // Nothing of them is left before any dialog asks for a save, and nothing else is touched.
+        expect(inStorage()).toBeNull();
+        expect(inStorage(EXERCISE_ID + 1)).toBeNull();
+        expect(sessionStorage.getItem('previousUrl')).toBe('"/course-management"');
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+        signOut(true);
+        signIn(LOGIN);
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+    });
+
+    it('removes what is not a save under the key of a save when an account signs in', () => {
+        sessionStorage.setItem(PENDING_SAVE_KEY + 7, '{ "saved": true }');
+        sessionStorage.setItem(PENDING_SAVE_KEY + 'x', 'no JSON');
+        service.keep(EXERCISE_ID, SAVE);
+
+        create();
+
+        expect(sessionStorage.getItem(PENDING_SAVE_KEY + 7)).toBeNull();
+        expect(sessionStorage.getItem(PENDING_SAVE_KEY + 'x')).toBeNull();
         expect(service.open(EXERCISE_ID)).toEqual(SAVE);
     });
 
@@ -264,8 +332,7 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
 
     const account = signal<{ login: string } | undefined>(undefined);
 
-    beforeEach(() => {
-        account.set({ login: LOGIN });
+    function configure(): void {
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(),
@@ -276,6 +343,11 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
                 MockProvider(LtiLoginContinuationService),
             ],
         });
+    }
+
+    beforeEach(() => {
+        account.set({ login: LOGIN });
+        configure();
         service = TestBed.inject(SandboxPendingSaveService);
         loginService = TestBed.inject(LoginService);
         TestBed.tick();
@@ -305,6 +377,22 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
 
         expect(account()).toBeUndefined();
         expect(sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID)).toContain(LOGIN);
+    });
+
+    it('gives a save back that was kept before the page was loaded, although no dialog asked for it since', () => {
+        // The page is loaded again: the service is new and knows the save from the session storage only.
+        TestBed.resetTestingModule();
+        configure();
+        TestBed.inject(SandboxPendingSaveService);
+        TestBed.tick();
+
+        TestBed.inject(LoginService).logout(false);
+        TestBed.tick();
+
+        expect(sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID)).toContain(LOGIN);
+        account.set({ login: LOGIN });
+        TestBed.tick();
+        expect(TestBed.inject(SandboxPendingSaveService).open(EXERCISE_ID)).toEqual(SAVE);
     });
 
     it('keeps no save of an account that signs out itself', () => {
