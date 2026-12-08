@@ -93,12 +93,12 @@
     </div>
 }
 
-<!-- Search and filter button in the 40px toolbar of the table. The filter groups are in the popover of the button. -->
+<!-- Search, the filters that fit on the screen, and the filter button on the right in the 40px toolbar of the table. -->
 
 <ng-template #filterActionsTemplate>
     @if (!hideParticipantInformation()) {
         <jhi-search-filter
-            class="max-w-lg min-w-24 flex-1"
+            class="max-w-64 min-w-24 flex-1"
             size="small"
             [placeholderKey]="tableOptions().searchPlaceholder ?? 'artemisApp.participation.searchStudents'"
             (newSearchEvent)="onSearchChange($event)"

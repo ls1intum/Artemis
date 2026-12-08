@@ -1,18 +1,33 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { BehaviorSubject, map } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FilterDropdownComponent } from './filter-dropdown.component';
+import { FilterDropdownComponent, MULTI_SELECT_FILTERS_INLINE_QUERY, SEGMENTED_FILTERS_INLINE_QUERY } from './filter-dropdown.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 /** Exercise the real button and its portaled popover, including changes while the panel remains open. */
 describe('Participation filter toolbar', () => {
     let fixture: ComponentFixture<FilterDropdownComponent>;
     let changed: ReturnType<typeof vi.fn<(values: string[]) => void>>;
+    let viewport: Record<string, BehaviorSubject<boolean>>;
 
     beforeEach(async () => {
+        // a narrow screen by default: every group is in the popover
+        viewport = { [SEGMENTED_FILTERS_INLINE_QUERY]: new BehaviorSubject(false), [MULTI_SELECT_FILTERS_INLINE_QUERY]: new BehaviorSubject(false) };
         await TestBed.configureTestingModule({
             imports: [FilterDropdownComponent],
-            providers: [{ provide: TranslateService, useClass: MockTranslateService }],
+            providers: [
+                { provide: TranslateService, useClass: MockTranslateService },
+                {
+                    provide: BreakpointObserver,
+                    useValue: {
+                        // other components on the page may observe other queries, which never match here
+                        observe: (query: string) => (viewport[query] ?? new BehaviorSubject(false)).pipe(map((matches) => ({ matches, breakpoints: {} }))),
+                        isMatched: (query: string) => !!viewport[query]?.value,
+                    },
+                },
+            ],
         }).compileComponents();
         fixture = TestBed.createComponent(FilterDropdownComponent);
         fixture.componentRef.setInput('groupedFilters', [
@@ -69,28 +84,78 @@ describe('Participation filter toolbar', () => {
         expect(filterButton().getAttribute('aria-label')).toBe('artemisApp.exercise.filter (3)');
     });
 
-    it('lists the items of a group as labeled checkboxes and keeps the other categories when one is toggled', async () => {
+    function select(label: string, root: ParentNode = panel()): HTMLElement {
+        return root.querySelector(`[role="combobox"][aria-label="${label}"]`) as HTMLElement;
+    }
+
+    /** Opens the multi-select if needed (it stays open for several selections) and toggles one option. */
+    async function pick(trigger: HTMLElement, option: string): Promise<void> {
+        if (trigger.getAttribute('aria-expanded') !== 'true') {
+            trigger.click();
+            fixture.detectChanges();
+            await fixture.whenStable();
+        }
+        const listbox = document.getElementById(trigger.getAttribute('aria-controls')!)!;
+        const item = Array.from(listbox.querySelectorAll('[role="option"]')).find((element) => element.textContent?.includes(option)) as HTMLElement;
+        item.click();
+        fixture.detectChanges();
+    }
+
+    it('lists a group with several items as a multi-select that names its group and keeps the other categories when one is toggled', async () => {
         fixture.componentRef.setInput('activeFilters', ['Manual']);
         fixture.detectChanges();
         await openPanel();
 
-        const checkboxes = Array.from(panel().querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
-        expect(checkboxes).toHaveLength(6);
-        expect(checkboxes[0].labels?.[0].textContent).toContain('artemisApp.exercise.showBuildFailed');
-        expect(checkboxes.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.labels?.[0].textContent?.trim())).toEqual(['artemisApp.exercise.showManual']);
+        expect(panel().querySelectorAll('[role="combobox"]')).toHaveLength(3);
+        const submissions = select('Submissions');
+        expect(submissions.textContent).toContain('artemisApp.exercise.showAll');
+        expect(select('Assessment').textContent).toContain('artemisApp.exercise.showManual');
 
         // the panel stays open for several selections
-        checkboxes[2].click();
-        fixture.detectChanges();
-        expect(changed).toHaveBeenLastCalledWith(['Manual', 'Successful']);
-        checkboxes[3].click();
-        fixture.detectChanges();
-        expect(changed).toHaveBeenLastCalledWith(['Manual', 'Successful', 'Unsuccessful']);
+        await pick(submissions, 'artemisApp.exercise.showBuildFailed');
+        expect(changed).toHaveBeenLastCalledWith(['Manual', 'BuildFailed']);
+        await pick(submissions, 'artemisApp.exercise.showNoSubmissions');
+        expect(changed).toHaveBeenLastCalledWith(['Manual', 'BuildFailed', 'NoSubmissions']);
+        expect(submissions.textContent).toContain('2 artemisApp.participation.filters.selected');
         expect(filterButton().getAttribute('aria-expanded')).toBe('true');
 
-        checkboxes[2].click();
+        await pick(submissions, 'artemisApp.exercise.showBuildFailed');
+        expect(changed).toHaveBeenLastCalledWith(['Manual', 'NoSubmissions']);
+    });
+
+    it('shows the results in the toolbar on a medium screen and the multi-selects too on a wide one, and counts only the filters in the popover', async () => {
+        fixture.componentRef.setInput('groupedFilters', [
+            { labelKey: 'Results', items: ['Successful', 'Unsuccessful'], segmented: true },
+            { labelKey: 'Submissions', items: ['BuildFailed', 'NoSubmissions'] },
+            { labelKey: 'Graded', items: ['Graded'] },
+        ]);
+        fixture.componentRef.setInput('activeFilters', ['Successful', 'BuildFailed', 'Graded']);
         fixture.detectChanges();
-        expect(changed).toHaveBeenLastCalledWith(['Manual', 'Unsuccessful']);
+        const toolbar = fixture.nativeElement as HTMLElement;
+        const count = () => toolbar.querySelector('[data-testid="filter-dropdown-count"]')?.textContent?.trim();
+        expect(toolbar.querySelector('tumaet-ui-button-group, [role="combobox"]')).toBeNull();
+        expect(count()).toBe('3');
+
+        viewport[SEGMENTED_FILTERS_INLINE_QUERY].next(true);
+        fixture.detectChanges();
+        expect(toolbar.querySelectorAll('tumaet-ui-button-group button')).toHaveLength(3);
+        expect(select('Submissions', toolbar)).toBeNull();
+        expect(count()).toBe('2');
+
+        viewport[MULTI_SELECT_FILTERS_INLINE_QUERY].next(true);
+        fixture.detectChanges();
+        expect(select('Submissions', toolbar)).not.toBeNull();
+        expect(count()).toBe('1');
+        expect(filterButton().getAttribute('aria-label')).toBe('artemisApp.exercise.filter (1)');
+        // the button is the last element, so that it is on the very right
+        expect(toolbar.lastElementChild?.previousElementSibling).toBe(filterButton());
+
+        await openPanel();
+        expect(panel().querySelectorAll('tumaet-ui-button-group, [role="combobox"]')).toHaveLength(0);
+        expect(panel().querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+
+        await pick(select('Submissions', toolbar), 'artemisApp.exercise.showNoSubmissions');
+        expect(changed).toHaveBeenLastCalledWith(['Successful', 'Graded', 'BuildFailed', 'NoSubmissions']);
     });
 
     it('gives checkboxes unique ids across toolbar instances and keeps each label associated', async () => {
@@ -164,20 +229,16 @@ describe('Participation filter toolbar', () => {
         fixture.detectChanges();
         await openPanel();
 
+        // the group first, then the single checkboxes
+        expect(panel().firstElementChild?.querySelector('[role="combobox"]')).not.toBeNull();
         const checkboxes = Array.from(panel().querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
-        // the two items of the group first, then the single checkboxes
-        expect(checkboxes.map((checkbox) => checkbox.labels?.[0].textContent?.trim())).toEqual([
-            'artemisApp.exercise.showSuccessful',
-            'artemisApp.exercise.showUnsuccessful',
-            'artemisApp.exercise.showLocked',
-            'artemisApp.exercise.showNoPracticeMode',
-        ]);
-        expect(checkboxes.map((checkbox) => checkbox.checked)).toEqual([true, false, true, false]);
+        expect(checkboxes.map((checkbox) => checkbox.labels?.[0].textContent?.trim())).toEqual(['artemisApp.exercise.showLocked', 'artemisApp.exercise.showNoPracticeMode']);
+        expect(checkboxes.map((checkbox) => checkbox.checked)).toEqual([true, false]);
 
-        checkboxes[3].labels![0].click();
+        checkboxes[1].labels![0].click();
         fixture.detectChanges();
         expect(changed).toHaveBeenLastCalledWith(['Successful', 'Locked', 'NoPracticeMode']);
-        checkboxes[2].click();
+        checkboxes[0].click();
         fixture.detectChanges();
         expect(changed).toHaveBeenLastCalledWith(['Successful', 'NoPracticeMode']);
     });
@@ -198,7 +259,7 @@ describe('Participation filter toolbar', () => {
 
         expect(changed).toHaveBeenLastCalledWith([]);
         expect(fixture.nativeElement.querySelector('[data-testid="filter-dropdown-count"]')).toBeNull();
-        expect(Array.from(panel().querySelectorAll('input[type="checkbox"]')).every((checkbox) => !(checkbox as HTMLInputElement).checked)).toBe(true);
+        expect(Array.from(panel().querySelectorAll('[role="combobox"]')).every((trigger) => trigger.textContent?.includes('artemisApp.exercise.showAll'))).toBe(true);
     });
 
     it('stays open when the groups are refreshed and closes with Escape', async () => {

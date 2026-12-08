@@ -1,19 +1,23 @@
-<!-- One button in the 40px toolbar of the table. The groups are in the popover, stacked, so the toolbar keeps its height on every screen. -->
+<!-- The groups that fit on the screen are in the 40px toolbar; the rest are in the popover of the filter button, which is on the very right. -->
+@for (group of toolbarGroups(); track group.labelKey) {
+    <ng-container [ngTemplateOutlet]="groupControl" [ngTemplateOutletContext]="{ $implicit: group, id: groupIdPrefix + 'toolbar-' + $index, stacked: false }" />
+}
 <button
     type="button"
     tumAetUiButton
     size="small"
     severity="secondary"
     variant="outlined"
+    class="ms-auto shrink-0"
     data-testid="filter-dropdown-button"
     [tumAetUiPopoverTrigger]="filterPopover"
-    [attr.aria-label]="('artemisApp.exercise.filter' | artemisTranslate) + (activeFilters().length ? ' (' + activeFilters().length + ')' : '')"
+    [attr.aria-label]="('artemisApp.exercise.filter' | artemisTranslate) + (panelFilterCount() ? ' (' + panelFilterCount() + ')' : '')"
 >
     <fa-icon [icon]="faFilter" />
     <span class="hidden md:inline" jhiTranslate="artemisApp.exercise.filter"></span>
-    @if (activeFilters().length) {
+    @if (panelFilterCount()) {
         <!-- inline-flex, so that the host is as high as its 20px tag and not as the 24px line of the button text, which would make the button higher than the search field. -->
-        <tumaet-ui-tag class="inline-flex" size="sm" severity="info" [rounded]="true" [value]="'' + activeFilters().length" data-testid="filter-dropdown-count" />
+        <tumaet-ui-tag class="inline-flex" size="sm" severity="info" [rounded]="true" [value]="'' + panelFilterCount()" data-testid="filter-dropdown-count" />
     }
 </button>
 <tumaet-ui-popover class="contents" #filterPopover alignment="end" [ariaLabel]="'artemisApp.exercise.filter' | artemisTranslate">
@@ -21,38 +25,8 @@
     <!-- Capped by the viewport (the panel padding, border and margin are the 4rem) and scrolling, so that every group and Reset stay reachable on a short window. The width
          is capped too, because overflow-y: auto clips horizontally. -->
     <div class="flex max-h-[calc(100dvh-4rem)] w-72 max-w-[calc(100vw-4rem)] flex-col gap-4 overflow-y-auto" data-testid="filter-dropdown-content">
-        @for (group of groups(); track group.labelKey) {
-            @if (group.items.length > 1) {
-                <!-- A segmented group is a group of its own (the button group), so the wrapper only names the checkbox lists once. -->
-                <div class="flex flex-col gap-2" [attr.role]="group.segmented ? null : 'group'" [attr.aria-labelledby]="group.segmented ? null : groupIdPrefix + $index">
-                    <span class="text-sm font-semibold" [id]="groupIdPrefix + $index">{{ group.labelKey | artemisTranslate }}</span>
-                    @if (group.segmented) {
-                        <tumaet-ui-button-group [attr.aria-labelledby]="groupIdPrefix + $index">
-                            @for (option of segmentedOptions(group); track option.value) {
-                                <tumaet-ui-button
-                                    size="small"
-                                    variant="text"
-                                    [severity]="(option.value === allValue ? group.selected.length === 0 : group.selected.includes(option.value)) ? 'primary' : 'secondary'"
-                                    [ariaPressed]="option.value === allValue ? group.selected.length === 0 : group.selected.includes(option.value)"
-                                    (clicked)="toggleGroupOption(group, option.value)"
-                                    >{{ option.label }}</tumaet-ui-button
-                                >
-                            }
-                        </tumaet-ui-button-group>
-                    } @else {
-                        @for (item of group.items; track item) {
-                            <div class="inline-flex items-center gap-2 text-sm text-color">
-                                <tumaet-ui-checkbox
-                                    [inputId]="checkboxIdPrefix + item"
-                                    [checked]="group.selected.includes(item)"
-                                    (changed)="toggleItem(group, item, $event.checked)"
-                                />
-                                <label [for]="checkboxIdPrefix + item">{{ 'artemisApp.exercise.show' + item | artemisTranslate }}</label>
-                            </div>
-                        }
-                    }
-                </div>
-            }
+        @for (group of panelGroups(); track group.labelKey) {
+            <ng-container [ngTemplateOutlet]="groupControl" [ngTemplateOutletContext]="{ $implicit: group, id: groupIdPrefix + 'panel-' + $index, stacked: true }" />
         }
         @for (group of checkboxGroups(); track group.labelKey) {
             <div class="inline-flex shrink-0 items-center gap-2 text-sm text-color">
@@ -79,3 +53,49 @@
         </button>
     </div>
 </tumaet-ui-popover>
+
+<!-- A group with several options: segmented buttons with their label, or a multi-select that names its group in the trigger. Stacked in the popover, in a row in the toolbar. -->
+<ng-template #groupControl let-group let-id="id" let-stacked="stacked">
+    @if (group.segmented) {
+        <div class="flex shrink-0 gap-2" [class]="stacked ? 'flex-col' : 'items-center'">
+            <span class="text-sm" [class.font-semibold]="stacked" [id]="id">{{ group.labelKey | artemisTranslate }}{{ stacked ? '' : ':' }}</span>
+            <tumaet-ui-button-group [attr.aria-labelledby]="id">
+                @for (option of segmentedOptions(group); track option.value) {
+                    <tumaet-ui-button
+                        size="small"
+                        variant="text"
+                        [severity]="(option.value === allValue ? group.selected.length === 0 : group.selected.includes(option.value)) ? 'primary' : 'secondary'"
+                        [ariaPressed]="option.value === allValue ? group.selected.length === 0 : group.selected.includes(option.value)"
+                        (clicked)="toggleGroupOption(group, option.value)"
+                        >{{ option.label }}</tumaet-ui-button
+                    >
+                }
+            </tumaet-ui-button-group>
+        </div>
+    } @else {
+        <tumaet-ui-multi-select
+            [class]="stacked ? 'w-full' : 'w-56 shrink-0'"
+            [options]="group.items"
+            [ngModel]="group.selected"
+            (ngModelChange)="updateGroup(group, $event)"
+            [ariaLabel]="group.labelKey | artemisTranslate"
+            size="small"
+        >
+            <ng-template #option let-filter>
+                <span class="whitespace-normal">{{ 'artemisApp.exercise.show' + filter | artemisTranslate }}</span>
+            </ng-template>
+            <ng-template #selectedItems>
+                <span class="block min-w-0 truncate">
+                    {{ group.labelKey | artemisTranslate }}:
+                    @if (group.selected.length === 0) {
+                        {{ 'artemisApp.exercise.showAll' | artemisTranslate }}
+                    } @else if (group.selected.length === 1) {
+                        {{ 'artemisApp.exercise.show' + group.selected[0] | artemisTranslate }}
+                    } @else {
+                        {{ group.selected.length }} {{ 'artemisApp.participation.filters.selected' | artemisTranslate }}
+                    }
+                </span>
+            </ng-template>
+        </tumaet-ui-multi-select>
+    }
+</ng-template>
