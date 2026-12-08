@@ -4,16 +4,14 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { Subject, Subscription, concatMap, filter, tap } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
-import { faEdit, faSave } from '@fortawesome/free-solid-svg-icons';
+import { faEdit } from '@fortawesome/free-solid-svg-icons/faEdit';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
-import {
-    TumAetUiButtonComponent,
-    TumAetUiDatePickerComponent,
-    TumAetUiInputDirective,
-    TumAetUiListComponent,
-    TumAetUiListItemDirective,
-    TumAetUiRadioButtonComponent,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
+import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiListComponent, TumAetUiListItemDirective } from '@tumaet/ui-angular/list';
+import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { getOS } from 'app/foundation/util/os-detector.util';
 import { UserSshPublicKey } from 'app/programming/shared/entities/user-ssh-public-key.model';
@@ -25,7 +23,7 @@ import { SshUserSettingsService } from 'app/account/user/settings/credentials/ss
 @Component({
     selector: 'jhi-account-information',
     templateUrl: './ssh-user-settings-key-details.component.html',
-    styleUrls: ['../../../user-settings.scss', '../ssh-user-settings.component.scss'],
+    styleUrls: ['../../../user-settings.css', '../ssh-user-settings.component.css'],
     imports: [
         TranslateDirective,
         DocumentationLinkComponent,
@@ -47,11 +45,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     readonly alertService = inject(AlertService);
 
     readonly documentationType: DocumentationType = 'SshSetup';
-    readonly invalidKeyFormat = 'invalidKeyFormat';
-    readonly keyNotAccepted = 'keyNotAccepted';
-    readonly keyExpiryDateInPast = 'keyExpiryDateInPast';
-    readonly tooManyKeys = 'tooManyKeys';
-    readonly keyLabelTooLong = 'keyLabelTooLong';
+    private readonly validationErrorKeys = ['invalidKeyFormat', 'rsaKeyNotAllowed', 'keyNotAccepted', 'keyExpiryDateInPast', 'tooManyKeys', 'keyLabelTooLong'];
 
     protected readonly faEdit = faEdit;
     protected readonly faSave = faSave;
@@ -97,6 +91,18 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
 
     private dialogErrorSource = new Subject<string>();
     dialogError$ = this.dialogErrorSource.asObservable();
+
+    /**
+     * What is wrong with the pasted key, if anything, before it is saved. The server stays the authority and rejects an RSA key or a type it cannot parse;
+     * this only tells the user earlier, and the key cannot be saved while it applies. Only the first word is read, because that names the algorithm.
+     */
+    get keyHint(): 'rsa' | 'unsupportedType' | undefined {
+        const algorithm = this.displayedSshKey.trim().split(/\s+/, 1)[0];
+        if (algorithm.startsWith('ssh-rsa')) {
+            return 'rsa';
+        }
+        return algorithm.includes('mldsa') ? 'unsupportedType' : undefined;
+    }
 
     ngOnInit() {
         this.setMessageBasedOnOS(getOS());
@@ -149,7 +155,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
             },
             error: (error) => {
                 const errorKey = error.error.errorKey;
-                if ([this.invalidKeyFormat, this.keyNotAccepted, this.keyLabelTooLong, this.keyExpiryDateInPast, this.tooManyKeys].indexOf(errorKey) > -1) {
+                if (this.validationErrorKeys.includes(errorKey)) {
                     this.alertService.error(`artemisApp.userSettings.sshSettingsPage.${errorKey}`);
                 } else {
                     this.alertService.error('artemisApp.userSettings.sshSettingsPage.saveFailure');

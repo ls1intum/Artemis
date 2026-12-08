@@ -1,6 +1,8 @@
-import { TumAetUiButtonDirective, TumAetUiMessageComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { IncludedInScoreBadgeComponent } from 'app/exercise/exercise-headers/included-in-score-badge/included-in-score-badge.component';
+import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { ResultComponent } from 'app/exercise/result/result.component';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
 import { EMPTY, Observable, Subscription, firstValueFrom } from 'rxjs';
@@ -38,9 +40,11 @@ import { getTotalMaxPoints } from 'app/exercise/util/exercise.utils';
 import { getExerciseDashboardLink, getLinkToSubmissionAssessment, getLocalRepositoryLink } from 'app/foundation/util/navigation.utils';
 import { getLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { isAllowedToModifyFeedback } from 'app/assessment/manage/services/assessment.service';
-import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { breakCircularResultBackReferences } from 'app/exercise/result/result.utils';
-import { faCircleInfo, faClockRotateLeft, faExternalLink, faTimesCircle } from '@fortawesome/free-solid-svg-icons';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faClockRotateLeft } from '@fortawesome/free-solid-svg-icons/faClockRotateLeft';
+import { faExternalLink } from '@fortawesome/free-solid-svg-icons/faExternalLink';
+import { faTimesCircle } from '@fortawesome/free-solid-svg-icons/faTimesCircle';
 import { AssessmentAfterComplaint } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
 import { AthenaService } from 'app/assessment/shared/services/athena.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -52,6 +56,9 @@ import { FeedbackSuggestionsBannerComponent } from 'app/assessment/manage/feedba
 import { AssessmentNotPossibleYetState, alertIfAssessmentNotPossibleYet, getAssessmentNotPossibleYetState } from 'app/assessment/shared/util/assessment-availability.util';
 import { parseCorrectionRound } from 'app/assessment/shared/util/correction-round.util';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
+import { AiExperienceOptInService } from 'app/logos/ai-experience-opt-in.service';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MODULE_FEATURE_ATHENA } from 'app/app.constants';
 
 @Component({
     selector: 'jhi-code-editor-tutor-assessment',
@@ -90,6 +97,8 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     private translateService = inject(TranslateService);
     private athenaService = inject(AthenaService);
     private datePipe = inject(ArtemisDatePipe);
+    private aiExperienceOptInService = inject(AiExperienceOptInService);
+    private profileService = inject(ProfileService);
     private participationPrivacyService = inject(ParticipationPrivacyService);
 
     readonly codeEditorContainer = viewChild<CodeEditorContainerComponent>(CodeEditorContainerComponent);
@@ -111,6 +120,23 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     // clone-and-replace here would detach this object from the one reachable via participation().submissions[0].results[0],
     // which is what feeds the code editor's inline feedback widgets; the two must stay the same object.
     readonly manualResult = signal<Result | undefined>(undefined, { equal: () => false });
+    /** The badge needs a fresh input on each score change. Count the same tests the tutor can open in its feedback dialog. */
+    readonly resultPreview = computed<Result | undefined>(() => {
+        const result = this.manualResult();
+        if (!result) {
+            return undefined;
+        }
+        // The editor owns these graphs; keep their references out of the metadata clone.
+        const { submission, feedbacks, ...metadata } = result;
+        const tests = feedbacks?.filter(Feedback.isTestCaseFeedback);
+        return cloneWith(metadata, {
+            submission,
+            feedbacks,
+            testCaseCount: tests?.length ?? result.testCaseCount,
+            passedTestCaseCount: tests?.filter(Feedback.testCasePassed).length ?? result.passedTestCaseCount,
+        });
+    });
+
     userId!: number; // set async in ngOnInit() from accountService.identity()
     // for assessment-layout
     readonly isTestRun = signal(false);
@@ -206,6 +232,12 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     templateFileSession: { [fileName: string]: string } = {};
 
     hasPendingChanges = false;
+    // Incremented whenever a suggestion request starts or an assessment navigation begins, so a response for an
+    // earlier request can recognise that it is stale and must not touch the current assessment.
+    private feedbackSuggestionsRequestGeneration = 0;
+    // Incremented whenever an assessment navigation begins, so a load that a later navigation replaced does not rewrite the URL.
+    // Kept apart from the suggestion generation, which every suggestion request also increments.
+    private assessmentLoadGeneration = 0;
 
     // listener, will get notified upon loading of feedback
     readonly onFeedbackLoaded = output();
@@ -232,7 +264,12 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
             ),
     );
 
-    readonly isFeedbackSuggestionsEnabled = computed(() => Boolean(getCourseFromExercise(this.exercise())?.athenaGradingFeedbackEnabled));
+    readonly isFeedbackSuggestionsEnabled = computed(
+        () => Boolean(getCourseFromExercise(this.exercise())?.athenaGradingFeedbackEnabled) && this.profileService.isModuleFeatureActive(MODULE_FEATURE_ATHENA),
+    );
+
+    readonly requiresAiExperienceOptIn = computed(() => this.isFeedbackSuggestionsEnabled() && !this.aiExperienceOptInService.hasAcceptedAiUsage());
+    readonly hasChosenNoAi = computed(() => this.aiExperienceOptInService.hasChosenNoAi());
 
     constructor() {
         this.translateService.get('artemisApp.assessment.messages.confirmCancel').subscribe((text) => (this.cancelConfirmationText = text));
@@ -266,6 +303,11 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
             // Angular reuses this component for param-only navigations (e.g. to the next submission), so both fatal
             // error states have to be cleared here — otherwise the panel of the previous submission hides the new one.
             this.assessmentNotPossibleYet.set(undefined);
+            // The previous submission stays loaded until the next one arrives, so a suggestion response arriving in
+            // between would otherwise still pass as current. Invalidate it as soon as the navigation starts.
+            this.feedbackSuggestionsRequestGeneration++;
+            this.assessmentLoadGeneration++;
+            this.loadingFeedbackSuggestions.set(false);
             this.resultNotFound.set(false);
 
             this.courseId = Number(params['courseId']);
@@ -330,12 +372,15 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     }
 
     /**
-     * If a subscription exists for paramSub, unsubscribe
+     * If a subscription exists for paramSub, unsubscribe, and mark pending feedback suggestion requests as stale
      */
     ngOnDestroy() {
         if (this.paramSub) {
             this.paramSub.unsubscribe();
         }
+        // A request still pending after the assessor left must not show its error on the next page.
+        this.feedbackSuggestionsRequestGeneration++;
+        this.assessmentLoadGeneration++;
     }
 
     private async onSubmissionReceived(submissionId: string, submission?: ProgrammingSubmission) {
@@ -357,8 +402,9 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
 
         // validate feedback here already so that overrides are possible for assessment note changes
         // without touching the feedbacks
+        const loadGeneration = this.assessmentLoadGeneration;
         await this.handleReceivedSubmission(submission).then(() => this.validateFeedback());
-        if (submissionId === 'new') {
+        if (submissionId === 'new' && loadGeneration === this.assessmentLoadGeneration) {
             // Update the url with the new id, without reloading the page, to make the history consistent
             // Build the path through the router. Artemis uses path-based routing, so window.location.hash is empty and
             // using it here rewrites the address to the application root once the submission has loaded.
@@ -434,8 +480,16 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         this.calculateTotalScore();
         // Only load suggestions for new assessments, they don't make sense later.
         // The assessment is new if it only contains automatic feedback.
-        if ((this.manualResult()?.feedbacks?.length ?? 0) === this.automaticFeedback().length) {
-            await this.loadFeedbackSuggestions();
+        if (this.isEligibleForFeedbackSuggestions()) {
+            // Another tab may have changed the AI Experience choice since this tab cached it; re-check right before
+            // deciding whether to auto-fetch, so a stale "accepted" cache doesn't fire a request the server will reject.
+            // The router can reuse this component for another submission while the refresh is pending; that
+            // submission runs its own eligibility check, so this continuation must not fetch on its behalf.
+            const manualResultAtStart = this.manualResult();
+            await firstValueFrom(this.aiExperienceOptInService.refreshAiExperience());
+            if (this.submission() === submission && this.manualResult() === manualResultAtStart && !this.requiresAiExperienceOptIn()) {
+                await this.loadFeedbackSuggestions();
+            }
         }
     }
 
@@ -456,19 +510,45 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         }
     }
 
+    onOptInToAiFeedbackSuggestions(): void {
+        // The router can reuse this component for another submission while the modal or the preference update is
+        // pending; only fetch for the submission that showed the hint, and only while it is still unassessed.
+        const submissionAtPrompt = this.submission();
+        const manualResultAtPrompt = this.manualResult();
+        this.aiExperienceOptInService.promptForAiUsage(() => {
+            if (this.submission() !== submissionAtPrompt || this.manualResult() !== manualResultAtPrompt || !this.isEligibleForFeedbackSuggestions()) {
+                return;
+            }
+            void this.loadFeedbackSuggestions();
+        });
+    }
+
+    /** Suggestions only make sense for a new assessment, i.e. one that contains nothing but automatic feedback. */
+    isEligibleForFeedbackSuggestions(): boolean {
+        return (
+            this.isFeedbackSuggestionsEnabled() &&
+            (this.manualResult()?.feedbacks?.length ?? 0) === this.automaticFeedback().length &&
+            this.referencedFeedback().length === 0 &&
+            this.unreferencedFeedback().length === 0
+        );
+    }
+
     /**
      * Load the feedback suggestions for the current submission from Athena.
      */
     private async loadFeedbackSuggestions(): Promise<void> {
         // The component is reused across submissions on param-only navigation, so a response for an earlier
-        // submission can arrive after a later one has loaded. Pin the identities here and re-check them below
-        // before mutating anything, mirroring the guard in ModelingAssessmentEditorComponent.fetchAndApplyFeedbackSuggestions.
-        const submissionAtStart = this.submission();
-        const manualResultAtStart = this.manualResult();
+        // submission can arrive after the navigation to a later one has started. Only the latest request may
+        // mutate the assessment, show an error, or clear the loading state.
+        const requestGeneration = ++this.feedbackSuggestionsRequestGeneration;
+        const isStale = () => requestGeneration !== this.feedbackSuggestionsRequestGeneration;
+        // A save or submit that completes while the request is in flight replaces the manual result without starting a new
+        // request, so the generation alone cannot tell that the suggestions would end up on a result they were not requested for.
+        const requestedManualResult = this.manualResult();
         this.loadingFeedbackSuggestions.set(true);
         try {
-            const feedbackSuggestions = (await firstValueFrom(this.athenaService.getProgrammingFeedbackSuggestions(this.exercise(), submissionAtStart!.id!))) ?? [];
-            if (this.submission() !== submissionAtStart || this.manualResult() !== manualResultAtStart) {
+            const feedbackSuggestions = (await firstValueFrom(this.athenaService.getProgrammingFeedbackSuggestions(this.exercise(), this.submission()!.id!))) ?? [];
+            if (isStale() || this.manualResult() !== requestedManualResult) {
                 return;
             }
             const allFeedback = [...this.referencedFeedback(), ...this.unreferencedFeedback()];
@@ -490,9 +570,23 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
                 // Auto-accepted suggestions are unsaved changes: warn on navigation away like any other edit.
                 this.hasPendingChanges = true;
                 this.handleFeedback();
+                // Suggestions loaded from the opt-in hint arrive after the assessment was validated without them.
+                this.validateFeedback();
+            }
+        } catch (error) {
+            if (isStale()) {
+                return;
+            }
+            if ((error as HttpErrorResponse)?.error?.errorKey === 'llmSelectionRequired') {
+                // The assessor's AI Experience choice changed (e.g. in another tab) between this tab caching it and
+                // this request; refresh so the opt-in hint reacts instead of leaving this silently failed.
+                await firstValueFrom(this.aiExperienceOptInService.refreshAiExperience());
+            } else {
+                // Not onError(): that also clears the save/submit busy flags, which a pending save still relies on.
+                this.alertService.error('artemisApp.programmingAssessment.loadFeedbackSuggestionsFailed');
             }
         } finally {
-            if (this.submission() === submissionAtStart) {
+            if (!isStale()) {
                 this.loadingFeedbackSuggestions.set(false);
             }
         }
@@ -545,7 +639,8 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     }
 
     /**
-     * Save the assessment
+     * Saving or submitting would leave out a new or edited inline card, so the tutor has to save or cancel it first.
+     * @returns whether no inline card is unsaved
      */
     canProceedWithInlineFeedback(): boolean {
         if (!this.codeEditorContainer()?.hasUnsavedInlineFeedback()) {
@@ -555,6 +650,25 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         return false;
     }
 
+    /**
+     * Leaving the submission discards new or edited inline cards. Asks once and discards them on confirmation.
+     * @returns whether the tutor may leave
+     */
+    confirmDiscardInlineFeedback(): boolean {
+        const codeEditorContainer = this.codeEditorContainer();
+        if (!codeEditorContainer?.hasUnsavedInlineFeedback()) {
+            return true;
+        }
+        if (!window.confirm(this.translateService.instant('artemisApp.programmingAssessment.confirmLeave'))) {
+            return false;
+        }
+        codeEditorContainer.discardUnsavedInlineFeedback();
+        return true;
+    }
+
+    /**
+     * Save the assessment
+     */
     save(): void {
         if (!this.canProceedWithInlineFeedback()) {
             return;
@@ -615,11 +729,15 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * Go to next submission
      */
     nextSubmission() {
-        if (!this.canProceedWithInlineFeedback()) {
+        if (!this.confirmDiscardInlineFeedback()) {
             return;
         }
         this.loadingParticipation.set(true);
         this.submission.set(undefined);
+        // The manual result stays in place until the lookup below navigates, so a suggestion response arriving in between
+        // would otherwise still pass as current.
+        this.feedbackSuggestionsRequestGeneration++;
+        this.loadingFeedbackSuggestions.set(false);
         this.programmingSubmissionService.getSubmissionWithoutAssessment(this.exercise().id!, true, this.correctionRound()).subscribe({
             next: (response?: ProgrammingSubmission) => {
                 this.loadingParticipation.set(false);
@@ -627,6 +745,10 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
                 // there are no unassessed submissions
                 if (!response) {
                     this.submission.set(undefined);
+                    this.manualResult.set(undefined);
+                    this.isAssessor.set(false);
+                    this.automaticFeedback.set([]);
+                    this.hasAcceptedFeedbackSuggestions.set(false);
                     return;
                 }
 
@@ -815,9 +937,8 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         return !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.manualResult(), this.complaint(), this.exercise());
     }
 
-    inlineFeedbackReadOnly(): boolean {
-        return this.readOnly() || this.saveBusy() || this.submitBusy();
-    }
+    /** Inline cards stay closed while a save or submit is in flight, so no edit can be lost to the response. */
+    readonly inlineFeedbackReadOnly = computed(() => this.readOnly() || this.saveBusy() || this.submitBusy());
 
     private handleSaveOrSubmitSuccessWithAlert(response: HttpResponse<Result>, translationKey: string): void {
         const result = response.body!;
@@ -901,9 +1022,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         this.isFirstAssessment = false;
 
         manualResult.score = (totalScore / this.exercise().maxPoints!) * 100;
-        // Re-set the same reference to update the result string in result.component.ts: `manualResult` has
-        // `equal: () => false`, so this still notifies without cloning (see the signal's declaration for why a
-        // clone would break the code editor's inline feedback rendering).
+        // Notify the preview while keeping the result shared with the editor's inline feedback.
         this.manualResult.set(manualResult);
     }
 
@@ -921,8 +1040,9 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
 }
 
 export const canLeaveCodeEditorTutorAssessmentContainer: CanDeactivateFn<CodeEditorTutorAssessmentContainerComponent> = (component) => {
-    if (!component.canProceedWithInlineFeedback()) {
-        return false;
+    if (component.codeEditorContainer()?.hasUnsavedInlineFeedback()) {
+        // The same confirmation also covers the other pending changes.
+        return component.confirmDiscardInlineFeedback();
     }
     if (component.hasPendingChanges && component.submission() !== undefined) {
         const translate = inject(TranslateService);

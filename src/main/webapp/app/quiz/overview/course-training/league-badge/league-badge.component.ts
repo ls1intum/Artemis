@@ -1,7 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faStar } from '@fortawesome/free-solid-svg-icons';
+import { faStar } from '@fortawesome/free-solid-svg-icons/faStar';
 import { LeagueIconComponent } from 'app/quiz/overview/course-training/course-training-quiz/leaderboard/league/league-icon.component';
 
 @Component({
@@ -9,7 +9,7 @@ import { LeagueIconComponent } from 'app/quiz/overview/course-training/course-tr
     standalone: true,
     imports: [TranslateDirective, FontAwesomeModule, LeagueIconComponent],
     templateUrl: './league-badge.component.html',
-    styleUrl: './league-badge.component.scss',
+    styleUrl: './league-badge.component.css',
 })
 export class LeagueBadgeComponent {
     league = input<string>('');

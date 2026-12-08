@@ -38,7 +38,7 @@ class ParticipationSubmitTargetSelectionTest {
     private final TeamRepository teams = mock(TeamRepository.class);
 
     private final ParticipationService service = new ParticipationService(Optional.empty(), Optional.empty(), null, participations, null, null, null, teams, null, null, null, null,
-            null, Optional.empty());
+            null, Optional.empty(), null, null);
 
     private final TextExercise exercise = new TextExercise();
 
@@ -146,7 +146,7 @@ class ParticipationSubmitTargetSelectionTest {
     }
 
     @Test
-    void testExamGoesDirectlyToLatestTarget() {
+    void practiceExamGoesDirectlyToLatestTarget() {
         exercise.setId(10L);
         student.setId(20L);
         exam(true);
@@ -210,9 +210,9 @@ class ParticipationSubmitTargetSelectionTest {
         }
     }
 
-    private void exam(boolean testExam) {
+    private void exam(boolean practiceExam) {
         var exam = new Exam();
-        exam.setExamMode(testExam ? ExamMode.TEST : ExamMode.REAL);
+        exam.setExamMode(practiceExam ? ExamMode.PRACTICE : ExamMode.REAL);
         var group = new ExerciseGroup();
         group.setExam(exam);
         exercise.setExerciseGroup(group);

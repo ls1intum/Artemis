@@ -1,5 +1,6 @@
 import { AfterViewInit, Component, inject, input, model, signal } from '@angular/core';
-import { TumAetUiButtonDirective, TumAetUiDialogComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { QuizSubmission } from 'app/quiz/shared/entities/quiz-submission.model';
@@ -10,7 +11,7 @@ import { DragAndDropMapping } from 'app/quiz/shared/entities/drag-and-drop-mappi
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { ShortAnswerSubmittedText } from 'app/quiz/shared/entities/short-answer-submitted-text.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
-import { faQuestionCircle } from '@fortawesome/free-regular-svg-icons';
+import { faQuestionCircle } from '@fortawesome/free-regular-svg-icons/faQuestionCircle';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgClass, NgTemplateOutlet } from '@angular/common';
@@ -18,7 +19,7 @@ import { NgClass, NgTemplateOutlet } from '@angular/common';
 @Component({
     selector: 'jhi-quiz-scoring-infostudent-modal',
     templateUrl: './quiz-scoring-info-student-modal.component.html',
-    styleUrls: ['./quiz-scoring-info-student-modal.component.scss'],
+    styleUrls: ['./quiz-scoring-info-student-modal.component.css'],
     imports: [NgTemplateOutlet, TranslateDirective, FaIconComponent, NgClass, TumAetUiDialogComponent, TumAetUiButtonDirective],
 })
 export class QuizScoringInfoStudentModalComponent implements AfterViewInit {

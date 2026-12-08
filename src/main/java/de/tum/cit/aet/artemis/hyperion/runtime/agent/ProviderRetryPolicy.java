@@ -8,12 +8,11 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.model.openai.autoconfigure.AbstractOpenAiProperties;
 
 /**
  * Sends a provider request again after a failure that provably produced no completion ({@link ProviderFailureClass#retryable()}).
  * <p>
- * The SDK's own retry policy is disabled where accounting must be exact, because an SDK retry cannot be attributed from the returned response. These retries are
+ * The HTTP client's own retry policy is disabled where accounting must be exact, because an HTTP retry cannot be attributed from the returned response. These retries are
  * attributable: each failed attempt is known to have produced no completion, so repeating it duplicates nothing. Five doubling waits from a ten-second base span roughly
  * five minutes, the length of provider outage worth waiting out inside a run.
  */
@@ -35,17 +34,6 @@ public final class ProviderRetryPolicy {
     public ProviderRetryPolicy(long baseMillis, long capMillis) {
         this.baseMillis = baseMillis;
         this.capMillis = capMillis;
-    }
-
-    /**
-     * Matches Spring AI's chat retry override: a default-valued chat setting falls back to the common setting.
-     *
-     * @param commonRetries common SDK retry setting
-     * @param chatRetries   optional chat-specific SDK retry setting
-     * @return the effective SDK retry count
-     */
-    public static int effectiveSdkRetries(int commonRetries, @Nullable Integer chatRetries) {
-        return chatRetries == null || chatRetries == AbstractOpenAiProperties.DEFAULT_MAX_RETRIES ? commonRetries : chatRetries;
     }
 
     /**

@@ -10,7 +10,7 @@ import { MockQueryParamsDirective, MockRouterLinkDirective } from 'test/helpers/
 import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
 import { ActivatedRoute } from '@angular/router';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -153,11 +153,14 @@ describe('AssessmentHeaderComponent', () => {
         const tooltip = wrapper.injector.get(TumAetUiTooltipDirective);
         expect(tooltip.content()).toBe('artemisApp.assessment.messages.incompleteFeedback');
         expect(wrapper.nativeElement.tabIndex).toBe(0);
+        expect(wrapper.nativeElement.getAttribute('role')).toBe('button');
+        expect(wrapper.nativeElement.getAttribute('aria-disabled')).toBe('true');
         expect(wrapper.nativeElement.querySelector('#submit').disabled).toBe(true);
         fixture.componentRef.setInput('assessmentsAreValid', true);
         fixture.detectChanges();
         expect(tooltip.content()).toContain(' + Enter');
         expect(wrapper.nativeElement.getAttribute('tabindex')).toBeNull();
+        expect(wrapper.nativeElement.getAttribute('role')).toBeNull();
         expect(wrapper.nativeElement.querySelector('#submit').disabled).toBe(false);
     });
 

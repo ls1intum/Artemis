@@ -1,13 +1,21 @@
 import { Component, effect, input, output, signal, untracked } from '@angular/core';
 import { Posting, PostingType, SavedPostStatus } from 'app/communication/shared/entities/posting.model';
-import { faBarsProgress, faBookmark, faBoxArchive, faCheckSquare, faEllipsis, faHashtag, faLock } from '@fortawesome/free-solid-svg-icons';
+import { faBarsProgress } from '@fortawesome/free-solid-svg-icons/faBarsProgress';
+import { faBookmark } from '@fortawesome/free-solid-svg-icons/faBookmark';
+import { faBoxArchive } from '@fortawesome/free-solid-svg-icons/faBoxArchive';
+import { faCheckSquare } from '@fortawesome/free-solid-svg-icons/faCheckSquare';
+import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
+import { faHashtag } from '@fortawesome/free-solid-svg-icons/faHashtag';
+import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { ConversationType } from 'app/communication/shared/entities/conversation/conversation.model';
 import dayjs from 'dayjs/esm';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { NgClass } from '@angular/common';
 import { ProfilePictureComponent } from 'app/shared-ui/profile-picture/profile-picture.component';
-import { TumAetUiButtonDirective, TumAetUiButtonGroupComponent, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiButtonGroupComponent } from '@tumaet/ui-angular/button-group';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { PostingContentComponent } from 'app/communication/posting-content/posting-content.components';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -16,7 +24,7 @@ import { addPublicFilePrefix } from 'app/app.constants';
 @Component({
     selector: 'jhi-posting-summary',
     templateUrl: './posting-summary.component.html',
-    styleUrls: ['./posting-summary.component.scss'],
+    styleUrls: ['./posting-summary.component.css'],
     imports: [
         FaIconComponent,
         TranslateDirective,

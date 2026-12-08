@@ -1,8 +1,9 @@
-import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, OnInit, inject, output, signal, viewChild } from '@angular/core';
-import { TumAetUiAutoCompleteComponent, TumAetUiAutoCompleteOptionEvent, TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular';
-import { faFilter } from '@fortawesome/free-solid-svg-icons';
+import { TumAetUiAutoCompleteComponent, TumAetUiAutoCompleteOptionEvent } from '@tumaet/ui-angular/autocomplete';
+import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
 import { FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
@@ -34,7 +35,7 @@ export interface ExerciseFilterModalData {
 @Component({
     selector: 'jhi-exercise-filter-modal',
     templateUrl: './exercise-filter-modal.component.html',
-    styleUrls: ['./exercise-filter-modal.component.scss'],
+    styleUrls: ['./exercise-filter-modal.component.css'],
     imports: [
         TumAetUiCheckboxComponent,
         TumAetUiButtonDirective,

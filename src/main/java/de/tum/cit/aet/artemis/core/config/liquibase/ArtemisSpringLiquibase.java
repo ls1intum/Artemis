@@ -7,13 +7,14 @@ import javax.sql.DataSource;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.liquibase.autoconfigure.LiquibaseProperties;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
+import liquibase.Scope;
 import liquibase.changelog.ChangeLogHistoryServiceFactory;
 import liquibase.changelog.ChangeSet;
 import liquibase.database.Database;
@@ -135,7 +136,7 @@ public class ArtemisSpringLiquibase extends SpringLiquibase {
      */
     private void discardPartialHistory(Database database, Exception failure) {
         try {
-            ChangeLogHistoryServiceFactory.getInstance().getChangeLogService(database).destroy();
+            Scope.getCurrentScope().getSingleton(ChangeLogHistoryServiceFactory.class).getChangeLogService(database).destroy();
             log.error("Recording the folded changelog history failed; discarded what had been recorded so that the next start retries it");
         }
         catch (Exception cleanupFailure) {
@@ -200,11 +201,28 @@ public class ArtemisSpringLiquibase extends SpringLiquibase {
         return liquibase;
     }
 
+    /**
+     * Creates the DataSource for a Liquibase connection that is configured separately from the application's.
+     * <p>
+     * The URL is the only required property; the user and the password default to those of the application.
+     * A separate connection lets the migrations run with settings of their own, for example a longer
+     * {@code statement_timeout} than the application sessions, through the URL.
+     * <p>
+     * The DataSource does not pool. A pool would keep its idle connections open for as long as the application
+     * runs, although Liquibase only needs a connection while the migrations run, and nothing here would close it.
+     * Without a pool every connection is opened for the migration and really closed when Liquibase is done.
+     */
     private static DataSource createNewDataSource(LiquibaseProperties liquibaseProperties, DataSourceProperties dataSourceProperties) {
         String url = liquibaseProperties.getUrl();
         String user = liquibaseProperties.getUser() != null ? liquibaseProperties.getUser() : dataSourceProperties.getUsername();
         String password = liquibaseProperties.getPassword() != null ? liquibaseProperties.getPassword() : dataSourceProperties.getPassword();
 
-        return DataSourceBuilder.create().url(url).username(user).password(password).build();
+        // The setters, not the constructor with all three: a database that needs no user or password is a valid
+        // configuration, and only the setters accept null for them.
+        DriverManagerDataSource liquibaseDataSource = new DriverManagerDataSource();
+        liquibaseDataSource.setUrl(url);
+        liquibaseDataSource.setUsername(user);
+        liquibaseDataSource.setPassword(password);
+        return liquibaseDataSource;
     }
 }

@@ -16,7 +16,7 @@
             </ng-container>
             @if (studentExam()) {
                 <!-- display: contents, so a button that is not shown leaves no empty flex item (and no extra gap) next to the export button -->
-                <jhi-exam-request-ai-feedback-button class="contents" [courseId]="courseId()" [studentExam]="studentExam()" [testExamConduction]="testExamConduction()" />
+                <jhi-exam-request-ai-feedback-button class="contents" [courseId]="courseId()" [studentExam]="studentExam()" [practiceExamConduction]="practiceExamConduction()" />
             }
             <button severity="secondary" type="button" id="exportToPDFButton" data-testid="exam-summary-export-button" tumAetUiButton size="small" (click)="printPDF()">
                 <fa-icon [icon]="faPrint" />
@@ -26,7 +26,7 @@
     </div>
 } @else if (isTestRun() && studentExam()) {
     <!-- The instructor test run summary has its own title bar, so only the AI feedback button is repeated here. -->
-    <div class="mb-2 flex justify-end">
+    <div class="mb-2! flex justify-end">
         <jhi-exam-request-ai-feedback-button [courseId]="courseId()" [studentExam]="studentExam()" />
     </div>
 }
@@ -62,7 +62,7 @@
         {{ 'artemisApp.exam.resultInformation' | artemisTranslate }}
     </div>
 }
-<h3 class="mb-3! text-base! font-semibold!" data-testid="exam-summary-heading" jhiTranslate="artemisApp.exam.exercises"></h3>
+<h3 class="mb-3! text-base font-semibold" data-testid="exam-summary-heading" jhiTranslate="artemisApp.exam.exercises"></h3>
 @for (exercise of studentExam()?.exercises; track exercise; let i = $index) {
     <div [id]="'exercise-' + exercise.id">
         <jhi-collapsible-card [isCardContentCollapsed]="exerciseInfos()[exercise.id!].isCollapsed" [toggleCollapse]="toggleCollapseExercise(exerciseInfos()[exercise.id!])">
@@ -97,7 +97,7 @@
                         }
                         @if (exampleSolutionPublished()) {
                             @if (exerciseInfos()[exercise.id!].displayExampleSolution) {
-                                <tumaet-ui-message severity="info" class="inline-grid!">
+                                <tumaet-ui-message severity="info" class="inline-grid">
                                     <span jhiTranslate="artemisApp.exam.examSummary.youAreViewingTheExampleSolution"></span>
                                 </tumaet-ui-message>
                             }
@@ -147,7 +147,7 @@
                         @if (exerciseInfos()[exercise.id!].displayExampleSolution) {
                             <div>
                                 @if (exercise.id !== undefined) {
-                                    <jhi-example-solution [exerciseId]="exercise.id" [displayHeader]="false" />
+                                    <jhi-example-solution [attr.data-modeling]="exercise.type === MODELING ? '' : null" [exerciseId]="exercise.id" [displayHeader]="false" />
                                 }
                             </div>
                         } @else {
@@ -166,14 +166,20 @@
                                         />
                                     }
                                     @case (MODELING) {
-                                        <jhi-modeling-exam-summary
-                                            [viewingPurpose]="instructorView() || isTestRun() ? 'staff-preview' : 'owner'"
-                                            [exercise]="exercise"
-                                            [submission]="exerciseInfos()[exercise.id!]!.submission!"
-                                            [isPrinting]="isPrinting()"
-                                            [expandProblemStatement]="expandProblemStatement()"
-                                            [isAfterResultsArePublished]="resultsArePublished"
-                                        />
+                                        @defer (on immediate) {
+                                            <jhi-modeling-exam-summary
+                                                [viewingPurpose]="instructorView() || isTestRun() ? 'staff-preview' : 'owner'"
+                                                [exercise]="exercise"
+                                                [submission]="exerciseInfos()[exercise.id!]!.submission!"
+                                                [isPrinting]="isPrinting()"
+                                                [expandProblemStatement]="expandProblemStatement()"
+                                                [isAfterResultsArePublished]="resultsArePublished"
+                                            />
+                                        } @error {
+                                            <tumaet-ui-message severity="error" data-testid="modeling-editor-load-failed">{{
+                                                'artemisApp.modelingEditor.loadFailed' | artemisTranslate
+                                            }}</tumaet-ui-message>
+                                        }
                                     }
                                     @case (QUIZ) {
                                         <jhi-quiz-exam-summary

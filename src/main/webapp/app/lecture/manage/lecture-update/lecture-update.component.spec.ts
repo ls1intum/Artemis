@@ -19,7 +19,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { Subject, of, throwError } from 'rxjs';
-import { TumAetUiConfirmationService } from '@tumaet/ui-angular';
+import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
@@ -770,6 +770,40 @@ describe('LectureUpdateComponent', () => {
         const saveSpy = vi.spyOn(lectureUpdateComponent, 'save');
         saveButton.click();
         expect(saveSpy).not.toHaveBeenCalled();
+    });
+
+    it('should allow the description at the limit and block it one character over', async () => {
+        await configureValidLectureUpdateForm();
+        const editor: MarkdownEditorMonacoComponent = lectureUpdateComponentFixture.debugElement.query(By.directive(MarkdownEditorMonacoComponent)).componentInstance;
+        const saveButton = lectureUpdateComponentFixture.debugElement.query(By.css('#save-entity')).nativeElement as HTMLButtonElement;
+
+        editor.markdownChange.emit('a'.repeat(50_000));
+        lectureUpdateComponentFixture.detectChanges();
+
+        expect(lectureUpdateComponent.saveBlockedReason()).toBeUndefined();
+        expect(saveButton.getAttribute('aria-disabled')).toBe('false');
+        expect(lectureUpdateComponentFixture.debugElement.query(By.css('[data-testid="lecture-description-length-error"]'))).toBeNull();
+
+        editor.markdownChange.emit('a'.repeat(50_001));
+        lectureUpdateComponentFixture.detectChanges();
+
+        expect(lectureUpdateComponent.saveBlockedReason()).toBe('artemisApp.lecture.editFooter.descriptionTooLong');
+        expect(saveButton.getAttribute('aria-disabled')).toBe('true');
+        expect(editor.ariaInvalid()).toBe(true);
+        expect(lectureUpdateComponentFixture.debugElement.query(By.css('[data-testid="lecture-description-length-error"]'))).not.toBeNull();
+        expect(lectureUpdateComponent.formStatusSections()[0].valid).toBe(false);
+    });
+
+    it('should flush and reject a buffered description over the limit before sending it', async () => {
+        await configureValidLectureUpdateForm();
+        const editor: MarkdownEditorMonacoComponent = lectureUpdateComponentFixture.debugElement.query(By.directive(MarkdownEditorMonacoComponent)).componentInstance;
+        vi.spyOn(editor, 'flushPendingTextChange').mockImplementation(() => editor.markdownChange.emit('a'.repeat(50_001)));
+        const updateSpy = vi.spyOn(lectureService, 'update').mockReturnValue(new Subject<Lecture>());
+
+        lectureUpdateComponent.save();
+
+        expect(updateSpy).not.toHaveBeenCalled();
+        expect(lectureUpdateComponent.saveBlockedReason()).toBe('artemisApp.lecture.editFooter.descriptionTooLong');
     });
 
     describe('isChangeMadeToTitleSection', () => {

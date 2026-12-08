@@ -138,7 +138,8 @@ jobs:
         run: |
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" docker.io/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
+              # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -357,7 +358,8 @@ jobs:
         run: |
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" docker.io/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
+              # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -565,7 +567,8 @@ jobs:
         run: |
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" docker.io/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
+              # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -788,7 +791,8 @@ jobs:
         run: |
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" docker.io/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
+              # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -803,16 +807,13 @@ jobs:
           commit-sha: ${{ inputs.commit_sha }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # Redis (Valkey) is the distributed data provider of this run, not the embedded Hazelcast cluster, so no Hazelcast
-      # instance is created. The suite runs once: the E2E cleanup stops every container on its host, so a second run
-      # on the other provider would have to be serialized behind this one and double the duration.
       - name: Run E2E Playwright tests (PostgreSQL, Local, Multi-Node, Redis)
         id: run-tests-all-non-pr
         # Advisory: a failed test must not fail the phase job. Real outcome via the `tests` output.
         continue-on-error: true
         env:
           FAST_TEST_TIMEOUT_SECONDS: 75
-        run: supporting_scripts/ci/E2E-tests/execute.sh multi-node-redis playwright
+        run: supporting_scripts/ci/E2E-tests/execute.sh multi-node playwright
 
       - name: E2E Teardown
         id: teardown

@@ -23,6 +23,7 @@
         @if (!dateOnly()) {
             <ng-container [ngTemplateOutlet]="timeControls" />
         }
+        <ng-container [ngTemplateOutlet]="nowAction" />
         @if (!hideValidationMessage() && showErrorBorder()) {
             <span [id]="inputId() + '-error'" role="alert" class="tumaet:mt-1 tumaet:block tumaet:text-sm tumaet:text-state-danger">
                 {{ invalidMessageKey() | tumAetUiTranslate }}
@@ -38,8 +39,9 @@
                     <ng-content select="[tumAetUiDatePickerLabelAddon]" />
                 }
                 @if (shouldDisplayTimeZoneWarning()) {
+                    <!-- Font Awesome sizes `.fa-stack` in a stylesheet outside the cascade layers, so the size has to be important. -->
                     <fa-stack
-                        class="tumaet:h-4 tumaet:w-4"
+                        class="tumaet:h-4! tumaet:w-4!"
                         tabindex="0"
                         role="img"
                         [attr.aria-label]="'tumAetUi.datePicker.timeZoneWarning' | tumAetUiTranslate: { timeZone: currentTimeZone }"
@@ -73,8 +75,8 @@
                 (blur)="onBlur(dateInput.value)"
                 (click)="onFieldClick()"
                 (keydown.arrowdown)="openFromInput($event)"
-                class="tumaet-ui-date-picker-input tumaet:box-border tumaet:w-full tumaet:rounded-md tumaet:border tumaet:bg-control-background tumaet:py-2 tumaet:ps-3 tumaet:pe-17 tumaet:text-text tumaet:placeholder:text-muted tumaet:disabled:bg-disabled-background tumaet:disabled:text-disabled tumaet:disabled:opacity-100 tumaet:focus-visible:outline tumaet:focus-visible:outline-2 tumaet:focus-visible:outline-focus tumaet:focus-visible:outline-offset-2"
-                [class]="showErrorBorder() ? 'tumaet:border-state-danger' : 'tumaet:border-control-border'"
+                class="tumaet-ui-date-picker-input tumaet:box-border tumaet:w-full tumaet:rounded-md tumaet:border tumaet:bg-control-background tumaet:text-text tumaet:placeholder:text-muted tumaet:disabled:bg-disabled-background tumaet:disabled:text-disabled tumaet:disabled:opacity-100 tumaet:focus-visible:outline tumaet:focus-visible:outline-2 tumaet:focus-visible:outline-focus tumaet:focus-visible:outline-offset-2"
+                [class]="inputClasses()"
             />
             @if (showClear() && !disabled()) {
                 <button
@@ -132,12 +134,21 @@
         @if (!dateOnly()) {
             <ng-container [ngTemplateOutlet]="timeControls" />
         }
-        <div class="tumaet:mt-3 tumaet:flex tumaet:justify-end">
+        <div class="tumaet:mt-3 tumaet:flex tumaet:justify-end tumaet:gap-2">
+            <ng-container [ngTemplateOutlet]="nowAction" />
             <tumaet-ui-button severity="secondary" variant="text" size="small" (clicked)="close()">
                 <span>{{ 'tumAetUi.datePicker.done' | tumAetUiTranslate }}</span>
             </tumaet-ui-button>
         </div>
     </div>
+</ng-template>
+
+<ng-template #nowAction>
+    @if (showNow()) {
+        <tumaet-ui-button variant="outlined" size="small" [disabled]="disabled() || !nowAllowed()" (clicked)="selectNow()">
+            <span>{{ 'tumAetUi.datePicker.now' | tumAetUiTranslate }}</span>
+        </tumaet-ui-button>
+    }
 </ng-template>
 
 <ng-template #timeControls>

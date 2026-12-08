@@ -11,7 +11,7 @@
                         <span jhiTranslate="artemisApp.upcomingExamsAndExercises.exam"></span>
                     </th>
                     <th scope="col" class="w-[100px]">
-                        <span jhiTranslate="artemisApp.examManagement.testExam.examMode"></span>
+                        <span jhiTranslate="artemisApp.examManagement.practiceExam.examMode"></span>
                     </th>
                     <th scope="col" class="w-[300px]">
                         <span jhiTranslate="artemisApp.upcomingExamsAndExercises.course"></span>
@@ -55,7 +55,7 @@
     }
 
     <!-- Upcoming Exercises Section -->
-    <h4 id="upcoming-exercises-page-heading" class="mt-6!" jhiTranslate="artemisApp.upcomingExamsAndExercises.upcomingExercises"></h4>
+    <h4 id="upcoming-exercises-page-heading" class="mt-6" jhiTranslate="artemisApp.upcomingExamsAndExercises.upcomingExercises"></h4>
     @if (upcomingExercises().length) {
         <table tumAetUiTable [striped]="true" style="table-layout: fixed" data-testid="upcoming-exercises-table" aria-describedby="upcoming-exercises-page-heading">
             <thead>

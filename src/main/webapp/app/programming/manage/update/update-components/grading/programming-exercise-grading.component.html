@@ -4,19 +4,19 @@
     @let manualAssessmentEnabled = programmingExercise().assessmentType === AssessmentType.SEMI_AUTOMATIC;
     @let countOut = programmingExercise().featureBonusPoints !== undefined;
     @let showBonusPoints = countOut || programmingExercise().includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY;
-    <div class="flex flex-col gap-x-4! sm:flex-row">
+    <div class="flex flex-col gap-x-4 sm:flex-row">
         @if (isEditFieldDisplayedRecord().includeExerciseInCourseScoreCalculation) {
-            <div class="mb-4! min-w-0 flex-1">
+            <div class="mb-4 min-w-0 flex-1">
                 <span class="block" jhiTranslate="artemisApp.exercise.includedInOverallScore{{ programmingExercise().course ? 'Course' : 'Exam' }}Label"></span>
                 <jhi-included-in-overall-score-picker
                     [includedInOverallScore]="programmingExercise().includedInOverallScore"
                     (includedInOverallScoreChange)="onIncludedInOverallScoreChange($event)"
-                    [allowNotIncluded]="true"
+                    [allowNotIncluded]="!programmingExerciseCreationConfig().isExamMode"
                 />
             </div>
         }
         @if (isEditFieldDisplayedRecord().bonusPoints && manualAssessmentEnabled && !programmingExerciseCreationConfig().isExamMode) {
-            <div class="mb-4! min-w-0 flex-1">
+            <div class="mb-4 min-w-0 flex-1">
                 <div class="flex items-center gap-2">
                     <span id="feature-bonus-mode-label" jhiTranslate="artemisApp.assessment.featureBonus.mode"></span>
                     <jhi-help-icon text="artemisApp.assessment.featureBonus.modeHelp" />
@@ -44,32 +44,38 @@
             </div>
         }
     </div>
-    <div class="flex flex-col gap-x-4! sm:flex-row">
+    <div class="flex flex-col gap-x-4 sm:flex-row">
         @if (isEditFieldDisplayedRecord().points) {
             <div class="min-w-0 flex-1">
-                <div class="mb-4!" data-testid="points-field">
-                    <label class="label-narrow" jhiTranslate="artemisApp.exercise.points" for="field_points"></label>
+                <div class="mb-4" data-testid="points-field">
+                    <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.points" for="field_points"></label>
                     <span class="text-state-danger" aria-hidden="true">*</span>
                     <jhi-points-input
                         [required]="true"
                         fluid
                         [min]="1"
                         [max]="9999"
+                        [scoreAccuracy]="scoreAccuracy()"
+                        [previousValue]="originalExercise()?.maxPoints"
                         name="points"
                         inputId="field_points"
                         [(ngModel)]="programmingExercise().maxPoints"
                         #maxScore="ngModel"
                     />
-                    @if (maxScore?.invalid && (maxScore?.dirty || maxScore?.touched) && maxScore?.errors) {
-                        <tumaet-ui-message severity="error" class="mt-1 block"><span jhiTranslate="artemisApp.exercise.pointsError"></span></tumaet-ui-message>
+                    @if (maxScore?.hasError('scorePrecision')) {
+                        <tumaet-ui-message severity="error" class="mt-1">
+                            <span jhiTranslate="artemisApp.exercise.form.points.precision" [translateValues]="{ accuracy: scoreAccuracy() }"></span>
+                        </tumaet-ui-message>
+                    } @else if (maxScore?.invalid && (maxScore?.dirty || maxScore?.touched) && maxScore?.errors) {
+                        <tumaet-ui-message severity="error" class="mt-1"><span jhiTranslate="artemisApp.exercise.pointsError"></span></tumaet-ui-message>
                     }
                 </div>
             </div>
         }
         @if (isEditFieldDisplayedRecord().bonusPoints) {
             <div class="min-w-0 flex-1">
-                <div class="mb-4!" [hidden]="!showBonusPoints">
-                    <label class="label-narrow" jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label>
+                <div class="mb-4" [hidden]="!showBonusPoints">
+                    <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label>
                     @if (showBonusPoints) {
                         <span class="text-state-danger" aria-hidden="true">*</span>
                     }
@@ -78,14 +84,20 @@
                         fluid
                         [min]="0"
                         [max]="9999"
+                        [scoreAccuracy]="scoreAccuracy()"
+                        [previousValue]="originalExercise()?.bonusPoints"
                         name="bonusPoints"
                         inputId="field_bonusPoints"
                         [ngModel]="programmingExercise().featureBonusPoints ?? programmingExercise().bonusPoints"
                         (ngModelChange)="setBonusPoints($event)"
                         #bonusPoints="ngModel"
                     />
-                    @if (bonusPoints?.invalid && (bonusPoints?.dirty || bonusPoints?.touched) && bonusPoints?.errors) {
-                        <tumaet-ui-message severity="error" class="mt-1 block" [hidden]="!showBonusPoints">
+                    @if (bonusPoints?.hasError('scorePrecision')) {
+                        <tumaet-ui-message severity="error" class="mt-1">
+                            <span jhiTranslate="artemisApp.exercise.form.bonusPoints.precision" [translateValues]="{ accuracy: scoreAccuracy() }"></span>
+                        </tumaet-ui-message>
+                    } @else if (bonusPoints?.invalid && (bonusPoints?.dirty || bonusPoints?.touched) && bonusPoints?.errors) {
+                        <tumaet-ui-message severity="error" class="mt-1" [hidden]="!showBonusPoints">
                             <span jhiTranslate="artemisApp.exercise.bonusPointsError"></span>
                         </tumaet-ui-message>
                     }
@@ -95,7 +107,7 @@
     </div>
     @if (programmingExercise().staticCodeAnalysisEnabled) {
         <div class="mt-2 mb-6">
-            <label class="label-narrow" jhiTranslate="artemisApp.programmingExercise.maxStaticCodeAnalysisPenalty.title" for="field_maxPenalty"
+            <label class="inline-block mb-[0.1rem]" jhiTranslate="artemisApp.programmingExercise.maxStaticCodeAnalysisPenalty.title" for="field_maxPenalty"
                 >Max Static Code Analysis Penalty</label
             >
             <fa-icon
@@ -120,7 +132,7 @@
             </tumaet-ui-input-group>
             @for (error of maxPenalty.errors! | keyvalue; track error) {
                 @if (maxPenalty.invalid && (maxPenalty.dirty || maxPenalty.touched)) {
-                    <tumaet-ui-message severity="error" class="mt-1 block">
+                    <tumaet-ui-message severity="error" class="mt-1">
                         <div [jhiTranslate]="'artemisApp.exercise.form.maxPenalty' + '.' + error.key"></div>
                     </tumaet-ui-message>
                 }
@@ -128,14 +140,14 @@
         </div>
     }
     @if (isEditFieldDisplayedRecord().submissionPolicy) {
-        <div class="mb-4!">
+        <div class="mb-4">
             <jhi-submission-policy-update
                 [editable]="!programmingExerciseCreationConfig().isEdit"
                 [programmingExercise]="programmingExercise()"
                 (submissionPolicyTypeChange)="calculateFormStatus()"
             />
             @if (programmingExerciseCreationConfig().isEdit) {
-                <tumaet-ui-message severity="info" class="mt-1 block">
+                <tumaet-ui-message severity="info" class="mt-1">
                     <span jhiTranslate="artemisApp.programmingExercise.submissionPolicy.editInGradingInformation"></span>
                     <a [href]="editPolicyUrl()">
                         <span jhiTranslate="artemisApp.programmingExercise.submissionPolicy.goToGradingToEditInformation"></span>
@@ -145,13 +157,14 @@
         </div>
     }
     @if (isEditFieldDisplayedRecord().timeline) {
-        <div class="mb-4!">
+        <div class="mb-4">
             @let programmingExerciseValue = programmingExercise();
             @let exampleSolutionPublicationDateSet =
                 !!programmingExerciseValue.exampleSolutionPublicationDate || !!programmingExerciseValue.exerciseGroup?.exam?.exampleSolutionPublicationDate;
             <jhi-programming-exercise-timeline
                 id="timeline"
                 [isExamMode]="programmingExerciseCreationConfig().isExamMode"
+                [canChangeTestCaseVisibility]="programmingExerciseCreationConfig().isImportFromExistingExercise"
                 [complaintsInCourseEnabled]="programmingExerciseValue.course?.complaintsEnabled ?? false"
                 [exampleSolutionPublicationDateSet]="exampleSolutionPublicationDateSet"
                 [isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord]="isEditFieldDisplayedRecord()"
@@ -175,7 +188,7 @@
         </div>
     }
     @if (isEditFieldDisplayedRecord().assessmentInstructions && programmingExercise().assessmentType === AssessmentType.SEMI_AUTOMATIC) {
-        <div class="mb-4!">
+        <div class="mb-4">
             <label jhiTranslate="artemisApp.exercise.assessmentInstructions" for="gradingInstructions"></label>
             <jhi-grading-instructions-details id="gradingInstructions" [exercise]="programmingExercise()" [editable]="editable()" (criteriaGenerated)="criteriaGenerated.emit()" />
         </div>

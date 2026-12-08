@@ -6,14 +6,12 @@ import { By } from '@angular/platform-browser';
 import { MockDirective, MockPipe } from 'ng-mocks';
 
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
-import {
-    TumAetUiButtonDirective,
-    TumAetUiCheckboxComponent,
-    TumAetUiDatePickerComponent,
-    TumAetUiFormFieldComponent,
-    TumAetUiInputDirective,
-    TumAetUiSelectComponent,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
+import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import dayjs from 'dayjs/esm';
 
 import { CourseRequestFormComponent } from 'app/course/request/course-request-form.component';
@@ -38,6 +36,7 @@ describe('CourseRequestFormComponent', () => {
             endDate: [undefined as dayjs.Dayjs | undefined, [Validators.required]],
             testCourse: [false],
             gradeRelevant: [true],
+            additionalTestCourse: [false],
             reason: ['', [Validators.required]],
         });
 
@@ -281,6 +280,31 @@ describe('CourseRequestFormComponent', () => {
             expect(pickerInput('startDate-input').getAttribute('aria-invalid')).toBe('true');
             expect(pickerInput('endDate-input').getAttribute('aria-invalid')).toBe('true');
             expect(fixture.nativeElement.querySelector('#startDate-missing')).toBeNull();
+        });
+    });
+
+    describe('additional test course', () => {
+        const checkbox = () => fixture.nativeElement.querySelector('input#additionalTestCourse') as HTMLInputElement;
+
+        it('should offer an unchecked checkbox for a regular course', () => {
+            expect(checkbox()).not.toBeNull();
+            expect(checkbox().checked).toBe(false);
+            expect(checkbox().getAttribute('aria-describedby')).toBe('additionalTestCourseHint');
+            expect(fixture.nativeElement.querySelector('#additionalTestCourseHint')).not.toBeNull();
+        });
+
+        it('should write the choice to the form', () => {
+            checkbox().click();
+            fixture.detectChanges();
+
+            expect(form.get('additionalTestCourse')!.value).toBe(true);
+        });
+
+        it('should not offer the checkbox for a request that is a test course itself', () => {
+            form.get('testCourse')!.setValue(true);
+            fixture.detectChanges();
+
+            expect(checkbox()).toBeNull();
         });
     });
 

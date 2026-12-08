@@ -9,13 +9,17 @@ import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.mod
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 
-import { faEye, faFolderOpen, faPlayCircle, faRedo, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
+import { faPlayCircle } from '@fortawesome/free-solid-svg-icons/faPlayCircle';
+import { faRedo } from '@fortawesome/free-solid-svg-icons/faRedo';
+import { faUsers } from '@fortawesome/free-solid-svg-icons/faUsers';
 
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 
 import { NgTemplateOutlet } from '@angular/common';
 import { ExerciseActionButtonComponent } from 'app/shared-ui/components/buttons/exercise-action-button/exercise-action-button.component';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { CodeButtonComponent } from 'app/shared-ui/components/buttons/code-button/code-button.component';
 import { RequestFeedbackButtonComponent } from '../request-feedback-button/request-feedback-button.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -37,7 +41,7 @@ import { OpenCodeEditorButtonComponent } from 'app/course/overview/exercise-deta
     providers: [ExternalCloningService],
     selector: 'jhi-exercise-details-student-actions',
     templateUrl: './exercise-details-student-actions.component.html',
-    styleUrls: ['../../course-overview/course-overview.scss'],
+    styleUrls: ['../../course-overview/course-overview.css'],
     host: {
         '[class]': 'columnClasses()',
     },

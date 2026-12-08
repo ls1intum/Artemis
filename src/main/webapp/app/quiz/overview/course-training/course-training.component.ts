@@ -8,8 +8,11 @@ import { QuizTrainingApi } from 'app/openapi/api/quiz-training-api';
 import { LeaderboardEntry } from 'app/openapi/model/leaderboard-entry';
 import { LeaderboardComponent } from 'app/quiz/overview/course-training/course-training-quiz/leaderboard/leaderboard.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
-import { faCheck, faClock, faQuestion, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
+import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { LeagueBadgeComponent } from 'app/quiz/overview/course-training/league-badge/league-badge.component';
 import dayjs from 'dayjs/esm';
@@ -31,7 +34,7 @@ import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/cou
         QuizTrainingDialogComponent,
     ],
     templateUrl: './course-training.component.html',
-    styleUrl: './course-training.component.scss',
+    styleUrl: './course-training.component.css',
 })
 export class CourseTrainingComponent {
     private readonly router = inject(Router);

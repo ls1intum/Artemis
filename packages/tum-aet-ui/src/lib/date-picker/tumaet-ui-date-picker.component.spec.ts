@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser';
 import { FormField, form, required } from '@angular/forms/signals';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
 import dayjs from 'dayjs/esm';
+import utc from 'dayjs/esm/plugin/utc';
 import { TumAetUiDatePickerComponent } from './tumaet-ui-date-picker.component';
 
 @Component({
@@ -50,6 +51,7 @@ describe('TumAetUiDatePickerComponent', () => {
     });
 
     afterEach(() => {
+        vi.unstubAllEnvs();
         vi.useRealTimers();
         vi.restoreAllMocks();
     });
@@ -57,6 +59,31 @@ describe('TumAetUiDatePickerComponent', () => {
     function input(): HTMLInputElement {
         return fixture.debugElement.query(By.css('input[type="text"]')).nativeElement;
     }
+
+    it('uses the normal padding by default and the compact one for the small size', () => {
+        expect(input().className).toContain('tumaet:py-2');
+        expect(input().className).not.toContain('tumaet:text-sm');
+        expect(fixture.nativeElement.classList).not.toContain('tumaet-ui-date-picker--small');
+
+        fixture.componentRef.setInput('size', 'small');
+        fixture.detectChanges();
+
+        // a toolbar field: the text of a small input and less room, but still the end padding for the clear and calendar buttons
+        expect(input().className).toContain('tumaet:text-sm');
+        expect(input().className).toContain('tumaet:py-1.5');
+        expect(input().className).toContain('tumaet:pe-16');
+        expect(input().className).not.toContain('tumaet:py-2 ');
+        expect(fixture.nativeElement.classList).toContain('tumaet-ui-date-picker--small');
+    });
+
+    it('keeps the error border when the size changes', () => {
+        fixture.componentRef.setInput('size', 'small');
+        fixture.componentRef.setInput('invalid', true);
+        fixture.detectChanges();
+
+        expect(input().className).toContain('tumaet:border-state-danger');
+        expect(input().className).toContain('tumaet:text-sm');
+    });
 
     it('reflects an external value as formatted text and is valid', () => {
         fixture.componentRef.setInput('value', dayjs('2026-06-13T08:30'));
@@ -250,10 +277,88 @@ describe('TumAetUiDatePickerComponent', () => {
         expect(input().getAttribute('role')).toBe('combobox');
         expect(input().getAttribute('aria-expanded')).toBe('true');
         expect(input().getAttribute('aria-controls')).toBe(dialog?.id);
-        (document.querySelector('[role="dialog"] tumaet-ui-button button') as HTMLElement).click();
+        pickerButton('Done')!.click();
         fixture.detectChanges();
         expect(document.querySelector('tumaet-ui-calendar')).toBeNull();
         expect(document.activeElement).toBe(trigger);
+    });
+
+    function pickerButton(label: string, container: ParentNode = document.querySelector('[role="dialog"]')!): HTMLButtonElement | undefined {
+        return Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent.trim() === label);
+    }
+
+    it('selects the current instant at click time and closes the dialog', () => {
+        fixture.componentRef.setInput('value', dayjs('2026-07-15T14:37:00'));
+        openPanel();
+        vi.setSystemTime(new Date('2026-07-15T14:37:26.123'));
+
+        pickerButton('Now')!.click();
+        fixture.detectChanges();
+
+        expect(component.value()?.valueOf()).toBe(Date.now());
+        expect(input().value).toBe('15.07.2026 14:37');
+        expect(input().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('selects Now in a combined inline picker and honors its disabled state', () => {
+        fixture.componentRef.setInput('inline', true);
+        fixture.componentRef.setInput('disabled', true);
+        fixture.detectChanges();
+        const button = pickerButton('Now', fixture.nativeElement)!;
+        expect(button.disabled).toBe(true);
+        button.click();
+        expect(component.value()).toBeUndefined();
+
+        fixture.componentRef.setInput('disabled', false);
+        fixture.detectChanges();
+        button.click();
+        expect(component.value()?.valueOf()).toBe(Date.now());
+    });
+
+    it.each([
+        ['America/Los_Angeles', 'min', '2026-07-16T05:00:00Z', '2026-07-16T12:00:00Z'],
+        ['Europe/Berlin', 'max', '2026-07-15T22:30:00Z', '2026-07-15T12:00:00Z'],
+    ] as const)('respects the local calendar day in %s for a UTC %s', (timezone, bound, now, limit) => {
+        vi.stubEnv('TZ', timezone);
+        dayjs.extend(utc);
+        vi.setSystemTime(new Date(now));
+        fixture.componentRef.setInput(bound, dayjs.utc(limit));
+        openPanel();
+
+        const button = pickerButton('Now')!;
+        expect(button.disabled).toBe(true);
+        button.click();
+        expect(component.value()).toBeUndefined();
+    });
+
+    it.each([
+        ['min', '2026-07-16'],
+        ['max', '2026-07-14'],
+    ] as const)('disables Now when today is outside the %s date', (bound, date) => {
+        fixture.componentRef.setInput(bound, dayjs(date));
+        openPanel();
+        const button = pickerButton('Now')!;
+        expect(button.disabled).toBe(true);
+        button.click();
+        expect(component.value()).toBeUndefined();
+    });
+
+    it.each([
+        ['min', '2026-07-16', true],
+        ['max', '2026-07-15', false],
+    ] as const)('updates Now when the open picker crosses its %s day boundary', async (bound, date, disabledBeforeMidnight) => {
+        vi.useRealTimers();
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        vi.setSystemTime(new Date('2026-07-15T23:59:59'));
+        fixture.componentRef.setInput(bound, dayjs(date));
+        openPanel();
+        const button = pickerButton('Now')!;
+        expect(button.disabled).toBe(disabledBeforeMidnight);
+
+        await vi.advanceTimersByTimeAsync(1100);
+        await fixture.whenStable();
+
+        expect(button.disabled).toBe(!disabledBeforeMidnight);
     });
 
     describe('startAt', () => {
@@ -626,6 +731,7 @@ describe('TumAetUiDatePickerComponent', () => {
             fixture.detectChanges();
             expect(document.querySelector('tumaet-ui-calendar')).not.toBeNull();
             expect(document.querySelector('[role="dialog"] input[aria-label="Hour"]')).toBeNull();
+            expect(pickerButton('Now')).toBeUndefined();
         });
     });
 
@@ -683,6 +789,7 @@ describe('TumAetUiDatePickerComponent', () => {
 
             const dialog = document.querySelector('[role="dialog"]')!;
             expect(dialog.getAttribute('aria-label')).toBe('Choose time');
+            expect(pickerButton('Now')).toBeUndefined();
             expect(dialog.querySelector('tumaet-ui-calendar')).toBeNull();
             expect(timeField('Hour')).not.toBeNull();
             expect(timeField('Minute')).not.toBeNull();

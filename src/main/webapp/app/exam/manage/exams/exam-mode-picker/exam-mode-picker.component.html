@@ -1,4 +1,4 @@
-<div data-testid="exam-mode-picker" class="flex flex-col items-start gap-3!">
+<div data-testid="exam-mode-picker" class="flex flex-col items-start gap-3">
     <tumaet-ui-button-group>
         <button
             tumAetUiButton
@@ -9,8 +9,8 @@
             [disabled]="disableInput()"
             [attr.aria-pressed]="isRealExam()"
             (click)="setExamMode(ExamMode.REAL)"
-            jhiTranslate="artemisApp.examManagement.testExam.realExam"
-            [tumAetUiTooltip]="'artemisApp.examManagement.testExam.realExamTooltip' | artemisTranslate"
+            jhiTranslate="artemisApp.examManagement.practiceExam.realExam"
+            [tumAetUiTooltip]="'artemisApp.examManagement.practiceExam.realExamTooltip' | artemisTranslate"
         ></button>
         <button
             tumAetUiButton
@@ -21,8 +21,8 @@
             [disabled]="disableInput()"
             [attr.aria-pressed]="!isRealExam()"
             (click)="selectPracticeExam()"
-            jhiTranslate="artemisApp.examManagement.testExam.testExam"
-            [tumAetUiTooltip]="'artemisApp.examManagement.testExam.testExamTooltip' | artemisTranslate"
+            jhiTranslate="artemisApp.examManagement.practiceExam.practiceExam"
+            [tumAetUiTooltip]="'artemisApp.examManagement.practiceExam.practiceExamTooltip' | artemisTranslate"
         ></button>
     </tumaet-ui-button-group>
     @if (!isRealExam()) {
@@ -36,12 +36,12 @@
                     [disabled]="disableInput()"
                     (checkedChange)="setSupervisedSession($event)"
                 />
-                <label for="supervised-session" jhiTranslate="artemisApp.examManagement.testExam.supervisedSession"></label>
+                <label for="supervised-session" jhiTranslate="artemisApp.examManagement.practiceExam.supervisedSession"></label>
             </div>
             <p
                 id="supervised-session-description"
                 class="m-0 max-w-prose text-sm text-muted-color"
-                jhiTranslate="artemisApp.examManagement.testExam.supervisedSessionDescription"
+                jhiTranslate="artemisApp.examManagement.practiceExam.supervisedSessionDescription"
             ></p>
         </div>
     }

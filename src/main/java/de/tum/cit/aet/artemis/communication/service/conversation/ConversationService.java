@@ -5,8 +5,11 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -30,6 +33,7 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
+import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChatListEntry;
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.CommunicationCrudAction;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
@@ -176,11 +180,12 @@ public class ConversationService {
      * @return list of conversations in the course for which the user is a member
      */
     public List<ConversationDTO> getConversationsOfUser(Course course, User requestingUser) {
+        Map<Long, List<OneToOneChatListEntry>> directChatsById = Map.of();
         var conversationsOfUser = new ArrayList<Conversation>();
         List<Channel> channelsOfUser;
         if (course.getCourseInformationSharingConfiguration().isMessagingEnabled()) {
-            var oneToOneChatsOfUser = oneToOneChatRepository.findAllWithParticipantsAndUserCourseRolesByCourseIdAndUserId(course.getId(), requestingUser.getId());
-            conversationsOfUser.addAll(oneToOneChatsOfUser);
+            directChatsById = oneToOneChatRepository.findVisibleChatListEntries(course.getId(), requestingUser.getId()).stream()
+                    .collect(Collectors.groupingBy(OneToOneChatListEntry::chatId, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
 
             var groupChatsOfUser = groupChatRepository.findGroupChatsOfUserWithParticipantsAndUserCourseRoles(course.getId(), requestingUser.getId());
             conversationsOfUser.addAll(groupChatsOfUser);
@@ -193,11 +198,18 @@ public class ConversationService {
         var filteredChannels = isOnlyStudent ? filterVisibleChannelsForStudents(channelsOfUser.stream()).toList() : channelsOfUser;
         conversationsOfUser.addAll(filteredChannels);
 
-        var conversationIds = conversationsOfUser.stream().map(Conversation::getId).toList();
+        var conversationIds = Stream.concat(directChatsById.keySet().stream(), conversationsOfUser.stream().map(Conversation::getId)).toList();
         var userConversationInfos = conversationRepository.getUserInformationForConversations(conversationIds, requestingUser.getId()).stream()
                 .collect(Collectors.toMap(UserConversationInfo::getConversationId, Function.identity()));
-        var generalConversationInfos = conversationRepository.getGeneralInformationForConversations(conversationIds).stream()
-                .collect(Collectors.toMap(GeneralConversationInfo::getConversationId, Function.identity()));
+        // Every course member takes part in a course-wide channel, so its participants are not counted row by row but taken from the course member count below
+        var conversationsWithParticipantCount = conversationsOfUser.stream().filter(conversation -> !(conversation instanceof Channel channel && channel.getIsCourseWide()))
+                .map(Conversation::getId);
+        var conversationIdsWithParticipantCount = Stream.concat(directChatsById.keySet().stream(), conversationsWithParticipantCount).toList();
+        Map<Long, GeneralConversationInfo> generalConversationInfos = new HashMap<>();
+        if (!conversationIdsWithParticipantCount.isEmpty()) {
+            conversationRepository.getGeneralInformationForConversations(conversationIdsWithParticipantCount)
+                    .forEach(generalInfo -> generalConversationInfos.put(generalInfo.getConversationId(), generalInfo));
+        }
 
         Integer numberOfCourseMembers = null;
         for (Channel channel : filteredChannels) {
@@ -205,14 +217,17 @@ public class ConversationService {
                 if (numberOfCourseMembers == null) {
                     numberOfCourseMembers = courseRepository.countCourseMembers(course.getId());
                 }
-                generalConversationInfos.get(channel.getId()).setNumberOfParticipants(numberOfCourseMembers);
+                generalConversationInfos.put(channel.getId(), new GeneralConversationInfo(channel.getId(), numberOfCourseMembers));
             }
         }
 
-        Stream<ConversationSummary> conversationSummaries = conversationsOfUser.stream()
-                .map(conversation -> new ConversationSummary(conversation, userConversationInfos.get(conversation.getId()), generalConversationInfos.get(conversation.getId())));
+        var directChatDTOs = directChatsById.entrySet().stream().map(entry -> conversationDTOService.convertOneToOneChatToDto(entry.getValue(), requestingUser.getId(),
+                userConversationInfos.get(entry.getKey()), generalConversationInfos.get(entry.getKey())));
+        var otherConversationDTOs = conversationsOfUser.stream()
+                .map(conversation -> new ConversationSummary(conversation, userConversationInfos.get(conversation.getId()), generalConversationInfos.get(conversation.getId())))
+                .map(summary -> conversationDTOService.convertToDTO(summary, requestingUser));
 
-        List<ConversationDTO> conversationDTOs = conversationSummaries.map(summary -> conversationDTOService.convertToDTO(summary, requestingUser)).toList();
+        List<ConversationDTO> conversationDTOs = Stream.concat(directChatDTOs, otherConversationDTOs).toList();
         conversationDTOService.fillSubTypeReferenceDates(conversationDTOs);
         return conversationDTOs;
     }

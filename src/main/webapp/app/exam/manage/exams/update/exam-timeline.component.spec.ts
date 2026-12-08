@@ -4,7 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
 import { MockPipe } from 'ng-mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular';
+import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -44,12 +44,12 @@ describe('ExamTimelineComponent', () => {
     });
 
     it('should use the working-window labels for a test exam', () => {
-        fixture.componentRef.setInput('testExam', true);
+        fixture.componentRef.setInput('practiceExam', true);
 
         expect(component.timelineItems().map((item) => item.labelStringKey)).toEqual([
             'artemisApp.examManagement.visibleDate',
-            'artemisApp.examManagement.testExam.startDate',
-            'artemisApp.examManagement.testExam.endDate',
+            'artemisApp.examManagement.practiceExam.startDate',
+            'artemisApp.examManagement.practiceExam.endDate',
         ]);
     });
 

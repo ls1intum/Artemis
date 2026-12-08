@@ -1,5 +1,6 @@
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faFlag, faFolderOpen } from '@fortawesome/free-solid-svg-icons';
+import { faFlag } from '@fortawesome/free-solid-svg-icons/faFlag';
+import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
 import { Component, OnInit, ViewEncapsulation, computed, inject, input, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
@@ -21,8 +22,8 @@ import { getLinkToSubmissionAssessment } from 'app/foundation/util/navigation.ut
 import { getExerciseDueDate, hasExerciseDueDatePassed } from 'app/exercise/util/exercise.utils';
 import { AssessmentWarningComponent } from 'app/assessment/manage/assessment-warning/assessment-warning.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewOptions } from 'app/shared-ui/table-view/table-view';
@@ -45,7 +46,7 @@ class ExerciseForTeam extends Exercise {
 @Component({
     selector: 'jhi-team-participation-table',
     templateUrl: './team-participation-table.component.html',
-    styleUrls: ['./team-participation-table.component.scss'],
+    styleUrls: ['./team-participation-table.component.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
         FaIconComponent,

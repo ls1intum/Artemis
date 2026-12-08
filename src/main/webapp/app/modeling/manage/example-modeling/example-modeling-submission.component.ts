@@ -4,7 +4,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { ExampleSubmissionApi } from 'app/openapi/api/example-submission-api';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
-import { UMLModel, importDiagram } from '@tumaet/apollon';
+import { UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
 import { ExampleSubmission, ExampleSubmissionMode } from 'app/assessment/shared/entities/example-submission.model';
 import { Feedback, FeedbackCorrectionError, FeedbackCorrectionStatus, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
@@ -23,7 +23,10 @@ import { parseJson } from 'app/foundation/util/json.util';
 import { ExampleSubmissionAssessCommand, FeedbackMarker } from 'app/exercise/example-submission/example-submission-assess-command';
 import { getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Course } from 'app/course/shared/entities/course.model';
-import { faCheck, faClipboardCheck, faSave, faShapes } from '@fortawesome/free-solid-svg-icons';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faClipboardCheck } from '@fortawesome/free-solid-svg-icons/faClipboardCheck';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faShapes } from '@fortawesome/free-solid-svg-icons/faShapes';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { EMPTY, Observable, Subject, defer, forkJoin, of } from 'rxjs';
 import { isEqual } from 'lodash-es';
@@ -39,7 +42,9 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { ModelingEditorTopLeftDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-top-left.directive';
 import { ScoreDisplayComponent } from 'app/exercise/score-display/score-display.component';
 import { AssessmentWorkspaceComponent } from 'app/assessment/manage/assessment-workspace/assessment-workspace.component';
-import { TumAetUiButtonDirective, TumAetUiInputDirective, TumAetUiSelectButtonComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { TranslateService } from '@ngx-translate/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -56,7 +61,7 @@ interface AssessmentSave {
 @Component({
     selector: 'jhi-example-modeling-submission',
     templateUrl: './example-modeling-submission.component.html',
-    styleUrls: ['./example-modeling-submission.component.scss'],
+    styleUrls: ['./example-modeling-submission.component.css'],
     imports: [
         TranslateDirective,
         FormsModule,
@@ -383,6 +388,10 @@ export class ExampleModelingSubmissionComponent implements OnInit, FeedbackMarke
         }
         if (!this.hasValidFeedbackScores(assessment.feedbacks)) {
             this.alertService.error('artemisApp.modelingAssessment.invalidAssessments');
+            return EMPTY;
+        }
+        if (!this.modelingAssessmentService.isFeedbackTextValid(assessment.feedbacks)) {
+            this.alertService.error('artemisApp.modelingAssessmentEditor.messages.feedbackTextTooLong');
             return EMPTY;
         }
         const current = this.exampleSubmission();

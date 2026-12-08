@@ -3,10 +3,11 @@ import { Exercise, ExerciseType, IncludedInOverallScore } from 'app/exercise/sha
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { GradeType } from 'app/assessment/shared/entities/grading-scale.model';
-import { faAward, faClipboard } from '@fortawesome/free-solid-svg-icons';
+import { faAward } from '@fortawesome/free-solid-svg-icons/faAward';
+import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { BonusStrategy } from 'app/assessment/shared/entities/bonus.model';
-import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
 import { roundScorePercentSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { MIN_SCORE_GREEN, MIN_SCORE_ORANGE } from 'app/app.constants';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
@@ -14,7 +15,7 @@ import { captureException } from 'app/core/error-reporting/capture-exception';
 import { isExamResultPublished, isRealExam } from 'app/exam/overview/exam.utils';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { CollapsibleCardComponent } from '../collapsible-card/collapsible-card.component';
-import { TumAetUiTableDirective } from '@tumaet/ui-angular';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NoDataComponent } from 'app/shared-ui/components/no-data/no-data-component';
 import { GradingKeyTableComponent } from 'app/assessment/manage/grading/grading-key/grading-key-table.component';
@@ -52,13 +53,13 @@ export class ExamResultOverviewComponent implements OnInit {
     // Derived from the (async) studentExamWithGrade input — computed so the grading-key card renders under zoneless
     // once the grade DTO arrives (previously set only in ngOnInit via setExamGrade + a manual detectChanges).
     readonly gradingScaleExists = computed(() => this.hasAutomaticScore() && !!this.areResultsPublished() && !!this.studentExamWithGrade()?.studentResult?.overallGrade);
-    readonly isTestExam = computed(() => !isRealExam(this.studentExamWithGrade()?.studentExam?.exam));
-    readonly pendingExerciseIds = computed(() => new Set(this.isTestExam() ? (this.studentExamWithGrade()?.pendingExerciseIds ?? []) : []));
-    readonly hasAutomaticScore = computed(() => !this.isTestExam() || (this.studentExamWithGrade()?.maxPoints > 0 && this.pendingExerciseIds().size === 0));
+    readonly isPracticeExam = computed(() => !isRealExam(this.studentExamWithGrade()?.studentExam?.exam));
+    readonly pendingExerciseIds = computed(() => new Set(this.isPracticeExam() ? (this.studentExamWithGrade()?.pendingExerciseIds ?? []) : []));
+    readonly hasAutomaticScore = computed(() => !this.isPracticeExam() || (this.studentExamWithGrade()?.maxPoints > 0 && this.pendingExerciseIds().size === 0));
     readonly manuallyAssessedExerciseIds = computed(
         () =>
             new Set(
-                (this.isTestExam() ? (this.studentExamWithGrade()?.studentExam?.exercises ?? []) : [])
+                (this.isPracticeExam() ? (this.studentExamWithGrade()?.studentExam?.exercises ?? []) : [])
                     .filter(
                         (exercise) =>
                             exercise.type !== ExerciseType.QUIZ &&
@@ -143,7 +144,7 @@ export class ExamResultOverviewComponent implements OnInit {
     }
 
     private updateLocalVariables() {
-        this.showResultOverview.set(!!(this.areResultsPublished() && (this.isTestExam() || this.hasAtLeastOneResult())));
+        this.showResultOverview.set(!!(this.areResultsPublished() && (this.isPracticeExam() || this.hasAtLeastOneResult())));
         this.showIncludedInScoreColumn.set(this.containsExerciseThatIsNotIncludedCompletely());
         this.maxPoints.set(this.studentExamWithGrade()?.maxPoints ?? 0);
         this.isBonusGradingKeyDisplayed.set(this.studentExamWithGrade().studentResult.gradeWithBonus?.bonusGrade != undefined);

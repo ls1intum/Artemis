@@ -17,7 +17,12 @@ Gradle-related pull requests, it also runs directly on pushes to `develop`, `mai
 OpenSSF Scorecard only treats the committed `gradle-wrapper.jar` as a verified binary when it can
 associate a successful Gradle wrapper validation workflow with the latest commit, which it cannot do
 reliably through a reusable-workflow call alone. The direct push trigger provides that evidence while
-the reusable call keeps wrapper validation inside the existing required PR gate.
+the reusable call keeps wrapper validation inside the existing required PR gate. On a push, `ci.yml` skips its own
+call, so the wrapper is validated once per commit.
+
+`security-scans.yml` is called by `ci.yml` and keeps its weekly `schedule:` for the scan of the whole history, as
+`ci-sonar.yml` keeps its manual trigger. The other events that start workflows next to `ci.yml` are
+`pull_request_target` (`pr-automation.yml`), which needs a write token, and the `workflow_run` listeners below.
 
 `scorecard.yml` starts after that direct validation succeeds on `develop`, using a `workflow_run`
 trigger. Starting both workflows on the same push lets Scorecard finish before validation and flag
@@ -51,6 +56,9 @@ ci.yml                                                            (single entry 
 │   ADVISORY — runs for signal, never blocks merge:
 ├── codeql          ── uses ci-codeql.yml         (Java + JS/TS security scan; non-fork; not gated)
 ├── coverage-report                 (internal PRs; posts the coverage table at ~test time; not a check, not gated)
+├── security        ── uses security-scans.yml    (develop pushes and PRs against develop with changes outside documentation/; Semgrep, gitleaks, OSV, Trivy)
+├── android         ── uses test-android.yml      (only with the repository variable ANDROID_E2E=true; non-fork, non-draft, build-relevant; self-hosted Android runner)
+├── pr-title                        (pull requests; module prefix of the title; also runs on title edits)
 │
 │   DEPLOY — develop only, never on a PR:
 ├── deploy-docs                  (publishes the docs to GitHub Pages; needs `docs`; job-level `pages` concurrency)
@@ -162,8 +170,9 @@ The umbrella workflow groups runs by PR number and sets `cancel-in-progress` for
 A new push cancels the previous revision so its E2E jobs release their self-hosted runners and the
 new revision can start.
 
-The `Cancel Closed PR CI` workflow also cancels active umbrella runs when the PR is closed or
-merged. It looks up the exact `ci-pr-{N}` concurrency group and confirms the PR is still closed
+The `cancel-ci` job of `pr-automation.yml` also cancels active umbrella runs when the PR is closed or
+merged. Because the security scans, the Android E2E tests and the title check are jobs of the umbrella, this
+cancels them too. It looks up the exact `ci-pr-{N}` concurrency group and confirms the PR is still closed
 before requesting cancellation. The closure workflow uses trusted base code and leaves the CI
 run for the resulting `develop` push in its own group.
 
@@ -277,7 +286,7 @@ relative to the merge base with the actual PR target; missing history falls back
   unknown inputs and broad selections retain the seven-shard suite. `get_changed_modules.sh` retains
   its conservative CSV interface for other callers.
 - **Client:** `pnpm run test:ci:affected --base-ref <fetched-pr-target-ref>` expands changed Angular templates
-  and styles to their TypeScript owners, including Sass imports, then uses Vitest's transitive dependency
+  and styles to their TypeScript owners, including stylesheet imports, then uses Vitest's transitive dependency
   graph for both ordinary and Monaco specs. Specs importing Node's filesystem APIs always run because
   source reads do not create graph edges. These guards do not suppress the full-suite fallback when the
   changed source has no related specs: every changed source or resource owner must have a graph
@@ -351,6 +360,26 @@ if the dedicated workflow is removed without a replacement.
   `python3 supporting_scripts/check_action_pinning.py`; its unit test is
   `supporting_scripts/test_check_action_pinning.py`.
 
+## Gradle build cache
+
+`gradle.properties` sets `org.gradle.caching=true`. Gradle then stores task outputs, compiled classes above all,
+in the local build cache, and `setup-gradle` saves that cache with the rest of the Gradle home. As with the
+dependency cache, only `develop` runs write it; pull request and merge queue runs restore the entry of the same job
+and only read it.
+
+A pull request that changes no test source and no public signature in `src/main/java` gets `compileTestJava` from the
+cache, provided its job's `develop` run saved an entry for the same inputs: Gradle keys test compilation on the test
+sources and on the ABI of the main classes, not on their method bodies. `compileJava` itself recompiles whenever any main source
+changes, since the server is a single Gradle project. Jobs on the same run do not share the cache with each other; they
+start in parallel and each one reads what its own `develop` run saved.
+
+Two exceptions keep the cache from changing what CI checks:
+
+- `Test` tasks never use the cache (`gradle/test.gradle`). Their results depend on Docker, Testcontainers and images
+  that Gradle does not track, and CI reads each run's console log for failed tests and server starts.
+- `ci-codeql.yml` builds with `--no-build-cache`. CodeQL extracts Java by tracing javac, so classes taken from the cache
+  would be missing from its database.
+
 ## Reusable workflows — `ci-*.yml`
 
 Most `ci-*.yml` files have `on: workflow_call:` and are invoked only by `ci.yml`. `ci-gradle-wrapper.yml` also has the direct push trigger documented above. Rules:
@@ -373,7 +402,6 @@ These workflows are intentionally NOT folded into the umbrella:
 | Workflow | Reason |
 |---|---|
 | `codeql-analysis.yml` | Holds only the weekly `schedule:` cron (cron cannot live in a `workflow_call` child). The PR/push CodeQL signal is folded into the umbrella as the advisory `codeql` job (→ `ci-codeql.yml`), which the scheduled remnant also reuses. |
-| `test-android.yml` | Different self-hosted runner pool, clones a separate repo, 60-minute job. |
 | `publish-hyperion-sandbox-image.yml` | Manual publication of independently versioned Hyperion toolchain images; separate from Artemis application releases. |
 | `test-mysql.yml` | Manual-only (`workflow_dispatch`). Sibling DB engine to PostgreSQL. |
 | `nightly-lti-interop.yml` | Scheduled default-branch interop check; not part of PR/push CI. |
@@ -384,7 +412,8 @@ These workflows are intentionally NOT folded into the umbrella:
 | `deploy-documentation.yml` | **Split:** the automatic develop-push docs deploy is now ci.yml's `deploy-docs` job (reusing `ci-docs.yml`'s build); this file is the `workflow_dispatch` manual-redeploy fallback. Both share the `pages` concurrency group. |
 | `testserver-deployment.yml`, `prod-like-deployment.yml` | Manual deploy workflows. |
 | `pullrequest-coverage-reporter.yml` | **Fork PRs only.** Posts the coverage table for fork PRs (where an in-run token can't write); hardened against a `workflow_run` pwn-request. Internal PRs use `ci.yml`'s in-run `coverage-report` job instead, so the table appears at ~test time rather than after the run. |
-| All `pull_request_target` / `issues` / `schedule` workflows | Need elevated tokens or run on different trigger surfaces. |
+| `pr-automation.yml` | The single `pull_request_target` workflow: labels, author assignment, the `ready for review` label, the `ready to merge` and description validators and the cancellation of a closed PR's CI. These jobs need a write token or secrets, which a fork's `pull_request` run never gets. Each job's `if` selects the event actions it handles, so every pull request event starts this workflow at most once. GitHub always runs the default branch's copy, so a pull request cannot test its own changes to it. |
+| All `issues` / `schedule` workflows | Run on different trigger surfaces. |
 
 The documentation maintenance link check resolves root-relative site URLs against the checked-out documentation
 root before filtering to external HTTP(S) links. Maintenance issue bodies stay below GitHub's limit; oversized
@@ -439,6 +468,56 @@ permission to the jobs that create report check runs.
 
 Regression tests for delayed readiness, unavailable nodes and image revision mismatches run
 with `pnpm run test:rules` (or select `supporting_scripts/ci/E2E-tests/setup.spec.mjs`).
+
+## Docker Hub images on the self-hosted runners
+
+The jobs on the self-hosted runners never pull from Docker Hub. Docker Hub limits anonymous pulls per IP address,
+and the runners share few addresses, so when the allowance is used up a pull stalls without an error: Testcontainers
+reports `Docker image pull has not made progress` and the E2E setup cannot provision the exercise images. The AET
+Harbor instance runs a proxy cache for Docker Hub, `harbor.aet.cit.tum.de/dockerhub-ghr-proxy`, and every Docker Hub
+image comes through it:
+
+- `supporting_scripts/ci/pull-through-registry-proxy.sh` pulls a Docker Hub image from the cache and tags it with
+  its original name, so compose files and the Artemis build agent find it under the name they ask for. Images of other
+  registries (`ghcr.io`, `quay.io`, ...) are pulled directly. The E2E jobs use it for the exercise images and for all
+  images of the compose stack (with `--refresh`, in place of `docker compose pull`); the Android job uses it for the
+  MySQL image.
+- `.github/actions/testcontainers-registry-proxy` pulls the Ryuk image and sets `TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX`
+  for the server test jobs, so Testcontainers sends all its Docker Hub pulls to the cache. It also provisions the two
+  exercise images that `LocalCIDockerImageIntegrationTest` preloads, under their original names: with the prefix set,
+  Testcontainers would cache them under the proxy name, and the build agent, which asks for the original name, would
+  pull them from Docker Hub on a cold runner.
+- The small Alpine container that returns the ownership of leftover files before a checkout is pulled through the
+  cache as well.
+
+There is deliberately no fallback to Docker Hub: it would hide a broken cache until Docker Hub throttles the runners
+again. When the cache cannot be reached, the helper fails after a ten second probe with `Registry proxy unreachable`.
+The runners must therefore be able to connect to `harbor.aet.cit.tum.de:443`. Check it from a runner with
+`curl -sS -o /dev/null -w '%{http_code}\n' https://harbor.aet.cit.tum.de/v2/`, which prints `401` when the cache
+answers.
+
+The runners also have a Docker registry mirror in `/etc/docker/daemon.json`, `docker-mirror.aet.cit.tum.de:8765`, which
+serves Docker Hub images at the registry root. It is a transparent path for every project that shares the runners,
+but it only applies to images with a Docker Hub name, and the Docker daemon falls back to Docker Hub when the
+mirror does not answer, after a connect timeout on every pull. That is why the Artemis jobs name Harbor explicitly
+instead of relying on it: the helper pulls from `harbor.aet.cit.tum.de/dockerhub-ghr-proxy`, which the mirror does not
+touch, and fails visibly.
+
+The Harbor check above says nothing about the mirror, because they are separate endpoints. Check the mirror on its own
+from a runner when pulls stall. `docker info --format '{{json .RegistryConfig.Mirrors}}'` prints the mirrors the Docker
+daemon actually uses; a change to `/etc/docker/daemon.json` only counts after `systemctl reload docker`. Then
+`curl -sS -o /dev/null -w '%{http_code}\n' https://docker-mirror.aet.cit.tum.de:8765/v2/` prints `200` when each
+mirror answers. A mirror entry that points at a host the runners cannot reach makes every pull slow.
+
+Images that Docker pulls by itself during a job are not covered by the helper or the action. Adding such an image to
+the helper does not help when a command pulls it again: `docker pull`, `docker run --pull=always` and
+`docker compose pull` contact Docker Hub for a Docker Hub name whatever the helper provisioned, and the Testcontainers
+prefix does not affect Docker CLI commands. Replace those pulls with the helper (`--refresh` forces a fresh pull) or
+name the Harbor image directly (`harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/postgres:18` instead of
+`postgres:18`). The images of a job `container:` or of `services:` are pulled by the runner before the first step runs,
+so neither the helper nor the action can route them; name the Harbor image in the declaration. No workflow declares
+either today. A Docker Hub image in a workflow of a GitHub-hosted runner needs no change, because those runners have
+their own allowance.
 
 ## Concurrency model
 

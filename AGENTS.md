@@ -5,15 +5,17 @@
 Read the checked-in skill for the task at hand. Installation is optional for reading these files;
 see [Work with AI](documentation/docs/developer/work-with-ai.mdx) for native skill discovery.
 
-| Task                                                        | Guidance                                                   |
-| ----------------------------------------------------------- | ---------------------------------------------------------- |
-| Run, write, or debug Playwright E2E tests                   | [e2e-pr-check](skills/e2e-pr-check/SKILL.md)               |
-| Diagnose failed, stuck, or missing CI checks                | [ci-triage](skills/ci-triage/SKILL.md)                     |
-| Change server Java or investigate an architecture violation | [server-arch-gates](skills/server-arch-gates/SKILL.md)     |
-| Change a database schema or fix a failing changeset         | [liquibase-migration](skills/liquibase-migration/SKILL.md) |
-| Change Angular application or TUM AET UI code               | [client-conventions](skills/client-conventions/SKILL.md)   |
-| Write or debug JUnit or Vitest tests                        | [write-tests](skills/write-tests/SKILL.md)                 |
-| Set up, build, or troubleshoot the local application        | [local-setup](skills/local-setup/SKILL.md)                 |
+| Task                                                          | Guidance                                                   |
+| ------------------------------------------------------------- | ---------------------------------------------------------- |
+| Run, write, or debug Playwright E2E tests                     | [e2e-pr-check](skills/e2e-pr-check/SKILL.md)               |
+| Diagnose failed, stuck, or missing CI checks                  | [ci-triage](skills/ci-triage/SKILL.md)                     |
+| Change server Java or investigate an architecture violation   | [server-arch-gates](skills/server-arch-gates/SKILL.md)     |
+| Change a database schema or fix a failing changeset           | [liquibase-migration](skills/liquibase-migration/SKILL.md) |
+| Change Angular application or TUM AET UI code                 | [client-conventions](skills/client-conventions/SKILL.md)   |
+| Write or debug JUnit or Vitest tests                          | [write-tests](skills/write-tests/SKILL.md)                 |
+| Set up, build, or troubleshoot the local application          | [local-setup](skills/local-setup/SKILL.md)                 |
+| Test a change in a local browser across every affected screen | [browser-qa](skills/browser-qa/SKILL.md)                   |
+| Upgrade Spring or an overridden library version               | [spring-upgrade](skills/spring-upgrade/SKILL.md)           |
 
 Read the relevant guideline for a rule-governed change. Keep procedures in the matching skill.
 When changing a convention, update its skill and supporting documentation in the same change.
@@ -35,7 +37,7 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   `@OneToOne` field. Read it through its own repository. [database](documentation/docs/developer/guidelines/database.mdx)
 - Do not add `@Lob` or Hibernate second-level `@Cache`. Use Spring caching only with explicit
   eviction. [database](documentation/docs/developer/guidelines/database.mdx) · [caching](documentation/docs/developer/guidelines/caching.mdx)
-- Cross-node state goes through `DistributedDataProvider`, never direct Hazelcast or Redis access.
+- Cross-node state goes through `DistributedDataProvider`, never direct Redis client access.
   Use `getExpiringMap(name, ttl)` for entries with a lifetime. [distributed data](documentation/docs/developer/guidelines/distributed-data.mdx)
 - Specify a locale for Java case conversion, including in tests. Use `Locale.ROOT` for machine
   values; keep `Locale.ENGLISH` only where the same login convention already applies.
@@ -50,6 +52,10 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   rule, or a `WebsocketUserTopic`, as a constant of the module's `web/<Module>WebsocketTopics` class.
   Send only through `WebsocketMessagingService` with `TOPIC.at(...)`. Clients send only to `/app/...`
   `@MessageMapping` handlers, which check the sender; no `@SubscribeMapping`. [websocket](documentation/docs/developer/guidelines/websocket.mdx)
+- Every call to a language model, for chat or embeddings, uses a preset of `artemis.llm` and a client from
+  `LlmClientService`, without exceptions. A module adds only `llm-preset` keys and registers them as
+  `LlmPresetAssignments`; no own URL, API key, model or option keys, no own provider client or HTTP call. A missing
+  kind of call goes into `LlmClientService`. [AI pipelines](documentation/docs/developer/ai-pipelines.mdx#connect-a-feature-to-a-language-model)
 
 ### Client
 
@@ -80,6 +86,10 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 - Remove unreachable code, even when its only user is its own test. Required checks run on every
   PR: `python3 supporting_scripts/check_dead_code.py` and `pnpm run dead-code:client`.
   [dead code](documentation/docs/developer/guidelines/dead-code.mdx)
+- Write new scripts for builds, CI and repository tooling in TypeScript or JavaScript (`.mjs`, run by Node) with a test
+  beside them, not in Python; a workflow step calls a few commands directly and otherwise calls a script. Port an existing
+  Python script when you change it substantially.
+  [builds and dependencies](documentation/docs/developer/builds-and-dependencies.mdx#scripts)
 - Use **client** and **server**, not "frontend" or "backend". <!-- terminology-check: allow -->
   Use **provider** for a swappable distributed-data implementation and **adapter** for its glue.
   This also applies to commit messages and PR text. [terminology](documentation/docs/developer/guidelines/terminology.mdx)
@@ -139,6 +149,6 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   all remaining tasks, required approvals, resolved threads, passing checks and mergeability are verified.
   If metadata permissions or release context are missing, report the gap and request maintainer help.
 - PR titles use a backticked module followed by a colon, e.g. `` `Development`: Improve documentation ``.
-  Allowed modules and the exact pattern are in `.github/workflows/validate-pr-title.yml`.
+  Allowed modules and the exact pattern are in the `pr-title` job of `.github/workflows/ci.yml`.
   Do not infer the format from squash-merge subjects, which omit the backticks.
 - Commit subjects are concise and imperative, without backticks; wrap bodies near 72 characters.

@@ -6,7 +6,7 @@ import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { isRealExam, testExamSupervisedSessionEndDate } from 'app/exam/overview/exam.utils';
+import { isRealExam, practiceExamSupervisedSessionEndDate } from 'app/exam/overview/exam.utils';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { BehaviorSubject, EMPTY, Observable, Subject, Subscription, combineLatest, of, throwError } from 'rxjs';
@@ -52,7 +52,8 @@ import { CourseStorageService } from 'app/course/manage/services/course-storage.
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { CourseOverviewTabDataService } from 'app/course/overview/services/course-overview-tab-data.service';
 import { ExamForOverview } from 'app/exam/shared/entities/exam-for-overview.model';
-import { faCheckCircle, faGraduationCap } from '@fortawesome/free-solid-svg-icons';
+import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { ModelingSubmissionService } from 'app/modeling/overview/modeling-submission/modeling-submission.service';
@@ -63,7 +64,9 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { ExamSubmissionComponent } from 'app/exam/overview/exercises/exam-submission.component';
 import { ExamPageComponent } from 'app/exam/overview/exercises/exam-page.component';
 import { SidebarCardElement, SidebarData } from 'app/foundation/types/sidebar';
-import { TumAetUiButtonDirective, TumAetUiMessageComponent, TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { cloneWith, deepClone, hydrate } from 'app/foundation/util/deep-clone.util';
 import { QuizSubmissionApi } from 'app/openapi/api/quiz-submission-api';
@@ -74,7 +77,7 @@ type GenerateParticipationStatus = 'generating' | 'failed' | 'success';
 @Component({
     selector: 'jhi-exam-participation',
     templateUrl: './exam-participation.component.html',
-    styleUrls: ['./exam-participation.scss'],
+    styleUrls: ['./exam-participation.css'],
     imports: [
         CdkScrollable,
         TestRunRibbonComponent,
@@ -144,7 +147,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
     readonly courseId = signal<number>(undefined!);
     readonly examId = signal<number>(undefined!);
     readonly testRunId = signal<number>(undefined!);
-    readonly testExam = signal(false);
+    readonly practiceExam = signal(false);
     readonly studentExamId = signal<number>(undefined!);
     readonly testStartTime = signal<dayjs.Dayjs | undefined>(undefined);
 
@@ -188,7 +191,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
     workingTimeUpdateEventsSubscription?: Subscription;
     problemStatementUpdateEventsSubscription?: Subscription;
     /**
-     * The exam load belonging to the current route (test run, test exam summary, or own student exam). It is cancelled
+     * The exam load belonging to the current route (test run, practice exam summary, or own student exam). It is cancelled
      * whenever the route changes, see {@link cancelPendingExamLoad}.
      */
     examLoadSubscription?: Subscription;
@@ -249,9 +252,9 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
             this.resetForNewRoute();
             this.examId.set(parseInt(params['examId'], 10));
             this.testRunId.set(parseInt(params['testRunId'], 10));
-            // As a student can have multiple test exams, the studentExamId is passed as a parameter.
+            // As a student can have multiple practice exams, the studentExamId is passed as a parameter.
             const studentExamId = this.route.firstChild?.snapshot.params['studentExamId'];
-            this.testExam.set(!!studentExamId);
+            this.practiceExam.set(!!studentExamId);
             this.studentExamId.set(studentExamId ? parseInt(studentExamId, 10) : undefined!);
             this.loadingExam.set(true);
             if (this.testRunId()) {
@@ -261,15 +264,15 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                         studentExam.exam!.course = new Course();
                         studentExam.exam!.course.id = this.courseId();
                         this.exam.set(studentExam.exam!);
-                        this.testExam.set(!isRealExam(this.exam()));
+                        this.practiceExam.set(!isRealExam(this.exam()));
                         this.loadingExam.set(false);
                     },
                     error: () => {
                         this.loadingExam.set(false);
                     },
                 });
-            } else if (this.testExam() && this.studentExamId()) {
-                this.loadTestExamStudentExamForSummary();
+            } else if (this.practiceExam() && this.studentExamId()) {
+                this.loadPracticeExamStudentExamForSummary();
             } else {
                 this.examLoadSubscription = this.courseOverviewTabDataService
                     // The parent exams tab loaded this list before navigating to the selected exam child route. Reuse
@@ -279,7 +282,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                         catchError(() => of(undefined)),
                         switchMap((exams) => {
                             const exam = exams?.find((e) => e.id === this.examId());
-                            if (this.shouldSkipTestExamAttemptRequest(exam)) {
+                            if (this.shouldSkipPracticeExamAttemptRequest(exam)) {
                                 this.loadingExam.set(false);
                                 return EMPTY;
                             }
@@ -299,26 +302,26 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         });
     }
 
-    private shouldSkipTestExamAttemptRequest(exam?: ExamForOverview): boolean {
+    private shouldSkipPracticeExamAttemptRequest(exam?: ExamForOverview): boolean {
         if (isRealExam(exam)) {
             return false;
         }
 
-        this.testExam.set(true);
+        this.practiceExam.set(true);
         const now = this.serverDateService.now();
         if (exam?.endDate && dayjs(exam.endDate).isBefore(now)) {
-            this.noStudentExamMessageKey.set('artemisApp.examParticipation.testExamConcluded');
+            this.noStudentExamMessageKey.set('artemisApp.examParticipation.practiceExamConcluded');
             return true;
         }
 
-        const supervisedSessionEndDate = testExamSupervisedSessionEndDate(exam);
-        if (exam?.examMode !== ExamMode.TEST_WITH_SUPERVISED_SESSION || !supervisedSessionEndDate || !now.isBefore(supervisedSessionEndDate)) {
+        const supervisedSessionEndDate = practiceExamSupervisedSessionEndDate(exam);
+        if (exam?.examMode !== ExamMode.PRACTICE_WITH_SUPERVISED_SESSION || !supervisedSessionEndDate || !now.isBefore(supervisedSessionEndDate)) {
             return false;
         }
 
         const hasSubmittedAttempt = this.examParticipationService.testStudentExams().some((studentExam) => studentExam.exam?.id === exam.id && studentExam.submitted);
         if (hasSubmittedAttempt) {
-            this.noStudentExamMessageKey.set('artemisApp.examParticipation.testExamAttemptUsedPracticeOpens');
+            this.noStudentExamMessageKey.set('artemisApp.examParticipation.practiceExamAttemptUsedPracticeOpens');
             return true;
         }
 
@@ -352,23 +355,23 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                 this.handleFailedSummaryLoad(() => this.loadAndDisplaySummary());
             },
         });
-        if (!this.testExam()) {
+        if (!this.practiceExam()) {
             this.examParticipationService.resetExamLayout();
         }
     }
 
     /**
-     * Loads the student exam of a test exam via the summary endpoint. Unlike {@link loadAndDisplaySummary} this is the
+     * Loads the student exam of a practice exam via the summary endpoint. Unlike {@link loadAndDisplaySummary} this is the
      * initial load, so it also has to set up the exam itself; the summary is then displayed by {@link handleStudentExam}.
      */
-    private loadTestExamStudentExamForSummary(): void {
+    private loadPracticeExamStudentExamForSummary(): void {
         this.resetForNewLoad();
         this.examLoadSubscription = this.examParticipationService.loadStudentExamWithExercisesForSummary(this.courseId(), this.examId(), this.studentExamId()).subscribe({
             next: (studentExam) => {
                 this.handleStudentExam(studentExam, true);
             },
             error: () => {
-                this.handleFailedSummaryLoad(() => this.loadTestExamStudentExamForSummary());
+                this.handleFailedSummaryLoad(() => this.loadPracticeExamStudentExamForSummary());
             },
         });
     }
@@ -505,6 +508,49 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         this.sidebarToggle.set(toggleSidebar);
     }
 
+    conductionExamLoaded(snapshot: StudentExam, coverAtRequest: StudentExam) {
+        const current = this.studentExam();
+        const duration = snapshot.workingTime;
+        if (!snapshot.id || snapshot.id !== current?.id || duration === undefined || !snapshot.exam) {
+            return;
+        }
+        const { startDate, endDate } = snapshot.exam;
+        const sessionEnd = practiceExamSupervisedSessionEndDate(snapshot.exam);
+        const sharedStart = isRealExam(snapshot.exam) || (sessionEnd && snapshot.startedDate?.isBefore(sessionEnd));
+        const individualStart = sharedStart ? startDate : snapshot.startedDate;
+        const apply = (event?: WorkingTimeUpdateEvent) => {
+            this.setWorkingTime(event?.newWorkingTime ?? duration, event?.newStartDate ?? startDate, event?.newEndDate ?? endDate, event?.newStartDate ?? individualStart);
+        };
+
+        // An event received while this request was in flight may be newer than its response.
+        if (
+            current !== coverAtRequest &&
+            (current.workingTime !== duration || startDate?.valueOf() !== this.exam().startDate?.valueOf() || endDate?.valueOf() !== this.exam().endDate?.valueOf())
+        ) {
+            if (individualStart) {
+                this.liveEventsService.reconcileWorkingTime(snapshot.id, individualStart.add(duration, 'seconds'), apply);
+            }
+            return;
+        }
+        apply();
+    }
+
+    /**
+     * The modeling editor is a large chunk that the exam page loads on demand (the modeling exercise is rendered in a deferred
+     * block). A student must not depend on the network at the moment they open a modeling exercise, so the chunk is requested
+     * as soon as the exam starts, while the connection is known to work. The deferred block then resolves from the module cache.
+     */
+    private prefetchModelingEditor(studentExam: StudentExam) {
+        if (studentExam.exercises?.some((exercise) => exercise.type === ExerciseType.MODELING)) {
+            this.loadModelingSubmission().catch(() => undefined);
+        }
+    }
+
+    /** Starts the download of the deferred modeling submission. A method of its own, so that a test can observe the request. */
+    protected loadModelingSubmission(): Promise<unknown> {
+        return import('app/exam/overview/exercises/modeling/modeling-exam-submission.component');
+    }
+
     /**
      * exam start text confirmed and name entered, start button clicked and exam active
      *
@@ -515,9 +561,11 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
      */
     examStarted(studentExam: StudentExam, resumedFromFailedSave = false) {
         if (studentExam) {
-            // Keep working time
+            // The cover may have received another live change while waiting for the scheduled start.
             studentExam.workingTime = this.studentExam()?.workingTime ?? studentExam.workingTime;
             studentExam.exam = cloneWith(this.exam(), studentExam.exam ?? {});
+            studentExam.exam.startDate = this.exam().startDate ?? studentExam.exam.startDate;
+            studentExam.exam.endDate = this.exam().endDate ?? studentExam.exam.endDate;
             this.studentExam.set(studentExam);
             // no need to change the whole page layout for test runs
             if (this.testRunId()) {
@@ -526,7 +574,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                 this.examParticipationService.setExamLayout();
             }
             // set endDate with workingTime
-            if (!!this.testRunId() || this.testExam()) {
+            if (!!this.testRunId() || this.practiceExam()) {
                 const testStartTime = studentExam.startedDate ? dayjs(studentExam.startedDate) : dayjs();
                 this.testStartTime.set(testStartTime);
                 const adjustedTestStartTime = this.isSupervisedSessionAttempt(testStartTime) ? this.exam().startDate! : testStartTime;
@@ -534,6 +582,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
             } else {
                 this.initIndividualEndDates(this.exam().startDate!);
             }
+            this.prefetchModelingEditor(studentExam);
             // initializes array which manages submission component and exam overview initialization
             this.pageComponentVisited.set(new Array(studentExam.exercises!.length).fill(false));
             this.prepareSidebarData();
@@ -681,9 +730,9 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                         void this.router.navigate(['course-management', this.courseId(), 'exams', this.examId(), 'test-runs', this.testRunId(), 'summary']);
                     }
 
-                    if (this.testExam()) {
+                    if (this.practiceExam()) {
                         this.examParticipationService.resetExamLayout();
-                        void this.router.navigate(['courses', this.courseId(), 'exams', this.examId(), 'test-exam', this.studentExam().id]);
+                        void this.router.navigate(['courses', this.courseId(), 'exams', this.examId(), 'practice-exam', this.studentExam().id]);
                     }
 
                     this.examSummaryButtonTimer = setInterval(() => {
@@ -754,7 +803,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
      * Called when a user wants to hand in early or decides to continue.
      */
     toggleHandInEarly() {
-        // no need to fetch attendance check status from the server if it is a test exam or an exam without attendance check or when clicking continue
+        // no need to fetch attendance check status from the server if it is a practice exam or an exam without attendance check or when clicking continue
         if (!isRealExam(this.exam()) || !this.exam().examWithAttendanceCheck || this.handInEarly()) {
             this.handleHandInEarly();
         } else {
@@ -904,7 +953,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         }
         this.studentExam.set(studentExam);
         this.exam.set(studentExam.exam!);
-        this.testExam.set(!isRealExam(this.exam()));
+        this.practiceExam.set(!isRealExam(this.exam()));
         if (isRealExam(this.exam())) {
             this.initIndividualEndDates(this.exam().startDate!);
         }
@@ -977,14 +1026,17 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
      * @param startDate the start date of the exam
      */
     initIndividualEndDates(startDate: dayjs.Dayjs) {
+        this.setIndividualEndDates(startDate);
+        this.subscribeToWorkingTimeUpdates(startDate);
+    }
+
+    private setIndividualEndDates(startDate: dayjs.Dayjs) {
         this.individualStudentEndDate.set(dayjs(startDate).add(this.studentExam().workingTime ?? 0, 'seconds'));
         this.individualStudentEndDateWithGracePeriod.set(
             this.individualStudentEndDate()
                 .clone()
                 .add(this.exam().gracePeriod ?? 0, 'seconds'),
         );
-
-        this.subscribeToWorkingTimeUpdates(startDate);
     }
 
     private subscribeToWorkingTimeUpdates(startDate: dayjs.Dayjs) {
@@ -997,33 +1049,26 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         this.workingTimeUpdateEventsSubscription = (
             this.liveEventsService.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]) as Observable<WorkingTimeUpdateEvent>
         ).subscribe((event: WorkingTimeUpdateEvent) => {
-            // A new top-level reference is required, not a copy: children bind `[studentExam]="studentExam()"`, and
-            // Angular compares a property binding with `Object.is` before it reaches their `input()`, so re-setting the
-            // same reference would leave the cover page showing the old working time. `withSameValues` carries every
-            // nested value over untouched, so the submissions the exercise components are editing stay the same objects.
-            const studentExam = StudentExam.withSameValues(this.studentExam());
-            studentExam.workingTime = event.newWorkingTime;
-            this.studentExam.set(studentExam);
+            this.setWorkingTime(event.newWorkingTime, event.newStartDate, event.newEndDate, event.newStartDate ?? startDate);
             this.examParticipationService.currentlyLoadedStudentExam.next(this.studentExam());
-            // A real-exam event carries the exam's (possibly changed) start/end date; apply it so the pre-start
-            // countdown and the start-based content visibility (isActive/isVisible) recompute. A test-exam event omits
-            // the schedule (the exam dates are only its availability window, not the student's conduction window), so
-            // the exam dates are left untouched and the end date is derived from the student's own start below.
-            if (event.newStartDate) {
-                // Same reasoning as above: the cover page's start/end dates are derived in a child effect.
-                const exam = Exam.withSameValues(this.exam());
-                exam.startDate = event.newStartDate;
-                exam.endDate = event.newEndDate ?? exam.endDate;
-                this.exam.set(exam);
-            }
-            // Derive the end date from the new start when present, otherwise from the start captured when the
-            // subscription was created (the exam start for real exams, the student's startedDate for test exams),
-            // instead of a stale value.
-            const effectiveStartDate = event.newStartDate ?? startDate;
-            this.individualStudentEndDate.set(dayjs(effectiveStartDate).add(this.studentExam().workingTime!, 'seconds'));
-            this.individualStudentEndDateWithGracePeriod.set(this.individualStudentEndDate().clone().add(this.exam().gracePeriod!, 'seconds'));
             this.liveEventsService.acknowledgeEvent(event, false);
         });
+    }
+
+    private setWorkingTime(duration: number, examStart: dayjs.Dayjs | undefined, examEnd: dayjs.Dayjs | undefined, individualStart: dayjs.Dayjs | undefined) {
+        // Replace the cover's input while keeping the exercise and submission objects the student is editing.
+        const studentExam = StudentExam.withSameValues(this.studentExam());
+        studentExam.workingTime = duration;
+        this.studentExam.set(studentExam);
+        if (examStart) {
+            const exam = Exam.withSameValues(this.exam());
+            exam.startDate = examStart;
+            exam.endDate = examEnd ?? exam.endDate;
+            this.exam.set(exam);
+        }
+        if (individualStart) {
+            this.setIndividualEndDates(individualStart);
+        }
     }
 
     private subscribeToProblemStatementUpdates() {
@@ -1368,14 +1413,14 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         const exam = this.exam();
         const studentExam = this.studentExam();
         const actualExam = exam ?? studentExam.exam;
-        if (!actualExam || actualExam.examMode !== ExamMode.TEST_WITH_SUPERVISED_SESSION || studentExam.testRun) {
+        if (!actualExam || actualExam.examMode !== ExamMode.PRACTICE_WITH_SUPERVISED_SESSION || studentExam.testRun) {
             return false;
         }
         const startedDate = customStartDate ?? studentExam.startedDate;
         if (!startedDate) {
             return false;
         }
-        const supervisedSessionEndDate = testExamSupervisedSessionEndDate(actualExam);
+        const supervisedSessionEndDate = practiceExamSupervisedSessionEndDate(actualExam);
         return !!supervisedSessionEndDate && startedDate.isBefore(supervisedSessionEndDate);
     }
 
@@ -1453,12 +1498,26 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
      */
     private updateProblemStatement(event: ProblemStatementUpdateEvent): void {
         const index = this.studentExam().exercises!.findIndex((exercise) => exercise.id === event.exerciseId);
+        const exercise = this.studentExam().exercises![index];
         const wasExerciseOpened = this.pageComponentVisited()[index];
-        if (wasExerciseOpened) {
+        if (wasExerciseOpened && this.hasSubmissionComponent(exercise)) {
             this.examExerciseUpdateService.updateLiveExamExercise(event.exerciseId, event.problemStatement);
         } else {
-            const exercise = this.studentExam().exercises![index];
             exercise.problemStatement = event.problemStatement;
         }
+    }
+
+    /**
+     * Whether the submission component of an opened exercise exists, which is when its update highlighter listens for live updates.
+     * The modeling submission is rendered in a deferred block, so for a moment after the exercise was opened (while the diagram editor
+     * downloads) it is marked as opened but nobody listens: an update sent through the {@link ExamExerciseUpdateService} then reaches no
+     * one, is acknowledged and is lost. The exercise object is updated directly in that case, as for an exercise that was not opened, and
+     * the component shows the new problem statement when it appears.
+     */
+    private hasSubmissionComponent(exercise: Exercise): boolean {
+        if (exercise.type !== ExerciseType.MODELING) {
+            return true;
+        }
+        return this.currentPageComponents().some((component) => component.getExerciseId() === exercise.id);
     }
 }

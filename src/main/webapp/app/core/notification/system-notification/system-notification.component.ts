@@ -4,14 +4,17 @@ import { SystemNotification, SystemNotificationType } from 'app/admin/system-not
 import { AccountService } from 'app/core/auth/account.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { User } from 'app/account/user/user.model';
-import { faExclamationTriangle, faInfoCircle, faTimes } from '@fortawesome/free-solid-svg-icons';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { DOCUMENT, NgClass } from '@angular/common';
 import { Subscription, filter } from 'rxjs';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { updateHeaderHeight } from 'app/foundation/util/navbar.util';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { SystemNotificationService } from 'app/core/notification/system-notification/system-notification.service';
-import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 
@@ -22,7 +25,7 @@ export const CLOSED_NOTIFICATION_IDS_STORAGE_KEY = 'system-notification.closedId
     selector: 'jhi-system-notification',
     preserveWhitespaces: false,
     templateUrl: './system-notification.component.html',
-    styleUrls: ['system-notification.scss'],
+    styleUrls: ['system-notification.css'],
     imports: [NgClass, FaIconComponent, TumAetUiTooltipDirective, ArtemisTranslatePipe, TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective],
 })
 export class SystemNotificationComponent implements OnInit, OnDestroy, AfterViewChecked {

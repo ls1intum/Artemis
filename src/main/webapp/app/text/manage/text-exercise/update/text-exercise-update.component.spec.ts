@@ -1,3 +1,4 @@
+import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 /**
  * Vitest tests for TextExerciseUpdateComponent.
  *
@@ -37,10 +38,13 @@ import { ActivatedRoute, Data, Params, UrlSegment, provideRouter } from '@angula
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective } from 'ng-mocks';
-import { TumAetUiDialogService } from '@tumaet/ui-angular';
+import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import dayjs from 'dayjs/esm';
 import { Component, forwardRef, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { AccountService } from 'app/core/auth/account.service';
+import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 
@@ -53,7 +57,6 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { ExerciseMode, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
-import * as Utils from 'app/exercise/course-exercises/course-utils';
 
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
@@ -69,6 +72,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ExerciseGroupTimelineLockStubComponent } from 'test/helpers/stubs/exercise/exercise-group-timeline-lock-stub.component';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
+import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
@@ -91,12 +95,15 @@ import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-da
 class MockMarkdownEditorMonacoComponent {
     markdown = input<string>('');
     domainActions = input<unknown[]>([]);
+    markdownChange = output<string>();
+    flushPendingTextChange = vi.fn();
 }
 
 class MockTitleChannelNameComponent {
     isValid = signal(true);
     isChannelFieldDisplayed = signal(true);
     isTitleDisallowed = signal(false);
+    hasCustomChannelName = signal(false);
 }
 
 // Stub for ExerciseTitleChannelNameComponent - ng-mocks MockComponent doesn't handle viewChild properly.
@@ -112,6 +119,7 @@ class StubExerciseTitleChannelNameComponent {
     titlePattern = input<string>('');
     minTitleLength = input<number>(0);
     isExamMode = input<boolean>(false);
+    simpleMode = input(false);
     isImport = input<boolean>(false);
     hideTitleLabel = input<boolean>(false);
     course = input<Course>();
@@ -134,8 +142,10 @@ class StubExerciseTitleChannelNameComponent {
 })
 class StubExerciseUpdatePlagiarismComponent {
     exercise = input<TextExercise | undefined>();
+    exerciseChange = output<TextExercise>();
     isFormValid = signal(true);
     invalidControlNames = signal<string[]>([]);
+    revealInvalidFields = input(false);
 }
 
 // Stub for TeamConfigFormGroupComponent
@@ -197,6 +207,7 @@ describe('TextExercise Management Update Component', () => {
         await TestBed.configureTestingModule({
             imports: [TextExerciseUpdateComponent],
             providers: [
+                { provide: AccountService, useValue: { userIdentity: signal(undefined) } },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 provideRouter([]),
@@ -264,21 +275,20 @@ describe('TextExercise Management Update Component', () => {
                 set: {
                     imports: [
                         FormsModule,
+                        CourseExerciseGeneralSettingsComponent,
+                        ExerciseAdvancedSettingsSummaryComponent,
                         PointsInputComponent,
+                        TumAetUiMessageComponent,
                         MockDirective(TranslateDirective),
                         FaIconComponent,
                         ArtemisTranslatePipe,
                         StubExerciseTitleChannelNameComponent,
-                        StubTeamConfigFormGroupComponent,
                         MockComponent(IncludedInOverallScorePickerComponent),
                         MockComponent(PresentationScoreComponent),
                         MockComponent(GradingInstructionsDetailsComponent),
                         MockComponent(DocumentationButtonComponent),
                         MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
-                        MockComponent(CategorySelectorComponent),
-                        MockComponent(DifficultyPickerComponent),
-                        MockComponent(HelpIconComponent),
                         MockComponent(CompetencySelectionComponent),
                         MockMarkdownEditorMonacoComponent,
                         StubExerciseUpdatePlagiarismComponent,
@@ -286,6 +296,17 @@ describe('TextExercise Management Update Component', () => {
                         ExerciseGroupTimelineLockStubComponent,
                         ExerciseTimelineComponent,
                         MockComponent(ExerciseGroupDateNoticeComponent),
+                    ],
+                },
+            })
+            .overrideComponent(CourseExerciseGeneralSettingsComponent, {
+                set: {
+                    imports: [
+                        MockDirective(TranslateDirective),
+                        MockComponent(HelpIconComponent),
+                        MockComponent(CategorySelectorComponent),
+                        MockComponent(DifficultyPickerComponent),
+                        StubTeamConfigFormGroupComponent,
                     ],
                 },
             })
@@ -300,6 +321,206 @@ describe('TextExercise Management Update Component', () => {
         if (fixture) {
             fixture.destroy();
         }
+    });
+
+    describe('course editor modes', () => {
+        it('blocks saving a publication date when the final pending edit clears the example solution', async () => {
+            const exercise = createExistingExercise();
+            exercise.maxPoints = 10;
+            exercise.exampleSolution = 'Published solution';
+            exercise.exampleSolutionPublicationDate = dayjs().add(1, 'day');
+            routeData$.next({ textExercise: exercise });
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            component.editorMode.select(false);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            const solution = fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent))[1].componentInstance as MockMarkdownEditorMonacoComponent;
+            solution.flushPendingTextChange.mockImplementationOnce(() => solution.markdownChange.emit(''));
+            const update = vi.spyOn(textExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: exercise })));
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            expect(footer.isDisabled()).toBe(false);
+            expect(footer.invalidReasons()).toEqual([]);
+            footer.save.emit();
+            await fixture.whenStable();
+
+            expect(exercise.exampleSolution).toBe('');
+            expect(update).not.toHaveBeenCalled();
+            expect(footer.isDisabled()).toBe(true);
+            expect(component.isSaving()).toBe(false);
+        });
+
+        it('keeps an invalid rubric accessible and blocks saving its last accepted value', async () => {
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            component.editorMode.select(false);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const prepare = vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
+            const create = vi.spyOn(textExerciseService, 'create');
+            component.editorMode.switchEditMode();
+            expect(component.editorMode.simple()).toBe(false);
+            await component.save();
+            expect(create).not.toHaveBeenCalled();
+
+            prepare.mockReturnValue(true);
+            component.editorMode.switchEditMode();
+            expect(component.editorMode.simple()).toBe(true);
+            prepare.mockReturnValue(false);
+            await component.save();
+            await fixture.whenStable();
+            expect(component.editorMode.simple()).toBe(false);
+            expect(create).not.toHaveBeenCalled();
+            expect(fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('[hidden]')).toBeNull();
+        });
+
+        it('defers advanced editors and data-backed controls until first use and retains their instances on later switches', async () => {
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const element: HTMLElement = fixture.nativeElement;
+            const selectors = [
+                'jhi-category-selector',
+                'jhi-competency-selection',
+                'jhi-presentation-score-checkbox',
+                'jhi-team-config-form-group',
+                'jhi-grading-instructions-details',
+                'jhi-exercise-update-plagiarism',
+            ];
+            const editors = () => fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent)).map((el) => el.componentInstance);
+            const problemEditor = editors()[0];
+            expect(editors()).toEqual([problemEditor]);
+            for (const selector of selectors) {
+                expect(element.querySelector(selector)).toBeNull();
+            }
+            component.editorMode.switchEditMode();
+            await fixture.whenStable();
+            const advancedControls = selectors.map((selector) => element.querySelector<HTMLElement>(selector)!);
+            expect(advancedControls.every(Boolean)).toBe(true);
+            const solutionEditor = editors()[1];
+            expect(solutionEditor).toBeDefined();
+            component.editorMode.switchEditMode();
+            await fixture.whenStable();
+            for (const [index, selector] of selectors.entries()) {
+                expect(element.querySelector(selector)).toBe(advancedControls[index]);
+                expect(advancedControls[index].closest('[hidden]')).not.toBeNull();
+            }
+            component.editorMode.switchEditMode();
+            await fixture.whenStable();
+            expect(editors()).toEqual([problemEditor, solutionEditor]);
+            expect(selectors.map((selector) => element.querySelector(selector))).toEqual(advancedControls);
+        });
+
+        it('keeps unsaved rubric and markdown changes across switches and summarizes configured advanced settings', async () => {
+            const exercise = createExistingExercise();
+            exercise.categories = [new ExerciseCategory('Theory', undefined)];
+            exercise.bonusPoints = 2;
+            exercise.gradingInstructions = 'Award one point for the proof.';
+            routeData$.next({ textExercise: exercise });
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const element: HTMLElement = fixture.nativeElement;
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            const sections = () => component.formSectionStatus().map((section) => section.title.split('.').at(-1));
+
+            expect(sections()).toEqual(['general', 'problem', 'grading']);
+            expect(component.editorMode.activeSettings()).toEqual([
+                'artemisApp.exercise.categories',
+                'artemisApp.exercise.bonusPoints',
+                'artemisApp.exercise.assessmentInstructions',
+            ]);
+            expect(element.querySelector('jhi-grading-instructions-details')).toBeNull();
+
+            footer.switchEditMode()!();
+            await fixture.whenStable();
+            expect(sections()).toEqual(['general', 'mode', 'problem', 'solution', 'grading']);
+            const rubric = element.querySelector('jhi-grading-instructions-details')!;
+            const editors = fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent));
+            const solution = editors[1].componentInstance as MockMarkdownEditorMonacoComponent;
+            solution.flushPendingTextChange.mockImplementationOnce(() => solution.markdownChange.emit('New solution'));
+            footer.switchEditMode()!();
+            await fixture.whenStable();
+            expect(rubric.closest('[hidden]')).not.toBeNull();
+            expect(component.editorMode.activeSettings()).toContain('artemisApp.exercise.exampleSolution');
+            expect(exercise.exampleSolution).toBe('New solution');
+            expect(exercise.gradingInstructions).toBe('Award one point for the proof.');
+            footer.switchEditMode()!();
+            await fixture.whenStable();
+            expect(element.querySelector('jhi-grading-instructions-details')).toBe(rubric);
+        });
+
+        it('validates existing plagiarism settings when the rest of the advanced form has never opened', async () => {
+            const exercise = createExistingExercise();
+            exercise.maxPoints = 10;
+            exercise.plagiarismDetectionConfig = { continuousPlagiarismControlEnabled: true, similarityThreshold: 125 };
+            routeData$.next({ textExercise: exercise });
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const plagiarism = fixture.debugElement.query(By.directive(StubExerciseUpdatePlagiarismComponent)).componentInstance as StubExerciseUpdatePlagiarismComponent;
+            plagiarism.invalidControlNames.set(['similarityThreshold']);
+            plagiarism.isFormValid.set(false);
+            fixture.detectChanges();
+            const panel = fixture.nativeElement.querySelector('jhi-exercise-update-plagiarism') as HTMLElement;
+            expect(panel.closest('[hidden]')).toBeNull();
+            expect(component.invalidReasons().map((reason) => reason.translateKey)).toContain('artemisApp.exercise.form.continuousPlagiarismControl.similarityThreshold.pattern');
+            expect(fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent))).toHaveLength(1);
+            expect(fixture.debugElement.query(By.directive(PresentationScoreComponent))).toBeNull();
+        });
+
+        it('refreshes the summary when a rubric finishes generating after switching back to Simple', async () => {
+            const exercise = createExistingExercise();
+            routeData$.next({ textExercise: exercise });
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            component.editorMode.select(false);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const rubric = fixture.debugElement.query(By.directive(GradingInstructionsDetailsComponent));
+            component.editorMode.select(true);
+            fixture.detectChanges();
+            expect(component.editorMode.activeSettings()).not.toContain('artemisApp.exercise.assessmentInstructions');
+            exercise.gradingCriteria = [new GradingCriterion()];
+            rubric.triggerEventHandler('criteriaGenerated');
+            expect(component.editorMode.activeSettings()).toContain('artemisApp.exercise.assessmentInstructions');
+        });
+
+        it('exposes blocking hidden values and keeps the field open while correcting it', async () => {
+            const exercise = createExistingExercise();
+            exercise.exampleSolutionPublicationDate = dayjs().add(1, 'day');
+            exercise.bonusPoints = -1;
+            routeData$.next({ textExercise: exercise });
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const element: HTMLElement = fixture.nativeElement;
+            const solution = element.querySelector('#exampleSolution')!;
+            const bonus = element.querySelector('#field_bonusPoints')!;
+            expect(solution.closest('[hidden]')).toBeNull();
+            expect(bonus.closest('[hidden]')).toBeNull();
+            component.exerciseState.patch('exampleSolution', 'First line');
+            component.exerciseState.patch('bonusPoints', 0);
+            fixture.detectChanges();
+            expect(solution.closest('[hidden]')).toBeNull();
+            expect(bonus.closest('[hidden]')).toBeNull();
+            expect(component.formSectionStatus().find((section) => section.title.endsWith('.solution'))?.valid).toBe(true);
+        });
+
+        it('keeps the mode selector out of exam workflows', async () => {
+            routeUrl$.next([{ path: 'exercise-groups' }] as UrlSegment[]);
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance.isSimpleMode()).toBeUndefined();
+            expect(fixture.nativeElement.querySelector('jhi-grading-instructions-details')).toBeTruthy();
+        });
     });
 
     describe('save', () => {
@@ -336,10 +557,10 @@ describe('TextExercise Management Update Component', () => {
                 await fixture.whenStable();
 
                 let savingDuringFlush = false;
-                const prepareForSave = vi.fn(() => {
+                const prepareForSave = vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockImplementation(() => {
                     savingDuringFlush = component.isSaving();
+                    return true;
                 });
-                Object.defineProperty(component, 'gradingInstructionsDetails', { value: () => ({ prepareForSave }) });
                 vi.spyOn(textExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: exercise })));
 
                 component.save();
@@ -359,7 +580,7 @@ describe('TextExercise Management Update Component', () => {
                 fixture.detectChanges();
                 await fixture.whenStable();
 
-                Object.defineProperty(component, 'gradingInstructionsDetails', { value: () => ({ prepareForSave: () => false }) });
+                vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
                 const update = vi.spyOn(textExerciseService, 'update');
 
                 component.save();
@@ -509,7 +730,8 @@ describe('TextExercise Management Update Component', () => {
             expect(timeline.exampleSolutionPublicationDate()).toBe(exercise.exampleSolutionPublicationDate);
             expect(timeline.exampleSolutionPublicationDateErrorStringKey()).toBe('artemisApp.exercise.exampleSolutionPublicationDateRequiresExampleSolution');
 
-            exercise.exampleSolution = 'Example solution';
+            const solution = fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent))[1].componentInstance as MockMarkdownEditorMonacoComponent;
+            solution.markdownChange.emit('Example solution');
             fixture.detectChanges();
             expect(timeline.exampleSolutionPublicationDateErrorStringKey()).toBeUndefined();
         });
@@ -574,23 +796,24 @@ describe('TextExercise Management Update Component', () => {
             expect(otherTimelineItems.every((item) => !item.disabled)).toBe(true);
         });
 
-        it('should load exercise categories', async () => {
-            const loadExerciseCategoriesSpy = vi.spyOn(Utils, 'loadCourseExerciseCategories');
+        it('loads category suggestions for the target course when Advanced is first opened during import', async () => {
+            const categoryRequest = TestBed.inject(CourseManagementService).findAllCategoriesOfCourse;
 
             const exercise = createExercise(createCourse());
             exercise.id = 1;
             routeData$.next({ textExercise: exercise });
             routeUrl$.next([{ path: 'import' }] as UrlSegment[]);
-            routeParams$.next({ courseId: 1 });
+            routeParams$.next({ courseId: 12 });
 
             fixture = TestBed.createComponent(TextExerciseUpdateComponent);
             component = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
 
-            // loadCourseExerciseCategories may be called multiple times:
-            // once when examCourseId is set and once in the import path
-            expect(loadExerciseCategoriesSpy).toHaveBeenCalled();
+            expect(categoryRequest).not.toHaveBeenCalled();
+            component.editorMode.switchEditMode();
+            await fixture.whenStable();
+            expect(categoryRequest).toHaveBeenCalledExactlyOnceWith(12);
         });
     });
 
@@ -626,7 +849,9 @@ describe('TextExercise Management Update Component', () => {
 
     describe('ngOnInit in import mode: Course to Exam', () => {
         it('should set isImport and isExamMode and remove all dates', async () => {
-            const exercise = createExercise(createCourse());
+            const target = new ExerciseGroup();
+            target.id = 7;
+            const exercise = createExercise(undefined, target);
             exercise.id = 1;
             exercise.releaseDate = dayjs();
             exercise.startDate = dayjs();
@@ -634,7 +859,7 @@ describe('TextExercise Management Update Component', () => {
             exercise.assessmentDueDate = dayjs();
             routeData$.next({ textExercise: exercise });
             routeUrl$.next([{ path: 'exercise-groups' }, { path: 'import' }] as UrlSegment[]);
-            routeParams$.next({ groupId: 1 });
+            routeParams$.next({ courseId: 1, examId: 2, exerciseGroupId: 7 });
 
             fixture = TestBed.createComponent(TextExerciseUpdateComponent);
             component = fixture.componentInstance;
@@ -644,6 +869,7 @@ describe('TextExercise Management Update Component', () => {
             expect(component.isImport()).toBe(true);
             expect(component.isExamMode()).toBe(true);
             expect(component.textExercise.course).toBeUndefined();
+            expect(component.textExercise.exerciseGroup).toBe(target);
             expect(component.textExercise.assessmentDueDate).toBeUndefined();
             expect(component.textExercise.releaseDate).toBeUndefined();
             expect(component.textExercise.startDate).toBeUndefined();
@@ -689,13 +915,14 @@ describe('TextExercise Management Update Component', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        component.exerciseCategories.set([]);
         const newCategories = [new ExerciseCategory('Easy', undefined), new ExerciseCategory('Hard', undefined)];
 
-        component.updateCategories(newCategories);
+        component.editorMode.select(false);
+        fixture.detectChanges();
+        const picker = fixture.debugElement.query(By.css('jhi-category-selector')).componentInstance as CategorySelectorComponent;
+        picker.selectedCategories.emit(newCategories);
 
         expect(component.textExercise.categories).toEqual(newCategories);
-        expect(component.exerciseCategories()).toEqual(newCategories);
     });
 
     describe('invalidReasons', () => {
@@ -720,6 +947,7 @@ describe('TextExercise Management Update Component', () => {
             routeUrl$.next([{ path: 'new' }] as UrlSegment[]);
             fixture = TestBed.createComponent(TextExerciseUpdateComponent);
             component = fixture.componentInstance;
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
             titleChannelNameMock = fixture.debugElement.query(By.directive(StubExerciseTitleChannelNameComponent)).componentInstance.titleChannelNameComponent();

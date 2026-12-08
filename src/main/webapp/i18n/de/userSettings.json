@@ -13,7 +13,7 @@
                 "collapse": "Einstellungsmenü einklappen",
                 "expand": "Einstellungsmenü ausklappen"
             },
-            "vcsAccessTokenSettings": "VCS Token",
+            "vcsAccessTokenSettings": "Persönliches VCS-Token (veraltet)",
             "vcsAccessTokensOverview": {
                 "title": "Zugriffstokens",
                 "description": "Eine Übersicht der VCS-Zugriffstokens, mit denen du Repositories über HTTPS klonen kannst. Jedes Token ist auf ein einzelnes Repository beschränkt. Das Widerrufen eines Tokens deaktiviert es sofort; beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neues erstellt.",
@@ -71,6 +71,7 @@
                     "announcements_post": "Ankündigungen veröffentlichen",
                     "exercises_draft": "Unveröffentlichte Aufgaben erstellen und bearbeiten",
                     "programming_draft": "Unveröffentlichte Programmieraufgaben erstellen und bearbeiten",
+                    "programming_repositories": "Template-, Lösungs- und Test-Repositories mit Git klonen und, solange unveröffentlicht, pushen",
                     "lectures_write": "Vorlesungen und Folien erstellen und bearbeiten"
                 }
             },
@@ -111,6 +112,7 @@
                 "deleteSshKeyQuestion": "Möchtest du deinen öffentlichen SSH-Schlüssel wirklich löschen?",
                 "saveSshKey": "Speichern",
                 "invalidKeyFormat": "SSH-Schlüssel konnte nicht gespeichert werden. Stelle sicher, dass es ein gültiger und unterstützter Schlüssel im richtigen Format ist.",
+                "rsaKeyNotAllowed": "SSH-Schlüssel konnte nicht gespeichert werden. RSA-Schlüssel werden nicht akzeptiert. Erstelle mit ssh-keygen -t ed25519 einen Ed25519-Schlüssel und füge stattdessen diesen hinzu.",
                 "keyNotAccepted": "SSH-Schlüssel konnte nicht gespeichert werden. Der Schlüssel kann nicht hinzugefügt werden. Möglicherweise hast du ihn bereits hinzugefügt, andernfalls verwende einen anderen Schlüssel.",
                 "keyExpiryDateInPast": "SSH-Schlüssel konnte nicht gespeichert werden. Das Ablaufdatum darf nicht in der Vergangenheit liegen.",
                 "tooManyKeys": "SSH-Schlüssel konnte nicht gespeichert werden. Du hast die maximale Anzahl an Schlüsseln erreicht. Lösche zuerst einen nicht mehr benötigten Schlüssel.",
@@ -132,6 +134,9 @@
                 "whatToUseSSHForInfo": "Verwende SSH-Schlüssel, um einfach und sicher eine Verbindung zu Repositories herzustellen.",
                 "learnMore": "Erfahre mehr über SSH-Schlüssel",
                 "alreadyHaveKey": "Du hast bereits einen Schlüssel? Kopiere deinen Schlüssel in die Zwischenablage:",
+                "keyTypeAdvice": "Verwende einen Ed25519-Schlüssel. Du erstellst ihn mit ssh-keygen -t ed25519. Artemis akzeptiert keine RSA-Schlüssel.",
+                "rsaKeyHint": "Das ist ein RSA-Schlüssel und kann nicht gespeichert werden.",
+                "unsupportedKeyHint": "Dieser Schlüsseltyp kann nicht gespeichert werden.",
                 "back": "Zurück",
                 "keysTablePageTitle": "SSH-Schlüssel",
                 "keys": "Schlüssel",
@@ -163,16 +168,12 @@
                 }
             },
             "vcsAccessTokensSettingsPage": {
-                "addTokenTitle": "Neues Zugriffstoken erzeugen",
-                "infoText": "Du kannst ein persönliches Zugriffstoken generieren, um mit dem Artemis Local Version Control System zu interagieren. Verwende es um dich über HTTP bei Git zu authentifizieren.",
+                "infoText": "Das persönliche VCS-Zugriffstoken ist veraltet. Es funktioniert noch bis zu seinem Ablauf, aber du kannst kein neues mehr erstellen. Verwende stattdessen Repository-Zugriffstokens: Der Klon-Dialog eines Repositories erstellt ein Token für genau dieses Repository, und die Übersicht aller deiner Repository-Zugriffstokens findest du weiter unten auf dieser Seite.",
+                "deleteHint": "Lösche dieses Token, wenn es möglicherweise offengelegt wurde oder du es nicht mehr benötigst.",
                 "deleteVcsAccessTokenQuestion": "Möchtest du dein Zugriffstoken für das Versionskontrollsystem wirklich löschen? Du kannst dich nicht mehr bei lokalen Repositories authentifizieren, die mit diesem Token geklont wurden.",
-                "createAccessToken": "Neues VCS Zugriffstoken generieren",
-                "noTokenSet": "Du hast kein Zugriffstoken",
-                "addToken": "Neues Token hinzufügen",
+                "noTokenSet": "Du hast kein persönliches VCS-Zugriffstoken, es gibt also nichts zu widerrufen.",
                 "deleteFailure": "Das Löschen des VCS-Zugriffstokens ist fehlgeschlagen",
                 "deleteSuccess": "Das VCS-Zugriffstoken wurde erfolgreich gelöscht",
-                "addFailure": "Neues VCS-Zugriffstoken konnte nicht gespeichert werden",
-                "addSuccess": "Neues VCS-Zugriffstoken erfolgreich erstellt",
                 "vcsAccessToken": "VCS-Zugriffstoken",
                 "expiryDate": "Ablaufdatum",
                 "actions": "Aktionen"
@@ -330,7 +331,7 @@
                     "NEW_PASSKEY_ADDED": "Neuer Passkey hinzugefügt",
                     "VCS_TOKEN_EXPIRED": "VCS-Token abgelaufen",
                     "SSH_KEY_EXPIRED": "SSH-Schlüssel abgelaufen",
-                    "MAINTENANCE": "Geplante Wartungsankündigungen",
+                    "MAINTENANCE": "Systemankündigungen",
                     "MAVEN_CENTRAL_RATE_LIMIT": "Fehlschlagende Aufgaben-Builds wegen Maven-Central-Rate-Limits (Lehrende)",
                     "PASSWORD_CHANGED": "Passwort geändert",
                     "CREDENTIALS_REVOKED": "Passkeys, SSH-Schlüssel oder Zugriffstoken widerrufen"

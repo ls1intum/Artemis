@@ -4,25 +4,24 @@ import { outputToObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { CourseTabRefreshService } from 'app/course/overview/services/course-tab-refresh.service';
 import { ActivatedRoute, Router } from '@angular/router';
-import {
-    faBookmark,
-    faBoxArchive,
-    faClock,
-    faComment,
-    faComments,
-    faEnvelopeOpenText,
-    faFile,
-    faFilter,
-    faGraduationCap,
-    faHeart,
-    faList,
-    faMessage,
-    faPersonChalkboard,
-    faPlus,
-    faTimes,
-} from '@fortawesome/free-solid-svg-icons';
+import { faBookmark } from '@fortawesome/free-solid-svg-icons/faBookmark';
+import { faBoxArchive } from '@fortawesome/free-solid-svg-icons/faBoxArchive';
+import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
+import { faComment } from '@fortawesome/free-solid-svg-icons/faComment';
+import { faComments } from '@fortawesome/free-solid-svg-icons/faComments';
+import { faEnvelopeOpenText } from '@fortawesome/free-solid-svg-icons/faEnvelopeOpenText';
+import { faFile } from '@fortawesome/free-solid-svg-icons/faFile';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
+import { faHeart } from '@fortawesome/free-solid-svg-icons/faHeart';
+import { faList } from '@fortawesome/free-solid-svg-icons/faList';
+import { faMessage } from '@fortawesome/free-solid-svg-icons/faMessage';
+import { faPersonChalkboard } from '@fortawesome/free-solid-svg-icons/faPersonChalkboard';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { TranslateService } from '@ngx-translate/core';
-import { TumAetUiButtonDirective, TumAetUiDialogService } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { canCreateChannel } from 'app/communication/conversations/conversation-permissions.utils';
 import { CourseConversationsCodeOfConductComponent } from 'app/communication/course-conversations-components/code-of-conduct/course-conversations-code-of-conduct.component';
@@ -128,13 +127,13 @@ const DEFAULT_SHOW_ALWAYS: SidebarItemShowAlways = {
     recents: true,
 };
 
-// The sidebar renders as a mobile overlay below 576px (the media queries of course-conversations.component.scss); keep the JS open/close behaviour on the same breakpoint so it does not fire while the two-column layout is shown.
+// The sidebar renders as a mobile overlay below 576px (the media queries of course-conversations.component.css); keep the JS open/close behaviour on the same breakpoint so it does not fire while the two-column layout is shown.
 const MOBILE_SIDEBAR_BREAKPOINT = '(max-width: 576px)';
 
 @Component({
     selector: 'jhi-course-conversations',
     templateUrl: './course-conversations.component.html',
-    styleUrls: ['../../../course/overview/course-overview/course-overview.scss', './course-conversations.component.scss'],
+    styleUrls: ['../../../course/overview/course-overview/course-overview.css', './course-conversations.component.css'],
     encapsulation: ViewEncapsulation.None,
     providers: [CommunicationService, LinkifyService, LinkPreviewService],
     imports: [

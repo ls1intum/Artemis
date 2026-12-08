@@ -2,7 +2,7 @@
 id: integrated-code-lifecycle
 title: Integrated Code Lifecycle
 sidebar_label: Integrated Code Lifecycle
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-02
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -139,6 +139,15 @@ Revoking a token stops it working immediately, which is what to do if one has en
 a chat message, a screenshot, a committed file. You are not locked out: the next time you open that exercise's clone
 dialog, Artemis issues a fresh one.
 
+<Callout variant={CalloutVariant.info}>
+
+  Earlier versions of Artemis let you create one personal access token that worked for every repository you can reach.
+  That token is deprecated and cannot be created any more, because a single leak exposed all of your repositories.
+  If you still hold one, **User Settings → Credentials** shows it for as long as it exists and lets you delete it, which you
+  should do if it leaked or you do not need it. Use the token of a single repository instead.
+
+</Callout>
+
 <Callout variant={CalloutVariant.warning}>
 
   Treat an access token as you would a password. Never share one, and never commit one — a clone address pasted into
@@ -163,7 +172,10 @@ network can be replayed by someone watching, which is what makes SSH worth the s
 ### Creating a Key Pair
 
 If you already have a key — `~/.ssh/id_ed25519.pub` on macOS and Linux, `%USERPROFILE%\.ssh\id_ed25519.pub` on
-Windows — use it. One key can serve any number of sites and repositories.
+Windows — use it. Artemis does not accept RSA keys, so use an Ed25519 key (`ssh-keygen -t ed25519`). One key can
+serve any number of sites and repositories.
+
+If you would rather not depend on SSH keys at all, clone over HTTPS with a repository access token instead.
 
 To create one, run `ssh-keygen` in a terminal, or in Git Bash on Windows:
 

@@ -2,7 +2,7 @@
 id: server-tests
 title: Server Tests
 sidebar_label: Server Tests
-last_reviewed: 2026-11-03
+last_reviewed: 2026-11-28
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -19,7 +19,6 @@ You can execute server tests with the following commands:
 * Execute all tests (PostgreSQL, default): `./gradlew test -x webapp`
 * Execute tests with a coverage report: `./gradlew test jacocoTestReport -x webapp`
 * Run a single test: `./gradlew test --tests ExamIntegrationTest -x webapp`
-* Execute all tests against H2 (in-memory, no Docker needed, for quick local iteration): `./gradlew test -x webapp -Dzonky.test.database.type=H2`
 * Verify code coverage (after tests): `./gradlew jacocoTestCoverageVerification -x webapp`
 
 The code coverage thresholds are defined in [jacoco.gradle](https://github.com/ls1intum/Artemis/blob/develop/gradle/jacoco.gradle).
@@ -152,6 +151,12 @@ If you cannot find the correct helper function, add a new one to the most fittin
 Make sure to always use the ids returned by the database and to not assume the existence or non-existence of specific values.
 </Callout>
 
+A user takes part in a course only through a course role, stored in `user_course_role`. A test user without one is not a member of the course, so requests that need a course role are refused with `403 Forbidden`. Give the users their roles when you set up the course:
+
+* `userUtilService.enrollUserInCourse(user, course, CourseRole.STUDENT)` gives one user one role.
+* `userUtilService.enrollPrefixedUsersInCourse(course, userPrefix)` gives all test users of a prefix the role that their login names: student, tutor, editor or instructor.
+* `courseUtilService.addEnrolledEmptyCourse(userPrefix)` creates an empty course and enrolls these users.
+
 
 ## Test performance tips
 
@@ -213,19 +218,19 @@ The following annotations can cause Spring to create new application contexts if
 
 Only the following abstract base test classes are permitted to define context-affecting annotations:
 
-| Base Test Class | Hazelcast Instance | Purpose |
-|-----------------|-------------------|---------|
-| `AbstractSpringIntegrationIndependentTestBase` | N/A | Shared mocks and setup for independent test buckets |
-| `AbstractSpringIntegrationIndependentTest` | `Artemis_independent` | Independent tests without CI/CD integration |
-| `AbstractSpringIntegrationIndependentBatchTest` | `Artemis_independent_batch` | Second independent bucket for balanced parallel execution |
-| `AbstractSpringIntegrationJenkinsLocalVCTest` | `Artemis_jenkins_localvc` | Jenkins + LocalVC integration (deprecated, removed in Artemis 11) |
-| `AbstractSpringIntegrationJenkinsLocalVCTemplateTest` | `Artemis_jenkins_localvc_template` | Jenkins template tests |
-| `AbstractSpringIntegrationJenkinsLocalVCBatchTest` | `Artemis_jenkins_localvc_batch` | Jenkins batch tests |
-| `AbstractSpringIntegrationLocalCILocalVCTestBase` | N/A | Shared mocks and setup for the two local CI + LocalVC buckets |
-| `AbstractSpringIntegrationLocalCILocalVCTest` | `Artemis_localci_localvc` | Local CI + LocalVC integration |
-| `AbstractSpringIntegrationLocalCILocalVCBatchTest` | `Artemis_localci_localvc_batch` | Second local CI + LocalVC bucket for balanced parallel execution |
-| `AbstractSpringIntegrationLocalVCSamlTest` | `Artemis_localvc_saml` | LocalVC with SAML authentication |
-| `AbstractArtemisBuildAgentTest` | `Artemis_build_agent` | Build agent tests |
+| Base Test Class | Purpose |
+| --- | --- |
+| `AbstractSpringIntegrationIndependentTestBase` | Shared mocks and setup for independent test buckets |
+| `AbstractSpringIntegrationIndependentTest` | Independent tests without CI/CD integration |
+| `AbstractSpringIntegrationIndependentBatchTest` | Second independent bucket for balanced parallel execution |
+| `AbstractSpringIntegrationJenkinsLocalVCTest` | Jenkins + LocalVC integration (deprecated, removed in Artemis 11) |
+| `AbstractSpringIntegrationJenkinsLocalVCTemplateTest` | Jenkins template tests |
+| `AbstractSpringIntegrationJenkinsLocalVCBatchTest` | Jenkins batch tests |
+| `AbstractSpringIntegrationLocalCILocalVCTestBase` | Shared mocks and setup for the two local CI + LocalVC buckets |
+| `AbstractSpringIntegrationLocalCILocalVCTest` | Local CI + LocalVC integration |
+| `AbstractSpringIntegrationLocalCILocalVCBatchTest` | Second local CI + LocalVC bucket for balanced parallel execution |
+| `AbstractSpringIntegrationLocalVCSamlTest` | LocalVC with SAML authentication |
+| `AbstractArtemisBuildAgentTest` | Build agent tests |
 
 **Exception:** `RedissonDistributedDataTest` is allowed to have its own `@TestPropertySource` for Redis-specific configuration, as it requires a separate context.
 

@@ -92,9 +92,7 @@ export class CourseManagementPage {
             }
         }
 
-        // The management overview redirects instructors to onboarding while course setup is incomplete. Section
-        // routes remain accessible, so fall back directly instead of waiting for navigation elements that onboarding
-        // intentionally does not render. This also recovers from a responsive menu or router click that did not settle.
+        // Fall back to the section route if responsive navigation did not settle.
         await this.page.goto(sectionUrl);
         await this.page.waitForURL(expectedUrl, { timeout: 30_000 });
     }
@@ -212,7 +210,7 @@ export class CourseManagementPage {
     }
 
     /**
-     * Adds the user to a specific group of the course.
+     * Gives the user a specific role in the course.
      * @param credentials The user that gets added to the group.
      * @param groupType The type of group (e.g., 'students', 'tutors', 'instructors').
      * @param selector The selector for the group action button.
@@ -239,24 +237,24 @@ export class CourseManagementPage {
     }
 
     /**
-     * Adds the user to the student group of the course.
-     * @param credentials The user that gets added to the student group of the course.
+     * Gives the user the student role in the course.
+     * @param credentials The user who gets the student role in the course.
      */
     async addStudentToCourse(credentials: UserCredentials) {
         await this.addUserToGroup(credentials, 'students', '#add-student');
     }
 
     /**
-     * Adds the user to the tutor group of the course.
-     * @param credentials The user that gets added to the tutor group of the course.
+     * Gives the user the tutor role in the course.
+     * @param credentials The user who gets the tutor role in the course.
      */
     async addTutorToCourse(credentials: UserCredentials) {
         await this.addUserToGroup(credentials, 'tutors', '#add-tutor');
     }
 
     /**
-     * Adds the user to the instructor group of the course.
-     * @param credentials The user that gets added to the instructor group of the course.
+     * Gives the user the instructor role in the course.
+     * @param credentials The user who gets the instructor role in the course.
      */
     async addInstructorToCourse(credentials: UserCredentials) {
         await this.addUserToGroup(credentials, 'instructors', '#add-instructor');
@@ -332,6 +330,17 @@ export class CourseManagementPage {
      */
     getCourseSidebarTitle() {
         return this.page.locator('#test-course-title');
+    }
+
+    /** Opens the detailed overview when an instructor first visits a new course. */
+    async showCourseOverview() {
+        const dismiss = this.page.getByTestId('preparation-dismiss');
+        const title = this.getCourseTitle();
+        await dismiss.or(title).first().waitFor({ state: 'visible' });
+        if (await dismiss.isVisible()) {
+            await dismiss.click();
+        }
+        await title.waitFor({ state: 'visible' });
     }
 
     /**

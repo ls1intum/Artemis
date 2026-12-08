@@ -1,26 +1,35 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import {
-    TumAetUiButtonDirective,
-    TumAetUiCardComponent,
-    TumAetUiConfirmDialogComponent,
-    TumAetUiConfirmationService,
-    TumAetUiEmptyStateComponent,
-    TumAetUiMessageComponent,
-    TumAetUiPanelComponent,
-    TumAetUiProgressBarComponent,
-    TumAetUiSelectComponent,
-    TumAetUiTagComponent,
-    TumAetUiTooltipDirective,
-} from '@tumaet/ui-angular';
-import { ActivatedRoute } from '@angular/router';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
+import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
+import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
+import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faBan, faCircleCheck, faCircleInfo, faGear, faPlay, faRotate, faStop, faTrash, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faGear } from '@fortawesome/free-solid-svg-icons/faGear';
+import { faListCheck } from '@fortawesome/free-solid-svg-icons/faListCheck';
+import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
+import { faRotate } from '@fortawesome/free-solid-svg-icons/faRotate';
+import { faStop } from '@fortawesome/free-solid-svg-icons/faStop';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { EMPTY, Observable, Subject, Subscription, forkJoin, interval, of } from 'rxjs';
-import { catchError, defaultIfEmpty, exhaustMap, finalize, map, switchMap, tap, timeout } from 'rxjs/operators';
+import { catchError, defaultIfEmpty, exhaustMap, finalize, map, shareReplay, switchMap, takeUntil, tap, timeout } from 'rxjs/operators';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
@@ -36,8 +45,11 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { Course } from 'app/course/shared/entities/course.model';
 import { QuizQuestionPoolService } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.service';
 import { QuizQuestionPoolItemListComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-item-list/quiz-question-pool-item-list.component';
+import { QuizQuestionPoolCreateQuizDialogComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-create-quiz-dialog/quiz-question-pool-create-quiz-dialog.component';
+import { QuizQuestionHandoffService } from 'app/quiz/manage/update/quiz-question-handoff.service';
 import { QuizQuestionPoolSettingsDialogComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-settings-dialog/quiz-question-pool-settings-dialog.component';
 import {
+    CompetencyOption,
     PoolBuildTrigger,
     PoolCompetency,
     PoolLectureUnit,
@@ -47,6 +59,8 @@ import {
     PoolQuestion,
     PoolQuestionPage,
     PoolReviewRequest,
+    PoolSelectionCandidate,
+    PoolSelectionRequest,
     PoolSettings,
     PoolSettingsFact,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
@@ -121,6 +135,8 @@ function buildFactsOf(settings: PoolSettings, reference?: PoolSettings): PoolSet
     templateUrl: './quiz-question-pool.component.html',
     imports: [
         FormsModule,
+        NgTemplateOutlet,
+        RouterLink,
         FaIconComponent,
         TumAetUiButtonDirective,
         TumAetUiCardComponent,
@@ -131,6 +147,7 @@ function buildFactsOf(settings: PoolSettings, reference?: PoolSettings): PoolSet
         TumAetUiProgressBarComponent,
         TumAetUiSelectComponent,
         TumAetUiTagComponent,
+        TumAetUiToggleSwitchComponent,
         TumAetUiTooltipDirective,
         InfiniteScrollDirective,
         TranslateDirective,
@@ -141,12 +158,15 @@ function buildFactsOf(settings: PoolSettings, reference?: PoolSettings): PoolSet
         CourseTitleBarActionsDirective,
         QuizQuestionPoolItemListComponent,
         QuizQuestionPoolSettingsDialogComponent,
+        QuizQuestionPoolCreateQuizDialogComponent,
     ],
     providers: [TumAetUiConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     private readonly route = inject(ActivatedRoute);
+    private readonly router = inject(Router);
+    private readonly handoffService = inject(QuizQuestionHandoffService);
     private readonly destroyRef = inject(DestroyRef);
     private readonly courseManagementService = inject(CourseManagementService);
     private readonly poolService = inject(QuizQuestionPoolService);
@@ -157,6 +177,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     readonly faPlay = faPlay;
     readonly faRotate = faRotate;
+    readonly faListCheck = faListCheck;
     readonly faGear = faGear;
     readonly faTrash = faTrash;
     readonly faCircleCheck = faCircleCheck;
@@ -170,6 +191,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     readonly progress = signal<PoolProgress | undefined>(undefined);
     /** The pool a build would plan with the stored settings; reloaded when the settings, the pool or the build state change. */
     readonly plan = signal<PoolPlan | undefined>(undefined);
+    readonly setupDetailsFailed = signal(false);
     readonly questions = signal<PoolQuestion[]>([]);
     /** How many questions match the current competency filter across all pages. */
     readonly totalQuestionCount = signal(0);
@@ -182,6 +204,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     readonly queueCollapsed = signal(false);
     /** The lecture units the pool generates from; the panel listing them starts folded. */
     readonly lectureUnits = signal<PoolLectureUnit[]>([]);
+    readonly lectureUnitCount = computed(() => new Set(this.lectureUnits().map((unit) => unit.lectureUnitId)).size);
+    readonly setupSourceUnitCount = computed(() => (this.lectureUnitCount() ? this.lectureUnitCount() - this.excludedUnitCount() : undefined));
     readonly unitsCollapsed = signal(true);
     readonly busyLectureUnitIds = signal<ReadonlySet<number>>(new Set());
     readonly competencyOptions = signal<PoolCompetency[]>([]);
@@ -191,7 +215,24 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** Error text for the bulk-delete dialog; an empty value closes it. */
     private readonly deleteError = new Subject<string>();
     readonly settings = signal<PoolSettings | undefined>(undefined);
+    private readonly courseChanged = new Subject<void>();
+    private readonly overnightSwitch = viewChild<TumAetUiToggleSwitchComponent>('overnightSwitch');
     readonly settingsDialogVisible = signal(false);
+    readonly createQuizDialogVisible = signal(false);
+    /** The questions a draw may take, counted per cell; loaded when the create-quiz dialog opens. */
+    readonly selectionCandidates = signal<PoolSelectionCandidate[]>([]);
+    readonly isLoadingCandidates = signal(false);
+    readonly isCreatingQuiz = signal(false);
+    /** The competencies the create-quiz dialog offers: those with a lecture unit on the page. */
+    readonly quizCompetencies = computed<CompetencyOption[]>(() => {
+        const competencies = new Map<number, CompetencyOption>();
+        for (const unit of this.lectureUnits()) {
+            if (!competencies.has(unit.competencyId)) {
+                competencies.set(unit.competencyId, { id: unit.competencyId, title: unit.competencyTitle });
+            }
+        }
+        return [...competencies.values()];
+    });
     readonly selectedCompetencyId = signal<number | undefined>(undefined);
     readonly isLoading = signal(false);
     readonly isStartingBuild = signal(false);
@@ -200,7 +241,14 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     readonly isSavingSettings = signal(false);
     readonly busyQuestionIds = signal<ReadonlySet<number>>(new Set());
 
+    /** A later refresh or a completed settings update supersedes an unfinished read. */
+    private settingsRead?: Subscription;
+    private planRead?: Subscription;
+    private progressRead?: Subscription;
     private pollingSubscription?: Subscription;
+
+    /** The pending draw for a new quiz; closing the create-quiz dialog or changing the course cancels it. */
+    private createQuizSubscription?: Subscription;
 
     /** Advances whenever polling is requested; a final refresh stops polling only while no later request has been made. */
     private pollGeneration = 0;
@@ -220,10 +268,18 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** Whether a decision was made after the queue was last loaded, so polling must not stop before a newer queue response is applied. */
     private queueOutdated = false;
 
+    /** Whether every flagged question had a decision at the last queue response; the queue folds and unfolds only when this changes. */
+    private queueFullyReviewed = false;
+
     readonly isInstructor = computed(() => !!this.course()?.isAtLeastInstructor);
     readonly canReview = computed(() => !!this.course()?.isAtLeastEditor);
     readonly canDelete = computed(() => !!this.course()?.isAtLeastInstructor);
     readonly isRunning = computed(() => !!this.progress()?.running);
+    /** A previously built pool can be empty again after deleting questions or cancelling a build. */
+    readonly needsSetup = computed(() => {
+        const progress = this.progress();
+        return progress?.total === 0 && !progress.running && !progress.lastBuild;
+    });
     /** Whether the server reported that the pool has no model endpoint, so no build can start. */
     readonly isModelMissing = computed(() => this.progress()?.modelConfigured === false);
     /** The questions the pool holds once the next build is complete: those it holds now plus those that build would add. */
@@ -262,8 +318,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         if (!stored) {
             return [];
         }
-        const overnight = { key: SETTINGS_KEY_PREFIX + (stored.poolGenerationEnabled ? 'summaryOvernightOn' : 'summaryOvernightOff'), values: {}, changed: false };
-        const facts = [...buildFactsOf(stored, this.runningBuildSettings()), overnight];
+        const facts = buildFactsOf(stored, this.runningBuildSettings());
         if (this.runningBuildSettings() && this.plan()) {
             const count = this.nextBuildCount();
             const planned = { key: SETTINGS_KEY_PREFIX + 'summaryPlanned', values: { count }, changed: count !== this.progress()?.total };
@@ -336,6 +391,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
      * Drops the state of the course shown so far, including its polling, so that a course change never shows or refreshes the old one.
      */
     private resetCourseState(): void {
+        this.courseChanged.next();
         this.stopPolling();
         this.course.set(undefined);
         this.progress.set(undefined);
@@ -346,12 +402,16 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.needsReviewTotal.set(0);
         this.pendingInQueue.set(0);
         this.queueCollapsed.set(false);
+        this.queueFullyReviewed = false;
         this.lectureUnits.set([]);
         this.unitsCollapsed.set(true);
         this.busyLectureUnitIds.set(new Set());
         this.competencyOptions.set([]);
         this.settings.set(undefined);
         this.settingsDialogVisible.set(false);
+        this.cancelDraw();
+        this.createQuizDialogVisible.set(false);
+        this.selectionCandidates.set([]);
         this.selectedCompetencyId.set(undefined);
         this.busyQuestionIds.set(new Set());
         this.isCancelling.set(false);
@@ -364,6 +424,92 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     private isCurrent(courseId: number): boolean {
         return this.courseId() === courseId;
+    }
+
+    /** Loads how many questions a draw may take, then opens the create-quiz dialog for the course shown when it was requested. */
+    openCreateQuizDialog(): void {
+        const courseId = this.courseId();
+        if (!courseId || this.isLoadingCandidates()) {
+            return;
+        }
+        this.isLoadingCandidates.set(true);
+        this.poolService
+            .getSelectionCandidates(courseId)
+            .pipe(
+                finalize(() => this.isLoadingCandidates.set(false)),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe({
+                next: (candidates) => {
+                    if (!this.isCurrent(courseId)) {
+                        return;
+                    }
+                    this.selectionCandidates.set(candidates);
+                    this.createQuizDialogVisible.set(true);
+                },
+                error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.createQuiz.failed'),
+            });
+    }
+
+    /**
+     * Draws the requested questions from the pool and opens the quiz editor with them. A draw that yields nothing keeps the dialog
+     * open; a draw that yields fewer than requested opens the editor with what it yielded and says so.
+     */
+    createQuiz(request: PoolSelectionRequest): void {
+        const courseId = this.courseId();
+        if (!courseId || this.isCreatingQuiz()) {
+            return;
+        }
+        this.isCreatingQuiz.set(true);
+        this.createQuizSubscription = this.poolService
+            .selectQuestions(courseId, request)
+            .pipe(
+                finalize(() => this.isCreatingQuiz.set(false)),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe({
+                next: (selection) => {
+                    if (!this.isCurrent(courseId)) {
+                        return;
+                    }
+                    const questions = selection.questions.flatMap((question) => (question.question ? [question.question] : []));
+                    if (!questions.length) {
+                        this.alertService.warning('artemisApp.hyperion.quizQuestionPool.createQuiz.none');
+                        return;
+                    }
+                    if (questions.length < selection.requested) {
+                        this.alertService.info('artemisApp.hyperion.quizQuestionPool.createQuiz.fewer', { selected: questions.length, requested: selection.requested });
+                    }
+                    const offerId = this.handoffService.offer(courseId, questions);
+                    this.createQuizDialogVisible.set(false);
+                    this.router.navigate(['/course-management', courseId, 'quiz-exercises', 'new']).then(
+                        (opened) => {
+                            if (!opened) {
+                                this.handoffService.clear(offerId);
+                            }
+                        },
+                        () => this.handoffService.clear(offerId),
+                    );
+                },
+                error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.createQuiz.failed'),
+            });
+    }
+
+    /**
+     * Shows or hides the create-quiz dialog; hiding it cancels a pending draw, so the quiz editor does not open afterwards.
+     *
+     * @param visible whether the dialog is shown
+     */
+    setCreateQuizDialogVisible(visible: boolean): void {
+        if (!visible) {
+            this.cancelDraw();
+        }
+        this.createQuizDialogVisible.set(visible);
+    }
+
+    private cancelDraw(): void {
+        this.createQuizSubscription?.unsubscribe();
+        this.createQuizSubscription = undefined;
     }
 
     /**
@@ -436,9 +582,21 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                 this.needsReviewQuestions.update((current) => this.keepNewerDecisions(current, page.items, requestedAt));
                 this.needsReviewTotal.set(page.totalCount);
                 this.pendingInQueue.set(this.pendingOf(page));
-                this.queueCollapsed.set(this.allFlaggedReviewed());
+                this.foldQueueWhenReviewChanges();
             }),
         );
+    }
+
+    /**
+     * Folds the queue when its last flagged question gets a decision and unfolds it when undecided ones arrive again. A fold or unfold by
+     * the user holds until that changes, so refreshes during a build keep it.
+     */
+    private foldQueueWhenReviewChanges(): void {
+        const allReviewed = this.allFlaggedReviewed();
+        if (allReviewed !== this.queueFullyReviewed) {
+            this.queueFullyReviewed = allReviewed;
+            this.queueCollapsed.set(allReviewed);
+        }
     }
 
     /** The pending count of a queue response, which was requested after the last decision or deletion on the page. */
@@ -554,17 +712,14 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     private loadCourse(courseId: number): void {
         this.courseManagementService
             .find(courseId)
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (response) => {
                     if (!this.isCurrent(courseId)) {
                         return;
                     }
                     this.course.set(response.body ?? undefined);
-                    this.loadPool(courseId);
-                    if (response.body?.isAtLeastInstructor) {
-                        this.loadSettings(courseId);
-                    }
+                    this.refresh();
                 },
                 error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed'),
             });
@@ -590,9 +745,10 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     private loadProgress(courseId: number): void {
-        this.poolService
+        this.progressRead?.unsubscribe();
+        this.progressRead = this.poolService
             .getProgress(courseId)
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (progress) => {
                     if (!this.isCurrent(courseId)) {
@@ -603,7 +759,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         this.startPolling(courseId);
                     }
                 },
-                error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed'),
+                error: () => this.setupDetailsLoadFailed(),
             });
     }
 
@@ -700,32 +856,57 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     private loadPlan(courseId: number): void {
-        this.poolService
+        this.planRead?.unsubscribe();
+        this.plan.set(undefined);
+        this.planRead = this.poolService
             .getPlan(courseId)
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (plan) => {
                     if (this.isCurrent(courseId)) {
                         this.plan.set(plan);
                     }
                 },
-                error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed'),
+                error: () => {
+                    this.setupDetailsLoadFailed();
+                },
             });
     }
 
     private loadSettings(courseId: number): void {
-        this.poolService
+        this.settingsRead?.unsubscribe();
+        this.settingsRead = this.poolService
             .getSettings(courseId)
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: (settings) => {
-                    if (!this.isCurrent(courseId)) {
-                        return;
-                    }
-                    this.settings.set(settings);
-                },
-                error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed'),
+                next: (settings) => this.settings.set(settings),
+                error: () => this.setupDetailsLoadFailed(),
             });
+    }
+
+    private setupDetailsLoadFailed(): void {
+        this.setupDetailsFailed.set(true);
+        this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed');
+    }
+
+    /** Start the first build with the saved generation settings and opt the course into both practice and overnight updates. */
+    setupSmartQuizzes(): void {
+        const courseId = this.courseId();
+        if (
+            !courseId ||
+            !this.isInstructor() ||
+            !this.needsSetup() ||
+            !this.settings() ||
+            !this.plan()?.missing ||
+            this.isModelMissing() ||
+            this.isSavingSettings() ||
+            this.isStartingBuild()
+        ) {
+            return;
+        }
+        this.isSavingSettings.set(true);
+        const enableOptions = this.poolService.updateOvernightGeneration(courseId, true).pipe(switchMap(() => this.poolService.updateStudentPracticeAccess(courseId, true)));
+        this.requestBuild(courseId, enableOptions);
     }
 
     startBuild(): void {
@@ -733,17 +914,43 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         if (!courseId || this.isStartingBuild()) {
             return;
         }
+        this.requestBuild(courseId);
+    }
+
+    private requestBuild(courseId: number, enableOptions?: Observable<void>): void {
         this.isStartingBuild.set(true);
-        this.poolService
-            .startBuild(courseId)
+        let optionsSaved = false;
+        const build = enableOptions
+            ? enableOptions.pipe(
+                  tap(() => (optionsSaved = true)),
+                  switchMap(() => this.poolService.startBuild(courseId)),
+                  // Once accepted by the instructor, finish setup for this course even if they navigate to another page.
+                  shareReplay({ bufferSize: 1, refCount: false }),
+              )
+            : this.poolService.startBuild(courseId);
+        build
             .pipe(
-                finalize(() => this.isStartingBuild.set(false)),
+                takeUntil(this.courseChanged),
                 takeUntilDestroyed(this.destroyRef),
+                finalize(() => {
+                    this.isStartingBuild.set(false);
+                    if (enableOptions) {
+                        this.isSavingSettings.set(false);
+                    }
+                }),
             )
             .subscribe({
                 next: (result) => {
                     if (!this.isCurrent(courseId)) {
                         return;
+                    }
+                    if (enableOptions) {
+                        this.settingsRead?.unsubscribe();
+                        this.settings.update((settings) => settings && cloneWith(settings, { studentPracticeEnabled: true, poolGenerationEnabled: true }));
+                    }
+                    if (this.needsSetup()) {
+                        this.progress.update((progress) => progress && cloneWith(progress, { running: true }));
+                        this.loadProgress(courseId);
                     }
                     if (result.started) {
                         this.alertService.success('artemisApp.hyperion.quizQuestionPool.progress.started', { count: result.enqueued });
@@ -753,6 +960,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     this.startPolling(courseId);
                 },
                 error: (error: unknown) => {
+                    if (enableOptions) {
+                        this.alertService.error('artemisApp.hyperion.quizQuestionPool.setup.' + (optionsSaved ? 'buildFailedOvernightEnabled' : 'enableFailed'));
+                        this.refresh();
+                        return;
+                    }
                     // The server's own alert explains that an administrator has to configure the model; reloading shows the page's notice.
                     if (error instanceof HttpErrorResponse && error.status === 503) {
                         this.refresh();
@@ -838,8 +1050,77 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     refresh(): void {
         const courseId = this.courseId();
         if (courseId) {
+            this.setupDetailsFailed.set(false);
             this.loadPool(courseId);
+            if (this.isInstructor()) {
+                this.loadSettings(courseId);
+            }
         }
+    }
+
+    /** Enabling practice opens the student tab immediately. Disabling also interrupts access to active attempts. */
+    toggleStudentPractice(): void {
+        const courseId = this.courseId();
+        const settings = this.settings();
+        if (!courseId || !settings || !this.isInstructor() || this.isSavingSettings()) {
+            return;
+        }
+        if (!settings.studentPracticeEnabled) {
+            this.storeCourseOption(courseId, 'studentPracticeEnabled', true);
+            return;
+        }
+        const prefix = 'artemisApp.hyperion.quizQuestionPool.access.';
+        this.confirmationService.confirm({
+            header: this.translateService.instant(prefix + 'confirmTitle'),
+            message: this.translateService.instant(prefix + 'confirmMessage'),
+            icon: faTriangleExclamation,
+            acceptLabel: this.translateService.instant(prefix + 'confirmDisable'),
+            acceptSeverity: 'danger',
+            rejectLabel: this.translateService.instant(prefix + 'keepEnabled'),
+            rejectSeverity: 'secondary',
+            accept: () => this.storeCourseOption(courseId, 'studentPracticeEnabled', false),
+        });
+    }
+
+    /** Updates only the overnight schedule, including while a manual build is running. */
+    setOvernightGeneration(enabled: boolean): void {
+        const courseId = this.courseId();
+        if (courseId) {
+            this.storeCourseOption(courseId, 'poolGenerationEnabled', enabled);
+        }
+    }
+
+    private storeCourseOption(courseId: number, option: 'studentPracticeEnabled' | 'poolGenerationEnabled', enabled: boolean): void {
+        if (!this.isCurrent(courseId)) {
+            this.alertService.warning('artemisApp.hyperion.quizQuestionPool.courseChanged');
+            return;
+        }
+        const settings = this.settings();
+        if (!this.isInstructor() || !settings || this.isSavingSettings() || settings[option] === enabled) {
+            return;
+        }
+        this.isSavingSettings.set(true);
+        const update =
+            option === 'studentPracticeEnabled' ? this.poolService.updateStudentPracticeAccess(courseId, enabled) : this.poolService.updateOvernightGeneration(courseId, enabled);
+        update
+            .pipe(
+                takeUntil(this.courseChanged),
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.isSavingSettings.set(false)),
+            )
+            .subscribe({
+                next: () => {
+                    this.settingsRead?.unsubscribe();
+                    this.settings.set(cloneWith(this.settings() ?? settings, { [option]: enabled }));
+                },
+                error: () => {
+                    // The native switch already moved even if its binding still holds the saved value.
+                    if (option === 'poolGenerationEnabled') {
+                        this.overnightSwitch()?.writeValue(this.settings()?.poolGenerationEnabled ?? settings.poolGenerationEnabled);
+                    }
+                    this.alertService.error('artemisApp.hyperion.quizQuestionPool.settings.saveFailed');
+                },
+            });
     }
 
     openSettingsDialog(): void {
@@ -886,6 +1167,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.poolService
             .updateSettings(courseId, settings)
             .pipe(
+                takeUntil(this.courseChanged),
                 finalize(() => this.isSavingSettings.set(false)),
                 takeUntilDestroyed(this.destroyRef),
             )
@@ -894,6 +1176,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     if (!this.isCurrent(courseId)) {
                         return;
                     }
+                    this.settingsRead?.unsubscribe();
                     this.settings.set(stored);
                     this.loadPlan(courseId);
                     this.settingsDialogVisible.set(false);
@@ -948,9 +1231,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         }
                         this.questions.update((questions) => questions.map((question) => (question.id === updated.id ? updated : question)));
                         this.needsReviewQuestions.update((queue) => queue.map((question) => (question.id === updated.id ? updated : question)));
-                        if (this.allFlaggedReviewed()) {
-                            this.queueCollapsed.set(true);
-                        }
+                        this.foldQueueWhenReviewChanges();
                     }
                 },
                 error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.list.reviewFailed'),
@@ -1015,7 +1296,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         if (queued.reviewState === 'PENDING') {
                             this.changePending(-1);
                         }
-                        this.queueCollapsed.set(this.allFlaggedReviewed());
+                        this.foldQueueWhenReviewChanges();
                         if (this.needsReviewQuestions().length === 0 && this.needsReviewTotal() > 0) {
                             this.reloadNeedsReview(courseId, PAGE_SIZE)
                                 .pipe(takeUntilDestroyed(this.destroyRef))

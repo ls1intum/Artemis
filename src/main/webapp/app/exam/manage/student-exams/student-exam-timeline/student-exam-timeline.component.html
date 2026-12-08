@@ -1,5 +1,5 @@
 <div *titleBarTitle class="flex items-center">
-    <h5 class="mb-0!" jhiTranslate="artemisApp.examTimeline.title" [translateValues]="{ username: studentExam()?.user?.login }"></h5>
+    <h5 class="mb-0" jhiTranslate="artemisApp.examTimeline.title" [translateValues]="{ username: studentExam()?.user?.login }"></h5>
 </div>
 @if (studentExam()) {
     <div>
@@ -68,12 +68,16 @@
                                 />
                             }
                             @case (ExerciseType.MODELING) {
-                                <jhi-modeling-submission-exam
-                                    [exercise]="exercise"
-                                    [studentSubmission]="exercise.studentParticipations[0].submissions![0]"
-                                    [readonly]="true"
-                                    [examTimeline]="true"
-                                />
+                                @defer (on immediate) {
+                                    <jhi-modeling-submission-exam
+                                        [exercise]="exercise"
+                                        [studentSubmission]="exercise.studentParticipations[0].submissions![0]"
+                                        [readonly]="true"
+                                        [examTimeline]="true"
+                                    />
+                                } @error {
+                                    <p data-testid="modeling-editor-load-failed" jhiTranslate="artemisApp.modelingEditor.loadFailed"></p>
+                                }
                             }
                             @case (ExerciseType.PROGRAMMING) {
                                 <jhi-programming-exam-diff

@@ -5,7 +5,9 @@ import { combineLatest, takeWhile } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Component, OnDestroy, OnInit, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { faBan, faExclamationTriangle, faSave } from '@fortawesome/free-solid-svg-icons';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
@@ -30,17 +32,15 @@ import { ExamModePickerComponent } from '../exam-mode-picker/exam-mode-picker.co
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
-import {
-    TumAetUiButtonDirective,
-    TumAetUiCheckboxComponent,
-    TumAetUiDatePickerComponent,
-    TumAetUiDialogComponent,
-    TumAetUiFormFieldComponent,
-    TumAetUiInputDirective,
-    TumAetUiMessageComponent,
-    TumAetUiTagComponent,
-    TumAetUiTooltipDirective,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { ConfirmEntityNameComponent } from 'app/shared-ui/confirm-entity-name/confirm-entity-name.component';
@@ -148,7 +148,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
                     exam.gracePeriod = 180;
                 }
 
-                // test exam only feature automatic assessment
+                // practice exam only feature automatic assessment
                 if (!isRealExam(exam)) {
                     exam.numberOfCorrectionRoundsInExam = 0;
                 } else if (!exam.numberOfCorrectionRoundsInExam) {
@@ -252,7 +252,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Returns the maximum working time in minutes for test exams.
+     * Returns the maximum working time in minutes for practice exams.
      */
     get maxWorkingTimeInMinutes(): number {
         if (isRealExam(this.exam)) return 0;
@@ -538,7 +538,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
 
     /**
      * Validates the WorkingTime.
-     * For test exams, the WorkingTime should be at least 1 and smaller / equal to the working window,
+     * For practice exams, the WorkingTime should be at least 1 and smaller / equal to the working window,
      * and must not exceed 30 days (2592000 seconds).
      * For real exams, the WorkingTime is calculated based on the startDate and EndDate and should match the time difference,
      * and must not exceed 30 days (2592000 seconds).

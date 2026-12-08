@@ -4,25 +4,26 @@ import { DecimalPipe } from '@angular/common';
 import { TranslateService } from '@ngx-translate/core';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { TumAetUiButtonDirective, TumAetUiCheckboxComponent, TumAetUiPanelComponent, TumAetUiTagComponent } from '@tumaet/ui-angular';
-import {
-    faArrowDown,
-    faArrowUp,
-    faBolt,
-    faCheckCircle,
-    faChevronDown,
-    faChevronRight,
-    faEquals,
-    faExclamationTriangle,
-    faInfoCircle,
-    faLink,
-    faMagic,
-    faQuestion,
-    faSpinner,
-    faSync,
-    faTrashCan,
-    faWrench,
-} from '@fortawesome/free-solid-svg-icons';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
+import { faArrowUp } from '@fortawesome/free-solid-svg-icons/faArrowUp';
+import { faBolt } from '@fortawesome/free-solid-svg-icons/faBolt';
+import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
+import { faEquals } from '@fortawesome/free-solid-svg-icons/faEquals';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
+import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
+import { faMagic } from '@fortawesome/free-solid-svg-icons/faMagic';
+import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
+import { faTrashCan } from '@fortawesome/free-solid-svg-icons/faTrashCan';
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { HyperionProblemStatementApi } from 'app/openapi/api/hyperion-problem-statement-api';
 import { ChecklistAnalysisResponse } from 'app/openapi/model/checklist-analysis-response';
@@ -112,6 +113,7 @@ export class ChecklistPanelComponent {
     problemStatement = input.required<string>();
     /** Current declared difficulty of the exercise, passed as a primitive so the panel reacts even when the exercise object is mutated in-place. */
     declaredDifficulty = input<string | undefined>(undefined);
+    readonly showCompetencies = input(true);
     /** Authoritative list of competency links for this exercise, kept in sync by the parent. */
     competencyLinks = input<CompetencyExerciseLink[]>([]);
 
@@ -275,11 +277,10 @@ export class ChecklistPanelComponent {
                     this.analysisResult.set(res);
                     this.isLoading.set(false);
                     this.staleSections.set(new Set());
-                    // New analysis results invalidate previous linking state
+                    // Clear suggestion badges and selections for the new analysis. Exercise links survive reanalysis.
                     this.linkedCompetencyTitles.set(new Set());
                     this.createdCompetencyTitles.set(new Set());
                     this.selectedCompetencyIndices.set(new Set());
-                    this.competencyLinksChange.emit([]);
                 },
                 error: () => {
                     this.alertService.error('artemisApp.programmingExercise.instructorChecklist.actions.error');
@@ -307,7 +308,7 @@ export class ChecklistPanelComponent {
     private static readonly SEVERITY_TAG_MAP: Record<string, 'danger' | 'warn' | 'info'> = { HIGH: 'danger', MEDIUM: 'warn', LOW: 'info' };
     /** The category chips use the colours of the matching radar axis. */
     private static readonly CATEGORY_COLOR_MAP: Record<string, string> = {
-        CLARITY: 'bg-primary text-white',
+        CLARITY: 'bg-(--primary) text-white',
         COHERENCE: 'bg-state-info text-white',
         COMPLETENESS: 'bg-state-success text-white',
     };
@@ -529,7 +530,6 @@ export class ChecklistPanelComponent {
                         this.linkedCompetencyTitles.set(new Set());
                         this.createdCompetencyTitles.set(new Set());
                         this.selectedCompetencyIndices.set(new Set());
-                        this.competencyLinksChange.emit([]);
                     }
                     this.updateSet(this.staleSections, section, 'delete');
                     this.updateSet(this.sectionLoading, section, 'delete');

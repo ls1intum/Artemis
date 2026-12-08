@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faChevronLeft, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FILTER_MENU_LISTBOX_ID, FilterMenuOption, filterOptionDomId } from '../../../models/search-menu.model';
 
@@ -16,7 +17,7 @@ import { FILTER_MENU_LISTBOX_ID, FilterMenuOption, filterOptionDomId } from '../
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [FaIconComponent, ArtemisTranslatePipe],
     templateUrl: './global-search-filter-menu.component.html',
-    styleUrls: ['./global-search-filter-menu.component.scss'],
+    styleUrls: ['./global-search-filter-menu.component.css'],
 })
 export class GlobalSearchFilterMenuComponent {
     options = input.required<FilterMenuOption[]>();

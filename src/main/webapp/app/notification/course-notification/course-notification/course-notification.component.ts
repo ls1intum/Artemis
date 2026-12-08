@@ -1,14 +1,14 @@
 import { Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CourseNotification } from 'app/notification/shared/entities/course-notification/course-notification';
 import { CourseNotificationService } from 'app/notification/course-notification/course-notification.service';
-import { IconDefinition } from '@fortawesome/free-solid-svg-icons';
+import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ProfilePictureComponent } from 'app/shared-ui/profile-picture/profile-picture.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CommonModule } from '@angular/common';
 import { addPublicFilePrefix } from 'app/app.constants';
-import { faTimes } from '@fortawesome/free-solid-svg-icons';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { renderPostingMarkdownToHtml } from 'app/foundation/util/markdown-render.util';
 import { RouterLink } from '@angular/router';
 
@@ -32,7 +32,7 @@ const MARKDOWN_PREVIEW_PARAMETERS: Partial<Record<string, string>> = {
     selector: 'jhi-course-notification',
     imports: [FaIconComponent, ProfilePictureComponent, TranslateDirective, ArtemisTranslatePipe, CommonModule, RouterLink],
     templateUrl: './course-notification.component.html',
-    styleUrls: ['./course-notification.component.scss'],
+    styleUrls: ['./course-notification.component.css'],
     // Mirror the `fluid` input onto the host so the (inline by default) host and its inline-block
     // child can be made block-level in fluid mode, giving `width: 100%` a definite containing block.
     host: { '[class.fluid]': 'fluid()' },

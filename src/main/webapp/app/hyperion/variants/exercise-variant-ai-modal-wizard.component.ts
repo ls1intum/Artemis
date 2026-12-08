@@ -1,16 +1,13 @@
 import { HyperionRunInspectorComponent } from 'app/hyperion/exercise-generation/run/hyperion-run-inspector.component';
-import {
-    TumAetUiButtonComponent,
-    TumAetUiConfirmDialogComponent,
-    TumAetUiConfirmationService,
-    TumAetUiDatePickerComponent,
-    TumAetUiDialogComponent,
-    TumAetUiInputDirective,
-    TumAetUiMessageComponent,
-    TumAetUiRadioButtonComponent,
-    TumAetUiTagComponent,
-    TumAetUiTooltipDirective,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
+import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
+import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { Component, DestroyRef, Injector, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AccountService } from 'app/core/auth/account.service';
@@ -23,25 +20,23 @@ import dayjs from 'dayjs/esm';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import {
-    faArrowLeft,
-    faArrowRight,
-    faBan,
-    faBookOpen,
-    faCheck,
-    faChevronDown,
-    faChevronRight,
-    faCircleCheck,
-    faEarthAmericas,
-    faGaugeHigh,
-    faGears,
-    faInfoCircle,
-    faLayerGroup,
-    faPenToSquare,
-    faRobot,
-    faTriangleExclamation,
-    faWandMagicSparkles,
-} from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
+import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
+import { faEarthAmericas } from '@fortawesome/free-solid-svg-icons/faEarthAmericas';
+import { faGaugeHigh } from '@fortawesome/free-solid-svg-icons/faGaugeHigh';
+import { faGears } from '@fortawesome/free-solid-svg-icons/faGears';
+import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
+import { faLayerGroup } from '@fortawesome/free-solid-svg-icons/faLayerGroup';
+import { faPenToSquare } from '@fortawesome/free-solid-svg-icons/faPenToSquare';
+import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
+import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
 import { EMPTY, Subject, Subscription, catchError, switchMap } from 'rxjs';
 
 import { TranslateService } from '@ngx-translate/core';
@@ -95,7 +90,7 @@ const GENERATION_PHASES: readonly VariantJobPhase[] = ['ANALYZING', 'PLANNING', 
 @Component({
     selector: 'jhi-exercise-variant-ai-modal-wizard',
     templateUrl: './exercise-variant-ai-modal-wizard.component.html',
-    styleUrl: './exercise-variant-ai-modal-wizard.component.scss',
+    styleUrl: './exercise-variant-ai-modal-wizard.component.css',
     providers: [TumAetUiConfirmationService],
     imports: [
         HyperionRunInspectorComponent,

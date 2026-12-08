@@ -1,9 +1,9 @@
-<div class="grid grid-cols-1 gap-4! lg:grid-cols-2">
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
     @if (!this.isEditFieldDisplayedRecord() || this.isEditFieldDisplayedRecord()?.title) {
-        <div class="min-w-0" [class.lg:col-span-2]="!isChannelFieldDisplayed()">
+        <div class="min-w-0" [class.lg:col-span-2]="!isChannelFieldDisplayed() || !showChannelDetails()">
             @if (!hideTitleLabel()) {
                 <div>
-                    <label class="mb-1 inline-block" [class.font-semibold]="emphasizeLabels()" jhiTranslate="artemisApp.lecture.title" for="field_title"></label>
+                    <label class="mb-1" [class.font-semibold]="emphasizeLabels()" jhiTranslate="artemisApp.lecture.title" for="field_title"></label>
                     @if (showRequiredMarker()) {
                         <span class="text-state-danger" aria-hidden="true">*</span>
                     }
@@ -51,10 +51,10 @@
         </div>
     }
     @if (isChannelFieldDisplayed()) {
-        <div class="min-w-0">
+        <div class="min-w-0" [hidden]="!showChannelDetails()">
             @if (!hideChannelNameLabel()) {
                 <div>
-                    <label class="mb-1 inline-block" [class.font-semibold]="emphasizeLabels()" jhiTranslate="artemisApp.lecture.channelName" for="field_channel_name"></label>
+                    <label class="mb-1" [class.font-semibold]="emphasizeLabels()" jhiTranslate="artemisApp.lecture.channelName" for="field_channel_name"></label>
                     @if (showRequiredMarker()) {
                         <span class="text-state-danger" aria-hidden="true">*</span>
                     }

@@ -1,14 +1,13 @@
 import { Component, OnDestroy, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import {
-    TumAetUiButtonDirective,
-    TumAetUiDialogComponent,
-    TumAetUiInputDirective,
-    TumAetUiInputNumberComponent,
-    TumAetUiMultiSelectComponent,
-    TumAetUiTooltipDirective,
-} from '@tumaet/ui-angular';
-import { faQuestionCircle, faTimes } from '@fortawesome/free-solid-svg-icons';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
+import { TumAetUiMultiSelectComponent } from '@tumaet/ui-angular/multi-select';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -27,7 +26,7 @@ type GenerationMode = 'free-topic' | 'competency-graph';
 @Component({
     selector: 'jhi-quiz-ai-generation-modal',
     templateUrl: './quiz-ai-generation-modal.component.html',
-    styleUrl: './quiz-ai-generation-modal.component.scss',
+    styleUrl: './quiz-ai-generation-modal.component.css',
     imports: [
         TumAetUiButtonDirective,
         TumAetUiDialogComponent,

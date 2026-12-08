@@ -12,7 +12,7 @@ const UNSET = Symbol('tumaet-ui-radio-unset');
 @Component({
     selector: 'tumaet-ui-radio-button',
     templateUrl: './tumaet-ui-radio-button.component.html',
-    styleUrl: './tumaet-ui-radio-button.component.scss',
+    styleUrl: './tumaet-ui-radio-button.component.css',
     host: { class: 'tumaet-ui-radio-button' },
     providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => TumAetUiRadioButtonComponent), multi: true }],
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -20,6 +20,8 @@ const UNSET = Symbol('tumaet-ui-radio-unset');
 export class TumAetUiRadioButtonComponent implements ControlValueAccessor {
     /** Value written to the containing form when this option is selected. */
     readonly value = input<unknown>();
+    /** Bind the checked state directly when the parent manages a native radio group. */
+    readonly checked = input<boolean>();
 
     /** Native radio-group name. Radios belong together when they share a form owner and name. */
     readonly name = input<string>();
@@ -35,7 +37,7 @@ export class TumAetUiRadioButtonComponent implements ControlValueAccessor {
     readonly selected = output<TumAetUiRadioButtonSelectEvent>();
 
     private readonly cvaValue = signal<unknown>(UNSET);
-    protected readonly isChecked = computed(() => this.cvaValue() !== UNSET && this.cvaValue() === this.value());
+    protected readonly isChecked = computed(() => this.checked() ?? (this.cvaValue() !== UNSET && this.cvaValue() === this.value()));
 
     private readonly cvaDisabled = signal(false);
     protected readonly isDisabled = computed(() => this.disabled() || this.cvaDisabled());

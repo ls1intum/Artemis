@@ -18,7 +18,10 @@ import {
     viewChild,
     viewChildren,
 } from '@angular/core';
-import { faArrowDown, faCircleNotch, faEnvelope, faTimes } from '@fortawesome/free-solid-svg-icons';
+import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faEnvelope } from '@fortawesome/free-solid-svg-icons/faEnvelope';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { Conversation, ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { Observable, Subject, catchError, forkJoin, map, of, takeUntil } from 'rxjs';
 import { Post } from 'app/communication/shared/entities/post.model';
@@ -46,7 +49,7 @@ import { canCreateNewMessageInConversation } from 'app/communication/conversatio
 import { AccountService } from 'app/core/auth/account.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { getIsMobileSignal } from 'app/foundation/util/global.utils';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 
 interface PostGroup {
     author: User | undefined;
@@ -73,7 +76,7 @@ const NEW_MESSAGES_LINE_MARGIN_PX = 8;
 @Component({
     selector: 'jhi-conversation-messages',
     templateUrl: './conversation-messages.component.html',
-    styleUrls: ['./conversation-messages.component.scss'],
+    styleUrls: ['./conversation-messages.component.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
         FaIconComponent,

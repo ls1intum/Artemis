@@ -10,21 +10,18 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { faCheck, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { addPublicFilePrefix } from 'app/app.constants';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
-import {
-    TumAetUiButtonDirective,
-    TumAetUiProgressSpinnerComponent,
-    TumAetUiTableDirective,
-    TumAetUiTableLayoutComponent,
-    TumAetUiTableSortEvent,
-    TumAetUiTableSortableColumnComponent,
-    TumAetUiTagComponent,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
+import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 @Component({
@@ -57,7 +54,7 @@ export class ExamStudentsAttendanceCheckComponent implements OnInit, OnDestroy {
     exam!: Exam;
     predicate = signal<string>('id');
     ascending = signal<boolean>(true);
-    readonly isTestExam = signal(false);
+    readonly isPracticeExam = signal(false);
     allExamUsersAttendanceCheck = signal<ExamUserAttendanceCheckDTO[]>([]);
     readonly uncheckedCount = computed(() => this.allExamUsersAttendanceCheck().filter((user) => user.started && !user.attendanceChecked).length);
     readonly savingAttendance = signal<number | undefined>(undefined);
@@ -90,7 +87,7 @@ export class ExamStudentsAttendanceCheckComponent implements OnInit, OnDestroy {
             this.exam = exam;
             this.hasExamStarted.set(exam.startDate?.isBefore(this.serverDateService.now()) || false);
             this.scheduleAttendanceDeadline();
-            this.isTestExam.set(!isRealExam(this.exam));
+            this.isPracticeExam.set(!isRealExam(this.exam));
         });
         if (!this.hasExamStarted()) {
             // Nothing can be verified before the start, and the page has to say so instead of loading forever.
@@ -155,7 +152,7 @@ export class ExamStudentsAttendanceCheckComponent implements OnInit, OnDestroy {
     }
 
     setAttendance(examUser: ExamUserAttendanceCheckDTO, value: string) {
-        if (!this.hasExamEnded() || this.isTestExam() || !examUser.id || this.isLoading() || this.attendanceReloadFailed() || this.savingAttendance() !== undefined) {
+        if (!this.hasExamEnded() || this.isPracticeExam() || !examUser.id || this.isLoading() || this.attendanceReloadFailed() || this.savingAttendance() !== undefined) {
             return;
         }
         if (value !== 'true' && value !== 'false') {

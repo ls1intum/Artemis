@@ -14,6 +14,10 @@ name: Liquibase Schema
 on:
   workflow_call:
     inputs:
+      matched_areas:
+        description: 'JSON array of matched path filters from change detection.'
+        required: true
+        type: string
       commit_sha:
         description: 'SHA to check. PR builds use the PR head SHA (matching ci-build.yml).'
         required: true
@@ -52,6 +56,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    env:
+      ALL_MIGRATIONS: ${{ contains(fromJSON(inputs.matched_areas), 'migration_all') }}
     strategy:
       # Both databases always report. A difference that only shows on one of them is the whole reason
       # this runs twice, so a failure on MySQL must not hide the PostgreSQL result or the other way round.
@@ -86,10 +92,20 @@ jobs:
       - name: Schema checks
         run: python3 supporting_scripts/liquibase/verify_schema.py --database ${{ matrix.database }}
       - name: Reset-key migration with existing data
+        if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_reset_key')
         run: python3 supporting_scripts/liquibase/test_reset_key_migration.py --database ${{ matrix.database }}
       - name: Memiris cleanup with existing data
+        if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_memiris_cleanup')
         run: python3 supporting_scripts/liquibase/test_memiris_cleanup_migration.py --database ${{ matrix.database }}
       - name: One-to-one chat pair migration with existing data
+        if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_one_to_one_chat_pair')
         run: python3 supporting_scripts/liquibase/test_one_to_one_chat_pair_migration.py --database ${{ matrix.database }}
       - name: Course authorities migration with existing data
+        if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_course_authorities')
         run: python3 supporting_scripts/liquibase/test_course_authorities_migration.py --database ${{ matrix.database }}
+      - name: Spring AI session migration with existing data
+        if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_spring_ai_session')
+        run: python3 supporting_scripts/liquibase/test_spring_ai_session_migration.py --database ${{ matrix.database }}
+      - name: Exam registration migration with existing data
+        if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), 'migration_exam_user_unique')
+        run: python3 supporting_scripts/liquibase/test_exam_user_unique_migration.py --database ${{ matrix.database }}

@@ -16,19 +16,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import com.openai.errors.InternalServerException;
-import com.openai.errors.OpenAIException;
-import com.openai.errors.OpenAIIoException;
-import com.openai.errors.OpenAIRetryableException;
-import com.openai.errors.RateLimitException;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.MismatchedInputException;
@@ -38,10 +35,13 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
+import de.tum.cit.aet.artemis.core.exception.LlmResponseException;
 import de.tum.cit.aet.artemis.core.exception.NetworkingException;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
+import de.tum.cit.aet.artemis.hyperion.config.HyperionLlmPresets;
 import de.tum.cit.aet.artemis.hyperion.dto.CodeGenerationResponseDTO;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionChatClientService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionPromptTemplateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
@@ -123,8 +123,8 @@ public abstract class HyperionCodeGenerationService {
 
     private final LLMTokenUsageService llmTokenUsageService;
 
-    public HyperionCodeGenerationService(@Autowired(required = false) ChatClient chatClient, HyperionPromptTemplateService templates, LLMTokenUsageService llmTokenUsageService) {
-        this.chatClient = chatClient;
+    public HyperionCodeGenerationService(HyperionChatClientService chatClients, HyperionPromptTemplateService templates, LLMTokenUsageService llmTokenUsageService) {
+        this.chatClient = chatClients.forTask(HyperionLlmPresets.Task.CODE_GENERATION);
         this.templates = templates;
         this.llmTokenUsageService = llmTokenUsageService;
     }
@@ -473,10 +473,17 @@ public abstract class HyperionCodeGenerationService {
             storeTokenUsage(user, exercise, courseId, prompt, chatResponse);
             return response;
         }
-        catch (OpenAIIoException | OpenAIRetryableException | RateLimitException | InternalServerException e) {
+        catch (ResourceAccessException e) {
             throw new NetworkingException("Temporary AI service issue. Please retry.", e);
         }
-        catch (OpenAIException e) {
+        catch (LlmResponseException e) {
+            throw new NetworkingException("AI response processing failed. Please retry.", e);
+        }
+        catch (RestClientException e) {
+            if (e instanceof RestClientResponseException response && (response.getStatusCode().is5xxServerError() || response.getStatusCode().value() == 429
+                    || response.getStatusCode().value() == 408 || response.getStatusCode().value() == 409)) {
+                throw new NetworkingException("Temporary AI service issue. Please retry.", e);
+            }
             throw new NetworkingException("AI request failed due to configuration or input. Check model and request.", e);
         }
         catch (IllegalArgumentException e) {

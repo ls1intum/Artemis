@@ -66,8 +66,8 @@ describe('ExamGeneralInformationComponent', () => {
         fixture.changeDetectorRef.detectChanges();
 
         const title = (fixture.nativeElement as HTMLElement).querySelector('#general-information-title')!;
-        expect(title.classList).toContain('text-base!');
-        expect(title.classList).toContain('font-semibold!');
+        expect(title.classList).toContain('text-base');
+        expect(title.classList).toContain('font-semibold');
         expect(title.getAttribute('data-testid')).toBe('exam-summary-heading');
     });
 
@@ -109,22 +109,22 @@ describe('ExamGeneralInformationComponent', () => {
     });
 
     // These distinct instants share 02:30 in Europe/Berlin when the clocks move back.
-    it.each(['2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z'])('should detect a TestExam and set the currentDate at %s', (instant) => {
+    it.each(['2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z'])('should detect a PracticeExam and set the currentDate at %s', (instant) => {
         const currentInstant = new Date(instant);
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(currentInstant);
-        const testExam = { ...exam, examMode: ExamMode.TEST } as Exam;
-        fixture.componentRef.setInput('exam', testExam);
+        const practiceExam = { ...exam, examMode: ExamMode.PRACTICE } as Exam;
+        fixture.componentRef.setInput('exam', practiceExam);
         fixture.componentRef.setInput('studentExam', studentExam);
         fixture.changeDetectorRef.detectChanges();
-        expect(component.isTestExam()).toBe(true);
+        expect(component.isPracticeExam()).toBe(true);
         expect(component.currentDate()?.valueOf()).toBe(currentInstant.getTime());
     });
 
     it('should detect an RealExam and not set the currentDate', () => {
         fixture.componentRef.setInput('exam', exam);
         fixture.changeDetectorRef.detectChanges();
-        expect(component.isTestExam()).toBe(false);
+        expect(component.isPracticeExam()).toBe(false);
         expect(component.currentDate()).toBeUndefined();
     });
 });

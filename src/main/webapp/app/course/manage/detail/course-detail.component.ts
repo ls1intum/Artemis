@@ -1,30 +1,29 @@
-import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { MODULE_FEATURE_ATHENA, MODULE_FEATURE_ATLAS, MODULE_FEATURE_HYPERION, MODULE_FEATURE_IRIS, MODULE_FEATURE_LTI } from 'app/app.constants';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { Subscription } from 'rxjs';
+import { CoursePreparationComponent } from '../preparation/course-preparation.component';
 import { Course } from 'app/course/shared/entities/course.model';
 import { CourseManagementService } from '../services/course-management.service';
 import { CourseManagementDetailViewDto } from 'app/course/shared/entities/course-management-detail-view-dto.model';
-import { onError } from 'app/foundation/util/global.utils';
+import { getCurrentLocaleSignal, onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
-import {
-    faBolt,
-    faChartBar,
-    faClipboard,
-    faEye,
-    faFileImport,
-    faFlag,
-    faGraduationCap,
-    faListAlt,
-    faQuestion,
-    faTable,
-    faTimes,
-    faWrench,
-} from '@fortawesome/free-solid-svg-icons';
+import { faBolt } from '@fortawesome/free-solid-svg-icons/faBolt';
+import { faChartBar } from '@fortawesome/free-solid-svg-icons/faChartBar';
+import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faFlag } from '@fortawesome/free-solid-svg-icons/faFlag';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
+import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
+import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
+import { faTable } from '@fortawesome/free-solid-svg-icons/faTable';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { OrganizationManagementService } from 'app/admin/organization-management/organization-management.service';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
@@ -40,35 +39,23 @@ import { OnboardingExploreComponent } from 'app/course/manage/onboarding/pages/o
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
-import { DecimalPipe } from '@angular/common';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-
-export enum DoughnutChartType {
-    ASSESSMENT = 'ASSESSMENT',
-    COMPLAINTS = 'COMPLAINTS',
-    FEEDBACK = 'FEEDBACK',
-    AVERAGE_COURSE_SCORE = 'AVERAGE_COURSE_SCORE',
-    AVERAGE_EXERCISE_SCORE = 'AVERAGE_EXERCISE_SCORE',
-    PARTICIPATIONS = 'PARTICIPATIONS',
-    QUESTIONS = 'QUESTIONS',
-    CURRENT_LLM_COST = 'LLM_COST',
-}
+import { TranslateService } from '@ngx-translate/core';
+import { DoughnutChartType } from 'app/shared-ui/chart/doughnut-chart-type';
 
 @Component({
     selector: 'jhi-course-detail',
     templateUrl: './course-detail.component.html',
-    styleUrls: ['./course-detail.component.scss'],
+    styleUrls: ['./course-detail.component.css'],
     imports: [
         CourseDetailDoughnutChartComponent,
         CourseDetailLineChartComponent,
         DetailOverviewListComponent,
+        CoursePreparationComponent,
         QuickActionsComponent,
         ControlCenterComponent,
         OnboardingExploreComponent,
         FaIconComponent,
         TranslateDirective,
-        DecimalPipe,
-        ArtemisTranslatePipe,
     ],
 })
 export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
@@ -83,6 +70,9 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
     private router = inject(Router);
     private markdownService = inject(ArtemisMarkdownService);
     private destroyRef = inject(DestroyRef);
+
+    private readonly translateService = inject(TranslateService);
+    private readonly locale = getCurrentLocaleSignal(this.translateService);
 
     protected readonly DoughnutChartType = DoughnutChartType;
     protected readonly FeatureToggle = FeatureToggle;
@@ -103,8 +93,32 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
     private readonly exploreSection = viewChild<ElementRef>('exploreSection');
 
     readonly courseDTO = signal<CourseManagementDetailViewDto | undefined>(undefined);
+    protected readonly llmCostLabel = computed(() => {
+        const stats = this.courseDTO();
+        const locale = this.locale();
+        if (!stats) {
+            return undefined;
+        }
+        const cost = stats.currentTotalLlmCostInUsd;
+        const hasUnpricedRequests = stats.unpricedLlmRequestCount > 0;
+        if (cost === 0 && hasUnpricedRequests) {
+            return this.translateService.instant('artemisApp.course.detail.llmCostNotPriced');
+        }
+
+        // Keep paid sub-cent requests distinguishable from free ones and keep a partial total a true lower bound.
+        const amount = new Intl.NumberFormat(locale, {
+            notation: cost >= 10000 ? 'compact' : 'standard',
+            minimumFractionDigits: 2,
+            maximumFractionDigits: cost > 0 && cost < 0.01 ? 8 : 2,
+            roundingMode: hasUnpricedRequests ? 'floor' : 'halfExpand',
+        }).format(cost);
+        return (hasUnpricedRequests ? '≥ ' : '') + amount + ' USD';
+    });
     readonly course = signal<Course | undefined>(undefined);
-    readonly fromOnboarding = signal(false);
+    private readonly fromWizardCourseId = signal<number | undefined>(undefined);
+    readonly fromOnboarding = computed(() => !!this.course()?.id && this.course()?.id === this.fromWizardCourseId());
+    private readonly preparationExpanded = signal<boolean | undefined>(undefined);
+    protected readonly showOverview = computed(() => !!this.course() && (!this.course()!.isAtLeastInstructor || this.preparationExpanded() === false));
 
     readonly courseDetailSections = signal<DetailOverviewSection[]>([]);
 
@@ -120,7 +134,9 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
     readonly isAdmin = signal(false);
 
     private eventSubscription?: Subscription;
-    private paramSub?: Subscription;
+    private courseRefresh?: Subscription;
+    private dashboardRequests?: Subscription;
+    private loadedDashboardCourseId?: number;
 
     /**
      * On init load the course information and subscribe to listen for changes in courses.
@@ -134,31 +150,61 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
 
         this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
             if (params['fromOnboarding'] === 'true') {
-                this.fromOnboarding.set(true);
+                this.fromWizardCourseId.set(Number(this.route.snapshot.paramMap.get('courseId')));
                 void this.router.navigate([], { queryParams: {}, replaceUrl: true });
             }
         });
 
         this.route.data.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(({ course }) => {
-            if (course) {
-                if (course.onboardingDone !== true && course.isAtLeastInstructor && !this.accountService.isAdmin()) {
-                    void this.router.navigate(['/course-management', course.id, 'onboarding'], { replaceUrl: true });
-                    return;
-                }
-                this.course.set(course);
-                this.messagingEnabled.set(!!course.courseInformationSharingConfiguration?.includes('MESSAGING'));
-                this.communicationEnabled.set(!!course.courseInformationSharingConfiguration?.includes('COMMUNICATION'));
-                this.fetchOrganizations(course.id);
-                this.fetchIrisSettings(course);
-            }
             this.isAdmin.set(this.accountService.isAdmin());
-            this.getCourseDetailSections();
+            if (!course) return;
+            if (this.course()?.id !== course.id || this.course()?.isAtLeastInstructor !== course.isAtLeastInstructor) {
+                this.courseRefresh?.unsubscribe();
+                this.resetDashboard();
+                this.preparationExpanded.set(undefined);
+                this.registerChangeInCourses(course.id);
+            }
+            this.setCourse(course);
         });
-        this.paramSub = this.route.params.subscribe((params) => {
-            const courseId = params['courseId'];
-            this.fetchCourseStatistics(courseId);
-            this.registerChangeInCourses(courseId);
-        });
+    }
+
+    protected onPreparationState(state: { courseId: number; expanded: boolean | undefined }): void {
+        if (state.courseId !== this.course()?.id) return;
+        this.preparationExpanded.set(state.expanded);
+        this.loadDashboardIfVisible();
+    }
+
+    private setCourse(course: Course): void {
+        this.course.set(course);
+        this.messagingEnabled.set(!!course.courseInformationSharingConfiguration?.includes('MESSAGING'));
+        this.communicationEnabled.set(!!course.courseInformationSharingConfiguration?.includes('COMMUNICATION'));
+        this.loadDashboardIfVisible();
+    }
+
+    private loadDashboardIfVisible(): void {
+        const course = this.course();
+        if (!course?.id || !this.showOverview() || this.loadedDashboardCourseId === course.id) return;
+        this.loadedDashboardCourseId = course.id;
+        const requests = new Subscription();
+        this.dashboardRequests = requests;
+        this.getCourseDetailSections();
+        requests.add(this.fetchCourseStatistics(course.id));
+        requests.add(this.fetchOrganizations(course.id));
+        if (this.irisEnabled() && course.isAtLeastInstructor) {
+            requests.add(
+                this.irisSettingsService.getCourseSettingsWithRateLimit(course.id).subscribe((irisSettings) => {
+                    this.irisChatEnabled.set(irisSettings?.settings?.enabled ?? false);
+                }),
+            );
+        }
+    }
+
+    private resetDashboard(): void {
+        this.dashboardRequests?.unsubscribe();
+        this.loadedDashboardCourseId = undefined;
+        this.courseDTO.set(undefined);
+        this.irisChatEnabled.set(false);
+        this.courseDetailSections.set([]);
     }
 
     ngAfterViewInit() {
@@ -352,11 +398,13 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
             this.eventManager.destroy(this.eventSubscription);
         }
         this.eventSubscription = this.eventManager.subscribe('courseListModification', () => {
-            this.courseManagementService.findForInstructor(courseId).subscribe((courseResponse) => {
-                this.course.set(courseResponse.body!);
-                this.getCourseDetailSections();
+            this.courseRefresh?.unsubscribe();
+            this.courseRefresh = this.courseManagementService.findForManagement(courseId).subscribe(({ body }) => {
+                if (body && this.course()?.id === courseId) {
+                    this.resetDashboard();
+                    this.setCourse(body);
+                }
             });
-            this.fetchCourseStatistics(courseId);
         });
     }
 
@@ -364,9 +412,8 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
      * On destroy unsubscribe all subscriptions.
      */
     ngOnDestroy() {
-        if (this.paramSub) {
-            this.paramSub.unsubscribe();
-        }
+        this.dashboardRequests?.unsubscribe();
+        this.courseRefresh?.unsubscribe();
         if (this.eventSubscription) {
             this.eventManager?.destroy(this.eventSubscription);
         }
@@ -376,7 +423,7 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
      * fetch the course specific statistics separately because it takes quite long for larger courses
      */
     private fetchCourseStatistics(courseId: number) {
-        this.courseManagementService.getCourseStatisticsForDetailView(courseId).subscribe({
+        return this.courseManagementService.getCourseStatisticsForDetailView(courseId).subscribe({
             next: (courseResponse: HttpResponse<CourseManagementDetailViewDto>) => {
                 this.courseDTO.set(courseResponse.body!);
             },
@@ -384,16 +431,8 @@ export class CourseDetailComponent implements OnInit, OnDestroy, AfterViewInit {
         });
     }
 
-    private fetchIrisSettings(course: Course) {
-        if (this.irisEnabled() && course.isAtLeastInstructor) {
-            this.irisSettingsService.getCourseSettingsWithRateLimit(course.id!).subscribe((irisSettings) => {
-                this.irisChatEnabled.set(irisSettings?.settings?.enabled ?? false);
-            });
-        }
-    }
-
     private fetchOrganizations(courseId: number) {
-        this.organizationService.getOrganizationsByCourse(courseId).subscribe((organizations) => {
+        return this.organizationService.getOrganizationsByCourse(courseId).subscribe((organizations) => {
             const currentCourse = this.course();
             if (currentCourse) {
                 this.course.set(hydrate(new Course(), currentCourse, { organizations }));

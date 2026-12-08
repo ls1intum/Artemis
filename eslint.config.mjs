@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import angularPlugin from '@angular-eslint/eslint-plugin';
 import prettierPlugin from 'eslint-plugin-prettier';
@@ -8,6 +10,7 @@ import angular from 'angular-eslint';
 import tseslint from 'typescript-eslint';
 import eslint from '@eslint/js';
 import localRulesPlugin from './config/eslint/rules/index.mjs';
+import { ICON_PACKAGES } from './supporting_scripts/client/fontawesome-icons.mjs';
 import buttonInlineTemplates from './config/eslint/rules/button-inline-templates.mjs';
 // Builds `no-restricted-imports` patterns that block importing a sibling client layer
 // (e.g. `shared-ui` or `editor`) from another layer — covering both the absolute alias path
@@ -54,15 +57,46 @@ const noDirectCloneDeepImports = [
         message: "Import deepClone / cloneWith / hydrate from 'app/foundation/util/deep-clone.util' instead of lodash cloneDeep.",
     },
 ];
+// `@tumaet/apollon` (the root entry) is the whole modeling editor: React, Base UI, xyflow and the editor code, about 1.3 MB of raw JavaScript in
+// the production bundle. A lazy route that imports a single value from the root loads all of it, even if it never shows a diagram. The model
+// helpers that do not need the editor live in the light entry `@tumaet/apollon/model` (a few KB). Types are erased at build time and stay free
+// to import from the root. Like `noNgZoneImport`, this must be repeated in every `no-restricted-imports` block of the application, because
+// the foundation/ and shared-ui/ blocks override the rule rather than extending it.
+const noApollonModelValueImports = {
+    name: '@tumaet/apollon',
+    importNames: ['importDiagram', 'readModelFromYDoc', 'writeModelToYDoc', 'hasModelInYDoc', 'clearModelFromYDoc', 'MODEL_DOC_ORIGIN'],
+    allowTypeImports: true,
+    message:
+        "Import the model helpers from '@tumaet/apollon/model': the root entry '@tumaet/apollon' is the whole modeling editor and loads about 1.3 MB of JavaScript with the importing chunk.",
+};
+// The entry points of TUM AET UI: one per component, listed in the `exports` of the package. A bundler that splits code per file loads everything that a
+// lazy route takes from the package root, so the client imports from the entry point of each component. Both rules follow the `exports`.
+const tumAetUiEntryPoints = Object.keys(JSON.parse(readFileSync(resolve(import.meta.dirname, 'packages/tum-aet-ui/package.json'), 'utf8')).exports)
+    .filter((subpath) => subpath !== '.')
+    .map((subpath) => `@tumaet/ui-angular/${subpath.slice(2)}`);
 const tumAetUiConsumerImportPatterns = [
     {
-        group: ['@tumaet/ui-angular/**'],
-        message: 'Import TUM AET UI symbols from the @tumaet/ui-angular public entry point, not a package-internal path.',
+        regex: '^@tumaet/ui-angular$',
+        message:
+            'Import from the entry point of the component, for example @tumaet/ui-angular/button, not from the package root: the root pulls the code of every component into the bundle.',
+    },
+    {
+        group: ['@tumaet/ui-angular/**', ...tumAetUiEntryPoints.map((entryPoint) => `!${entryPoint}`)],
+        message: 'Import from an entry point of TUM AET UI (@tumaet/ui-angular/<component>), not from a package-internal path.',
     },
 ];
+// FontAwesome icons: one module per icon, for the same reason as the entry points of TUM AET UI. The root of an icon package is one file with all icons, so
+// everything that any lazy route takes from it is part of the first download. The migration script rewrites the imports; the Angular build maps
+// `@fortawesome/<package>/<icon>` to a generated ES module (see supporting_scripts/client/fontawesome-icons.mjs).
+const fontAwesomeIconImportPatterns = ICON_PACKAGES.map((packageName) => ({
+    regex: `^@fortawesome/${packageName}$`,
+    message: `Import an icon from its own module, for example import { faTrash } from '@fortawesome/${packageName}/faTrash', not from the package root. Run node supporting_scripts/client/migrate-fontawesome-imports.mjs to rewrite imports.`,
+}));
+// The restrictions on packages that every client block repeats (the foundation/ and shared-ui/ blocks override the rule rather than extending it).
+const clientPackageImportPatterns = [...tumAetUiConsumerImportPatterns, ...fontAwesomeIconImportPatterns];
 // The client modules, all of which use TUM AET UI and Tailwind. Bootstrap, ng-bootstrap and PrimeNG are removed from the
 // client; every lock below is generated from this list and keeps them out:
-// the Bootstrap class and spacing rules for external and inline templates, the Bootstrap classes built in code, and the
+// the Bootstrap class rules for external and inline templates, the Bootstrap classes built in code, and the
 // ban on importing PrimeNG or ng-bootstrap. config/stylelint/stylelint.config.json names the same modules for SCSS, and
 // the `migration-source-coverage` test keeps both lists and the `@source` entries of tailwind.css consistent.
 const migratedModules = [
@@ -310,9 +344,10 @@ export default tseslint.config(
                             message: "Please import from 'lodash-es' instead.",
                         },
                         noNgZoneImport,
+                        noApollonModelValueImports,
                         ...noDirectCloneDeepImports,
                     ],
-                    patterns: tumAetUiConsumerImportPatterns,
+                    patterns: clientPackageImportPatterns,
                 },
             ],
             'no-restricted-syntax': [
@@ -335,6 +370,25 @@ export default tseslint.config(
             'localRules/no-as-any-cast': 'error',
             // Registered here as well as for .html, so inline `template:` strings are covered too.
             'localRules/require-chart-accessible-name': 'error',
+        },
+    },
+    // The specs of TUM AET UI import icons from the package root, as its sources do: the kit is a published package, so it cannot depend on the modules that
+    // the prebuild of this repository generates. The block repeats the other restrictions of the one above, which it overrides.
+    {
+        files: ['packages/tum-aet-ui/**/*.spec.ts'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        { name: 'dayjs', message: "Please import from 'dayjs/esm' instead." },
+                        { name: 'lodash', message: "Please import from 'lodash-es' instead." },
+                        noNgZoneImport,
+                        ...noDirectCloneDeepImports,
+                    ],
+                    patterns: tumAetUiConsumerImportPatterns,
+                },
+            ],
         },
     },
     // Force JSON.parse results to carry an explicit type. `JSON.parse` is declared to return `any`, which
@@ -456,6 +510,13 @@ export default tseslint.config(
             'localRules/prefer-signal-template-state': 'error',
         },
     },
+    {
+        files: ['src/main/webapp/**/*.ts', 'packages/tum-aet-ui/src/**/*.ts'],
+        ignores: ['**/*.spec.ts'],
+        rules: {
+            'localRules/sharing-module-boundary': 'error',
+        },
+    },
     // Copy objects with deepClone, never with object spread, Object.assign or structuredClone. All three
     // alternatives are wrong in ways the type checker cannot see: structuredClone drops prototypes, so a cloned
     // dayjs date loses its methods while isDayjs() still returns true (the bug behind PR #11910); spread and
@@ -516,10 +577,11 @@ export default tseslint.config(
                         { name: 'dayjs', message: "Please import from 'dayjs/esm' instead." },
                         { name: 'lodash', message: "Please import from 'lodash-es' instead." },
                         noNgZoneImport,
+                        noApollonModelValueImports,
                         ...noDirectCloneDeepImports,
                     ],
                     patterns: [
-                        ...tumAetUiConsumerImportPatterns,
+                        ...clientPackageImportPatterns,
                         {
                             // Block both absolute (app/shared-ui/**) and relative (../shared-ui, ../../shared-ui, …) imports
                             // so the layer cannot be bypassed with a relative path.
@@ -549,10 +611,11 @@ export default tseslint.config(
                         { name: 'dayjs', message: "Please import from 'dayjs/esm' instead." },
                         { name: 'lodash', message: "Please import from 'lodash-es' instead." },
                         noNgZoneImport,
+                        noApollonModelValueImports,
                         ...noDirectCloneDeepImports,
                     ],
                     patterns: [
-                        ...tumAetUiConsumerImportPatterns,
+                        ...clientPackageImportPatterns,
                         {
                             // Block both absolute (app/editor/**) and relative (../editor, ../../editor, …) imports.
                             group: blockLayerImportPatterns('editor'),
@@ -640,6 +703,10 @@ export default tseslint.config(
                         {
                             group: ['app', 'app/**', 'test', 'test/**', '!storybook/test', 'primeng', 'primeng/**', '@ng-bootstrap/**', 'bootstrap', 'bootstrap/**'],
                             message: 'TUM AET UI must not depend on Artemis or its application UI frameworks. Move host-specific code to app/shared-ui/tum-aet-ui-integration.',
+                        },
+                        {
+                            group: ['@tumaet/ui-angular/**'],
+                            message: 'Inside TUM AET UI, import from a relative path, not the entry point of a component.',
                         },
                     ],
                 },
@@ -808,23 +875,6 @@ export default tseslint.config(
         },
     },
     {
-        // The removed Bootstrap and Tailwind define the same spacing class names (`mb-3`, `px-4`, `gap-5`) with different
-        // values for 3 to 5, and a bare Tailwind utility loses to the unlayered element defaults of `_base.scss`.
-        // These templates must say which value they mean, with the important modifier. A folder must be scanned by
-        // tailwind.css (`migration-source-coverage` checks this).
-        // See client-development.mdx (### Styling).
-        files: ['src/main/webapp/app/app.component.html', ...migratedFolders('html')],
-        languageOptions: {
-            parser: angularTemplateParser,
-        },
-        plugins: {
-            localRules: localRulesPlugin,
-        },
-        rules: {
-            'localRules/no-ambiguous-spacing-utility': 'error',
-        },
-    },
-    {
         // The same locks for `template:` strings: button-inline-templates.mjs hands every inline template to ESLint a second
         // time as `.lock-template`. Only the migrated modules are listed, so no other module is affected.
         files: migratedFolders('lock-template'),
@@ -836,7 +886,6 @@ export default tseslint.config(
         },
         rules: {
             'localRules/no-bootstrap-classes': 'error',
-            'localRules/no-ambiguous-spacing-utility': 'error',
             'localRules/no-primeng-component-classes': 'error',
             'localRules/no-raw-tailwind-color-palette': 'error',
         },
@@ -869,9 +918,10 @@ export default tseslint.config(
                         { name: 'dayjs', message: "Please import from 'dayjs/esm' instead." },
                         { name: 'lodash', message: "Please import from 'lodash-es' instead." },
                         noNgZoneImport,
+                        noApollonModelValueImports,
                         ...noDirectCloneDeepImports,
                     ],
-                    patterns: [...tumAetUiConsumerImportPatterns, legacyUiLibraryImportPattern],
+                    patterns: [...clientPackageImportPatterns, legacyUiLibraryImportPattern],
                 },
             ],
         },

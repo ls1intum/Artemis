@@ -105,20 +105,17 @@ describe('ProgrammingFeedbackItemService', () => {
         const feedback = {
             id: 1,
             type: FeedbackType.MANUAL,
-            text: 'Old title',
             gradingInstruction,
         } as Feedback;
 
         const expected = {
             type: 'Reviewer',
             name: 'artemisApp.course.reviewer',
-            title: undefined,
             text: 'gradingInstruction.feedback',
             feedbackReference: feedback,
         } as FeedbackItem;
 
         expect(service.create([feedback], true)).toEqual([expected]);
-        expect(feedback.text).toBe('Old title');
     });
 
     it('should include the grading instruction text for an accepted AI feedback suggestion matched to a criterion', () => {
@@ -136,9 +133,8 @@ describe('ProgrammingFeedbackItemService', () => {
 
         const item = service.create([feedback], false)[0];
 
-        expect(item.title).toBeUndefined();
+        expect(item.title).toBe('City identification is incorrect');
         expect(item.text).toBe('gradingInstruction.feedback\nThe answer provided does not name the capital of France.');
-        expect(feedback.text).toBe(`${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}City identification is incorrect`);
     });
 
     it('should fall back to the detail text alone for a feedback suggestion without a matched grading instruction', () => {
@@ -328,6 +324,12 @@ describe('ProgrammingFeedbackItemService', () => {
         const wrongGroup = groups.find((group) => group.name === 'wrong');
         const feedbackInGroup = wrongGroup!.members[0].feedbackReference;
         expect(feedbackInGroup).toEqual(feedbacks[0]);
+    });
+
+    it('groups a test with a deduction and no explicit outcome as failed', () => {
+        const feedback: Feedback = { testCase: { testName: 'test1' }, type: FeedbackType.AUTOMATIC, credits: -1 };
+        const groups = service.group(service.create([feedback], true), exercise);
+        expect(groups.map((group) => group.name)).toEqual(['wrong']);
     });
 
     it('should handle automatic feedback with missing positive attribute', () => {

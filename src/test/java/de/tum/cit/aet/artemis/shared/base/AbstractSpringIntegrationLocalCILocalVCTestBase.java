@@ -15,6 +15,7 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.ldap.SpringSecurityLdapTemplate;
 import org.springframework.test.context.bean.override.mockito.MockReset;
@@ -32,6 +33,8 @@ import de.tum.cit.aet.artemis.atlas.service.competency.CompetencyProgressService
 import de.tum.cit.aet.artemis.buildagent.BuildAgentConfiguration;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
+import de.tum.cit.aet.artemis.globalsearch.service.IngestionBrowserService;
+import de.tum.cit.aet.artemis.globalsearch.service.IngestionBrowserWeaviateReadService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolModelService;
 import de.tum.cit.aet.artemis.iris.api.PyrisFaqApi;
 import de.tum.cit.aet.artemis.iris.service.IrisCitationService;
@@ -62,6 +65,7 @@ import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStu
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
+import de.tum.cit.aet.artemis.shared.IngestionBrowserTestConfiguration;
 import de.tum.cit.aet.artemis.shared.WeaviateTestContainerFactory;
 
 /**
@@ -70,12 +74,12 @@ import de.tum.cit.aet.artemis.shared.WeaviateTestContainerFactory;
  * <p>
  * Two contexts extend it, so that the classes of this topology run in two lanes rather than one. A bucket holds an
  * exclusive lock and therefore runs one class at a time however idle the machine is, so a second bucket is the only way
- * to give the topology a second lane. What has to differ per context - the ports it binds, the paths it writes to, its
- * Hazelcast instance and its Weaviate collection - stays in the subclasses.
+ * to give the topology a second lane. What has to differ per context - the ports it binds, the paths it writes to, its Weaviate collection - stays in the subclasses.
  *
  * @see AbstractSpringIntegrationLocalCILocalVCTest
  * @see AbstractSpringIntegrationLocalCILocalVCBatchTest
  */
+@Import(IngestionBrowserTestConfiguration.class)
 public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends AbstractArtemisIntegrationTest {
 
     // Shared by both contexts: one container, but each context gets its own collection prefix (see the subclasses),
@@ -188,7 +192,14 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
     @MockitoSpyBean
     protected PyrisFaqApi pyrisFaqApi;
 
-    // we explicitly want a mock here, as we don't want to test the actual chat model calls and avoid any autoconfiguration or instantiation of Spring AI internals
+    // The shared configuration wraps these only when Weaviate is enabled; no fallback beans are created.
+    @Autowired
+    private Optional<IngestionBrowserService> ingestionBrowserServiceSpy;
+
+    @Autowired
+    private Optional<IngestionBrowserWeaviateReadService> ingestionBrowserReadServiceSpy;
+
+    // every LLM preset answers through this mock (see MockChatModelLlmConfiguration), so no test reaches a provider
     @MockitoBean
     protected ChatModel azureOpenAiChatModel;
 
@@ -272,6 +283,8 @@ public abstract class AbstractSpringIntegrationLocalCILocalVCTestBase extends Ab
                 competencyProgressService, competencyProgressApi, irisCitationService, irisChatSessionService, irisSessionPresenceService, pyrisPipelineService, pyrisEventService,
                 ldapUserService, ldapTemplate, examLiveEventsService, pyrisFaqApi, azureOpenAiChatModel, quizQuestionPoolModelService, repositoryVcsAccessTokenService,
                 fallbackBuildLogEntryService);
+        ingestionBrowserServiceSpy.ifPresent(Mockito::reset);
+        ingestionBrowserReadServiceSpy.ifPresent(Mockito::reset);
         buildAgentConfigurationOverrides.reset();
         // Preserve startup answers while discarding calls recorded by scheduled and build threads.
         Mockito.clearInvocations(buildAgentConfiguration);

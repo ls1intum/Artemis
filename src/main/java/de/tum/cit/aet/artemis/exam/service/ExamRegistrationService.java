@@ -20,6 +20,7 @@ import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -114,7 +115,7 @@ public class ExamRegistrationService {
      * In case the user cannot be found, it additionally searches the connected LDAP in case it is configured.
      * <p>
      * Users who hold a staff role (instructor, editor, tutor, or admin) in the course are rejected and reported back
-     * in {@link ExamRegistrationResultDTO#rejectedStaffUsers()}. Such users are NOT added to the course student group,
+     * in {@link ExamRegistrationResultDTO#rejectedStaffUsers()}. Such users do NOT get the student role in the course,
      * so a failed registration leaves no side effect on the user's course membership.
      *
      * @param courseId     the id of the course
@@ -142,10 +143,8 @@ public class ExamRegistrationService {
 
         record ResolvedStudent(User student, String room, String seat) {
         }
-        // Keyed by user id so a request (or an imported CSV) that lists the same user more than once yields exactly one
-        // ExamUser. exam_user has no unique constraint on (exam_id, student_id), so duplicates would otherwise be persisted
-        // and later break findByExamIdAndUserId, which returns an Optional. Insertion order is preserved for stable logging.
-        // Per field, the last non-blank value wins, which is how the previous row-by-row implementation behaved.
+        // A CSV can list a student more than once. Merge the room and seat before writing the unique registration:
+        // the last non-blank value wins for each field. Insertion order keeps the audit log stable.
         Map<Long, ResolvedStudent> resolvedStudentsByUserId = new LinkedHashMap<>();
         for (var examUserDto : examUserDTOs) {
             // Resolve the user WITHOUT enrolling them in the course yet, so that rejected staff leave no side effect
@@ -174,8 +173,7 @@ public class ExamRegistrationService {
         userService.addUsersToCourse(resolvedStudents.stream().map(ResolvedStudent::student).toList(), course, CourseRole.STUDENT);
 
         // exam.getExamUsers() is already eagerly loaded, so this avoids one findByExamIdAndUserId query per student.
-        // Duplicates cannot be ruled out for pre-existing data (no unique constraint), so keep the first row rather than throwing.
-        Map<Long, ExamUser> existingExamUsersByUserId = exam.getExamUsers().stream().collect(Collectors.toMap(eu -> eu.getUser().getId(), eu -> eu, (first, duplicate) -> first));
+        Map<Long, ExamUser> existingExamUsersByUserId = exam.getExamUsers().stream().collect(Collectors.toMap(eu -> eu.getUser().getId(), eu -> eu));
 
         List<ExamUser> examUsersToCreate = new ArrayList<>();
         List<ExamUser> examUsersToUpdate = new ArrayList<>();
@@ -259,35 +257,46 @@ public class ExamRegistrationService {
     }
 
     /**
-     * Checks if the current User is registered for the test exam, otherwise the User is registered to the test exam.
+     * Checks if the current User is registered for the practice exam, otherwise the User is registered to the practice exam.
      * The calling user must be registered in the respective course
      *
      * @param course      the course containing the exam
      * @param examId      the examId for which we want to register a student
      * @param currentUser the user to be registered in the exam
      */
-    public void checkRegistrationOrRegisterStudentToTestExam(Course course, long examId, User currentUser) {
+    public void checkRegistrationOrRegisterStudentToPracticeExam(Course course, long examId, User currentUser) {
         Exam exam = examRepository.findByIdWithExamUsersElseThrow(examId);
 
         if (exam.getExamMode().isReal()) {
-            throw new BadRequestAlertException("Self-Registration is only allowed for test exams", "ExamRegistrationService", "SelfRegistrationOnlyForRealExams");
+            throw new BadRequestAlertException("Self-Registration is only allowed for practice exams", "ExamRegistrationService", "SelfRegistrationOnlyForRealExams");
         }
 
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, currentUser);
         Optional<ExamUser> registeredExamUserOptional = examUserRepository.findByExamIdAndUserId(exam.getId(), currentUser.getId());
         ExamUser registeredExamUser = null;
         if (registeredExamUserOptional.isEmpty()) {
-            registeredExamUser = createExamUser(exam, currentUser);
+            try {
+                registeredExamUser = createExamUser(exam, currentUser);
+            }
+            catch (DataIntegrityViolationException e) {
+                // A second request of the same user, for example a double click, may have registered the user first. Only then the user is registered, which is what this
+                // method ensures. Any other violation, for example an exam that was deleted in the meantime, is an error.
+                if (examUserRepository.findByExamIdAndUserId(exam.getId(), currentUser.getId()).isEmpty()) {
+                    throw e;
+                }
+                log.debug("User {} was registered for the practice exam with id {} by a request at the same time", currentUser.getLogin(), exam.getId());
+                return;
+            }
         }
 
-        // We only need to update the registered exam users, if the user is not yet registered for the test exam
+        // We only need to update the registered exam users, if the user is not yet registered for the practice exam
         if (registeredExamUser != null && !exam.getExamUsers().contains(registeredExamUser)) {
             exam.addExamUser(registeredExamUser);
             examRepository.save(exam);
 
-            AuditEvent auditEvent = new AuditEvent(currentUser.getLogin(), Constants.ADD_USER_TO_EXAM, "TestExam=" + exam.getTitle());
+            AuditEvent auditEvent = new AuditEvent(currentUser.getLogin(), Constants.ADD_USER_TO_EXAM, "PracticeExam=" + exam.getTitle());
             auditEventRepository.add(auditEvent);
-            log.info("User {} has self-registered to the test exam {} with id {}", currentUser.getLogin(), exam.getTitle(), exam.getId());
+            log.info("User {} has self-registered to the practice exam {} with id {}", currentUser.getLogin(), exam.getTitle(), exam.getId());
         }
     }
 

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faComment } from '@fortawesome/free-regular-svg-icons';
+import { faComment } from '@fortawesome/free-regular-svg-icons/faComment';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { OsDetectorService } from 'app/core/navbar/global-search/services/os-detector.service';
 import { IrisHandoffTarget, chatAnswer, handoffTarget } from 'app/core/navbar/global-search/util/iris-chat-handoff.util';
@@ -20,7 +20,7 @@ let nextHandoffId = 0;
 @Component({
     selector: 'jhi-global-search-iris-handoff',
     templateUrl: './global-search-iris-handoff.component.html',
-    styleUrl: './global-search-iris-handoff.component.scss',
+    styleUrl: './global-search-iris-handoff.component.css',
     imports: [FaIconComponent, ArtemisTranslatePipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     host: { '(window:keydown)': 'onWindowKeydown($event)' },

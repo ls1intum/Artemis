@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { ConfirmIconComponent } from 'app/shared-ui/confirm-icon/confirm-icon.component';
-import { faTimes } from '@fortawesome/free-solid-svg-icons';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { CommunicationService } from 'app/communication/service/communication.service';
 import { Posting } from 'app/communication/shared/entities/posting.model';
 import { NgClass } from '@angular/common';
@@ -11,7 +11,7 @@ import { urlRegex } from 'app/communication/link-preview/services/linkify.servic
 @Component({
     selector: 'jhi-link-preview',
     templateUrl: './link-preview.component.html',
-    styleUrls: ['./link-preview.component.scss'],
+    styleUrls: ['./link-preview.component.css'],
     imports: [ConfirmIconComponent, NgClass, ArtemisTranslatePipe],
 })
 export class LinkPreviewComponent implements OnInit {

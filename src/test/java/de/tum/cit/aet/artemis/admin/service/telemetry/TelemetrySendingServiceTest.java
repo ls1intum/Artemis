@@ -21,7 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -38,7 +38,7 @@ class TelemetrySendingServiceTest {
 
     private final LocalCITelemetryApi agents = mock(LocalCITelemetryApi.class);
 
-    private final RestTemplate rest = new RestTemplate();
+    private final RestClient.Builder rest = RestClient.builder();
 
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(rest).build();
 
@@ -62,7 +62,7 @@ class TelemetrySendingServiceTest {
     }
 
     private TelemetrySendingService sender(Optional<LocalCITelemetryApi> api) {
-        var sender = new TelemetrySendingService(env, rest, profiles, nodes, api);
+        var sender = new TelemetrySendingService(env, rest.build(), profiles, nodes, api);
         ReflectionTestUtils.setField(sender, "version", "10.0.0");
         ReflectionTestUtils.setField(sender, "serverUrl", "https://artemis.example");
         ReflectionTestUtils.setField(sender, "operator", "Operator");
@@ -145,7 +145,7 @@ class TelemetrySendingServiceTest {
 
     @Test
     void reportsTheConfiguredDistributedDataProvider() {
-        assertThat(service.buildTelemetryData(false, "startup-id", Instant.EPOCH).distributedDataProvider()).isEqualTo("hazelcast");
+        assertThat(service.buildTelemetryData(false, "startup-id", Instant.EPOCH).distributedDataProvider()).isEqualTo("local");
         env.setProperty("artemis.distributed-data.provider", "Redis");
         assertThat(service.buildTelemetryData(false, "startup-id", Instant.EPOCH).distributedDataProvider()).isEqualTo("redis");
         env.setProperty("artemis.distributed-data.provider", "Local");
@@ -181,7 +181,7 @@ class TelemetrySendingServiceTest {
                 .andExpect(jsonPath("$.numberOfNodes").value(2)).andExpect(jsonPath("$.buildAgentCount").value(3)).andExpect(jsonPath("$.isMultiNode").value(true))
                 .andExpect(jsonPath("$.startupId").value("startup-id")).andExpect(jsonPath("$.startedAt").value("1970-01-01T00:00:00Z"))
                 .andExpect(jsonPath("$.ciSystem").value("none")).andExpect(jsonPath("$.versionControlSystem").value("none"))
-                .andExpect(jsonPath("$.distributedDataProvider").value("hazelcast")).andExpect(jsonPath("$.websocketBroker").value("simple"))
+                .andExpect(jsonPath("$.distributedDataProvider").value("local")).andExpect(jsonPath("$.websocketBroker").value("simple"))
                 .andExpect(jsonPath("$.adminName").doesNotExist()).andExpect(jsonPath("$.contact").doesNotExist()).andRespond(withSuccess());
         service.sendTelemetryByPostRequest(false, "startup-id", Instant.EPOCH);
         server.verify();

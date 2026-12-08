@@ -4,7 +4,7 @@ import { CourseExerciseService } from 'app/exercise/course-exercises/course-exer
 import { HttpResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular';
+import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { By } from '@angular/platform-browser';
 import dayjs from 'dayjs/esm';
 import { PdfPreviewDateBoxComponent } from 'app/lecture/manage/pdf-preview/pdf-preview-date-box/pdf-preview-date-box.component';
@@ -303,6 +303,12 @@ describe('PdfPreviewDateBoxComponent', () => {
             expect(picker()).not.toBeNull();
             expect(component.defaultDate()).toBeDefined();
             expect(dateError()).toBeNull();
+        });
+
+        it('omits the Now shortcut because saving requires a future hide-until date', () => {
+            showCalendar();
+            const buttons = Array.from(picker()!.querySelectorAll('button'));
+            expect(buttons.some((button) => button.textContent.trim() === 'Now')).toBe(false);
         });
 
         it('should flag a date before the minimum and explain it', () => {

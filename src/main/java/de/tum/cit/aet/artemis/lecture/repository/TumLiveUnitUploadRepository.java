@@ -28,7 +28,8 @@ import de.tum.cit.aet.artemis.lecture.dto.TumLiveUploadedUnitDTO;
 
 /**
  * The TUM.Live uploads of attachment video units. Every change locks the unit row first, which serializes it against the other changes of the same unit on
- * every node. A TUM.Live lecture leaves a unit only by moving to the cleanup queue in the same transaction.
+ * every node. Updates scoped to the exact pending reference can also update its status directly. A TUM.Live lecture leaves a unit only by moving to the
+ * cleanup queue in the same transaction.
  */
 @Conditional(LectureEnabled.class)
 @Lazy
@@ -48,7 +49,11 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
      * @return the locked row
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT upload FROM TumLiveUnitUpload upload WHERE upload.lectureUnitId = :lectureUnitId")
+    @Query("""
+            SELECT upload
+            FROM TumLiveUnitUpload upload
+            WHERE upload.lectureUnitId = :lectureUnitId
+            """)
     Optional<TumLiveUnitUpload> findForUpdateByLectureUnitId(@Param("lectureUnitId") long lectureUnitId);
 
     List<TumLiveUnitUpload> findByCourseIdAndPendingGrantId(long courseId, long pendingGrantId);
@@ -64,8 +69,27 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("UPDATE TumLiveUnitUpload upload SET upload.pendingCheckedAt = :now WHERE upload.id = :id AND upload.pendingRef = :ref")
+    @Query("""
+            UPDATE TumLiveUnitUpload upload
+            SET upload.pendingCheckedAt = :now
+            WHERE upload.id = :id AND upload.pendingRef = :ref
+            """)
     void markPendingChecked(@Param("id") long id, @Param("ref") String ref, @Param("now") ZonedDateTime now);
+
+    /**
+     * Records TUM.Live's acceptance before returning to the caller. A late acknowledgement cannot change a replacement upload.
+     *
+     * @param lectureUnitId the attachment video unit
+     * @param ref           the pending reference whose transfer was accepted
+     */
+    @Transactional // ok because of modifying query
+    @Modifying
+    @Query("""
+            UPDATE TumLiveUnitUpload upload
+            SET upload.pendingTransferAccepted = TRUE
+            WHERE upload.lectureUnitId = :lectureUnitId AND upload.pendingRef = :ref
+            """)
+    void markTransferAccepted(@Param("lectureUnitId") long lectureUnitId, @Param("ref") String ref);
 
     /**
      * The units of a course with a video uploaded to TUM.Live, attached or still pending: a pending one may be attached before the unit is deleted, so its delete
@@ -84,17 +108,25 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
     List<TumLiveUploadedUnitDTO> findUploadedUnitsByCourseId(@Param("courseId") long courseId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT attachmentVideoUnit FROM AttachmentVideoUnit attachmentVideoUnit WHERE attachmentVideoUnit.id = :lectureUnitId")
+    @Query("""
+            SELECT attachmentVideoUnit
+            FROM AttachmentVideoUnit attachmentVideoUnit
+            WHERE attachmentVideoUnit.id = :lectureUnitId
+            """)
     Optional<AttachmentVideoUnit> findAttachmentVideoUnitForUpdateById(@Param("lectureUnitId") long lectureUnitId);
 
     @Modifying
-    @Query("UPDATE AttachmentVideoUnit attachmentVideoUnit SET attachmentVideoUnit.videoSource = :videoSource WHERE attachmentVideoUnit.id = :lectureUnitId")
+    @Query("""
+            UPDATE AttachmentVideoUnit attachmentVideoUnit
+            SET attachmentVideoUnit.videoSource = :videoSource
+            WHERE attachmentVideoUnit.id = :lectureUnitId
+            """)
     void updateVideoSource(@Param("lectureUnitId") long lectureUnitId, @Param("videoSource") String videoSource);
 
     @Modifying
     @Query(nativeQuery = true, value = """
             INSERT INTO tum_live_recording_cleanup (course_id, integration_id, grant_id, external_ref, stream_id, next_attempt_at)
-            VALUES (:courseId, :integrationId, :grantId, :externalRef, :streamId, :nextAttemptAt)
+                VALUES (:courseId, :integrationId, :grantId, :externalRef, :streamId, :nextAttemptAt)
             """)
     void insertCleanup(@Param("courseId") long courseId, @Param("integrationId") long integrationId, @Param("grantId") long grantId, @Param("externalRef") String externalRef,
             @Param("streamId") Long streamId, @Param("nextAttemptAt") ZonedDateTime nextAttemptAt);
@@ -106,7 +138,8 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
      * @return the rows
      */
     @Query("""
-            SELECT upload.id FROM TumLiveUnitUpload upload
+            SELECT upload.id
+            FROM TumLiveUnitUpload upload
             WHERE upload.pendingRef IS NULL
                 AND NOT EXISTS (SELECT lectureUnit.id FROM LectureUnit lectureUnit WHERE lectureUnit.id = upload.lectureUnitId)
             """)
@@ -284,8 +317,8 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
                 insertCleanup(upload.getCourseId(), upload.getIntegrationId(), upload.getPendingGrantId(), upload.getPendingRef(), upload.getPendingStreamId(), now);
             }
             if (deleteRecording && upload.getCurrentRef() != null) {
-                insertCleanup(upload.getCourseId(), upload.getIntegrationId(), upload.getCurrentGrantId(), upload.getCurrentRef(), upload.getCurrentStreamId(),
-                        now.plus(TumLiveRecordingCleanup.SHOWN_LECTURE_DELAY));
+                // Imports lock the source until the copy is saved. After deletion, cleanup can already see any copy that took the link.
+                insertCleanup(upload.getCourseId(), upload.getIntegrationId(), upload.getCurrentGrantId(), upload.getCurrentRef(), upload.getCurrentStreamId(), now);
             }
             delete(upload);
         });

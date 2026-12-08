@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { By, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
@@ -111,8 +111,18 @@ describe('NavbarComponent', () => {
         uri: '/course-management/1/programming-exercises/',
     } as MockBreadcrumb;
 
+    /** Renders the deferred blocks of the navbar (the tray, the global search and the notification overview), which load after the first render. */
+    async function renderDeferredBlocks(): Promise<void> {
+        fixture.detectChanges();
+        for (const deferBlock of await fixture.getDeferBlocks()) {
+            await deferBlock.render(DeferBlockState.Complete);
+        }
+        fixture.detectChanges();
+    }
+
     beforeEach(async () => {
         await TestBed.configureTestingModule({
+            deferBlockBehavior: DeferBlockBehavior.Manual,
             imports: [
                 NavbarComponent,
                 MockDirective(HasAnyAuthorityDirective),
@@ -179,7 +189,24 @@ describe('NavbarComponent', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
+    });
+
+    it.each([
+        { name: 'on 24 December with seasonal features', date: new Date(2026, 11, 24, 0, 0), enabled: true, expected: 'public/images/logo-christmas.svg' },
+        { name: 'on 26 December with seasonal features', date: new Date(2026, 11, 26, 23, 59), enabled: true, expected: 'public/images/logo-christmas.svg' },
+        { name: 'on 23 December with seasonal features', date: new Date(2026, 11, 23, 23, 59), enabled: true, expected: 'public/images/logo.svg' },
+        { name: 'on 27 December with seasonal features', date: new Date(2026, 11, 27, 0, 0), enabled: true, expected: 'public/images/logo.svg' },
+        { name: 'on 25 December without seasonal features', date: new Date(2026, 11, 25, 12, 0), enabled: false, expected: 'public/images/logo.svg' },
+    ])('shows the matching logo $name', ({ date, enabled, expected }) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(date);
+        vi.spyOn(TestBed.inject(ProfileService), 'isSeasonalFeaturesEnabled').mockReturnValue(enabled);
+
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('.jh-brand img').getAttribute('src')).toBe(expected);
     });
 
     it('keeps course enrollment reachable through mobile account navigation', () => {
@@ -213,12 +240,12 @@ describe('NavbarComponent', () => {
         expect(component).not.toBeNull();
     });
 
-    it('mounts exactly one AI activity tray for both workflows and hides it during an exam', () => {
+    it('mounts exactly one AI activity tray for both workflows and hides it during an exam', async () => {
         fixture.detectChanges();
         component.currAccount.set({ login: 'editor' } as User);
         component.hyperionExerciseGenerationEnabled.set(true);
         TestBed.inject(ExerciseVariantGenerationService).jobs.set([{ jobId: 'quiz', phase: 'TRANSFORMING' }]);
-        fixture.detectChanges();
+        await renderDeferredBlocks();
         expect(fixture.nativeElement.querySelectorAll('jhi-hyperion-activity-tray')).toHaveLength(1);
         expect(fixture.nativeElement.querySelector('jhi-variant-generation-tray')).toBeNull();
         expect(fixture.nativeElement.querySelector('jhi-hyperion-jobs-indicator')).toBeNull();
@@ -1107,11 +1134,11 @@ describe('NavbarComponent', () => {
     });
 
     describe('course controls in navbar', () => {
-        it('should render the notification overview when a course is active', () => {
+        it('should render the notification overview when a course is active', async () => {
             setCurrentCourse({ id: 1 } as Course);
             router.setUrl('/courses/1/exercises');
 
-            fixture.detectChanges();
+            await renderDeferredBlocks();
 
             const notificationOverview = fixture.nativeElement.querySelector('jhi-course-notification-overview');
             const themeSwitch = fixture.nativeElement.querySelector('jhi-theme-switch');
@@ -1120,11 +1147,11 @@ describe('NavbarComponent', () => {
             expect(notificationOverview.compareDocumentPosition(themeSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
         });
 
-        it('should render the notification overview for instructors in course management view', () => {
+        it('should render the notification overview for instructors in course management view', async () => {
             setCurrentCourse({ id: 1, isAtLeastTutor: true } as Course);
             router.setUrl('/course-management/1/exercises');
 
-            fixture.detectChanges();
+            await renderDeferredBlocks();
 
             expect(fixture.nativeElement.querySelector('jhi-course-notification-overview')).not.toBeNull();
         });

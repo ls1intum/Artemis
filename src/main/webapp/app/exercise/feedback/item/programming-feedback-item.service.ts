@@ -41,14 +41,14 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
      * @param showTestDetails
      */
     private createFeedbackItem(feedback: Feedback, showTestDetails: boolean): FeedbackItem {
-        if (Feedback.isSubmissionPolicyFeedback(feedback)) {
+        if (Feedback.isTestCaseFeedback(feedback)) {
+            return this.createAutomaticFeedbackItem(feedback, showTestDetails);
+        } else if (Feedback.isSubmissionPolicyFeedback(feedback)) {
             return this.createSubmissionPolicyFeedbackItem(feedback);
         } else if (Feedback.isStaticCodeAnalysisFeedback(feedback)) {
             return this.createScaFeedbackItem(feedback, showTestDetails);
         } else if (Feedback.isFeedbackSuggestion(feedback)) {
             return this.createFeedbackSuggestionItem(feedback, showTestDetails);
-        } else if (feedback.type === FeedbackType.AUTOMATIC && !Feedback.isNonGradedFeedbackSuggestion(feedback)) {
-            return this.createAutomaticFeedbackItem(feedback, showTestDetails);
         } else if (feedback.type === FeedbackType.AUTOMATIC && Feedback.isNonGradedFeedbackSuggestion(feedback)) {
             return this.createNonGradedFeedbackItem(feedback);
         } else if ((feedback.type === FeedbackType.MANUAL || feedback.type === FeedbackType.MANUAL_UNREFERENCED) && feedback.gradingInstruction) {
@@ -108,6 +108,7 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
      */
     private createFeedbackSuggestionItem(feedback: Feedback, showTestDetails: boolean): FeedbackItem {
         // A feedback suggestion should look like a manual feedback
+        const titleWithoutIdentifier = Feedback.stripSuggestionPrefix(feedback.text ?? '');
         const codeReference = this.getAiFeedbackCodeReference(feedback);
         // Athena may have matched the suggestion to a structured grading instruction; its own feedback text is the
         // criterion's canned wording and must be shown alongside Athena's free-text detail, exactly like a manually
@@ -117,7 +118,7 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
         return {
             type: 'Reviewer', // Treat it like normal feedback from the TA
             name: showTestDetails ? this.translateService.instant('artemisApp.course.reviewer') : this.translateService.instant('artemisApp.result.detail.feedback'),
-            title: Feedback.getDisplayTitle(feedback),
+            title: titleWithoutIdentifier,
             text,
             positive: feedback.positive,
             credits: feedback.credits,

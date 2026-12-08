@@ -1,5 +1,6 @@
 import { Component, computed, input, model } from '@angular/core';
-import { faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgTemplateOutlet } from '@angular/common';
 import { ResizableDirective } from 'app/shared-ui/directives/resizable.directive';
@@ -18,7 +19,7 @@ import { ResizableDirective } from 'app/shared-ui/directives/resizable.directive
 @Component({
     selector: 'jhi-resizeable-container',
     templateUrl: './resizeable-container.component.html',
-    styleUrls: ['./resizeable-container.component.scss'],
+    styleUrls: ['./resizeable-container.component.css'],
     imports: [FaIconComponent, NgTemplateOutlet, ResizableDirective],
     host: {
         class: 'grow',

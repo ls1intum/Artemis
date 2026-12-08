@@ -25,7 +25,7 @@ function isStudentParticipationChange(participation: Participation | undefined):
 }
 import { ExampleSolutionInfo, ExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { hasExerciseDueDatePassed, withPracticeParticipations } from 'app/exercise/util/exercise.utils';
+import { hasExerciseDueDatePassed, participationsAfterTeamAssignment } from 'app/exercise/util/exercise.utils';
 import { ProgrammingExerciseBuildWindowNoticeComponent } from 'app/programming/shared/build-window-notice/programming-exercise-build-window-notice.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -40,7 +40,14 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { Complaint } from 'app/assessment/shared/entities/complaint.model';
 import { SubmissionPolicy } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
-import { IconDefinition, faAngleDown, faAngleUp, faBook, faEye, faFileSignature, faListAlt, faSignal, faWrench } from '@fortawesome/free-solid-svg-icons';
+import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
+import { faAngleUp } from '@fortawesome/free-solid-svg-icons/faAngleUp';
+import { faBook } from '@fortawesome/free-solid-svg-icons/faBook';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faFileSignature } from '@fortawesome/free-solid-svg-icons/faFileSignature';
+import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
+import { faSignal } from '@fortawesome/free-solid-svg-icons/faSignal';
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
 import { isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
@@ -49,10 +56,11 @@ import { ScienceEventType } from 'app/foundation/science/science.model';
 import { MODULE_FEATURE_ATHENA, MODULE_FEATURE_IRIS } from 'app/app.constants';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { ChatServiceMode } from 'app/iris/overview/services/iris-chat.service';
-import { IconProp } from '@fortawesome/fontawesome-svg-core';
+import { IconDefinition, IconProp } from '@fortawesome/fontawesome-svg-core';
 import { ExerciseHeaderComponent } from 'app/exercise/exercise-headers/exercise-header/exercise-header.component';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { hasResults } from 'app/exercise/participation/participation.utils';
+import { AthenaResultNotificationTracker } from 'app/exercise/result/result.utils';
 import { ExerciseSplitPanelComponent } from './exercise-split-panel/exercise-split-panel.component';
 import { ParticipationMode } from 'app/exercise/exercise-headers/participation-mode-toggle/participation-mode-toggle.component';
 import { participationChildRouteSegments } from 'app/course/overview/exercise-details/participation-child-route';
@@ -65,7 +73,7 @@ interface InstructorActionItem {
 @Component({
     selector: 'jhi-course-exercise-details',
     templateUrl: './course-exercise-details.component.html',
-    styleUrls: ['../course-overview/course-overview.scss', './course-exercise-details.component.scss'],
+    styleUrls: ['../course-overview/course-overview.css', './course-exercise-details.component.css'],
     providers: [ExerciseCacheService],
     imports: [ExerciseHeaderComponent, ExerciseSplitPanelComponent, ProgrammingExerciseBuildWindowNoticeComponent],
 })
@@ -165,6 +173,20 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     // Display-only override for the quiz participation status badge, set from the live quiz view.
     readonly liveQuizStatus = signal<LiveQuizParticipationStatus | undefined>(undefined);
 
+    /**
+     * True while the student takes a running graded quiz, in live mode, synchronized or individual. The course sidebars
+     * (the exercise list and the side panels) read it and give way to the quiz, so the student can focus on it. Practice
+     * mode and a quiz that has not started or has ended do not count. It is undefined until the exercise has loaded:
+     * opening a quiz swaps this page for a new instance, and the sidebars must keep their state until the new one knows.
+     */
+    readonly focusMode = computed<boolean | undefined>(() => {
+        const exercise = this._exercise();
+        if (!exercise) {
+            return undefined;
+        }
+        return exercise.type === ExerciseType.QUIZ && this.participationMode() === 'graded' && this.liveQuizStatus() === LiveQuizParticipationStatus.PARTICIPATING;
+    });
+
     readonly activeParticipation = computed(() => {
         return this.participationMode() === 'practice' ? (this.practiceStudentParticipation() ?? this.gradedStudentParticipation()) : this.gradedStudentParticipation();
     });
@@ -245,6 +267,8 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
     // Subscription tracking for methods called on each exercise load
     private participationUpdateListener?: Subscription;
     private teamAssignmentUpdateListener?: Subscription;
+
+    private readonly athenaResultNotificationTracker = new AthenaResultNotificationTracker();
 
     // Icons
     faBook = faBook;
@@ -499,6 +523,7 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
         const participations = this._studentParticipations();
         if (this.exercise && participations?.length) {
             participations.forEach((participation) => {
+                this.athenaResultNotificationTracker.markAsNotified(participation.submissions);
                 this.participationWebsocketService.addParticipation(participation, this.exercise);
             });
         }
@@ -520,22 +545,13 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
                     ) {
                         this.alertService.success('artemisApp.exercise.lateSubmissionResultReceived');
                     }
-                    const changedResults = getAllResultsOfAllSubmissions(changedParticipation.submissions);
-                    const previousParticipation = this._studentParticipations().find((participation) => participation.id === changedParticipation.id);
-                    const previousResults = getAllResultsOfAllSubmissions(previousParticipation?.submissions);
-                    const completedAthenaResult = getNewestResult(
-                        changedResults.filter((result) => {
-                            if (result.assessmentType !== AssessmentType.AUTOMATIC_ATHENA || result.successful === undefined) {
-                                return false;
-                            }
-                            const previous = previousResults.find((oldResult) => result.id !== undefined && oldResult.id === result.id);
-                            return !previous || previous.successful === undefined;
-                        }),
-                    );
-                    if (completedAthenaResult?.successful === true) {
-                        this.alertService.success('artemisApp.exercise.athenaFeedbackSuccessful', { title: this.exercise?.title ?? '' });
-                    } else if (completedAthenaResult?.successful === false) {
-                        this.alertService.error('artemisApp.exercise.athenaFeedbackFailed');
+                    const athenaResultsToNotify = this.athenaResultNotificationTracker.resultsToNotify(changedParticipation.submissions);
+                    for (const athenaResult of athenaResultsToNotify) {
+                        if (athenaResult.successful === true) {
+                            this.alertService.success('artemisApp.exercise.athenaFeedbackSuccessful', { title: this.exercise?.title ?? '' });
+                        } else if (athenaResult.successful === false) {
+                            this.alertService.error('artemisApp.exercise.athenaFeedbackFailed');
+                        }
                     }
                     const currentParticipations = this._studentParticipations();
                     let updatedParticipations: StudentParticipation[];
@@ -559,7 +575,8 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
                     }
                     this._studentParticipations.set(updatedParticipations);
                     this.sortResults();
-                    if (completedAthenaResult?.successful === true) {
+                    const completedAthenaResult = getNewestResult(athenaResultsToNotify.filter((result) => result.successful === true));
+                    if (completedAthenaResult) {
                         this.navigateToAthenaResult(changedParticipation, completedAthenaResult);
                     }
                 }
@@ -579,12 +596,31 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe((teamAssignment) => {
-                if (this.exercise && teamAssignment.studentParticipations) {
+                if (this.exercise) {
                     const updatedExercise = deepClone(this.exercise);
                     updatedExercise.studentAssignedTeamId = teamAssignment.teamId;
-                    updatedExercise.studentParticipations = withPracticeParticipations(this.exercise.studentParticipations, teamAssignment.studentParticipations);
+                    if (teamAssignment.studentParticipations === undefined && teamAssignment.teamId !== undefined) {
+                        // A team without participations leaves the participations as they are. The shown ones are updated by the result handler and can be newer than those of the
+                        // exercise, so they are neither replaced nor merged again from the exercise, which would roll them back.
+                        this.exercise = updatedExercise;
+                        return;
+                    }
+                    updatedExercise.studentParticipations = participationsAfterTeamAssignment(this.exercise.studentParticipations, teamAssignment);
+                    // The participations that the assignment replaced must not stay in the cache that loadExercise() seeds the page from when it is opened again.
+                    const remainingIds = new Set(updatedExercise.studentParticipations?.map((participation) => participation.id));
+                    const replacedIds = (this.exercise.studentParticipations ?? []).flatMap((participation) =>
+                        participation.id !== undefined && !remainingIds.has(participation.id) ? [participation.id] : [],
+                    );
+                    if (replacedIds.length) {
+                        this.participationWebsocketService.removeCachedParticipations(replacedIds);
+                    }
                     this.exercise = updatedExercise;
-                    this.mergeResultsAndSubmissionsForParticipations();
+                    if (updatedExercise.studentParticipations?.length) {
+                        this.mergeResultsAndSubmissionsForParticipations();
+                    } else {
+                        // The merge only replaces the shown participations by a non-empty list, so those of the team that the student left are cleared here.
+                        this._studentParticipations.set([]);
+                    }
                 }
             });
     }

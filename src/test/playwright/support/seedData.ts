@@ -11,9 +11,6 @@ interface SeedCourse {
     id: number;
     shortName: string;
     title: string;
-    studentGroup: string;
-    tutorGroup: string;
-    instructorGroup: string;
 }
 
 function makeSeedCourse(id: number, shortName: string, title: string): SeedCourse {
@@ -21,9 +18,6 @@ function makeSeedCourse(id: number, shortName: string, title: string): SeedCours
         id,
         shortName,
         title,
-        studentGroup: `artemis-${shortName}-students`,
-        tutorGroup: `artemis-${shortName}-tutors`,
-        instructorGroup: `artemis-${shortName}-instructors`,
     };
 }
 
@@ -51,7 +45,7 @@ export const SEED_COURSES = {
     atlas2: makeSeedCourse(9021, 'e2eatlas2', 'E2E Atlas Course 2'),
     lectureManagement: makeSeedCourse(9022, 'e2electuremgmt', 'E2E Lecture Management Course'),
     examManagement: makeSeedCourse(9023, 'e2eexammgmt', 'E2E Exam Management Course'),
-    testExam: makeSeedCourse(9024, 'e2etestexam', 'E2E Test Exam Course'),
+    practiceExam: makeSeedCourse(9024, 'e2etestexam', 'E2E Test Exam Course'),
 } as const;
 
 /**
@@ -93,5 +87,5 @@ export const SEED_CHANNELS = {
     atlas2: courseChannelIds(21),
     lectureManagement: courseChannelIds(22),
     examManagement: courseChannelIds(23),
-    testExam: courseChannelIds(24),
+    practiceExam: courseChannelIds(24),
 } as const;

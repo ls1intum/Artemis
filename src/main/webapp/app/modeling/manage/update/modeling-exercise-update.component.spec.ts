@@ -41,13 +41,18 @@ import { PresentationScoreComponent } from 'app/exercise/presentation-score/pres
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { DocumentationButtonComponent } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
+import { AccountService } from 'app/core/auth/account.service';
+import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
+import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
-import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationRequest, TumAetUiConfirmationService, TumAetUiMessageComponent, TumAetUiSelectComponent } from '@tumaet/ui-angular';
-import { TumAetUiDialogService } from '@tumaet/ui-angular';
+import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationRequest, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
@@ -68,6 +73,7 @@ class StubTitleChannelNameComponent {
     isValid = signal(true);
     isChannelFieldDisplayed = signal(true);
     isTitleDisallowed = signal(false);
+    hasCustomChannelName = signal(false);
 }
 
 // Provided under the real class, so that the host's viewChild(ExerciseTitleChannelNameComponent) finds it.
@@ -83,6 +89,7 @@ class StubExerciseTitleChannelNameComponent {
     minTitleLength = input<number>(0);
     isExamMode = input<boolean>(false);
     isImport = input<boolean>(false);
+    simpleMode = input(false);
     hideTitleLabel = input<boolean>(false);
     course = input<Course>();
     isEditFieldDisplayedRecord = input<Record<string, boolean>>();
@@ -121,11 +128,13 @@ class StubMarkdownEditorMonacoComponent {
     enableResize = input(true);
     showMarkdownInfoText = input(true);
     markdownChange = output<string>();
+    flushPendingTextChange = vi.fn();
 }
 
 @Component({ selector: 'jhi-modeling-markdown-explanation-editor', template: '<div class="modeling-markdown-explanation-editor__editor"></div>' })
 class StubModelingMarkdownExplanationEditorComponent {
     markdown = model<string>();
+    flushPendingTextChange = vi.fn();
     labelKey = input('artemisApp.modelingExercise.exampleSolutionExplanation');
     domainActions = input<unknown[]>([]);
 }
@@ -181,6 +190,7 @@ describe('ModelingExerciseUpdateComponent', () => {
             imports: [ModelingExerciseUpdateComponent],
             providers: [
                 LocalStorageService,
+                { provide: AccountService, useValue: { userIdentity: signal(undefined) } },
                 SessionStorageService,
                 {
                     provide: ActivatedRoute,
@@ -260,16 +270,14 @@ describe('ModelingExerciseUpdateComponent', () => {
                         TumAetUiMessageComponent,
                         ArtemisTranslatePipe,
                         StubExerciseTitleChannelNameComponent,
-                        MockComponent(TeamConfigFormGroupComponent),
+                        CourseExerciseGeneralSettingsComponent,
+                        ExerciseAdvancedSettingsSummaryComponent,
                         MockComponent(IncludedInOverallScorePickerComponent),
                         MockComponent(PresentationScoreComponent),
                         MockComponent(GradingInstructionsDetailsComponent),
                         MockComponent(DocumentationButtonComponent),
                         MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
-                        MockComponent(CategorySelectorComponent),
-                        MockComponent(DifficultyPickerComponent),
-                        MockComponent(HelpIconComponent),
                         MockComponent(CompetencySelectionComponent),
                         ExerciseTimelineComponent,
                         StubMarkdownEditorMonacoComponent,
@@ -279,6 +287,17 @@ describe('ModelingExerciseUpdateComponent', () => {
                         StubModelingMarkdownExplanationEditorComponent,
                         ExerciseGroupTimelineLockStubComponent,
                         MockComponent(ExerciseGroupDateNoticeComponent),
+                    ],
+                },
+            })
+            .overrideComponent(CourseExerciseGeneralSettingsComponent, {
+                set: {
+                    imports: [
+                        MockDirective(TranslateDirective),
+                        MockComponent(HelpIconComponent),
+                        MockComponent(CategorySelectorComponent),
+                        MockComponent(DifficultyPickerComponent),
+                        MockComponent(TeamConfigFormGroupComponent),
                     ],
                 },
             })
@@ -297,6 +316,32 @@ describe('ModelingExerciseUpdateComponent', () => {
         if (fixture) {
             fixture.destroy();
         }
+    });
+
+    it('keeps the diagram available in Simple and preserves competency links across mode changes', async () => {
+        const exercise = createModelingExercise(createCourse());
+        exercise.id = 42;
+        exercise.competencyLinks = [{ competency: { id: 7 }, weight: 1 }];
+        routeData$.next({ modelingExercise: exercise });
+        fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+        const diagram = fixture.debugElement.query(By.directive(StubModelingEditorComponent)).componentInstance;
+        const picker = () => fixture.nativeElement.querySelector('jhi-competency-selection');
+        expect(footer.isSimpleMode()).toBe(true);
+        expect(picker()).toBeNull();
+        expect(fixture.nativeElement.querySelector('#field_diagramType')).not.toBeNull();
+
+        footer.switchEditMode()!();
+        fixture.detectChanges();
+        expect(picker().closest('[hidden]')).toBeNull();
+        footer.switchEditMode()!();
+        fixture.detectChanges();
+        expect(picker().closest('[hidden]')).not.toBeNull();
+        expect(fixture.debugElement.query(By.directive(StubModelingEditorComponent)).componentInstance).toBe(diagram);
+        expect(exercise.competencyLinks).toEqual([{ competency: { id: 7 }, weight: 1 }]);
     });
 
     it('enables editor scroll snap only while the modeling exercise form is mounted', () => {
@@ -498,6 +543,34 @@ describe('ModelingExerciseUpdateComponent', () => {
         expect(openModalSpy).toHaveBeenCalledOnce();
     });
 
+    it('validates the final diagram and pending explanation before saving a solution publication date in Simple', async () => {
+        const exercise = createModelingExercise(createCourse());
+        exercise.exampleSolutionExplanation = 'Draft explanation';
+        exercise.exampleSolutionPublicationDate = dayjs().add(1, 'day');
+        routeData$.next({ modelingExercise: exercise });
+        fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
+        comp = fixture.componentInstance;
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const explanation = fixture.debugElement.query(By.directive(StubModelingMarkdownExplanationEditorComponent))
+            .componentInstance as StubModelingMarkdownExplanationEditorComponent;
+        explanation.flushPendingTextChange.mockImplementationOnce(() => explanation.markdown.set(''));
+        const create = vi.spyOn(service, 'create').mockReturnValue(of(new HttpResponse({ body: exercise })));
+        comp.save();
+        expect(exercise.exampleSolutionExplanation).toBe('');
+        expect(create).not.toHaveBeenCalled();
+
+        const model = { nodes: [{ id: 'class' }], edges: [], version: '4.0.0' } as unknown as UMLModel;
+        const editor = fixture.debugElement.query(By.directive(StubModelingEditorComponent)).componentInstance as StubModelingEditorComponent;
+        editor.currentModel = model;
+        Object.defineProperty(comp, 'modelingEditor', { value: () => editor });
+        comp.save();
+        await fixture.whenStable();
+        expect(create).toHaveBeenCalledOnce();
+        expect(exercise.exampleSolutionModel).toBe(JSON.stringify(model));
+    });
+
     describe('save', () => {
         describe('new exercise', () => {
             beforeEach(async () => {
@@ -642,6 +715,7 @@ describe('ModelingExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
+            comp.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -661,6 +735,7 @@ describe('ModelingExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
+            comp.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -692,6 +767,7 @@ describe('ModelingExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
+            comp.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -726,6 +802,10 @@ describe('ModelingExerciseUpdateComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
 
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            expect(footer.isSimpleMode()).toBeUndefined();
+            expect(fixture.nativeElement.querySelector('jhi-competency-selection')).toBeNull();
+            expect(fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('[hidden]')).toBeNull();
             expect(comp.isImport()).toBe(true);
             expect(comp.isExamMode()).toBe(true);
             expect(comp.modelingExercise.course).toBeUndefined();
@@ -765,15 +845,15 @@ describe('ModelingExerciseUpdateComponent', () => {
         });
     });
 
-    it('should update categories with given ones', async () => {
+    it('applies the categories selected in Advanced to the modeled exercise', async () => {
         fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
         comp = fixture.componentInstance;
+        comp.editorMode.select(false);
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const newCategories = [new ExerciseCategory('newCat1', undefined), new ExerciseCategory('newCat2', undefined)];
-        comp.updateCategories(newCategories);
-
+        const newCategories = [new ExerciseCategory('Easy', undefined), new ExerciseCategory('Hard', undefined)];
+        fixture.debugElement.query(By.directive(CategorySelectorComponent)).componentInstance.selectedCategories.emit(newCategories);
         expect(comp.modelingExercise.categories).toEqual(newCategories);
     });
 
@@ -787,20 +867,6 @@ describe('ModelingExerciseUpdateComponent', () => {
         comp.previousState();
 
         expect(navigateBackSpy).toHaveBeenCalledWith(comp.modelingExercise);
-    });
-
-    it('should updateCategories properly by making category available for selection again when removing it', async () => {
-        fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
-        comp = fixture.componentInstance;
-        fixture.detectChanges();
-        await fixture.whenStable();
-
-        comp.exerciseCategories.set([]);
-        const newCategories = [new ExerciseCategory('Easy', undefined), new ExerciseCategory('Hard', undefined)];
-        comp.updateCategories(newCategories);
-
-        expect(comp.modelingExercise.categories).toEqual(newCategories);
-        expect(comp.exerciseCategories()).toEqual(newCategories);
     });
 
     describe('handleEnterKeyNavigation', () => {
@@ -876,11 +942,14 @@ describe('ModelingExerciseUpdateComponent', () => {
         const reasonKeys = () => comp.invalidReasons().map((reason) => reason.translateKey);
         const sectionOf = (title: string) => comp.formSectionStatus().find((section) => section.title === `artemisApp.exercise.sections.${title}`);
 
-        async function render(exercise: ModelingExercise) {
+        async function render(exercise: ModelingExercise, advanced = false) {
             routeData$.next({ modelingExercise: exercise });
             routeUrl$.next([{ path: 'new' }] as UrlSegment[]);
             fixture = TestBed.createComponent(ModelingExerciseUpdateComponent);
             comp = fixture.componentInstance;
+            if (advanced) {
+                comp.editorMode.select(false);
+            }
             fixture.detectChanges();
             await fixture.whenStable();
             titleChannelName = fixture.debugElement.query(By.directive(StubTitleChannelNameComponent)).componentInstance;
@@ -959,7 +1028,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         // The bug class a computed() can introduce: a reason that stays after the user fixed the field, or does not come back.
         it('should take decimal points and bonus points typed with a comma or a point', async () => {
             const exercise = filledInExercise();
-            await render(exercise);
+            await render(exercise, true);
 
             await typeInto('#field_points', '2,5');
             await typeInto('#field_bonusPoints', '0.75');
@@ -986,7 +1055,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         });
 
         it('should take the verdict on the bonus points with the field when the score mode changes', async () => {
-            await render(filledInExercise());
+            await render(filledInExercise(), true);
             await typeInto('#field_bonusPoints', '-1');
             expect(reasonKeys()).toEqual(['artemisApp.exercise.form.bonusPoints.customMin']);
             expect(sectionOf('grading')?.valid).toBe(false);
@@ -1004,7 +1073,7 @@ describe('ModelingExerciseUpdateComponent', () => {
         });
 
         it('should follow the team config component when it changes the mode and the team size', async () => {
-            await render(filledInExercise());
+            await render(filledInExercise(), true);
             const teamConfig = fixture.debugElement.query(By.directive(TeamConfigFormGroupComponent)).componentInstance as TeamConfigFormGroupComponent;
             const exercise = comp.modelingExercise;
 

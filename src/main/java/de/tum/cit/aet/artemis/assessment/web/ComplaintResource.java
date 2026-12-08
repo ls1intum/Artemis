@@ -111,30 +111,39 @@ public class ComplaintResource {
     public ResponseEntity<ComplaintDTO> createComplaint(@RequestBody ComplaintRequestDTO complaint, Principal principal) throws URISyntaxException {
         log.debug("REST request to save Complaint: {}", complaint);
 
+        // Load the result and enforce ownership before any other check. A request for a result that does not exist,
+        // whose participation is not a student participation, or that is owned by someone else must all receive the
+        // same 404. Otherwise the differing error responses of the later checks (an already existing complaint, the
+        // exam/course component mismatch, the complaint time window) reveal whether a foreign result exists and
+        // roughly how old it is.
+        Result result = resultRepository.findByIdElseThrow(complaint.resultId());
+        if (!(result.getSubmission().getParticipation() instanceof StudentParticipation participation)
+                || !authCheckService.isOwnerOfParticipation(participation, userRepository.getUserWithAuthorities())) {
+            throw new EntityNotFoundException("Result", complaint.resultId());
+        }
+
         if (complaintRepository.findByResultId(complaint.resultId()).isPresent()) {
             throw new BadRequestAlertException("A complaint for this result already exists", COMPLAINT_ENTITY_NAME, "complaintexists");
         }
 
-        Result result = resultRepository.findByIdElseThrow(complaint.resultId());
-
         String entityName = complaint.complaintType() == ComplaintType.MORE_FEEDBACK ? MORE_FEEDBACK_ENTITY_NAME : COMPLAINT_ENTITY_NAME;
-        Complaint savedComplaint;
         if (complaint.examId().isPresent()) {
-            if (!result.getSubmission().getParticipation().getExercise().isExamExercise()) {
+            if (!participation.getExercise().isExamExercise()) {
                 throw new BadRequestAlertException("A complaint for an course exercise cannot be filed using this component", COMPLAINT_ENTITY_NAME,
                         "complaintAboutCourseExerciseWrongComponent");
             }
-            authCheckService.isOwnerOfParticipationElseThrow((StudentParticipation) result.getSubmission().getParticipation());
         }
         else {
-            if (result.getSubmission().getParticipation().getExercise().isExamExercise()) {
+            if (participation.getExercise().isExamExercise()) {
                 throw new BadRequestAlertException("A complaint for an exam exercise cannot be filed using this component", COMPLAINT_ENTITY_NAME,
                         "complaintAboutExamExerciseWrongComponent");
             }
-            // Assumes user with participation in an exam exercise can file a complaint for that participation.
-            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.STUDENT, result.getSubmission().getParticipation().getExercise(), null);
+            // The owner must still be enrolled as a student in the course to file a complaint: ownership of a
+            // participation can outlive enrollment. This runs after the ownership check, so it is reached only by the
+            // owner and therefore cannot reveal whether a foreign result exists.
+            authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.STUDENT, participation.getExercise(), null);
         }
-        savedComplaint = complaintService.createComplaint(complaint, principal);
+        Complaint savedComplaint = complaintService.createComplaint(complaint, principal);
 
         // Remove assessor information from the client request
         savedComplaint.getResult().filterSensitiveInformation();
@@ -240,8 +249,8 @@ public class ComplaintResource {
     @GetMapping(value = "complaints", params = { "courseId", "complaintType", "!exerciseId", "!examId", "!submissionId" })
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<List<ComplaintDTO>> getComplaintsByCourseId(@RequestParam Long courseId, @RequestParam ComplaintType complaintType,
-            @RequestParam(required = false) Long tutorId, @RequestParam(required = false) boolean allComplaintsForTutor) {
-        return courseComplaintResponse(courseId, complaintType, tutorId, allComplaintsForTutor, false);
+            @RequestParam(required = false) Long tutorId, @RequestParam(required = false) Boolean allComplaintsForTutor) {
+        return courseComplaintResponse(courseId, complaintType, tutorId, Boolean.TRUE.equals(allComplaintsForTutor), false);
     }
 
     /**
@@ -256,8 +265,8 @@ public class ComplaintResource {
     @GetMapping(value = "complaints", params = { "exerciseId", "complaintType", "!courseId", "!submissionId" })
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<List<ComplaintDTO>> getComplaintsByExerciseId(@RequestParam Long exerciseId, @RequestParam ComplaintType complaintType,
-            @RequestParam(required = false) Long tutorId, @RequestParam(required = false) boolean allComplaintsForTutor) {
-        return exerciseComplaintResponse(exerciseId, complaintType, tutorId, allComplaintsForTutor, false);
+            @RequestParam(required = false) Long tutorId, @RequestParam(required = false) Boolean allComplaintsForTutor) {
+        return exerciseComplaintResponse(exerciseId, complaintType, tutorId, Boolean.TRUE.equals(allComplaintsForTutor), false);
     }
 
     /**
@@ -271,8 +280,8 @@ public class ComplaintResource {
     @GetMapping(value = "complaints/for-tutor", params = { "courseId", "complaintType", "!exerciseId", "!examId", "!submissionId" })
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<ComplaintDTO>> getComplaintsForTutorByCourseId(@RequestParam Long courseId, @RequestParam ComplaintType complaintType,
-            @RequestParam(required = false) boolean allComplaintsForTutor) {
-        return courseComplaintResponse(courseId, complaintType, userRepository.getUser().getId(), allComplaintsForTutor, true);
+            @RequestParam(required = false) Boolean allComplaintsForTutor) {
+        return courseComplaintResponse(courseId, complaintType, userRepository.getUser().getId(), Boolean.TRUE.equals(allComplaintsForTutor), true);
     }
 
     /**
@@ -286,8 +295,8 @@ public class ComplaintResource {
     @GetMapping(value = "complaints/for-tutor", params = { "exerciseId", "complaintType", "!courseId", "!examId", "!submissionId" })
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<List<ComplaintDTO>> getComplaintsForTutorByExerciseId(@RequestParam Long exerciseId, @RequestParam ComplaintType complaintType,
-            @RequestParam(required = false) boolean allComplaintsForTutor) {
-        return exerciseComplaintResponse(exerciseId, complaintType, userRepository.getUser().getId(), allComplaintsForTutor, true);
+            @RequestParam(required = false) Boolean allComplaintsForTutor) {
+        return exerciseComplaintResponse(exerciseId, complaintType, userRepository.getUser().getId(), Boolean.TRUE.equals(allComplaintsForTutor), true);
     }
 
     private ResponseEntity<List<ComplaintDTO>> courseComplaintResponse(Long courseId, ComplaintType complaintType, Long tutorId, boolean allComplaintsForTutor,

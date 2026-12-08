@@ -133,12 +133,13 @@
         "src/main/webapp/app/hyperion/"
     ],
     "consumerAuditNotes": [
+        "QuizExerciseManagement intercepts the core account and management-info responses to use German and enable Hyperion, then measures the rendered quiz variant action. Retain core and Hyperion consumers for that workflow.",
         "TutorialGroupImportExport creates/deletes a course, configures groups, looks up a tutor and exercises registration import and CSV/JSON export. Include account/core, automatic group communication and the lecture service used by tutorial management; retain conservative exam coverage for the shared course lifecycle. ExerciseSplitPanelResize also creates and participates in a modeling exercise for the narrow flush-panel contract.",
-        "Exam workflows use ExamExerciseGroupCreationPage.addGroupWithExercise (dynamic ExerciseType dispatch) and ExamParticipationPage. Conservatively cover all exercise types and assessment for the entire exam group, including nested test-exam specs.",
+        "Exam workflows use ExamExerciseGroupCreationPage.addGroupWithExercise (dynamic ExerciseType dispatch) and ExamParticipationPage. Conservatively cover all exercise types and assessment for the entire exam group, including nested practice-exam specs.",
         "Exercise creation/management/participation uses shared exercise services, result/assessment handling and automatic communication channels. Communication includes all such workflows plus lecture/exam and course messaging workflows.",
         "Lecture consumers include atlas competency progress/lecture links, course tabs/management/rich message editor, Iris chat/context/activity feeds, and account deletion cleanup.",
         "Quiz/programming/modeling/text/fileupload cover exam group dispatch, exercise imports and course management/tabs/context selection. Iris context selectors consume course exercise collections even when a spec only seeds one type.",
-        "Atlas includes competency selectors in exercise forms, lecture unit linking and course tab/date picker workflows. CompetencyContributionComponent actively calls CourseCompetencyService from non-quiz CourseExerciseDetailsComponent panels and expanded LectureUnitComponent cards (Atlas is enabled in the CI core profile). Audit direct student exercise routes, ProgrammingExerciseOverviewPage.startParticipation callers (including admin/FeatureUsageGit and localci/KubernetesLocalCI), and lecture-unit expansion; quiz-only panels, empty lectures and empty exercise lists do not mount that component. Assessment includes exam/test-exam results and presentation assessments.",
+        "Atlas includes competency selectors in exercise forms, lecture unit linking and course tab/date picker workflows. CompetencyContributionComponent actively calls CourseCompetencyService from non-quiz CourseExerciseDetailsComponent panels and expanded LectureUnitComponent cards (Atlas is enabled in the CI core profile). Audit direct student exercise routes, ProgrammingExerciseOverviewPage.startParticipation callers (including admin/FeatureUsageGit and localci/KubernetesLocalCI), and lecture-unit expansion; quiz-only panels, empty lectures and empty exercise lists do not mount that component. Assessment includes exam/practice-exam results and presentation assessments.",
         "Core/account/security/bootstrap/shared/runtime changes remain full suite. Global module names in specModules document owners but do not authorize selective changes to global source paths.",
         "Course setup/cleanup and overview endpoints are used across domains; the course contract deliberately includes all application workflows. Pure helper contracts retain their own owners.",
         "Review direct request paths, named runtime operations and dynamic workflow helpers when maintaining this contract. fixtures.ts exposes many lazy fixtures; importing that bag does not consume every module.",
@@ -176,7 +177,7 @@
             "text",
             "tutorialgroup"
         ],
-        "e2e/atlas/CompetencyExerciseInteractions.spec.ts": ["assessment", "atlas", "communication", "course", "exam", "exercise", "iris", "lecture", "text"],
+        "e2e/atlas/CompetencyExerciseInteractions.spec.ts": ["account", "assessment", "atlas", "communication", "core", "course", "exam", "exercise", "iris", "lecture", "text"],
         "e2e/atlas/CompetencyImport.spec.ts": ["atlas", "course", "iris", "lecture"],
         "e2e/atlas/CompetencyLectureUnitInteraction.spec.ts": ["atlas", "communication", "course", "exam", "iris", "lecture"],
         "e2e/atlas/CompetencyManagement.spec.ts": ["atlas", "course", "iris", "lecture"],
@@ -239,7 +240,7 @@
         ],
         "e2e/course/CourseMessageInteractions.spec.ts": ["communication", "course", "exam", "iris", "lecture"],
         "e2e/course/CourseNotificationLayout.spec.ts": ["communication", "core", "course", "exam", "iris", "lecture"],
-        "e2e/course/CourseOnboarding.spec.ts": ["communication", "course", "iris", "lecture"],
+        "e2e/course/CourseOnboarding.spec.ts": ["communication", "course", "exercise", "fileupload", "iris", "lecture", "text"],
         "e2e/course/CourseOverviewSingleLoad.spec.ts": [
             "account",
             "assessment",
@@ -1039,7 +1040,7 @@
             "quiz",
             "text"
         ],
-        "e2e/exam/test-exam/TestExamAiFeedback.spec.ts": [
+        "e2e/exam/practice-exam/PracticeExamAiFeedback.spec.ts": [
             "assessment",
             "communication",
             "course",
@@ -1052,7 +1053,7 @@
             "quiz",
             "text"
         ],
-        "e2e/exam/test-exam/TestExamAttempts.spec.ts": [
+        "e2e/exam/practice-exam/PracticeExamAttempts.spec.ts": [
             "assessment",
             "communication",
             "course",
@@ -1065,7 +1066,7 @@
             "quiz",
             "text"
         ],
-        "e2e/exam/test-exam/TestExamCreationDeletion.spec.ts": [
+        "e2e/exam/practice-exam/PracticeExamCreationDeletion.spec.ts": [
             "assessment",
             "communication",
             "course",
@@ -1078,7 +1079,7 @@
             "quiz",
             "text"
         ],
-        "e2e/exam/test-exam/TestExamManagement.spec.ts": [
+        "e2e/exam/practice-exam/PracticeExamManagement.spec.ts": [
             "assessment",
             "communication",
             "course",
@@ -1091,7 +1092,7 @@
             "quiz",
             "text"
         ],
-        "e2e/exam/test-exam/TestExamParticipation.spec.ts": [
+        "e2e/exam/practice-exam/PracticeExamParticipation.spec.ts": [
             "assessment",
             "communication",
             "course",
@@ -1104,7 +1105,7 @@
             "quiz",
             "text"
         ],
-        "e2e/exam/test-exam/TestExamStudentExams.spec.ts": [
+        "e2e/exam/practice-exam/PracticeExamStudentExams.spec.ts": [
             "assessment",
             "communication",
             "course",
@@ -1117,7 +1118,7 @@
             "quiz",
             "text"
         ],
-        "e2e/exam/test-exam/TestExamTestRun.spec.ts": [
+        "e2e/exam/practice-exam/PracticeExamTestRun.spec.ts": [
             "assessment",
             "communication",
             "course",

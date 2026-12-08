@@ -24,6 +24,7 @@ import { OverlayRef } from '@angular/cdk/overlay';
 import { ListKeyManager } from '@angular/cdk/a11y';
 import { TemplatePortal } from '@angular/cdk/portal';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import type { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { faCheck, faChevronDown, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { TumAetUiOverlayService } from '../overlay/tumaet-ui-overlay.service';
 import { TumAetUiTranslatePipe } from '../i18n/tumaet-ui-translate.pipe';
@@ -43,7 +44,7 @@ const TYPEAHEAD_DEBOUNCE_MS = 500;
 @Component({
     selector: 'tumaet-ui-select',
     templateUrl: './tumaet-ui-select.component.html',
-    styleUrl: './tumaet-ui-select.component.scss',
+    styleUrl: './tumaet-ui-select.component.css',
     imports: [FaIconComponent, TumAetUiTranslatePipe],
     host: {
         class: 'tumaet-ui-select',
@@ -63,6 +64,9 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     readonly matchTriggerWidth = input(true, { transform: booleanAttribute });
 
     readonly showClear = input(false, { transform: booleanAttribute });
+
+    /** Object property containing a Font Awesome IconProp to display before the option label in the list and the trigger. */
+    readonly optionIcon = input<string>();
 
     /** Adds a search field above the option list, for option sets too long to scan. */
     readonly filter = input(false, { transform: booleanAttribute });
@@ -219,6 +223,11 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
 
     private valuesMatch(a: unknown, b: unknown): boolean {
         return Object.is(a, b) || a === b;
+    }
+
+    protected icon(option: unknown): IconProp | undefined {
+        const key = this.optionIcon();
+        return key && option !== null && typeof option === 'object' ? (option as Partial<Record<string, IconProp>>)[key] : undefined;
     }
 
     /**

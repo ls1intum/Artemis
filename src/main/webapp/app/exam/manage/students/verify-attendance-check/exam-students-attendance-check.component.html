@@ -1,8 +1,8 @@
 <div *titleBarTitle class="flex items-center">
-    <h5 class="my-0!" jhiTranslate="artemisApp.examManagement.examStudents.verifyAttendanceBtn"></h5>
+    <h5 class="my-0" jhiTranslate="artemisApp.examManagement.examStudents.verifyAttendanceBtn"></h5>
 </div>
 
-<div class="flex flex-col gap-6! p-6!">
+<div class="flex flex-col gap-6 p-6">
     @if (isLoading()) {
         <div class="flex justify-center">
             <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
@@ -131,7 +131,7 @@
                                     class="rounded border border-(--border-color) bg-(--module-bg) p-2 text-(--body-color)"
                                     data-testid="manual-attendance"
                                     [attr.aria-label]="('artemisApp.examManagement.examStudents.manualAttendance.title' | artemisTranslate) + ': ' + examUser.login"
-                                    [disabled]="!hasExamEnded() || isTestExam() || attendanceReloadFailed() || savingAttendance() !== undefined"
+                                    [disabled]="!hasExamEnded() || isPracticeExam() || attendanceReloadFailed() || savingAttendance() !== undefined"
                                     [ngModel]="attendanceSelection(examUser)"
                                     (ngModelChange)="setAttendance(examUser, $event)"
                                 >

@@ -2,7 +2,7 @@
 id: glossary
 title: Glossary
 sidebar_label: Glossary
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-01
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -33,7 +33,7 @@ that appear in the code, the user interface, and the documentation, so that one 
 | --- | --- | --- |
 | Course | The unit in which a group of users learns together. It holds exercises, lectures, exams, communication channels, and the course roles of its participants. | |
 | Student | A course role that takes part in the course and sees released content. | |
-| Teaching Assistant | A course role that assesses submissions and sees course content before its release date. The user interface and the code call this role **tutor** (`tutors` group). | |
+| Teaching Assistant | A course role that assesses submissions and sees course content before its release date. The user interface calls this role **tutor**. The code stores it as the course role `TEACHING_ASSISTANT`. | |
 | Editor | A course role that creates and edits course content but cannot delete it. | |
 | Instructor | A course role that manages the course: content, participants, deletion, scores. | |
 | Admin | A global authority that administers the server. A **Super Admin** has additional privileges for security critical operations, such as managing other administrators. | |
@@ -92,6 +92,7 @@ that appear in the code, the user interface, and the documentation, so that one 
 | Exercise group | A set of alternative exercises of an exam. Each student gets one of them. | |
 | Student exam | The individual instance of an exam that one student receives: the chosen exercises in the student's order. | |
 | Working time | The time that a student has to work on a student exam. | |
+| Practice exam | An exam that students start on their own and can repeat within a working window, without registration. Its results are published right away. The exam modes are `PRACTICE` and `PRACTICE_WITH_SUPERVISED_SESSION`. The REST API still accepts their former names `TEST` and `TEST_WITH_SUPERVISED_SESSION` and the path `test-exams-per-user`, which are deprecated. | `Test exam` |
 | Test run | A trial run of an exam that an instructor does to check it before it is released. | |
 
 ## Lectures and communication
@@ -114,7 +115,7 @@ that appear in the code, the user interface, and the documentation, so that one 
 | Server | The Spring Boot application in `src/main/java`. | |
 | Core node | A server instance that serves the client and the REST API and runs the scheduled tasks. A cluster has one or more core nodes. | |
 | Module | A package of the server below `de.tum.cit.aet.artemis`, such as `exercise`, `exam`, or `localci`, with its own API for the other modules. | |
-| Distributed data provider | The abstraction `DistributedDataProvider` that holds the state that nodes share (caches, queues, locks, maps). Hazelcast, Redis, and a local implementation are its **providers**. See [Distributed Data](guidelines/distributed-data.mdx). | `distributed cache provider` |
+| Distributed data provider | The abstraction `DistributedDataProvider` that holds the state that nodes share (caches, queues, locks, maps). Its **providers** are Local (one JVM) and Redis (a shared Redis or Valkey store). See [Distributed Data](guidelines/distributed-data.mdx). | `distributed cache provider` |
 | Provider | A swappable implementation of the distributed data provider. Its glue code is an **adapter**. | |
 | Websocket topic | A declared destination that the server sends messages to and that the client subscribes to. Every topic is a constant: a broadcast topic has an access rule for its subscribers, a per-user topic reaches only the user that the server addresses. See [Websocket](guidelines/websocket.mdx). | `web socket` |
 | Spring profile | A switch that enables parts of the server, such as `core`, `buildagent`, `localvc`, `localci`, `scheduling`, or `dev`. | |

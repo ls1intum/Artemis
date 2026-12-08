@@ -143,6 +143,7 @@ export class ProfileInfo {
     public defaultContainerCpuCount!: number;
     public defaultContainerMemoryLimitInMB!: number;
     public defaultContainerMemorySwapLimitInMB!: number;
+    public deimosMaxWindowDays?: number; // only available when the Deimos module is enabled
     public externalCredentialProvider!: string;
     public externalPasswordResetLinkMap!: { [key: string]: string };
     public features!: ActiveFeatureToggles;
@@ -173,4 +174,6 @@ export class ProfileInfo {
     public allowedCustomDockerNetworks!: string[];
     /** Comma separated hosts that images of rendered markdown may come from. Empty or absent allows every host. */
     public allowedImageHosts?: string;
+    /** Whether seasonal decorations such as the Christmas logo are shown. An `INFO_*` environment variable delivers it as a string. */
+    public seasonalFeaturesEnabled?: boolean | string;
 }

@@ -1,4 +1,4 @@
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, input, signal, viewChild } from '@angular/core';
 import { Exercise, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Complaint, ComplaintType } from 'app/assessment/shared/entities/complaint.model';
@@ -14,7 +14,7 @@ import { Submission } from 'app/exercise/shared/entities/submission/submission.m
 import { filter } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
 import { HttpResponse } from '@angular/common/http';
-import { faInfoCircle } from '@fortawesome/free-solid-svg-icons';
+import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -27,7 +27,7 @@ import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model
 @Component({
     selector: 'jhi-complaint-student-view',
     templateUrl: './complaints-student-view.component.html',
-    styleUrls: ['../complaints.scss'],
+    styleUrls: ['../complaints.css'],
     imports: [TranslateDirective, FaIconComponent, ComplaintsFormComponent, ComplaintRequestComponent, ComplaintResponseComponent, ArtemisTranslatePipe, TumAetUiButtonDirective],
     // A custom element is inline by default; its block child then splits it, so margins on the host are ignored and an empty line box appears above the area.
     host: { class: 'block', 'data-testid': 'complaint-student-view' },

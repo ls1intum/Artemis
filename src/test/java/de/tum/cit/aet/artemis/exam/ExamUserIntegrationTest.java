@@ -180,7 +180,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testManualAttendanceChecksAreReflectedInPagedAttendanceAndFilters() throws Exception {
-        Exam exam = createPaginationTestExam();
+        Exam exam = createPaginationPracticeExam();
         exam.setEndDate(ZonedDateTime.now().minusMinutes(1));
         examRepository.save(exam);
         String base = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId();
@@ -384,7 +384,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         // 4 exam users, 3 new and 1 already existing
         assertThat(exam.getExamUsers()).hasSize(4);
         for (ExamUser examUser : exam.getExamUsers()) {
-            assertThat(examUser.getStudentImagePath()).isNotNull();
+            assertThat(examUser.getStudentImagePath()).startsWith("exam-users/" + examUser.getId() + "/ExamUserImage_").endsWith("_student_image.png");
             String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getStudentImagePath());
             assertThat(request.getFile(requestUrl, HttpStatus.OK)).isNotEmpty();
         }
@@ -402,7 +402,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         // 4 exam users, 3 new and 1 already existing
         assertThat(exam.getExamUsers()).hasSize(4);
         for (ExamUser examUser : exam.getExamUsers()) {
-            assertThat(examUser.getStudentImagePath()).isNotNull();
+            assertThat(examUser.getStudentImagePath()).startsWith("exam-users/" + examUser.getId() + "/ExamUserImage_").endsWith("_student_image.png");
             String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getStudentImagePath());
             assertThat(request.getFile(requestUrl, HttpStatus.OK)).isNotEmpty();
         }
@@ -608,7 +608,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_returnsAllRegisteredStudents() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         var params = pageParams("");
         List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
         assertThat(result).hasSize(4);
@@ -617,14 +617,14 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetExamStudentsPaged_forbiddenForTutor() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         request.getList(pagedUrl(paginationExam), HttpStatus.FORBIDDEN, ExamStudentDTO.class, pageParams(""));
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_doesNotContainEmailAddresses() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         List<Map> rows = request.getList(pagedUrl(paginationExam), HttpStatus.OK, Map.class, pageParams(""));
         assertThat(rows).isNotEmpty().allSatisfy(row -> assertThat(row).doesNotContainKey("email").containsKey("login"));
     }
@@ -635,10 +635,34 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         request.getList(pagedUrl(exam1), HttpStatus.FORBIDDEN, ExamStudentDTO.class, pageParams(""));
     }
 
+    /**
+     * A page above the bound, including one whose offset would overflow {@code int} in the JPA pagination pipeline, is rejected with 400 instead of a 500.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamStudentsPaged_rejectsPageAboveBound() throws Exception {
+        var params = pageParams("");
+        params.set("page", "100001");
+        request.getList(pagedUrl(exam1), HttpStatus.BAD_REQUEST, ExamStudentDTO.class, params);
+
+        params.set("page", String.valueOf(Integer.MAX_VALUE));
+        params.set("pageSize", "200");
+        request.getList(pagedUrl(exam1), HttpStatus.BAD_REQUEST, ExamStudentDTO.class, params);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamStudentsPaged_acceptsPageAtBound() throws Exception {
+        var params = pageParams("");
+        params.set("page", "100000");
+        List<ExamStudentDTO> result = request.getList(pagedUrl(exam1), HttpStatus.OK, ExamStudentDTO.class, params);
+        assertThat(result).isEmpty();
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_filterSubmitted_returnsOnlySubmittedStudents() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         var params = pageParams("Submitted");
         List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
         assertThat(result).hasSize(1);
@@ -649,7 +673,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_filterStarted_returnsOnlyStartedStudents() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         var params = pageParams("Started");
         List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
         assertThat(result).hasSize(1);
@@ -660,7 +684,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_filterNotStarted_returnsOnlyNotStartedStudents() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         var params = pageParams("NotStarted");
         List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
         assertThat(result).hasSize(1);
@@ -671,7 +695,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_filterExamMissing_returnsOnlyExamMissingStudents() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         var params = pageParams("ExamMissing");
         List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
         assertThat(result).hasSize(1);
@@ -682,7 +706,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_filterDidNotAttend_returnsUnconfirmedStudents() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         // Starting an exam does not confirm the identity checks: students 2, 3 and 4 remain unconfirmed.
         var params = pageParams("DidNotAttend");
         List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
@@ -693,7 +717,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_filterAttendanceChecked_returnsFullyCheckedStudents() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         var params = pageParams("AttendanceChecked");
         List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
         assertThat(result).hasSize(1);
@@ -708,7 +732,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_filterAttendanceNotChecked_returnsStartedWithIncompleteChecks() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         var params = pageParams("AttendanceNotChecked");
         List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
         // student2 started but attendance not fully checked
@@ -719,7 +743,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_searchByLogin_returnsMatchingStudent() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("page", "0");
         params.add("pageSize", "50");
@@ -733,8 +757,29 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamStudentsPaged_searchByRegistrationNumber_returnsMatchingStudent() throws Exception {
+        var paginationExam = createPaginationPracticeExam();
+        var params = pageParams("");
+        params.set("searchTerm", "03756883");
+        List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
+        assertThat(result).extracting(ExamStudentDTO::login).containsExactly(TEST_PREFIX + "student2");
+        assertThat(result.getFirst().visibleRegistrationNumber()).isEqualTo("03756883");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamStudentsPaged_searchByRegistrationNumberAndLogin_returnsStudentsMatchingAnyTerm() throws Exception {
+        var paginationExam = createPaginationPracticeExam();
+        var params = pageParams("");
+        params.set("searchTerm", "03756882, " + TEST_PREFIX + "student4");
+        List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
+        assertThat(result).extracting(ExamStudentDTO::login).containsExactlyInAnyOrder(TEST_PREFIX + "student1", TEST_PREFIX + "student4");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetExamStudentsPaged_secondPage_returnsCorrectSubset() throws Exception {
-        var paginationExam = createPaginationTestExam();
+        var paginationExam = createPaginationPracticeExam();
         MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
         params.add("page", "0");
         params.add("pageSize", "2");
@@ -760,7 +805,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
             "progress|4 3 2 1|1 2 3 4", "unsupported|1 2 3 4|1 2 3 4", "NULL|1 2 3 4|1 2 3 4" }, delimiter = '|', nullValues = "NULL")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testPagedStudentSortPreservesAttendanceChecksAndStableTies(String column, String ascendingLogins, String descendingLogins) throws Exception {
-        var exam = createPaginationTestExam();
+        var exam = createPaginationPracticeExam();
         exam.setEndDate(ZonedDateTime.now().minusMinutes(1));
         examRepository.save(exam);
         String[] firstNames = { "Beta", "alpha", "Alpha", null };
@@ -837,6 +882,24 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
                 searchParams(TEST_PREFIX + "student", 0, 10));
         assertThat(result).hasSize(4);
         assertThat(result).allMatch(u -> u.login().startsWith(TEST_PREFIX + "student"));
+    }
+
+    /**
+     * A part of the login that is not its start finds the user. Name and email are set so that they do not contain the login and cannot produce the
+     * match instead.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSearchUsersForExamRegistration_matchesLoginInfix() throws Exception {
+        User user = userUtilService.createAndSaveUser(TEST_PREFIX + "examinfixlogin");
+        user.setFirstName("Unrelated");
+        user.setLastName("Person");
+        user.setEmail("unrelated.person.exam@test.de");
+        userTestRepository.save(user);
+
+        List<UserForRegistrationDTO> result = request.getList(searchUrl(course1.getId(), exam1.getId()), HttpStatus.OK, UserForRegistrationDTO.class,
+                searchParams("examinfixlogin", 0, 10));
+        assertThat(result).extracting(UserForRegistrationDTO::id).containsExactly(user.getId());
     }
 
     @Test
@@ -944,7 +1007,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
      * <li>student4 – exam missing (no StudentExam)</li>
      * </ul>
      */
-    private Exam createPaginationTestExam() {
+    private Exam createPaginationPracticeExam() {
         var s1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         var s2 = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
         var s3 = userUtilService.getUserByLogin(TEST_PREFIX + "student3");

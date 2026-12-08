@@ -375,7 +375,7 @@ public class ExamResource {
             ZonedDateTime now = now();
             boolean withinConductionWindow = originalStartDate != null && savedExam.getEndDate() != null
                     && now.isAfter(originalStartDate.minusMinutes(EXAM_START_WAIT_TIME_MINUTES)) && now.isBefore(savedExam.getEndDate());
-            // Test exams have no instructor-controlled pre-start countdown and their clients do not subscribe to these
+            // Practice exams have no instructor-controlled pre-start countdown and their clients do not subscribe to these
             // updates, so skip them to avoid persisting unused events.
             if ((startDateChanged || endDateChanged) && withinConductionWindow && savedExam.getExamMode().isReal()) {
                 Exam examWithStudentExams = examRepository.findOneWithEagerExercisesGroupsAndStudentExams(savedExam.getId());
@@ -451,7 +451,7 @@ public class ExamResource {
             checkExamWorkingTimeLimitElseThrow(newDuration);
         }
 
-        // Test exams have an availability window independent of their regular working time.
+        // Practice exams have an availability window independent of their regular working time.
         int originalRegularWorkingTime = exam.getExamMode().isReal() ? originalExamDuration : originalWorkingTime;
         // Validate every student projection before saving the exam, so overflow cannot leave a partial update.
         try {
@@ -731,7 +731,7 @@ public class ExamResource {
     }
 
     /**
-     * Validates the working time, which should be equal (real exams) or smaller / equal (test exam) to the
+     * Validates the working time, which should be equal (real exams) or smaller / equal (practice exam) to the
      * difference between start- and endDate.
      *
      * @param exam the exam to be checked
@@ -741,7 +741,8 @@ public class ExamResource {
 
         if (!exam.getExamMode().isReal()) {
             if (exam.getWorkingTime() > examDuration || exam.getWorkingTime() < 1) {
-                throw new BadRequestAlertException("For TestExams, the working time must be at least 1 and at most the duration of the working window.", ENTITY_NAME, "examTimes");
+                throw new BadRequestAlertException("For practice exams, the working time must be at least 1 and at most the duration of the working window.", ENTITY_NAME,
+                        "examTimes");
             }
         }
         else if (exam.getWorkingTime() != examDuration) {
@@ -764,7 +765,7 @@ public class ExamResource {
         }
 
         if (!exam.getExamMode().isReal() && exam.getNumberOfCorrectionRoundsInExam() != 0) {
-            throw new BadRequestAlertException("A testExam has to have 0 correction rounds", ENTITY_NAME, "correctionRoundViolation");
+            throw new BadRequestAlertException("A practiceExam has to have 0 correction rounds", ENTITY_NAME, "correctionRoundViolation");
         }
 
         if (exam.getExamMode().isReal() && (exam.getNumberOfCorrectionRoundsInExam() <= 0 || exam.getNumberOfCorrectionRoundsInExam() > 2)) {
@@ -773,13 +774,13 @@ public class ExamResource {
     }
 
     /**
-     * Checks if the test exam doesn't have attendance check turned on
+     * Checks if the practice exam doesn't have attendance check turned on
      *
      * @param exam the exam to be checked
      */
     private void checkExamAttendanceCheckSettings(Exam exam) {
         if (!exam.getExamMode().isReal() && exam.isExamWithAttendanceCheck()) {
-            throw new BadRequestAlertException("A test exam cannot have attendance check turned on", ENTITY_NAME, "attendanceCheckViolation");
+            throw new BadRequestAlertException("A practice exam cannot have attendance check turned on", ENTITY_NAME, "attendanceCheckViolation");
         }
     }
 
@@ -1205,7 +1206,7 @@ public class ExamResource {
         // and, through its eager user association, a select per student on top.
         final Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
 
-        if (exam.getExamMode() == ExamMode.TEST || exam.getExamMode() == ExamMode.TEST_WITH_SUPERVISED_SESSION && !ZonedDateTime.now().isBefore(exam.getStartDate())) {
+        if (exam.getExamMode() == ExamMode.PRACTICE || exam.getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !ZonedDateTime.now().isBefore(exam.getStartDate())) {
             throw new BadRequestAlertException("Generate student exams is only allowed for real exams", ENTITY_NAME, "generateStudentExamsOnlyForRealExams");
         }
 
@@ -1413,7 +1414,7 @@ public class ExamResource {
      * GET /courses/{courseId}/exams-for-overview : Get the exams of a course that are visible to the requesting user.
      * <p>
      * Projected to what the sidebar renders. The visibility rules are unchanged: an exam is returned once its visible
-     * date has passed and the user is registered for it, is at least a tutor in the course, or it is a test exam.
+     * date has passed and the user is registered for it, is at least a tutor in the course, or it is a practice exam.
      *
      * @param courseId the id of the course
      * @return the ResponseEntity with status 200 (OK) and the exams visible to the user as body

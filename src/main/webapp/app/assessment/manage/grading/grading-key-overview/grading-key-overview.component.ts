@@ -1,9 +1,10 @@
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { GradeStep } from 'app/assessment/shared/entities/grade-step.model';
 import { ArtemisNavigationUtilService, findParamInRouteHierarchy } from 'app/foundation/util/navigation.utils';
-import { faChevronLeft, faPrint } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
+import { faPrint } from '@fortawesome/free-solid-svg-icons/faPrint';
 import { ThemeService } from 'app/core/theme/shared/theme.service';
 import { loadGradingKeyUrlParams } from 'app/assessment/manage/grading/grading-key-overview/grading-key-helper';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -14,7 +15,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 @Component({
     selector: 'jhi-grade-key-overview',
     templateUrl: './grading-key-overview.component.html',
-    styleUrls: ['./grading-key-overview.scss'],
+    styleUrls: ['./grading-key-overview.css'],
     imports: [TranslateDirective, GradingKeyTableComponent, FaIconComponent, ArtemisTranslatePipe, TumAetUiButtonDirective],
 })
 export class GradingKeyOverviewComponent implements OnInit {

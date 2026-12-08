@@ -90,7 +90,9 @@ export class UnreferencedFeedbackDetailComponent implements OnInit {
         if (feedback.featureBonusPoints != undefined) {
             return;
         }
-        this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event);
+        if (!this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event)) {
+            return;
+        }
         if (feedback.text) {
             feedback.text = Feedback.markAdaptedIfAcceptedSuggestion(feedback.text);
         }

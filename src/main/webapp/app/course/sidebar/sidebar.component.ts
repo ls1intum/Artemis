@@ -1,16 +1,17 @@
 import { TranslateService } from '@ngx-translate/core';
-import {
-    TumAetUiButtonDirective,
-    TumAetUiCheckboxComponent,
-    TumAetUiDialogRef,
-    TumAetUiDialogService,
-    TumAetUiMenuComponent,
-    TumAetUiMenuItemDirective,
-    TumAetUiMenuTriggerDirective,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
+import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { Component, OnDestroy, effect, inject, input, model, output, signal } from '@angular/core';
-import { faCheckDouble, faFilter, faFilterCircleXmark, faHashtag, faPeopleGroup, faPlusCircle, faSearch, faUser } from '@fortawesome/free-solid-svg-icons';
-import type { TumAetUiInputSize } from '@tumaet/ui-angular';
+import { faCheckDouble } from '@fortawesome/free-solid-svg-icons/faCheckDouble';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
+import { faFilterCircleXmark } from '@fortawesome/free-solid-svg-icons/faFilterCircleXmark';
+import { faHashtag } from '@fortawesome/free-solid-svg-icons/faHashtag';
+import { faPeopleGroup } from '@fortawesome/free-solid-svg-icons/faPeopleGroup';
+import { faPlusCircle } from '@fortawesome/free-solid-svg-icons/faPlusCircle';
+import { faSearch } from '@fortawesome/free-solid-svg-icons/faSearch';
+import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { ActivatedRoute, NavigationEnd, Params, Router } from '@angular/router';
 import { Subscription, distinctUntilChanged, filter } from 'rxjs';
 import { SidebarEventService } from './service/sidebar-event.service';
@@ -38,7 +39,7 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
 @Component({
     selector: 'jhi-sidebar',
     templateUrl: './sidebar.component.html',
-    styleUrls: ['./sidebar.component.scss'],
+    styleUrls: ['./sidebar.component.css'],
     host: {
         '[class.fit-container-height]': 'fitContainerHeight()',
     },
@@ -75,7 +76,6 @@ export class SidebarComponent implements OnDestroy {
     onCreateChannelPressed = output<void>();
     onMarkAllChannelsAsRead = output<void>();
     readonly searchFieldEnabled = input<boolean>(true);
-    readonly searchFieldSize = input<TumAetUiInputSize | undefined>(undefined);
     /** Size the scrollable list from the available container height instead of the viewport. */
     readonly fitContainerHeight = input(false);
     readonly sidebarData = input.required<SidebarData>();

@@ -1,7 +1,13 @@
 import { Component, inject, input, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Course } from 'app/course/shared/entities/course.model';
-import { faBullseye, faChalkboardTeacher, faCode, faFileAlt, faFileImport, faQuestion, faUsers } from '@fortawesome/free-solid-svg-icons';
+import { faBullseye } from '@fortawesome/free-solid-svg-icons/faBullseye';
+import { faChalkboardTeacher } from '@fortawesome/free-solid-svg-icons/faChalkboardTeacher';
+import { faCode } from '@fortawesome/free-solid-svg-icons/faCode';
+import { faFileAlt } from '@fortawesome/free-solid-svg-icons/faFileAlt';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
+import { faUsers } from '@fortawesome/free-solid-svg-icons/faUsers';
 import { UserManagementDropdownComponent } from 'app/course/manage/user-management-dropdown/user-management-dropdown.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { NgTemplateOutlet } from '@angular/common';
@@ -29,9 +35,11 @@ export enum CourseManagementSection {
                 min-width: 0;
             }
 
-            // Side by side with the control center, reserve enough width to keep the
-            // stats row on a single line, so the AI panels next to it wrap instead.
-            // Only from xl up, where the section actually lays out as a row.
+            /*
+             * Side by side with the control center, reserve enough width to keep the
+             * stats row on a single line, so the AI panels next to it wrap instead.
+             * Only from xl up, where the section actually lays out as a row.
+             */
             @media (min-width: 1200px) {
                 :host {
                     min-width: min-content;
@@ -67,19 +75,21 @@ export enum CourseManagementSection {
                 font-size: 1.1rem;
             }
 
-            // The instructor view renders .stat-value as an <a>; give it a persistent
-            // link colour so it's distinguishable from the plain <div> variant used for
-            // students, but skip the default underline (per reviewer feedback). The
-            // underline returns on :hover and :focus-visible so keyboard / touch users
-            // still get a clear interactive cue.
+            /*
+             * The instructor view renders .stat-value as an <a>; give it a persistent
+             * link colour so it's distinguishable from the plain <div> variant used for
+             * students, but skip the default underline (per reviewer feedback). The
+             * underline returns on :hover and :focus-visible so keyboard / touch users
+             * still get a clear interactive cue.
+             */
             a.stat-value {
                 color: var(--link-color);
                 text-decoration: none;
+            }
 
-                &:hover,
-                &:focus-visible {
-                    text-decoration: underline;
-                }
+            a.stat-value:hover,
+            a.stat-value:focus-visible {
+                text-decoration: underline;
             }
 
             .header-actions {
@@ -104,17 +114,17 @@ export enum CourseManagementSection {
                 text-decoration: none;
                 transition: all 0.2s ease;
                 white-space: nowrap;
+            }
 
-                &:hover {
-                    background: var(--overview-card-hover-bg);
-                    border-color: color-mix(in srgb, var(--secondary) 40%, white);
-                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-                }
+            .header-action-btn:hover {
+                background: var(--overview-card-hover-bg);
+                border-color: color-mix(in srgb, var(--secondary) 40%, white);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+            }
 
-                fa-icon {
-                    color: var(--body-secondary-color);
-                    font-size: 0.9rem;
-                }
+            .header-action-btn fa-icon {
+                color: var(--body-secondary-color);
+                font-size: 0.9rem;
             }
 
             .quick-actions-grid {
@@ -138,45 +148,50 @@ export enum CourseManagementSection {
                 transform: translateY(0);
                 will-change: transform;
                 width: 180px;
+            }
 
-                &::before {
-                    content: '';
-                    position: absolute;
-                    top: 0;
-                    left: 0;
-                    bottom: 0;
-                    width: 3px;
-                    background: var(--card-accent, var(--primary));
-                    opacity: 0;
-                    transition: opacity 0.2s ease;
-                }
+            .quick-action-card::before {
+                content: '';
+                position: absolute;
+                top: 0;
+                left: 0;
+                bottom: 0;
+                width: 3px;
+                background: var(--card-accent, var(--primary));
+                opacity: 0;
+                transition: opacity 0.2s ease;
+            }
 
-                &:hover {
-                    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-                    transform: translateY(-1px);
-                    border-color: rgba(0, 0, 0, 0);
+            .quick-action-card:hover {
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+                transform: translateY(-1px);
+                border-color: rgba(0, 0, 0, 0);
+            }
 
-                    &::before {
-                        opacity: 1;
-                    }
-                }
+            .quick-action-card:hover::before {
+                opacity: 1;
             }
 
             .quick-action-card--exercises {
                 --card-accent: #6366f1;
             }
+
             .quick-action-card--lectures {
                 --card-accent: #0ea5e9;
             }
+
             .quick-action-card--tutorial {
                 --card-accent: #8b5cf6;
             }
+
             .quick-action-card--exams {
                 --card-accent: #f59e0b;
             }
+
             .quick-action-card--competencies {
                 --card-accent: #10b981;
             }
+
             .quick-action-card--faqs {
                 --card-accent: #ec4899;
             }

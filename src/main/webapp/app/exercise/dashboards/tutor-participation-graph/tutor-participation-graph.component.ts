@@ -1,11 +1,12 @@
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
 import { ChangeDetectionStrategy, Component, ViewEncapsulation, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TutorParticipation, TutorParticipationStatus } from 'app/exercise/shared/entities/participation/tutor-participation.model';
 import { DueDateStat } from 'app/assessment/shared/assessment-dashboard/due-date-stat.model';
-import { faBook, faChalkboardTeacher } from '@fortawesome/free-solid-svg-icons';
+import { faBook } from '@fortawesome/free-solid-svg-icons/faBook';
+import { faChalkboardTeacher } from '@fortawesome/free-solid-svg-icons/faChalkboardTeacher';
 import { NgClass } from '@angular/common';
 
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -16,7 +17,7 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 @Component({
     selector: 'jhi-tutor-participation-graph',
     templateUrl: './tutor-participation-graph.component.html',
-    styleUrls: ['./tutor-participation-graph.component.scss'],
+    styleUrls: ['./tutor-participation-graph.component.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [TumAetUiTooltipDirective, NgClass, FaIconComponent, ProgressBarComponent, ArtemisTranslatePipe],
     changeDetection: ChangeDetectionStrategy.OnPush,

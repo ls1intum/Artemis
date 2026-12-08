@@ -183,6 +183,14 @@ We prefer to write SQL statements all in the upper case. Split queries onto mult
 Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") Long resultId);
 ```
 
+Every `@Query` is a text block with this layout:
+
+* `SELECT`, `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `UNION` and `SET` start a line of their own at the left edge of the query.
+* Every `JOIN` starts a line of its own, indented by four spaces, and so does every `AND` or `OR` that begins a line.
+* A line that continues a clause, such as the rest of a select list, is indented by at least four spaces.
+
+What is inside parentheses, such as a subquery, is exempt from the layout rules, but format it the same way. The `QueryFormattingArchitectureTest` enforces the layout.
+
 ### Do NOT use Sub-queries
 
 SQL statements which do not contain sub-queries are preferable as they are more readable and have a better performance.
@@ -383,6 +391,20 @@ default boolean isLocked() {
     return false;
 }
 ```
+
+## Third-party libraries
+
+Every library on the runtime classpath ships in the WAR and the Docker image, is scanned for vulnerabilities and must be
+kept up to date. Before adding one:
+
+* Check what it brings in with `./gradlew dependencies --configuration runtimeClasspath`, not only the artifact itself. A
+  library can declare dependencies it never uses (the Sharing Platform API declared a GitLab client together with a complete
+  Jersey stack), and exclude them at that dependency with a comment saying why.
+* Prefer a library that is already there. Jackson 3, Nimbus, Apache Commons and the HTTP clients listed in `build.gradle`
+  cover most needs.
+* Run `./gradlew verifyRuntimeClasspathHygiene -x webapp`. It fails when a removed artifact comes back or when two jars
+  contain the same class, which no compiler or version check reports. See the `Runtime classpath` section of the
+  [server architecture gates](https://github.com/ls1intum/Artemis/blob/develop/skills/server-arch-gates/reference/gates.md).
 
 ## Sending emails
 

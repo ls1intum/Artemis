@@ -216,6 +216,7 @@ data-exports/
 #################################
 /src/main/webapp/app/core/environments/environment.*.ts
 /src/main/webapp/i18n/*.json
+/src/main/webapp/vendor-styles/
 
 ######################
 # TypeScript output (should go to build/, but gitignore as safeguard)
@@ -274,7 +275,6 @@ deferredEagerBeanInstantiationViolations.dot
 __pycache__/
 /src/test/playwright/test-exercise-repos
 /deployment/docker/playwright-multinode-arch-override.yml
-/deployment/docker/playwright-multinode-middleware-override.yml
 
 ###############################################
 # Local planning notes and scratch documents

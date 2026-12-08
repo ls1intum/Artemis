@@ -1,10 +1,10 @@
-import { TumAetUiSplitterComponent } from '@tumaet/ui-angular';
+import { TumAetUiSplitterComponent } from '@tumaet/ui-angular/splitter';
 import { AfterViewInit, Component, ElementRef, OnDestroy, computed, inject, input, signal } from '@angular/core';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { NgTemplateOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCommentDots } from '@fortawesome/free-solid-svg-icons';
-import { faListAlt } from '@fortawesome/free-regular-svg-icons';
+import { faCommentDots } from '@fortawesome/free-solid-svg-icons/faCommentDots';
+import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 
 const STACK_PRIMARY_AT = 840;
@@ -13,7 +13,7 @@ const SPLIT_SUPPORT_AT = 560;
 @Component({
     selector: 'jhi-assessment-workspace',
     templateUrl: './assessment-workspace.component.html',
-    styleUrls: ['./assessment-workspace.component.scss'],
+    styleUrls: ['./assessment-workspace.component.css'],
     imports: [CdkScrollable, FaIconComponent, NgTemplateOutlet, TumAetUiSplitterComponent, TranslateDirective],
 })
 export class AssessmentWorkspaceComponent implements AfterViewInit, OnDestroy {

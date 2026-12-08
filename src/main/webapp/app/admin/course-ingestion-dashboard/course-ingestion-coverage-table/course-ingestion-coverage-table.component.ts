@@ -3,24 +3,20 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
-import {
-    TumAetUiButtonComponent,
-    TumAetUiInputDirective,
-    TumAetUiMessageComponent,
-    TumAetUiPaginatorComponent,
-    TumAetUiPanelComponent,
-    TumAetUiSelectButtonComponent,
-    TumAetUiTableDirective,
-    TumAetUiTableLayoutComponent,
-    TumAetUiTableSortEvent,
-    TumAetUiTableSortableColumnComponent,
-} from '@tumaet/ui-angular';
-import { faSync } from '@fortawesome/free-solid-svg-icons';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
+import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { CourseIngestionDashboardService } from 'app/admin/course-ingestion-dashboard/course-ingestion-dashboard.service';
-import { IngestionCoverage, IngestionCoverageStatus } from 'app/admin/course-ingestion-dashboard/course-ingestion-dashboard.model';
+import { IngestionCoverage, IngestionCoverageStatusEnum } from 'app/openapi/model/ingestion-coverage';
 
 /** The metadata entity types, in the order shown under the "Entity metadata" column group. */
 const METADATA_TYPES = ['exercise', 'lecture', 'lecture_unit', 'exam', 'faq', 'channel', 'course'] as const;
@@ -41,7 +37,7 @@ const SORT_CONFIG: Record<SortMode, { storedField: string; liveField: string; de
 };
 
 /** The semantic text colour for each coverage status; used for both the status dot and its label. */
-const STATUS_CLASS: Record<IngestionCoverageStatus, string> = {
+const STATUS_CLASS: Record<IngestionCoverageStatusEnum, string> = {
     COMPLETE: 'text-state-success',
     INCOMPLETE: 'text-state-danger',
     EMPTY: 'text-muted-color',
@@ -134,7 +130,7 @@ export class CourseIngestionCoverageTableComponent implements OnInit {
     readonly pageSize = signal(20);
     readonly sortMode = signal<SortMode>('name');
     readonly sortDirection = signal<SortDirection>('asc');
-    readonly statusFilter = signal<IngestionCoverageStatus | undefined>(undefined);
+    readonly statusFilter = signal<IngestionCoverageStatusEnum | undefined>(undefined);
     readonly activeFilter = signal<boolean | undefined>(undefined);
     readonly search = signal('');
 
@@ -235,7 +231,7 @@ export class CourseIngestionCoverageTableComponent implements OnInit {
     }
 
     protected onStatusChange(value: string | undefined): void {
-        this.statusFilter.set(value ? (value as IngestionCoverageStatus) : undefined);
+        this.statusFilter.set(value ? (value as IngestionCoverageStatusEnum) : undefined);
         this.page.set(0);
         this.load();
     }
@@ -290,7 +286,7 @@ export class CourseIngestionCoverageTableComponent implements OnInit {
      * or present) and the semantic colour (danger when something is missing, success when complete, muted when empty).
      */
     protected cell(row: IngestionCoverage, type: string): { text: string; class: string } {
-        const count = row.typeCounts.find((entry) => entry.type === type);
+        const count = (row.typeCounts ?? []).find((entry) => entry.type === type);
         if (!count || (count.expected === 0 && count.indexed === 0)) {
             return { text: '–', class: 'text-muted-color' };
         }
@@ -308,7 +304,7 @@ export class CourseIngestionCoverageTableComponent implements OnInit {
         return index === 0 || index === METADATA_TYPES.length ? GROUP_DIVIDER : '';
     }
 
-    protected statusClass(status: IngestionCoverageStatus): string {
+    protected statusClass(status: IngestionCoverageStatusEnum): string {
         return STATUS_CLASS[status];
     }
 }

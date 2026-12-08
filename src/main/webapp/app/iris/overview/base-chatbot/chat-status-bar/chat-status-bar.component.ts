@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { faCircleXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCircleXmark } from '@fortawesome/free-solid-svg-icons/faCircleXmark';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateService } from '@ngx-translate/core';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
@@ -9,7 +9,7 @@ import { IrisRunInfo } from 'app/iris/overview/services/iris-chat.service';
 @Component({
     selector: 'jhi-chat-status-bar',
     templateUrl: './chat-status-bar.component.html',
-    styleUrl: './chat-status-bar.component.scss',
+    styleUrl: './chat-status-bar.component.css',
     imports: [FaIconComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })

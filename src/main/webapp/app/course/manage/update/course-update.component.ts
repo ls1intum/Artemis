@@ -1,4 +1,6 @@
 import { CourseHomeWelcomeContextFormComponent } from './course-home-welcome-context-form.component';
+import { InitialCommitAuthor, InitialCommitAuthorMode } from 'app/course/shared/entities/course-configuration.model';
+import { CourseInitialCommitAuthorFormComponent, InitialCommitAuthorFormGroup, createInitialCommitAuthorFormGroup } from './course-initial-commit-author-form.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -15,26 +17,31 @@ import { ARTEMIS_DEFAULT_COLOR, MODULE_FEATURE_ATLAS, MODULE_FEATURE_ATLASLLM, M
 import { ImageComponent } from 'app/shared-ui/image/image.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import dayjs from 'dayjs/esm';
+import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { COURSE_SHORT_NAME_MAX_LENGTH, MAX_GRADING_POINTS, SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
 import { Organization } from 'app/admin/organization-management/organization.model';
 import { OrganizationManagementService } from 'app/admin/organization-management/organization-management.service';
 import { OrganizationSelectorComponent } from 'app/admin/organization-selector/organization-selector.component';
-import {
-    TumAetUiAutoCompleteComponent,
-    TumAetUiAutoCompleteSearchEvent,
-    TumAetUiButtonDirective,
-    TumAetUiCheckboxComponent,
-    TumAetUiChipComponent,
-    TumAetUiDatePickerComponent,
-    TumAetUiDialogComponent,
-    TumAetUiFormFieldComponent,
-    TumAetUiInputDirective,
-    TumAetUiMessageComponent,
-    TumAetUiSelectComponent,
-    TumAetUiTooltipDirective,
-} from '@tumaet/ui-angular';
-import { faBan, faCircleExclamation, faPen, faPlus, faQuestionCircle, faSave, faSpinner, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { TumAetUiAutoCompleteComponent, TumAetUiAutoCompleteSearchEvent } from '@tumaet/ui-angular/autocomplete';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiChipComponent } from '@tumaet/ui-angular/chip';
+import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons/faCircleExclamation';
+import { faPen } from '@fortawesome/free-solid-svg-icons/faPen';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { base64StringToBlob } from 'app/foundation/util/blob-util';
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { CourseAdminService } from 'app/course/manage/services/course-admin.service';
@@ -79,6 +86,8 @@ const CONTROL_ISSUES: readonly Required<CourseFormIssue>[] = [
     { control: 'title', labelKey: 'artemisApp.course.title', targetId: 'field_title' },
     { control: 'shortName', labelKey: 'artemisApp.course.shortName', targetId: 'field_shortName' },
     { control: 'description', labelKey: 'artemisApp.course.description', targetId: 'field_description' },
+    { control: 'initialCommitAuthor.name', labelKey: 'artemisApp.course.initialCommitAuthor.name.label', targetId: 'initialCommitAuthorName' },
+    { control: 'initialCommitAuthor.email', labelKey: 'artemisApp.course.initialCommitAuthor.email.label', targetId: 'initialCommitAuthorEmail' },
     { control: 'semester', labelKey: 'artemisApp.course.semester', targetId: 'semester' },
     { control: 'startDate', labelKey: 'artemisApp.course.startDate', targetId: 'field_startDate_input' },
     { control: 'endDate', labelKey: 'artemisApp.course.endDate', targetId: 'field_endDate_input' },
@@ -111,7 +120,7 @@ const CONTROL_ISSUES: readonly Required<CourseFormIssue>[] = [
 @Component({
     selector: 'jhi-course-update',
     templateUrl: './course-update.component.html',
-    styleUrls: ['./course-update.component.scss'],
+    styleUrls: ['./course-update.component.css'],
     imports: [
         FormsModule,
         ReactiveFormsModule,
@@ -141,6 +150,7 @@ const CONTROL_ISSUES: readonly Required<CourseFormIssue>[] = [
         ImageCropperModalComponent,
         OrganizationSelectorComponent,
         CourseHomeWelcomeContextFormComponent,
+        CourseInitialCommitAuthorFormComponent,
     ],
 })
 export class CourseUpdateComponent implements OnInit {
@@ -158,6 +168,7 @@ export class CourseUpdateComponent implements OnInit {
     private readonly accountService = inject(AccountService);
     private readonly competencyOrchestrationApiService = inject(CompetencyOrchestrationApiService);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly translatePipe = inject(ArtemisTranslatePipe);
     private courseStorageService = inject(CourseStorageService);
 
     protected readonly ProgrammingLanguage = ProgrammingLanguage;
@@ -190,6 +201,9 @@ export class CourseUpdateComponent implements OnInit {
     protected readonly currentTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
     protected readonly studentWelcomeContext = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(2000)] });
+
+    /** Who authors the first commit of new programming exercises. Only a stored course has it: a new one starts with the exercise creator, the default. */
+    protected readonly initialCommitAuthorGroup = signal<InitialCommitAuthorFormGroup | undefined>(undefined);
 
     courseForm!: FormGroup; // built in ngOnInit()
     // `course` is a deep object two-way bound via [(ngModel)]/[(markdown)]="course.X" in the template.
@@ -267,6 +281,8 @@ export class CourseUpdateComponent implements OnInit {
         return this.collectIssues();
     });
 
+    protected readonly issueLabels = computed(() => this.issues().map((issue) => this.translatePipe.transform(issue.labelKey)));
+
     /** Live character count of the description control, for the inline counter. Bridged to reactive-form changes via formRevision. */
     readonly descriptionLength = computed(() => {
         this.formRevision();
@@ -305,7 +321,8 @@ export class CourseUpdateComponent implements OnInit {
         this.course = new Course();
         this.activatedRoute.data.subscribe(({ course }) => {
             if (course) {
-                this.course = course;
+                // The management shell also uses the resolved course. Keep form edits local until Save.
+                this.course = deepClone(course);
                 this.croppedImage.set(course.courseIconPath);
                 this.organizationService.getOrganizationsByCourse(course.id).subscribe((organizations) => {
                     this.courseOrganizations.set(organizations);
@@ -367,6 +384,7 @@ export class CourseUpdateComponent implements OnInit {
         this.athenaFeedbackEnabled.set(!!(this.course.athenaGradingFeedbackEnabled || this.course.athenaFormativeFeedbackEnabled));
 
         this.studentWelcomeContext.setValue(this.course.courseConfiguration?.studentWelcomeContext ?? '');
+        this.initialCommitAuthorGroup.set(this.course.id ? createInitialCommitAuthorFormGroup(this.course.courseConfiguration?.initialCommitAuthor) : undefined);
         this.courseForm = new FormGroup(
             {
                 id: new FormControl(this.course.id),
@@ -446,6 +464,10 @@ export class CourseUpdateComponent implements OnInit {
             },
             { validators: CourseValidator },
         );
+        const initialCommitAuthorGroup = this.initialCommitAuthorGroup();
+        if (initialCommitAuthorGroup) {
+            this.courseForm.addControl('initialCommitAuthor', initialCommitAuthorGroup);
+        }
         this.courseForm.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.formRevision.update((revision) => revision + 1));
         // The form was replaced, so anything derived from the previous one is stale.
         this.formRevision.update((revision) => revision + 1);
@@ -625,6 +647,12 @@ export class CourseUpdateComponent implements OnInit {
         return issues;
     }
 
+    /** The identity belongs to the custom mode only; the other modes send none, so the server stores none of a person's data. */
+    private toInitialCommitAuthor(value: { mode: InitialCommitAuthorMode; name: string; email: string }): InitialCommitAuthor {
+        const custom = value.mode === InitialCommitAuthorMode.CUSTOM;
+        return { mode: value.mode, name: custom ? value.name.trim() : undefined, email: custom ? value.email.trim() : undefined };
+    }
+
     /**
      * Save the changes on a course
      * This function is called by pressing save after creating or editing a course
@@ -652,6 +680,7 @@ export class CourseUpdateComponent implements OnInit {
             id: this.course.courseConfiguration?.id,
             gradeRelevant: rawValue.gradeRelevant ?? true,
             studentWelcomeContext: rawValue.studentWelcomeContext,
+            initialCommitAuthor: this.initialCommitAuthorGroup() ? this.toInitialCommitAuthor(rawValue.initialCommitAuthor) : undefined,
             dataRetentionHold: rawValue.dataRetentionHold ?? false,
             autoOrchestratorEnabled: rawValue.autoOrchestratorEnabled ?? false,
             debounceWindowSecondsOverride: rawValue.debounceWindowSecondsOverride ?? undefined,

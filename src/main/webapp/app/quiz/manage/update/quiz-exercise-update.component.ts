@@ -1,27 +1,24 @@
-import {
-    TumAetUiButtonDirective,
-    TumAetUiCheckboxComponent,
-    TumAetUiConfirmDialogComponent,
-    TumAetUiConfirmationService,
-    TumAetUiDatePickerComponent,
-    TumAetUiFormFieldComponent,
-    TumAetUiInputDirective,
-    TumAetUiInputNumberComponent,
-    TumAetUiMessageComponent,
-    TumAetUiSelectComponent,
-    TumAetUiTooltipDirective,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
+import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
+import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { JsonPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, HostListener, OnInit, ViewEncapsulation, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { QuizExerciseService } from '../service/quiz-exercise.service';
 import { EXERCISE_FOR_IMPORT_FROM_FILE } from 'app/exercise/import/import-from-file-navigation';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Location } from '@angular/common';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { Subscription } from 'rxjs';
+import { Subscription, switchMap } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { QuizBatch, QuizExercise, QuizMode, resetQuizForExam, resetQuizForImport } from 'app/quiz/shared/entities/quiz-exercise.model';
@@ -43,23 +40,25 @@ import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/c
 
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { round } from 'app/foundation/util/utils';
-import { onError } from 'app/foundation/util/global.utils';
+import { CourseExerciseEditorMode } from 'app/exercise/course-exercise-editor/course-exercise-editor-mode';
+import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
+import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/course-utils';
+import { SwitchEditModeButtonComponent } from 'app/programming/manage/update/switch-edit-mode-button/switch-edit-mode-button.component';
+import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { QuizExerciseValidationDirective } from 'app/quiz/manage/util/quiz-exercise-validation.directive';
-import {
-    faArrowLeft,
-    faCircleNotch,
-    faClock,
-    faExclamationTriangle,
-    faFloppyDisk,
-    faGear,
-    faGraduationCap,
-    faPaperPlane,
-    faPlus,
-    faQuestionCircle,
-    faWandMagicSparkles,
-    faWrench,
-    faXmark,
-} from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons/faFloppyDisk';
+import { faGear } from '@fortawesome/free-solid-svg-icons/faGear';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
+import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { isQuizEditable } from 'app/quiz/shared/service/quiz-manage-util.service';
 import { QuizQuestionListEditComponent } from 'app/quiz/manage/list-edit/quiz-question-list-edit.component';
@@ -80,6 +79,7 @@ import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/
 import { QuizAiGenerationService } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.service';
 import { QuizAiGenerationModalComponent } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation-modal.component';
 import { GeneratedQuestion, GeneratedQuestionType } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
+import { QuizQuestionHandoffService } from 'app/quiz/manage/update/quiz-question-handoff.service';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -94,7 +94,7 @@ const MAX_TIMEOUT_DELAY = 2_147_483_647;
     templateUrl: './quiz-exercise-update.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
     providers: [DragAndDropQuestionUtil, ShortAnswerQuestionUtil, TumAetUiConfirmationService],
-    styleUrls: ['./quiz-exercise-update.component.scss', '../../shared/quiz.scss'],
+    styleUrls: ['./quiz-exercise-update.component.css', '../../shared/quiz.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
         TumAetUiButtonDirective,
@@ -104,6 +104,8 @@ const MAX_TIMEOUT_DELAY = 2_147_483_647;
         ExerciseTitleChannelNameComponent,
         HelpIconComponent,
         CategorySelectorComponent,
+        ExerciseAdvancedSettingsSummaryComponent,
+        SwitchEditModeButtonComponent,
         CompetencySelectionComponent,
         QuizQuestionListEditComponent,
         TumAetUiTooltipDirective,
@@ -138,11 +140,29 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     private location = inject(Location);
     private profileService = inject(ProfileService);
     private quizAiGenerationService = inject(QuizAiGenerationService);
+    private quizQuestionHandoffService = inject(QuizQuestionHandoffService);
     private destroyRef = inject(DestroyRef);
 
     readonly quizQuestionListEditComponent = viewChild.required<QuizQuestionListEditComponent>('quizQuestionsEdit');
     private readonly datePickers = viewChildren(TumAetUiDatePickerComponent);
     private readonly exerciseTitleChannelNameComponent = viewChild(ExerciseTitleChannelNameComponent);
+
+    readonly editorMode = new CourseExerciseEditorMode(this.isExamMode);
+    protected readonly ButtonSize = ButtonSize;
+
+    protected readonly activeAdvancedSettings = computed(() => {
+        if (!this.editorMode.simple()) {
+            return [];
+        }
+        const quiz = this.quizExercise();
+        const settings: [unknown, string][] = [
+            [this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent().hasCustomChannelName(), 'artemisApp.exercise.editor.customChannel'],
+            [this.exerciseCategories().length, 'artemisApp.exercise.categories'],
+            [quiz.difficulty, 'artemisApp.exercise.difficulty'],
+            [quiz.competencyLinks?.length, 'artemisApp.competency.link.title'],
+        ];
+        return settings.filter(([active]) => active).map(([, label]) => label);
+    });
 
     /** Follow child signals directly: existing titles can arrive after the quiz validity was cached. */
     private readonly titleChannelInvalidReasons = computed<ValidationReason[]>(() => {
@@ -202,11 +222,16 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     scheduleQuizStart = false;
 
     readonly exerciseCategories = signal<ExerciseCategory[]>([]);
-    readonly existingCategories = signal<ExerciseCategory[]>([]);
 
     /** Route params **/
     examId?: number;
     readonly courseId = signal<number | undefined>(undefined);
+
+    private readonly categoryCourseId = computed(() => (!this.isExamMode() && this.editorMode.advancedOpened() ? this.courseId() : undefined));
+    readonly existingCategories = toSignal(
+        toObservable(this.categoryCourseId).pipe(switchMap((courseId) => loadCourseExerciseCategories(courseId, this.courseService, this.exerciseService, this.alertService))),
+        { initialValue: [] },
+    );
 
     // Icons
     faPlus = faPlus;
@@ -408,12 +433,6 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
 
         if (!this.isExamMode()) {
             this.exerciseCategories.set(this.quizExercise().categories || []);
-            this.courseService.findAllCategoriesOfCourse(this.courseId()!).subscribe({
-                next: (response: HttpResponse<string[]>) => {
-                    this.existingCategories.set(this.exerciseService.convertExerciseCategoriesAsStringFromServer(response.body!));
-                },
-                error: (error: HttpErrorResponse) => onError(this.alertService, error),
-            });
         }
         // Exam exercises cannot be not included into the total score
         if (this.isExamMode() && this.quizExercise().includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
@@ -428,6 +447,10 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         this.watchSavedQuizStart();
 
         this.cacheValidation();
+
+        if (!this.quizExercise().id && !this.isImport()) {
+            this.appendAiGeneratedQuestions(this.quizQuestionHandoffService.take(this.courseId()));
+        }
     }
 
     openAiGenerationModal(): void {
@@ -763,13 +786,13 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         this.savedEntity = deepClone(this.quizExercise());
         this.watchSavedQuizStart();
 
-        if (isCreate) {
+        this.calendarService.reloadEvents();
+        if (isCreate && !this.navigationUtilService.returnToCoursePreparation(quizExercise)) {
             // Update the browser URL from /new to /<id>/edit without Angular navigation.
             // The component stays alive with the POST response data which includes all entity data.
             const editUrl = this.router.url.replace('/new', `/${quizExercise.id}/edit`);
             this.location.replaceState(editUrl);
         }
-        this.calendarService.reloadEvents();
     }
 
     /**

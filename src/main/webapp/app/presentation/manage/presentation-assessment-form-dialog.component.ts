@@ -5,16 +5,13 @@ import { AbstractControl, FormBuilder, FormsModule, ReactiveFormsModule, Validat
 import { Observable, startWith } from 'rxjs';
 
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCheck, faTrash } from '@fortawesome/free-solid-svg-icons';
-import {
-    TumAetUiAutoCompleteComponent,
-    TumAetUiAutoCompleteSearchEvent,
-    TumAetUiButtonComponent,
-    TumAetUiButtonDirective,
-    TumAetUiInputDirective,
-    TumAetUiMessageComponent,
-    TumAetUiRadioButtonComponent,
-} from '@tumaet/ui-angular';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
+import { TumAetUiAutoCompleteComponent, TumAetUiAutoCompleteSearchEvent } from '@tumaet/ui-angular/autocomplete';
+import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
 
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -49,7 +46,7 @@ const exerciseSelected: ValidatorFn = (control: AbstractControl): ValidationErro
 @Component({
     selector: 'jhi-presentation-assessment-form-dialog',
     templateUrl: './presentation-assessment-form-dialog.component.html',
-    styleUrl: './presentation-assessment-form-dialog.component.scss',
+    styleUrl: './presentation-assessment-form-dialog.component.css',
     imports: [
         NgTemplateOutlet,
         FormsModule,

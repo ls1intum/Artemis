@@ -1,17 +1,19 @@
 import { Component, computed, input, model, output } from '@angular/core';
-import { TumAetUiDialogComponent, TumAetUiToggleSwitchComponent, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FormsModule } from '@angular/forms';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { LeagueIconComponent } from 'app/quiz/overview/course-training/course-training-quiz/leaderboard/league/league-icon.component';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
-import { faQuestionCircle } from '@fortawesome/free-regular-svg-icons';
+import { faQuestionCircle } from '@fortawesome/free-regular-svg-icons/faQuestionCircle';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { LEAGUES } from 'app/quiz/overview/course-training/league-resource';
 
 @Component({
     selector: 'jhi-quiz-training-dialog',
-    styleUrl: 'course-training.component.scss',
+    styleUrl: 'course-training.component.css',
     imports: [
         FormsModule,
         TranslateDirective,

@@ -15,7 +15,10 @@ import { By } from '@angular/platform-browser';
 import { GradingInstructionLinkIconComponent } from 'app/shared-ui/grading-instruction-link-icon/grading-instruction-link-icon.component';
 import { FeedbackSuggestionBadgeComponent } from 'app/exercise/feedback/feedback-suggestion-badge/feedback-suggestion-badge.component';
 import { vi } from 'vitest';
-import { faExclamationTriangle, faMinus, faTimes, faTrashAlt } from '@fortawesome/free-solid-svg-icons';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faTrashAlt } from '@fortawesome/free-solid-svg-icons/faTrashAlt';
 import { typeIntoInputNumber } from 'test/helpers/input-number-test-helpers';
 
 describe('UnifiedFeedbackComponent', () => {
@@ -53,12 +56,9 @@ describe('UnifiedFeedbackComponent', () => {
         expect(fixture.nativeElement.querySelector('.assessment-apply-instruction')).toBeNull();
     });
 
-    it.each([false, true])('requires two clicks to delete an assessment card (linked: %s)', (linked) => {
+    it('requires two clicks to delete an assessment card', () => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
-        if (linked) {
-            fixture.componentRef.setInput('feedback', { gradingInstruction: { id: 1 } });
-        }
         fixture.detectChanges();
         const deleted = vi.fn();
         component.onDelete.subscribe(deleted);
@@ -73,20 +73,7 @@ describe('UnifiedFeedbackComponent', () => {
         expect(deleted).toHaveBeenCalledOnce();
     });
 
-    it('resets assessment deletion confirmation when focus leaves', () => {
-        fixture.componentRef.setInput('assessmentLayout', true);
-        fixture.componentRef.setInput('editable', true);
-        fixture.detectChanges();
-        const deleted = vi.fn();
-        component.onDelete.subscribe(deleted);
-        const button = fixture.nativeElement.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement;
-        button.click();
-        button.dispatchEvent(new FocusEvent('blur'));
-        button.click();
-        expect(deleted).not.toHaveBeenCalled();
-    });
-
-    it('keeps missing-comment validation without coloring the assessment textarea', () => {
+    it('marks a missing comment in the assessment textarea and labels it', () => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('feedback', { type: FeedbackType.MANUAL_UNREFERENCED } as Feedback);
@@ -95,26 +82,18 @@ describe('UnifiedFeedbackComponent', () => {
         const detail = fixture.nativeElement.querySelector('[data-testid="feedback-detail"]') as HTMLTextAreaElement;
         expect(component.isDetailMissing()).toBe(true);
         expect(detail.getAttribute('aria-invalid')).toBe('true');
-        expect(detail.classList).not.toContain('unified-feedback-detail-input-missing');
+        expect(detail.classList).toContain('unified-feedback-detail-input-missing');
+        expect(detail.labels?.[0]?.textContent).toContain('artemisApp.assessment.detail.feedback');
         expect(fixture.nativeElement.querySelector('.unified-feedback').classList).toContain('unified-feedback--success');
         component.feedbackCredits.set(-1);
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('.unified-feedback').classList).toContain('unified-feedback--danger');
     });
 
-    it('steps assessment credits from the raw off-grid value without changing shared input controls', async () => {
+    it('uses horizontal step buttons only in the assessment layout', async () => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         await settle();
-        typeIntoInputNumber(creditsInputElement(), '1.3', { leave: false });
-        await settle();
-        const increase = fixture.nativeElement.querySelector('[data-testid="input-number-increment"]') as HTMLButtonElement;
-        const down = new MouseEvent('mousedown', { cancelable: true });
-        increase.dispatchEvent(down);
-        expect(down.defaultPrevented).toBe(true);
-        increase.click();
-        await settle();
-        expect(component.feedbackCredits()).toBe(1.5);
         expect(fixture.nativeElement.querySelector('.tumaet-ui-input-number-horizontal')).not.toBeNull();
         fixture.componentRef.setInput('assessmentLayout', false);
         await settle();
@@ -136,7 +115,7 @@ describe('UnifiedFeedbackComponent', () => {
 
         const title = fixture.nativeElement.querySelector('.unified-feedback-title-input') as HTMLTextAreaElement;
         const detail = fixture.nativeElement.querySelector('.unified-feedback-detail-input') as HTMLTextAreaElement;
-        expect(title.labels?.[0]?.textContent).toContain('artemisApp.assessment.detail.feedbackHeader');
+        expect(title.labels?.[0]?.textContent).toContain('artemisApp.assessment.detail.title');
         title.value = 'Edited title';
         title.dispatchEvent(new Event('input'));
         detail.value = 'Edited comment';
@@ -165,7 +144,11 @@ describe('UnifiedFeedbackComponent', () => {
         await fixture.whenStable();
 
         expect(fixture.nativeElement.querySelector('.unified-feedback-title-input')).toBeNull();
-        expect(fixture.nativeElement.textContent).toContain('When documentation is complete');
+        // The instruction description is markdown, which renders asynchronously.
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.textContent).toContain('When documentation is complete');
+        });
         expect(fixture.nativeElement.textContent).toContain('Document the code');
         expect(fixture.nativeElement.querySelector('.unified-feedback-points').textContent.trim()).toBe('+2');
         fixture.debugElement.query(By.directive(GradingInstructionLinkIconComponent)).componentInstance.removeLink();

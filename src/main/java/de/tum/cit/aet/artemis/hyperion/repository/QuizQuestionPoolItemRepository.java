@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.repository;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -22,8 +23,10 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
 
 /**
@@ -37,6 +40,30 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
 @Repository
 @Conditional(HyperionEnabled.class)
 public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<QuizQuestionPoolItem, Long> {
+
+    // Pool questions draw on the original PDF. Only use it when the student download serves the same file.
+    String VISIBLE_PRACTICE_ITEMS = """
+            FROM QuizQuestionPoolItem item
+                JOIN LectureUnit lu ON lu.id = item.lectureUnitId
+                LEFT JOIN Attachment attachment ON attachment.attachmentVideoUnit.id = lu.id
+                LEFT JOIN Slide restrictedSlide ON restrictedSlide.attachmentVideoUnit.id = lu.id AND restrictedSlide.superseded = FALSE
+                AND (restrictedSlide.hidden IS NOT NULL
+                        OR COALESCE(restrictedSlide.attachmentVersion, -1) <> COALESCE(attachment.version, -1)
+                        OR COALESCE(restrictedSlide.attachmentSha256Hash, '') <> COALESCE(attachment.sha256Hash, ''))
+            WHERE item.course.id = :courseId AND lu.lecture.course.id = :courseId
+                AND (lu.releaseDate IS NULL OR lu.releaseDate <= CURRENT_TIMESTAMP)
+                AND (attachment.releaseDate IS NULL OR attachment.releaseDate <= CURRENT_TIMESTAMP)
+                AND attachment.studentVersion IS NULL
+                AND restrictedSlide.id IS NULL
+            """;
+
+    String PRACTICE_ELIGIBLE_ITEMS = VISIBLE_PRACTICE_ITEMS + """
+                AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED
+                AND item.materialChanged = FALSE
+                AND item.question IS NOT NULL
+                AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
+                    OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
+            """;
 
     /**
      * Returns one page of a course's items in pool order, optionally only those of one competency.
@@ -57,6 +84,54 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             WHERE item.course.id = :courseId AND (:competencyId IS NULL OR item.competencyId = :competencyId)
             """)
     Page<QuizQuestionPoolItem> findPageForCourse(@Param("courseId") long courseId, @Param("competencyId") @Nullable Long competencyId, Pageable pageable);
+
+    /**
+     * Finds lightweight candidate metadata for all items of a course that are eligible for adaptive practice quizzing: the same review rules as
+     * {@link #findAllForSelection} apply, and the item's source material must be fully visible to students.
+     * Selects only ID, competency ID, and difficulty to avoid loading full question JSON for candidates that are not sampled.
+     *
+     * @param courseId the course ID
+     * @return the list of lightweight practice-eligible candidate DTOs
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO(item.id, item.competencyId, item.difficulty)
+            """ + PRACTICE_ELIGIBLE_ITEMS + """
+            ORDER BY item.competencyId, item.difficulty, item.itemIndex
+            """)
+    List<QuizQuestionPoolCandidateDTO> findAllPracticeEligibleCandidatesByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Checks readiness without loading question contents.
+     *
+     * @param courseId the course being practised
+     * @return whether the pool contains an eligible question
+     */
+    @Query("SELECT EXISTS (" + PRACTICE_ELIGIBLE_ITEMS + ")")
+    boolean hasPracticeEligibleQuestions(@Param("courseId") long courseId);
+
+    /**
+     * @param courseId the course being practised
+     * @param itemIds  the items allocated to a practice session
+     * @return the items still eligible to serve to the student
+     */
+    @Query("""
+            SELECT item
+            """ + PRACTICE_ELIGIBLE_ITEMS + """
+                AND item.id IN :itemIds
+            """)
+    List<QuizQuestionPoolItem> findPracticeEligibleItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
+
+    /**
+     * @param courseId the course being practised
+     * @param itemIds  the questions in a completed session
+     * @return the retained pool items whose material is still visible to the student
+     */
+    @Query("""
+            SELECT item
+            """ + VISIBLE_PRACTICE_ITEMS + """
+                AND item.id IN :itemIds
+            """)
+    List<QuizQuestionPoolItem> findVisiblePracticeItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
 
     /**
      * Returns one page of the items flagged for review, those awaiting a decision first and then in pool order.
@@ -164,6 +239,26 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             ORDER BY item.competencyId
             """)
     List<Long> findCompetencyIdsForCourse(@Param("courseId") long courseId);
+
+    /**
+     * Finds the items of the given competencies that a quiz may draw from, least often drawn first: items in the given state whose material
+     * has not changed and that were approved, or that await a decision after the filter accepted them without flagging them for review.
+     *
+     * @param courseId      the course
+     * @param competencyIds the competencies to draw from
+     * @param state         the lifecycle state the items must have
+     * @return the items ordered by selection count, then id
+     */
+    @Query("""
+            SELECT item
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId AND item.competencyId IN :competencyIds AND item.state = :state AND item.materialChanged = FALSE
+                AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
+                    OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
+            ORDER BY item.selectionCount, item.id
+            """)
+    List<QuizQuestionPoolItem> findAllForSelection(@Param("courseId") long courseId, @Param("competencyIds") Collection<Long> competencyIds,
+            @Param("state") QuizQuestionPoolItemState state);
 
     /**
      * Counts the items of a course per cell whose material is unchanged, together with the highest index any item of the cell uses.
@@ -300,6 +395,23 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int updateReviewState(@Param("itemId") long itemId, @Param("reviewState") QuizQuestionReviewState reviewState, @Param("now") ZonedDateTime now);
 
     /**
+     * Records a draw into a quiz on the given items: increments their selection count and sets their last selection and update time. Every
+     * other column, including the review decision, keeps its stored value.
+     *
+     * @param itemIds the drawn items
+     * @param now     the time of the draw
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.selectionCount = item.selectionCount + 1, item.lastSelectedAt = :now, item.updatedAt = :now
+            WHERE item.id IN :itemIds
+            """)
+    int recordSelection(@Param("itemIds") Collection<Long> itemIds, @Param("now") ZonedDateTime now);
+
+    /**
      * Deletes the items of a lecture unit that do not carry the given review state, so that approved items can be kept while the rest goes.
      *
      * @param courseId      the course
@@ -332,6 +444,25 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.materialChanged = FALSE
             """)
     int markMaterialChangedByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("now") ZonedDateTime now);
+
+    /**
+     * Counts, per cell, the items a draw may take: items in the given state whose material has not changed and that were approved, or that
+     * await a decision after the filter accepted them without flagging them for review.
+     *
+     * @param courseId the course
+     * @param state    the lifecycle state the items must have
+     * @return one count per cell that holds such items
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO(item.competencyId, item.lectureUnitId, item.questionType, item.difficulty,
+                COUNT(item))
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId AND item.state = :state AND item.materialChanged = FALSE AND item.question IS NOT NULL
+                AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
+                    OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
+            GROUP BY item.competencyId, item.lectureUnitId, item.questionType, item.difficulty
+            """)
+    List<QuizQuestionPoolSelectionCandidateDTO> countSelectionCandidates(@Param("courseId") long courseId, @Param("state") QuizQuestionPoolItemState state);
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO(item.lectureUnitId, COUNT(item),

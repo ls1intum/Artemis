@@ -5,11 +5,16 @@ import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { QuizQuestion, RenderedQuizQuestionMarkDownElement } from 'app/quiz/shared/entities/quiz-question.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
-import { faExclamationCircle, faExclamationTriangle, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
-import { faCheckSquare, faCircle, faDotCircle, faSquare } from '@fortawesome/free-regular-svg-icons';
+import { faExclamationCircle } from '@fortawesome/free-solid-svg-icons/faExclamationCircle';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faCheckSquare } from '@fortawesome/free-regular-svg-icons/faCheckSquare';
+import { faCircle } from '@fortawesome/free-regular-svg-icons/faCircle';
+import { faDotCircle } from '@fortawesome/free-regular-svg-icons/faDotCircle';
+import { faSquare } from '@fortawesome/free-regular-svg-icons/faSquare';
 import { NgClass } from '@angular/common';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { QuizScoringInfoStudentModalComponent } from '../quiz-scoring-infostudent-modal/quiz-scoring-info-student-modal.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -17,7 +22,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 @Component({
     selector: 'jhi-multiple-choice-question',
     templateUrl: './multiple-choice-question.component.html',
-    styleUrls: ['./multiple-choice-question.component.scss', '../../../overview/participation/quiz-participation.scss'],
+    styleUrls: ['./multiple-choice-question.component.css', '../../../overview/participation/quiz-participation.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [NgClass, TranslateDirective, TumAetUiTooltipDirective, FaIconComponent, QuizScoringInfoStudentModalComponent, ArtemisTranslatePipe],
 })
@@ -129,7 +134,7 @@ export class MultipleChoiceQuestionComponent {
         let updatedSelection: AnswerOption[];
         if (this.isAnswerOptionSelected(answerOption)) {
             updatedSelection = current.filter((selectedAnswerOption) => {
-                if (answerOption.id) {
+                if (answerOption.id !== undefined && answerOption.id !== null) {
                     return selectedAnswerOption.id !== answerOption.id;
                 }
                 return selectedAnswerOption !== answerOption;
@@ -155,7 +160,7 @@ export class MultipleChoiceQuestionComponent {
     isAnswerOptionSelected(answerOption: AnswerOption): boolean {
         return (
             this.currentSelectedAnswerOptions().findIndex((selectedAnswerOption) => {
-                if (answerOption.id) {
+                if (answerOption.id !== undefined && answerOption.id !== null) {
                     return selectedAnswerOption.id === answerOption.id;
                 }
                 return selectedAnswerOption === answerOption;

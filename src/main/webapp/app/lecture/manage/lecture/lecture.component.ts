@@ -10,7 +10,13 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { faChalkboardTeacher, faFileImport, faFilter, faPencilAlt, faPlus, faPuzzlePiece, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faChalkboardTeacher } from '@fortawesome/free-solid-svg-icons/faChalkboardTeacher';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
+import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faPuzzlePiece } from '@fortawesome/free-solid-svg-icons/faPuzzlePiece';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { LectureImportComponent } from 'app/lecture/manage/lecture-import/lecture-import.component';
 import { Subject, from } from 'rxjs';
 import { DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
@@ -23,23 +29,20 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { CourseTitleBarTitleComponent } from 'app/course/shared/course-title-bar-title/course-title-bar-title.component';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { PreparationPdfSelection } from '../pdf-upload-target-dialog/preparation-pdf-selection';
 import { PdfDropZoneComponent } from '../pdf-drop-zone/pdf-drop-zone.component';
 import { PdfUploadTarget, PdfUploadTargetDialogComponent } from '../pdf-upload-target-dialog/pdf-upload-target-dialog.component';
 import { AttachmentVideoUnitService } from '../lecture-units/services/attachment-video-unit.service';
 import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/attachmentVideoUnit.model';
 import { PDF_UPLOAD_CONFIRMATION_STATE_KEY, PdfUploadConfirmation } from 'app/lecture/manage/lecture-update/pdf-upload-confirmation.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import {
-    TumAetUiButtonDirective,
-    TumAetUiCheckboxComponent,
-    TumAetUiDialogComponent,
-    TumAetUiEmptyStateComponent,
-    TumAetUiPopoverComponent,
-    TumAetUiPopoverTriggerDirective,
-    TumAetUiTableDirective,
-    TumAetUiTableLayoutComponent,
-    TumAetUiTableSortableColumnComponent,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
+import { TumAetUiTableDirective, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 
 export enum LectureDateFilter {
     PAST = 'filterPast',
@@ -85,6 +88,8 @@ export class LectureComponent implements OnInit, OnDestroy {
     private alertService = inject(AlertService);
     private sortService = inject(SortService);
     private tumLiveUploadService = inject(TumLiveUploadService);
+
+    private preparationSelection = this.router.currentNavigation()?.extras.info;
 
     readonly lectures = signal<Lecture[]>([]);
     isUploadingPdfs = signal(false);
@@ -214,6 +219,9 @@ export class LectureComponent implements OnInit, OnDestroy {
                 this.lectures.set(lectures);
                 this.applyFilters();
                 this.loaded.set(true);
+                if (this.preparationSelection instanceof PreparationPdfSelection && this.preparationSelection.courseId === this.courseId) {
+                    this.onPdfFilesDropped(this.preparationSelection.files);
+                }
             },
             error: (res: HttpErrorResponse) => onError(this.alertService, res),
         });
@@ -272,19 +280,28 @@ export class LectureComponent implements OnInit, OnDestroy {
         this.isPdfUploadTargetDialogVisible.set(true);
     }
 
+    onPdfDialogVisibilityChange(visible: boolean): void {
+        this.isPdfUploadTargetDialogVisible.set(visible);
+        if (!visible) {
+            this.preparationSelection = undefined;
+            this.droppedPdfFiles.set([]);
+        }
+    }
+
     onPdfUploadTargetSelected(target: PdfUploadTarget): void {
         const files = this.droppedPdfFiles();
+        const fromPreparation = this.preparationSelection instanceof PreparationPdfSelection && this.preparationSelection.files === files;
         if (target.targetType === 'new' && target.newLectureTitle) {
-            this.createLectureWithUnits(target.newLectureTitle, files);
+            this.createLectureWithUnits(target.newLectureTitle, files, fromPreparation);
         } else if (target.targetType === 'existing' && target.lectureId) {
-            this.createUnitsForExistingLecture(target.lectureId, files);
+            this.createUnitsForExistingLecture(target.lectureId, files, fromPreparation);
         }
     }
 
     /**
      * Creates a new lecture with the given title and then creates attachment units for all files
      */
-    private createLectureWithUnits(title: string, files: File[]): void {
+    private createLectureWithUnits(title: string, files: File[], fromPreparation: boolean): void {
         this.isUploadingPdfs.set(true);
 
         const lecture = new Lecture();
@@ -311,7 +328,7 @@ export class LectureComponent implements OnInit, OnDestroy {
             .subscribe({
                 next: ({ lecture: createdLecture, units }) => {
                     this.isUploadingPdfs.set(false);
-                    this.openEditorWithConfirmation(createdLecture.id!, true, files, units);
+                    this.confirmPdfUpload(createdLecture.id!, true, files, units, fromPreparation);
                 },
                 error: (error: HttpErrorResponse) => {
                     this.isUploadingPdfs.set(false);
@@ -323,7 +340,7 @@ export class LectureComponent implements OnInit, OnDestroy {
     /**
      * Creates attachment units for files in an existing lecture
      */
-    private createUnitsForExistingLecture(lectureId: number, files: File[]): void {
+    private createUnitsForExistingLecture(lectureId: number, files: File[], fromPreparation: boolean): void {
         this.isUploadingPdfs.set(true);
 
         from(files)
@@ -334,7 +351,7 @@ export class LectureComponent implements OnInit, OnDestroy {
             .subscribe({
                 next: (units) => {
                     this.isUploadingPdfs.set(false);
-                    this.openEditorWithConfirmation(lectureId, false, files, units);
+                    this.confirmPdfUpload(lectureId, false, files, units, fromPreparation);
                 },
                 error: (error: HttpErrorResponse) => {
                     this.isUploadingPdfs.set(false);
@@ -343,11 +360,8 @@ export class LectureComponent implements OnInit, OnDestroy {
             });
     }
 
-    /**
-     * Opens the lecture editor, which confirms the upload there until the user dismisses it: a notification that disappears after a few seconds
-     * is too easily missed while the page changes underneath it.
-     */
-    private openEditorWithConfirmation(lectureId: number, lectureCreated: boolean, files: File[], units: AttachmentVideoUnit[]): void {
+    /** Confirms the saved batch on the page where the instructor started the upload. */
+    private confirmPdfUpload(lectureId: number, lectureCreated: boolean, files: File[], units: AttachmentVideoUnit[], fromPreparation: boolean): void {
         const releaseDates = units.map((unit) => unit.releaseDate).filter((releaseDate): releaseDate is dayjs.Dayjs => !!releaseDate);
         const earliestReleaseDate = releaseDates.reduce<dayjs.Dayjs | undefined>((earliest, date) => (!earliest || date.isBefore(earliest) ? date : earliest), undefined);
         const confirmation: PdfUploadConfirmation = {
@@ -355,9 +369,12 @@ export class LectureComponent implements OnInit, OnDestroy {
             fileNames: files.map((file) => file.name),
             releaseDate: earliestReleaseDate?.toISOString(),
         };
-        void this.router.navigate(['course-management', this.courseId, 'lectures', lectureId, 'edit'], {
-            state: { [PDF_UPLOAD_CONFIRMATION_STATE_KEY]: confirmation },
-        });
+        const state = { [PDF_UPLOAD_CONFIRMATION_STATE_KEY]: confirmation };
+        if (fromPreparation) {
+            void this.router.navigate(['/course-management', this.courseId, 'onboarding'], { queryParams: { lecture: lectureId, unit: units[0]?.id }, state });
+        } else {
+            void this.router.navigate(['course-management', this.courseId, 'lectures', lectureId, 'edit'], { state });
+        }
     }
 
     /**

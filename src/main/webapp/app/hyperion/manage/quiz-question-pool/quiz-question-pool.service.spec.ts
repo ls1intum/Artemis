@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { QuizQuestionPoolService } from './quiz-question-pool.service';
-import { PoolBuildStart, PoolLectureUnit, PoolProgress, PoolQuestion, PoolQuestionPage, PoolSettings } from './quiz-question-pool.types';
+import { PoolBuildStart, PoolLectureUnit, PoolProgress, PoolQuestion, PoolQuestionPage, PoolSelection, PoolSelectionCandidate, PoolSettings } from './quiz-question-pool.types';
 
 describe('QuizQuestionPoolService', () => {
     let service: QuizQuestionPoolService;
@@ -155,6 +155,7 @@ describe('QuizQuestionPoolService', () => {
 
     it('should read and update the settings', () => {
         const stored: PoolSettings = {
+            studentPracticeEnabled: false,
             poolGenerationEnabled: false,
             singleChoiceQuestionsPerLectureUnit: 12,
             multipleChoiceEnabled: false,
@@ -170,13 +171,69 @@ describe('QuizQuestionPoolService', () => {
         httpMock.expectOne((r) => r.method === 'GET' && r.url === '/api/hyperion/courses/7/quiz-question-pool/settings').flush(stored);
         expect(loaded).toEqual(stored);
 
-        const changed: PoolSettings = { ...stored, poolGenerationEnabled: true, singleChoiceQuestionsPerLectureUnit: 30, multipleChoiceEnabled: true, hardPercent: 30 };
+        const changed: PoolSettings = {
+            ...stored,
+            studentPracticeEnabled: true,
+            poolGenerationEnabled: true,
+            singleChoiceQuestionsPerLectureUnit: 30,
+            multipleChoiceEnabled: true,
+            hardPercent: 30,
+        };
         let updated: PoolSettings | undefined;
         service.updateSettings(7, changed).subscribe((settings) => (updated = settings));
         const req = httpMock.expectOne((r) => r.method === 'PUT' && r.url === '/api/hyperion/courses/7/quiz-question-pool/settings');
-        expect(req.request.body).toEqual(changed);
+        const { studentPracticeEnabled, poolGenerationEnabled, ...generation } = changed;
+        expect(req.request.body).toEqual(generation);
         req.flush(changed);
         expect(updated).toEqual(changed);
+    });
+
+    it('should update each course switch independently of the other settings', () => {
+        service.updateStudentPracticeAccess(7, true).subscribe();
+        const access = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/student-practice' });
+        expect(access.request.body).toEqual({ enabled: true });
+        access.flush(null, { status: 204, statusText: 'No Content' });
+
+        service.updateOvernightGeneration(7, false).subscribe();
+        const overnight = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/overnight-generation' });
+        expect(overnight.request.body).toEqual({ enabled: false });
+        overnight.flush(null, { status: 204, statusText: 'No Content' });
+    });
+
+    it('should load the questions a draw may take per cell with defaults for omitted counts', () => {
+        let result: PoolSelectionCandidate[] | undefined;
+        service.getSelectionCandidates(7).subscribe((candidates) => (result = candidates));
+
+        httpMock
+            .expectOne((r) => r.method === 'GET' && r.url === '/api/hyperion/courses/7/quiz-question-pool/selection-candidates')
+            .flush([
+                { competencyId: 9, lectureUnitId: 90, questionType: 'single-choice', difficulty: 'MEDIUM', count: 3 },
+                { questionType: 'true-false', difficulty: 'EASY' },
+            ]);
+
+        expect(result).toEqual([
+            { competencyId: 9, lectureUnitId: 90, questionType: 'single-choice', difficulty: 'MEDIUM', count: 3 },
+            { competencyId: 0, lectureUnitId: 0, questionType: 'true-false', difficulty: 'EASY', count: 0 },
+        ]);
+    });
+
+    it('should draw questions for a quiz and map the selection with defaults for omitted fields', () => {
+        let result: PoolSelection | undefined;
+        service.selectQuestions(7, { competencyIds: [9], count: 2, questionTypes: ['single-choice'] }).subscribe((selection) => (result = selection));
+
+        const req = httpMock.expectOne((r) => r.method === 'POST' && r.url === '/api/hyperion/courses/7/quiz-question-pool/select');
+        expect(req.request.body).toEqual({ competencyIds: [9], count: 2, questionTypes: ['single-choice'] });
+        req.flush({ questions: [item], requested: 2 });
+
+        expect(result!.requested).toBe(2);
+        expect(result!.competencyIdsWithoutQuestions).toEqual([]);
+        expect(result!.questions).toHaveLength(1);
+        expect(result!.questions[0].question!.id).toBe('pool-11');
+
+        service.selectQuestions(7, { competencyIds: [9, 10], count: 3 }).subscribe((selection) => (result = selection));
+        httpMock.expectOne((r) => r.method === 'POST' && r.url === '/api/hyperion/courses/7/quiz-question-pool/select').flush({ competencyIdsWithoutQuestions: [10] });
+
+        expect(result).toEqual({ questions: [], requested: 3, competencyIdsWithoutQuestions: [10] });
     });
 
     it('should send the review decision and map the updated item', () => {

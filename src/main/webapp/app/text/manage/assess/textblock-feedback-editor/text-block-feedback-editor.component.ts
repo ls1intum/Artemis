@@ -2,11 +2,12 @@ import { Component, computed, effect, inject, input, output, viewChild } from '@
 import { TextBlock } from 'app/text/shared/entities/text-block.model';
 import { FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER, FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER, Feedback, FeedbackSuggestionType } from 'app/assessment/shared/entities/feedback.model';
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
-import { TumAetUiButtonDirective, TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { ActivatedRoute } from '@angular/router';
 import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
 import { TextAssessmentAnalytics } from 'app/text/manage/assess/analytics/text-assessment-analytics.service';
-import { faCaretDown } from '@fortawesome/free-solid-svg-icons';
+import { faCaretDown } from '@fortawesome/free-solid-svg-icons/faCaretDown';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
@@ -87,15 +88,16 @@ export class TextBlockFeedbackEditorComponent {
         this.unifiedFeedback().focusTextarea();
     }
 
-    /**
-     * Hook to indicate a score change; resets the correction status because it is now stale
-     */
+    /** Links the armed grading instruction; {@link didChange} marks an accepted suggestion as adapted. */
     applyArmedInstruction(): void {
         if (!this.readOnly() && this.structuredGradingCriterionService.applyArmedInstructionToFeedback(this.feedback())) {
             this.onScoreChange();
         }
     }
 
+    /**
+     * Hook to indicate a score change; resets the correction status because it is now stale
+     */
     onScoreChange(): void {
         this.feedback().correctionStatus = undefined;
         this.didChange();
@@ -157,7 +159,9 @@ export class TextBlockFeedbackEditorComponent {
 
     connectFeedbackWithInstruction(event: Event) {
         const feedbackValue = this.feedback();
-        this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedbackValue, event);
+        if (!this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedbackValue, event)) {
+            return;
+        }
 
         // Reset the feedback correction status upon setting grading instruction in order to hide it.
         feedbackValue.correctionStatus = undefined;

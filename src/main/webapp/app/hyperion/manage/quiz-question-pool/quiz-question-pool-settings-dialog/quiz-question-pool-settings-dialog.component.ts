@@ -1,6 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, model, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, model, output, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TumAetUiButtonDirective, TumAetUiDialogComponent, TumAetUiInputNumberComponent, TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
+import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -18,7 +21,7 @@ const MAX_CORRECT_OPTIONS = 4;
 
 /**
  * Lets an instructor edit the pool settings of a course in a dialog: the single-choice count per lecture unit, the optional
- * multiple-choice count with its range of correct options, the difficulty mix and the overnight builds. Edits stay in the dialog's
+ * multiple-choice count with its range of correct options, and the difficulty mix. Edits stay in the dialog's
  * draft until it emits them to save.
  */
 @Component({
@@ -43,7 +46,7 @@ export class QuizQuestionPoolSettingsDialogComponent {
     /** The settings as edited in the dialog; starts from the stored settings each time the dialog opens. */
     readonly draft = linkedSignal<PoolSettings>(() => {
         this.visible();
-        return deepClone(this.settings());
+        return deepClone(untracked(this.settings));
     });
 
     /** The difficulty shares added up; the draft is valid only when this is 100. */
@@ -51,24 +54,28 @@ export class QuizQuestionPoolSettingsDialogComponent {
         const draft = this.draft();
         return draft.easyPercent + draft.mediumPercent + draft.hardPercent;
     });
+    readonly difficultyMixValid = computed(() => {
+        const { easyPercent, mediumPercent, hardPercent } = this.draft();
+        return this.difficultyPercentSum() === 100 && [easyPercent, mediumPercent, hardPercent].every((share) => share >= MIN_PERCENT && share <= MAX_PERCENT);
+    });
     /** Whether the fewest correct options do not exceed the most. */
     readonly correctOptionRangeOrdered = computed(() => this.draft().multipleChoiceMinCorrectOptions <= this.draft().multipleChoiceMaxCorrectOptions);
+    readonly correctOptionRangeValid = computed(() => {
+        const draft = this.draft();
+        return draft.multipleChoiceMinCorrectOptions >= MIN_CORRECT_OPTIONS && draft.multipleChoiceMaxCorrectOptions <= MAX_CORRECT_OPTIONS && this.correctOptionRangeOrdered();
+    });
     readonly isValid = computed(() => {
         const draft = this.draft();
-        const counts = [draft.singleChoiceQuestionsPerLectureUnit, draft.multipleChoiceQuestionsPerLectureUnit];
-        const shares = [draft.easyPercent, draft.mediumPercent, draft.hardPercent];
-        const bounds = [draft.multipleChoiceMinCorrectOptions, draft.multipleChoiceMaxCorrectOptions];
         return (
-            counts.every((count) => count >= MIN_QUESTIONS_PER_LECTURE_UNIT && count <= MAX_QUESTIONS_PER_LECTURE_UNIT) &&
-            shares.every((share) => share >= MIN_PERCENT && share <= MAX_PERCENT) &&
-            this.difficultyPercentSum() === 100 &&
-            bounds.every((bound) => bound >= MIN_CORRECT_OPTIONS && bound <= MAX_CORRECT_OPTIONS) &&
-            this.correctOptionRangeOrdered()
+            this.validCount(draft.singleChoiceQuestionsPerLectureUnit) &&
+            this.validCount(draft.multipleChoiceQuestionsPerLectureUnit) &&
+            this.correctOptionRangeValid() &&
+            this.difficultyMixValid()
         );
     });
 
-    setPoolGenerationEnabled(enabled: boolean): void {
-        this.change({ poolGenerationEnabled: enabled });
+    validCount(count: number): boolean {
+        return count >= MIN_QUESTIONS_PER_LECTURE_UNIT && count <= MAX_QUESTIONS_PER_LECTURE_UNIT;
     }
 
     setSingleChoiceQuestionsPerLectureUnit(questions: number | undefined): void {
@@ -76,7 +83,19 @@ export class QuizQuestionPoolSettingsDialogComponent {
     }
 
     setMultipleChoiceEnabled(enabled: boolean): void {
-        this.change({ multipleChoiceEnabled: enabled });
+        const changes: Partial<PoolSettings> = { multipleChoiceEnabled: enabled };
+        // The server validates these fields even when generation of multiple-choice questions is off.
+        if (!enabled) {
+            const stored = this.settings();
+            if (!this.validCount(this.draft().multipleChoiceQuestionsPerLectureUnit)) {
+                changes.multipleChoiceQuestionsPerLectureUnit = stored.multipleChoiceQuestionsPerLectureUnit;
+            }
+            if (!this.correctOptionRangeValid()) {
+                changes.multipleChoiceMinCorrectOptions = stored.multipleChoiceMinCorrectOptions;
+                changes.multipleChoiceMaxCorrectOptions = stored.multipleChoiceMaxCorrectOptions;
+            }
+        }
+        this.change(changes);
     }
 
     setMultipleChoiceQuestionsPerLectureUnit(questions: number | undefined): void {

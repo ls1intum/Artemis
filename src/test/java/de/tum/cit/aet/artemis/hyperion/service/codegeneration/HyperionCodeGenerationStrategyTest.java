@@ -36,9 +36,8 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
-
-import com.openai.errors.OpenAIInvalidDataException;
-import com.openai.errors.OpenAIIoException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
@@ -47,7 +46,7 @@ import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageRequestRepository;
 import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
-import de.tum.cit.aet.artemis.core.config.LLMModelCostConfiguration;
+import de.tum.cit.aet.artemis.core.config.llm.LlmTestCatalog;
 import de.tum.cit.aet.artemis.core.exception.NetworkingException;
 import de.tum.cit.aet.artemis.hyperion.dto.CodeGenerationResponseDTO;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionPromptTemplateService;
@@ -351,7 +350,7 @@ class HyperionCodeGenerationServiceTest {
         ChatResponse response = new ChatResponse(List.of(new Generation(new AssistantMessage(jsonResponse))),
                 ChatResponseMetadata.builder().model("gpt-5-mini").usage(usage).build());
         var traces = mock(LLMTokenUsageTraceRepository.class);
-        var accounting = new LLMTokenUsageService(traces, mock(LLMTokenUsageRequestRepository.class), new LLMModelCostConfiguration());
+        var accounting = new LLMTokenUsageService(traces, mock(LLMTokenUsageRequestRepository.class), LlmTestCatalog.empty());
         ChatClient chatClient = ChatClient.builder(chatModel).defaultAdvisors(ChatModelCallAdvisor.builder().chatModel(chatModel).build()).build();
         var testedStrategy = new TestCodeGenerationStrategy(chatClient, templates, accounting);
         when(templates.renderObject("test-template", templateVariables)).thenReturn("rendered prompt");
@@ -449,7 +448,7 @@ class HyperionCodeGenerationServiceTest {
     void callChatClient_withTransientOpenAiException_throwsNetworkingException() {
         Map<String, Object> templateVariables = Map.of("key", "value");
         when(templates.renderObject("test-template", templateVariables)).thenReturn("rendered prompt");
-        when(chatModel.call(any(Prompt.class))).thenThrow(new OpenAIIoException("Temporary AI service issue"));
+        when(chatModel.call(any(Prompt.class))).thenThrow(new ResourceAccessException("Temporary AI service issue"));
 
         assertThatThrownBy(() -> strategy.testCallChatClient(user, exercise, "test-template", templateVariables)).isInstanceOf(NetworkingException.class)
                 .hasMessageContaining("Temporary AI service issue. Please retry.");
@@ -459,7 +458,7 @@ class HyperionCodeGenerationServiceTest {
     void callChatClient_withNonTransientOpenAiException_throwsNetworkingException() {
         Map<String, Object> templateVariables = Map.of("key", "value");
         when(templates.renderObject("test-template", templateVariables)).thenReturn("rendered prompt");
-        when(chatModel.call(any(Prompt.class))).thenThrow(new OpenAIInvalidDataException("AI configuration error"));
+        when(chatModel.call(any(Prompt.class))).thenThrow(new RestClientException("AI configuration error"));
 
         assertThatThrownBy(() -> strategy.testCallChatClient(user, exercise, "test-template", templateVariables)).isInstanceOf(NetworkingException.class)
                 .hasMessageContaining("AI request failed due to configuration or input. Check model and request.");
@@ -601,7 +600,7 @@ class HyperionCodeGenerationServiceTest {
         private RepositoryType repositoryType = RepositoryType.SOLUTION;
 
         public TestCodeGenerationStrategy(ChatClient chatClient, HyperionPromptTemplateService templates, LLMTokenUsageService llmTokenUsageService) {
-            super(chatClient, templates, llmTokenUsageService);
+            super(de.tum.cit.aet.artemis.hyperion.service.HyperionTestChatClients.returning(chatClient), templates, llmTokenUsageService);
         }
 
         @Override

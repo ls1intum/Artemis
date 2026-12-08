@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -10,6 +11,7 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { CourseUpdateComponent } from 'app/course/manage/update/course-update.component';
 import { Course, CourseInformationSharingConfiguration, isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
 import { toCourseCreateDTO, toCourseUpdateDTO } from 'app/course/shared/entities/course-update-dto.model';
+import { InitialCommitAuthorMode } from 'app/course/shared/entities/course-configuration.model';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { MockComponent, MockProvider } from 'ng-mocks';
@@ -40,7 +42,7 @@ import { FileService } from 'app/foundation/service/file.service';
 import { CompetencyOrchestrationApiService } from 'app/atlas/shared/services/competency-orchestration-api.service';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
-import { TumAetUiDialogComponent } from '@tumaet/ui-angular';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 
 // Stub the orchestrator-defaults fetch globally so the course-update form's ngOnInit never issues a
 // real HTTP request when Atlas is active — otherwise the HttpTestingController.verify() blocks would
@@ -153,7 +155,77 @@ describe('Course Management Update Component', () => {
         expect(saved.courseConfiguration?.dataRetentionHold).toBe(true);
     });
 
+    describe('first commit author', () => {
+        function open(configuration: Course['courseConfiguration']) {
+            course.courseConfiguration = configuration;
+            vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({ ...profileService.getProfileInfo(), activeProfiles: [], activeModuleFeatures: [] });
+            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
+            comp.ngOnInit();
+            fixture.detectChanges();
+            return vi.spyOn(courseManagementService, 'update').mockReturnValue(of(new HttpResponse({ body: course })));
+        }
+
+        it('offers the setting for a stored course and keeps the exercise creator by default', () => {
+            const update = open({ gradeRelevant: true });
+            expect(fixture.nativeElement.querySelector('[data-testid="course-initial-commit-author"]')).not.toBeNull();
+
+            comp.save();
+
+            expect(toCourseUpdateDTO(update.mock.calls[0][1]).initialCommitAuthor).toEqual({ mode: InitialCommitAuthorMode.EXERCISE_CREATOR, name: undefined, email: undefined });
+        });
+
+        it('saves the stored custom identity and drops it when another mode is chosen', () => {
+            const update = open({ gradeRelevant: true, initialCommitAuthor: { mode: InitialCommitAuthorMode.CUSTOM, name: 'Course Team', email: 'team@university.example' } });
+            comp.courseForm.get('initialCommitAuthor.name')!.setValue('  Teaching Team ');
+
+            comp.save();
+            expect(toCourseUpdateDTO(update.mock.calls[0][1]).initialCommitAuthor).toEqual({
+                mode: InitialCommitAuthorMode.CUSTOM,
+                name: 'Teaching Team',
+                email: 'team@university.example',
+            });
+
+            comp.courseForm.get('initialCommitAuthor.mode')!.setValue(InitialCommitAuthorMode.PLACEHOLDER);
+            comp.save();
+            expect(toCourseUpdateDTO(update.mock.calls[1][1]).initialCommitAuthor).toEqual({ mode: InitialCommitAuthorMode.PLACEHOLDER, name: undefined, email: undefined });
+        });
+
+        it('keeps the course from being saved while the custom identity is incomplete', () => {
+            open({ gradeRelevant: true });
+            comp.courseForm.get('initialCommitAuthor.mode')!.setValue(InitialCommitAuthorMode.CUSTOM);
+
+            expect(comp.courseForm.get('initialCommitAuthor')!.invalid).toBe(true);
+            expect(comp.issues().map((issue) => issue.targetId)).toEqual(expect.arrayContaining(['initialCommitAuthorName', 'initialCommitAuthorEmail']));
+        });
+
+        it('does not offer the setting while a course is created', () => {
+            course.id = undefined;
+            vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({ ...profileService.getProfileInfo(), activeProfiles: [], activeModuleFeatures: [] });
+            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
+            comp.ngOnInit();
+            fixture.detectChanges();
+
+            expect(comp.courseForm.get('initialCommitAuthor')).toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="course-initial-commit-author"]')).toBeNull();
+        });
+    });
+
     describe('previousState', () => {
+        it('keeps canceled enrollment edits out of the resolved course used by the management shell', () => {
+            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
+            vi.spyOn(navigationUtilService, 'navigateBackWithOptional').mockImplementation(() => undefined);
+            comp.ngOnInit();
+            comp.changeOnlineCourse();
+            comp.changeEnrollmentEnabled();
+            expect(comp.course.onlineCourse).toBe(false);
+            expect(comp.course.enrollmentEnabled).toBe(false);
+
+            comp.previousState();
+
+            expect(course.onlineCourse).toBe(true);
+            expect(course.enrollmentEnabled).toBe(true);
+        });
+
         it('should fall back to the management page when editing an existing course', () => {
             const navigateBackSpy = vi.spyOn(navigationUtilService, 'navigateBackWithOptional').mockImplementation(() => undefined);
 
@@ -296,8 +368,8 @@ describe('Course Management Update Component', () => {
             expect(comp.courseForm.get(['id'])?.value).toBe(course.id);
             expect(comp.courseForm.get(['title'])?.value).toBe(course.title);
             expect(comp.shortName.value).toBe(course.shortName);
-            expect(comp.courseForm.get(['startDate'])?.value).toBe(course.startDate);
-            expect(comp.courseForm.get(['endDate'])?.value).toBe(course.endDate);
+            expect(comp.courseForm.get(['startDate'])?.value).toEqual(course.startDate);
+            expect(comp.courseForm.get(['endDate'])?.value).toEqual(course.endDate);
             expect(comp.courseForm.get(['semester'])?.value).toBe(course.semester);
             expect(comp.courseForm.get(['defaultProgrammingLanguage'])?.value).toBe(course.defaultProgrammingLanguage);
             expect(comp.courseForm.get(['testCourse'])?.value).toBe(course.testCourse);
@@ -1864,6 +1936,25 @@ describe('Course Management Update Component', () => {
             expect(saveButton.getAttribute('aria-disabled')).toBe('true');
             expect(saveButton.getAttribute('aria-describedby')).toBe('course-form-status');
             expect(fixture.nativeElement.querySelector('[data-testid="course-form-issues"]').textContent).toContain('artemisApp.course.title');
+        });
+
+        it('shows the missing fields when the blocked Save button receives keyboard focus', () => {
+            course.title = undefined;
+            course.semester = undefined;
+            fixture.detectChanges();
+            vi.useFakeTimers();
+            try {
+                const button = fixture.nativeElement.querySelector('#save-entity');
+                button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+                vi.advanceTimersByTime(300);
+                TestBed.inject(ApplicationRef).tick();
+
+                const reasons = Array.from(document.querySelectorAll('[role="tooltip"] li'), (item) => item.textContent?.trim());
+                expect(reasons).toEqual(['artemisApp.course.title', 'artemisApp.course.semester']);
+                expect(button.getAttribute('aria-describedby')).toBe('course-form-status');
+            } finally {
+                vi.useRealTimers();
+            }
         });
 
         it('shows the required legend instead of issues when the course can be saved', () => {

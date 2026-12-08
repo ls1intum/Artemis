@@ -1,6 +1,4 @@
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
-import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
-import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -232,7 +230,7 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         fixture.componentRef.setInput('feedbacks', [first, second]);
         await settle();
         const secondCard = comp.inlineFeedbackComponents()[1];
-        secondCard.editFeedback(1);
+        secondCard.editFeedback();
         await settle();
         const textarea: HTMLTextAreaElement = secondCard.elementRef.nativeElement.querySelector('.unified-feedback-detail-input');
         textarea.value = 'Edited second suggestion';
@@ -247,7 +245,7 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         expect(second.detailText).toBe('Second suggestion detail');
         expect(secondCard.viewOnly()).toBe(true);
 
-        secondCard.deleteFeedback();
+        secondCard.removeFeedback();
         await settle();
         expect(comp.feedbackInternal()).toEqual([first]);
         expect(overlays.size).toBe(1);
@@ -262,7 +260,7 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         fixture.componentRef.setInput('feedbacks', [first, second]);
         await settle();
         const secondCard = comp.inlineFeedbackComponents()[1];
-        secondCard.editFeedback(1);
+        secondCard.editFeedback();
         await settle();
         const textarea: HTMLTextAreaElement = secondCard.elementRef.nativeElement.querySelector('.unified-feedback-detail-input');
         textarea.focus();
@@ -280,7 +278,7 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         expect(textarea.value).toBe('First suggestion detail');
         expect(textarea.selectionStart).toBe(7);
         expect(textarea.selectionEnd).toBe(7);
-        secondCard.deleteFeedback();
+        secondCard.removeFeedback();
         await settle();
 
         expect(comp.feedbackInternal()).toHaveLength(1);
@@ -292,7 +290,7 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         fixture.componentRef.setInput('feedbacks', [first, second]);
         await settle();
         const [cardA, cardB] = comp.inlineFeedbackComponents();
-        cardA.editFeedback(1);
+        cardA.editFeedback();
         await settle();
         const comment = cardA.elementRef.nativeElement.querySelector('[data-testid="feedback-detail"]') as HTMLTextAreaElement;
         comment.value = 'Unsaved comment A';
@@ -301,7 +299,7 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         points.value = '2.5';
         points.dispatchEvent(new Event('input'));
         await settle();
-        cardB.editFeedback(1);
+        cardB.editFeedback();
         await settle();
         cardB.updateFeedback();
         await settle();
@@ -313,28 +311,6 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         cardA.updateFeedback();
         await settle();
         expect(comp.feedbackInternal()[0]).toMatchObject({ detailText: 'Unsaved comment A', credits: 2.5 });
-        expect(comp.hasUnsavedInlineFeedback()).toBe(false);
-    });
-
-    it('keeps a linked unsaved card open and restores it through parent-level Cancel', async () => {
-        const [feedback] = suggestions();
-        fixture.componentRef.setInput('feedbacks', [feedback]);
-        await settle();
-        const card = comp.inlineFeedbackComponents()[0];
-        card.editFeedback(1);
-        await settle();
-        const selection = TestBed.inject(GradingInstructionSelectionService);
-        selection.toggleArmedInstruction({ id: 77, credits: 2, feedback: 'Instruction text' } as GradingInstruction);
-        card.applyArmedInstruction();
-        await settle();
-        expect(comp.inlineFeedbackComponents()[0]).toBe(card);
-        expect(card.viewOnly()).toBe(false);
-        expect(card.elementRef.nativeElement.querySelector('[data-testid="feedback-save"]')).not.toBeNull();
-        card.cancelFeedback();
-        await settle();
-        expect(comp.feedbackInternal()).toEqual([feedback]);
-        expect(feedback.gradingInstruction).toBeUndefined();
-        expect(card.currentFeedback()).toEqual(feedback);
         expect(comp.hasUnsavedInlineFeedback()).toBe(false);
     });
 });

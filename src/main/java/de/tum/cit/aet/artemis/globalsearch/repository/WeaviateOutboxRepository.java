@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
 import de.tum.cit.aet.artemis.globalsearch.domain.WeaviateOutboxEntry;
+import de.tum.cit.aet.artemis.globalsearch.domain.WeaviateOutboxOrigin;
+import de.tum.cit.aet.artemis.globalsearch.dto.WeaviateOutboxBacklogDTO;
 
 /**
  * Spring Data JPA repository for {@link WeaviateOutboxEntry}.
@@ -38,7 +40,8 @@ public interface WeaviateOutboxRepository extends ArtemisJpaRepository<WeaviateO
      * @return the due rows, detached
      */
     @Query(value = """
-            SELECT * FROM weaviate_outbox
+            SELECT *
+            FROM weaviate_outbox
             WHERE next_attempt_at <= :now
                 AND origin = 'LIVE'
             ORDER BY id ASC
@@ -55,7 +58,8 @@ public interface WeaviateOutboxRepository extends ArtemisJpaRepository<WeaviateO
      * @return the due rows, detached
      */
     @Query(value = """
-            SELECT * FROM weaviate_outbox
+            SELECT *
+            FROM weaviate_outbox
             WHERE next_attempt_at <= :now
                 AND origin <> 'LIVE'
             ORDER BY id ASC
@@ -79,6 +83,20 @@ public interface WeaviateOutboxRepository extends ArtemisJpaRepository<WeaviateO
     boolean existsByEntityTypeAndEntityId(String entityType, Long entityId);
 
     /**
+     * Counts the queued rows of one origin, due or backing off, and finds the enqueue time of the oldest. The dispatcher uses it to notice a queue that does not shrink.
+     * One query reads both, so the rows of the origin are visited once.
+     *
+     * @param origin the origin of the rows
+     * @return the number of queued rows and the enqueue time of the oldest, which is {@code null} if no row is queued
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.globalsearch.dto.WeaviateOutboxBacklogDTO(COUNT(e), MIN(e.createdAt))
+            FROM WeaviateOutboxEntry e
+            WHERE e.origin = :origin
+            """)
+    WeaviateOutboxBacklogDTO findBacklogByOrigin(@Param("origin") WeaviateOutboxOrigin origin);
+
+    /**
      * Deletes outbox rows for {@code (entityType, entityId)} with an id below {@code appliedId}. Called after a
      * per-entity write is confirmed so an older row deferred by backoff cannot retry and overwrite it
      * (latest-wins). {@code flushAutomatically} writes any pending same-entity change before the delete runs.
@@ -89,6 +107,9 @@ public interface WeaviateOutboxRepository extends ArtemisJpaRepository<WeaviateO
      */
     @Transactional // ok because of the modifying delete
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM WeaviateOutboxEntry e WHERE e.entityType = :entityType AND e.entityId = :entityId AND e.id < :appliedId")
+    @Query("""
+            DELETE FROM WeaviateOutboxEntry e
+            WHERE e.entityType = :entityType AND e.entityId = :entityId AND e.id < :appliedId
+            """)
     void deleteSupersededByEntity(@Param("entityType") String entityType, @Param("entityId") Long entityId, @Param("appliedId") Long appliedId);
 }

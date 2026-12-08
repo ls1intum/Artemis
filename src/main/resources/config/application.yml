@@ -32,6 +32,8 @@ logging:
             total-size-cap: "10GB"
 
 artemis:
+    cache:
+        time-to-live-seconds: 3600
     course-home:
         ai:
             enabled: false
@@ -75,7 +77,7 @@ artemis:
             images:
                 java:
                     # possible overrides: maven, gradle
-                    default: "ls1tum/artemis-maven-template:java25-5"
+                    default: "ls1tum/artemis-maven-template:java25-7"
                     maven_blackbox: "ghcr.io/uni-passau-artemis/artemis-dejagnu:25"
                 kotlin:
                     # possible overrides: maven, gradle
@@ -102,7 +104,7 @@ artemis:
                 rust:
                     default: "ghcr.io/ls1intum/artemis-rust-docker:v1.2.1"
                 javascript:
-                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.1"
+                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.2"
                 r:
                     default: "ghcr.io/ls1intum/artemis-r-docker:v1.2.0"
                 bash:
@@ -112,7 +114,7 @@ artemis:
                 c_sharp:
                     default: "ghcr.io/ls1intum/artemis-csharp-docker:v1.1.0"
                 typescript:
-                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.1"
+                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.2"
                 go:
                     default: "ghcr.io/ls1intum/artemis-go-docker:v1.1.0"
                 matlab:
@@ -166,20 +168,23 @@ artemis:
             default-limit: -1
             default-timeframe-hours: -1
 
-    # Deimos uses its own LLM config (not spring.ai.openai.*) to isolate student code from the shared Atlas/Hyperion endpoint
+    # Deimos sends student code to the LLM preset assigned under artemis.deimos.llm-preset (see artemis.llm)
     deimos:
         enabled: false
         executor:
             core-pool-size: 2
             max-pool-size: 4
             queue-capacity: 25
-        llm:
-            base-url: https://gpu.aet.cit.tum.de
-            api-key: dummy
-            model: openai/gpt-oss-120b
-            # The SDK appends /chat/completions itself; this path is stripped down to the prefix (e.g. /api)
-            completions-path: /api/chat/completions
-            temperature: 0
+        # Bounds of the evidence sent to the LLM for one participation, in bytes. Each must be at least 1024; the final-state
+        # reservation must be smaller than the total, and the per-file diff cap must not exceed it.
+        payload:
+            max-file-input-bytes: 262144 # 256 KiB: larger files are not diffed at all
+            max-file-diff-bytes: 32768 # 32 KiB: larger per-file diffs are truncated
+            max-payload-bytes: 131072 # 128 KiB: hard bound on the whole payload
+            final-state-reserved-bytes: 32768 # 32 KiB: held back so the final state is always included
+        batch:
+            max-participations-per-run: 5000
+            max-window-days: 31
 
     weaviate:
         enabled: false
@@ -219,15 +224,25 @@ management:
             # env-var override, e.g. testServer + testserver) on /management/info. The info.* namespace is instead exposed by DeduplicatedEnvironmentInfoContributor,
             # which performs the same binding but collapses such case-variant duplicates to the camelCase key the client consumes. Do not re-enable without removing it.
             enabled: false
+    endpoint:
+        health:
+            status:
+                # DEGRADED is reported by the optional external systems (Athena, Pyris, Hermes, Apollon, Weaviate, Sharing, Hyperion workers) when they are
+                # not available, see ConnectorHealth. Critical components (database, distributed data, websocket broker) still report DOWN.
+                # The order decides the aggregate: any DOWN wins, then OUT_OF_SERVICE, then DEGRADED, and only if everything is UP the instance is UP.
+                order: DOWN, OUT_OF_SERVICE, DEGRADED, UP, UNKNOWN
+                # A configured mapping REPLACES the defaults of Spring Boot instead of extending them, so DOWN and OUT_OF_SERVICE must be listed to keep
+                # answering 503. DEGRADED answers 200, so that a container health check, a load balancer or a deployment check on /management/health does
+                # not restart or drop an instance only because an optional external system is in maintenance. HealthStatusConfigurationTest guards this.
+                http-mapping:
+                    DOWN: 503
+                    OUT_OF_SERVICE: 503
+                    DEGRADED: 200
     health:
         mail:
             enabled: false # When using the MailService, configure an SMTP server and set this to true
         ldap:
             enabled: false # Disabled to prevent periodic health checks that lead to null pointer exceptions if the ldap is not configured or not active
-        config:
-            enabled: false # Disabled because we do not use a Spring Cloud Config Server
-        refresh:
-            enabled: false # Disabled because we do not use a refresh scope
     prometheus:
         # Prometheus is the default metrics server
         metrics:
@@ -278,26 +293,10 @@ spring: #disabled by default, you must enable it
             mail.smtp.connectiontimeout: 10000
             mail.smtp.timeout: 30000
             mail.smtp.writetimeout: 30000
-    ai:
-        model:
-            chat: none # possible values: openai, none (since Spring AI 2.0 the openai module also serves Azure OpenAI / Microsoft Foundry)
-            audio.speech: none
-            audio.transcription: none
-            embedding: none
-            image: none
-            moderation:  none
-            # Spring AI 2.1 added the decision model. Artemis does not use it, and without this key Spring AI creates it and fails for want of credentials.
-            decision: none
     application:
         name: Artemis
     jmx:
         enabled: false
-    cloud:
-        config:
-            import-check:
-                enabled: false
-        refresh:
-            enabled: false # Not required in Artemis
     data:
         jpa:
             repositories:
@@ -323,11 +322,8 @@ spring: #disabled by default, you must enable it
             hibernate.query.plan_cache_max_size: 4096
             hibernate.query.plan_parameter_metadata_max_size: 256
             # Hibernate L2 cache is intentionally disabled cluster-wide. See documentation/docs/developer/guidelines/caching.mdx.
-            # Spring @Cacheable continues to use HazelcastCacheManager directly, independent of L2.
             hibernate.cache.use_second_level_cache: false
             hibernate.cache.use_query_cache: false
-            # Still consumed by HazelcastConfiguration for the Hazelcast instance name.
-            hibernate.cache.hazelcast.instance_name: Artemis
             # modify batch size as necessary
             hibernate.jdbc.batch_size: 25
             hibernate.jdbc.time_zone: UTC
@@ -379,24 +375,8 @@ spring: #disabled by default, you must enable it
             username: guest
             password: guest
             addresses: "" # Comma separated list of hosts and ports of the brokers (e.g. "localhost:61613,localhost:61614")
-    hazelcast:
-        interface: "127.0.0.1" # The interface to bind to, if non is set, all interfaces will be bound
-        port: 5701 # The hazelcast port that this instance runs on and where other instances are expected
-        localInstances: false # Whether the other instances are expected locally (in dev mode) or external
-        phone:
-            home:
-                enabled: false
-        slow:
-            operation:
-                detector:
-                    enabled: true
     beaninfo:
         ignore: true
-
-hazelcast:
-    phone:
-        home:
-            enabled: false
 
 springdoc:
   api-docs: # Having these endpoints publicly available is a security risk, so we disable them by default
@@ -433,6 +413,8 @@ info:
     # Comma separated hosts that images in markdown (posts, problem statements, ...) may be loaded from, for example "images.example.org, *.cdn.example.org".
     # The host of Artemis itself is always allowed. Empty (the default) allows every host.
     allowedImageHosts: ''
+    # Enables seasonal decorations in the client, for example the Christmas logo in the navbar from 24 to 26 December.
+    seasonalFeaturesEnabled: false
 
 # ===================================================================
 # JHipster specific properties
@@ -453,8 +435,6 @@ jhipster:
         #max-age: 1800
     mail:
         from: artemis@localhost
-    registry:
-        password: AN-ADMIN-PASSWORD-THAT-MUST-BE-CHANGED (FROM REGISTRY CONFIG)
     http:
         cache:
             # Used by StaticResourcesConfiguration for files under /public. Those keep their path when they change — a
@@ -467,80 +447,6 @@ jhipster:
             # spares the server a great deal of work at the start of a lecture or an exam, when a cohort opens the
             # page at once.
             versionedAssetsTimeToLiveInDays: 30
-    cache: # Cache configuration
-        hazelcast: # Hazelcast distributed cache
-            time-to-live-seconds: 3600
-            backup-count: 1
-            # Fixed data-member count for Hyperion job/save map protection; worker clients do not count.
-            # When generation is enabled, every member must use the same value and all members must be present.
-            expected-data-member-count: 1
-
-# =======================================================================================
-# EUREKA CONFIGURATION (Service Discovery via JHipster Registry)
-# =======================================================================================
-# Eureka is used for service discovery, allowing Artemis nodes (core servers and build agents)
-# to find each other dynamically. The JHipster Registry acts as the Eureka server.
-#
-# Key use cases:
-# - Build agents discover core nodes to establish Hazelcast client connections
-# - Core nodes discover other core nodes for Hazelcast cluster formation
-# - Load balancers can use Eureka to find healthy instances
-# =======================================================================================
-eureka:
-    client:
-        region: default
-        shouldEnforceRegistrationAtInit: false
-        enabled: false
-        service-url:
-            defaultZone: http://admin:${jhipster.registry.password}@localhost:8761/eureka/
-        healthcheck:
-            enabled: false
-        fetch-registry: true
-        register-with-eureka: true
-        instance-info-replication-interval-seconds: 15
-        registry-fetch-interval-seconds: 15
-        use-dns-for-fetching-service-urls: false
-    instance:
-        prefer-ip-address: true
-        appname: Artemis
-        instanceId: Artemis:1
-        # -----------------------------------------------------------------------------------
-        # EUREKA LEASE/HEARTBEAT CONFIGURATION
-        # -----------------------------------------------------------------------------------
-        # These settings control how quickly the Eureka server (JHipster Registry) detects
-        # that an Artemis instance (core node or build agent) has gone offline.
-        #
-        # How it works:
-        # - Each instance sends a heartbeat to Eureka every 'lease-renewal-interval-in-seconds'
-        # - If Eureka doesn't receive a heartbeat within 'lease-expiration-duration-in-seconds',
-        #   the instance is marked as DOWN and eventually evicted from the registry
-        #
-        # Values chosen (10s interval, 30s expiration):
-        # - Balanced between fast detection and tolerance for brief network issues
-        # - Allows for 3 missed heartbeats before declaring an instance as DOWN
-        # - More conservative than Hazelcast (5s/15s) because Eureka handles service discovery
-        #   across potentially less reliable networks, and false-positive deregistrations
-        #   can cause unnecessary service disruption
-        # - Still fast enough to remove crashed instances within ~30-45 seconds
-        #
-        # Note: The actual eviction time also depends on the Eureka server's eviction interval
-        # (configured on the JHipster Registry side, typically runs every 60 seconds by default)
-        #
-        # Comparison with Hazelcast timeouts:
-        # - Hazelcast client heartbeat: 5s interval, 15s timeout (for real-time build agent status)
-        # - Eureka lease: 10s interval, 30s timeout (for service discovery, more tolerant)
-        # -----------------------------------------------------------------------------------
-        lease-renewal-interval-in-seconds: 10
-        lease-expiration-duration-in-seconds: 30
-        status-page-url-path: ${management.endpoints.web.base-path}/info
-        health-check-url-path: ${management.endpoints.web.base-path}/health
-        metadata-map:
-            zone: primary # This is needed for the load balancer
-            profile: ${spring.profiles.active}
-            version: #project.version#
-            git-version: ${git.commit.id.describe:}
-            git-commit: ${git.commit.id.abbrev:}
-            git-branch: ${git.branch:}
 
 # Helios configuration
 # It is enabled and all the values are set by the ansible

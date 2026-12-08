@@ -30,7 +30,7 @@ import { CourseOverviewExercisesService } from 'app/course/overview/services/cou
 import { CourseExercisesForOverviewDTO } from 'app/course/shared/entities/course-exercises-for-overview-dto';
 import { GradeStepApi } from 'app/openapi/api/grade-step-api';
 import type { Grade } from 'app/openapi/model/grade';
-import { TumAetUiChartTooltipConfig } from '@tumaet/ui-angular';
+import { TumAetUiChartTooltipConfig } from '@tumaet/ui-angular/chart';
 import { CourseStatisticsResultsComponent } from './course-statistics-results.component';
 import { CourseAvailableTabsService } from 'app/course/overview/services/course-available-tabs.service';
 import { CourseStatisticsService } from './course-statistics.service';
@@ -42,6 +42,19 @@ describe('CourseStatisticsComponent', () => {
     let courseStorageService: CourseStorageService;
     let scoresStorageService: ScoresStorageService;
     let categoryFilter: ChartCategoryFilter;
+
+    const lectureTabs = {
+        lectures: true,
+        competencies: false,
+        exams: false,
+        tutorialGroups: false,
+        iris: false,
+        faq: false,
+        learningPaths: false,
+        communication: false,
+        training: false,
+        smartQuizzes: false,
+    };
 
     const testCategories = new Set(['test1', 'test2']);
 
@@ -493,8 +506,8 @@ describe('CourseStatisticsComponent', () => {
 
         expect(comp.course()?.id).toBe(2);
         expect(comp.course()?.title).not.toBe('Stale course');
-        expect(gradeSpy).toHaveBeenNthCalledWith(1, 1, expect.any(Number));
-        expect(gradeSpy).toHaveBeenNthCalledWith(2, 2, 0);
+        expect(gradeSpy).toHaveBeenNthCalledWith(1, 1, 80, 80);
+        expect(gradeSpy).toHaveBeenNthCalledWith(2, 2, 0, 0);
         expect(secondGrade.observed).toBe(true);
         expect(loadSpy).toHaveBeenCalledTimes(2);
         expect(courseUpdatesSpy).toHaveBeenCalledTimes(2);
@@ -529,9 +542,7 @@ describe('CourseStatisticsComponent', () => {
 
     it('hides optional sections after a successful empty response', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
-        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(
-            of({ lectures: true, competencies: false, exams: false, tutorialGroups: false, iris: false, faq: false, learningPaths: false, communication: false, training: false }),
-        );
+        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of(lectureTabs));
         vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(of([]));
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('#statistics-material-title')).toBeNull();
@@ -539,9 +550,7 @@ describe('CourseStatisticsComponent', () => {
 
     it('keeps the score ring and results available if optional material statistics fail', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
-        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(
-            of({ lectures: true, competencies: false, exams: false, tutorialGroups: false, iris: false, faq: false, learningPaths: false, communication: false, training: false }),
-        );
+        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of(lectureTabs));
         vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(throwError(() => new Error('unavailable')));
         fixture.detectChanges();
         expect(comp.materialsFailed()).toBe(true);
@@ -585,6 +594,56 @@ describe('CourseStatisticsComponent', () => {
         expect(debugElement.nativeElement.textContent).toBe('artemisApp.courseOverview.statistics.reachablePoints');
         debugElement = fixture.debugElement.query(By.css('#max-course-score'));
         expect(debugElement.nativeElement.textContent).toBe('artemisApp.courseOverview.statistics.totalPoints');
+    });
+
+    it('includes a future manual exercise in the score ring and uses attainable points for the current bonus', () => {
+        const completedExercise = {
+            id: 901,
+            type: ExerciseType.PROGRAMMING,
+            includedInOverallScore: IncludedInOverallScore.INCLUDED_COMPLETELY,
+            maxPoints: 10,
+        } as Exercise;
+        const futureManualExercise = new TextExercise(course, undefined);
+        futureManualExercise.id = 902;
+        futureManualExercise.maxPoints = 10;
+        futureManualExercise.dueDate = dayjs().add(2, 'days');
+        futureManualExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
+        futureManualExercise.studentParticipations = [];
+        const courseWithFutureManualExercise = { ...course, presentationScore: undefined, exercises: [completedExercise, futureManualExercise] } as Course;
+        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(courseWithFutureManualExercise);
+        const exerciseScores = new CourseScores(10, 10, 0, {
+            absoluteScore: 10,
+            absoluteScoreTotal: 10,
+            relativeScore: 100,
+            currentRelativeScore: 100,
+            presentationScore: 0,
+        });
+        vi.spyOn(scoresStorageService, 'getStoredScoresPerExerciseType').mockReturnValue(
+            new Map([
+                [ExerciseType.PROGRAMMING, exerciseScores],
+                [ExerciseType.TEXT, new CourseScores(10, 0, 0, { absoluteScore: 0, absoluteScoreTotal: 0, relativeScore: 0, currentRelativeScore: 0, presentationScore: 0 })],
+            ]),
+        );
+        vi.spyOn(scoresStorageService, 'getStoredTotalScores').mockReturnValue(
+            new CourseScores(20, 10, 0, {
+                absoluteScore: 10,
+                absoluteScoreTotal: 10,
+                relativeScore: 50,
+                currentRelativeScore: 100,
+                presentationScore: 0,
+            }),
+        );
+
+        vi.spyOn(TestBed.inject(CourseOverviewExercisesService), 'loadIfNeeded').mockReturnValue(of(createOverviewResponse(courseWithFutureManualExercise.exercises!)));
+        const gradeSpy = vi.spyOn(TestBed.inject(GradeStepApi), 'getGradeStepByPercentageForCourse').mockReturnValue(of({ gradeType: 'BONUS', gradeName: '9' }));
+
+        fixture.detectChanges();
+
+        expect(gradeSpy).toHaveBeenCalledExactlyOnceWith(1, 50, 100);
+
+        expect(comp.doughnutChartEntries().map((entry) => entry.value)).toEqual([10, 10]);
+        expect(fixture.nativeElement.querySelector('[data-testid="total-score-label"]').textContent).toContain('50%');
+        expect(fixture.nativeElement.querySelector('[data-testid="total-score-label"]').textContent).toContain('10 / 20 pt');
     });
 
     it('should show total and credited points separately when the course has exercise variants', () => {
@@ -690,16 +749,54 @@ describe('CourseStatisticsComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="statistics-type-totals-explanation"]')).toBeNull();
     });
 
-    it('keeps the required presentation count distinct from advanced presentation points', () => {
-        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ ...course, presentationScore: 3 });
-        fixture.detectChanges();
-        comp.overallPresentationScore.set(2);
-        comp.reachablePresentationPoints.set(0);
+    it('shows the current and required presentation scores in the overall points card', () => {
+        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ ...course, presentationScore: 2 });
+        const translate = vi.spyOn(TestBed.inject(TranslateService), 'get');
         fixture.detectChanges();
 
-        expect(fixture.nativeElement.textContent).toContain('artemisApp.courseOverview.statistics.totalPresentationScore');
-        expect(fixture.nativeElement.textContent).toContain('artemisApp.courseOverview.statistics.presentationScoreBonus');
-        expect(fixture.nativeElement.textContent).not.toContain('artemisApp.courseOverview.statistics.achievablePresentationPoints');
+        const scoreCard: HTMLElement = fixture.nativeElement.querySelector('[aria-labelledby="statistics-score-title"]');
+        const presentationScoreKey = 'artemisApp.courseOverview.statistics.currentPresentationScore';
+        expect(scoreCard.textContent).toContain(presentationScoreKey);
+        expect(scoreCard.textContent).not.toContain('artemisApp.courseOverview.statistics.bonus');
+        expect(translate).toHaveBeenCalledWith(presentationScoreKey, { current: 0, required: 2 });
+
+        comp.gradingScaleExists.set(true);
+        comp.isBonus.set(true);
+        comp.gradeDTO.set({ gradeName: '0', isPassingGrade: false, gradeType: 'BONUS' });
+        comp.overallPresentationScore.set(1);
+        fixture.detectChanges();
+
+        expect(scoreCard.textContent).toContain('artemisApp.courseOverview.statistics.bonus');
+        expect(scoreCard.textContent).toContain(presentationScoreKey);
+        expect(translate).toHaveBeenCalledWith(presentationScoreKey, { current: 1, required: 2 });
+        expect(fixture.nativeElement.querySelector('details').textContent).not.toContain(presentationScoreKey);
+    });
+
+    it('shows earned and attainable graded presentation points below the current grade', () => {
+        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ ...course, presentationScore: 0 });
+        const translate = vi.spyOn(TestBed.inject(TranslateService), 'get');
+        fixture.detectChanges();
+
+        const scoreCard: HTMLElement = fixture.nativeElement.querySelector('[aria-labelledby="statistics-score-title"]');
+        const gradedPresentationPointsKey = 'artemisApp.courseOverview.statistics.gradedPresentationPoints';
+        expect(scoreCard.textContent).not.toContain(gradedPresentationPointsKey);
+
+        comp.reachablePresentationPoints.set(10);
+        fixture.detectChanges();
+
+        expect(scoreCard.textContent).toContain(gradedPresentationPointsKey);
+        expect(translate).toHaveBeenCalledWith(gradedPresentationPointsKey, { earned: 0, attainable: 10 });
+
+        comp.gradingScaleExists.set(true);
+        comp.gradeDTO.set({ gradeName: '2.7', isPassingGrade: true, gradeType: 'GRADE' });
+        comp.overallPresentationScore.set(6);
+        fixture.detectChanges();
+
+        expect(translate).toHaveBeenCalledWith(gradedPresentationPointsKey, { earned: 6, attainable: 10 });
+        const presentationPoints = scoreCard.querySelector(`[jhiTranslate="${gradedPresentationPointsKey}"]`);
+        expect(presentationPoints?.previousElementSibling?.textContent).toContain('artemisApp.courseOverview.statistics.grade');
+        expect(scoreCard.textContent).not.toContain('artemisApp.courseOverview.statistics.currentPresentationScore');
+        expect(fixture.nativeElement.querySelector('details').textContent).not.toContain(gradedPresentationPointsKey);
     });
 
     it('should set the course after being notified about a course update', () => {
@@ -779,9 +876,7 @@ describe('CourseStatisticsComponent', () => {
     });
     it('shows released material counts and distinguishes competency progress from mastery', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
-        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(
-            of({ lectures: true, competencies: true, exams: false, tutorialGroups: false, iris: false, faq: false, learningPaths: false, communication: false, training: false }),
-        );
+        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of({ ...lectureTabs, competencies: true }));
         vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(
             of([
                 { lectureId: 1, type: 'attachment', total: 5, completed: 3 },
@@ -825,9 +920,7 @@ describe('CourseStatisticsComponent', () => {
 
     it('keeps material statistics available while a competency request fails and succeeds on retry', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
-        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(
-            of({ lectures: true, competencies: true, exams: false, tutorialGroups: false, iris: false, faq: false, learningPaths: false, communication: false, training: false }),
-        );
+        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of({ ...lectureTabs, competencies: true }));
         vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(of([{ lectureId: 1, type: 'text', total: 4, completed: 2 }]));
         vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse')
             .mockReturnValueOnce(throwError(() => new Error('unavailable')))

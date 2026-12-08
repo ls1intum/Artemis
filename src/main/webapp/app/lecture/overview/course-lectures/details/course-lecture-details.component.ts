@@ -1,5 +1,6 @@
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { TumAetUiButtonDirective, TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
@@ -15,7 +16,9 @@ import { AttachmentVideoUnit } from 'app/lecture/shared/entities/lecture-unit/at
 import { onError } from 'app/foundation/util/global.utils';
 import { catchError, filter, finalize, switchMap, tap } from 'rxjs/operators';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { faChalkboardTeacher, faComment, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faChalkboardTeacher } from '@fortawesome/free-solid-svg-icons/faChalkboardTeacher';
+import { faComment } from '@fortawesome/free-solid-svg-icons/faComment';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { LectureUnitService } from 'app/lecture/manage/lecture-units/services/lecture-unit.service';
 import { isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
 import { ScienceEventType } from 'app/foundation/science/science.model';
@@ -59,7 +62,7 @@ export interface LectureUnitCompletionEvent {
 @Component({
     selector: 'jhi-course-lecture-details',
     templateUrl: './course-lecture-details.component.html',
-    styleUrls: ['../../../../course/overview/course-overview/course-overview.scss'],
+    styleUrls: ['../../../../course/overview/course-overview/course-overview.css'],
     imports: [
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,

@@ -3,20 +3,19 @@ import dayjs, { Dayjs } from 'dayjs/esm';
 import 'dayjs/esm/locale/en';
 import 'dayjs/esm/locale/de';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faArrowUpFromBracket, faFilter } from '@fortawesome/free-solid-svg-icons';
+import { faArrowUpFromBracket } from '@fortawesome/free-solid-svg-icons/faArrowUpFromBracket';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { CalendarDesktopMonthPresentationComponent } from 'app/calendar/desktop/month-presentation/calendar-desktop-month-presentation.component';
 import { CalendarDesktopWeekPresentationComponent } from 'app/calendar/desktop/week-presentation/calendar-desktop-week-presentation.component';
 import { CalendarSubscriptionPopoverComponent } from 'app/calendar/shared/calendar-subscription-popover/calendar-subscription-popover.component';
 import { CalendarOverviewComponent } from 'app/calendar/shared/calendar-overview/calendar-overview-component.directive';
 import { FormsModule } from '@angular/forms';
-import {
-    TumAetUiButtonDirective,
-    TumAetUiButtonGroupComponent,
-    TumAetUiMultiSelectComponent,
-    TumAetUiProgressSpinnerComponent,
-    TumAetUiSelectButtonComponent,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiButtonGroupComponent } from '@tumaet/ui-angular/button-group';
+import { TumAetUiMultiSelectComponent } from '@tumaet/ui-angular/multi-select';
+import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
+import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CalendarEventFilterOption } from 'app/calendar/shared/util/calendar-util';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
@@ -50,7 +49,7 @@ interface FilterOptionAndMetadata {
         ArtemisTranslatePipe,
     ],
     templateUrl: './calendar-desktop-overview.component.html',
-    styleUrl: './calendar-desktop-overview.component.scss',
+    styleUrl: './calendar-desktop-overview.component.css',
 })
 export class CalendarDesktopOverviewComponent extends CalendarOverviewComponent {
     private readonly viewState = inject(CalendarViewStateService);

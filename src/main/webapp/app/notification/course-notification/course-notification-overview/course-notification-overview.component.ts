@@ -1,7 +1,11 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, HostListener, inject, input, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
-import { faBell, faCog, faEnvelopeOpen, faFilter, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faBell } from '@fortawesome/free-solid-svg-icons/faBell';
+import { faCog } from '@fortawesome/free-solid-svg-icons/faCog';
+import { faEnvelopeOpen } from '@fortawesome/free-solid-svg-icons/faEnvelopeOpen';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { CourseNotificationBubbleComponent } from 'app/notification/course-notification/course-notification-bubble/course-notification-bubble.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -16,7 +20,8 @@ import { CourseNotificationViewingStatus } from 'app/notification/shared/entitie
 import { debounceTime, distinctUntilChanged, filter, switchMap, tap } from 'rxjs/operators';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { RouterLink } from '@angular/router';
-import { TumAetUiButtonDirective, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { CourseNotificationSettingPreset } from 'app/notification/shared/entities/course-notification/course-notification-setting-preset';
 import { CourseNotificationInfo } from 'app/notification/shared/entities/course-notification/course-notification-info';
 import { CourseNotificationSettingInfo } from 'app/notification/shared/entities/course-notification/course-notification-setting-info';
@@ -46,7 +51,7 @@ const PRESET_MENU_SELECTOR = '[data-notification-preset-menu]';
         CourseNotificationPresetPickerComponent,
     ],
     templateUrl: './course-notification-overview.component.html',
-    styleUrls: ['./course-notification-overview.component.scss'],
+    styleUrls: ['./course-notification-overview.component.css'],
 })
 export class CourseNotificationOverviewComponent implements AfterViewInit {
     private elementRef = inject(ElementRef);

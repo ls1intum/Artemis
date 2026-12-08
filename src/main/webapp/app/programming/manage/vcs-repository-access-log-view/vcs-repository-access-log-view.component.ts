@@ -13,7 +13,7 @@ import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/cours
 import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewOptions } from 'app/shared-ui/table-view/table-view';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular';
+import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 
 interface VcsAccessLogRow {
     id?: number;
@@ -49,10 +49,18 @@ export class VcsRepositoryAccessLogViewComponent {
         const id = this.params().repositoryId;
         return id ? Number(id) : undefined;
     });
+    private readonly auxiliaryRepositoryId = computed(() => {
+        if (this.repositoryType() !== RepositoryType.AUXILIARY) {
+            return undefined;
+        }
+        const id = this.params().repositoryId;
+        return id ? Number(id) : undefined;
+    });
     private readonly fetchParams = computed(() => ({
         participationId: this.participationId(),
         exerciseId: this.exerciseId(),
         repositoryType: this.repositoryType(),
+        auxiliaryRepositoryId: this.auxiliaryRepositoryId(),
     }));
 
     private readonly logState = toSignal(
@@ -60,7 +68,7 @@ export class VcsRepositoryAccessLogViewComponent {
             switchMap((params) =>
                 (params.participationId
                     ? this.programmingExerciseParticipationService.getVcsAccessLogForParticipation(params.participationId)
-                    : this.programmingExerciseParticipationService.getVcsAccessLogForRepository(params.exerciseId, params.repositoryType)
+                    : this.programmingExerciseParticipationService.getVcsAccessLogForRepository(params.exerciseId, params.repositoryType, params.auxiliaryRepositoryId)
                 ).pipe(
                     map((entries) => ({ entries: entries ?? [], loading: false })),
                     catchError(() => {

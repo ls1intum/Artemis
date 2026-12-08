@@ -2,8 +2,12 @@ import { CdkCopyToClipboard } from '@angular/cdk/clipboard';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faArrowRight, faArrowUpRightFromSquare, faCheck, faCopy } from '@fortawesome/free-solid-svg-icons';
-import { TumAetUiButtonDirective, TumAetUiTagComponent } from '@tumaet/ui-angular';
+import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
+import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { MODULE_FEATURE_EXAM, VERSION } from 'app/app.constants';
 import { BUG_REPORT_URL, CITATION, CONTRIBUTORS_URL, FEATURE_REQUEST_URL, HIGHLIGHTS, ICONS, MAX_HIGHLIGHTS, MODULES, PROJECT_LINKS } from 'app/core/about-us/about-us-data';
 import { AboutUsMaintainer, AboutUsModel } from 'app/core/about-us/models/about-us-model';
@@ -26,7 +30,7 @@ const CONTACT_MAIL_BODY =
 @Component({
     selector: 'jhi-about-us',
     templateUrl: './about-us.component.html',
-    styleUrl: './about-us.component.scss',
+    styleUrl: './about-us.component.css',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [CdkCopyToClipboard, FaIconComponent, RouterLink, TranslateDirective, ArtemisTranslatePipe, TumAetUiButtonDirective, TumAetUiTagComponent],
 })

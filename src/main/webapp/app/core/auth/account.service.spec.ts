@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { of } from 'rxjs';
+import { lastValueFrom, of } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { MockService } from 'ng-mocks';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -813,31 +813,6 @@ describe('AccountService', () => {
         });
     });
 
-    describe('test token related user retrieval logic', () => {
-        let fetchStub: ReturnType<typeof vi.spyOn>;
-
-        beforeEach(() => {
-            // @ts-ignore spying on private method
-            fetchStub = vi.spyOn(accountService, 'fetch');
-        });
-
-        it('should not retrieve user if vcs token is missing but not required', () => {
-            user.vcsAccessToken = undefined;
-            accountService.userIdentity.set(user);
-
-            accountService.identity();
-            expect(fetchStub).not.toHaveBeenCalled();
-        });
-
-        it('should not retrieve user if vcs token is present', () => {
-            user.vcsAccessToken = 'iAmAToken';
-            accountService.userIdentity.set(user);
-
-            accountService.identity();
-            expect(fetchStub).not.toHaveBeenCalled();
-        });
-    });
-
     describe('test vcs token related logic', () => {
         afterEach(() => {
             httpMock.verify();
@@ -848,17 +823,6 @@ describe('AccountService', () => {
 
             const req = httpMock.expectOne({ method: 'DELETE', url: 'api/account/user-vcs-access-token' });
             req.flush(null);
-        });
-
-        it('should add a new VCS access token', () => {
-            const expiryDate = '2024-10-10';
-
-            accountService.addNewVcsAccessToken(expiryDate).subscribe((response) => {
-                expect(response.status).toBe(200);
-            });
-
-            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/user-vcs-access-token?expiryDate=${expiryDate}` });
-            req.flush({ status: 200 });
         });
 
         it('should get VCS access token for a participation', () => {
@@ -1047,6 +1011,52 @@ describe('AccountService', () => {
             accountService.setUserLLMSelectionDecision(LLMSelectionDecision.NO_AI);
             expect(accountService.userIdentity()?.selectedLLMUsage).toBe(LLMSelectionDecision.NO_AI);
         });
+
+        describe('refreshSelectedLLMUsage', () => {
+            it('should patch selectedLLMUsage and timestamp from a freshly fetched account', async () => {
+                accountService.userIdentity.set({ id: 1, selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as User);
+
+                const resultPromise = lastValueFrom(accountService.refreshSelectedLLMUsage());
+
+                const req = httpMock.expectOne({ method: 'GET', url: getUserUrl });
+                req.flush({ id: 1, selectedLLMUsage: LLMSelectionDecision.NO_AI, selectedLLMUsageTimestamp: '2025-11-27' } as unknown as User);
+
+                expect(await resultPromise).toBe(LLMSelectionDecision.NO_AI);
+                expect(accountService.userIdentity()?.selectedLLMUsage).toBe(LLMSelectionDecision.NO_AI);
+                expect(accountService.userIdentity()?.selectedLLMUsageTimestamp?.format('YYYY-MM-DD')).toBe('2025-11-27');
+            });
+
+            it('should preserve unrelated user properties while patching', async () => {
+                accountService.userIdentity.set({ id: 1, login: 'testuser', selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as User);
+
+                const resultPromise = lastValueFrom(accountService.refreshSelectedLLMUsage());
+                httpMock.expectOne({ method: 'GET', url: getUserUrl }).flush({ id: 1, selectedLLMUsage: LLMSelectionDecision.LOCAL_AI } as User);
+                await resultPromise;
+
+                expect(accountService.userIdentity()?.id).toBe(1);
+                expect(accountService.userIdentity()?.login).toBe('testuser');
+            });
+
+            it('should not create an identity when there was none cached, but still resolve with the fetched selection', async () => {
+                accountService.userIdentity.set(undefined);
+
+                const resultPromise = lastValueFrom(accountService.refreshSelectedLLMUsage());
+                httpMock.expectOne({ method: 'GET', url: getUserUrl }).flush({ id: 1, selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as User);
+
+                expect(await resultPromise).toBe(LLMSelectionDecision.CLOUD_AI);
+                expect(accountService.userIdentity()).toBeUndefined();
+            });
+
+            it('should propagate a failed refresh request and keep the cached selection', async () => {
+                accountService.userIdentity.set({ id: 1, selectedLLMUsage: LLMSelectionDecision.LOCAL_AI } as User);
+
+                const resultPromise = lastValueFrom(accountService.refreshSelectedLLMUsage());
+                httpMock.expectOne({ method: 'GET', url: getUserUrl }).error(new ProgressEvent('network error'));
+
+                await expect(resultPromise).rejects.toBeDefined();
+                expect(accountService.userIdentity()?.selectedLLMUsage).toBe(LLMSelectionDecision.LOCAL_AI);
+            });
+        });
     });
 
     describe('test save', () => {
@@ -1142,6 +1152,20 @@ describe('AccountService', () => {
     });
 
     describe('test getAuthenticationState', () => {
+        it('connects the websocket before notifying synchronous sign-in subscribers', () => {
+            const connect = vi.spyOn(TestBed.inject(WebsocketService), 'connect');
+            const connectedAtSignIn: boolean[] = [];
+            const subscription = accountService.getAuthenticationState().subscribe((identity) => {
+                if (identity) {
+                    connectedAtSignIn.push(connect.mock.calls.length > 0);
+                }
+            });
+            accountService.authenticate(user);
+            TestBed.tick();
+            subscription.unsubscribe();
+            expect(connectedAtSignIn).toEqual([true]);
+        });
+
         it('should return observable of user', () => {
             accountService.userIdentity.set(user);
             // In zoneless mode, effects are deferred; flush them so the BehaviorSubject is updated

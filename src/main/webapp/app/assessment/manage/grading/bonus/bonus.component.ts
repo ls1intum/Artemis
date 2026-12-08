@@ -1,4 +1,8 @@
-import { TumAetUiButtonDirective, TumAetUiMessageComponent, TumAetUiSelectComponent, TumAetUiTableDirective, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ModePickerComponent } from 'app/exercise/mode-picker/mode-picker.component';
 import { BonusService } from 'app/assessment/manage/grading/bonus/bonus.service';
@@ -9,7 +13,11 @@ import { GradingScale } from 'app/assessment/shared/entities/grading-scale.model
 import { ActivatedRoute, Router } from '@angular/router';
 import { Bonus, BonusExample, BonusStrategy } from 'app/assessment/shared/entities/bonus.model';
 import { catchError, finalize, tap } from 'rxjs/operators';
-import { faExclamationTriangle, faPlus, faQuestionCircle, faSave, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { GradeStep, GradeStepsDTO } from 'app/assessment/shared/entities/grade-step.model';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { Subject, forkJoin, of } from 'rxjs';
@@ -46,7 +54,7 @@ export enum BonusStrategyDiscreteness {
 @Component({
     selector: 'jhi-bonus',
     templateUrl: './bonus.component.html',
-    styleUrls: ['./bonus.component.scss'],
+    styleUrls: ['./bonus.component.css'],
     imports: [
         SafeHtmlPipe,
         GradeStepBoundsPipe,

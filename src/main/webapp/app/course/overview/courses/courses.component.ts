@@ -6,7 +6,12 @@ import { TeamService } from 'app/exercise/team/team.service';
 import dayjs from 'dayjs/esm';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Router, RouterLink } from '@angular/router';
-import { faArrowDownAZ, faArrowUpAZ, faBook, faDoorOpen, faPenAlt, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { faArrowDownAZ } from '@fortawesome/free-solid-svg-icons/faArrowDownAZ';
+import { faArrowUpAZ } from '@fortawesome/free-solid-svg-icons/faArrowUpAZ';
+import { faBook } from '@fortawesome/free-solid-svg-icons/faBook';
+import { faDoorOpen } from '@fortawesome/free-solid-svg-icons/faDoorOpen';
+import { faPenAlt } from '@fortawesome/free-solid-svg-icons/faPenAlt';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { CourseForDashboardDTO } from 'app/course/shared/entities/course-for-dashboard-dto';
 import { sortCourses } from 'app/foundation/util/course.util';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -22,12 +27,12 @@ import { CourseAccessStorageService } from 'app/course/shared/services/course-ac
 import { addPublicFilePrefix } from 'app/app.constants';
 import { AccountService } from 'app/core/auth/account.service';
 import { IS_AT_LEAST_INSTRUCTOR } from 'app/foundation/constants/authority.constants';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 
 @Component({
     selector: 'jhi-overview',
     templateUrl: './courses.component.html',
-    styleUrls: ['./courses.component.scss'],
+    styleUrls: ['./courses.component.css'],
     imports: [
         TranslateDirective,
         FaIconComponent,

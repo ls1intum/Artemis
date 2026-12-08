@@ -1,32 +1,27 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, model, signal, untracked } from '@angular/core';
-import {
-    IconDefinition,
-    faAlignLeft,
-    faBook,
-    faBookOpen,
-    faChevronDown,
-    faChevronRight,
-    faCircleQuestion,
-    faClosedCaptioning,
-    faFileLines,
-    faGraduationCap,
-    faHashtag,
-    faImage,
-    faLayerGroup,
-    faListCheck,
-} from '@fortawesome/free-solid-svg-icons';
+import { faAlignLeft } from '@fortawesome/free-solid-svg-icons/faAlignLeft';
+import { faBook } from '@fortawesome/free-solid-svg-icons/faBook';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
+import { faCircleQuestion } from '@fortawesome/free-solid-svg-icons/faCircleQuestion';
+import { faClosedCaptioning } from '@fortawesome/free-solid-svg-icons/faClosedCaptioning';
+import { faFileLines } from '@fortawesome/free-solid-svg-icons/faFileLines';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
+import { faHashtag } from '@fortawesome/free-solid-svg-icons/faHashtag';
+import { faImage } from '@fortawesome/free-solid-svg-icons/faImage';
+import { faLayerGroup } from '@fortawesome/free-solid-svg-icons/faLayerGroup';
+import { faListCheck } from '@fortawesome/free-solid-svg-icons/faListCheck';
+import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import {
-    BrowserSelection,
-    IndexedContentPresence,
-    IndexedEntity,
-    IngestionTypeCount,
-    MissingContent,
-    MissingEntity,
-    selectionKey,
-} from 'app/admin/course-ingestion-dashboard/course-ingestion-dashboard.model';
+import { BrowserSelection, selectionKey } from 'app/admin/course-ingestion-dashboard/course-ingestion-dashboard.model';
+import { IngestionTypeCount } from 'app/openapi/model/ingestion-type-count';
+import { IndexedEntity } from 'app/openapi/model/indexed-entity';
+import { IndexedContentPresence } from 'app/openapi/model/indexed-content-presence';
+import { MissingEntity } from 'app/openapi/model/missing-entity';
+import { MissingContent } from 'app/openapi/model/missing-content';
 
 /** The metadata types listed in the scoreboard, in a fixed order so the list does not reshuffle between courses. */
 const SCOREBOARD_TYPES = ['exercise', 'lecture', 'lecture_unit', 'exam', 'faq', 'channel', 'course'] as const;
@@ -121,7 +116,7 @@ interface ScoreboardRow extends TreeNode {
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [FaIconComponent, TranslateDirective, ArtemisTranslatePipe],
     templateUrl: './course-ingestion-browser-tree.component.html',
-    styleUrl: './course-ingestion-browser-tree.component.scss',
+    styleUrl: './course-ingestion-browser-tree.component.css',
 })
 export class CourseIngestionBrowserTreeComponent {
     readonly entities = input.required<IndexedEntity[]>();
@@ -169,7 +164,7 @@ export class CourseIngestionBrowserTreeComponent {
         const unitIdsByContentKey = this.contentPresence().map((presence) => ({
             key: presence.key,
             unitIds: new Set(presence.unitIds),
-            orphanedUnitIds: new Set(presence.orphanedUnitIds ?? []),
+            orphanedUnitIds: new Set(presence.orphanedUnitIds),
         }));
         const unitsWithGaps = new Set([...this.contentGaps().map((gap) => gap.lectureUnitId), ...unitIdsByContentKey.flatMap((content) => [...content.orphanedUnitIds])]);
 
@@ -227,10 +222,11 @@ export class CourseIngestionBrowserTreeComponent {
         const addUnit = (lectureId: number, unit: UnitNode) => unitsByLecture.set(lectureId, [...(unitsByLecture.get(lectureId) ?? []), unit]);
 
         for (const entity of entities) {
-            if (entity.type !== 'lecture_unit' || entity.lectureId === undefined) {
+            const lectureId = entity.lectureId ?? undefined;
+            if (entity.type !== 'lecture_unit' || lectureId === undefined) {
                 continue;
             }
-            addUnit(entity.lectureId, unitNode(entity.entityId, entity.title ?? '', true, entity.expected === true));
+            addUnit(lectureId, unitNode(entity.entityId, entity.title ?? '', true, entity.expected === true));
         }
 
         // A unit the database still has but the index does not belongs under its lecture like any other: only its
@@ -241,14 +237,15 @@ export class CourseIngestionBrowserTreeComponent {
         const unitIdsFromTheIndex = new Set(entities.filter((entity) => entity.type === 'lecture_unit').map((entity) => entity.entityId));
         const lecturesWithOmittedGaps = new Set<number>();
         for (const missing of this.missingEntities()) {
-            if (missing.type !== 'lecture_unit' || missing.lectureId === undefined || unitIdsFromTheIndex.has(missing.entityId)) {
+            const lectureId = missing.lectureId ?? undefined;
+            if (missing.type !== 'lecture_unit' || lectureId === undefined || unitIdsFromTheIndex.has(missing.entityId)) {
                 continue;
             }
             const unit = unitNode(missing.entityId, missing.title ?? '', false, true);
             if (unit.content.length > 0) {
-                addUnit(missing.lectureId, unit);
+                addUnit(lectureId, unit);
             } else {
-                lecturesWithOmittedGaps.add(missing.lectureId);
+                lecturesWithOmittedGaps.add(lectureId);
             }
         }
 

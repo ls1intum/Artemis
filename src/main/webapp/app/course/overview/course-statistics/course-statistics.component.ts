@@ -1,6 +1,8 @@
 import { AfterViewInit, Component, EventEmitter, OnDestroy, OnInit, TemplateRef, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { faClipboard, faFilter, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { TranslateService } from '@ngx-translate/core';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { CourseOverviewExercisesService } from 'app/course/overview/services/course-overview-exercises.service';
@@ -33,16 +35,12 @@ import { CourseCompetencyService } from 'app/atlas/shared/services/course-compet
 import { CourseCompetency, CourseCompetencyType, getMastery, getProgress } from 'app/atlas/shared/entities/competency.model';
 import { isPracticeMode } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { hasSubmittedForStatistics } from './course-statistics.utils';
-import {
-    TumAetUiButtonComponent,
-    TumAetUiButtonDirective,
-    TumAetUiCheckboxComponent,
-    TumAetUiDoughnutChartComponent,
-    TumAetUiDoughnutChartConfig,
-    TumAetUiMessageComponent,
-    TumAetUiProgressBarComponent,
-    TumAetUiTableDirective,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiDoughnutChartComponent, TumAetUiDoughnutChartConfig } from '@tumaet/ui-angular/chart';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 
 const QUIZ_EXERCISE_COLOR = 'var(--statistics-score-quiz-color)';
 const PROGRAMMING_EXERCISE_COLOR = 'var(--statistics-score-programming-color)';
@@ -57,7 +55,7 @@ interface YourOverallPointsEntry extends ChartSeriesEntry {
 @Component({
     selector: 'jhi-course-statistics',
     templateUrl: './course-statistics.component.html',
-    styleUrl: './course-statistics.component.scss',
+    styleUrl: './course-statistics.component.css',
     imports: [
         FaIconComponent,
         TranslateDirective,
@@ -258,6 +256,7 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
         attainablePoints: this.safeScore(this.reachablePoints()),
         maximumPoints: this.safeScore(this.overallMaxPoints()),
         overallPercentage: this.safeScore(this.totalRelativeScore()),
+        presentationScore: this.safeScore(this.overallPresentationScore()),
     }));
 
     doughnutChartColors: string[] = [
@@ -454,7 +453,7 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
         if (!Number.isFinite(relativeScore)) {
             return;
         }
-        this.gradeSubscription = this.gradeStepApi.getGradeStepByPercentageForCourse(this.courseId, relativeScore).subscribe((gradeDTO) => {
+        this.gradeSubscription = this.gradeStepApi.getGradeStepByPercentageForCourse(this.courseId, relativeScore, this.currentRelativeScore()).subscribe((gradeDTO) => {
             if (gradeDTO) {
                 this.gradingScaleExists.set(true);
                 this.gradeDTO.set(gradeDTO);
@@ -506,7 +505,7 @@ export class CourseStatisticsComponent implements OnInit, OnDestroy, AfterViewIn
         this.overallPoints.set(this.retrieveTotalScoreByScoreType(ScoreType.ABSOLUTE_SCORE));
         this.overallPointsTotal.set(this.retrieveTotalScoreByScoreType(ScoreType.ABSOLUTE_SCORE_TOTAL));
         const totalPresentationPoints = course?.presentationScore ? 0 : this.retrieveTotalScoreByScoreType(ScoreType.PRESENTATION_SCORE);
-        let totalMissedPoints = this.reachablePoints() - this.overallPoints();
+        let totalMissedPoints = this.overallMaxPoints() - this.overallPoints();
         if (totalMissedPoints < 0) {
             totalMissedPoints = 0;
         }

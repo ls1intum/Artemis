@@ -24,7 +24,10 @@ import { Subject, of } from 'rxjs';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { Saml2LoginComponent } from './saml2-login/saml2-login.component';
 import { RouterLink } from '@angular/router';
-import { TumAetUiButtonComponent, TumAetUiCheckboxComponent, TumAetUiInputDirective, TumAetUiMessageComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 
 describe('HomeComponent', () => {
     const originalPublicKeyCredential = Object.getOwnPropertyDescriptor(window, 'PublicKeyCredential');
@@ -601,6 +604,10 @@ describe('HomeComponent', () => {
 
             it('should focus the username field again while it is focused and empty', async () => {
                 const refocus = await startMediationAndGetRefocus();
+                // The form is hidden while the page loads or a user is signed in, and an element inside a hidden subtree cannot be focused.
+                component.account.set(undefined);
+                component.loading.set(false);
+                fixture.detectChanges();
                 const input: HTMLInputElement = component.usernameInput()!.nativeElement;
                 component.username = '';
                 input.focus();

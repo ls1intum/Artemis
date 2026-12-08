@@ -1,6 +1,6 @@
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faGhost } from '@fortawesome/free-solid-svg-icons';
+import { faGhost } from '@fortawesome/free-solid-svg-icons/faGhost';
 import { AiModeSelectorComponent } from 'app/logos/ai-mode-selector.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { Component, DestroyRef, Injector, OnInit, computed, inject, signal } from '@angular/core';
@@ -17,7 +17,8 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { MODULE_FEATURE_IRIS } from 'app/app.constants';
 import { UserService } from 'app/account/user/shared/user.service';
-import { TumAetUiButtonDirective, TumAetUiCardComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
 
 @Component({
     selector: 'jhi-ai-experience-settings',

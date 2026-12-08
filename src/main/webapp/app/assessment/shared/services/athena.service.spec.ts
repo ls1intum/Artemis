@@ -14,11 +14,16 @@ import { TextFeedback } from 'app/openapi/model/text-feedback';
 import { TextSubmission } from 'app/text/shared/entities/text-submission.model';
 import { TextBlockRef } from 'app/text/shared/entities/text-block-ref.model';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
+import { AccountService } from 'app/core/auth/account.service';
+import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
+import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 
 describe('AthenaService', () => {
     let service: AthenaService;
     let httpMock: HttpTestingController;
     let profileService: ProfileService;
+    let accountService: AccountService;
 
     const gradingCriteria = [
         {
@@ -42,13 +47,21 @@ describe('AthenaService', () => {
 
     beforeEach(() => {
         TestBed.configureTestingModule({
-            providers: [AthenaService, provideHttpClient(), provideHttpClientTesting(), { provide: ProfileService, useClass: MockProfileService }],
+            providers: [
+                AthenaService,
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                { provide: ProfileService, useClass: MockProfileService },
+                { provide: AccountService, useClass: MockAccountService },
+            ],
         });
 
         service = TestBed.inject(AthenaService);
         httpMock = TestBed.inject(HttpTestingController);
         profileService = TestBed.inject(ProfileService);
+        accountService = TestBed.inject(AccountService);
         vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(true);
+        accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as any);
     });
 
     afterEach(() => {
@@ -68,8 +81,20 @@ describe('AthenaService', () => {
 
     it('propagates an Athena error', async () => {
         const result = lastValueFrom(service.getProgrammingFeedbackSuggestions(exerciseBase, 9));
-        httpMock.expectOne('/api/athena/programming-exercises/10/submissions/9/feedback-suggestions').flush(null, { status: 503, statusText: 'Service Unavailable' });
+        const request = httpMock.expectOne('/api/athena/programming-exercises/10/submissions/9/feedback-suggestions');
+        // The assessment shows its own error, so the global HTTP alert stays silent.
+        expect(request.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        request.flush(null, { status: 503, statusText: 'Service Unavailable' });
         await expect(result).rejects.toMatchObject({ status: 503 });
+    });
+
+    it('keeps the global HTTP alert silent for a failed text suggestion request', async () => {
+        const result = lastValueFrom(service.getTextFeedbackSuggestions(exerciseBase, { id: 5 } as TextSubmission));
+        const request = httpMock.expectOne('/api/athena/text-exercises/10/submissions/5/feedback-suggestions');
+        // The text assessment shows its own error, so a second, generic alert must not appear.
+        expect(request.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        request.flush(null, { status: 403, statusText: 'Forbidden' });
+        await expect(result).rejects.toMatchObject({ status: 403 });
     });
 
     it('should rehydrate grading instructions for text suggestions', async () => {
@@ -286,5 +311,50 @@ describe('AthenaService', () => {
         expect(feedback.text).toBe('FeedbackSuggestion:accepted:Model');
         expect(feedback.detailText).toBe('Needs work');
         expect(feedback.reference).toBeUndefined();
+    });
+
+    describe('assessor AI Experience gating', () => {
+        it('should not request text feedback suggestions when the assessor has not accepted AI usage', async () => {
+            accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.NO_AI } as any);
+            const exercise = { ...exerciseBase, type: 'text' } as Exercise;
+            const submission = { id: 5, text: 'Hello World' } as TextSubmission;
+
+            const suggestions = await lastValueFrom(service.getTextFeedbackSuggestions(exercise, submission));
+
+            httpMock.expectNone('/api/athena/text-exercises/10/submissions/5/feedback-suggestions');
+            expect(suggestions).toEqual([]);
+        });
+
+        it('should not request programming feedback suggestions when the assessor has no AI Experience decision yet', async () => {
+            accountService.userIdentity.set({ selectedLLMUsage: undefined } as any);
+            const exercise = { ...exerciseBase, type: 'programming' } as Exercise;
+
+            const suggestions = await lastValueFrom(service.getProgrammingFeedbackSuggestions(exercise, 9));
+
+            httpMock.expectNone('/api/athena/programming-exercises/10/submissions/9/feedback-suggestions');
+            expect(suggestions).toEqual([]);
+        });
+
+        it('should not request modeling feedback suggestions when the assessor has not accepted AI usage', async () => {
+            accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.NO_AI } as any);
+            const exercise = { ...exerciseBase, type: 'modeling' } as Exercise;
+            const submission = { id: 11 } as ModelingSubmission;
+
+            const suggestions = await lastValueFrom(service.getModelingFeedbackSuggestions(exercise, submission));
+
+            httpMock.expectNone('/api/athena/modeling-exercises/10/submissions/11/feedback-suggestions');
+            expect(suggestions).toEqual([]);
+        });
+
+        it('should request feedback suggestions when the assessor has accepted local AI usage', async () => {
+            accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.LOCAL_AI } as any);
+            const exercise = { ...exerciseBase, type: 'text' } as Exercise;
+            const submission = { id: 5, text: 'Hello World' } as TextSubmission;
+
+            const suggestionsPromise = lastValueFrom(service.getTextFeedbackSuggestions(exercise, submission));
+            httpMock.expectOne('/api/athena/text-exercises/10/submissions/5/feedback-suggestions').flush([]);
+
+            expect(await suggestionsPromise).toEqual([]);
+        });
     });
 });

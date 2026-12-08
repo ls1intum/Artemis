@@ -1,11 +1,11 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular';
+import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { convertBuildConfigDatesFromServer } from 'app/programming/shared/utils/build-time-window.utils';
 import { Exercise, ExerciseType, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import { MAX_FILE_SIZE } from 'app/foundation/constants/input.constants';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { faUpload } from '@fortawesome/free-solid-svg-icons';
+import { faUpload } from '@fortawesome/free-solid-svg-icons/faUpload';
 import { ProgrammingExercise, copyBuildConfigFromExerciseJson } from 'app/programming/shared/entities/programming-exercise.model';
 import { strFromU8 } from 'fflate';
 import { parseJson } from 'app/foundation/util/json.util';
@@ -14,7 +14,7 @@ import { FileUploaderService } from 'app/foundation/service/file-uploader.servic
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { QuizQuestionType } from 'app/quiz/shared/entities/quiz-question.model';
 import { DragAndDropQuestion } from 'app/quiz/shared/entities/drag-and-drop-question.model';
-import { TumAetUiButtonComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
@@ -77,6 +77,11 @@ export class ExerciseImportFromFileComponent {
         const exerciseDetails = strFromU8(zipEntries[jsonFiles[0]]);
 
         const exerciseJson = parseJson<Exercise>(exerciseDetails);
+        if (Array.isArray(exerciseJson)) {
+            // The questions export of a quiz is a list of questions, which has no type to compare.
+            this.alertService.error('artemisApp.exercise.importFromFile.questionsExport');
+            return;
+        }
         if (exerciseJson.type !== exerciseType) {
             this.alertService.error('artemisApp.exercise.importFromFile.exerciseTypeDoesntMatch');
             return;

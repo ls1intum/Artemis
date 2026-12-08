@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
-import { faAngleDown, faAngleRight } from '@fortawesome/free-solid-svg-icons';
+import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
+import { faAngleRight } from '@fortawesome/free-solid-svg-icons/faAngleRight';
 import { ProgrammingExerciseTask } from 'app/programming/manage/grading/tasks/programming-exercise-task';
 import { ProgrammingExerciseTestCase, Visibility } from 'app/programming/shared/entities/programming-exercise-test-case.model';
 import { ProgrammingExerciseTaskService } from '../programming-exercise-task.service';
@@ -8,13 +9,14 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FormsModule } from '@angular/forms';
 import { TestCasePassedBuildsChartComponent } from 'app/programming/manage/grading/charts/test-case-passed-builds-chart.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { TumAetUiInputDirective, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 
 @Component({
     selector: 'jhi-programming-exercise-task',
     templateUrl: './programming-exercise-task.component.html',
-    styleUrls: ['../programming-exercise-grading-tasks-table/programming-exercise-grading-tasks-table.scss'],
+    styleUrls: ['../programming-exercise-grading-tasks-table/programming-exercise-grading-tasks-table.css'],
     imports: [FaIconComponent, FormsModule, TestCasePassedBuildsChartComponent, ArtemisTranslatePipe, TumAetUiTooltipDirective, TumAetUiInputDirective, PointsInputComponent],
 })
 export class ProgrammingExerciseTaskComponent implements OnInit {
@@ -24,6 +26,8 @@ export class ProgrammingExerciseTaskComponent implements OnInit {
     readonly task = input.required<ProgrammingExerciseTask>();
     readonly openSubject = input.required<Subject<boolean>>();
     readonly isExamExercise = input<boolean>();
+    /** Changes whenever the (mutated in place) task or its test cases were recalculated or sorted, so that this OnPush row renders them again. */
+    readonly rowsRevision = input<number>();
 
     readonly updateTasksEvent = output<void>();
 

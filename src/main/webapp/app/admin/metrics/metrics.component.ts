@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { combineLatest } from 'rxjs';
-import { faSync } from '@fortawesome/free-solid-svg-icons';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
 import { FormsModule } from '@angular/forms';
 
 import { MetricsService } from './metrics.service';
@@ -12,12 +12,12 @@ import { MetricsSystemComponent } from './blocks/metrics-system/metrics-system.c
 import { MetricsGarbageCollectorComponent } from './blocks/metrics-garbagecollector/metrics-garbagecollector.component';
 import { MetricsRequestComponent } from './blocks/metrics-request/metrics-request.component';
 import { MetricsEndpointsRequestsComponent } from './blocks/metrics-endpoints-requests/metrics-endpoints-requests.component';
-import { MetricsCacheComponent } from './blocks/metrics-cache/metrics-cache.component';
 import { MetricsDatasourceComponent } from './blocks/metrics-datasource/metrics-datasource.component';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
 import { AdminTitleBarActionsDirective } from 'app/admin/shared/admin-title-bar-actions.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { TumAetUiButtonComponent, TumAetUiSelectComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 interface NodeOption {
     label: string;
     value: string;
@@ -35,7 +35,6 @@ interface NodeOption {
         MetricsGarbageCollectorComponent,
         MetricsRequestComponent,
         MetricsEndpointsRequestsComponent,
-        MetricsCacheComponent,
         MetricsDatasourceComponent,
         AdminTitleBarTitleDirective,
         AdminTitleBarActionsDirective,

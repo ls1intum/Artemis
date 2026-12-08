@@ -1,7 +1,7 @@
 import { Signal, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslateService } from '@ngx-translate/core';
-import { TumAetUiTranslationKey, TumAetUiTranslationParams, TumAetUiTranslator, provideTumAetUiTranslator } from '@tumaet/ui-angular';
+import { TumAetUiTranslationKey, TumAetUiTranslationParams, TumAetUiTranslator, provideTumAetUiTranslator } from '@tumaet/ui-angular/i18n';
 import { map, merge } from 'rxjs';
 
 const ARTEMIS_TRANSLATION_KEYS = {
@@ -15,6 +15,7 @@ const ARTEMIS_TRANSLATION_KEYS = {
     'tumAetUi.datePicker.dateDialog': 'global.datePicker.dateDialog',
     'tumAetUi.datePicker.dialog': 'global.datePicker.dialog',
     'tumAetUi.datePicker.done': 'global.datePicker.done',
+    'tumAetUi.datePicker.now': 'global.datePicker.now',
     'tumAetUi.datePicker.hour': 'global.datePicker.hour',
     'tumAetUi.datePicker.incrementHour': 'global.datePicker.incrementHour',
     'tumAetUi.datePicker.incrementMinute': 'global.datePicker.incrementMinute',

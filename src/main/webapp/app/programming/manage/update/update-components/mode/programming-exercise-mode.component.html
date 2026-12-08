@@ -7,12 +7,12 @@
     @if (isEditFieldDisplayedRecord().difficulty) {
         <jhi-programming-exercise-difficulty [programmingExercise]="programmingExercise()" />
     }
-    @if (isEditFieldDisplayedRecord().participationMode) {
-        <div class="mb-4!">
+    @if (!programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().participationMode) {
+        <div class="mb-4">
             <jhi-team-config-form-group class="form-element" [exercise]="programmingExercise()" [isImport]="programmingExerciseCreationConfig().isImportFromExistingExercise" />
         </div>
     }
-    <div class="mb-4!">
+    <div class="mb-4">
         @if (isEditFieldDisplayedRecord().allowOfflineIde) {
             <div class="flex items-center gap-2 mb-1">
                 <tumaet-ui-checkbox
@@ -28,7 +28,7 @@
                     jhiTranslate="artemisApp.programmingExercise.allowOfflineIde.title"
                 ></label>
                 @if (!programmingExerciseCreationConfig().validIdeSelection()) {
-                    @if (theiaEnabled()) {
+                    @if (onlineIdeAvailable()) {
                         <fa-icon
                             [icon]="faQuestionCircle"
                             class="text-state-danger"
@@ -61,7 +61,7 @@
                     jhiTranslate="artemisApp.programmingExercise.allowOnlineEditor.title"
                 ></label>
                 @if (!programmingExerciseCreationConfig().validIdeSelection()) {
-                    @if (theiaEnabled()) {
+                    @if (onlineIdeAvailable()) {
                         <fa-icon
                             [icon]="faQuestionCircle"
                             class="text-state-danger"
@@ -80,7 +80,7 @@
             </div>
         }
         <!-- only show this for non-exam exercises -->
-        @if (!programmingExercise().exerciseGroup && theiaEnabled() && isEditFieldDisplayedRecord().allowOnlineIde) {
+        @if (onlineIdeAvailable() && isEditFieldDisplayedRecord().allowOnlineIde) {
             <div class="flex items-center gap-2 mb-1">
                 <tumaet-ui-checkbox
                     name="allowOnlineIde"

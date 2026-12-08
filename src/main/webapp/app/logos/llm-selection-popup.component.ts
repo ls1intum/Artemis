@@ -1,7 +1,7 @@
 import { AiModeSelectorComponent } from './ai-mode-selector.component';
 import { Component, OnDestroy, OnInit, inject, output, signal } from '@angular/core';
 import { LLMSelectionModalService } from 'app/logos/llm-selection-popup.service';
-import { TumAetUiDialogComponent } from '@tumaet/ui-angular';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { Router } from '@angular/router';
@@ -12,7 +12,7 @@ import { LLMModalResult, LLMSelectionDecision, LLM_MODAL_DISMISSED } from 'app/a
 @Component({
     selector: 'jhi-llm-selection-modal',
     templateUrl: './llm-selection-popup.component.html',
-    styleUrls: ['./llm-selection-popup.component.scss'],
+    styleUrls: ['./llm-selection-popup.component.css'],
     imports: [TranslateDirective, AiModeSelectorComponent, TumAetUiDialogComponent, ArtemisTranslatePipe],
 })
 export class LLMSelectionModalComponent implements OnInit, OnDestroy {
@@ -29,6 +29,13 @@ export class LLMSelectionModalComponent implements OnInit, OnDestroy {
     readonly isOnPremiseEnabled = signal<boolean>(undefined!);
 
     ngOnInit(): void {
+        // The popup is created when the first request arrives, after the request has been made: read the request that waits for its answer, because
+        // openModal$ only tells a popup about requests that come while it exists.
+        const pendingRequest = this.modalService.pendingRequest();
+        if (pendingRequest) {
+            this.currentSelection.set(pendingRequest.currentSelection);
+            this.open();
+        }
         this.modalSubscription = this.modalService.openModal$.subscribe((currentSelection) => {
             this.currentSelection.set(currentSelection);
             this.open();
@@ -48,6 +55,10 @@ export class LLMSelectionModalComponent implements OnInit, OnDestroy {
         this.isVisible.set(false);
     }
 
+    /**
+     * Closes the modal without a choice. It must resolve the pending choice: otherwise a choice made later elsewhere,
+     * e.g. in the user settings, would resolve it and resume the action that opened the modal.
+     */
     dismiss(): void {
         this.choice.emit(LLM_MODAL_DISMISSED);
         this.modalService.emitChoice(LLM_MODAL_DISMISSED);

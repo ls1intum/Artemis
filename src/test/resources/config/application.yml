@@ -158,9 +158,6 @@ spring:
         hikari:
             auto-commit: false
             pool-name: Hikari
-    h2:
-        console:
-            enabled: false
     data:
         jpa:
             repositories:
@@ -239,25 +236,11 @@ spring:
                 size: 8
     thymeleaf:
         mode: HTML
-    sleuth:
-        sampler:
-            probability: 1 # report 100% of traces
-    cloud:
-        discovery:
-            enabled: false
-        config:
-            discovery:
-                enabled: false
-            enabled: false
-            import-check:
-                enabled: false
     websocket:
         broker:
             username: guest
             password: guest
             addresses: ""
-    hazelcast:
-        interface: "127.0.0.1"
 
 zonky:
     test:
@@ -265,7 +248,6 @@ zonky:
             prefetching:
                 concurrency: 1
             # Default: PostgreSQL via Testcontainers (Docker required).
-            # Override: -Dzonky.test.database.type=H2 for in-process H2 (no Docker).
             # Connection pooling for Testcontainers is handled by TestDataSourcePoolConfig.
             type: POSTGRES
             postgres:
@@ -342,6 +324,15 @@ management:
             exposure:
                 include: ["artemismetrics"]
     endpoint:
+        health:
+            status:
+                # Tests shadow the production application.yml: keep the status ranking and HTTP mapping of the main file (see ConnectorHealth),
+                # so that an aggregate health test sees DEGRADED as production does. HealthStatusConfigurationTest guards the values of the main file.
+                order: DOWN, OUT_OF_SERVICE, DEGRADED, UP, UNKNOWN
+                http-mapping:
+                    DOWN: 503
+                    OUT_OF_SERVICE: 503
+                    DEGRADED: 200
         artemismetrics:
             access: read_only
     info:
@@ -378,10 +369,3 @@ jhipster:
                 # Token is valid 24 hours
                 token-validity-in-seconds: 86400
                 token-validity-in-seconds-for-remember-me: 604800 # 7 days, matching what dev and prod ship, so the tests exercise the real value
-
-# Eureka configuration
-eureka:
-    client:
-        enabled: false
-        service-url:
-            defaultZone: http://admin:admin@localhost:8761/eureka/

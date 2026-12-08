@@ -1,10 +1,11 @@
+import { Location } from '@angular/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, ActivatedRouteSnapshot, Router, convertToParamMap } from '@angular/router';
-import { TumAetUiConfirmationService } from '@tumaet/ui-angular';
+import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TranslateService } from '@ngx-translate/core';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -44,6 +45,7 @@ import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { GeneratedQuestion } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
 import { MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD } from 'app/foundation/constants/input.constants';
+import { QuizQuestionHandoffService } from 'app/quiz/manage/update/quiz-question-handoff.service';
 
 describe('QuizExerciseUpdateComponent', () => {
     let comp: QuizExerciseUpdateComponent;
@@ -706,7 +708,11 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(prepareEntitySpy).toHaveBeenCalledWith(comp.quizExercise());
                 expect(comp.savedEntity).toEqual(new QuizExercise(undefined, undefined));
                 expect(comp.quizExercise().course).toEqual(course);
+                expect(courseServiceStub).not.toHaveBeenCalled();
+                comp.editorMode.select(false);
+                TestBed.tick();
                 expect(courseServiceStub).toHaveBeenCalledWith(course.id);
+                expect(comp.existingCategories()).toEqual(testExistingCategories);
             });
 
             it('should set entity to quiz exercise if quiz exercise defined', () => {
@@ -727,9 +733,11 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(comp.quizExercise().exerciseGroup).toEqual(comp.exerciseGroup);
             });
 
-            it('should call on error if course service fails', () => {
+            it('should report failure to load category suggestions in Advanced mode', () => {
                 courseServiceStub.mockReturnValue(throwError(() => ({ status: 404 })));
                 comp.init();
+                comp.editorMode.select(false);
+                TestBed.tick();
                 expect(alertServiceStub).toHaveBeenCalledOnce();
             });
 
@@ -1320,6 +1328,37 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(quizExerciseServiceCreateStub).toHaveBeenCalledOnce();
                 expect(quizExerciseServiceUpdateStub).not.toHaveBeenCalled();
                 expect(refreshSpy).toHaveBeenCalled();
+            });
+
+            it('returns a newly created quiz to preparation with its server ID and keeps the saved question mappings intact', () => {
+                const location = TestBed.inject(Location);
+                vi.spyOn(location, 'getState').mockReturnValue({ preparationCourseId: course.id });
+                const replaceUrl = vi.spyOn(location, 'replaceState');
+                comp.quizExercise().id = undefined;
+                const saved = new QuizExercise(course, undefined);
+                saved.id = 42;
+                const drag = createValidDnDQuestion();
+                drag.dragItem1.id = 5;
+                drag.dropLocation.id = 7;
+                drag.correctDragAndDropMapping.dragItem = { id: 5 } as DragItem;
+                drag.correctDragAndDropMapping.dropLocation = { id: 7 } as DropLocation;
+                const short = createValidSAQuestion().question;
+                short.solutions![0].id = 3;
+                short.spots![0].id = 4;
+                short.correctMappings![0].solution = { id: 3 } as ShortAnswerSolution;
+                short.correctMappings![0].spot = { id: 4 } as ShortAnswerSpot;
+                saved.quizQuestions = [drag.question, short];
+                quizExerciseServiceCreateStub.mockReturnValue(of(saved));
+
+                saveQuizWithPendingChangesCache();
+
+                expect(router.navigate).toHaveBeenCalledWith(['/course-management', course.id, 'onboarding'], { queryParams: { exercise: saved.id }, replaceUrl: true });
+                expect(replaceUrl).not.toHaveBeenCalled();
+                expect(refreshSpy).toHaveBeenCalledOnce();
+                expect(drag.correctDragAndDropMapping.dragItem).toBe(drag.dragItem1);
+                expect(drag.correctDragAndDropMapping.dropLocation).toBe(drag.dropLocation);
+                expect(short.correctMappings![0].solution).toBe(short.solutions![0]);
+                expect(short.correctMappings![0].spot).toBe(short.spots![0]);
             });
 
             it('should call not update if testruns exist in exam mode', () => {
@@ -2351,6 +2390,51 @@ describe('QuizExerciseUpdateComponent', () => {
             comp.openAiGenerationModal();
 
             expect(comp.aiGenerationModalVisible).toBe(true);
+        });
+
+        it('should append questions handed over from another page when a new quiz is initialised', () => {
+            vi.spyOn(comp, 'handleQuestionChanged').mockImplementation(() => {});
+            const handoffService = TestBed.inject(QuizQuestionHandoffService);
+            const handedOver: GeneratedQuestion[] = [
+                {
+                    id: 'pool-1',
+                    type: 'single-choice',
+                    title: 'Pooled question',
+                    questionText: 'From the pool',
+                    options: [
+                        { text: 'A', correct: true },
+                        { text: 'B', correct: false },
+                    ],
+                },
+            ];
+            handoffService.offer(123, handedOver);
+            const newQuiz = new QuizExercise(course, undefined);
+            newQuiz.title = '';
+            newQuiz.duration = 600;
+            newQuiz.quizQuestions = [];
+            newQuiz.isEditable = true;
+            comp.quizExercise.set(newQuiz);
+            comp.course = course;
+            comp.courseId.set(123);
+
+            comp.init();
+
+            expect(comp.quizExercise().quizQuestions).toHaveLength(1);
+            expect((comp.quizExercise().quizQuestions?.[0] as MultipleChoiceQuestion).title).toBe('Pooled question');
+            expect(handoffService.take(123)).toEqual([]);
+        });
+
+        it('should leave handed-over questions alone when an existing quiz is initialised', () => {
+            vi.spyOn(comp, 'handleQuestionChanged').mockImplementation(() => {});
+            const handoffService = TestBed.inject(QuizQuestionHandoffService);
+            handoffService.offer(123, [{ id: 'pool-1', type: 'single-choice', title: 'Pooled question', questionText: 'From the pool', options: [{ text: 'A', correct: true }] }]);
+            comp.quizExercise().quizQuestions = [];
+            comp.course = course;
+
+            comp.init();
+
+            expect(comp.quizExercise().quizQuestions).toHaveLength(0);
+            expect(handoffService.take(123)).toHaveLength(1);
         });
 
         it('should append generated questions to existing quiz questions', () => {

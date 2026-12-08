@@ -1,10 +1,13 @@
 import { Component, InputSignal, ModelSignal, WritableSignal, inject, input, model, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { faBan, faFileExport } from '@fortawesome/free-solid-svg-icons';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faFileExport } from '@fortawesome/free-solid-svg-icons/faFileExport';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { TumAetUiButtonDirective, TumAetUiDialogComponent, TumAetUiMessageComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { ExportExamUserDTO } from 'app/exam/manage/students/export-users/students-export.model';

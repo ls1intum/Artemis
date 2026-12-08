@@ -1,15 +1,15 @@
 <div>
     <h3
         id="general-information-title"
-        class="mb-[12px]! text-base! font-semibold!"
+        class="mb-[12px] text-base font-semibold"
         data-testid="exam-summary-heading"
         jhiTranslate="artemisApp.exam.examSummary.generalInformation"
     ></h3>
     <table class="block w-full">
         <tbody>
-            @if (isTestExam()) {
+            @if (isPracticeExam()) {
                 <tr>
-                    <th>{{ 'artemisApp.examManagement.testExam.examMode' | artemisTranslate }}:</th>
+                    <th>{{ 'artemisApp.examManagement.practiceExam.examMode' | artemisTranslate }}:</th>
                     <td>
                         <jhi-exam-mode-badge [examMode]="exam().examMode!" />
                     </td>
@@ -39,7 +39,7 @@
                     <td>{{ exam().title }}</td>
                 </tr>
             }
-            @if (exam() && !isTestExam() && exam().startDate) {
+            @if (exam() && !isPracticeExam() && exam().startDate) {
                 @if (isExamOverMultipleDays()) {
                     <tr>
                         <th>{{ 'artemisApp.exam.time' | artemisTranslate }}:</th>
@@ -92,8 +92,8 @@
                     <td>{{ studentExam()!.user!.name }}</td>
                 </tr>
             }
-            <!-- For test exams, the currentDate (analogous to the real exam) and the workingTime should be displayed -->
-            @if (exam() && isTestExam()) {
+            <!-- For practice exams, the currentDate (analogous to the real exam) and the workingTime should be displayed -->
+            @if (exam() && isPracticeExam()) {
                 <tr>
                     <th>{{ 'artemisApp.exam.date' | artemisTranslate }}:</th>
                     <td>{{ currentDate()! | artemisDate: 'long-date' }}</td>
@@ -107,9 +107,9 @@
                 }
                 @if (studentExam().submitted && studentExam().submissionDate && studentExam().startedDate) {
                     <tr>
-                        <th>{{ 'artemisApp.exam.overview.testExam.workingTimeCalculated' | artemisTranslate }} :</th>
+                        <th>{{ 'artemisApp.exam.overview.practiceExam.workingTimeCalculated' | artemisTranslate }} :</th>
                         <td>
-                            <jhi-test-exam-working-time [studentExam]="studentExam()" />
+                            <jhi-practice-exam-working-time [studentExam]="studentExam()" />
                         </td>
                     </tr>
                 }

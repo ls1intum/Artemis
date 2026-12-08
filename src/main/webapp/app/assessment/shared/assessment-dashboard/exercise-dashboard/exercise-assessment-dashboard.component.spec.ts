@@ -67,7 +67,7 @@ import { InfoPanelComponent } from 'app/assessment/shared/info-panel/info-panel.
 import { SecondCorrectionEnableButtonComponent } from 'app/assessment/shared/assessment-dashboard/exercise-dashboard/second-correction-button/second-correction-enable-button.component';
 import { LanguageTableCellComponent } from 'app/assessment/shared/assessment-dashboard/exercise-dashboard/language-table-cell/language-table-cell.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { TumAetUiDialogService } from '@tumaet/ui-angular';
+import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { MockDialogService } from 'test/helpers/mocks/service/mock-dialog.service';
 import dayjs from 'dayjs/esm';
 import { ASSESSMENT_NOT_POSSIBLE_EXAM_RUNNING } from 'app/assessment/shared/util/assessment-availability.util';
@@ -364,6 +364,59 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         const complaintsLink = fixture.nativeElement.querySelector('[data-testid="exercise-complaints"]') as HTMLAnchorElement;
         expect(complaintsLink).not.toBeNull();
         expect(complaintsLink.getAttribute('aria-label')).toBe('artemisApp.exercise.complaints');
+    });
+
+    it.each([
+        ['while submissions are listed', true],
+        ['when no submission is listed', false],
+    ])('should point tutors of a team exercise to the teams page of the exercise once, %s', (_situation, hasSubmissions) => {
+        // Assessments of a team exercise are started on the teams page, so the link must not depend on whether the submissions table is shown.
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
+        const teamExercise = { ...modelingExercise, teamMode: true } as ModelingExercise;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        comp.exerciseId.set(teamExercise.id!);
+        fixture.detectChanges();
+        if (!hasSubmissions) {
+            comp.unassessedSubmissionByRound.set([]);
+            comp.assessedSubmissionsByRound.set([]);
+            fixture.detectChanges();
+        }
+        expect(comp.showSubmissionsForRound(0)).toBe(hasSubmissions);
+
+        // one link in total, even though the dashboard renders one block per correction round
+        const teamPagesLinks = fixture.nativeElement.querySelectorAll('[data-testid="team-pages-link"]');
+        expect(teamPagesLinks).toHaveLength(1);
+        expect(teamPagesLinks[0].getAttribute('href')).toBe(`/course-management/${comp.courseId()}/exercises/${teamExercise.id}/teams`);
+        expect(teamPagesLinks[0].closest('tumaet-ui-message')?.getAttribute('severity')).toBe('info');
+    });
+
+    it.each([
+        ['an instructor, who assesses teams without starting a participation', true, 1],
+        ['a tutor, who first has to start the participation', false, 0],
+    ])('should handle the teams link of a team exercise for %s that has not participated yet', (_role, isAtLeastInstructor, expectedLinks) => {
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
+        const teamExercise = {
+            ...modelingExercise,
+            teamMode: true,
+            isAtLeastInstructor,
+            tutorParticipations: [{ status: TutorParticipationStatus.NOT_PARTICIPATED }],
+        } as ModelingExercise;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        comp.exerciseId.set(teamExercise.id!);
+
+        fixture.detectChanges();
+
+        expect(comp.tutorParticipationStatus()).toBe(TutorParticipationStatus.NOT_PARTICIPATED);
+        expect(fixture.nativeElement.querySelectorAll('[data-testid="team-pages-link"]')).toHaveLength(expectedLinks);
+    });
+
+    it('should not point tutors of an individual exercise to a teams page', () => {
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
+
+        fixture.detectChanges();
+
+        expect(comp.exercise().teamMode).toBeFalsy();
+        expect(fixture.nativeElement.querySelector('[data-testid="team-pages-hint"]')).toBeNull();
     });
 
     it.each([

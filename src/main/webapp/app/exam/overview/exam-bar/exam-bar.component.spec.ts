@@ -73,7 +73,7 @@ describe('ExamBarComponent', () => {
 
     it('should inset its title and its buttons by 12px, where the title of every page of the exam starts', () => {
         const bar: HTMLElement = fixture.nativeElement.querySelector('[data-testid="exam-bar"]');
-        expect(bar.classList).toContain('px-3!');
+        expect(bar.classList).toContain('px-3');
         expect(bar.classList).not.toContain('px-4!');
         expect(bar.classList).not.toContain('px-6!');
     });
@@ -109,7 +109,7 @@ describe('ExamBarComponent', () => {
         it('should derive exam properties from inputs', () => {
             const exam = new Exam();
             exam.title = 'Test Exam Title';
-            exam.examMode = ExamMode.TEST;
+            exam.examMode = ExamMode.PRACTICE;
             const studentExam = new StudentExam();
             studentExam.testRun = true;
             studentExam.exercises = [{ id: 1 } as Exercise];
@@ -119,7 +119,7 @@ describe('ExamBarComponent', () => {
 
             expect(comp.examTitle()).toBe('Test Exam Title');
             expect(comp.exercises()).toEqual([{ id: 1 }]);
-            expect(comp.testExam()).toBe(true);
+            expect(comp.practiceExam()).toBe(true);
             expect(comp.isTestRun()).toBe(true);
         });
 

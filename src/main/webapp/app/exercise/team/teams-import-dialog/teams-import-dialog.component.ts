@@ -1,8 +1,8 @@
-import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
+import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, OnDestroy, OnInit, ViewEncapsulation, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular';
+import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Subject } from 'rxjs';
@@ -12,7 +12,10 @@ import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { flatMap } from 'lodash-es';
 import { User } from 'app/account/user/user.model';
-import { faBan, faCircleNotch, faSpinner, faUpload } from '@fortawesome/free-solid-svg-icons';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faUpload } from '@fortawesome/free-solid-svg-icons/faUpload';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { TeamsImportFromFileFormComponent } from './teams-import-from-file-form.component';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
@@ -25,7 +28,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 @Component({
     selector: 'jhi-teams-import-dialog',
     templateUrl: './teams-import-dialog.component.html',
-    styleUrls: ['./teams-import-dialog.component.scss'],
+    styleUrls: ['./teams-import-dialog.component.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
         TumAetUiRadioButtonComponent,

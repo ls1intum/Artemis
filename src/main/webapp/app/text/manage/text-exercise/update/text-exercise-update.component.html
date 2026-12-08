@@ -10,31 +10,34 @@
         }
         <jhi-documentation-button [type]="documentationType" />
     </div>
+    @if (!isExamMode()) {
+        <jhi-exercise-advanced-settings-summary [settings]="editorMode.activeSettings()" />
+    }
     <jhi-form-status-bar [formStatusSections]="formSectionStatus()" />
     <div>
         <h3 jhiTranslate="artemisApp.exercise.sections.general" id="artemisApp.exercise.sections.general"></h3>
-        <jhi-exercise-title-channel-name [(exercise)]="textExercise" [course]="textExercise.course" [minTitleLength]="3" [isImport]="isImport()" [isExamMode]="isExamMode()" />
-        @if (!isExamMode()) {
-            <div class="relative mb-4!">
-                <label jhiTranslate="artemisApp.exercise.categories"></label>
-                <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
-                <jhi-category-selector [categories]="exerciseCategories()" [existingCategories]="existingCategories()" (selectedCategories)="updateCategories($event)" />
-            </div>
-        }
-        <hr class="mb-12!" />
-        <h3 jhiTranslate="artemisApp.exercise.sections.mode" id="artemisApp.exercise.sections.mode"></h3>
-        <div class="mb-4!">
-            <label jhiTranslate="artemisApp.exercise.difficulty"></label>
-            <div>
-                <jhi-difficulty-picker [exercise]="textExercise" />
-            </div>
-        </div>
-        <jhi-team-config-form-group class="form-element" [(exercise)]="textExercise" [isImport]="isImport()" />
-        <hr class="mb-12!" />
+        <jhi-exercise-title-channel-name
+            [simpleMode]="editorMode.simple()"
+            [(exercise)]="textExercise"
+            [course]="textExercise.course"
+            [minTitleLength]="3"
+            [isImport]="isImport()"
+            [isExamMode]="isExamMode()"
+        />
+        <jhi-course-exercise-general-settings
+            [exercise]="textExercise"
+            (exerciseChange)="exerciseState.set($event)"
+            [editorMode]="editorMode"
+            [isExamMode]="isExamMode()"
+            [isImport]="isImport()"
+            [existingCategories]="existingCategories()"
+        />
+        <hr class="mb-12" />
         <h3 jhiTranslate="artemisApp.exercise.sections.problem" id="artemisApp.exercise.sections.problem"></h3>
-        <div class="mb-4!">
+        <div class="mb-4">
             <label jhiTranslate="artemisApp.exercise.problemStatement" for="problemStatement"></label>
             <jhi-markdown-editor-monaco
+                #assignmentMarkdown
                 id="problemStatement"
                 class="markdown-editor"
                 [domainActions]="domainActionsProblemStatement"
@@ -42,36 +45,45 @@
                 (markdownChange)="exerciseState.patch('problemStatement', $event)"
             />
         </div>
-        @if (!isExamMode()) {
-            <div class="mb-4!">
+        @if (editorMode.simple()) {
+            <p class="mb-4 text-sm text-muted-color" jhiTranslate="artemisApp.exercise.editor.textSubmission"></p>
+        }
+        @if (!isExamMode() && editorMode.advancedOpened()) {
+            <div class="mb-4" [hidden]="editorMode.simple()">
                 <jhi-competency-selection
                     id="competencies"
                     [labelName]="'artemisApp.competency.link.title' | artemisTranslate"
-                    [labelTooltip]="'artemisApp.competency.link.exercise' | artemisTranslate"
+                    [description]="'artemisApp.competency.link.exercise' | artemisTranslate"
                     [ngModel]="textExercise.competencyLinks"
                     (ngModelChange)="exerciseState.patch('competencyLinks', $event)"
                     name="competencyLinks"
                 />
             </div>
         }
-        <hr class="mb-12!" />
-        <h3 jhiTranslate="artemisApp.exercise.sections.solution" id="artemisApp.exercise.sections.solution"></h3>
-        <div class="mb-4!">
-            <label jhiTranslate="artemisApp.exercise.exampleSolution" for="exampleSolution"></label>
-            <jhi-markdown-editor-monaco
-                id="exampleSolution"
-                class="markdown-editor"
-                [domainActions]="domainActionsExampleSolution"
-                [markdown]="textExercise.exampleSolution"
-                (markdownChange)="exerciseState.patch('exampleSolution', $event)"
-            />
-        </div>
-        <hr class="mb-12!" />
+        @if (editorMode.advancedOpened() || editorMode.showSolution()) {
+            <div [hidden]="!editorMode.showSolution()">
+                <hr class="mb-12" />
+                <h3 jhiTranslate="artemisApp.exercise.sections.solution" id="artemisApp.exercise.sections.solution"></h3>
+                <div class="mb-4">
+                    <label jhiTranslate="artemisApp.exercise.exampleSolution" for="exampleSolution"></label>
+                    <jhi-markdown-editor-monaco
+                        #assignmentMarkdown
+                        id="exampleSolution"
+                        class="markdown-editor"
+                        [domainActions]="domainActionsExampleSolution"
+                        [markdown]="textExercise.exampleSolution"
+                        (markdownChange)="exerciseState.patch('exampleSolution', $event)"
+                    />
+                </div>
+            </div>
+        }
+        <hr class="mb-12" />
         <h3 jhiTranslate="artemisApp.exercise.sections.grading" id="artemisApp.exercise.sections.grading"></h3>
         <div class="grading-layout">
             @if (!isExamMode()) {
                 <jhi-exercise-timeline
                     class="exercise-timeline"
+                    [simpleMode]="editorMode.simple()"
                     [releaseDate]="textExercise.releaseDate"
                     (releaseDateChange)="exerciseState.patch('releaseDate', $event)"
                     [startDate]="textExercise.startDate"
@@ -82,11 +94,7 @@
                     (assessmentDueDateChange)="exerciseState.patch('assessmentDueDate', $event)"
                     [exampleSolutionPublicationDate]="textExercise.exampleSolutionPublicationDate"
                     (exampleSolutionPublicationDateChange)="exerciseState.patch('exampleSolutionPublicationDate', $event)"
-                    [exampleSolutionPublicationDateErrorStringKey]="
-                        textExercise.exampleSolutionPublicationDate && !textExercise.exampleSolution
-                            ? 'artemisApp.exercise.exampleSolutionPublicationDateRequiresExampleSolution'
-                            : undefined
-                    "
+                    [exampleSolutionPublicationDateErrorStringKey]="editorMode.solutionPublicationDateError()"
                     [exercisePartOfExerciseGroup]="variantLock.locked()"
                     [isImport]="isImport()"
                     (timelineStatus)="timelineStatus.set($event)"
@@ -96,7 +104,7 @@
                 @if (variantLock.locked()) {
                     <jhi-exercise-group-date-notice class="mb-4!" (editGroupDates)="variantLock.openModal()" />
                 }
-                <div class="mb-4!">
+                <div class="mb-4">
                     <label jhiTranslate="artemisApp.exercise.includedInOverallScore{{ textExercise.course ? 'Course' : 'Exam' }}Label"></label>
                     <div>
                         <jhi-included-in-overall-score-picker
@@ -107,7 +115,7 @@
                     </div>
                 </div>
                 <div class="score-fields">
-                    <div class="mb-4!">
+                    <div class="mb-4">
                         <label jhiTranslate="artemisApp.exercise.points" for="field_points"></label><span class="text-state-danger" aria-hidden="true">*</span>
                         <jhi-points-input
                             required
@@ -130,8 +138,8 @@
                         from it - with Save refusing to submit, the reason for it suppressed because bonus points no
                         longer apply, and the field itself out of reach to correct.
                     -->
-                    @if (textExercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY) {
-                        <div class="mb-4!">
+                    @if (textExercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY && (editorMode.advancedOpened() || editorMode.showBonus())) {
+                        <div class="mb-4" [hidden]="!editorMode.showBonus()">
                             <label jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label><span class="text-state-danger" aria-hidden="true">*</span>
                             <jhi-points-input
                                 required
@@ -150,26 +158,32 @@
                         </div>
                     }
                 </div>
-                @if (!isExamMode()) {
-                    <jhi-feature-overlay [enabled]="isPlagiarismEnabled()" placement="right">
-                        <jhi-exercise-update-plagiarism [exercise]="textExercise" />
+                @if (!isExamMode() && (editorMode.advancedOpened() || textExercise.plagiarismDetectionConfig?.continuousPlagiarismControlEnabled || showPlagiarism())) {
+                    <jhi-feature-overlay [hidden]="!showPlagiarism()" [enabled]="isPlagiarismEnabled()" placement="right">
+                        <jhi-exercise-update-plagiarism [revealInvalidFields]="editorMode.simple()" [(exercise)]="textExercise" />
                     </jhi-feature-overlay>
                 }
-                <jhi-presentation-score-checkbox [exercise]="textExercise" />
+                @if (editorMode.advancedOpened()) {
+                    <jhi-presentation-score-checkbox [hidden]="editorMode.simple()" [exercise]="textExercise" />
+                }
             </div>
         </div>
-        <div class="mb-4!">
-            <label jhiTranslate="artemisApp.exercise.assessmentInstructions" for="gradingInstructions"></label>
-            <jhi-grading-instructions-details
-                id="gradingInstructions"
-                [exercise]="textExercise"
-                [editable]="!isSaving()"
-                [exampleSolution]="textExercise.exampleSolution"
-                (criteriaGenerated)="editForm.form.markAsDirty()"
-            />
-        </div>
+        @if (editorMode.advancedOpened()) {
+            <div class="mb-4" [hidden]="editorMode.simple()">
+                <label jhiTranslate="artemisApp.exercise.assessmentInstructions" for="gradingInstructions"></label>
+                <jhi-grading-instructions-details
+                    id="gradingInstructions"
+                    [exercise]="textExercise"
+                    [editable]="!isSaving()"
+                    [exampleSolution]="textExercise.exampleSolution"
+                    (criteriaGenerated)="exerciseState.set(textExercise); editForm.form.markAsDirty()"
+                />
+            </div>
+        }
     </div>
     <jhi-form-footer
+        [isSimpleMode]="isExamMode() ? undefined : editorMode.simple()"
+        [switchEditMode]="editorMode.switchEditMode"
         [isCreation]="!textExercise.id"
         [isImport]="isImport()"
         [isSaving]="isSaving()"

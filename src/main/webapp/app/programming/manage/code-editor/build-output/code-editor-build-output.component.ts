@@ -12,7 +12,9 @@ import { findLatestResult } from 'app/foundation/util/utils';
 import { parseJson } from 'app/foundation/util/json.util';
 import { StaticCodeAnalysisIssue } from 'app/programming/shared/entities/static-code-analysis-issue.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { faChevronDown, faCircleNotch, faTerminal } from '@fortawesome/free-solid-svg-icons';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faTerminal } from '@fortawesome/free-solid-svg-icons/faTerminal';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -25,7 +27,7 @@ import { Submission, getAllResultsOfAllSubmissions } from 'app/exercise/shared/e
 @Component({
     selector: 'jhi-code-editor-build-output',
     templateUrl: './code-editor-build-output.component.html',
-    styleUrls: ['./code-editor-build-output.scss'],
+    styleUrls: ['./code-editor-build-output.css'],
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [FaIconComponent, TranslateDirective, ArtemisDatePipe],
 })

@@ -1,5 +1,10 @@
 <div class="flex flex-wrap justify-center -mx-2">
-    @if (course()) {
+    @if (course()?.isAtLeastInstructor) {
+        @defer (on immediate) {
+            <jhi-course-preparation class="w-full p-2" [course]="course()!" [fromWizard]="fromOnboarding()" (expandedChange)="onPreparationState($event)" />
+        }
+    }
+    @if (course() && showOverview()) {
         <div class="w-full p-2">
             <div class="section-card section-card--actions">
                 <div class="section-header">
@@ -43,7 +48,7 @@
                     <div class="w-full px-2 min-[1400px]:w-1/3">
                         <div class="flex flex-wrap -mx-2">
                             <jhi-course-detail-doughnut-chart
-                                class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4!"
+                                class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4"
                                 [course]="course()!"
                                 [contentType]="DoughnutChartType.ASSESSMENT"
                                 [currentPercentage]="courseDTO()?.currentPercentageAssessments"
@@ -52,7 +57,7 @@
                             />
                             @if (course()!.complaintsEnabled) {
                                 <jhi-course-detail-doughnut-chart
-                                    class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4!"
+                                    class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4"
                                     [course]="course()!"
                                     [contentType]="DoughnutChartType.COMPLAINTS"
                                     [currentPercentage]="courseDTO()?.currentPercentageComplaints"
@@ -62,7 +67,7 @@
                             }
                             @if (course()!.requestMoreFeedbackEnabled) {
                                 <jhi-course-detail-doughnut-chart
-                                    class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4!"
+                                    class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4"
                                     [course]="course()!"
                                     [contentType]="DoughnutChartType.FEEDBACK"
                                     [currentPercentage]="courseDTO()?.currentPercentageMoreFeedbacks"
@@ -71,7 +76,7 @@
                                 />
                             }
                             <jhi-course-detail-doughnut-chart
-                                class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4!"
+                                class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4"
                                 [course]="course()!"
                                 [contentType]="DoughnutChartType.AVERAGE_COURSE_SCORE"
                                 [currentPercentage]="courseDTO()?.currentPercentageAverageScore"
@@ -81,17 +86,11 @@
                             @if (irisChatEnabled() || isAthenaEnabled() || isHyperionEnabled() || isAtlasEnabled()) {
                                 @let llmStats = courseDTO();
                                 <jhi-course-detail-doughnut-chart
-                                    class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4!"
+                                    class="doughnut-container w-full px-2 min-[576px]:w-1/2 my-4"
                                     data-testid="course-llm-cost"
                                     [course]="course()!"
                                     [contentType]="DoughnutChartType.CURRENT_LLM_COST"
-                                    [showText]="
-                                        llmStats
-                                            ? llmStats.currentTotalLlmCostInUsd === 0 && llmStats.unpricedLlmRequestCount > 0
-                                                ? ('artemisApp.course.detail.llmCostNotPriced' | artemisTranslate)
-                                                : (llmStats.unpricedLlmRequestCount > 0 ? '≥ ' : '') + (llmStats.currentTotalLlmCostInUsd | number: '1.2-8') + ' USD'
-                                            : undefined
-                                    "
+                                    [showText]="llmCostLabel()"
                                     [unpricedRequests]="llmStats?.unpricedLlmRequestCount ?? 0"
                                     [currentMax]="0"
                                 />
@@ -105,7 +104,7 @@
             <div #chartsViewport class="w-full px-2" style="min-height: 350px"></div>
         }
     }
-    @if (courseDetailSections().length) {
+    @if (courseDetailSections().length && showOverview()) {
         <jhi-detail-overview-list [sections]="courseDetailSections()" class="w-full px-2" />
     }
 </div>

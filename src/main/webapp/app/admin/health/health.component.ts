@@ -5,7 +5,11 @@ import { Subscription } from 'rxjs';
 import { HealthService } from './health.service';
 import { HealthModalComponent } from './health-modal.component';
 import { Health, HealthDetails, HealthKey, HealthStatus } from 'app/admin/health/health.model';
-import { faExclamation, faEye, faSync, faTowerBroadcast, faUpRightFromSquare } from '@fortawesome/free-solid-svg-icons';
+import { faExclamation } from '@fortawesome/free-solid-svg-icons/faExclamation';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
+import { faTowerBroadcast } from '@fortawesome/free-solid-svg-icons/faTowerBroadcast';
+import { faUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faUpRightFromSquare';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { KeyValuePipe } from '@angular/common';
@@ -13,7 +17,10 @@ import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
 import { AdminTitleBarActionsDirective } from 'app/admin/shared/admin-title-bar-actions.directive';
-import { TumAetUiButtonComponent, TumAetUiTableDirective, TumAetUiTagComponent, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 /**
  * Component for displaying system health status.
  * Shows health of various system components like database, mail, etc.
@@ -71,9 +78,16 @@ export class HealthComponent implements OnInit, OnDestroy {
         this.websocketStatusSubscription?.unsubscribe();
     }
 
-    getBadgeSeverity(statusState: HealthStatus): 'success' | 'danger' {
+    /**
+     * DEGRADED marks an optional external system that is not available while the core of Artemis keeps working, so it gets a warning
+     * and not the danger of a failed critical component.
+     */
+    getBadgeSeverity(statusState: HealthStatus): 'success' | 'warn' | 'danger' {
         if (statusState === 'UP') {
             return 'success';
+        }
+        if (statusState === 'DEGRADED') {
+            return 'warn';
         }
         return 'danger';
     }

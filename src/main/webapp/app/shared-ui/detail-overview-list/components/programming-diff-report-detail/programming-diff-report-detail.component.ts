@@ -2,10 +2,12 @@ import { Component, OnDestroy, computed, inject, input } from '@angular/core';
 import type { ProgrammingDiffReportDetail } from 'app/shared-ui/detail-overview-list/detail.model';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { ButtonComponent, ButtonSize, ButtonType, TooltipPlacement } from 'app/shared-ui/components/buttons/button/button.component';
-import { faCodeCompare, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faCodeCompare } from '@fortawesome/free-solid-svg-icons/faCodeCompare';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { GitDiffReportModalComponent, GitDiffReportModalData } from 'app/programming/shared/git-diff-report/git-diff-report-modal/git-diff-report-modal.component';
 
-import { TumAetUiDialogRef, TumAetUiDialogService, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiDialogRef, TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { GitDiffLineStatComponent } from 'app/programming/shared/git-diff-report/git-diff-line-stat/git-diff-line-stat.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';

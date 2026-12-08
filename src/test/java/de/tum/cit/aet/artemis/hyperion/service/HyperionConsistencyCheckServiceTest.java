@@ -39,14 +39,12 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 
-import com.openai.core.JsonValue;
-import com.openai.models.completions.CompletionUsage;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
-import de.tum.cit.aet.artemis.core.config.LLMModelCostConfiguration;
+import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
+import de.tum.cit.aet.artemis.core.config.llm.LlmTestCatalog;
 import de.tum.cit.aet.artemis.core.test_repository.LLMTokenUsageRequestTestRepository;
 import de.tum.cit.aet.artemis.core.test_repository.LLMTokenUsageTraceTestRepository;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
@@ -112,8 +110,8 @@ class HyperionConsistencyCheckServiceTest {
         var llmTokenUsageService = new LLMTokenUsageService(llmTokenUsageTraceRepository, llmTokenUsageRequestRepository, costConfiguration);
         var observationRegistry = ObservationRegistry.create();
         var reviewCommentContextRenderer = new HyperionReviewCommentContextRendererService(commentThreadRepository, JsonObjectMapper.get());
-        this.hyperionConsistencyCheckService = new HyperionConsistencyCheckService(programmingExerciseRepository, chatClient, templateService, exerciseContextRenderer,
-                reviewCommentContextRenderer, observationRegistry, llmTokenUsageService, userRepository, JsonObjectMapper.get());
+        this.hyperionConsistencyCheckService = new HyperionConsistencyCheckService(programmingExerciseRepository, HyperionTestChatClients.returning(chatClient), templateService,
+                exerciseContextRenderer, reviewCommentContextRenderer, observationRegistry, llmTokenUsageService, userRepository, JsonObjectMapper.get());
     }
 
     @Test
@@ -209,7 +207,7 @@ class HyperionConsistencyCheckServiceTest {
             AssistantMessage msg = new AssistantMessage(json);
             var usage = new DefaultUsage(100, 50, 150);
             var metadata = ChatResponseMetadata.builder().model("gpt-5-mini-2024-07-18").usage(usage).build();
-            return new ChatResponse(List.of(new Generation(msg)), metadata);
+            return LlmTestCatalog.tagged(new ChatResponse(List.of(new Generation(msg)), metadata), LlmTestCatalog.PRESET);
         });
 
         ConsistencyCheckResponseDTO resp = hyperionConsistencyCheckService.checkConsistency(exercise.getId());
@@ -226,7 +224,7 @@ class HyperionConsistencyCheckServiceTest {
         assertThat(resp.tokens().total()).isEqualTo(450L);
 
         assertThat(resp.costs()).isNotNull();
-        // Costs use explicitly USD configured rates.
+        // Without a provider amount, the cost comes from the price list entry of the preset that made the call.
         assertThat(resp.costs().totalUsd()).isGreaterThan(0);
     }
 
@@ -244,8 +242,7 @@ class HyperionConsistencyCheckServiceTest {
         when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
             Prompt prompt = invocation.getArgument(0);
             boolean unparseable = prompt.getInstructions().stream().anyMatch(message -> Objects.toString(message.getText(), "").contains("stage::" + failedStage));
-            var nativeUsage = CompletionUsage.builder().promptTokens(100).completionTokens(50).totalTokens(150).putAdditionalProperty("cost", JsonValue.from(callCost))
-                    .putAdditionalProperty("cost_currency", JsonValue.from("USD")).build();
+            var nativeUsage = Map.of("prompt_tokens", 100, "completion_tokens", 50, "cost", callCost, "cost_currency", "USD");
             var metadata = ChatResponseMetadata.builder().model("gpt-5-mini").usage(new DefaultUsage(100, 50, 150, nativeUsage)).build();
             return new ChatResponse(List
                     .of(new Generation(new AssistantMessage(unparseable ? (afterUsageRecorded ? "{\"issues\":[null]}" : "billed output without valid JSON") : "{\"issues\":[]}"))),
@@ -503,19 +500,8 @@ class HyperionConsistencyCheckServiceTest {
         assertThat(promptText).contains("[UNKNOWN/UNKNOWN] Missing metadata but keep text");
     }
 
-    private static LLMModelCostConfiguration createTestConfiguration() {
-        var config = new LLMModelCostConfiguration();
-        var modelCosts = Map.of("gpt-5-mini", createModelCostProperties());
-        config.setModelCosts(new java.util.HashMap<>(modelCosts));
-        return config;
-    }
-
-    private static LLMModelCostConfiguration.ModelCostProperties createModelCostProperties() {
-        var props = new LLMModelCostConfiguration.ModelCostProperties();
-        props.setInputCostPerMillionUsd(0.25f);
-        props.setOutputCostPerMillionUsd(2f);
-        props.setCachedInputCostPerMillionUsd(0.025f);
-        return props;
+    private static LlmProperties createTestConfiguration() {
+        return LlmTestCatalog.priced("gpt-5-mini", LlmTestCatalog.price("gpt-5-mini", 0.25, 0.025, null, 2.0));
     }
 
     private static @NonNull ProgrammingExercise getProgrammingExercise() {

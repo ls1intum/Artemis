@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.course;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -9,15 +10,15 @@ import java.util.Set;
 
 import jakarta.persistence.EntityManagerFactory;
 
-import org.hibernate.SessionFactory;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
-@Isolated("Measures SessionFactory-wide entity-load statistics without concurrent test queries.")
 @WithMockUser(username = CourseHomeLearningIntegrationTest.PREFIX + "student1", roles = "USER")
 class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
@@ -43,6 +43,12 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Autowired
     private CourseHomeLearningService learning;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private TextExerciseUtilService textExercises;
@@ -83,22 +89,12 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
 
     private ZonedDateTime base;
 
-    private boolean statisticsEnabledBefore;
-
     @BeforeEach
     void setup() {
-        statisticsEnabledBefore = entityManagerFactory.unwrap(SessionFactory.class).getStatistics().isStatisticsEnabled();
         userUtilService.addUsers(PREFIX, 2, 1, 0, 1);
         course = courseUtilService.createEnrolledCourse(PREFIX);
         student = userUtilService.getUserByLogin(PREFIX + "student1");
         base = ZonedDateTime.now(ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
-    }
-
-    @AfterEach
-    void restoreStatistics() {
-        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.clear();
-        statistics.setStatisticsEnabled(statisticsEnabledBefore);
     }
 
     @Test
@@ -134,6 +130,44 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
+    void releaseAndDeadlineUseUtcWithNonUtcPostgresSession() {
+        // SET LOCAL TIME ZONE is PostgreSQL syntax; MySQL support is deprecated and its run skips this case.
+        assumeTrue(String.valueOf(jdbcTemplate.queryForObject("SELECT version()", String.class)).contains("PostgreSQL"));
+        var open = exercise(base.minusHours(1), base.plusHours(4));
+        var scheduled = exercise(base.plusMinutes(30), base.plusHours(6));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL TIME ZONE 'Europe/Berlin'");
+            var snapshot = learning.load(course.getId(), student, base.toInstant(), base.minusDays(7).toInstant());
+
+            assertThat(snapshot.progress().releasedExercises()).isOne();
+            assertThat(snapshot.progress().currentlyDueExercises()).isOne();
+            assertThat(snapshot.nextRefreshAt()).isEqualTo(scheduled.getReleaseDate().toInstant());
+            assertThat(snapshot.candidates()).filteredOn(candidate -> candidate.welcomeCase() == CourseHomeWelcomeCase.DEADLINE_SOON).singleElement().satisfies(candidate -> {
+                assertThat(candidate.item().target().id()).isEqualTo(open.getId());
+                assertThat(candidate.item().dueAt()).isEqualTo(open.getDueDate().toInstant());
+            });
+        });
+    }
+
+    @Test
+    void countsSubmittedWorkInTheOpenClosedDueWindow() {
+        var release = base.minusDays(1);
+        var alreadyDue = exercise(release, base);
+        var lastDue = exercise(release, base.plusHours(72));
+        exercise(release, base.plusHours(72).plusSeconds(1));
+        exercise(release, null);
+        submit(alreadyDue, student, true);
+        submit(lastDue, student, true);
+
+        var progress = learning.load(course.getId(), student, base.toInstant(), base.minusDays(7).toInstant()).progress();
+        assertThat(progress.releasedExercises()).isEqualTo(4);
+        assertThat(progress.submittedExercises()).isEqualTo(2);
+        assertThat(progress.currentlyDueExercises()).isOne();
+        assertThat(progress.currentlyDueSubmitted()).isOne();
+    }
+
+    @Test
     void teamSubmissionBelongsToItsMembersAndUnassignedTeamsDoNotCount() {
         var assigned = textExercises.createTeamTextExercise(course, base.minusDays(1), base.plusDays(2), base.plusDays(4));
         var unassigned = textExercises.createTeamTextExercise(course, base.minusDays(1), base.plusDays(2), base.plusDays(4));
@@ -143,6 +177,33 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
         assertThat(result.progress().releasedExercises()).isEqualTo(1);
         assertThat(result.progress().submittedExercises()).isEqualTo(1);
         assertThat(result.candidates()).noneMatch(c -> c.item().target().id() == unassigned.getId());
+    }
+
+    @Test
+    void deadlineSelectsOneEligibleExerciseAndBreaksTiesById() {
+        var release = base.minusDays(1);
+        var due = base.plusHours(72);
+        submit(exercise(release, base.plusHours(1)), student, true);
+        exercise(release, base);
+        exercise(release, due.plusSeconds(1));
+        var first = exercise(release, due);
+        exercise(release, due);
+
+        var snapshot = learning.load(course.getId(), student, base.toInstant(), release.toInstant());
+        assertThat(snapshot.candidates()).filteredOn(candidate -> candidate.welcomeCase() == CourseHomeWelcomeCase.DEADLINE_SOON).singleElement().satisfies(candidate -> {
+            assertThat(candidate.item().target().id()).isEqualTo(first.getId());
+            assertThat(candidate.item().dueAt()).isEqualTo(due.toInstant());
+        });
+    }
+
+    @Test
+    void undatedOpenWorkRemainsAvailableAndInProgressWithoutADeadline() {
+        var open = exercise(base.minusDays(1), null);
+        participation(open, student);
+
+        var snapshot = learning.load(course.getId(), student, base.toInstant(), base.minusDays(7).toInstant());
+        assertThat(snapshot.candidates()).filteredOn(candidate -> candidate.item().target().id() == open.getId()).extracting(candidate -> candidate.welcomeCase())
+                .contains(CourseHomeWelcomeCase.CAUGHT_UP, CourseHomeWelcomeCase.IN_PROGRESS).doesNotContain(CourseHomeWelcomeCase.DEADLINE_SOON);
     }
 
     @Test
@@ -163,25 +224,18 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
-    void summariesStayBoundedAndQueriesDoNotGrowWithTheCourse() {
-        for (int i = 0; i < 10; i++)
+    void largeCourseUsesBoundedQueriesWithoutHydratingEntities() {
+        for (int i = 0; i < 1000; i++)
             exercise(base.minusDays(1), base.plusDays(5));
-        var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-        statistics.setStatisticsEnabled(true);
-        statistics.clear();
-        queryInterceptor.startQueryCount();
-        learning.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant());
-        long smallQueries = queryInterceptor.getQueryCount();
-        for (int i = 0; i < 990; i++)
-            exercise(base.minusDays(1), base.plusDays(5));
-        statistics.clear();
-        queryInterceptor.startQueryCount();
-        var large = learning.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant());
-        assertThat(large.progress().releasedExercises()).isEqualTo(1000);
-        assertThat(large.updates()).hasSizeLessThanOrEqualTo(3);
-        assertThat(large.candidates()).hasSizeLessThanOrEqualTo(6);
-        assertThat(queryInterceptor.getQueryCount()).isPositive().isLessThanOrEqualTo(smallQueries + 2);
-        assertThat(statistics.getEntityLoadCount()).isZero();
+        try (var entityLoads = new RequestEntityLoads(entityManagerFactory)) {
+            queryInterceptor.startQueryCount();
+            var large = learning.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant());
+            assertThat(large.progress().releasedExercises()).isEqualTo(1000);
+            assertThat(large.updates()).hasSizeLessThanOrEqualTo(3);
+            assertThat(large.candidates()).hasSizeLessThanOrEqualTo(5);
+            assertThat(queryInterceptor.getQueryCount()).isEqualTo(2);
+            assertThat(entityLoads.countAll()).isZero();
+        }
     }
 
     @Test

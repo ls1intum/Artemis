@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { faSearch } from '@fortawesome/free-solid-svg-icons';
+import { faSearch } from '@fortawesome/free-solid-svg-icons/faSearch';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { OsDetectorService } from '../services/os-detector.service';
 import { SearchOverlayService } from '../services/search-overlay.service';
@@ -9,7 +9,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     selector: 'jhi-global-search-navbar',
     standalone: true,
     templateUrl: './global-search-navbar.component.html',
-    styleUrls: ['./global-search-navbar.component.scss'],
+    styleUrls: ['./global-search-navbar.component.css'],
     imports: [FaIconComponent, ArtemisTranslatePipe],
 })
 export class GlobalSearchNavbarComponent {

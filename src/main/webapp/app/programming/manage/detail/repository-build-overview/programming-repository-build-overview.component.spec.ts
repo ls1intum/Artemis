@@ -4,7 +4,8 @@ import { By } from '@angular/platform-browser';
 import { RouterLink, provideRouter } from '@angular/router';
 import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
 import { of, throwError } from 'rxjs';
-import { TumAetUiButtonDirective, TumAetUiCardComponent } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
 import { ProgrammingRepositoryBuildOverviewComponent } from './programming-repository-build-overview.component';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { ProgrammingExercise, ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
@@ -116,6 +117,10 @@ describe('ProgrammingRepositoryBuildOverviewComponent', () => {
         await fixture.whenStable();
     }
 
+    const viewLinks = () => fixture.debugElement.queryAll(By.css('[data-testid="view-repository-button"]'));
+    // The links to the read-only code view are navigation next to the build result; the submission links are what the other tests count
+    const routerLinksExceptViewLinks = () => fixture.debugElement.queryAll(By.directive(RouterLink)).filter((link) => link.attributes['data-testid'] !== 'view-repository-button');
+
     it('pairs each repository with its live familiar result and renders shared repositories and comparison once', async () => {
         await render();
         const panels = fixture.debugElement.queryAll(By.css('[data-testid="template-build-panel"], [data-testid="solution-build-panel"]'));
@@ -142,7 +147,7 @@ describe('ProgrammingRepositoryBuildOverviewComponent', () => {
         const sharedRepository = fixture.nativeElement.querySelector('[data-testid="auxiliary-repository"]') as HTMLElement;
         const comparison = fixture.nativeElement.querySelector('[data-testid="repository-comparison"]') as HTMLElement;
         expect(sharedRepository.compareDocumentPosition(comparison) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(fixture.debugElement.queryAll(By.directive(RouterLink)).map((link) => (link.nativeElement as HTMLAnchorElement).getAttribute('href'))).toEqual([
+        expect(routerLinksExceptViewLinks().map((link) => (link.nativeElement as HTMLAnchorElement).getAttribute('href'))).toEqual([
             '/course-management/3/programming-exercises/12/participations/1/submissions?isTmpOrSolutionProgrParticipation=true',
             '/course-management/3/exams/4/exercise-groups/5/programming-exercises/12/participations/2?isTmpOrSolutionProgrParticipation=true',
         ]);
@@ -154,6 +159,45 @@ describe('ProgrammingRepositoryBuildOverviewComponent', () => {
         expect(codes[0].repositoryViewLink()).toEqual(['.', 'repository', RepositoryType.TEMPLATE]);
         expect(codes[1].repositoryViewLink()).toEqual(['.', 'repository', RepositoryType.SOLUTION]);
         expect(fixture.nativeElement.querySelector('[data-testid="edit-repository-button"]')).toBeNull();
+    });
+
+    it('links each repository straight to its read-only code view next to the code and download buttons', async () => {
+        await render();
+        const links = viewLinks();
+        expect(links.map((link) => (link.nativeElement as HTMLAnchorElement).getAttribute('href'))).toEqual([
+            '/repository/TEMPLATE',
+            '/repository/SOLUTION',
+            '/repository/TESTS',
+            '/repository/AUXILIARY/9',
+        ]);
+        // Every row offers code, view and download in this order, so the instructor finds the same controls beside each repository
+        for (const link of links) {
+            const actions = link.parent!;
+            const order = Array.from(actions.nativeElement.children as HTMLCollectionOf<HTMLElement>).map((child) => child.tagName.toLowerCase());
+            expect(order).toEqual(['jhi-code-button', 'a', 'jhi-programming-exercise-instructor-repo-download']);
+        }
+    });
+
+    it('names the download buttons shortly and leaves the clone URL to the code button', async () => {
+        await render();
+        const downloads = fixture.debugElement
+            .queryAll(By.directive(ProgrammingExerciseInstructorRepoDownloadComponent))
+            .map((element) => element.componentInstance as ProgrammingExerciseInstructorRepoDownloadComponent);
+        expect(downloads).toHaveLength(4);
+        expect(downloads.every((download) => download.title() === 'artemisApp.programmingExercise.repositoryBuildOverview.download')).toBe(true);
+        const text = fixture.nativeElement.textContent as string;
+        for (const uri of ['https://git/template', 'https://git/solution', 'https://git/tests', 'https://git/library']) {
+            expect(text).not.toContain(uri);
+        }
+    });
+
+    it('offers no code view for a repository that does not exist yet', async () => {
+        detail.data.templateStatus.participation = undefined;
+        detail.data.exercise.templateParticipation = undefined;
+        detail.data.exercise.testRepositoryUri = undefined;
+        detail.data.exercise.auxiliaryRepositories = [];
+        await render();
+        expect(viewLinks().map((link) => (link.nativeElement as HTMLAnchorElement).getAttribute('href'))).toEqual(['/repository/SOLUTION']);
     });
 
     it('uses configured paths and optional solution checkout independently for each build', async () => {
@@ -183,7 +227,7 @@ describe('ProgrammingRepositoryBuildOverviewComponent', () => {
         await render();
         expect(fixture.debugElement.queryAll(By.directive(UpdatingResultComponent))).toHaveLength(0);
         expect(fixture.debugElement.queryAll(By.directive(ProgrammingExerciseInstructorTriggerBuildButtonComponent))).toHaveLength(0);
-        expect(fixture.debugElement.queryAll(By.directive(RouterLink))).toHaveLength(0);
+        expect(routerLinksExceptViewLinks()).toHaveLength(0);
         expect(getDirectories).not.toHaveBeenCalled();
         (detail.data.templateStatus.loading as WritableSignal<boolean>).set(false);
         await fixture.whenStable();

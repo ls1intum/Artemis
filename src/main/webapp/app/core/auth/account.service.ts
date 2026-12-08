@@ -11,7 +11,6 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { Exercise, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Authority, IS_AT_LEAST_ADMIN, IS_AT_LEAST_SUPER_ADMIN, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { TranslateService } from '@ngx-translate/core';
-import { EntityResponseType } from 'app/assessment/shared/services/complaint.service';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import dayjs from 'dayjs/esm';
 import { MODULE_FEATURE_PASSKEY, MODULE_FEATURE_PASSKEY_REQUIRE_ADMIN, addPublicFilePrefix } from 'app/app.constants';
@@ -93,9 +92,7 @@ export class AccountService implements IAccountService {
 
     private handleSideEffectsWhenUserLogsInOrOut(): void {
         const isAuthenticated = this.authenticated();
-        // Alert subscribers about user updates, that is when the user logs in or logs out (undefined).
         const user = isAuthenticated ? untracked(() => this.userIdentity()) : undefined;
-        this.authenticationState.next(user);
 
         // We only subscribe the feature toggle updates when the user is logged in, otherwise we unsubscribe them.
         if (user) {
@@ -107,6 +104,8 @@ export class AccountService implements IAccountService {
             }
             this.featureToggleService.unsubscribeFeatureToggleUpdates();
         }
+        // Subscribers can immediately watch a topic on the client created for this sign-in.
+        this.authenticationState.next(user);
     }
 
     private fetch(): Observable<HttpResponse<User>> {
@@ -426,20 +425,10 @@ export class AccountService implements IAccountService {
     }
 
     /**
-     * Sends a request to the server to delete the user's current vcsAccessToken
+     * Sends a request to the server to revoke the user's deprecated personal VCS access token
      */
     deleteUserVcsAccessToken(): Observable<void> {
         return this.http.delete<void>('api/account/user-vcs-access-token');
-    }
-
-    /**
-     * Sends a request to the server to create a new vcsAccessToken for the user
-     *
-     * @param expiryDate The expiry date which should get set for the vcsAccessToken
-     */
-    addNewVcsAccessToken(expiryDate: string): Observable<EntityResponseType> {
-        const params = new HttpParams().set('expiryDate', expiryDate);
-        return this.http.put<User>('api/account/user-vcs-access-token', null, { observe: 'response', params });
     }
 
     /**
@@ -488,6 +477,27 @@ export class AccountService implements IAccountService {
      */
     restoreUserLLMSelectionDecision(accepted: LLMSelectionDecision | undefined, timestamp: dayjs.Dayjs | undefined): void {
         this.applyLLMSelectionDecision(accepted, timestamp);
+    }
+
+    /**
+     * Re-reads the user's current AI Experience choice from the server and patches it onto the cached identity.
+     * `userIdentity` is only ever updated by this tab's own writes (accepting/declining, or this refresh), so a
+     * choice made in another tab is otherwise invisible here until a full reload. Anything that gates a real,
+     * server-visible action on the choice (e.g. requesting AI feedback) must call this immediately beforehand
+     * instead of trusting the cached signal. Patches only the two related fields via {@link applyLLMSelectionDecision}
+     * rather than replacing the whole identity, so nothing else observing `userIdentity` (authenticated(), the
+     * websocket/feature-toggle login effect, ...) sees a spurious flicker. Errors propagate: a caller about to send
+     * a request must not fall back to a cached choice that another tab may already have revoked.
+     */
+    refreshSelectedLLMUsage(): Observable<LLMSelectionDecision | undefined> {
+        return this.fetch().pipe(
+            map((response) => {
+                const selection = response.body?.selectedLLMUsage;
+                const timestamp = response.body?.selectedLLMUsageTimestamp;
+                this.applyLLMSelectionDecision(selection, timestamp ? dayjs(timestamp) : undefined);
+                return selection;
+            }),
+        );
     }
 
     private applyLLMSelectionDecision(accepted: LLMSelectionDecision | undefined, timestamp: dayjs.Dayjs | undefined): void {

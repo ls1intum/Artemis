@@ -4,7 +4,11 @@ import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { Subscription } from 'rxjs';
-import { faAngleDown, faAngleUp, faArrowDown19, faArrowUp19, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
+import { faAngleUp } from '@fortawesome/free-solid-svg-icons/faAngleUp';
+import { faArrowDown19 } from '@fortawesome/free-solid-svg-icons/faArrowDown19';
+import { faArrowUp19 } from '@fortawesome/free-solid-svg-icons/faArrowUp19';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { SizeProp } from '@fortawesome/fontawesome-svg-core';
 import { CourseCardHeaderComponent } from '../course-card-header/course-card-header.component';
 import { CourseForArchiveDTO } from 'app/course/shared/entities/course-for-archive-dto';
@@ -14,14 +18,14 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CommonModule } from '@angular/common';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { addPublicFilePrefix } from 'app/app.constants';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 
 @Component({
     selector: 'jhi-course-archive',
     templateUrl: './course-archive.component.html',
-    styleUrls: ['./course-archive.component.scss'],
+    styleUrls: ['./course-archive.component.css'],
     imports: [
         CourseCardHeaderComponent,
         SearchFilterComponent,

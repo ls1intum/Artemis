@@ -3,6 +3,8 @@ package de.tum.cit.aet.artemis.localci.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,6 +15,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +32,9 @@ import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
+import de.tum.cit.aet.artemis.core.service.distributed.api.map.listener.MapEntryRemovedEvent;
 import de.tum.cit.aet.artemis.core.service.distributed.api.queue.DistributedQueue;
+import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.localci.test_repository.BuildJobTestRepository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
@@ -124,14 +129,14 @@ class SharedQueueManagementServiceOrphanedJobsTest {
         sharedQueueManagementService.requeueJobsOfVanishedAgents();
 
         verify(buildJobQueue, never()).add(any());
-        verify(processingJobs, never()).remove(anyString());
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(any());
     }
 
     @Test
     void requeue_forAJobOfAnAgentThatIsGone_putsItBackOnTheQueueForAnyAgent() {
         withRegisteredAgents(agentInformation(LIVE_AGENT));
         withProcessingJobs(longRunningJobOn(VANISHED_AGENT, "orphan"));
-        when(processingJobs.remove("orphan")).thenReturn(longRunningJobOn(VANISHED_AGENT, "orphan"));
+        when(distributedDataAccessService.removeProcessingAttempt(argThat(job -> job != null && job.id().equals("orphan")))).thenReturn(true);
 
         sharedQueueManagementService.requeueJobsOfVanishedAgents();
 
@@ -142,7 +147,7 @@ class SharedQueueManagementServiceOrphanedJobsTest {
         // The dead agent must not be named on the retry, otherwise no other agent would consider the job to be theirs.
         assertThat(requeued.getValue().buildAgent().name()).isEmpty();
         // Taking the job out of the processing map is what stops a second node from re-queuing it as well.
-        verify(processingJobs).remove("orphan");
+        verify(distributedDataAccessService).removeProcessingAttempt(argThat(job -> job.id().equals("orphan")));
     }
 
     @Test
@@ -150,7 +155,7 @@ class SharedQueueManagementServiceOrphanedJobsTest {
         // Every core node sees the same vanished agent, so the map removal is the only thing that decides who re-queues.
         withRegisteredAgents(agentInformation(LIVE_AGENT));
         withProcessingJobs(longRunningJobOn(VANISHED_AGENT, "orphan"));
-        when(processingJobs.remove("orphan")).thenReturn(null);
+        when(distributedDataAccessService.removeProcessingAttempt(argThat(job -> job != null && job.id().equals("orphan")))).thenReturn(false);
 
         sharedQueueManagementService.requeueJobsOfVanishedAgents();
 
@@ -163,7 +168,7 @@ class SharedQueueManagementServiceOrphanedJobsTest {
         // A job that fails on every agent would otherwise circle the cluster forever and never produce a result for the student.
         withRegisteredAgents(agentInformation(LIVE_AGENT));
         withProcessingJobs(jobOn(VANISHED_AGENT, "hopeless", 5, ZonedDateTime.now().minusMinutes(10)));
-        when(processingJobs.remove("hopeless")).thenReturn(jobOn(VANISHED_AGENT, "hopeless", 5, ZonedDateTime.now().minusMinutes(10)));
+        when(distributedDataAccessService.removeProcessingAttempt(argThat(job -> job != null && job.id().equals("hopeless")))).thenReturn(true);
 
         sharedQueueManagementService.requeueJobsOfVanishedAgents();
 
@@ -180,7 +185,7 @@ class SharedQueueManagementServiceOrphanedJobsTest {
         sharedQueueManagementService.requeueJobsOfVanishedAgents();
 
         verify(buildJobQueue, never()).add(any());
-        verify(processingJobs, never()).remove(anyString());
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(any());
     }
 
     @Test
@@ -192,7 +197,7 @@ class SharedQueueManagementServiceOrphanedJobsTest {
                 new JobTimingInfo(ZonedDateTime.now().minusMinutes(5), null, null, null, 60),
                 new BuildConfig(null, null, "commit", "commit", "commit", "main", null, null, false, false, List.of(), 0, null, null, null, null), null, null);
         withProcessingJobs(noStartDate);
-        when(processingJobs.remove("no-start")).thenReturn(noStartDate);
+        when(distributedDataAccessService.removeProcessingAttempt(argThat(job -> job != null && job.id().equals("no-start")))).thenReturn(true);
 
         sharedQueueManagementService.requeueJobsOfVanishedAgents();
 
@@ -204,14 +209,78 @@ class SharedQueueManagementServiceOrphanedJobsTest {
         // One unusable entry must not stop the sweep, or a single bad job would strand every other orphaned build.
         withRegisteredAgents(agentInformation(LIVE_AGENT));
         withProcessingJobs(longRunningJobOn(VANISHED_AGENT, "explodes"), longRunningJobOn(VANISHED_AGENT, "recoverable"));
-        when(processingJobs.remove("explodes")).thenThrow(new IllegalStateException("the distributed map is unavailable"));
-        when(processingJobs.remove("recoverable")).thenReturn(longRunningJobOn(VANISHED_AGENT, "recoverable"));
+        when(distributedDataAccessService.removeProcessingAttempt(argThat(job -> job != null && job.id().equals("explodes"))))
+                .thenThrow(new IllegalStateException("the distributed map is unavailable"));
+        when(distributedDataAccessService.removeProcessingAttempt(argThat(job -> job != null && job.id().equals("recoverable")))).thenReturn(true);
 
         sharedQueueManagementService.requeueJobsOfVanishedAgents();
 
         ArgumentCaptor<BuildJobQueueItem> requeued = ArgumentCaptor.captor();
         verify(buildJobQueue).add(requeued.capture());
         assertThat(requeued.getValue().id()).isEqualTo("recoverable");
+    }
+
+    @Test
+    void delayedRemovalEventRetriesOnlyJobsOfTheRemovedProcess() {
+        var old = agentInformation(LIVE_AGENT);
+        var replacement = new BuildAgentInformation(new BuildAgentDTO(LIVE_AGENT, "new-process", "Replacement"), 1, 0, List.of(), null, null, null, 0);
+        var oldJob = longRunningJobOn(LIVE_AGENT, "old-job");
+        var newJob = new BuildJobQueueItem(longRunningJobOn(LIVE_AGENT, "new-job"), replacement.buildAgent(), 0);
+        DistributedMap<String, BuildAgentInformation> registrations = new LocalDataProviderService().getMap("agents");
+        registrations.put(LIVE_AGENT, replacement);
+        when(distributedDataAccessService.getDistributedBuildAgentInformation()).thenReturn(registrations);
+        when(distributedDataAccessService.removeProcessingAttempt(oldJob)).thenReturn(true);
+        withProcessingJobs(oldJob, newJob);
+
+        sharedQueueManagementService.new BuildAgentListener().entryRemoved(new MapEntryRemovedEvent<>(LIVE_AGENT, old));
+
+        verify(distributedDataAccessService).removeProcessingAttempt(oldJob);
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(newJob);
+    }
+
+    @Test
+    void delayedRemovalEventAfterRejoiningWithConfiguredNameKeepsLiveJobs() {
+        var rejoined = agentInformation(LIVE_AGENT);
+        DistributedMap<String, BuildAgentInformation> registrations = new LocalDataProviderService().getMap("agents");
+        registrations.put(LIVE_AGENT, rejoined);
+        when(distributedDataAccessService.getDistributedBuildAgentInformation()).thenReturn(registrations);
+        withProcessingJobs(longRunningJobOn(LIVE_AGENT, "live-job"));
+
+        sharedQueueManagementService.new BuildAgentListener().entryRemoved(new MapEntryRemovedEvent<>(LIVE_AGENT, rejoined));
+
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(any());
+    }
+
+    @Test
+    void sweepRecoversOldProcessJobsEvenWhenAReplacementHasTheSameName() {
+        var oldJob = longRunningJobOn(LIVE_AGENT, "old-job");
+        var replacement = new BuildAgentInformation(new BuildAgentDTO(LIVE_AGENT, "new-process", "Replacement"), 1, 0, List.of(), null, null, null, 0);
+        withProcessingJobs(oldJob);
+        withRegisteredAgents(replacement);
+        when(distributedDataAccessService.removeProcessingAttempt(oldJob)).thenReturn(true);
+
+        sharedQueueManagementService.requeueJobsOfVanishedAgents();
+
+        verify(distributedDataAccessService).removeProcessingAttempt(oldJob);
+        verify(buildJobQueue).add(any());
+    }
+
+    @Test
+    void disconnectKeepsReplacementThatRegisteredWhileMembershipWasChecked() {
+        var old = agentInformation(LIVE_AGENT);
+        var replacement = new BuildAgentInformation(new BuildAgentDTO(LIVE_AGENT, "new-process", "Replacement"), 1, 0, List.of(), null, null, null, 0);
+        DistributedMap<String, BuildAgentInformation> registrations = new LocalDataProviderService().getMap("agents");
+        registrations.put(LIVE_AGENT, old);
+        when(distributedDataAccessService.getDistributedBuildAgentInformation()).thenReturn(registrations);
+        doCallRealMethod().when(distributedDataAccessService).removeBuildAgentRegistration(LIVE_AGENT, old.buildAgent().memberAddress(), true);
+        when(distributedDataAccessService.getClusterMemberAddresses()).thenAnswer(_ -> {
+            registrations.put(LIVE_AGENT, replacement);
+            return Set.of("core", "new-process");
+        });
+
+        sharedQueueManagementService.handleClientDisconnection(old.buildAgent().memberAddress());
+
+        assertThat(registrations.get(LIVE_AGENT)).isEqualTo(replacement);
     }
 
     @Test

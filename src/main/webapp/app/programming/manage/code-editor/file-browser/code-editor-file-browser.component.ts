@@ -5,18 +5,16 @@ import { catchError, finalize, map as rxMap, switchMap, tap } from 'rxjs/operato
 import { fromPairs, toPairs } from 'lodash-es';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { CodeEditorFileBrowserDeleteComponent } from 'app/programming/manage/code-editor/file-browser/delete/code-editor-file-browser-delete';
-import {
-    faAngleDoubleDown,
-    faAngleDoubleUp,
-    faChevronLeft,
-    faChevronRight,
-    faCircleNotch,
-    faFile,
-    faFolder,
-    faFolderOpen,
-    faListAlt,
-    faPlus,
-} from '@fortawesome/free-solid-svg-icons';
+import { faAngleDoubleDown } from '@fortawesome/free-solid-svg-icons/faAngleDoubleDown';
+import { faAngleDoubleUp } from '@fortawesome/free-solid-svg-icons/faAngleDoubleUp';
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faFile } from '@fortawesome/free-solid-svg-icons/faFile';
+import { faFolder } from '@fortawesome/free-solid-svg-icons/faFolder';
+import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
+import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { TEXT_FILE_EXTENSIONS } from 'app/foundation/constants/file-extensions.constants';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -47,7 +45,7 @@ import { CodeEditorConflictStateService } from 'app/programming/shared/code-edit
 import { findItemInList } from 'app/programming/shared/code-editor/treeview/helpers/tree-view-helper';
 import { CodeEditorFileSyncService } from 'app/exercise/synchronization/services/code-editor-file-sync.service';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 
 export type InteractableEvent = {
     // Click event object; contains target information (used to blur the clicked header)
@@ -64,7 +62,7 @@ export interface FileTreeItem extends TreeItem<string> {
 @Component({
     selector: 'jhi-code-editor-file-browser',
     templateUrl: './code-editor-file-browser.component.html',
-    styleUrls: ['./code-editor-file-browser.scss'],
+    styleUrls: ['./code-editor-file-browser.css'],
     imports: [
         FaIconComponent,
         CodeEditorFileBrowserDeleteComponent,
@@ -136,7 +134,8 @@ export class CodeEditorFileBrowserComponent implements OnInit, OnDestroy {
     participation = input<Participation>();
     showEditorInstructions = input(true);
     selectedFile = input<string | undefined>();
-    canSelectFile = input<() => boolean>();
+    /** Keeps the current file selected, for example while it has unsaved inline feedback. */
+    fileSelectionLocked = input(false);
     disableActions = input<boolean>(false);
     displayOnly = input<boolean>(false);
     unsavedFiles = input<string[]>([]);
@@ -160,6 +159,8 @@ export class CodeEditorFileBrowserComponent implements OnInit, OnDestroy {
     onToggleCollapse = output<InteractableEvent>();
     onFileChange = output<[string[], FileChange, boolean?]>();
     selectedFileChange = output<string | undefined>();
+    /** Emitted when another file is clicked while {@link fileSelectionLocked} keeps the current one selected. */
+    fileSelectionBlocked = output<void>();
     commitStateChange = output<CommitState>();
     onError = output<string>();
     repositoryFilesLoaded = output<void>();
@@ -384,7 +385,8 @@ export class CodeEditorFileBrowserComponent implements OnInit, OnDestroy {
      */
     handleNodeSelected(item: TreeViewItem<string>) {
         if (item && item.value !== this.selectedFile()) {
-            if (this.canSelectFile()?.() === false) {
+            if (this.fileSelectionLocked()) {
+                this.fileSelectionBlocked.emit();
                 return;
             }
             item.checked = true;

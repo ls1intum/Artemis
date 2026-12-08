@@ -1,21 +1,21 @@
+import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
-import { Component, OnDestroy, computed, inject, input, viewChildren } from '@angular/core';
-import { faCrosshairs, faInfoCircle, faMinus, faPlus } from '@fortawesome/free-solid-svg-icons';
+import { Component, OnDestroy, computed, effect, inject, input, viewChildren } from '@angular/core';
+import { faCrosshairs } from '@fortawesome/free-solid-svg-icons/faCrosshairs';
+import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
+import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { ExpandableSectionComponent } from 'app/assessment/manage/assessment-instructions/expandable-section/expandable-section.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
-import {
-    TumAetUiButtonComponent,
-    TumAetUiButtonDirective,
-    TumAetUiCheckboxComponent,
-    TumAetUiMessageComponent,
-    TumAetUiTagComponent,
-    TumAetUiTooltipDirective,
-} from '@tumaet/ui-angular';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
@@ -30,20 +30,20 @@ export interface SortedGradingCriterion {
 @Component({
     selector: 'jhi-structured-grading-instructions-assessment-layout',
     templateUrl: './structured-grading-instructions-assessment-layout.component.html',
-    styleUrls: ['./structured-grading-instructions-assessment-layout.component.scss'],
+    styleUrls: ['./structured-grading-instructions-assessment-layout.component.css'],
     imports: [
         FaIconComponent,
         TranslateDirective,
         ExpandableSectionComponent,
+        TumAetUiTooltipDirective,
         HelpIconComponent,
         MarkdownDirective,
         TumAetUiCheckboxComponent,
         TumAetUiTagComponent,
-        TumAetUiButtonComponent,
-        TumAetUiButtonDirective,
-        TumAetUiMessageComponent,
-        TumAetUiTooltipDirective,
         ArtemisTranslatePipe,
+        TumAetUiButtonDirective,
+        TumAetUiButtonComponent,
+        TumAetUiMessageComponent,
     ],
 })
 export class StructuredGradingInstructionsAssessmentLayoutComponent implements OnDestroy {
@@ -61,6 +61,10 @@ export class StructuredGradingInstructionsAssessmentLayoutComponent implements O
     faPlus = faPlus;
 
     readonly expandableSections = viewChildren(ExpandableSectionComponent);
+
+    constructor() {
+        effect(() => this.selectionService.setCriteria(this.criteria() ?? []));
+    }
 
     /**
      * Preserve the instructor's rubric order in the assessment editor.
@@ -141,29 +145,9 @@ export class StructuredGradingInstructionsAssessmentLayoutComponent implements O
         });
     }
 
-    /** One more application, while a finite usage limit (if any) still has room. */
-    incrementApplication(event: Event, instruction: GradingInstruction): void {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!this.isDraggable(instruction)) {
-            return;
-        }
-        this.selectionService.addApplication(instruction);
-    }
-
-    /** One fewer application owned by the feedback list. Referenced-only applications stay put. */
-    decrementApplication(event: Event, instruction: GradingInstruction): void {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!this.selectionService.isRemovable(instruction)) {
-            return;
-        }
-        this.selectionService.removeOneApplication(instruction);
-    }
-
     /**
-     * {@link GradingInstruction.usageCount} of 1 is a single application. Zero/unset means unlimited, and any higher
-     * value is a finite multi-use limit — both need the stepper once applied.
+     * {@link GradingInstruction.usageCount} of 1 is a single application, which the checkbox covers. Zero/unset means
+     * unlimited, and any higher value is a finite multi-use limit; both show the stepper.
      */
     isMultiUse(instruction: GradingInstruction): boolean {
         return (instruction.usageCount ?? 0) !== 1;
@@ -183,19 +167,11 @@ export class StructuredGradingInstructionsAssessmentLayoutComponent implements O
             event.preventDefault();
             return;
         }
-        // The mimetype has to be text/plain to enable dragging into an external application, e.g, Apollon
-        event.dataTransfer?.setData('text/plain', JSON.stringify(instruction));
+        // The mimetype has to be text/plain to enable dragging into an external application, e.g, Apollon, which shows
+        // the title of the instruction's criterion on the assessment it links.
+        event.dataTransfer?.setData('text/plain', JSON.stringify(this.selectionService.withCriterionTitle(instruction)));
     }
-    /** Selects an instruction for application to a feedback target without dragging. */
-    armInstruction(event: Event, instruction: GradingInstruction): void {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!this.allowArming() || !this.isDraggable(instruction)) {
-            return;
-        }
-        this.selectionService.toggleArmedInstruction(instruction);
-    }
-
+    /** An assessment shows one instruction list; once it is gone, nothing would show which instruction is armed. */
     ngOnDestroy(): void {
         this.selectionService.clearArmedInstruction();
     }

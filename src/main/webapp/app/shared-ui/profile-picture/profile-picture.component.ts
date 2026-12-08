@@ -1,5 +1,5 @@
 import { Component, computed, input } from '@angular/core';
-import { faCog } from '@fortawesome/free-solid-svg-icons';
+import { faCog } from '@fortawesome/free-solid-svg-icons/faCog';
 import { getInitialsFromString } from 'app/foundation/util/text.utils';
 import { getBackgroundColorHue } from 'app/foundation/util/color.utils';
 import { RouterLink } from '@angular/router';
@@ -9,7 +9,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 @Component({
     selector: 'jhi-profile-picture',
     templateUrl: './profile-picture.component.html',
-    styleUrls: ['./profile-picture.component.scss'],
+    styleUrls: ['./profile-picture.component.css'],
     imports: [NgOptimizedImage, RouterLink, CommonModule, FontAwesomeModule],
 })
 export class ProfilePictureComponent {

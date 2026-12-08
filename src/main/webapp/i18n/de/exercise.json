@@ -5,6 +5,11 @@
                 "title": "Übungen",
                 "createLabel": "Übung erstellen"
             },
+            "editor": {
+                "activeSettings": "Aktive erweiterte Einstellungen",
+                "customChannel": "Eigener Kanalname",
+                "textSubmission": "Studierende geben ihre Antwort als Text in Artemis ein."
+            },
             "sections": {
                 "general": "Allgemein",
                 "mode": "Modus",
@@ -21,13 +26,14 @@
             "updated": "Übung aktualisiert mit ID {{ param }}",
             "deleted": "Übung gelöscht mit ID {{ param }}",
             "delete": {
-                "question": "Soll die Übung <strong>{{ title }}</strong> des <strong class=\"text-danger\">{{ courseType }}</strong> <strong>{{ courseTitle }}</strong> wirklich dauerhaft gelöscht werden? Diese Aktion kann <strong class=\"text-danger\">NICHT</strong> rückgängig gemacht werden!",
+                "question": "Soll die Übung <strong>{{ title }}</strong> des <strong class=\"text-state-danger\">{{ courseType }}</strong> <strong>{{ courseTitle }}</strong> wirklich dauerhaft gelöscht werden? Diese Aktion kann <strong class=\"text-state-danger\">NICHT</strong> rückgängig gemacht werden!",
                 "typeNameToConfirm": "Bitte gib den Namen der Übung zur Bestätigung ein.",
                 "testCourse": "Testkurses",
                 "realCourse": "echten Kurses",
                 "summary": {
                     "title": "Was gelöscht wird",
                     "category": {
+                        "regenerateExams": "Generiere die individuellen Klausuren vor Klausurbeginn erneut und bereite anschließend den Aufgabenstart vor.",
                         "studentWork": "Studierendenleistungen",
                         "assessment": "Bewertung",
                         "plagiarism": "Plagiatsprüfungen",
@@ -38,7 +44,7 @@
                     "numberOfStudentParticipations": "Teilnahmen von Studierenden",
                     "numberOfTeams": "Teams",
                     "numberOfSubmissions": "Abgaben",
-                    "numberOfStudentExams": "Klausuren von Studierenden, die diese Aufgabe enthalten",
+                    "numberOfStudentExams": "Individuelle Klausuren, aus denen diese Aufgabe entfernt wird",
                     "numberOfResults": "Ergebnisse",
                     "numberOfAssessments": "Manuelle Bewertungen",
                     "numberOfComplaints": "Beschwerden und Feedback-Anfragen",
@@ -107,6 +113,7 @@
                 "fileTypeNotSupportedError": "Der Dateityp wird nicht unterstützt. Wähle eine Datei mit der Endung .zip.",
                 "noExerciseDetailsJson": "Das Zip-Archiv enthält nicht genau eine JSON-Datei mit den Aufgabendetails.",
                 "exerciseTypeDoesntMatch": "Die Datei enthält keine Aufgabe des gewählten Typs.",
+                "questionsExport": "Das Zip-Archiv enthält die Fragen eines Quiz, keine Quiz-Aufgabe. Importiere es im Quiz-Editor mit \"Fragen importieren (JSON/Zip)\" oder importiere ein Zip-Archiv, das du mit \"Export\" in der Aufgabenübersicht eines Quiz heruntergeladen hast.",
                 "missingImage": "Das Zip-Archiv enthält das Bild {{ fileName }} nicht.",
                 "imageUploadFailed": "Das Bild {{ fileName }} konnte nicht hochgeladen werden.",
                 "importFailed": "Der Aufgabenimport konnte nicht vorbereitet werden. Bitte versuche es erneut."
@@ -258,6 +265,8 @@
             "personalRepositoryOnline": "Dein persönliches Repository wurde eingerichtet. Klicke auf den Button <i>Programmiereditor öffnen</i>!",
             "resumeProgrammingExercise": "Die Aufgabe wurde wieder aufgenommen. Du kannst nun weiterarbeiten!",
             "feedbackRequestSent": "Deine Feedbackanfrage wurde gesendet.",
+            "aiExperienceRefreshFailed": "Deine KI-Erfahrung konnte nicht geprüft werden, daher wurde kein Feedback angefordert. Bitte versuche es erneut.",
+            "aiExperienceSaveFailed": "Deine KI-Erfahrung konnte nicht gespeichert werden. Bitte versuche es erneut.",
             "feedbackRequestAlreadySent": "Deine Feedbackanfrage wurde bereits gesendet.",
             "noSubmissionExists": "Um eine Feedbackanfrage zu senden, brauchst du mindestens eine Abgabe.",
             "lockRepositoryWarning": "Dein Repository wird gesperrt. Du kannst erst weiterarbeiten wenn deine Feedbackanfrage beantwortet wird.",
@@ -270,8 +279,13 @@
             "noAthenaFeedbackOnEmptySubmission": "Du kannst kein KI-Feedback für eine leere Abgabe anfordern.",
             "aiFeedbackPopover": {
                 "title": "KI-Feedback",
-                "description": "Du kannst KI-generiertes Feedback zu deiner Abgabe anfordern. Dieses Feedback ist vorläufig und kann Fehler enthalten. Bitte überprüfe wichtige Informationen.",
-                "selectedAiType": "Deine aktuelle KI-Auswahl: {{ type }}",
+                "description": "Erhalte KI-generiertes Feedback zu deiner Abgabe. Es ist vorläufig und kann Fehler enthalten. Bitte überprüfe wichtige Informationen.",
+                "descriptionDisabled": "Diese Aufgabe unterstützt KI-generiertes Feedback zu deiner Abgabe. Wähle Cloud oder Lokal als deine KI-Erfahrung, um es zu erhalten.",
+                "descriptionNoAi": "Ändere deine KI-Erfahrung zu Cloud oder Lokal, um KI-generiertes Feedback zu erhalten.",
+                "descriptionDisabledCloudOnly": "Diese Aufgabe unterstützt KI-generiertes Feedback zu deiner Abgabe. Wähle Cloud als deine KI-Erfahrung, um es zu erhalten.",
+                "descriptionNoAiCloudOnly": "Ändere deine KI-Erfahrung zu Cloud, um KI-generiertes Feedback zu erhalten.",
+                "selectedAiType": "Verwendet: {{ type }}",
+                "dontShowAgain": "Nicht mehr anzeigen",
                 "aiType": {
                     "CLOUD_AI": "Cloud KI",
                     "LOCAL_AI": "Lokale KI"
@@ -386,8 +400,8 @@
                 "packageName": {
                     "undefined": "Du musst einen Package-Namen angeben.",
                     "pattern": {
-                        "JAVA": "Der Package-Name muss aus einem oder mehreren gültigen Java-Bezeichnern bestehen, die mit '.' getrennt sind, z.B. \"net.java\".",
-                        "KOTLIN": "Der Package-Name muss aus einem oder mehreren gültigen Kotlin-Bezeichnern bestehen, die mit '.' getrennt sind, z.B. \"net.kotlin\".",
+                        "JAVA": "Der Package-Name muss aus einem oder mehreren gültigen Java-Bezeichnern bestehen, die mit '.' getrennt sind, z.B. \"net.java\". Die Namen \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" und \"com.tngtech\" sind nicht erlaubt, ebenso wenig Namen innerhalb eines Packages, das für die Tests und ihre Bibliotheken reserviert ist, etwa \"java\", \"org.apache\", \"org.junit\" oder \"de.tum.cit.ase.ares\" (z.B. \"java.util\").",
+                        "KOTLIN": "Der Package-Name muss aus einem oder mehreren gültigen Kotlin-Bezeichnern bestehen, die mit '.' getrennt sind, z.B. \"net.kotlin\". Die Namen \"de\", \"de.tum\", \"de.tum.cit\", \"de.tum.cit.ase\", \"com\", \"org\", \"net\", \"com.ibm\" und \"com.tngtech\" sind nicht erlaubt, ebenso wenig Namen innerhalb eines Packages, das für die Tests und ihre Bibliotheken reserviert ist, etwa \"java\", \"org.apache\", \"org.junit\" oder \"de.tum.cit.ase.ares\" (z.B. \"java.util\").",
                         "SWIFT": "Der Package-Name muss aus einem oder mehreren gültigen Swift-Bezeichnern bestehen, die nicht voneinander separiert sind, z.B. \"SwiftEx\".",
                         "JAVA_BLACKBOX": "Der Paketname muss ein gültiger Java-Bezeicher sein. Zusätzlich sind Trennpunkte im Paketnamen für den DejaGnu Aufgabentyp nicht erlaubt.",
                         "GO": "Der Package-Name muss ein gültiger Go-Identifier sein, z.B. \"exercise\".",
@@ -396,11 +410,13 @@
                     "maxlength": "Der Package-Name darf nicht mehr als {{ max }} Zeichen enthalten."
                 },
                 "points": {
+                    "precision": "Maximale Anzahl der Nachkommastellen für Punkte: {{accuracy}}.",
                     "undefined": "Du musst die Punkte angeben.",
                     "customMin": "Die Punkte müssen mindestens 1 betragen.",
                     "customMax": "Die Punkte dürfen höchstens 9999 betragen."
                 },
                 "bonusPoints": {
+                    "precision": "Maximale Anzahl der Nachkommastellen für Bonuspunkte: {{accuracy}}.",
                     "undefined": "Du musst die Bonuspunkte angeben.",
                     "customMin": "Die Bonuspunkte müssen mindestens 0 betragen.",
                     "customMax": "Die Bonuspunkte dürfen höchstens 9999 betragen."
@@ -460,10 +476,9 @@
             "action": "Aktion",
             "exerciseAssessmentDashboard": "Bewertungs-Dashboard",
             "applyInstruction": "Diese Bewertungsanweisung anwenden",
-            "applyInstructionHint": "Hake eine Bewertungsanweisung an, um sie zum Feedback hinzuzufügen, oder ziehe sie per Drag & Drop auf ein Feedback-Element",
             "instructionAppliedToReferencedElement": "Bereits auf ein Feedback-Element angewendet. Entferne sie dort, um den Haken zu lösen.",
             "applyArmedInstruction": "Ausgewählte Bewertungsanweisung auf dieses Feedback anwenden",
-            "armInstruction": "Wähle diese Anweisung, öffne dann Feedback an einer Codezeile oder einem Element und wende sie dort an",
+            "armInstruction": "Wähle diese Anweisung aus und wende sie dann auf ein geöffnetes Feedback an",
             "unarmInstruction": "Auswahl dieser Bewertungsanweisung aufheben",
             "increaseInstructionUsage": "Diese Bewertungsanweisung einmal mehr anwenden",
             "decreaseInstructionUsage": "Eine Anwendung dieser Bewertungsanweisung entfernen"

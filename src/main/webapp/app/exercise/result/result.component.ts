@@ -1,4 +1,6 @@
-import { TumAetUiDialogService, TumAetUiTagComponent, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -14,7 +16,9 @@ import { CourseScoreAccuracy } from 'app/foundation/util/utils';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
-import { faCircleNotch, faExclamationCircle, faExclamationTriangle } from '@fortawesome/free-solid-svg-icons';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faExclamationCircle } from '@fortawesome/free-solid-svg-icons/faExclamationCircle';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { isPracticeMode } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ResultProgressBarComponent } from './result-progress-bar/result-progress-bar.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -41,7 +45,7 @@ import { FeedbackComponent } from 'app/exercise/feedback/feedback.component';
 @Component({
     selector: 'jhi-result',
     templateUrl: './result.component.html',
-    styleUrls: ['./result.component.scss'],
+    styleUrls: ['./result.component.css'],
     imports: [
         TumAetUiTagComponent,
         TumAetUiTooltipDirective,

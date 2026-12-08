@@ -1,4 +1,4 @@
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { SortService } from 'app/foundation/service/sort.service';
@@ -10,7 +10,7 @@ import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise
 import { SubmissionPolicy } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { countSubmissions, getExerciseDueDate } from 'app/exercise/util/exercise.utils';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
@@ -30,7 +30,7 @@ import { ExerciseCategoriesComponent } from 'app/exercise/exercise-categories/ex
 @Component({
     selector: 'jhi-header-exercise-page-with-details',
     templateUrl: './header-exercise-page-with-details.component.html',
-    styleUrls: ['./header-exercise-page-with-details.component.scss'],
+    styleUrls: ['./header-exercise-page-with-details.component.css'],
     imports: [
         TumAetUiTooltipDirective,
         NgTemplateOutlet,

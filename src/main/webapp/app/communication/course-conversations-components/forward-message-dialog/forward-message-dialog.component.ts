@@ -14,7 +14,9 @@ import {
     viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TumAetUiButtonDirective, TumAetUiChipComponent, TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiChipComponent } from '@tumaet/ui-angular/chip';
+import { TumAetUiDialogConfig, TumAetUiDialogRef } from '@tumaet/ui-angular/dialog';
 import { ChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
 import { Post } from 'app/communication/shared/entities/post.model';
 import { UserPublicInfoDTO } from 'app/account/user/user.model';
@@ -32,7 +34,9 @@ import { LinkPreviewService } from 'app/communication/link-preview/services/link
 import { LinkifyService } from 'app/communication/link-preview/services/linkify.service';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faHashtag, faPeopleGroup, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faHashtag } from '@fortawesome/free-solid-svg-icons/faHashtag';
+import { faPeopleGroup } from '@fortawesome/free-solid-svg-icons/faPeopleGroup';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { GroupChatDTO } from 'app/communication/shared/entities/conversation/group-chat.model';
 import { MAX_CONTENT_LENGTH } from 'app/communication/directive/posting-create-edit.directive';
 
@@ -56,7 +60,7 @@ let nextDestinationListboxId = 0;
 @Component({
     selector: 'jhi-forward-message-dialog',
     templateUrl: './forward-message-dialog.component.html',
-    styleUrls: ['./forward-message-dialog.component.scss'],
+    styleUrls: ['./forward-message-dialog.component.css'],
     imports: [
         ArtemisTranslatePipe,
         ProfilePictureComponent,

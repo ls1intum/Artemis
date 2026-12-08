@@ -1,4 +1,6 @@
-import { TumAetUiButtonDirective, TumAetUiMessageComponent, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { Component, HostListener, inject, input, model, output } from '@angular/core';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -8,8 +10,9 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ComplaintType } from 'app/assessment/shared/entities/complaint.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { TranslateService } from '@ngx-translate/core';
-import { faSave, faSpinner } from '@fortawesome/free-solid-svg-icons';
-import { faSquareCaretRight } from '@fortawesome/free-regular-svg-icons';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faSquareCaretRight } from '@fortawesome/free-regular-svg-icons/faSquareCaretRight';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AssessmentWarningComponent } from '../assessment-warning/assessment-warning.component';
@@ -24,7 +27,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 @Component({
     selector: 'jhi-assessment-header',
     templateUrl: './assessment-header.component.html',
-    styleUrls: ['./assessment-header.component.scss'],
+    styleUrls: ['./assessment-header.component.css'],
     imports: [
         TranslateDirective,
         TumAetUiTooltipDirective,

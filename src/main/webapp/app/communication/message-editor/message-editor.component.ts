@@ -18,25 +18,25 @@ import { NgTemplateOutlet } from '@angular/common';
 import { CdkConnectedOverlay, ConnectedPosition } from '@angular/cdk/overlay';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import {
-    faAt,
-    faBold,
-    faChevronUp,
-    faCircleQuestion,
-    faCode,
-    faEllipsis,
-    faFileCode,
-    faHashtag,
-    faItalic,
-    faLink,
-    faListOl,
-    faListUl,
-    faQuoteLeft,
-    faStrikethrough,
-    faUnderline,
-    faXmark,
-} from '@fortawesome/free-solid-svg-icons';
-import { TumAetUiButtonDirective, TumAetUiInputDirective, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { faAt } from '@fortawesome/free-solid-svg-icons/faAt';
+import { faBold } from '@fortawesome/free-solid-svg-icons/faBold';
+import { faChevronUp } from '@fortawesome/free-solid-svg-icons/faChevronUp';
+import { faCircleQuestion } from '@fortawesome/free-solid-svg-icons/faCircleQuestion';
+import { faCode } from '@fortawesome/free-solid-svg-icons/faCode';
+import { faEllipsis } from '@fortawesome/free-solid-svg-icons/faEllipsis';
+import { faFileCode } from '@fortawesome/free-solid-svg-icons/faFileCode';
+import { faHashtag } from '@fortawesome/free-solid-svg-icons/faHashtag';
+import { faItalic } from '@fortawesome/free-solid-svg-icons/faItalic';
+import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
+import { faListOl } from '@fortawesome/free-solid-svg-icons/faListOl';
+import { faListUl } from '@fortawesome/free-solid-svg-icons/faListUl';
+import { faQuoteLeft } from '@fortawesome/free-solid-svg-icons/faQuoteLeft';
+import { faStrikethrough } from '@fortawesome/free-solid-svg-icons/faStrikethrough';
+import { faUnderline } from '@fortawesome/free-solid-svg-icons/faUnderline';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 import { MessageCompletion, MessageEditorDom } from './message-editor-dom';
@@ -55,7 +55,7 @@ type ToolbarItem = { id: string; kind: 'format'; tag: FormatTag; icon: IconDefin
 @Component({
     selector: 'jhi-message-editor',
     templateUrl: './message-editor.component.html',
-    styleUrl: './message-editor.component.scss',
+    styleUrl: './message-editor.component.css',
     imports: [
         ArtemisTranslatePipe,
         FaIconComponent,
@@ -217,7 +217,7 @@ export class MessageEditorComponent {
                 this.editor ??= new MessageEditorDom(element, (value) => {
                     this.linkOpen.set(false);
                     this.lastValue = value;
-                    this.empty.set(value === '');
+                    this.empty.set(this.editor?.isBlank(value) ?? value === '');
                     this.contentChange.emit(value);
                     this.refreshFormatState();
                 });
@@ -225,7 +225,7 @@ export class MessageEditorComponent {
                     this.editor.load(content);
                     this.editorRevision.update((revision) => revision + 1);
                     this.lastValue = content;
-                    this.empty.set(content === '');
+                    this.empty.set(this.editor.isBlank(content));
                     this.existingLink = undefined;
                     this.composing = false;
                     this.composingText.set(false);

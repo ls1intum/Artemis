@@ -6,8 +6,9 @@ import { EnabledToggleComponent } from 'app/shared-ui/enabled-toggle/enabled-tog
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { TumAetUiButtonDirective, TumAetUiMessageComponent } from '@tumaet/ui-angular';
-import { faArrowRight } from '@fortawesome/free-solid-svg-icons';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
 
 /**
  * The single course-level Athena toggle shown on the course overview, next to the Iris toggle. Each change is saved

@@ -1,5 +1,18 @@
 import { Service, Signal, computed, signal } from '@angular/core';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
+import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
+
+/**
+ * A grading instruction as it is dragged onto an assessment. It also names its criterion, which an instruction does not
+ * carry itself, because Apollon's assessment box shows that title on the instruction it links.
+ */
+export type GradingInstructionWithCriterionTitle = GradingInstruction & { criterionTitle?: string };
+
+/** The instruction without the criterion title it carries for display, so that the title is never stored with a feedback. */
+export function withoutCriterionTitle({ criterionTitle: _criterionTitle, ...instruction }: GradingInstructionWithCriterionTitle): GradingInstruction {
+    return instruction;
+}
 
 /**
  * Contract fulfilled by the feedback list of an assessment editor.
@@ -42,8 +55,12 @@ export class GradingInstructionSelectionService {
     /** Instruction selected for application to the next feedback target. */
     private readonly armedInstruction = signal<GradingInstruction | undefined>(undefined);
 
-    /** True while an instruction is armed for the next feedback target. */
-    readonly hasArmedInstruction = computed(() => this.armedInstruction() !== undefined);
+    /** True while an armed instruction can still be applied to the next feedback target within its usage limit. */
+    readonly hasArmedInstruction = computed(() => {
+        const instruction = this.armedInstruction();
+        return instruction !== undefined && this.canApplyInstruction(instruction);
+    });
+    private readonly criteria = signal<readonly GradingCriterion[]>([]);
 
     /** True while an editable feedback list is mounted. */
     readonly isSelectable = computed(() => this.host() !== undefined);
@@ -105,6 +122,25 @@ export class GradingInstructionSelectionService {
         this.reservedInstructions.set(reservations);
     }
 
+    /** Called by the grading instructions panel with the criteria of the open assessment, so that an instruction can be named by its criterion. */
+    setCriteria(criteria: readonly GradingCriterion[]): void {
+        this.criteria.set(criteria);
+    }
+
+    /** The title of the criterion the instruction belongs to, if the grading instructions panel lists it. */
+    criterionTitleOf(instruction: GradingInstruction): string | undefined {
+        if (instruction.id === undefined) {
+            return undefined;
+        }
+        const criterion = this.criteria().find((candidate) => candidate.structuredGradingInstructions?.some((listed) => listed.id === instruction.id));
+        return criterion?.title?.trim() || undefined;
+    }
+
+    /** The instruction together with the title of its criterion, the way Apollon's assessment box shows a linked instruction. */
+    withCriterionTitle(instruction: GradingInstruction): GradingInstructionWithCriterionTitle {
+        return cloneWith(instruction, { criterionTitle: this.criterionTitleOf(instruction) });
+    }
+
     isApplied(instruction: GradingInstruction): boolean {
         return instruction.id !== undefined && this.appliedInstructionIds().has(instruction.id);
     }
@@ -160,24 +196,16 @@ export class GradingInstructionSelectionService {
         this.armedInstruction.set(this.isArmed(instruction) ? undefined : instruction);
     }
 
-    /** Takes and clears the selected instruction when its live usage limit still allows an application. */
+    /** Takes and clears the armed instruction. The caller checks the usage limit when it links the instruction. */
     consumeArmedInstruction(): GradingInstruction | undefined {
         const instruction = this.armedInstruction();
         this.armedInstruction.set(undefined);
-        if (!instruction) {
-            return undefined;
-        }
-        return this.canApplyInstruction(instruction) ? instruction : undefined;
+        return instruction;
     }
 
     /** Drops an unconsumed armed instruction (assessment teardown / new host registration). */
     clearArmedInstruction(): void {
         this.armedInstruction.set(undefined);
-    }
-
-    /** Adds one more application of the instruction in the registered feedback list. */
-    addApplication(instruction: GradingInstruction): void {
-        this.setApplied(instruction, true);
     }
 
     /** Removes one application of the instruction owned by the registered feedback list. */

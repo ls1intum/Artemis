@@ -12,7 +12,7 @@ import { type CollaborationUser, UMLDiagramType, UMLModel } from '@tumaet/apollo
 import { TranslateService } from '@ngx-translate/core';
 import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
+import { FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER, Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
@@ -39,10 +39,12 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, filter, of, throwError } from 'rxjs';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
-import { faCheck, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { User } from 'app/account/user/user.model';
 import { MockComplaintService } from 'test/helpers/mocks/service/mock-complaint.service';
@@ -620,6 +622,80 @@ describe('ModelingSubmissionComponent', () => {
         expect(alertServiceSpy).toHaveBeenCalledOnce();
     });
 
+    describe('loading state for a page that waits for the content', () => {
+        // The exam summary waits for aria-busy to turn false before it prints, so the attribute has to follow the loading of the submission.
+        it('is busy until the submission has loaded', () => {
+            createModelingSubmissionComponent();
+            const modelingExercise = new ModelingExercise(UMLDiagramType.ClassDiagram, undefined, undefined);
+            const participation = new StudentParticipation();
+            participation.exercise = modelingExercise;
+            participation.id = 1;
+            const submission = new ModelingSubmission();
+            submission.id = 20;
+            submission.submitted = true;
+            submission.participation = participation;
+            const response = new BehaviorSubject<ModelingSubmission | undefined>(undefined);
+            vi.spyOn(service, 'getLatestSubmissionForModelingEditor').mockReturnValue(response.pipe(filter((value): value is ModelingSubmission => !!value)));
+
+            fixture.detectChanges();
+            expect(fixture.nativeElement.getAttribute('aria-busy')).toBe('true');
+
+            response.next(submission);
+            fixture.detectChanges();
+
+            expect(comp.isLoading()).toBe(false);
+            expect(fixture.nativeElement.getAttribute('aria-busy')).toBe('false');
+        });
+
+        it('is busy again when the route changes and the component loads the next submission', () => {
+            const params = new BehaviorSubject<Params>({ courseId: 5, exerciseId: 22, participationId: 1 });
+            createModelingSubmissionComponent({ params });
+            const modelingExercise = new ModelingExercise(UMLDiagramType.ClassDiagram, undefined, undefined);
+            const participation = new StudentParticipation();
+            participation.exercise = modelingExercise;
+            participation.id = 1;
+            const firstSubmission = new ModelingSubmission();
+            firstSubmission.id = 20;
+            firstSubmission.submitted = true;
+            firstSubmission.participation = participation;
+            const nextResponse = new BehaviorSubject<ModelingSubmission | undefined>(undefined);
+            vi.spyOn(service, 'getLatestSubmissionForModelingEditor')
+                .mockReturnValueOnce(of(firstSubmission))
+                .mockReturnValue(nextResponse.pipe(filter((value): value is ModelingSubmission => !!value)));
+
+            fixture.detectChanges();
+            expect(comp.isLoading()).toBe(false);
+
+            // Another participation is opened in the same component, and its submission is still on its way
+            params.next({ courseId: 5, exerciseId: 22, participationId: 2 });
+            fixture.detectChanges();
+            expect(comp.isLoading()).toBe(true);
+            expect(fixture.nativeElement.getAttribute('aria-busy')).toBe('true');
+
+            nextResponse.next(firstSubmission);
+            fixture.detectChanges();
+            expect(comp.isLoading()).toBe(false);
+        });
+
+        it('is no longer busy when the submission cannot be loaded', () => {
+            createModelingSubmissionComponent();
+            vi.spyOn(service, 'getLatestSubmissionForModelingEditor').mockReturnValue(throwError(() => ({ status: 500 })));
+
+            fixture.detectChanges();
+
+            expect(comp.isLoading()).toBe(false);
+            expect(fixture.nativeElement.getAttribute('aria-busy')).toBe('false');
+        });
+
+        it('is no longer busy when the request fails inside the stream', () => {
+            createModelingSubmissionComponent({ params: throwError(() => new Error('route failed')) });
+
+            fixture.detectChanges();
+
+            expect(comp.isLoading()).toBe(false);
+        });
+    });
+
     it('should set correct properties on modeling exercise update when saving', async () => {
         createModelingSubmissionComponent();
 
@@ -1128,6 +1204,9 @@ describe('ModelingSubmissionComponent', () => {
         expect(comp.participation()).toEqual(participation);
         expect(comp.umlModel()).toBeTruthy();
         expect(comp.hasElements()).toBe(true);
+        // nothing is loaded for handed-in values, so a page that waits for the content (the PDF export of the exam summary) does not wait
+        expect(comp.isLoading()).toBe(false);
+        expect(fixture.nativeElement.getAttribute('aria-busy')).toBe('false');
 
         expect(getDataForFileUploadEditorSpy).not.toHaveBeenCalled();
     });
@@ -1224,6 +1303,30 @@ describe('ModelingSubmissionComponent', () => {
             expect(comp['feedbackElementName']({ referenceId: 'unknown' } as Feedback)).toBeUndefined();
             comp.assessmentsNames.set({ ref1: { name: '', type: 'attribute' } });
             expect(comp['feedbackElementName']({ referenceId: 'ref1' } as Feedback)).toBeUndefined();
+        });
+
+        it('shows the title of an assessment box above its comment', () => {
+            createModelingSubmissionComponent();
+            const title = (feedback: Partial<Feedback>) => comp['feedbackTitle'](feedback as Feedback);
+            const instruction = { feedback: 'Use interfaces' } as GradingInstruction;
+
+            expect(title({ text: 'Missing abstraction', detailText: 'Extract an interface.' })).toBe('Missing abstraction');
+            expect(title({ text: FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER + 'Missing abstraction', detailText: 'Extract an interface.' })).toBe('Missing abstraction');
+            expect(title({ text: 'Missing abstraction', detailText: 'Extract an interface.', gradingInstruction: instruction })).toBe('Missing abstraction');
+            expect(title({ text: 'Looks right' })).toBeUndefined();
+            expect(title({ text: 'Name the role as well.', gradingInstruction: instruction })).toBeUndefined();
+            expect(title({ detailText: 'A long comment without a title' })).toBeUndefined();
+        });
+
+        it('lists a titled feedback with a grading instruction as the title above the instruction and the comment', () => {
+            createModelingSubmissionComponent();
+            const feedback = { text: 'Missing abstraction', detailText: 'Extract an interface.', gradingInstruction: { feedback: 'Use interfaces' } } as Feedback;
+
+            const title = comp['feedbackTitle'](feedback);
+
+            expect(title).toBe('Missing abstraction');
+            // The row's text, as the template builds it: without `text` once the title is shown above it.
+            expect(comp.buildFeedbackTextForReview(feedback, !title)).toBe('Use interfaces<br>Extract an interface.');
         });
     });
 

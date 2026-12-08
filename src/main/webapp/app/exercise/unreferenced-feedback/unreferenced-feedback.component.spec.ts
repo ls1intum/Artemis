@@ -1,6 +1,4 @@
-import { TumAetUiDialogService } from '@tumaet/ui-angular';
-import { Component, signal } from '@angular/core';
-import { StructuredGradingInstructionsAssessmentLayoutComponent } from 'app/assessment/manage/structured-grading-instructions-assessment-layout/structured-grading-instructions-assessment-layout.component';
+import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
@@ -40,6 +38,22 @@ describe('UnreferencedFeedbackComponent', () => {
         fixture = TestBed.createComponent(UnreferencedFeedbackComponent);
         comp = fixture.componentInstance;
         sgiService = TestBed.inject(StructuredGradingCriterionService);
+    });
+
+    it('shows the overall score with only diagram feedback and after its removal', () => {
+        const translate = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+        fixture.componentRef.setInput('maxPoints', 10);
+        fixture.componentRef.setInput('allFeedbacks', [{ type: FeedbackType.MANUAL, reference: 'Class:1', credits: 3 }]);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('dl')).toBeTruthy();
+        expect(translate).toHaveBeenCalledWith('artemisApp.assessment.detail.pointsOfShort', { points: 3, maxPoints: 10 });
+
+        fixture.componentRef.setInput('allFeedbacks', []);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('dl')).toBeTruthy();
+        expect(translate).toHaveBeenCalledWith('artemisApp.assessment.detail.pointsOfShort', { points: 0, maxPoints: 10 });
     });
 
     it('should validate feedback', () => {
@@ -135,6 +149,7 @@ describe('UnreferencedFeedbackComponent', () => {
         vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((feedback) => {
             feedback.gradingInstruction = instruction;
             feedback.credits = instruction.credits;
+            return true;
         });
 
         // Call spy function with empty event
@@ -144,8 +159,15 @@ describe('UnreferencedFeedbackComponent', () => {
         expect(comp.unreferencedFeedback[0].credits).toBe(instruction.credits);
     });
 
+    it('should not add feedback when the dropped instruction cannot be linked', () => {
+        comp.unreferencedFeedback = [];
+        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(false);
+        comp.createAssessmentOnDrop(new Event(''));
+        expect(comp.unreferencedFeedback).toHaveLength(0);
+    });
+
     it('should only replace feedback on drop, not add another one', () => {
-        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation(() => {});
+        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(true);
         comp.createAssessmentOnDrop(new Event(''));
         fixture.changeDetectorRef.detectChanges();
 
@@ -414,48 +436,10 @@ describe('Applying instructions with real feedback cards', () => {
         (target.nativeElement.querySelector('.assessment-apply-instruction') as HTMLButtonElement).click();
         await fixture.whenStable();
         expect(fixture.nativeElement.querySelectorAll('.unified-feedback-assessment-criterion')).toHaveLength(linked ? 2 : 1);
-        expect(fixture.nativeElement.querySelector('.unified-feedback-assessment-criterion')?.textContent).toContain('Instruction');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.unified-feedback-assessment-criterion')?.textContent).toContain('Instruction');
+        });
         expect(fixture.componentInstance.unreferencedFeedback).toHaveLength(feedbacks.length);
-    });
-});
-
-@Component({
-    imports: [UnreferencedFeedbackComponent, StructuredGradingInstructionsAssessmentLayoutComponent],
-    template: `
-        <jhi-structured-grading-instructions-assessment-layout [criteria]="criteria" [readonly]="false" />
-        <jhi-unreferenced-feedback [(feedbacks)]="feedbacks" [allFeedbacks]="allFeedbacks()" [gradingCriteria]="criteria" [readOnly]="false" [resultId]="1" [maxPoints]="10" />
-    `,
-})
-class InstructionApplicationHost {
-    readonly feedbacks = signal<Feedback[]>([]);
-    allFeedbacks(): Feedback[] {
-        return [...this.feedbacks()];
-    }
-    readonly criteria: GradingCriterion[] = [
-        {
-            id: 1,
-            title: 'Criterion',
-            structuredGradingInstructions: [{ id: 1, credits: 0, gradingScale: 'Scale', instructionDescription: 'Instruction', feedback: 'Rubric feedback' }],
-        },
-    ];
-}
-
-describe('Instruction application through the full assessment controls', () => {
-    it('updates an empty zero-point manual card after Add, crosshair, Apply', async () => {
-        await TestBed.configureTestingModule({
-            imports: [InstructionApplicationHost],
-            providers: [{ provide: TranslateService, useClass: MockTranslateService }, { provide: TumAetUiDialogService, useClass: MockDialogService }, provideHttpClient()],
-        }).compileComponents();
-        const fixture = TestBed.createComponent(InstructionApplicationHost);
-        await fixture.whenStable();
-        (fixture.nativeElement.querySelector('.add-unreferenced-feedback') as HTMLButtonElement).click();
-        await fixture.whenStable();
-        expect(fixture.componentInstance.feedbacks()[0].credits).toBe(0);
-        (fixture.nativeElement.querySelector('[data-testid="arm-instruction"]') as HTMLButtonElement).click();
-        await fixture.whenStable();
-        (fixture.nativeElement.querySelector('.assessment-apply-instruction') as HTMLButtonElement).click();
-        await fixture.whenStable();
-        expect(fixture.nativeElement.querySelector('.unified-feedback-assessment-criterion')?.textContent).toContain('Instruction');
-        expect(fixture.nativeElement.querySelector('.unified-feedback-rubric-label')?.textContent).toContain('Rubric feedback');
     });
 });

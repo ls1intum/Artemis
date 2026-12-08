@@ -59,7 +59,7 @@ public class StudentExam extends AbstractAuditingEntity {
     private Boolean testRun;
 
     /**
-     * When this test-exam attempt reserved its slot against the cross-attempt Athena feedback request cap (see
+     * When this practice-exam attempt reserved its slot against the cross-attempt Athena feedback request cap (see
      * {@link de.tum.cit.aet.artemis.exam.service.StudentExamAthenaFeedbackService}). Null means the attempt has not requested
      * Athena feedback yet.
      */
@@ -217,7 +217,7 @@ public class StudentExam extends AbstractAuditingEntity {
 
     /**
      * check if the individual student exam has ended (based on the working time)
-     * For test exams, we cannot use exam.startTime, but need to use the student.startedDate. If this is not yet set,
+     * For practice exams, we cannot use exam.startTime, but need to use the student.startedDate. If this is not yet set,
      * the studentExams has not yet started and therefore cannot be ended.
      *
      * @return true if the exam has finished, otherwise false, null if this cannot be determined
@@ -234,7 +234,7 @@ public class StudentExam extends AbstractAuditingEntity {
      * @param exam        the exam the student exam belongs to
      * @param testRun     whether the student exam is an instructor test run
      * @param started     whether the student has started the exam
-     * @param startedDate when the student started, only relevant for test exams
+     * @param startedDate when the student started, only relevant for practice exams
      * @param workingTime the working time in seconds
      * @return true if the exam has finished, false if not, null if this cannot be determined
      */
@@ -263,9 +263,9 @@ public class StudentExam extends AbstractAuditingEntity {
 
     /**
      * Returns the individual exam end date taking the working time of this student exam into account.
-     * For test exams, the startedDate needs to be defined as this is not equal to exam.startDate
+     * For practice exams, the startedDate needs to be defined as this is not equal to exam.startDate
      *
-     * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for test exams with undefined startedDate
+     * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for practice exams with undefined startedDate
      */
     @JsonIgnore
     public ZonedDateTime getIndividualEndDate() {
@@ -278,13 +278,13 @@ public class StudentExam extends AbstractAuditingEntity {
      * whole student exam) share this computation so it cannot drift from {@link #getIndividualEndDate()}.
      *
      * @param exam        the exam the student exam belongs to
-     * @param startedDate the date the student started the exam, only relevant for test exams
+     * @param startedDate the date the student started the exam, only relevant for practice exams
      * @param workingTime the working time of the student exam in seconds
-     * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for test exams with undefined startedDate
+     * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for practice exams with undefined startedDate
      */
     public static ZonedDateTime individualEndDate(Exam exam, ZonedDateTime startedDate, int workingTime) {
-        return individualEndDate(exam.getExamMode(), exam.getExamMode() == ExamMode.TEST_WITH_SUPERVISED_SESSION ? exam.getSupervisedSessionEndDate() : null, exam.getStartDate(),
-                startedDate, workingTime);
+        return individualEndDate(exam.getExamMode(), exam.getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION ? exam.getSupervisedSessionEndDate() : null,
+                exam.getStartDate(), startedDate, workingTime);
     }
 
     /**
@@ -294,13 +294,13 @@ public class StudentExam extends AbstractAuditingEntity {
      * @param examMode                 the exam mode
      * @param supervisedSessionEndDate the end of the supervised session
      * @param examStartDate            the start date of the exam
-     * @param startedDate              the date the student started the exam, only relevant for test exams
+     * @param startedDate              the date the student started the exam, only relevant for practice exams
      * @param workingTime              the working time of the student exam in seconds
-     * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for test exams with undefined startedDate
+     * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for practice exams with undefined startedDate
      */
     public static ZonedDateTime individualEndDate(ExamMode examMode, ZonedDateTime supervisedSessionEndDate, ZonedDateTime examStartDate, ZonedDateTime startedDate,
             int workingTime) {
-        if (examMode == ExamMode.TEST || examMode == ExamMode.TEST_WITH_SUPERVISED_SESSION && startedDate != null && !startedDate.isBefore(supervisedSessionEndDate)) {
+        if (examMode == ExamMode.PRACTICE || examMode == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && startedDate != null && !startedDate.isBefore(supervisedSessionEndDate)) {
             if (startedDate == null) {
                 return null;
             }
@@ -312,7 +312,7 @@ public class StudentExam extends AbstractAuditingEntity {
     /**
      * Returns the individual exam end date taking the working time of this student exam into account and the grace period set for this exam
      *
-     * @return the ZonedDateTime that marks the exam end for this student, including the exam's grace period, or null for test exams with undefined startedDate
+     * @return the ZonedDateTime that marks the exam end for this student, including the exam's grace period, or null for practice exams with undefined startedDate
      */
     @JsonIgnore
     public ZonedDateTime getIndividualEndDateWithGracePeriod() {
@@ -324,12 +324,12 @@ public class StudentExam extends AbstractAuditingEntity {
      * instance. See {@link #individualEndDate(Exam, ZonedDateTime, int)} for why this is static.
      *
      * @param exam        the exam the student exam belongs to
-     * @param startedDate the date the student started the exam, only relevant for test exams
+     * @param startedDate the date the student started the exam, only relevant for practice exams
      * @param workingTime the working time of the student exam in seconds
-     * @return the ZonedDateTime that marks the exam end for this student including the grace period, or null for test exams with undefined startedDate
+     * @return the ZonedDateTime that marks the exam end for this student including the grace period, or null for practice exams with undefined startedDate
      */
     public static ZonedDateTime individualEndDateWithGracePeriod(Exam exam, ZonedDateTime startedDate, int workingTime) {
-        return individualEndDateWithGracePeriod(exam.getExamMode(), exam.getExamMode() == ExamMode.TEST_WITH_SUPERVISED_SESSION ? exam.getSupervisedSessionEndDate() : null,
+        return individualEndDateWithGracePeriod(exam.getExamMode(), exam.getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION ? exam.getSupervisedSessionEndDate() : null,
                 exam.getStartDate(), exam.getGracePeriod(), startedDate, workingTime);
     }
 
@@ -341,14 +341,14 @@ public class StudentExam extends AbstractAuditingEntity {
      * @param supervisedSessionEndDate the end of the supervised session
      * @param examStartDate            the start date of the exam
      * @param gracePeriod              the grace period of the exam in seconds, may be null
-     * @param startedDate              the date the student started the exam, only relevant for test exams
+     * @param startedDate              the date the student started the exam, only relevant for practice exams
      * @param workingTime              the working time of the student exam in seconds
-     * @return the ZonedDateTime that marks the exam end for this student including the grace period, or null for test exams with undefined startedDate
+     * @return the ZonedDateTime that marks the exam end for this student including the grace period, or null for practice exams with undefined startedDate
      */
     public static ZonedDateTime individualEndDateWithGracePeriod(ExamMode examMode, ZonedDateTime supervisedSessionEndDate, ZonedDateTime examStartDate, Integer gracePeriod,
             ZonedDateTime startedDate, int workingTime) {
         int gracePeriodInSeconds = Objects.requireNonNullElse(gracePeriod, 0);
-        if (examMode == ExamMode.TEST || examMode == ExamMode.TEST_WITH_SUPERVISED_SESSION && startedDate != null && !startedDate.isBefore(supervisedSessionEndDate)) {
+        if (examMode == ExamMode.PRACTICE || examMode == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && startedDate != null && !startedDate.isBefore(supervisedSessionEndDate)) {
             if (startedDate == null) {
                 return null;
             }
@@ -359,7 +359,7 @@ public class StudentExam extends AbstractAuditingEntity {
 
     /**
      * Determines if the Results of an Exam are already published
-     * For a test exam, the Results are automatically published once the studentExam was submitted
+     * For a practice exam, the Results are automatically published once the studentExam was submitted
      * For real exams, {@link Exam#resultsPublished()} is called
      *
      * @return true the results are published

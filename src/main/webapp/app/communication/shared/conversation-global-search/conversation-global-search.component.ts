@@ -1,6 +1,9 @@
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { faQuestionCircle, faSearch, faSpinner, faTimes } from '@fortawesome/free-solid-svg-icons';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faSearch } from '@fortawesome/free-solid-svg-icons/faSearch';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { ConversationDTO } from '../entities/conversation/conversation.model';
 import { isChannelDTO } from '../entities/conversation/channel.model';
 import { isGroupChatDTO } from '../entities/conversation/group-chat.model';
@@ -15,7 +18,8 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { CourseSidebarToggleButtonComponent } from 'app/course/shared/course-sidebar-toggle-button/course-sidebar-toggle-button.component';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ButtonComponent, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
-import { TumAetUiTagComponent, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { AccountService } from 'app/core/auth/account.service';
 
 export interface ConversationGlobalSearchConfig {
@@ -53,7 +57,7 @@ enum UserSearchStatus {
 @Component({
     selector: 'jhi-conversation-global-search',
     templateUrl: './conversation-global-search.component.html',
-    styleUrls: ['./conversation-global-search.component.scss'],
+    styleUrls: ['./conversation-global-search.component.css'],
     imports: [
         FormsModule,
         ButtonComponent,

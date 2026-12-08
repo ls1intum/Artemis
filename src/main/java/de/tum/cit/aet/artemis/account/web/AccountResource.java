@@ -2,11 +2,7 @@ package de.tum.cit.aet.artemis.account.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.nio.file.Path;
-import java.time.ZonedDateTime;
-
 import jakarta.validation.Valid;
-import jakarta.ws.rs.BadRequestException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,7 +30,6 @@ import de.tum.cit.aet.artemis.account.service.AccountService;
 import de.tum.cit.aet.artemis.account.service.EmailChangeService;
 import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.account.service.user.UserService;
-import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
 import de.tum.cit.aet.artemis.core.dto.PasswordChangeDTO;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
@@ -49,10 +44,8 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
-import de.tum.cit.aet.artemis.localvc.service.LocalVCPersonalAccessTokenManagementService;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 
 /**
@@ -91,10 +84,12 @@ public class AccountResource {
 
     private static final float MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES = 0.1f;
 
+    private final FileUploadService fileUploadService;
+
     public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService, FileService fileService,
             AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,
             UserVcsAccessTokenService userVcsAccessTokenService, UserAiPreferenceService userAiPreferenceService, SessionFreshnessService sessionFreshnessService,
-            EmailChangeService emailChangeService) {
+            EmailChangeService emailChangeService, FileUploadService fileUploadService) {
         this.userRepository = userRepository;
         this.userAiPreferenceService = userAiPreferenceService;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
@@ -105,6 +100,7 @@ public class AccountResource {
         this.accountSecurityNotificationService = accountSecurityNotificationService;
         this.sessionFreshnessService = sessionFreshnessService;
         this.emailChangeService = emailChangeService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -212,36 +208,8 @@ public class AccountResource {
     }
 
     /**
-     * PUT user-vcs-access-token : creates a vcsAccessToken for a user
-     *
-     * @param expiryDate The expiry date which should be set for the token
-     * @return the ResponseEntity with a userDTO containing the token: with status 200 (OK), with status 404 (Not Found), with status 400 (Bad Request), or with status 401
-     *         (Unauthorized) if the session was established before the credentials of the account last changed
-     */
-    @FeatureUsage(UserFeature.GIT_CREDENTIALS)
-    @PutMapping("user-vcs-access-token")
-    @EnforceAtLeastStudent
-    public ResponseEntity<UserDTO> createVcsAccessToken(@RequestParam("expiryDate") ZonedDateTime expiryDate) {
-        sessionFreshnessService.requireCurrentSession();
-        User user = userRepository.getUser();
-        log.debug("REST request to create a new VCS access token for user {}", user.getLogin());
-        if (expiryDate.isBefore(ZonedDateTime.now()) || expiryDate.isAfter(ZonedDateTime.now().plusYears(1))) {
-            throw new BadRequestException("Invalid expiry date provided");
-        }
-
-        String token = LocalVCPersonalAccessTokenManagementService.generateSecureVCSAccessToken();
-        userVcsAccessTokenService.store(user.getId(), token, expiryDate);
-        log.debug("Successfully created a VCS access token for user {}", user.getLogin());
-        UserDTO userDTO = new UserDTO();
-        userDTO.setLogin(user.getLogin());
-        // Returned from what was just generated rather than read back: the plaintext exists only here.
-        userDTO.setVcsAccessToken(token);
-        userDTO.setVcsAccessTokenExpiryDate(expiryDate);
-        return ResponseEntity.ok(userDTO);
-    }
-
-    /**
-     * DELETE user-vcs-access-token : deletes the vcsAccessToken of a user
+     * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and
+     * cannot be created any more; the access tokens of a single participation or repository replace it.
      *
      * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)
      */
@@ -309,7 +277,7 @@ public class AccountResource {
         log.debug("REST request to update profile picture for logged-in user");
         String contentType = file.getContentType();
 
-        // The declared content type comes from the client and only filters out obvious mistakes; saveImageFile checks the content itself
+        // The client declares the content type. The upload service checks the image bytes.
         if (contentType == null || (!contentType.equals("image/png") && !contentType.equals("image/jpeg") && !contentType.equals("image/jpg"))) {
             throw new BadRequestAlertException("The file format is not supported, please make sure to upload a .png or .jpg file.", ENTITY_NAME,
                     "profilePictureFileFormatNotSupported", true);
@@ -319,9 +287,7 @@ public class AccountResource {
         }
 
         User user = userRepository.getUser();
-        Path basePath = FilePathConverter.getProfilePictureFilePath();
-
-        Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.PROFILE_PICTURE);
+        String filename = fileUploadService.saveProfilePicture(file);
 
         // Delete the previous picture only once the new one is stored, so a rejected upload keeps it
         if (user.getImageUrl() != null) {
@@ -329,7 +295,6 @@ public class AccountResource {
         }
 
         // The column stores the filename; the URL the client needs is assembled on the way out, see User.getImageUrl().
-        String filename = savePath.getFileName().toString();
         userRepository.updateUserImageUrl(user.getId(), filename);
         user.setImageUrl(filename);
         return ResponseEntity.ok(new UserDTO(user));

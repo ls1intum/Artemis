@@ -25,7 +25,7 @@ import io.zonky.test.db.provider.postgres.PostgreSQLContainerCustomizer;
  * <b>Why tmpfs?</b> Running PostgreSQL on tmpfs (RAM-backed filesystem) significantly speeds up
  * test execution by avoiding disk I/O for WAL writes, checkpoints, and data files. Combined with
  * the PostgreSQL performance tuning in {@code application.yml} (fsync=off, synchronous_commit=off),
- * this makes Testcontainer-based PostgreSQL tests run nearly as fast as H2.
+ * this makes Testcontainer-based PostgreSQL tests fast.
  *
  * @see TestDataSourcePoolConfig
  */
@@ -33,6 +33,9 @@ import io.zonky.test.db.provider.postgres.PostgreSQLContainerCustomizer;
 @Lazy
 public class PostgresTmpfsContainerCustomizer {
 
+    // The customizer interface of Zonky 2.8.0, the latest release, hands out the deprecated org.testcontainers.containers.PostgreSQLContainer, so the lambda parameter
+    // carries the deprecation. Remove the suppression once Zonky moves to org.testcontainers.postgresql.PostgreSQLContainer.
+    @SuppressWarnings("deprecation")
     @Bean
     PostgreSQLContainerCustomizer postgresTmpfs() {
         return container -> container.withTmpFs(Map.of("/var/lib/postgresql", "rw,noexec,nosuid"));
