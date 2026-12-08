@@ -65,12 +65,13 @@ public class SandboxPolicySuggestionService {
      */
     private static final String SUGGESTIONS_MAP = "sandboxPolicySuggestions";
 
-    /** How long a suggestion can be read; afterwards the policies it was made for have probably changed anyway. */
+    /** How long a suggestion can be read after its start; afterwards the policies it was made for have probably changed anyway. */
     private static final Duration TIME_TO_LIVE = Duration.ofHours(2);
 
     /**
-     * After this time a running suggestion counts as interrupted, e.g. because its node was restarted. It lies above the longest a suggestion can take: two
-     * requests to the model, each bounded by the time limit and the retries of its preset.
+     * After this time a running suggestion counts as interrupted, e.g. because its node was restarted, and a new one may take its slot. A suggestion usually
+     * ends far earlier, but nothing bounds it: it can wait in the queue, and the time limit and the retries of its preset are configurable. A run that is
+     * still alive when it loses its slot therefore stops at its next step, see {@link #store}.
      */
     static final Duration RUNNING_TIMEOUT = Duration.ofMinutes(30);
 
@@ -117,12 +118,13 @@ public class SandboxPolicySuggestionService {
         }
         String key = String.valueOf(exercise.getId());
         Progress progress = new Progress(ZonedDateTime.now(), snapshot.policies().baseCommitHash());
-        claim(key, progress.at(PolicySuggestionState.COLLECTING));
+        progress.stored = claim(key, progress.at(PolicySuggestionState.COLLECTING));
         try {
             executor.execute(() -> run(key, exercise, snapshot, progress));
         }
         catch (TaskRejectedException e) {
-            suggestions().remove(key);
+            // Only the slot this request took is given back, not the one of a suggestion that replaced it meanwhile.
+            suggestions().remove(key, progress.stored);
             throw new ServiceUnavailableAlertException("Too many policy suggestions are running. Try again in a few minutes.", ENTITY_NAME, "sandboxSuggestionBusy");
         }
         return find(exercise).orElseGet(() -> progress.at(PolicySuggestionState.COLLECTING));
@@ -142,35 +144,48 @@ public class SandboxPolicySuggestionService {
     /**
      * Takes the slot of the exercise for a new suggestion, on whichever node the request arrived.
      *
+     * @return the stored state that marks the slot as taken by this suggestion
      * @throws ConflictException if a suggestion of the exercise is running, or if another request took the slot at the same time
      */
-    private void claim(String key, SandboxPolicySuggestionDTO started) {
+    private String claim(String key, SandboxPolicySuggestionDTO started) {
         DistributedMap<String, String> suggestions = suggestions();
         String claimed = write(started);
         String previous = suggestions.putIfAbsent(key, claimed);
         if (previous == null) {
-            return;
+            return claimed;
         }
         boolean running = read(previous).filter(suggestion -> suggestion.state().isRunning() && !isInterrupted(suggestion)).isPresent();
-        if (running || !suggestions.replace(key, previous, claimed)) {
+        // The previous suggestion is removed instead of replaced, so that the new one is kept for its own time and not for what is left of the previous one.
+        if (running || !suggestions.remove(key, previous) || suggestions.putIfAbsent(key, claimed) != null) {
             throw new ConflictException("A policy suggestion for this exercise is already running.", ENTITY_NAME, "sandboxSuggestionRunning");
         }
+        return claimed;
     }
 
     /**
-     * Makes the suggestion and stores how it ended. Every failure ends in a stored state, so that the client never waits for a suggestion that is gone.
+     * Makes the suggestion and stores how it ended. Every failure ends in a stored state, so that the client never waits for a suggestion that is gone. Only
+     * a suggestion that lost the slot of its exercise stores nothing: the client then reads the suggestion that took the slot.
      */
     private void run(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress) {
         try {
-            PolicySuggestionInput input = inputService.collect(exercise, snapshot);
-            PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, snapshot.policies(), snapshot.structure());
-            progress.builds = PolicySuggestionResults.builds(input.builds(), snapshot.structure());
-            progress.inputTruncated = data.truncated();
-            store(key, suggest(key, exercise, snapshot, progress, data.text()));
+            SandboxPolicySuggestionDTO ended;
+            try {
+                // A suggestion that waited in the queue until another one took its slot stops here, before it reads the repositories.
+                store(key, progress, progress.at(PolicySuggestionState.COLLECTING));
+                PolicySuggestionInput input = inputService.collect(exercise, snapshot);
+                PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, snapshot.policies(), snapshot.structure());
+                progress.builds = PolicySuggestionResults.builds(input.builds(), snapshot.structure());
+                progress.inputTruncated = data.truncated();
+                ended = suggest(key, exercise, snapshot, progress, data.text());
+            }
+            catch (RuntimeException e) {
+                log.error("The policy suggestion for programming exercise {} failed", exercise.getId(), e);
+                ended = progress.failed(PolicySuggestionFailure.ERROR, List.of());
+            }
+            store(key, progress, ended);
         }
-        catch (RuntimeException e) {
-            log.error("The policy suggestion for programming exercise {} failed", exercise.getId(), e);
-            store(key, progress.failed(PolicySuggestionFailure.ERROR, List.of()));
+        catch (SupersededException e) {
+            log.info("A policy suggestion for programming exercise {} stopped, because it no longer has the slot of the exercise", exercise.getId());
         }
     }
 
@@ -178,11 +193,14 @@ public class SandboxPolicySuggestionService {
      * Asks the model and checks its answer, at most {@link #MAX_ATTEMPTS} times: the second request names what the checks refused in the first answer.
      *
      * @return the suggestion as it ended
+     * @throws SupersededException if the suggestion has lost the slot of its exercise
      */
-    private SandboxPolicySuggestionDTO suggest(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, String data) {
+    private SandboxPolicySuggestionDTO suggest(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, String data)
+            throws SupersededException {
         List<String> problems = List.of();
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            store(key, progress.at(PolicySuggestionState.ASKING_MODEL));
+            // The model is only asked by the suggestion that still has the slot of the exercise.
+            store(key, progress, progress.at(PolicySuggestionState.ASKING_MODEL));
             Optional<PolicySuggestionAnswer> answer;
             try {
                 answer = modelService.ask(data, problems);
@@ -191,7 +209,7 @@ public class SandboxPolicySuggestionService {
                 log.warn("The language model did not answer the policy suggestion for programming exercise {}", exercise.getId(), e);
                 return progress.failed(PolicySuggestionFailure.MODEL_FAILED, List.of());
             }
-            store(key, progress.at(PolicySuggestionState.CHECKING));
+            store(key, progress, progress.at(PolicySuggestionState.CHECKING));
             if (answer.isEmpty()) {
                 problems = List.of(UNREADABLE_ANSWER);
                 continue;
@@ -242,6 +260,9 @@ public class SandboxPolicySuggestionService {
 
         private boolean inputTruncated;
 
+        /** The state this suggestion stored last. As long as it is the stored state of the exercise, the suggestion has the slot of the exercise. */
+        private String stored = "";
+
         private Progress(ZonedDateTime startedAt, String baseCommitHash) {
             this.startedAt = startedAt;
             this.baseCommitHash = baseCommitHash;
@@ -286,8 +307,27 @@ public class SandboxPolicySuggestionService {
                 suggestion.tests(), suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems());
     }
 
-    private void store(String key, SandboxPolicySuggestionDTO suggestion) {
-        suggestions().put(key, write(suggestion));
+    /**
+     * Stores the next state of a suggestion, if it still has the slot of its exercise. It has lost the slot if the stored state is not the one it stored
+     * last: then it counted as interrupted and another suggestion took its place, or its entry expired. Its state must not overwrite the one of the other
+     * suggestion, so it stops.
+     *
+     * @throws SupersededException if the suggestion has lost the slot
+     */
+    private void store(String key, Progress progress, SandboxPolicySuggestionDTO suggestion) throws SupersededException {
+        String next = write(suggestion);
+        if (!suggestions().replace(key, progress.stored, next)) {
+            throw new SupersededException();
+        }
+        progress.stored = next;
+    }
+
+    /** Stops a suggestion that has lost the slot of its exercise. It is a checked exception, so that no handler of a failure takes it for one. */
+    private static final class SupersededException extends Exception {
+
+        private SupersededException() {
+            super("The policy suggestion no longer has the slot of its exercise", null, false, false);
+        }
     }
 
     private String write(SandboxPolicySuggestionDTO suggestion) {
