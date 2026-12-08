@@ -330,6 +330,43 @@ describe('SandboxPendingSaveService', () => {
         expect(inStorage()).toBeNull();
     });
 
+    it('leaves no save behind if the account signs out itself while the client reads again who is signed in', () => {
+        service.keep(EXERCISE_ID, SAVE);
+
+        // No account is signed in for a moment, although no session ended. Then the sign-out of the account completes, of which the service does not
+        // learn, because no account was signed in before it either.
+        account.set(undefined);
+        TestBed.tick();
+        expect(inStorage()).not.toBeNull();
+        endedByServer = false;
+        sessionStorage.clear();
+
+        window.dispatchEvent(new Event('pagehide'));
+        expect(inStorage()).toBeNull();
+        signIn(LOGIN);
+        expect(inStorage()).toBeNull();
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+    });
+
+    it('leaves no save behind in that case either if the server had ended the session before', () => {
+        service.keep(EXERCISE_ID, SAVE);
+        signOut(true);
+        signIn(LOGIN);
+        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+
+        // The client still says that the last sign-out was forced when it reads again who is signed in.
+        account.set(undefined);
+        TestBed.tick();
+        endedByServer = false;
+        sessionStorage.clear();
+
+        window.dispatchEvent(new Event('pagehide'));
+        expect(inStorage()).toBeNull();
+        signIn(LOGIN);
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+        expect(inStorage()).toBeNull();
+    });
+
     it('writes the saves of the account that is signed in again when the page goes away', () => {
         service.keep(EXERCISE_ID, SAVE);
         sessionStorage.clear();
@@ -478,6 +515,22 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
         expect(sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID)).toContain(LOGIN);
     });
 
+    it('keeps no save of an account that signs out itself while the client reads again who is signed in', () => {
+        // The account service clears the identity before it fetches it again, and the sign-out completes meanwhile.
+        account.set(undefined);
+        TestBed.tick();
+        loginService.logout(true);
+        TestBed.inject(HttpTestingController).expectOne('api/core/public/logout').flush({});
+        TestBed.tick();
+
+        window.dispatchEvent(new Event('pagehide'));
+        expect(sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID)).toBeNull();
+        account.set({ login: LOGIN });
+        TestBed.tick();
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+        expect(sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID)).toBeNull();
+    });
+
     it('keeps no save of an account that signs out itself', () => {
         loginService.logout(true);
         TestBed.inject(HttpTestingController).expectOne('api/core/public/logout').flush({});
@@ -488,5 +541,180 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
         account.set({ login: LOGIN });
         TestBed.tick();
         expect(service.open(EXERCISE_ID)).toBeUndefined();
+    });
+});
+
+/**
+ * Every sequence of the events below, up to a length, with the rules that must hold after each event. A save is kept for the first account at the start.
+ * The service only sees who is signed in and what the session storage holds, so the order of sign-outs, failed attempts and pages that are loaded again
+ * is where it can go wrong.
+ */
+describe('SandboxPendingSaveService in every short sequence of sign-ins and sign-outs', () => {
+    const OTHER = 'instructor2';
+    const LENGTH = 5;
+    const EVENTS = [
+        'forcedSignOut',
+        'ownSignOut',
+        'identityIsReadAgain',
+        'identityIsBack',
+        'identityStaysUnknown',
+        'failedSignIn',
+        'signIn',
+        'otherSignsIn',
+        'pageIsLoadedAgain',
+    ] as const;
+    type Step = (typeof EVENTS)[number];
+
+    /** What the test knows that the service does not. */
+    interface World {
+        /** The login of the account that is signed in. */
+        signedIn?: string;
+        /** The login of the account whose identity the client reads again, during which no account is signed in. */
+        readAgain?: string;
+        /** Whether the client lost who is signed in without a sign-out, after which a failed attempt to sign in looks like a sign-out of the account itself. */
+        lostWithoutSignOut: boolean;
+        /** Whether the first account gets its save back: it must, it must not, or either is fine. */
+        save: 'given back' | 'gone' | 'open';
+    }
+
+    const account = signal<{ login: string } | undefined>(undefined);
+    let endedByServer = false;
+    let service: SandboxPendingSaveService;
+
+    function create(): void {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({
+            providers: [
+                { provide: AccountService, useValue: { userIdentity: account } },
+                { provide: LoginService, useValue: { lastLogoutWasForceful: () => endedByServer } },
+            ],
+        });
+        service = TestBed.inject(SandboxPendingSaveService);
+        TestBed.tick();
+    }
+
+    function start(): World {
+        sessionStorage.clear();
+        endedByServer = false;
+        account.set({ login: LOGIN });
+        create();
+        service.keep(EXERCISE_ID, SAVE);
+        return { signedIn: LOGIN, lostWithoutSignOut: false, save: 'given back' };
+    }
+
+    function possible(world: World, step: Step): boolean {
+        switch (step) {
+            case 'forcedSignOut':
+            case 'identityIsReadAgain':
+                return !!world.signedIn;
+            case 'ownSignOut':
+                return !!world.signedIn || !!world.readAgain;
+            case 'identityIsBack':
+            case 'identityStaysUnknown':
+                return !!world.readAgain;
+            case 'pageIsLoadedAgain':
+                return !world.readAgain && !world.lostWithoutSignOut;
+            default:
+                return !world.signedIn && !world.readAgain;
+        }
+    }
+
+    function signOut(byServer: boolean): void {
+        endedByServer = byServer;
+        account.set(undefined);
+        sessionStorage.clear();
+        TestBed.tick();
+    }
+
+    function take(world: World, step: Step): void {
+        switch (step) {
+            case 'forcedSignOut':
+                signOut(true);
+                world.signedIn = undefined;
+                break;
+            case 'ownSignOut':
+                // The sign-out may complete while the client reads again who is signed in.
+                if ((world.signedIn ?? world.readAgain) === LOGIN) {
+                    world.save = 'gone';
+                }
+                signOut(false);
+                world.signedIn = world.readAgain = undefined;
+                break;
+            case 'identityIsReadAgain':
+                account.set(undefined);
+                TestBed.tick();
+                world.readAgain = world.signedIn;
+                world.signedIn = undefined;
+                break;
+            case 'identityIsBack':
+                account.set({ login: world.readAgain! });
+                TestBed.tick();
+                world.signedIn = world.readAgain;
+                world.readAgain = undefined;
+                break;
+            case 'identityStaysUnknown':
+                world.readAgain = undefined;
+                world.lostWithoutSignOut = true;
+                break;
+            case 'failedSignIn':
+                sessionStorage.clear();
+                endedByServer = false;
+                TestBed.tick();
+                if (world.lostWithoutSignOut && world.save === 'given back') {
+                    world.save = 'open';
+                }
+                break;
+            case 'signIn':
+            case 'otherSignsIn':
+                world.signedIn = step === 'signIn' ? LOGIN : OTHER;
+                world.lostWithoutSignOut = false;
+                if (world.signedIn === OTHER) {
+                    world.save = 'gone';
+                }
+                account.set({ login: world.signedIn });
+                TestBed.tick();
+                break;
+            default:
+                window.dispatchEvent(new Event('pagehide'));
+                endedByServer = false;
+                create();
+        }
+    }
+
+    function check(world: World, steps: string): void {
+        const stored = sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID);
+        if (world.signedIn === OTHER) {
+            expect(stored, `${steps}: the session storage holds nothing for another account`).toBeNull();
+            expect(service.open(EXERCISE_ID), `${steps}: another account is handed no save`).toBeUndefined();
+        } else if (world.signedIn && world.save === 'given back') {
+            expect(service.open(EXERCISE_ID), `${steps}: the account gets its save back`).toEqual(SAVE);
+        } else if (world.save === 'gone' && !world.readAgain) {
+            expect(stored, `${steps}: the session storage holds nothing after the account signed out itself or another one signed in`).toBeNull();
+            expect(service.open(EXERCISE_ID), `${steps}: no save is handed out after the account signed out itself or another one signed in`).toBeUndefined();
+        }
+    }
+
+    it(`gives a save back to its account, hands it to no other one and keeps none of an account that signed out itself`, () => {
+        let sequences = 0;
+        const extend = (steps: Step[], world: World) => {
+            if (steps.length === LENGTH) {
+                return;
+            }
+            for (const step of EVENTS.filter((candidate) => possible(world, candidate))) {
+                const longer = [...steps, step];
+                // The service has state, so the sequence is taken from the start.
+                const replayed = start();
+                longer.forEach((taken, index) => {
+                    take(replayed, taken);
+                    check(replayed, longer.slice(0, index + 1).join(' > '));
+                });
+                sequences++;
+                extend(longer, replayed);
+            }
+        };
+
+        extend([], start());
+
+        expect(sequences).toBeGreaterThan(1000);
     });
 });

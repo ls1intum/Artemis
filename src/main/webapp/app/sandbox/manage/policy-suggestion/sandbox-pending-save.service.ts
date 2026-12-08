@@ -49,8 +49,13 @@ export class SandboxPendingSaveService {
 
     /** The saves kept since the page was loaded, by the id of their exercise. They outlast the session storage, which is emptied when a session ends. */
     private readonly kept = new Map<number, KeptSave>();
-    /** Whether the service has dealt with the sign-out that left no account signed in, so that the saves it still keeps wait for their account. */
+    /**
+     * Whether the saves that the service keeps wait for their account, because the server ended its session or the page was loaded while no account was
+     * signed in. Only such saves are written again for an account that is not signed in: if the account signed out itself, nothing of it is put back.
+     */
     private waiting = false;
+    /** Whether the service has seen yet who is signed in, which it has not right after the page was loaded. */
+    private started = false;
 
     constructor() {
         effect(() => {
@@ -109,26 +114,57 @@ export class SandboxPendingSaveService {
     }
 
     /**
-     * Follows who is signed in. By the time an account is signed out, the client has emptied the session storage.
+     * Follows who is signed in. By the time an account is signed out, the client has emptied the session storage, be it that the server ended the session or
+     * that the account signed out itself. The client also reads again who is signed in now and then, during which no account is signed in for a moment
+     * although no session ended; the session storage keeps the saves then.
      *
      * @param login the login of the account that is signed in now; undefined if none is
      */
     private onAccountChanged(login: string | undefined): void {
         this.takeUpStoredSaves(login);
-        const endedByServer = !login && this.loginService.lastLogoutWasForceful();
+        if (login) {
+            this.onSignedIn(login);
+        } else {
+            this.onSignedOut();
+        }
+        this.started = true;
+    }
+
+    private onSignedIn(login: string): void {
         for (const [exerciseId, save] of [...this.kept]) {
-            if (endedByServer || save.login === login) {
-                // The server ended the session, or the account is back: the save stays for this account, also if the page is loaded again to sign in.
-                this.write(exerciseId, save);
-            } else if (login) {
+            if (save.login !== login) {
                 // Another account signed in.
                 this.settle(exerciseId);
-            } else if (!this.read(exerciseId)) {
-                // The account signed out itself, which removed the save. If the save is still there, the client only reads again who is signed in.
+            } else if (this.waiting || this.read(exerciseId)) {
+                // The account is back after the server ended its session, or it was signed in all the time.
+                this.write(exerciseId, save);
+            } else {
+                // The session storage was emptied by a sign-out that was not forced, of which this service did not learn because no account was signed
+                // in at that moment: the account signed out itself, so nothing of it is put back.
                 this.kept.delete(exerciseId);
             }
         }
-        this.waiting = !login;
+        this.waiting = false;
+    }
+
+    private onSignedOut(): void {
+        // The saves that were just taken up when the page was loaded wait for their account.
+        let waiting = !this.started;
+        for (const [exerciseId, save] of [...this.kept]) {
+            if (this.read(exerciseId)) {
+                // No session ended: the client reads again who is signed in, or the save was just taken up.
+                continue;
+            }
+            if (this.loginService.lastLogoutWasForceful()) {
+                // The server ended the session: the save is put back for its account, also for the case that the page is loaded again to sign in.
+                this.write(exerciseId, save);
+                waiting = true;
+            } else {
+                // The account signed out itself.
+                this.kept.delete(exerciseId);
+            }
+        }
+        this.waiting = waiting;
     }
 
     /**
