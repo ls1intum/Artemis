@@ -177,8 +177,10 @@ describe('LoginService', () => {
 
             loginService.logoutWithServerSession('/courses');
             loginService.logout(false);
-            serverLogout.complete();
 
+            // The forced sign-out reports itself as forced right away, and not only once the answer to the one before it arrives.
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+            serverLogout.complete();
             expect(loginService.lastLogout()).toEqual({ forceful: true });
         });
 

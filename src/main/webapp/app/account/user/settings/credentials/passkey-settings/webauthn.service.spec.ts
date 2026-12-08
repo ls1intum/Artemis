@@ -147,7 +147,12 @@ describe('WebauthnService', () => {
             vi.spyOn(navigator.credentials, 'get').mockResolvedValue(mockPublicKeyCredential);
             vi.spyOn(credentialUtil, 'getLoginCredentialWithGracefullyHandlingAuthenticatorIssues').mockReturnValue(mockPublicKeyCredential as any);
             webauthnApiService.loginWithPasskey.mockResolvedValue({ success: true } as any);
-            accountService.identity.mockResolvedValue({} as any);
+            // Whether the session had begun by the time the identity is read again: a sign-out that is still under way ends a session that began before it.
+            let signedInBeforeIdentity: boolean | undefined;
+            accountService.identity.mockImplementation(() => {
+                signedInBeforeIdentity = loginServiceMock.signedIn.mock.calls.length > 0;
+                return Promise.resolve({} as any);
+            });
 
             await service.loginWithPasskey();
 
@@ -166,8 +171,9 @@ describe('WebauthnService', () => {
             expect(credentialUtil.getLoginCredentialWithGracefullyHandlingAuthenticatorIssues).toHaveBeenCalledWith(mockPublicKeyCredential);
             expect(webauthnApiService.loginWithPasskey).toHaveBeenCalledWith(mockPublicKeyCredential);
             expect(accountService.identity).toHaveBeenCalledWith(true);
-            // The session of the account that signed in begins here, which a sign-out that is still under way must not end.
+            // The session of the account that signed in begins before the identity is read, which a sign-out that is still under way must not end.
             expect(loginServiceMock.signedIn).toHaveBeenCalledOnce();
+            expect(signedInBeforeIdentity).toBe(true);
             expect(alertService.addErrorAlert).not.toHaveBeenCalled();
         });
 
@@ -177,6 +183,8 @@ describe('WebauthnService', () => {
 
             await expect(service.loginWithPasskey()).rejects.toThrow(InvalidCredentialError);
             expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.userSettings.passkeySettingsPage.error.invalidCredential');
+            // No session began, so a sign-out that is still under way still ends the one from before.
+            expect(loginServiceMock.signedIn).not.toHaveBeenCalled();
         });
 
         it('should throw InvalidCredentialError when credential is undefined', async () => {
