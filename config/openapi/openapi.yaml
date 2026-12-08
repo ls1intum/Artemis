@@ -5228,6 +5228,10 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
+      - name: reviewedBy
+        in: query
+        required: true
+        schema: {type: string}
       requestBody:
         content:
           application/json:

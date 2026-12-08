@@ -240,6 +240,18 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         return new SandboxPolicyChangeDTO(pushedHead(), "Change the policies", List.of(), List.of("SecurityPolicy.yaml"));
     }
 
+    /**
+     * @param reviewedBy the login of the user who reviewed the change, which the save names
+     * @return the path that saves a suggested change of this exercise
+     */
+    private String savePath(String reviewedBy) {
+        return savePath(basePath, reviewedBy);
+    }
+
+    private String savePath(String path, String reviewedBy) {
+        return path + "/policy-suggestion/policies?reviewedBy=" + reviewedBy;
+    }
+
     private DistributedMap<String, String> suggestions() {
         return distributedDataProvider.getExpiringMap("sandboxPolicySuggestions", Duration.ofHours(2));
     }
@@ -362,7 +374,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
         SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Let the sorting test read its input", suggested.policies(),
                 suggested.removedPolicyPaths());
-        SandboxSuggestionSaveResultDTO saved = request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK);
+        SandboxSuggestionSaveResultDTO saved = request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK);
 
         String savedHead = pushedHead();
         assertThat(savedHead).isNotEqualTo(suggested.baseCommitHash());
@@ -374,14 +386,32 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         testsRepository.workingCopy().pull().call();
         RepositoryExportTestUtil.writeFilesAndPush(testsRepository, Map.of("test/de/example/Notes.txt", "pushed after the save\n"), "Push something else");
         String laterHead = pushedHead();
-        assertThat(request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK).commitHash())
+        assertThat(request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK).commitHash())
                 .isEqualTo(savedHead);
         assertThat(pushedHead()).isEqualTo(laterHead);
         // The change is saved, so the suggestion is outdated and cannot be shown or saved as another commit.
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.CONFLICT);
         SandboxPolicyChangeDTO again = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Another message", suggested.policies(), suggested.removedPolicyPaths());
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", again, SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), again, SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
         assertThat(pushedHead()).isEqualTo(laterHead);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void aSuggestedChangeIsOnlySavedByTheUserWhoReviewedIt() throws Exception {
+        theModelAnswers(ANSWER);
+        SandboxPolicyChangeDTO suggested = startSuggestion(HttpStatus.OK).change();
+        String head = pushedHead();
+        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Let the sorting test read its input", suggested.policies(),
+                suggested.removedPolicyPaths());
+
+        // A browser holds the session of one user for all its tabs, so a tab that kept this save may send it once another user is signed in; the commit
+        // would name that user although they did not see the change.
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor2"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
+
+        assertThat(pushedHead()).isEqualTo(head);
+        assertThat(request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK).commitHash())
+                .isEqualTo(pushedHead());
     }
 
     @Test
@@ -398,7 +428,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
                 suggested.removedPolicyPaths());
 
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.CONFLICT);
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
 
         assertThat(pushedHead()).isEqualTo(head);
         assertThat(request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class).outdated()).isTrue();
@@ -588,7 +618,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
         // An editor previews a change in the policy editor, but neither previews nor saves a suggested one.
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", change, SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
         assertThat(pushedHead()).isEqualTo(head);
     }
 
@@ -598,7 +628,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         startSuggestion(HttpStatus.FORBIDDEN);
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -610,7 +640,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -621,6 +651,6 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         request.postWithResponseBody(missingExercisePath + "/policy-suggestion", null, SandboxPolicySuggestionDTO.class, HttpStatus.NOT_FOUND);
         request.get(missingExercisePath + "/policy-suggestion", HttpStatus.NOT_FOUND, SandboxPolicySuggestionDTO.class);
         request.postWithResponseBody(missingExercisePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.NOT_FOUND);
-        request.putWithResponseBody(missingExercisePath + "/policy-suggestion/policies", anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.NOT_FOUND);
+        request.putWithResponseBody(savePath(missingExercisePath, "admin"), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.NOT_FOUND);
     }
 }
