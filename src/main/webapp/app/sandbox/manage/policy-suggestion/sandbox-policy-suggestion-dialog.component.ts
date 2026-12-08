@@ -29,7 +29,7 @@ import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicySuggestion, SandboxPolicySuggestionFailureEnum, SandboxPolicySuggestionStateEnum } from 'app/openapi/model/sandbox-policy-suggestion';
 import { countKey, fileNameOf, nameFromPath } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { AssignmentChange, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
-import { PendingSave, SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
+import { KeptSave, PendingSave, SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
 const REVIEW_PREFIX = 'artemisApp.sandbox.editor.review';
@@ -120,7 +120,7 @@ export class SandboxPolicySuggestionDialogComponent {
      * kept until the server answers it with a verdict, also while the dialog is closed, see {@link SandboxPendingSaveService}: it is kept from the moment
      * it is sent, so that it is still offered if the page is left or loaded again, even before the answer arrived.
      */
-    readonly pendingSave = signal<PendingSave | undefined>(undefined);
+    readonly pendingSave = signal<KeptSave | undefined>(undefined);
 
     readonly reviewOpen = signal(false);
     /** The suggestion whose change the review shows. A save writes this change and no other one. */
@@ -393,14 +393,17 @@ export class SandboxPolicySuggestionDialogComponent {
         this.failure.set(undefined);
         // The page can be left or loaded again before the answer arrives, and the server may have saved the change by then. So the request is kept first, and
         // it is not sent if the browser cannot keep it: nothing else could send that very request again.
-        if (!this.pendingSaves.keep(exerciseId, save)) {
+        const kept = this.pendingSaves.keep(exerciseId, save);
+        if (!kept) {
             this.closeReview();
             this.failure.set(this.translateService.instant(`${PREFIX}.saveNotKept`));
             return;
         }
         this.saving.set(true);
         this.suggestionApi
-            .saveSuggestedPolicies(exerciseId, save.change, ownErrors())
+            // The save names the account that reviewed the change: a browser holds the session of one account for all its tabs, and the server refuses a
+            // save that another one sends, because its commit would name that account.
+            .saveSuggestedPolicies(exerciseId, kept.login, kept.change, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (result) => {
@@ -426,10 +429,9 @@ export class SandboxPolicySuggestionDialogComponent {
                             this.confirmedSave.set({ save, hash: '' });
                         }
                     } else if (errorKey === PROCESSING_FAILED) {
-                        const unprocessed: PendingSave = { change: save.change, startedAt: save.startedAt, saved: true };
                         // If the browser cannot keep that the change is saved, it still keeps the request as it was sent.
-                        this.pendingSaves.keep(exerciseId, unprocessed);
-                        this.offerPendingSave(exerciseId, unprocessed);
+                        const unprocessed = this.pendingSaves.keep(exerciseId, { change: kept.change, startedAt: kept.startedAt, saved: true });
+                        this.offerPendingSave(exerciseId, unprocessed ?? kept);
                     } else if (isFinalRefusal(error, errorKey, retry)) {
                         // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
                         this.settlePendingSave(exerciseId);
@@ -440,7 +442,7 @@ export class SandboxPolicySuggestionDialogComponent {
                         if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
                             // Without a verdict of the server the change may be saved, so the request stays kept as it is, to be sent again. Nothing is
                             // written here: the answer may be that the session ended, and the dialog writes nothing for an account that is signed out.
-                            this.offerPendingSave(exerciseId, save);
+                            this.offerPendingSave(exerciseId, kept);
                         } else {
                             // A first save that the server refused because another save of the exercise was running has saved nothing: it is reviewed
                             // and saved again.
@@ -461,7 +463,7 @@ export class SandboxPolicySuggestionDialogComponent {
     }
 
     /** Offers the open save of an exercise in the dialog, or none, if the dialog shows that exercise. */
-    private offerPendingSave(exerciseId: number, pending: PendingSave | undefined): void {
+    private offerPendingSave(exerciseId: number, pending: KeptSave | undefined): void {
         if (exerciseId === this.exerciseId()) {
             this.pendingSave.set(pending);
         }
@@ -576,7 +578,8 @@ function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined, 
     if (error.status === 401) {
         return !retry;
     }
-    const passes = error.status === 408 || error.status === 429 || errorKey === EXERCISE_SAVE_RUNNING;
+    // A save that another account sends is refused with 403; the account that reviewed the change can still send it once it is signed in again.
+    const passes = error.status === 403 || error.status === 408 || error.status === 429 || errorKey === EXERCISE_SAVE_RUNNING;
     return error.status >= 400 && error.status < 500 && !passes;
 }
 

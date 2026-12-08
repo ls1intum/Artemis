@@ -456,7 +456,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         button('sandbox-review-save').click();
         fixture.detectChanges();
 
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, { ...CHANGE, commitMessage: 'Allow reading the input' }, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, LOGIN, { ...CHANGE, commitMessage: 'Allow reading the input' }, OWN_ERRORS);
         // The suggestion keeps the change as the server built it.
         expect(comp.suggestion()?.change?.commitMessage).toBeUndefined();
         expect(comp.reviewOpen()).toBe(false);
@@ -521,10 +521,16 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(pendingSaveInStorage()).toBeNull();
         expect(comp.canReview()).toBe(true);
 
+        // A save that another account sends is refused with 403; the account that reviewed the change keeps it to send it again.
         suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(403));
         reviewAndSave();
         expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
-        expect(comp.pendingSave()).toBeUndefined();
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
+        button('sandbox-suggestion-retry-save').click();
+        fixture.detectChanges();
+        expect(comp.saved()).toBe('eeeeeee');
     });
 
     it('counts a change as saved if only reading the new commit failed', () => {
@@ -545,7 +551,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         openWith(succeeded());
         reviewAndSave();
 
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         expect(comp.reviewOpen()).toBe(false);
         expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unprocessed`);
         // Until the builds started, nothing else is saved, and no suggestion is made that would read the results of the builds before.
@@ -559,7 +565,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         fixture.detectChanges();
 
         expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledTimes(2);
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         expect(comp.pendingSave()).toBeUndefined();
         expect(comp.saved()).toBe('eeeeeee');
         expect(element('sandbox-suggestion-pending-save')).toBeNull();
@@ -572,7 +578,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         openWith(succeeded());
         reviewAndSave();
 
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
         expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unconfirmed`);
         expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
         expect(comp.suggestion()?.outdated).toBeUndefined();
@@ -584,7 +590,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
 
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         expect(suggestionApi.previewSuggestedPolicies).toHaveBeenCalledOnce();
         expect(comp.pendingSave()).toBeUndefined();
         expect(comp.saved()).toBe('eeeeeee');
@@ -615,7 +621,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         expect(comp.pendingSave()).toBeUndefined();
         expect(element('sandbox-suggestion-saved')).not.toBeNull();
     });
@@ -628,11 +634,11 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         reload();
         openWith(succeeded({ outdated: true }));
 
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         expect(comp.pendingSave()).toBeUndefined();
         expect(pendingSaveInStorage()).toBeNull();
     });
@@ -650,14 +656,14 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         saving.next({ commitHash: 'd'.repeat(40) });
         openWith(succeeded());
 
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
         expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unconfirmed`);
         expect(comp.saved()).toBeUndefined();
         suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'd'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
         expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledTimes(2);
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         expect(comp.saved()).toBe('ddddddd');
         expect(pendingSaveInStorage()).toBeNull();
     });
@@ -719,11 +725,11 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         signIn(LOGIN);
         reload();
         openWith(succeeded({ outdated: true }));
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         expect(comp.pendingSave()).toBeUndefined();
         expect(pendingSaveInStorage()).toBeNull();
     });
@@ -769,7 +775,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         recreate();
         openWith(succeeded({ outdated: true }));
 
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unprocessed`);
         expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
     });
@@ -807,7 +813,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
         store.mockRestore();
         reviewAndSave();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         expect(comp.failure()).toBeUndefined();
         expect(comp.saved()).toBe('ddddddd');
     });
@@ -822,7 +828,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         });
         openWith(succeeded());
         reviewAndSave();
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         expect(pendingSaveInStorage()).toContain('"saved":false');
 
         // The storage still holds the request itself, which is all that sending it again needs.
@@ -831,7 +837,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         fixture.detectChanges();
 
         expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledTimes(2);
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         expect(comp.failure()).toBeUndefined();
         expect(comp.saved()).toBe('eeeeeee');
         expect(comp.pendingSave()).toBeUndefined();
@@ -852,13 +858,13 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledOnce();
         expect(comp.failure()).toBe(`${PREFIX}.saveNotKept`);
         // The save stays open, so that it is sent once the browser keeps it.
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
 
         store.mockRestore();
         suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
         expect(comp.saved()).toBe('eeeeeee');
         expect(comp.pendingSave()).toBeUndefined();
     });
@@ -881,7 +887,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         handlers.retrySave();
         fixture.detectChanges();
         // The server said before that the change is saved, which a lost answer does not take back.
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
         expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
 
@@ -1012,7 +1018,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         // The save of the first suggestion is kept, although the dialog shows another suggestion by now.
         saving.error(new HttpErrorResponse({ status: 500, error: PROCESSING_FAILED }));
         fixture.detectChanges();
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         expect(element('sandbox-suggestion-pending-save')).not.toBeNull();
         expect(comp.failure()).toBeUndefined();
 

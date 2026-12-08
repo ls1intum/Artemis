@@ -22,8 +22,9 @@ export interface PendingSave {
     saved: boolean;
 }
 
-/** A save as it is kept, with the login of the account that sent it. */
-interface KeptSave extends PendingSave {
+/** A save as it is kept, with the login of the account it is kept for. */
+export interface KeptSave extends PendingSave {
+    /** The login of the account that reviewed the change and sends the save; the server refuses a save that another account sends. */
     login: string;
 }
 
@@ -74,25 +75,25 @@ export class SandboxPendingSaveService {
     /**
      * Keeps a save of the account that is signed in until it is settled.
      *
-     * @returns whether the session storage holds the request of the save now, be it from before. If it does not, e.g. because it is full or the browser
-     *          does not allow it, the save must not be sent: if its answer got lost and the page was loaded again, nothing could send it again. Whether
-     *          the storage also took that the server saved the change does not matter for that.
+     * @returns the save as it is kept, for the account that is signed in; undefined if the session storage does not hold its request, e.g. because it is
+     *          full or the browser does not allow it. The save must not be sent then: if its answer got lost and the page was loaded again, nothing could
+     *          send it again. Whether the storage also took that the server saved the change does not matter for that.
      */
-    keep(exerciseId: number, save: PendingSave): boolean {
+    keep(exerciseId: number, save: PendingSave): KeptSave | undefined {
         const login = this.accountService.userIdentity()?.login;
         if (!login) {
-            return false;
+            return undefined;
         }
         const kept: KeptSave = { change: save.change, startedAt: save.startedAt, saved: save.saved, login };
         if (!this.write(exerciseId, kept)) {
-            return false;
+            return undefined;
         }
         this.kept.set(exerciseId, kept);
-        return true;
+        return kept;
     }
 
     /** @returns the save of an exercise that is kept for the account that is signed in; undefined if there is none */
-    open(exerciseId: number): PendingSave | undefined {
+    open(exerciseId: number): KeptSave | undefined {
         const login = this.accountService.userIdentity()?.login;
         // What this service keeps is never older than what the session storage holds, which may have refused the latest state of a save.
         const kept = this.kept.get(exerciseId) ?? this.read(exerciseId);
@@ -106,7 +107,7 @@ export class SandboxPendingSaveService {
         }
         this.kept.set(exerciseId, kept);
         this.write(exerciseId, kept);
-        return { change: kept.change, startedAt: kept.startedAt, saved: kept.saved };
+        return kept;
     }
 
     /** Forgets the save of an exercise, because the server gave its verdict. */

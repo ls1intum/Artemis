@@ -19,6 +19,7 @@ import { SandboxPolicySuggestion } from '../model/sandbox-policy-suggestion';
 import { SandboxPolicyPreview } from '../model/sandbox-policy-preview';
 import { SandboxPolicyChange } from '../model/sandbox-policy-change';
 import { SandboxSuggestionSaveResult } from '../model/sandbox-suggestion-save-result';
+import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
 export class SandboxPolicySuggestionApi {
@@ -52,11 +53,15 @@ export class SandboxPolicySuggestionApi {
      *
      *
      * @param exerciseId
+     * @param reviewedBy
      * @param sandboxPolicyChange
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    saveSuggestedPolicies(exerciseId: number, sandboxPolicyChange: SandboxPolicyChange, options?: import('./request-options').RequestOptions): Observable<SandboxSuggestionSaveResult> {
-        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion/policies`;
+    saveSuggestedPolicies(exerciseId: number, reviewedBy: string, sandboxPolicyChange: SandboxPolicyChange, options?: import('./request-options').RequestOptions): Observable<SandboxSuggestionSaveResult> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'reviewedBy', reviewedBy);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion/policies${queryString ? `?${queryString}` : ''}`;
         return this.http.put<SandboxSuggestionSaveResult>(url, sandboxPolicyChange, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -12,7 +12,7 @@ import { LoginService } from 'app/core/login/login.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { LtiLoginContinuationService } from 'app/lti/overview/lti13-exercise-launch/lti-login-continuation.service';
-import { PENDING_SAVE_KEY, PendingSave, SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
+import { KeptSave, PENDING_SAVE_KEY, PendingSave, SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
 
 const EXERCISE_ID = 42;
 const LOGIN = 'instructor1';
@@ -22,6 +22,8 @@ const SAVE: PendingSave = {
     startedAt: '2026-12-08T10:00:00Z',
     saved: false,
 };
+/** The save as the service keeps it for the account that sent it. */
+const KEPT: KeptSave = { ...SAVE, login: LOGIN };
 
 /** The account that is signed in. */
 const account = signal<{ login: string } | undefined>(undefined);
@@ -94,14 +96,14 @@ describe('SandboxPendingSaveService', () => {
     it('keeps a save for the account that sent it until it is settled, also when the page is loaded again', () => {
         expect(service.open(EXERCISE_ID)).toBeUndefined();
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toBe(true);
-        expect(service.keep(EXERCISE_ID + 1, { change: SAVE.change, saved: true })).toBe(true);
+        expect(service.keep(EXERCISE_ID, SAVE)).toEqual(KEPT);
+        expect(service.keep(EXERCISE_ID + 1, { change: SAVE.change, saved: true })).toEqual({ change: SAVE.change, startedAt: undefined, saved: true, login: LOGIN });
 
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
         expect(inStorage()).toContain(LOGIN);
         create();
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
-        expect(service.open(EXERCISE_ID + 1)).toEqual({ change: SAVE.change, startedAt: undefined, saved: true });
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
+        expect(service.open(EXERCISE_ID + 1)).toEqual({ change: SAVE.change, startedAt: undefined, saved: true, login: LOGIN });
 
         service.settle(EXERCISE_ID);
         expect(service.open(EXERCISE_ID)).toBeUndefined();
@@ -112,7 +114,7 @@ describe('SandboxPendingSaveService', () => {
     it('says that a save is not kept if the session storage refuses it', () => {
         const store = refuseToStore();
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toBe(false);
+        expect(service.keep(EXERCISE_ID, SAVE)).toBeUndefined();
 
         expect(store).toHaveBeenCalledOnce();
         expect(service.open(EXERCISE_ID)).toBeUndefined();
@@ -126,37 +128,37 @@ describe('SandboxPendingSaveService', () => {
     it('says that a save is not kept if the session storage ignores it', () => {
         vi.spyOn(TestBed.inject(SessionStorageService), 'store').mockImplementation(() => undefined);
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toBe(false);
+        expect(service.keep(EXERCISE_ID, SAVE)).toBeUndefined();
         expect(service.open(EXERCISE_ID)).toBeUndefined();
     });
 
     it('counts a save as kept whose request the session storage still holds, although it refuses to store it again', () => {
-        expect(service.keep(EXERCISE_ID, SAVE)).toBe(true);
+        expect(service.keep(EXERCISE_ID, SAVE)).toEqual(KEPT);
         const store = refuseToStore();
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toBe(true);
+        expect(service.keep(EXERCISE_ID, SAVE)).toEqual(KEPT);
         // That the server saved the change meanwhile is not in the storage then, but the request to send again is, so the save still counts as kept.
         const saved: PendingSave = { change: SAVE.change, startedAt: SAVE.startedAt, saved: true };
-        expect(service.keep(EXERCISE_ID, saved)).toBe(true);
+        expect(service.keep(EXERCISE_ID, saved)).toEqual({ ...saved, login: LOGIN });
         expect(inStorage()).toContain('"saved":false');
-        expect(service.open(EXERCISE_ID)).toEqual(saved);
+        expect(service.open(EXERCISE_ID)).toEqual({ ...saved, login: LOGIN });
         // Another request is not the one the storage holds.
-        expect(service.keep(EXERCISE_ID, { change: { baseCommitHash: 'b'.repeat(40), policies: [], removedPolicyPaths: [] }, startedAt: SAVE.startedAt, saved: false })).toBe(
-            false,
-        );
-        expect(service.keep(EXERCISE_ID, { change: SAVE.change, startedAt: '2026-12-08T11:00:00Z', saved: false })).toBe(false);
-        expect(service.open(EXERCISE_ID)).toEqual(saved);
+        expect(
+            service.keep(EXERCISE_ID, { change: { baseCommitHash: 'b'.repeat(40), policies: [], removedPolicyPaths: [] }, startedAt: SAVE.startedAt, saved: false }),
+        ).toBeUndefined();
+        expect(service.keep(EXERCISE_ID, { change: SAVE.change, startedAt: '2026-12-08T11:00:00Z', saved: false })).toBeUndefined();
+        expect(service.open(EXERCISE_ID)).toEqual({ ...saved, login: LOGIN });
 
         // After the page was loaded again, the storage only knows the request as it was sent.
         store.mockRestore();
         create();
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('keeps nothing while no account is signed in', () => {
         account.set(undefined);
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toBe(false);
+        expect(service.keep(EXERCISE_ID, SAVE)).toBeUndefined();
         expect(inStorage()).toBeNull();
         expect(service.open(EXERCISE_ID)).toBeUndefined();
     });
@@ -189,7 +191,7 @@ describe('SandboxPendingSaveService', () => {
         expect(service.open(EXERCISE_ID)).toBeUndefined();
         expect(inStorage()).not.toBeNull();
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('gives a save back to its account after the server ended the session', () => {
@@ -201,9 +203,9 @@ describe('SandboxPendingSaveService', () => {
         expect(inStorage()).toContain(LOGIN);
         expect(service.open(EXERCISE_ID)).toBeUndefined();
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
         create();
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('takes up the saves that the session storage holds when the page is loaded, so that they outlast a session the server ends before a dialog asks for them', () => {
@@ -217,7 +219,7 @@ describe('SandboxPendingSaveService', () => {
         expect(inStorage()).toContain(LOGIN);
         expect(inStorage(EXERCISE_ID + 1)).toContain(LOGIN);
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
         expect(service.open(EXERCISE_ID + 1)?.saved).toBe(true);
     });
 
@@ -251,7 +253,7 @@ describe('SandboxPendingSaveService', () => {
 
         expect(sessionStorage.getItem(PENDING_SAVE_KEY + 7)).toBeNull();
         expect(sessionStorage.getItem(PENDING_SAVE_KEY + 'x')).toBeNull();
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('drops a save once another account signs in after the server ended the session', () => {
@@ -287,7 +289,7 @@ describe('SandboxPendingSaveService', () => {
 
         expect(inStorage()).toContain(LOGIN);
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('puts a save back after a failed attempt to sign in, although the page was loaded again while no account was signed in', () => {
@@ -302,7 +304,7 @@ describe('SandboxPendingSaveService', () => {
         expect(service.open(EXERCISE_ID)).toBeUndefined();
         create();
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('puts a save back if the page goes away right after the server ended the session, before the service dealt with that', () => {
@@ -314,7 +316,7 @@ describe('SandboxPendingSaveService', () => {
         expect(inStorage()).toContain(LOGIN);
         create();
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('puts nothing back if the page goes away right after the account signed out itself', () => {
@@ -351,7 +353,7 @@ describe('SandboxPendingSaveService', () => {
         TestBed.tick();
         expect(inStorage()).not.toBeNull();
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
 
         // The save is still put back if the server ends the session afterwards.
         signOut(true);
@@ -385,7 +387,7 @@ describe('SandboxPendingSaveService', () => {
 
         expect(inStorage()).toContain(LOGIN);
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('does not bring a settled save back', () => {
@@ -476,7 +478,7 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
         expect(account()).toBeUndefined();
         expect(inStorage()).toContain(LOGIN);
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('gives a save back to its account after a session that the server no longer accepts', () => {
@@ -505,7 +507,7 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
 
         expect(inStorage()).toContain(LOGIN);
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('puts a save back if the page goes away right after a session that the server ended', () => {
@@ -514,7 +516,7 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
 
         expect(inStorage()).toContain(LOGIN);
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('gives a save back after the page was loaded again while signed out and the first attempt to sign in failed, in either order', async () => {
@@ -534,7 +536,7 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
         loadThePageAgain();
         signIn(LOGIN);
         expect(inStorage()).toContain(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('keeps the save of a session that began before the sign-out of the session before it was answered', async () => {
@@ -552,13 +554,13 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
 
         // The answer belongs to the session before, so it says nothing about this one.
         expect(inStorage()).toContain(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
         // A forced sign-out of this session keeps the save for its account, as it does in any other session.
         loginService.logout(false);
         TestBed.tick();
         expect(inStorage()).toContain(LOGIN);
         signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
     it('keeps no save of an account that signs out itself while the client reads again who is signed in', () => {
@@ -728,7 +730,7 @@ describe('SandboxPendingSaveService in every short sequence of sign-ins and sign
             if (world.signedIn) {
                 // Checked first, because handing the save out would also write it.
                 expect(stored, `${steps}: the save is in the session storage again for its account`).toContain(LOGIN);
-                expect(service.open(EXERCISE_ID), `${steps}: the account gets its save back`).toEqual(SAVE);
+                expect(service.open(EXERCISE_ID), `${steps}: the account gets its save back`).toEqual(KEPT);
             }
         } else if (!world.readAgain) {
             expect(stored, `${steps}: the session storage holds nothing after the account signed out itself or another one signed in`).toBeNull();
