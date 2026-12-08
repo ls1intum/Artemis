@@ -53,6 +53,12 @@ class TestRepositoryFilesTest {
             }
             """;
 
+    /** An annotation type of the package of the test classes with the simple name of the Ares policy annotation. */
+    private static final String SAME_PACKAGE_POLICY = "package de.example;\n\npublic @interface Policy {\n    String value();\n}\n";
+
+    /** {@link #SAME_PACKAGE_POLICY} as one line of a {@link CsvSource}, whose line breaks the test restores. */
+    private static final String SAME_PACKAGE_POLICY_IN_ONE_LINE = "package de.example;\\n\\npublic @interface Policy {\\n    String value();\\n}\\n";
+
     private static final String POLICY = """
             thisPolicyFileCompliesToThePolicyVersion: 1
             regardingTheSupervisedCode:
@@ -236,6 +242,57 @@ class TestRepositoryFilesTest {
                 "import de.tum.cit.ase.ares.api.jupiter.*;\n\n@interface Public {\n}"));
 
         assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+    }
+
+    @Test
+    void aPolicyTypeOfTheSamePackageShadowsTheAresPolicyOfAWildcardImport() {
+        // javac binds @Policy to de.example.Policy, because a type of the own package wins over a type-import-on-demand (JLS 6.4.1).
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("@de.tum.cit.ase.ares.api.Policy(", "@Policy(")
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", "import de.tum.cit.ase.ares.api.*;\nimport de.tum.cit.ase.ares.api.jupiter.Public;");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest, "test/de/example/Policy.java", SAME_PACKAGE_POLICY);
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(state.unsupportedReasons()).contains(new UnsupportedReason("de.example.SortingTest", UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.*;|@de.tum.cit.ase.ares.api.Policy(|test/de/example/Policy.java|" + SAME_PACKAGE_POLICY_IN_ONE_LINE,
+            "import de.tum.cit.ase.ares.api.Policy;|@Policy(|test/de/example/Policy.java|" + SAME_PACKAGE_POLICY_IN_ONE_LINE,
+            "import de.tum.cit.ase.ares.api.*;|@Policy(|test/de/example/Markers.java|package de.example;\\n\\nclass Markers {\\n\\n    @interface Policy {\\n        String value();\\n    }\\n}\\n",
+            "import de.tum.cit.ase.ares.api.*;|@Policy(|test/de/other/Policy.java|package de.other;\\n\\npublic @interface Policy {\\n    String value();\\n}\\n" })
+    void aPolicyTypeThatDoesNotShadowTheAresPolicyKeepsItsSandbox(String importDeclaration, String annotation, String otherPath, String otherSource) {
+        // A qualified name or a single-type import wins over a type of the own package, and a member type or a type of another package shadows nothing here.
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("@de.tum.cit.ase.ares.api.Policy(", annotation)
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", importDeclaration + "\nimport de.tum.cit.ase.ares.api.jupiter.Public;");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest, otherPath, otherSource.replace("\\n", "\n"));
+
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null)).status()).isEqualTo(SandboxStatus.CONFIGURED);
+    }
+
+    @Test
+    void aMarkerTypeOfTheSamePackageShadowsTheAresMarkerOfAWildcardImport() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/OtherTest.java",
+                TEST_CLASS.formatted("de.example", "OtherTest").replace("import de.tum.cit.ase.ares.api.jupiter.Public;", "import de.tum.cit.ase.ares.api.jupiter.*;"));
+        writeSource("test/de/example/Public.java", "package de.example;\n\npublic @interface Public {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+    }
+
+    @Test
+    void aTestMarkerTypeOfTheSamePackageShadowsTheAresTestMarkerOfAWildcardImport() {
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest")
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;\n\n@Public\n", "import de.tum.cit.ase.ares.api.jupiter.*;\n\n").replace("@Test\n", "@PublicTest\n");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest, "test/de/example/PublicTest.java",
+                "package de.example;\n\npublic @interface PublicTest {\n}\n");
+
+        // Without the Ares marker the method is no test, so the sandbox is not registered either.
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null)).status()).isNotEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(evaluate(Map.of("test/de/example/SortingTest.java", sortingTest), new BuildFiles("ext { aresVersion = '2.2.1' }\n", null)).status())
+                .isEqualTo(SandboxStatus.CONFIGURED);
     }
 
     @Test

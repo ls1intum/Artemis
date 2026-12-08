@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -125,6 +126,16 @@ class AresPolicyAnnotationsTest {
 
         // Only the annotation on SortingTest refers to Ares; the one inside Helper refers to Helper.Policy.
         assertThat(AresPolicyAnnotations.find(original)).singleElement().satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.*;|@Policy|0", "import de.tum.cit.ase.ares.api.Policy;|@Policy|1",
+            "import de.tum.cit.ase.ares.api.*;|@de.tum.cit.ase.ares.api.Policy|1" })
+    void aPolicyTypeOfThePackageShadowsOnlyTheAresPolicyOfAWildcardImport(String importDeclaration, String annotation, int found) {
+        String original = "package de.example;\n\n" + importDeclaration + "\n\n" + annotation + "(\"SecurityPolicy.yaml\")\nclass SortingTest {\n}\n";
+
+        assertThat(AresPolicyAnnotations.find(original, true)).hasSize(found);
+        assertThat(AresPolicyAnnotations.find(original, false)).hasSize(1);
     }
 
     @Test
