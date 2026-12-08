@@ -11,7 +11,7 @@ import { TestBed } from '@angular/core/testing';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
 import { MockProvider } from 'ng-mocks';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 
 describe('LoginService', () => {
@@ -137,6 +137,36 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: false });
             expect(loginService.lastLogout()).not.toBe(initiatedByUser);
             expect(reportedWhenClearing).toEqual([undefined, forceful, initiatedByUser]);
+        });
+
+        it('should report a logout the user asked for as such although a forced one happens while it waits for the server', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const serverLogout = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(serverLogout);
+
+            loginService.logout(true);
+            // Another request is answered with 401 meanwhile, so the interceptor signs the user out.
+            loginService.logout(false);
+            const duringTheOwnLogout = loginService.lastLogout();
+            serverLogout.complete();
+
+            expect(duringTheOwnLogout).toEqual({ forceful: false });
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+            // The forced logout that follows a finished one is reported as forced again.
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should report a forced logout as forced while another forced one waits for the server', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const serverLogout = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(serverLogout);
+
+            loginService.logoutWithServerSession('/courses');
+            loginService.logout(false);
+            serverLogout.complete();
+
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
         });
 
         it('should report the logout after a failed login as forceful, although the forceful flag is reset afterwards', async () => {

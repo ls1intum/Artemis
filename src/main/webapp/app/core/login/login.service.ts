@@ -24,8 +24,13 @@ export class LoginService {
      * until the first one. It changes with every sign-out, after the client has cleared what it kept of the session. A service that keeps something for an
      * account beyond a session that the server ended learns from it that a session ended, and whether the account asked for that. It cannot learn this
      * from who is signed in alone: no account is signed in either while the client reads the identity again.
+     *
+     * Each sign-out reports its own reason, whatever {@link logoutWasForceful} says by the time it has finished. While a sign-out that the account asked
+     * for is under way, a sign-out that the server forces meanwhile counts as asked for as well.
      */
     readonly lastLogout = signal<{ forceful: boolean } | undefined>(undefined);
+    /** How many sign-outs that the account asked for wait for the answer of the server. */
+    private ownLogoutsUnderWay = 0;
 
     /**
      * Login the user with the given credentials.
@@ -94,9 +99,10 @@ export class LoginService {
         this.logoutWasForceful = !wasInitiatedByUser;
 
         if (wasInitiatedByUser) {
-            this.logoutOnServer();
+            this.ownLogoutsUnderWay++;
+            this.logoutOnServer(false);
         } else {
-            this.onLogout();
+            this.onLogout(true);
         }
     }
 
@@ -108,7 +114,7 @@ export class LoginService {
      */
     logoutWithServerSession(previousUrl: string) {
         this.logoutWasForceful = true;
-        this.logoutOnServer(() => this.sessionStorageService.store('previousUrl', previousUrl));
+        this.logoutOnServer(true, () => this.sessionStorageService.store('previousUrl', previousUrl));
     }
 
     /**
@@ -116,12 +122,12 @@ export class LoginService {
      * a user as signed in whose session the server just rejected or who asked to leave. What an outdated session may do is decided by the server on every request that
      * creates a credential, not by the cookie, so a cookie that stays after a failed request grants nothing new and the next refused request ends the session again.
      */
-    private logoutOnServer(afterLogout?: () => void): void {
+    private logoutOnServer(forceful: boolean, afterLogout?: () => void): void {
         this.authServerProvider
             .logout()
             .pipe(
                 finalize(() => {
-                    this.onLogout();
+                    this.onLogout(forceful);
                     afterLogout?.();
                 }),
             )
@@ -132,12 +138,18 @@ export class LoginService {
             });
     }
 
-    private onLogout(): void {
+    /**
+     * @param forceful whether this sign-out was forced, as it was when it started; the answer of the server to a sign-out may arrive after another one
+     */
+    private onLogout(forceful: boolean): void {
         this.accountService.authenticate(undefined);
         this.alertService.closeAll();
         void this.router.navigateByUrl('/sign-in');
         this.authServerProvider.clearCaches().subscribe();
-        this.lastLogout.set({ forceful: this.logoutWasForceful });
+        this.lastLogout.set({ forceful: forceful && this.ownLogoutsUnderWay === 0 });
+        if (!forceful) {
+            this.ownLogoutsUnderWay--;
+        }
     }
 
     lastLogoutWasForceful(): boolean {
