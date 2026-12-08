@@ -159,7 +159,8 @@ Choose a preset on an endpoint that your institution allows for that data, for e
 
 The security policy suggestion is off by default and needs the Security Framework (`artemis.sandbox.enabled`). It
 reads the answer of the model as JSON that follows a schema, so assign a preset whose model can do that, with an
-output token limit that leaves room for one entry for each test of an exercise.
+output token limit that leaves room for one entry for each test of an exercise. A request carries at most 200,000
+characters of an exercise, which are roughly 60,000 tokens, so the model needs a context window of that size.
 
 Exercise generation retries failed model calls itself and counts the cost of every call. HTTP client retries would send
 requests that Artemis cannot count, so the server refuses an exercise generation preset whose effective

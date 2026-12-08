@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -19,29 +20,51 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 
 /**
  * Writes what the language model is given to suggest the resource accesses of the tests: the tests it may name with the policy each of them uses, the
- * policies, the build results with the accesses Ares blocked, the problem statement and the three repositories. Everything is cut to a fixed size, the most
- * useful first, so that the request has a known upper bound whatever the repositories hold; what is cut or left out is marked in the text and reported.
+ * policies, the build results with the accesses Ares blocked, the problem statement and the three repositories. Every part has its own longest length and
+ * the data as a whole has one, so that the request has a known upper bound whatever the exercise holds: however many test cases, policies, failed test cases
+ * and files it has, and however long each of them is. The most useful comes first; what is cut or left out is marked in the text and reported.
  */
 public final class PolicySuggestionPrompt {
 
-    static final int MAX_STATEMENT_LENGTH = 12_000;
+    /**
+     * The longest data of a request. It lies below the sum of what the parts may take, so an exercise that fills every part loses the end of the data, where
+     * the least useful stands: the template repository and, before it, the solution repository.
+     */
+    static final int MAX_LENGTH = 200_000;
 
-    /** The longest text of the files of one repository. */
-    static final int MAX_REPOSITORY_LENGTH = 40_000;
+    /** The longest list of the tests, which holds a line for each test class and test case. */
+    static final int MAX_TESTS_LENGTH = 30_000;
 
-    static final int MAX_FILE_LENGTH = 16_000;
+    /** The longest text of all policies together. */
+    static final int MAX_POLICIES_LENGTH = 24_000;
 
     static final int MAX_POLICY_LENGTH = 6_000;
+
+    /** The longest list of the failed test cases of one build. */
+    static final int MAX_BUILD_LENGTH = 40_000;
 
     /** The failed test cases listed for one build; a build that fails as a whole fails every test case the same way. */
     static final int MAX_FAILED_TESTS = 40;
 
+    /** The longest message of a failed test case, and the longest description of a blocked access. */
     static final int MAX_MESSAGE_LENGTH = 800;
 
     static final int MAX_LOG_LENGTH = 3_000;
 
-    /** The paths listed of the files that are left out. */
+    static final int MAX_STATEMENT_LENGTH = 12_000;
+
+    /** The longest text of the files of one repository, with the line that names each file. */
+    static final int MAX_REPOSITORY_LENGTH = 40_000;
+
+    static final int MAX_FILE_LENGTH = 16_000;
+
+    /** The paths listed of the files or policies that are left out. */
     private static final int MAX_OMITTED_PATHS = 30;
+
+    /** The longest path in that list. */
+    private static final int MAX_OMITTED_PATH_LENGTH = 200;
+
+    private static final String END_OF_DATA = "\n[cut: the data ends here, because it has reached its longest length]\n";
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([a-z]+)}}");
 
@@ -88,12 +111,11 @@ public final class PolicySuggestionPrompt {
         writer.tests(policies, structure);
         writer.policies(policies);
         input.builds().forEach(build -> writer.build(build, structure));
-        writer.section("PROBLEM STATEMENT");
-        writer.text(input.problemStatement() == null || input.problemStatement().isBlank() ? "(none)" : input.problemStatement(), MAX_STATEMENT_LENGTH);
+        writer.statement(input.problemStatement());
         writer.repository("TESTS REPOSITORY", input.testFiles());
         writer.repository("SOLUTION REPOSITORY", input.solutionFiles());
         writer.repository("TEMPLATE REPOSITORY", input.templateFiles());
-        return new Data(writer.text.toString(), writer.truncated);
+        return writer.data();
     }
 
     /**
@@ -144,62 +166,106 @@ public final class PolicySuggestionPrompt {
         return line.toString();
     }
 
-    /** Collects the text and whether something was cut. */
+    /**
+     * Collects the text and whether something was cut. Each section has a longest length for what the exercise brings into it; the title of the section and
+     * the notes on what is left out come on top, and their length is fixed.
+     */
     private static final class Writer {
 
         private final StringBuilder text = new StringBuilder();
 
         private boolean truncated;
 
-        private void section(String title) {
+        /** The characters that the current section can still take. */
+        private int remaining;
+
+        private void section(String title, int maxLength) {
             text.append("\n===== ").append(title).append(" =====\n");
+            remaining = maxLength;
         }
 
-        /** Appends a text of the exercise, cut to a length. */
-        private void text(String content, int maxLength) {
+        /**
+         * Appends a part to the current section if the section can still take it.
+         *
+         * @return whether it was appended; otherwise the data counts as cut
+         */
+        private boolean appendIfItFits(CharSequence part) {
+            if (part.length() > remaining) {
+                truncated = true;
+                return false;
+            }
+            remaining -= part.length();
+            text.append(part);
+            return true;
+        }
+
+        /**
+         * @return a text of the exercise as a line or as lines, cut to a length
+         */
+        private String cut(String content, int maxLength) {
             if (content.length() > maxLength) {
                 truncated = true;
-                text.append(content, 0, maxLength).append("\n[cut: ").append(content.length() - maxLength).append(" more characters]\n");
+                return content.substring(0, maxLength) + "\n[cut: " + (content.length() - maxLength) + " more characters]\n";
             }
-            else {
-                text.append(content);
-                if (!content.endsWith("\n")) {
-                    text.append('\n');
-                }
+            return content.endsWith("\n") ? content : content + "\n";
+        }
+
+        /** Names the first of the files or policies that are left out and counts the rest. */
+        private void notIncluded(List<String> omitted, String what) {
+            if (omitted.isEmpty()) {
+                return;
             }
+            text.append("[not included: ").append(omitted.stream().limit(MAX_OMITTED_PATHS)
+                    .map(path -> path.length() > MAX_OMITTED_PATH_LENGTH ? path.substring(0, MAX_OMITTED_PATH_LENGTH) + "..." : path).collect(Collectors.joining(", ")));
+            if (omitted.size() > MAX_OMITTED_PATHS) {
+                text.append(" and ").append(omitted.size() - MAX_OMITTED_PATHS).append(" more ").append(what);
+            }
+            text.append("]\n");
         }
 
         private void tests(SandboxPoliciesDTO policies, SandboxTestStructureDTO structure) {
             Map<String, String> pathsByEntry = new LinkedHashMap<>();
             policies.policies().forEach(policy -> policy.assignedTests().forEach(entry -> pathsByEntry.put(entry, policy.policyPath())));
-            section("TESTS");
+            section("TESTS", MAX_TESTS_LENGTH);
             text.append("Name a test exactly as it is written here: a test class for all of its test cases, or Class#method for one test case.\n");
+            // The list ends at the first line the section cannot take, so that no test case is listed without its class.
+            boolean full = false;
+            int omittedClasses = 0;
+            int omittedCases = 0;
             for (SandboxTestStructureDTO.TestClassDTO testClass : structure.testClasses()) {
                 if (!testClass.testClass()) {
                     continue;
                 }
                 String name = testClass.qualifiedName();
-                if (testClass.switchedOff()) {
-                    text.append(name).append("  [runs without the sandbox; cannot be named]\n");
-                    continue;
+                List<String> cases = new ArrayList<>();
+                if (!testClass.switchedOff()) {
+                    cases.addAll(testClass.testCases());
+                    testClass.inheritedCases().stream().filter(inherited -> !cases.contains(inherited)).forEach(cases::add);
                 }
-                text.append(name).append("  [").append(policyOf(pathsByEntry.get(name))).append("]\n");
-                List<String> cases = new ArrayList<>(testClass.testCases());
-                testClass.inheritedCases().stream().filter(inherited -> !cases.contains(inherited)).forEach(cases::add);
+                full = full || !appendIfItFits(name + "  [" + (testClass.switchedOff() ? "runs without the sandbox; cannot be named" : policyOf(pathsByEntry.get(name))) + "]\n");
+                if (full) {
+                    omittedClasses++;
+                }
                 for (String testCase : cases) {
                     String entry = name + PolicyAssignments.METHOD_SEPARATOR + testCase;
-                    text.append("  ").append(entry);
+                    StringBuilder line = new StringBuilder("  ").append(entry);
                     if (testClass.fixedCases().contains(testCase)) {
-                        text.append("  [runs without the sandbox; cannot be named]");
+                        line.append("  [runs without the sandbox; cannot be named]");
                     }
                     else if (testClass.overloadedCases().contains(testCase) || testClass.inheritedCases().contains(testCase)) {
-                        text.append("  [uses the policy of its class together with the other test cases marked like this]");
+                        line.append("  [uses the policy of its class together with the other test cases marked like this]");
                     }
                     else if (pathsByEntry.containsKey(entry)) {
-                        text.append("  [").append(policyOf(pathsByEntry.get(entry))).append(']');
+                        line.append("  [").append(policyOf(pathsByEntry.get(entry))).append(']');
                     }
-                    text.append('\n');
+                    full = full || !appendIfItFits(line.append('\n'));
+                    if (full) {
+                        omittedCases++;
+                    }
                 }
+            }
+            if (full) {
+                text.append("[not listed: ").append(omittedClasses).append(" more test classes and ").append(omittedCases).append(" more test cases]\n");
             }
         }
 
@@ -208,18 +274,22 @@ public final class PolicySuggestionPrompt {
         }
 
         private void policies(SandboxPoliciesDTO policies) {
-            section("SECURITY POLICIES");
+            section("SECURITY POLICIES", MAX_POLICIES_LENGTH);
             if (policies.policies().isEmpty()) {
                 text.append("(none)\n");
             }
+            List<String> omitted = new ArrayList<>();
             for (SandboxPoliciesDTO.PolicyDTO policy : policies.policies()) {
-                text.append("--- ").append(policy.policyPath()).append(policy.document() == null ? " (cannot be changed by Artemis)" : "").append(" ---\n");
-                text(policy.content() == null ? "(cannot be read)" : policy.content(), MAX_POLICY_LENGTH);
+                String title = "--- " + policy.policyPath() + (policy.document() == null ? " (cannot be changed by Artemis)" : "") + " ---\n";
+                if (!appendIfItFits(title + cut(policy.content() == null ? "(cannot be read)" : policy.content(), MAX_POLICY_LENGTH))) {
+                    omitted.add(policy.policyPath());
+                }
             }
+            notIncluded(omitted, "policies");
         }
 
         private void build(BuildOutcome build, SandboxTestStructureDTO structure) {
-            section("LATEST BUILD OF THE " + build.build().name() + " REPOSITORY");
+            section("LATEST BUILD OF THE " + build.build().name() + " REPOSITORY", MAX_BUILD_LENGTH);
             if (!build.available()) {
                 text.append("No build result exists.\n");
                 return;
@@ -231,55 +301,71 @@ public final class PolicySuggestionPrompt {
             else {
                 text.append(build.tests().size() - failed.size()).append(" of ").append(build.tests().size()).append(" test cases passed.\n");
             }
-            if (failed.size() > MAX_FAILED_TESTS) {
-                truncated = true;
-            }
             // The test cases with a blocked access come first, so that they are not the ones left out.
             List<TestOutcome> ordered = new ArrayList<>(failed.stream().filter(test -> !test.violations().isEmpty()).toList());
             failed.stream().filter(test -> test.violations().isEmpty()).forEach(ordered::add);
-            for (TestOutcome test : ordered.stream().limit(MAX_FAILED_TESTS).toList()) {
-                text.append("FAILED ").append(entryOf(structure, test.testClass(), test.testName()).orElse(test.testName())).append('\n');
-                test.violations().forEach(violation -> text.append("  blocked by Ares: ").append(describe(violation)).append('\n'));
-                if (test.violations().isEmpty() && test.message() != null) {
-                    text.append("  message: ");
-                    text(test.message().strip(), MAX_MESSAGE_LENGTH);
+            int listed = 0;
+            for (TestOutcome test : ordered) {
+                if (listed < MAX_FAILED_TESTS && appendIfItFits(failedTest(test, structure))) {
+                    listed++;
                 }
             }
-            if (failed.size() > MAX_FAILED_TESTS) {
-                text.append("[not listed: ").append(failed.size() - MAX_FAILED_TESTS).append(" more failed test cases]\n");
+            if (listed < failed.size()) {
+                truncated = true;
+                text.append("[not listed: ").append(failed.size() - listed).append(" more failed test cases]\n");
             }
             if (build.logTail() != null && !build.logTail().isBlank()) {
-                text.append("End of the build log:\n");
+                // Of a build log only the end is read, where the error stands, and the text says so. That is no part of the exercise the model misses, so
+                // it does not count as cut: nearly every log of a failed build is longer.
                 String log = build.logTail();
-                text(log.length() > MAX_LOG_LENGTH ? log.substring(log.length() - MAX_LOG_LENGTH) : log, MAX_LOG_LENGTH);
+                boolean whole = log.length() <= MAX_LOG_LENGTH;
+                text.append(whole ? "End of the build log:\n" : "End of the build log, its last " + MAX_LOG_LENGTH + " characters:\n");
+                text.append(whole ? log : log.substring(log.length() - MAX_LOG_LENGTH));
+                if (!log.endsWith("\n")) {
+                    text.append('\n');
+                }
             }
         }
 
+        private String failedTest(TestOutcome test, SandboxTestStructureDTO structure) {
+            StringBuilder lines = new StringBuilder("FAILED ").append(entryOf(structure, test.testClass(), test.testName()).orElse(test.testName())).append('\n');
+            test.violations().forEach(violation -> lines.append("  blocked by Ares: ").append(cut(describe(violation), MAX_MESSAGE_LENGTH)));
+            if (test.violations().isEmpty() && test.message() != null) {
+                lines.append("  message: ").append(cut(test.message().strip(), MAX_MESSAGE_LENGTH));
+            }
+            return lines.toString();
+        }
+
+        private void statement(@Nullable String statement) {
+            section("PROBLEM STATEMENT", MAX_STATEMENT_LENGTH);
+            text.append(cut(statement == null || statement.isBlank() ? "(none)" : statement, MAX_STATEMENT_LENGTH));
+        }
+
         private void repository(String title, Map<String, String> files) {
-            section(title);
+            section(title, MAX_REPOSITORY_LENGTH);
             if (files.isEmpty()) {
                 text.append("(no files)\n");
             }
-            int remaining = MAX_REPOSITORY_LENGTH;
             List<String> omitted = new ArrayList<>();
             for (Map.Entry<String, String> file : files.entrySet()) {
-                int length = Math.min(file.getValue().length(), MAX_FILE_LENGTH);
-                if (length > remaining) {
+                // The line that names the file counts, so that a repository of many small or empty files is bounded as well.
+                if (!appendIfItFits("--- " + file.getKey() + " ---\n" + cut(file.getValue(), MAX_FILE_LENGTH))) {
                     omitted.add(file.getKey());
-                    continue;
                 }
-                remaining -= length;
-                text.append("--- ").append(file.getKey()).append(" ---\n");
-                text(file.getValue(), MAX_FILE_LENGTH);
             }
-            if (!omitted.isEmpty()) {
+            notIncluded(omitted, "files");
+        }
+
+        /**
+         * @return the data, which ends at its longest length
+         */
+        private Data data() {
+            if (text.length() > MAX_LENGTH) {
                 truncated = true;
-                text.append("[not included: ").append(String.join(", ", omitted.stream().limit(MAX_OMITTED_PATHS).toList()));
-                if (omitted.size() > MAX_OMITTED_PATHS) {
-                    text.append(" and ").append(omitted.size() - MAX_OMITTED_PATHS).append(" more files");
-                }
-                text.append("]\n");
+                text.setLength(MAX_LENGTH);
+                text.append(END_OF_DATA);
             }
+            return new Data(text.toString(), truncated);
         }
     }
 }
