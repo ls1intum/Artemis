@@ -86,7 +86,7 @@ export const adopters: Adopter[] = [
     },
     {
         id: 'tu-dortmund',
-        name: 'TU Dortmund University',
+        name: 'Technische Universität Dortmund',
         country: 'Germany',
         status: USING,
         instanceUrl: 'https://artemis.cs.tu-dortmund.de',
