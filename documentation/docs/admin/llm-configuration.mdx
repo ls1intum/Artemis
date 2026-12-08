@@ -2,15 +2,17 @@
 id: llm-configuration
 title: LLM Configuration
 sidebar_label: LLM Configuration
-description: Configure the language model endpoints and presets that Hyperion, Atlas, Deimos and global search use.
-last_reviewed: 2026-11-28
+description: Configure the language model endpoints and presets that Hyperion, Atlas, Deimos, the security policy suggestion and global search use.
+last_reviewed: 2026-12-08
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 import Callout from '../../src/components/Callout/Callout';
 
 Artemis calls language models directly for [Hyperion](./hyperion), the [Atlas agent](./artemis-intelligence#atlas-agent),
-[Deimos](./deimos), [Course Home](./course-home-ai) welcomes and the embeddings of [global search](./global-search-weaviate). All of them read one
+[Deimos](./deimos), [Course Home](./course-home-ai) welcomes, the
+suggestion of security policies for the [Security Framework](/instructor/exercises/programming-exercise/security-framework)
+and the embeddings of [global search](./global-search-weaviate). All of them read one
 configuration block, `artemis.llm`. Iris and Athena are separate services; configure their models in Pyris and Athena.
 
 The configuration has three parts:
@@ -74,6 +76,11 @@ artemis:
   deimos:
     enabled: true
     llm-preset: selfhosted
+
+  sandbox:
+    policy-suggestion:
+      enabled: true
+      llm-preset: selfhosted
 
   weaviate:
     enabled: true
@@ -143,10 +150,16 @@ several tasks has an `llm-presets` map: each task can have its own key, and a ta
 | Atlas agent, `artemis.atlas.atlasllm.enabled`                           | `artemis.atlas.atlasllm.llm-presets` with `default`, `chat`, `orchestrator`, `worker`, `flavor-strip`                                                                                                                                                                  |
 | Deimos, `artemis.deimos.enabled`                                        | `artemis.deimos.llm-preset`                                                                                                                                                                                                                                            |
 | Course Home, `artemis.course-home.ai.enabled`                          | `artemis.course-home.ai.local-llm-preset` and `artemis.course-home.ai.cloud-llm-preset` for the matching student choices, see [Course Home AI](./course-home-ai)                                                                                                                            |
+| Security policy suggestion, `artemis.sandbox.policy-suggestion.enabled` | `artemis.sandbox.policy-suggestion.llm-preset`                                                                                                                                                                                                                         |
 | Global search, `artemis.weaviate.vectorizer-module: text2vec-openai`    | `artemis.weaviate.embedding-llm-preset`, a preset with `api: embeddings`                                                                                                                                                                                               |
 
-The quiz question pool and Deimos send lecture material or student code to their model. Choose a preset on an endpoint
-that your institution allows for that data, for example a self-hosted model.
+The quiz question pool and Deimos send lecture material or student code to their model, and the security policy
+suggestion sends the problem statement and the template, solution and tests repositories of a programming exercise.
+Choose a preset on an endpoint that your institution allows for that data, for example a self-hosted model.
+
+The security policy suggestion is off by default and needs the Security Framework (`artemis.sandbox.enabled`). It
+reads the answer of the model as JSON that follows a schema, so assign a preset whose model can do that, with an
+output token limit that leaves room for one entry for each test of an exercise.
 
 Exercise generation retries failed model calls itself and counts the cost of every call. HTTP client retries would send
 requests that Artemis cannot count, so the server refuses an exercise generation preset whose effective
