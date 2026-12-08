@@ -731,7 +731,7 @@
                     "solutionMissing": "The solution has no build result yet, so it shows no access that Ares2 blocked. For a better suggestion, wait for the build of the solution and suggest again.",
                     "solutionFailed": "The latest build of the solution failed before the tests ran, so it shows no access that Ares2 blocked. For a better suggestion, fix the build of the solution and suggest again."
                 },
-                "noChange": "The security policies already allow all of this, so there is nothing to save.",
+                "noChange": "The suggestion proposes no change to the security policies, so there is nothing to save.",
                 "disclaimer": "A language model made this suggestion and can be wrong. Before you save, check that each access is really needed: every access a policy allows is one the students' code may use in these tests, too.",
                 "again": "Suggest Again",
                 "sendsAgain": "A new suggestion reads the exercise again and sends it, including the solution, to the language model your administrator configured for this feature.",

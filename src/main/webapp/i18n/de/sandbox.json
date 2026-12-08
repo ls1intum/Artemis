@@ -731,7 +731,7 @@
                     "solutionMissing": "Die Lösung hat noch kein Build-Ergebnis und zeigt daher keinen Zugriff, den Ares2 blockiert hat. Warte für einen besseren Vorschlag auf den Build der Lösung und lass erneut vorschlagen.",
                     "solutionFailed": "Der letzte Build der Lösung ist fehlgeschlagen, bevor die Tests liefen, und zeigt daher keinen Zugriff, den Ares2 blockiert hat. Behebe für einen besseren Vorschlag den Build der Lösung und lass erneut vorschlagen."
                 },
-                "noChange": "Die Sicherheitsrichtlinien erlauben all das bereits, daher gibt es nichts zu speichern.",
+                "noChange": "Der Vorschlag ändert die Sicherheitsrichtlinien nicht, daher gibt es nichts zu speichern.",
                 "disclaimer": "Diesen Vorschlag hat ein Sprachmodell erstellt; er kann falsch sein. Prüfe vor dem Speichern, ob jeder Zugriff wirklich gebraucht wird: Jeden Zugriff, den eine Richtlinie erlaubt, darf in diesen Tests auch der Code der Studierenden nutzen.",
                 "again": "Erneut vorschlagen",
                 "sendsAgain": "Ein neuer Vorschlag liest die Aufgabe erneut und sendet sie einschließlich der Lösung an das Sprachmodell, das deine Administration für diese Funktion eingerichtet hat.",
