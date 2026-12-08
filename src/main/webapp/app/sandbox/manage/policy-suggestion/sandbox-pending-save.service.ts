@@ -20,11 +20,16 @@ export interface PendingSave {
     startedAt?: string;
     /** Whether the server said that the change is saved, so that only the builds are missing. */
     saved: boolean;
+    /**
+     * The login of the account that reviewed the change, as far as it is known: a save that is kept always names it, and a new save names the account that
+     * had the review open. The server refuses a save that another account sends, see {@link SandboxPendingSaveService.keep}.
+     */
+    login?: string;
 }
 
-/** A save as it is kept, with the login of the account it is kept for. */
+/** A save as it is kept, which names the account it is kept for. */
 export interface KeptSave extends PendingSave {
-    /** The login of the account that reviewed the change and sends the save; the server refuses a save that another account sends. */
+    /** The login of the account that reviewed the change and sends the save. */
     login: string;
 }
 
@@ -78,17 +83,17 @@ export class SandboxPendingSaveService {
     /**
      * Keeps a save of the account that is signed in until it is settled.
      *
-     * @param save a new save of the account that is signed in, or one that is kept, which stays with the account that reviewed its change
+     * @param save a save that names the account which reviewed its change; a save that names none is of the account that is signed in
      * @returns the save as it is kept; otherwise why it is not kept, which says that the session storage does not hold its request ('storage'), e.g.
      *          because it is full or the browser does not allow it, or that it is of another account than the one signed in ('anotherAccount'). The save
      *          must not be sent then: without its request, a lost answer could not be followed by the same request after the page was loaded again, and a
      *          save of another account would be committed under the account that is signed in. Whether the storage also took that the server saved the
      *          change does not matter for the request.
      */
-    keep(exerciseId: number, save: PendingSave | KeptSave): KeepResult {
+    keep(exerciseId: number, save: PendingSave): KeepResult {
         const login = this.accountService.userIdentity()?.login;
-        // A save that is kept stays with the account that reviewed its change, however often it is sent again.
-        const owner = (save as Partial<KeptSave>).login ?? login;
+        // A save stays with the account that reviewed its change, however often it is sent again.
+        const owner = save.login ?? login;
         if (!login || !owner) {
             return { notKept: 'storage' };
         }

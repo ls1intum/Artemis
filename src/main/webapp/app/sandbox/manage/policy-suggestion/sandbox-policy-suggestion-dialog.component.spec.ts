@@ -843,6 +843,21 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.pendingSave()).toBeUndefined();
     });
 
+    it('does not send a first save under another account than the one that reviewed the change', () => {
+        openWith(succeeded());
+        handlers.review();
+
+        // The client reads another account while the review is open, e.g. because a confirmation of an email change came back late.
+        account.set({ login: 'instructor2' });
+        handlers.save('Allow reading the input');
+        fixture.detectChanges();
+
+        expect(suggestionApi.saveSuggestedPolicies).not.toHaveBeenCalled();
+        expect(pendingSaveInStorage()).toBeNull();
+        expect(comp.failure()).toBe('error.sandboxReviewedByAnotherUser');
+        expect(comp.pendingSave()).toBeUndefined();
+    });
+
     it('does not send an open save again under another account, and says which one has to send it', () => {
         suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
         openWith(succeeded());

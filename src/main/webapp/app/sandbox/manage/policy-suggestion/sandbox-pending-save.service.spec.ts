@@ -169,6 +169,14 @@ describe('SandboxPendingSaveService', () => {
         expect(service.keep(EXERCISE_ID, kept)).toEqual({ kept });
     });
 
+    it('keeps a new save that names its reviewing account only for that one', () => {
+        // The dialog names the account that had the review open, which may not be the one that is signed in by the time the save is sent.
+        expect(service.keep(EXERCISE_ID, { ...SAVE, login: OTHER_LOGIN })).toEqual({ notKept: 'anotherAccount' });
+        expect(inStorage()).toBeNull();
+
+        expect(service.keep(EXERCISE_ID, { ...SAVE, login: LOGIN }).kept?.login).toBe(LOGIN);
+    });
+
     it('keeps nothing while no account is signed in', () => {
         account.set(undefined);
 

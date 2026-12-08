@@ -29,6 +29,7 @@ import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicySuggestion, SandboxPolicySuggestionFailureEnum, SandboxPolicySuggestionStateEnum } from 'app/openapi/model/sandbox-policy-suggestion';
 import { countKey, fileNameOf, nameFromPath } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { AssignmentChange, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
+import { AccountService } from 'app/core/auth/account.service';
 import { KeptSave, PendingSave, SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
@@ -77,6 +78,7 @@ const REVIEWED_BY_ANOTHER_USER = 'error.sandboxReviewedByAnotherUser';
     ],
 })
 export class SandboxPolicySuggestionDialogComponent {
+    private readonly accountService = inject(AccountService);
     private readonly suggestionApi = inject(SandboxPolicySuggestionApi);
     private readonly pendingSaves = inject(SandboxPendingSaveService);
     private readonly translateService = inject(TranslateService);
@@ -139,6 +141,8 @@ export class SandboxPolicySuggestionDialogComponent {
     private poll?: Subscription;
     /** The suggestion whose change the server refused because the tests repository changed. It stays outdated, whatever an older answer says. */
     private refused?: SandboxPolicySuggestion;
+    /** The login of the account that has the review open, under which its change is saved; undefined while no review is open. */
+    private reviewedBy?: string;
     /** The exercise the dialog shows; undefined until it shows its first one. */
     private shownExerciseId?: number;
 
@@ -344,6 +348,8 @@ export class SandboxPolicySuggestionDialogComponent {
         this.reviewPreview.set(undefined);
         this.reviewed.set(suggestion);
         this.reviewOpen.set(true);
+        // The change is saved under the account that reviews it here, also if another one is signed in by the time the save is sent.
+        this.reviewedBy = this.accountService.userIdentity()?.login;
         this.suggestionApi
             .previewSuggestedPolicies(this.exerciseId(), change, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
@@ -369,7 +375,7 @@ export class SandboxPolicySuggestionDialogComponent {
             // The dialog shows another suggestion by now, whose change the review did not show, so nothing is saved.
             this.closeReview();
         } else if (this.canReview()) {
-            this.sendSave({ change: cloneWith(reviewed.change, { commitMessage }), startedAt: reviewed.startedAt, saved: false }, false);
+            this.sendSave({ change: cloneWith(reviewed.change, { commitMessage }), startedAt: reviewed.startedAt, saved: false, login: this.reviewedBy }, false);
         }
     }
 
@@ -527,6 +533,7 @@ export class SandboxPolicySuggestionDialogComponent {
         this.reviewRequests++;
         this.reviewOpen.set(false);
         this.reviewed.set(undefined);
+        this.reviewedBy = undefined;
     }
 
     private newSuggestionRequest(): number {
