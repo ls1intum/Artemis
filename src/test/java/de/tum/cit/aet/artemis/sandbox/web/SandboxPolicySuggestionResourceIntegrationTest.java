@@ -618,7 +618,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
         // An editor previews a change in the policy editor, but neither previews nor saves a suggested one.
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", change, SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "editor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
         assertThat(pushedHead()).isEqualTo(head);
     }
 
@@ -628,7 +628,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         startSuggestion(HttpStatus.FORBIDDEN);
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "student1"), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -640,7 +640,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor2"), anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
