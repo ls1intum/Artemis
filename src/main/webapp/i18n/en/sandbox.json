@@ -664,7 +664,7 @@
                 "loadFailed": "The suggestion could not be loaded.",
                 "startFailed": "The suggestion could not be started.",
                 "previewFailed": "The suggested change could not be rendered.",
-                "saveFailed": "Saving failed — nothing was changed.",
+                "saveFailed": "The server did not confirm that the change was saved. Review and save it again: a change that was saved after all is not saved twice.",
                 "intro": {
                     "description": "Artemis can suggest which files, network connections, commands, threads and packages each test of this exercise needs, so that the solution passes while Ares2 keeps blocking everything else.",
                     "readsTitle": "What is read:",
@@ -690,7 +690,7 @@
                     "again": "Try Again"
                 },
                 "outdated": "The tests repository changed after this suggestion was made, so its change can no longer be saved. Suggest again to get one for the current state.",
-                "inputTruncated": "The exercise is larger than what Artemis sends to the language model, so it saw only a part of the problem statement, the repositories or the failed tests. Check this suggestion with particular care.",
+                "inputTruncated": "The exercise is larger than what Artemis sends to the language model, so the model saw only a part of it. Check this suggestion with particular care.",
                 "tests": {
                     "title": "Accesses the tests need",
                     "where": "with the reason the language model gives and the policy file each test uses after the change",
@@ -733,6 +733,7 @@
                 "noChange": "The security policies already allow all of this, so there is nothing to save.",
                 "disclaimer": "A language model made this suggestion and can be wrong. Before you save, check that each access is really needed: every access a policy allows is one the students' code may use in these tests, too.",
                 "again": "Suggest Again",
+                "sendsAgain": "A new suggestion reads the exercise again and sends it, including the solution, to the language model your administrator configured for this feature.",
                 "reviewAndSave": "Review and Save",
                 "saved": {
                     "title": "Saved",

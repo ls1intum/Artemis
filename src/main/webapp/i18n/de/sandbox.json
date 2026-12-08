@@ -664,7 +664,7 @@
                 "loadFailed": "Der Vorschlag konnte nicht geladen werden.",
                 "startFailed": "Der Vorschlag konnte nicht gestartet werden.",
                 "previewFailed": "Die vorgeschlagene Änderung konnte nicht erzeugt werden.",
-                "saveFailed": "Speichern fehlgeschlagen — nichts wurde geändert.",
+                "saveFailed": "Der Server hat nicht bestätigt, dass die Änderung gespeichert wurde. Prüfe und speichere sie erneut: Eine Änderung, die doch gespeichert wurde, wird nicht doppelt gespeichert.",
                 "intro": {
                     "description": "Artemis kann vorschlagen, welche Dateien, Netzwerkverbindungen, Befehle, Threads und Pakete jeder Test dieser Aufgabe braucht, damit die Lösung besteht und Ares2 alles andere weiterhin blockiert.",
                     "readsTitle": "Was gelesen wird:",
@@ -690,7 +690,7 @@
                     "again": "Erneut versuchen"
                 },
                 "outdated": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Lass erneut vorschlagen, um einen Vorschlag für den aktuellen Stand zu erhalten.",
-                "inputTruncated": "Die Aufgabe ist größer als das, was Artemis an das Sprachmodell sendet, daher hat es nur einen Teil der Aufgabenstellung, der Repositories oder der fehlgeschlagenen Tests gesehen. Prüfe diesen Vorschlag besonders sorgfältig.",
+                "inputTruncated": "Die Aufgabe ist größer als das, was Artemis an das Sprachmodell sendet, daher hat das Modell nur einen Teil davon gesehen. Prüfe diesen Vorschlag besonders sorgfältig.",
                 "tests": {
                     "title": "Zugriffe, die die Tests brauchen",
                     "where": "mit der Begründung des Sprachmodells und der Richtliniendatei, die jeder Test nach der Änderung verwendet",
@@ -733,6 +733,7 @@
                 "noChange": "Die Sicherheitsrichtlinien erlauben all das bereits, daher gibt es nichts zu speichern.",
                 "disclaimer": "Diesen Vorschlag hat ein Sprachmodell erstellt; er kann falsch sein. Prüfe vor dem Speichern, ob jeder Zugriff wirklich gebraucht wird: Jeden Zugriff, den eine Richtlinie erlaubt, darf in diesen Tests auch der Code der Studierenden nutzen.",
                 "again": "Erneut vorschlagen",
+                "sendsAgain": "Ein neuer Vorschlag liest die Aufgabe erneut und sendet sie einschließlich der Lösung an das Sprachmodell, das deine Administration für diese Funktion eingerichtet hat.",
                 "reviewAndSave": "Prüfen und speichern",
                 "saved": {
                     "title": "Gespeichert",

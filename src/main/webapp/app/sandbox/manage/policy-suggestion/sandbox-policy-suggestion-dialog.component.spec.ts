@@ -162,6 +162,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(options.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         expect(comp.view()).toBe('intro');
         expect(element('sandbox-suggestion-sends')?.textContent).toContain(`${PREFIX}.intro.sendsTitle`);
+        expect(element('sandbox-suggestion-sends-again')).toBeNull();
         expect(suggestionApi.startPolicySuggestion).not.toHaveBeenCalled();
 
         button('sandbox-suggestion-start').click();
@@ -171,6 +172,18 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.view()).toBe('running');
         expect(element('sandbox-suggestion-running')?.textContent).toContain(`${PREFIX}.running.COLLECTING`);
         expect(element('sandbox-suggestion-start')).toBeNull();
+        expect(element('sandbox-suggestion-sends-again')).toBeNull();
+    });
+
+    it('says that another suggestion sends the exercise again, wherever one can be started', () => {
+        // The instructor may never have seen the first dialog, because someone else made the suggestion that is shown.
+        openWith(succeeded());
+        expect(element('sandbox-suggestion-sends-again')?.textContent).toContain(`${PREFIX}.sendsAgain`);
+
+        comp.visible.set(false);
+        fixture.detectChanges();
+        openWith({ state: 'FAILED', failure: 'MODEL_FAILED' });
+        expect(element('sandbox-suggestion-sends-again')?.textContent).toContain(`${PREFIX}.sendsAgain`);
     });
 
     it('asks how far a running suggestion is until it has ended', () => {
@@ -445,9 +458,14 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         fixture.detectChanges();
 
         const sent = { ...CHANGE, commitMessage: 'Allow reading the input' };
-        expect(comp.unprocessed()).toEqual(sent);
+        expect(comp.pendingBuilds()).toEqual(sent);
+        expect(comp.reviewOpen()).toBe(false);
         expect(element('sandbox-suggestion-unprocessed')).not.toBeNull();
+        // Until the builds started, nothing else is saved, and no suggestion is made that would read the results of the builds before.
         expect(button('sandbox-suggestion-review').disabled).toBe(true);
+        expect(button('sandbox-suggestion-again').disabled).toBe(true);
+        handlers.start();
+        expect(suggestionApi.startPolicySuggestion).not.toHaveBeenCalled();
 
         policyApi.savePolicies.mockReturnValue(of({ policies: { baseCommitHash: 'e'.repeat(40) } }));
         button('sandbox-suggestion-retry-builds').click();
@@ -455,9 +473,138 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
         expect(policyApi.savePolicies).toHaveBeenCalledTimes(2);
         expect(policyApi.savePolicies).toHaveBeenLastCalledWith(EXERCISE_ID, sent, OWN_ERRORS);
-        expect(comp.unprocessed()).toBeUndefined();
+        expect(comp.pendingBuilds()).toBeUndefined();
         expect(comp.saved()).toBe('eeeeeee');
         expect(element('sandbox-suggestion-unprocessed')).toBeNull();
+        expect(button('sandbox-suggestion-again').disabled).toBe(false);
+    });
+
+    it('keeps the saved change whose builds did not start while the dialog is closed, and for its exercise only', () => {
+        policyApi.savePolicies.mockReturnValue(refused(500, { message: 'error.sandboxProcessingFailed' }));
+        openWith(succeeded());
+        handlers.review();
+        handlers.save('Allow reading the input');
+        const sent = { ...CHANGE, commitMessage: 'Allow reading the input' };
+
+        comp.visible.set(false);
+        fixture.detectChanges();
+        // The change is pushed, so the server reports the suggestion as outdated from now on.
+        openWith(succeeded({ outdated: true }));
+
+        expect(comp.pendingBuilds()).toEqual(sent);
+        expect(element('sandbox-suggestion-unprocessed')).not.toBeNull();
+        expect(element('sandbox-suggestion-outdated')).toBeNull();
+
+        fixture.componentRef.setInput('exerciseId', EXERCISE_ID + 1);
+        fixture.detectChanges();
+        expect(comp.pendingBuilds()).toBeUndefined();
+        expect(element('sandbox-suggestion-unprocessed')).toBeNull();
+        fixture.componentRef.setInput('exerciseId', EXERCISE_ID);
+        fixture.detectChanges();
+
+        policyApi.savePolicies.mockReturnValue(of({ policies: { baseCommitHash: 'e'.repeat(40) } }));
+        button('sandbox-suggestion-retry-builds').click();
+        fixture.detectChanges();
+        expect(policyApi.savePolicies).toHaveBeenLastCalledWith(EXERCISE_ID, sent, OWN_ERRORS);
+        expect(comp.pendingBuilds()).toBeUndefined();
+        expect(element('sandbox-suggestion-saved')).not.toBeNull();
+    });
+
+    it('offers the builds again after a retry without an answer, and no longer once the server refuses the change for good', () => {
+        policyApi.savePolicies.mockReturnValue(refused(500, { message: 'error.sandboxProcessingFailed' }));
+        openWith(succeeded());
+        handlers.review();
+        handlers.save('Allow reading the input');
+
+        policyApi.savePolicies.mockReturnValue(refused(0));
+        handlers.retrySave();
+        fixture.detectChanges();
+        expect(comp.pendingBuilds()).toBeDefined();
+        expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
+        expect(button('sandbox-suggestion-retry-builds').disabled).toBe(false);
+
+        // The tests repository changed since, so the server can no longer start the builds of this change.
+        policyApi.savePolicies.mockReturnValue(refused(409, { message: 'error.sandboxPolicyChanged' }));
+        handlers.retrySave();
+        fixture.detectChanges();
+        expect(policyApi.savePolicies).toHaveBeenCalledTimes(3);
+        expect(comp.pendingBuilds()).toBeUndefined();
+        expect(comp.suggestion()?.outdated).toBe(true);
+        expect(element('sandbox-suggestion-outdated')).not.toBeNull();
+    });
+
+    it('does not offer the review while another suggestion is started, and closes the review over a suggestion that is replaced', () => {
+        const started = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.startPolicySuggestion.mockReturnValue(started);
+        openWith(succeeded());
+
+        button('sandbox-suggestion-again').click();
+        fixture.detectChanges();
+        // The answer to the start replaces the suggestion, so its change is not reviewed any more.
+        expect(button('sandbox-suggestion-review').disabled).toBe(true);
+        handlers.review();
+        expect(policyApi.previewPolicies).not.toHaveBeenCalled();
+        expect(comp.reviewOpen()).toBe(false);
+
+        started.next(succeeded({ startedAt: '2026-12-08T11:00:00Z' }));
+        fixture.detectChanges();
+        handlers.review();
+        expect(comp.reviewOpen()).toBe(true);
+        // Someone else started a suggestion meanwhile, which the dialog shows after it was read again.
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(running()));
+        handlers.load();
+        expect(comp.reviewOpen()).toBe(false);
+        expect(comp.reviewAssignments()).toEqual([]);
+    });
+
+    it('saves only the change that the review shows', () => {
+        openWith(succeeded());
+        handlers.review();
+        const other: SandboxPolicyChange = { baseCommitHash: HASH, policies: [], removedPolicyPaths: ['test/SecurityPolicy.yaml'] };
+
+        // Another suggestion took the place of the reviewed one without the review being closed.
+        comp.suggestion.set(succeeded({ change: other }));
+        handlers.save('Allow reading the input');
+
+        expect(policyApi.savePolicies).not.toHaveBeenCalled();
+        expect(comp.reviewOpen()).toBe(false);
+    });
+
+    it('shows the result of a save only for the suggestion that was saved', () => {
+        const saving = new Subject<object>();
+        policyApi.savePolicies.mockReturnValue(saving);
+        openWith(succeeded());
+        handlers.review();
+        handlers.save('Allow reading the input');
+        // The dialog is closed and opened again while the save is under way, and shows the suggestion someone else started meanwhile.
+        comp.visible.set(false);
+        fixture.detectChanges();
+        openWith(succeeded({ startedAt: '2026-12-08T11:00:00Z' }));
+
+        saving.next({ policies: { baseCommitHash: 'd'.repeat(40) } });
+        fixture.detectChanges();
+
+        expect(comp.saving()).toBe(false);
+        expect(comp.saved()).toBeUndefined();
+        expect(comp.canReview()).toBe(true);
+    });
+
+    it('keeps a saved change whose builds did not start, even if the dialog shows another suggestion by then', () => {
+        const saving = new Subject<object>();
+        policyApi.savePolicies.mockReturnValue(saving);
+        openWith(succeeded());
+        handlers.review();
+        handlers.save('Allow reading the input');
+        comp.visible.set(false);
+        fixture.detectChanges();
+        openWith(succeeded({ startedAt: '2026-12-08T11:00:00Z' }));
+
+        saving.error(new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } }));
+        fixture.detectChanges();
+
+        expect(comp.pendingBuilds()).toEqual({ ...CHANGE, commitMessage: 'Allow reading the input' });
+        expect(element('sandbox-suggestion-unprocessed')).not.toBeNull();
+        expect(comp.failure()).toBeUndefined();
     });
 
     it('does not send a second save while one is under way', () => {

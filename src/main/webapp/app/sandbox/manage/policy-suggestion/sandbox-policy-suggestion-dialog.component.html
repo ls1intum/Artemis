@@ -14,7 +14,7 @@
                 <span class="text-sm">{{ message }}</span>
             </tumaet-ui-message>
         }
-        @if (unprocessed()) {
+        @if (pendingBuilds()) {
             <tumaet-ui-message class="sp-message-fill" severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-unprocessed">
                 <span class="sp-message-row">
                     <span class="sp-grow text-sm" [jhiTranslate]="prefix + 'unprocessed'"></span>
@@ -97,7 +97,7 @@
             }
             @case ('succeeded') {
                 @if (suggestion(); as current) {
-                    @if (current.outdated && saved() === undefined && !unprocessed()) {
+                    @if (current.outdated && saved() === undefined && !pendingBuilds()) {
                         <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-outdated">
                             <span class="text-sm" [jhiTranslate]="prefix + 'outdated'"></span>
                         </tumaet-ui-message>
@@ -240,6 +240,12 @@
             }
             @default never;
         }
+        @if (shown === 'failed' || shown === 'succeeded') {
+            <div class="sp-info-line" data-testid="sandbox-suggestion-sends-again">
+                <fa-icon [icon]="faPaperPlane" />
+                <span [jhiTranslate]="prefix + 'sendsAgain'"></span>
+            </div>
+        }
     </div>
     <ng-template #footer>
         <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" data-testid="sandbox-suggestion-close">
@@ -247,17 +253,17 @@
         </button>
         @switch (shown) {
             @case ('intro') {
-                <button type="button" tumAetUiButton [disabled]="starting()" (click)="start()" data-testid="sandbox-suggestion-start">
+                <button type="button" tumAetUiButton [disabled]="!canStart()" (click)="start()" data-testid="sandbox-suggestion-start">
                     {{ prefix + 'intro.start' | artemisTranslate }}
                 </button>
             }
             @case ('failed') {
-                <button type="button" tumAetUiButton [disabled]="starting()" (click)="start()" data-testid="sandbox-suggestion-start">
+                <button type="button" tumAetUiButton [disabled]="!canStart()" (click)="start()" data-testid="sandbox-suggestion-start">
                     {{ prefix + 'failed.again' | artemisTranslate }}
                 </button>
             }
             @case ('succeeded') {
-                <button type="button" tumAetUiButton severity="secondary" variant="outlined" [disabled]="starting()" (click)="start()" data-testid="sandbox-suggestion-again">
+                <button type="button" tumAetUiButton severity="secondary" variant="outlined" [disabled]="!canStart()" (click)="start()" data-testid="sandbox-suggestion-again">
                     {{ prefix + 'again' | artemisTranslate }}
                 </button>
                 @if (suggestion()?.change) {
@@ -276,7 +282,7 @@
     [descriptions]="reviewDescriptions()"
     [assignments]="reviewAssignments()"
     [summary]="reviewSummary()"
-    [baseCommit]="shortBaseCommit()"
+    [baseCommit]="reviewBaseCommit()"
     [defaultMessage]="prefix + 'commitMessage' | artemisTranslate"
     [busy]="saving()"
     [explanationKey]="reviewExplanationKey"
