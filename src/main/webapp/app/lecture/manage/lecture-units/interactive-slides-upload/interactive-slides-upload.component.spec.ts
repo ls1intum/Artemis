@@ -70,6 +70,24 @@ describe('InteractiveSlidesUploadComponent', () => {
         expect(query('interactive-slides-remove')).toBeNull();
     });
 
+    it('shows a failure with a retry, not the empty state, when the slides cannot be loaded', () => {
+        api.getInteractiveSlides.mockReturnValue(throwError(() => new Error('failed')));
+        create();
+
+        expect(query('interactive-slides-error')).not.toBeNull();
+        // An upload or a removal would act on a state the editor has not seen
+        expect(query('interactive-slides-none')).toBeNull();
+        expect(query('interactive-slides-upload-button')).toBeNull();
+
+        api.getInteractiveSlides.mockReturnValue(of(SLIDES));
+        query<HTMLButtonElement>('interactive-slides-retry')!.click();
+        fixture.detectChanges();
+
+        expect(api.getInteractiveSlides).toHaveBeenCalledTimes(2);
+        expect(query('interactive-slides-error')).toBeNull();
+        expect(query('interactive-slides-current')).not.toBeNull();
+    });
+
     it('shows the slides the unit already has', () => {
         api.getInteractiveSlides.mockReturnValue(of(SLIDES));
         create();

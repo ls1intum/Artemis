@@ -63,6 +63,30 @@ describe('InteractiveSlidesViewerComponent', () => {
         expect(getInteractiveSlides).toHaveBeenCalledWith(7, 11);
     });
 
+    it('loads the slides of the next unit when the unit changes while the viewer stays', () => {
+        const next: InteractiveSlides = { ...SLIDES, url: '/api/lecture/public/interactive-slides/other-token/' };
+        create(true);
+        expect(frame()!.getAttribute('src')).toBe(SLIDES.url);
+        getInteractiveSlides.mockReturnValue(of(next));
+
+        fixture.componentRef.setInput('unitId', 12);
+        fixture.detectChanges();
+
+        expect(getInteractiveSlides).toHaveBeenCalledTimes(2);
+        expect(getInteractiveSlides).toHaveBeenLastCalledWith(7, 12);
+        expect(frame()!.getAttribute('src')).toBe(next.url);
+    });
+
+    it('does not show the slides of the previous unit under a unit that has none', () => {
+        create(true);
+        getInteractiveSlides.mockReturnValue(of(null));
+
+        fixture.componentRef.setInput('unitId', 12);
+        fixture.detectChanges();
+
+        expect(frame()).toBeNull();
+    });
+
     it('runs the slides in a frame without the origin of Artemis', () => {
         create(true);
 

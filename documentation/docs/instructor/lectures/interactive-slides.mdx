@@ -44,8 +44,8 @@ A bundle holds one deck. If you want to show several decks, use one attachment v
 
 Artemis checks the archive and shows the reason if it cannot use it. After a successful upload, students see the deck
 from then on. To change the deck, upload another archive with **Replace slides**. **Remove slides** deletes the deck.
-Replacing or removing a deck takes effect at once, also for students who still have the old page open and for links
-they copied.
+Replacing or removing a deck stops all further requests for the old deck at once, also for links that students copied.
+A page that a student has already loaded keeps showing what it loaded until the student reloads it.
 
 ### Limits
 
@@ -60,8 +60,8 @@ Artemis accepts these file types: pages, scripts, stylesheets and their source m
 (including SVG), fonts, audio, video, text and subtitle files. An archive with any other file type, with duplicate files, or with
 file paths that leave the deck folder is rejected as a whole.
 
-Artemis replaces the base path placeholder in pages, scripts, stylesheets and JSON files up to 16 MB. A larger file is
-served as it is, so keep such files free of the placeholder.
+Artemis replaces the base path placeholder in pages, scripts, stylesheets and JSON files when it serves them, so each of
+these files may be at most 16 MB. Other files may be up to 150 MB after unpacking.
 
 ## What Students See
 
@@ -81,7 +81,9 @@ A deck is code that runs in the browser of every student, so Artemis treats it a
 - **Sandbox:** The server sends every file with a content security policy that sandboxes the page. Scripts run, but
   the page gets an opaque origin: it cannot read cookies, local storage or the pages of Artemis, and it cannot send
   requests to Artemis that carry the session of the student.
-- **Framing:** Only Artemis itself can embed the deck in a frame. The referrer is not sent along with requests.
+- **Framing:** The deck can only be embedded in a frame by Artemis itself. If your Artemis instance lets other sites embed the
+  client, for example a learning management system through LTI, those sites can also frame the deck, because the browser
+  checks every page above it. The referrer is not sent along with requests.
 - **Archive checks:** The upload rejects paths that leave the deck folder, archives that expand to an unreasonable size,
   and file types outside the list above.
 

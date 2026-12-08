@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
@@ -63,9 +64,9 @@ final class InteractiveSlidesBundleExtractor {
     private static final Pattern SEGMENT = Pattern.compile("[\\p{L}\\p{N}._\\-~+@()\\[\\] ]+");
 
     /**
-     * An attribute of the start page that references a file from the root of the server instead of from the base path.
+     * An attribute of the start page, quoted or not, that references a file from the root of the server instead of from the base path.
      */
-    private static final Pattern ROOT_ABSOLUTE_URL = Pattern.compile("\\b(?:src|href)\\s*=\\s*[\"']/(?!/|" + Pattern.quote(BASE_PLACEHOLDER.substring(1)) + ")",
+    private static final Pattern ROOT_ABSOLUTE_URL = Pattern.compile("\\b(?:src|href)\\s*=\\s*[\"']?/(?!/|" + Pattern.quote(BASE_PLACEHOLDER.substring(1)) + ")",
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern CONTROL_CHARACTERS = Pattern.compile("\\p{Cntrl}");
@@ -100,6 +101,10 @@ final class InteractiveSlidesBundleExtractor {
             long totalBytes = 0;
             int fileCount = 0;
             for (ZipEntry entry : files) {
+                if (!entry.getName().startsWith(prefix)) {
+                    // Only a skipped file, such as .DS_Store in the root, can lie outside the folder that holds the deck
+                    continue;
+                }
                 String relativePath = checkedRelativePath(entry.getName().substring(prefix.length()));
                 if (relativePath == null) {
                     continue;
@@ -135,6 +140,10 @@ final class InteractiveSlidesBundleExtractor {
         return files;
     }
 
+    private static boolean isHidden(String name) {
+        return Arrays.stream(name.split("/")).anyMatch(segment -> segment.startsWith("."));
+    }
+
     private static boolean isArchiverLeftover(String name) {
         return name.startsWith("__MACOSX/") || name.contains("/__MACOSX/");
     }
@@ -143,17 +152,19 @@ final class InteractiveSlidesBundleExtractor {
      * The folder that holds the whole archive, with a trailing slash, or the empty string. It is only a folder to strip if the start page is not in the root already.
      */
     private static String commonRootFolder(List<ZipEntry> files) {
-        boolean startPageInRoot = files.stream().anyMatch(entry -> START_PAGE.equals(entry.getName()));
-        if (startPageInRoot || files.isEmpty()) {
+        // Files that are skipped, such as .DS_Store in the root, do not belong to the deck and must not keep its folder from being found
+        List<ZipEntry> kept = files.stream().filter(entry -> !isHidden(entry.getName())).toList();
+        boolean startPageInRoot = kept.stream().anyMatch(entry -> START_PAGE.equals(entry.getName()));
+        if (startPageInRoot || kept.isEmpty()) {
             return "";
         }
-        String first = files.getFirst().getName();
+        String first = kept.getFirst().getName();
         int slash = first.indexOf('/');
         if (slash <= 0) {
             return "";
         }
         String prefix = first.substring(0, slash + 1);
-        return files.stream().allMatch(entry -> entry.getName().startsWith(prefix)) ? prefix : "";
+        return kept.stream().allMatch(entry -> entry.getName().startsWith(prefix)) ? prefix : "";
     }
 
     /**
@@ -203,12 +214,20 @@ final class InteractiveSlidesBundleExtractor {
             throw badRequest("The archive contains the same file twice", "interactiveSlidesDuplicateFile", Map.of("path", printable(relativePath)));
         }
         long written = 0;
+        // A page, script, stylesheet or JSON file is read into memory to replace the base path when it is served, so it has a smaller limit than any other file
+        boolean rewritten = InteractiveSlidesFileTypes.of(relativePath).map(InteractiveSlidesFileTypes.FileType::rewritesBase).orElse(false);
+        long fileLimit = rewritten ? InteractiveSlidesService.MAX_REWRITTEN_FILE_BYTES : MAX_FILE_BYTES;
         try (InputStream in = zip.getInputStream(entry); OutputStream out = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             byte[] buffer = new byte[64 * 1024];
             int read;
             while ((read = in.read(buffer)) != -1) {
                 written += read;
-                if (written > MAX_FILE_BYTES || totalSoFar + written > MAX_TOTAL_BYTES) {
+                if (written > fileLimit) {
+                    String errorKey = rewritten ? "interactiveSlidesTextFileTooLarge" : "interactiveSlidesFileTooLarge";
+                    throw badRequest("The archive contains a file that is too large", errorKey,
+                            Map.of("path", printable(relativePath), "limitMegabytes", fileLimit / (1024 * 1024)));
+                }
+                if (totalSoFar + written > MAX_TOTAL_BYTES) {
                     throw badRequest("The archive is too large when unpacked", "interactiveSlidesTooLargeUnpacked", Map.of("limitMegabytes", MAX_TOTAL_BYTES / (1024 * 1024)));
                 }
                 out.write(buffer, 0, read);

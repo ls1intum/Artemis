@@ -3,6 +3,16 @@
     <p class="m-0 text-sm text-muted-color">{{ 'artemisApp.interactiveSlides.manage.description' | artemisTranslate }}</p>
     @if (isLoading()) {
         <tumaet-ui-progress-spinner [ariaLabel]="'artemisApp.interactiveSlides.loading' | artemisTranslate" />
+    } @else if (loadFailed()) {
+        <!-- Without the current state the editor cannot tell an empty unit from a failed request, so nothing can be uploaded or removed until the request succeeds -->
+        <div class="flex flex-col gap-2" data-testid="interactive-slides-error">
+            <tumaet-ui-message severity="error" [text]="'artemisApp.interactiveSlides.loadFailed' | artemisTranslate" />
+            <div>
+                <button tumAetUiButton type="button" variant="outlined" size="small" data-testid="interactive-slides-retry" (click)="retry()">
+                    {{ 'artemisApp.interactiveSlides.reload' | artemisTranslate }}
+                </button>
+            </div>
+        </div>
     } @else {
         @if (current(); as slides) {
             <div class="flex flex-col gap-1" data-testid="interactive-slides-current">

@@ -17,10 +17,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.lecture.repository.InteractiveSlidesRepository;
 
+@Isolated("Repoints the process-wide upload root while other tests may read it")
 class InteractiveSlidesCleanupSchedulerTest {
 
     private static final long UNIT_ID = 5;

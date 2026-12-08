@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
@@ -36,14 +36,21 @@ export class InteractiveSlidesViewerComponent {
     protected readonly slides = signal<InteractiveSlides | undefined>(undefined);
     protected readonly isLoading = signal(false);
     protected readonly loadFailed = signal(false);
-    private requested = false;
+    /** The unit that was requested last. The viewer can stay while the student moves on to another unit, for example in a learning path, and then has to load that unit. */
+    private requestedUnit: string | undefined;
+    private request: Subscription | undefined;
 
     constructor() {
+        this.destroyRef.onDestroy(() => this.request?.unsubscribe());
         effect(() => {
             const lectureId = this.lectureId();
             const unitId = this.unitId();
-            if (this.active() && !untracked(() => this.requested)) {
-                untracked(() => this.load(lectureId, unitId));
+            if (this.active() && untracked(() => this.requestedUnit) !== `${lectureId}/${unitId}`) {
+                untracked(() => {
+                    // The deck of the previous unit must not stay visible under the title of this one
+                    this.slides.set(undefined);
+                    this.load(lectureId, unitId);
+                });
             }
         });
     }
@@ -54,22 +61,21 @@ export class InteractiveSlidesViewerComponent {
     }
 
     private load(lectureId: number, unitId: number): void {
-        this.requested = true;
+        this.requestedUnit = `${lectureId}/${unitId}`;
+        // The answer to a request for another unit, or an earlier request for this one, must not replace the slides
+        this.request?.unsubscribe();
         this.isLoading.set(true);
         this.loadFailed.set(false);
-        this.interactiveSlidesApi
-            .getInteractiveSlides(lectureId, unitId)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                // The server answers 204 without a body when the unit has no interactive slides.
-                next: (slides) => {
-                    this.slides.set(slides?.url ? slides : undefined);
-                    this.isLoading.set(false);
-                },
-                error: () => {
-                    this.loadFailed.set(true);
-                    this.isLoading.set(false);
-                },
-            });
+        this.request = this.interactiveSlidesApi.getInteractiveSlides(lectureId, unitId).subscribe({
+            // The server answers 204 without a body when the unit has no interactive slides.
+            next: (slides) => {
+                this.slides.set(slides?.url ? slides : undefined);
+                this.isLoading.set(false);
+            },
+            error: () => {
+                this.loadFailed.set(true);
+                this.isLoading.set(false);
+            },
+        });
     }
 }
