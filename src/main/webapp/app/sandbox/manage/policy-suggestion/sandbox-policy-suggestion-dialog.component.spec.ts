@@ -893,6 +893,64 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(element('sandbox-suggestion-review')).toBeNull();
     });
 
+    it('shows the suggestion someone else started if the refusal of a start arrives after the dialog was closed and opened again', () => {
+        openWith(succeeded());
+        const pending = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.startPolicySuggestion.mockReturnValue(pending as Observable<SandboxPolicySuggestion>);
+        handlers.start();
+        comp.visible.set(false);
+        fixture.detectChanges();
+        open();
+
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(running('ASKING_MODEL')));
+        pending.error(new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxSuggestionRunning' } }));
+        fixture.detectChanges();
+
+        expect(comp.failure()).toBeUndefined();
+        expect(element('sandbox-suggestion-running')?.textContent).toContain(`${PREFIX}.running.ASKING_MODEL`);
+
+        // A closed dialog stays idle, and another failure of a start that is not the latest request is not shown.
+        const calls = suggestionApi.getPolicySuggestion.mock.calls.length;
+        const closed = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.startPolicySuggestion.mockReturnValue(closed as Observable<SandboxPolicySuggestion>);
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
+        handlers.load();
+        handlers.start();
+        comp.visible.set(false);
+        fixture.detectChanges();
+        closed.error(new HttpErrorResponse({ status: 409 }));
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(calls + 1);
+    });
+
+    it('keeps a suggestion outdated whose change was refused, also if an older answer of the server says otherwise', () => {
+        const saving = new Subject<object>();
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);
+        openWith(succeeded());
+        reviewAndSave();
+        // The dialog is opened again while the save is under way. The server answers its read before someone pushes to the tests repository, but the
+        // refusal of the save arrives first.
+        comp.visible.set(false);
+        fixture.detectChanges();
+        const read = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.getPolicySuggestion.mockReturnValue(read);
+        open();
+        saving.error(new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxRepositoryChanged' } }));
+        expect(comp.suggestion()?.outdated).toBe(true);
+
+        read.next(succeeded());
+        fixture.detectChanges();
+
+        expect(comp.suggestion()?.outdated).toBe(true);
+        expect(element('sandbox-suggestion-outdated')).not.toBeNull();
+        expect(button('sandbox-suggestion-review').disabled).toBe(true);
+        // Another suggestion is shown as the server reports it.
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded({ startedAt: '2026-12-08T11:00:00Z' })));
+        handlers.load();
+        fixture.detectChanges();
+        expect(comp.suggestion()?.outdated).toBeUndefined();
+        expect(button('sandbox-suggestion-review').disabled).toBe(false);
+    });
+
     it('counts every access Ares blocked in a build, also those the build does not list', () => {
         openWith(
             succeeded({

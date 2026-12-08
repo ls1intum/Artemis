@@ -152,6 +152,8 @@ export class SandboxPolicySuggestionDialogComponent {
     private reviewRequests = 0;
     private failedPolls = 0;
     private poll?: Subscription;
+    /** The suggestion whose change the server refused because the tests repository changed. It stays outdated, whatever an older answer says. */
+    private refused?: SandboxPolicySuggestion;
 
     readonly view = computed<View>(() => {
         if (this.loading()) {
@@ -304,13 +306,11 @@ export class SandboxPolicySuggestionDialogComponent {
                 },
                 error: (error: HttpErrorResponse) => {
                     this.starting.set(false);
-                    if (request !== this.suggestionRequests) {
-                        return;
-                    }
-                    if (error.status === 409) {
-                        // Someone started a suggestion for this exercise meanwhile, so that one is shown.
+                    if (error.status === 409 && (request === this.suggestionRequests || this.visible())) {
+                        // Someone started a suggestion for this exercise meanwhile, so that one is shown, also if the dialog was closed and opened
+                        // again before this answer and read the suggestion from before.
                         this.load();
-                    } else {
+                    } else if (request === this.suggestionRequests) {
                         this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
                     }
                 },
@@ -464,8 +464,10 @@ export class SandboxPolicySuggestionDialogComponent {
     private show(suggestion: SandboxPolicySuggestion | null | undefined): void {
         // A review shows the change of the suggestion it was opened for, so it does not stay open over another one.
         this.closeReview();
+        // An answer the server gave before it refused the change of this very suggestion does not bring the suggestion back as one that can be saved.
+        const outdated = !!suggestion && !!this.refused && suggestion.startedAt === this.refused.startedAt && suggestion.baseCommitHash === this.refused.baseCommitHash;
         // The server answers without content if no suggestion was made.
-        this.suggestion.set(suggestion ?? undefined);
+        this.suggestion.set(outdated && suggestion ? cloneWith(suggestion, { outdated: true }) : (suggestion ?? undefined));
         this.failedPolls = 0;
         if (this.view() === 'running') {
             this.pollLater();
@@ -528,6 +530,7 @@ export class SandboxPolicySuggestionDialogComponent {
      */
     private showRefusal(error: HttpErrorResponse, fallbackKey: string, ofShownSuggestion: boolean): void {
         if (error.status === 409 && ofShownSuggestion) {
+            this.refused = this.suggestion();
             this.suggestion.update((suggestion) => (suggestion ? cloneWith(suggestion, { outdated: true }) : suggestion));
         } else {
             this.failure.set(this.errorMessage(error, fallbackKey));
