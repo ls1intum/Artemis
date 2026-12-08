@@ -119,7 +119,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             startPolicySuggestion: vi.fn().mockReturnValue(of(running())),
             // The change of a suggestion goes through its own preview and save, which refuse it once the tests repository changed.
             previewSuggestedPolicies: vi.fn().mockReturnValue(of(PREVIEW)),
-            saveSuggestedPolicies: vi.fn().mockReturnValue(of({ policies: { baseCommitHash: 'd'.repeat(40), lastCommit: { hash: 'd'.repeat(40) } } })),
+            saveSuggestedPolicies: vi.fn().mockReturnValue(of({ commitHash: 'd'.repeat(40) })),
         };
         TestBed.configureTestingModule({
             providers: [
@@ -500,7 +500,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         handlers.start();
         expect(suggestionApi.startPolicySuggestion).not.toHaveBeenCalled();
 
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ policies: { baseCommitHash: 'e'.repeat(40) } }));
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
 
@@ -526,7 +526,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         handlers.review();
         expect(suggestionApi.previewSuggestedPolicies).toHaveBeenCalledOnce();
 
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ policies: { baseCommitHash: 'e'.repeat(40) } }));
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
 
@@ -558,7 +558,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         fixture.componentRef.setInput('exerciseId', EXERCISE_ID);
         fixture.detectChanges();
 
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ policies: { baseCommitHash: 'e'.repeat(40) } }));
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
         expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
@@ -575,7 +575,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         openWith(succeeded({ outdated: true }));
 
         expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ policies: { baseCommitHash: 'e'.repeat(40) } }));
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
         expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
@@ -593,13 +593,13 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(pendingSaveInStorage()).not.toBeNull();
 
         recreate();
-        saving.next({ policies: { baseCommitHash: 'd'.repeat(40) } });
+        saving.next({ commitHash: 'd'.repeat(40) });
         openWith(succeeded());
 
         expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false });
         expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unconfirmed`);
         expect(comp.saved()).toBeUndefined();
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ policies: { baseCommitHash: 'd'.repeat(40) } }));
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'd'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
         expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledTimes(2);
@@ -707,12 +707,42 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         fixture.detectChanges();
         openWith(succeeded({ startedAt: '2026-12-08T11:00:00Z' }));
 
-        saving.next({ policies: { baseCommitHash: 'd'.repeat(40) } });
+        saving.next({ commitHash: 'd'.repeat(40) });
         fixture.detectChanges();
 
         expect(comp.saving()).toBe(false);
         expect(comp.saved()).toBeUndefined();
         expect(comp.canReview()).toBe(true);
+    });
+
+    it('keeps the confirmation of a save with its suggestion while the dialog reads the suggestion again', () => {
+        const saving = new Subject<object>();
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);
+        openWith(succeeded());
+        reviewAndSave();
+        comp.visible.set(false);
+        fixture.detectChanges();
+        // The dialog is opened again and reads the suggestion; the answer to the save arrives first.
+        const read = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.getPolicySuggestion.mockReturnValue(read);
+        open();
+        saving.next({ commitHash: 'd'.repeat(40) });
+
+        // Someone else started another suggestion meanwhile: it is not the one that was saved, so it can be reviewed.
+        read.next(succeeded({ startedAt: '2026-12-08T11:00:00Z' }));
+        fixture.detectChanges();
+        expect(comp.saved()).toBeUndefined();
+        expect(element('sandbox-suggestion-saved')).toBeNull();
+        expect(button('sandbox-suggestion-review').disabled).toBe(false);
+
+        // The saved suggestion itself keeps its confirmation when it is read again, instead of only being shown as outdated.
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded({ outdated: true })));
+        handlers.load();
+        fixture.detectChanges();
+        expect(comp.saved()).toBe('ddddddd');
+        expect(element('sandbox-suggestion-saved')).not.toBeNull();
+        expect(element('sandbox-suggestion-outdated')).toBeNull();
+        expect(button('sandbox-suggestion-review').disabled).toBe(true);
     });
 
     it('settles an open save without marking the suggestion of someone else as saved or outdated', () => {
@@ -732,16 +762,16 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.failure()).toBeUndefined();
 
         // The retry starts the builds of the first suggestion. The one that is shown was not saved, so it can still be reviewed.
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ policies: { baseCommitHash: 'e'.repeat(40) } }));
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         handlers.retrySave();
         fixture.detectChanges();
         expect(comp.pendingSave()).toBeUndefined();
         expect(comp.saved()).toBeUndefined();
         expect(comp.canReview()).toBe(true);
 
-        // A conflict of the first suggestion says nothing about the one that is shown either.
+        // A conflict of a suggestion that was saved says nothing about the one that is shown either.
         suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
-        comp.suggestion.set(succeeded());
+        comp.suggestion.set(succeeded({ startedAt: '2026-12-08T12:00:00Z' }));
         reviewAndSave();
         comp.suggestion.set(succeeded({ startedAt: '2026-12-08T11:00:00Z' }));
         suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxPolicyChanged' }));

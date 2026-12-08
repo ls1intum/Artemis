@@ -122,8 +122,16 @@ export class SandboxPolicySuggestionDialogComponent {
     readonly starting = signal(false);
     /** Why the server refused the last request, translated. */
     readonly failure = signal<string | undefined>(undefined);
-    /** The short hash of the commit that saved the suggested change, or an empty text if the commit could not be read; undefined before a save. */
-    readonly saved = signal<string | undefined>(undefined);
+    /** The save the server confirmed last, with the short hash of its commit, or an empty text if the commit could not be read. */
+    private readonly confirmedSave = signal<{ save: PendingSave; hash: string } | undefined>(undefined);
+    /**
+     * The short hash of the commit that saved the change of the suggestion the dialog shows, or an empty text if the commit could not be read; undefined if
+     * that suggestion was not saved. It belongs to its suggestion, so it is neither shown for another one nor lost when the same one is read again.
+     */
+    readonly saved = computed(() => {
+        const confirmed = this.confirmedSave();
+        return confirmed && isSuggestionOf(this.suggestion(), confirmed.save) ? confirmed.hash : undefined;
+    });
     /**
      * The save of this exercise that is not settled yet and whose answer is not under way either, so that the dialog offers to send it again. A save is
      * kept until the server answers it with a verdict, also while the dialog is closed. The session storage holds it from the moment it is sent, so that it
@@ -234,7 +242,10 @@ export class SandboxPolicySuggestionDialogComponent {
     constructor() {
         effect(() => {
             const exerciseId = this.exerciseId();
-            untracked(() => this.pendingSave.set(this.storedPendingSave(exerciseId)));
+            untracked(() => {
+                this.pendingSave.set(this.storedPendingSave(exerciseId));
+                this.confirmedSave.set(undefined);
+            });
         });
         effect(() => {
             const visible = this.visible();
@@ -249,7 +260,6 @@ export class SandboxPolicySuggestionDialogComponent {
         this.loading.set(true);
         this.loadFailed.set(false);
         this.failure.set(undefined);
-        this.saved.set(undefined);
         this.suggestionApi
             .getPolicySuggestion(this.exerciseId(), ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
@@ -278,7 +288,6 @@ export class SandboxPolicySuggestionDialogComponent {
         const request = this.newSuggestionRequest();
         this.starting.set(true);
         this.failure.set(undefined);
-        this.saved.set(undefined);
         this.closeReview();
         this.suggestionApi
             .startPolicySuggestion(this.exerciseId(), ownErrors())
@@ -380,9 +389,11 @@ export class SandboxPolicySuggestionDialogComponent {
                 next: (result) => {
                     this.saving.set(false);
                     this.setPendingSave(exerciseId, undefined);
+                    if (sameExercise()) {
+                        this.confirmedSave.set({ save, hash: (result.commitHash ?? '').substring(0, 7) });
+                    }
                     if (sameSuggestion()) {
                         this.closeReview();
-                        this.saved.set((result.policies?.lastCommit?.hash ?? result.policies?.baseCommitHash ?? '').substring(0, 7));
                     }
                 },
                 error: (error: HttpErrorResponse) => {
@@ -394,8 +405,8 @@ export class SandboxPolicySuggestionDialogComponent {
                     if (errorKey === SAVED_BUT_NOT_READ) {
                         // The change is pushed and its builds started; only reading the new commit failed.
                         this.setPendingSave(exerciseId, undefined);
-                        if (sameSuggestion()) {
-                            this.saved.set('');
+                        if (sameExercise()) {
+                            this.confirmedSave.set({ save, hash: '' });
                         }
                     } else if (errorKey === PROCESSING_FAILED) {
                         this.setPendingSave(exerciseId, { change: save.change, startedAt: save.startedAt, saved: true });
