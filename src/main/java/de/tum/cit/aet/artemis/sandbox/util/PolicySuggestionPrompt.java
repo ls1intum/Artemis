@@ -27,8 +27,8 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 public final class PolicySuggestionPrompt {
 
     /**
-     * The longest data of a request. It lies below the sum of what the parts may take, so an exercise that fills every part loses the end of the data, where
-     * the least useful stands: the template repository and, before it, the solution repository.
+     * The longest data of a request, with the note that it was cut. It lies below the sum of what the parts may take, so an exercise that fills every part
+     * loses the end of the data, where the least useful stands: the template repository and, before it, the solution repository.
      */
     static final int MAX_LENGTH = 200_000;
 
@@ -362,7 +362,7 @@ public final class PolicySuggestionPrompt {
         private Data data() {
             if (text.length() > MAX_LENGTH) {
                 truncated = true;
-                text.setLength(MAX_LENGTH);
+                text.setLength(MAX_LENGTH - END_OF_DATA.length());
                 text.append(END_OF_DATA);
             }
             return new Data(text.toString(), truncated);
