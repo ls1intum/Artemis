@@ -263,6 +263,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         assertThat(suggestion.tests()).singleElement().satisfies(test -> {
             assertThat(test.test()).isEqualTo(SORTING_TEST + "#sorts");
             assertThat(test.policyPaths()).containsExactly("SecurityPolicy2.yaml");
+        assertThat(solutionBuild.blockedAccesses()).isEqualTo(1);
             assertThat(test.accesses()).containsExactly(
                     new AccessDTO(SecurityViolationCategory.FILE, "data/input.txt", List.of("read"), null, "The solution reads the numbers to sort from this file."));
         });

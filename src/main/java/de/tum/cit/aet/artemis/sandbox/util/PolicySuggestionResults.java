@@ -25,7 +25,7 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
  */
 public final class PolicySuggestionResults {
 
-    /** The blocked accesses reported for one build; a build with more of them fails as a whole, and the first ones show how. */
+    /** The blocked accesses listed for one build; a build with more of them fails as a whole, and the first ones show how. All of them are counted. */
     static final int MAX_VIOLATIONS = 100;
 
     private PolicySuggestionResults() {
@@ -49,7 +49,7 @@ public final class PolicySuggestionResults {
                     violation -> violations.add(new ViolationDTO(name, violation.category(), violation.action(), violation.resource(), violation.caller(), violation.api())));
         }
         int failed = (int) build.tests().stream().filter(test -> !test.passed()).count();
-        return new BuildDTO(build.build(), build.available(), build.buildFailed(), build.commitHash(), build.completedAt(), build.tests().size(), failed,
+        return new BuildDTO(build.build(), build.available(), build.buildFailed(), build.commitHash(), build.completedAt(), build.tests().size(), failed, violations.size(),
                 violations.stream().limit(MAX_VIOLATIONS).toList());
     }
 

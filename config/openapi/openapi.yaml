@@ -10637,6 +10637,7 @@ components:
       type: object
       properties:
         test: {type: string}
+        blockedAccesses: {type: integer, format: int32}
         access: {type: string}
         verdict:
           type: string

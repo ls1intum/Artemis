@@ -58,12 +58,13 @@ public record SandboxPolicySuggestionDTO(PolicySuggestionState state, ZonedDateT
      * @param completedAt     when the build finished
      * @param testCases       how many test cases ran
      * @param failedTestCases how many of them failed
-     * @param violations      the accesses Ares blocked
+     * @param blockedAccesses how many accesses Ares blocked
+     * @param violations      the accesses Ares blocked; of very many of them only the first ones
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @Schema(name = "SandboxSuggestionBuildDTO")
     public record BuildDTO(PolicySuggestionBuild build, boolean available, boolean buildFailed, @Nullable String commitHash, @Nullable ZonedDateTime completedAt, int testCases,
-            int failedTestCases, List<ViolationDTO> violations) {
+            int failedTestCases, int blockedAccesses, List<ViolationDTO> violations) {
 
         /**
          * Replaces an omitted list, because it is empty, by an empty list.
