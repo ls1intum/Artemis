@@ -86,3 +86,4 @@ api/hyperion-faq-resources.ts
 api/tutor-effort-resources.ts
 api/complaint-response-resources.ts
 api/attachment-video-unit-playlist-resources.ts
+api/interactive-slides-resources.ts

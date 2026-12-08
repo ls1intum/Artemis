@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 
 import jakarta.servlet.DispatcherType;
@@ -142,6 +143,17 @@ public class WebConfigurer implements ServletContextInitializer, WebServerFactor
     @Bean
     public CorsFilter corsFilter() {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        // Interactive slides run in a sandboxed frame with an opaque origin, so every request of the slides, including the scripts and fonts they load, is a cross origin request
+        // that carries the origin "null". Their files are public to whoever holds the token in the path and are fetched without credentials, so any origin may read them.
+        // This has to be registered first: the source answers with the first matching pattern, and the deployment's own configuration matches all of /api/**.
+        CorsConfiguration interactiveSlidesConfig = new CorsConfiguration();
+        interactiveSlidesConfig.setAllowedOrigins(List.of("*"));
+        interactiveSlidesConfig.setAllowedMethods(List.of("GET", "HEAD", "OPTIONS"));
+        interactiveSlidesConfig.setAllowedHeaders(List.of("Range"));
+        interactiveSlidesConfig.setExposedHeaders(List.of("Content-Range", "Accept-Ranges", "Content-Length"));
+        interactiveSlidesConfig.setAllowCredentials(false);
+        interactiveSlidesConfig.setMaxAge(1800L);
+        source.registerCorsConfiguration("/api/lecture/public/interactive-slides/**", interactiveSlidesConfig);
         CorsConfiguration config = jHipsterProperties.getCors();
         if (!CollectionUtils.isEmpty(config.getAllowedOrigins()) || !CollectionUtils.isEmpty(config.getAllowedOriginPatterns())) {
             log.debug("Registering CORS filter");

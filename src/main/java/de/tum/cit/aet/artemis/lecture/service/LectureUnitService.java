@@ -64,10 +64,13 @@ public class LectureUnitService {
 
     private final ApplicationEventPublisher applicationEventPublisher;
 
+    private final InteractiveSlidesService interactiveSlidesService;
+
     public LectureUnitService(LectureUnitRepository lectureUnitRepository, LectureRepository lectureRepository, LectureUnitCompletionRepository lectureUnitCompletionRepository,
             FileService fileService, Optional<CompetencyProgressApi> competencyProgressApi, Optional<CourseCompetencyApi> courseCompetencyApi,
             Optional<CompetencyRepositoryApi> competencyRepositoryApi, Optional<CompetencyRelationApi> competencyRelationApi,
-            Optional<LectureContentProcessingApi> contentProcessingApi, ApplicationEventPublisher applicationEventPublisher) {
+            Optional<LectureContentProcessingApi> contentProcessingApi, ApplicationEventPublisher applicationEventPublisher, InteractiveSlidesService interactiveSlidesService) {
+        this.interactiveSlidesService = interactiveSlidesService;
         this.lectureUnitRepository = lectureUnitRepository;
         this.lectureRepository = lectureRepository;
         this.lectureUnitCompletionRepository = lectureUnitCompletionRepository;
@@ -184,6 +187,8 @@ public class LectureUnitService {
                 // an unrelated attachment stores.
                 attachmentVideoUnit.getAttachment().fileLocation().ifPresent(location -> fileService.schedulePathForDeletion(location.path(), 5));
             }
+            // The row goes with the unit by cascade, the files of the bundle do not
+            interactiveSlidesService.removeOfDeletedUnit(attachmentVideoUnit.getId());
         }
 
         Lecture lecture = lectureRepository.findByIdWithLectureUnitsElseThrow(lectureUnitToDelete.getLecture().getId());

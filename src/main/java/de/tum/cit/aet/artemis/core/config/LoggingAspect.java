@@ -75,13 +75,18 @@ public class LoggingAspect {
      * {@code AgentTokenResource} returns it in the response.</li>
      * <li>{@code PyrisCallbackTokenService} issues the token Pyris authenticates its callbacks with and receives the
      * presented one to verify, so it appears as both a return value and an argument.</li>
+     * <li>{@code InteractiveSlidesTokenService} issues and verifies the token that is the only proof of access to interactive slides, and
+     * {@code InteractiveSlidesResource} returns the address that contains it. {@code PublicInteractiveSlidesResource} receives it as a path variable on every request for a
+     * file of the slides.</li>
      * </ul>
      */
     @Pointcut("!within(de.tum.cit.aet.artemis.localci.service.BuildJobCloneTokenService)" + " && !within(de.tum.cit.aet.artemis.buildagent.service.BuildJobGitService)"
             + " && !within(de.tum.cit.aet.artemis.videosource.service.Gocast*)" + " && !within(de.tum.cit.aet.artemis.videosource.repository.Gocast*)"
             + " && !within(de.tum.cit.aet.artemis.videosource.web.Gocast*)" + " && !within(de.tum.cit.aet.artemis.videosource.web.open.Gocast*)"
             + " && !within(de.tum.cit.aet.artemis.lecture.web.AttachmentVideoUnitPlaylistResource)" + " && !within(de.tum.cit.aet.artemis.account.service.AgentTokenService)"
-            + " && !within(de.tum.cit.aet.artemis.account.web.AgentTokenResource)" + " && !within(de.tum.cit.aet.artemis.iris.service.pyris.PyrisCallbackTokenService)")
+            + " && !within(de.tum.cit.aet.artemis.account.web.AgentTokenResource)" + " && !within(de.tum.cit.aet.artemis.iris.service.pyris.PyrisCallbackTokenService)"
+            + " && !within(de.tum.cit.aet.artemis.lecture.service.InteractiveSlidesTokenService)" + " && !within(de.tum.cit.aet.artemis.lecture.web.InteractiveSlidesResource)"
+            + " && !within(de.tum.cit.aet.artemis.lecture.web.open.PublicInteractiveSlidesResource)")
     public void notACredentialHandlingBean() {
         // Method is empty as this is just a Pointcut, the implementations are in the advices.
     }

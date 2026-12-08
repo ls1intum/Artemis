@@ -2,6 +2,9 @@ import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumLiveTransferEvent } from '../services/tum-live-upload.service';
 import { RecordingNavigation } from '../tum-live-upload/tum-live-creation';
 import { TumLiveUploadComponent } from '../tum-live-upload/tum-live-upload.component';
+import { InteractiveSlidesUploadComponent } from '../interactive-slides-upload/interactive-slides-upload.component';
+import { InteractiveSlidesApi } from 'app/openapi/api/interactive-slides-api';
+import { InteractiveSlides } from 'app/openapi/model/interactive-slides';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import dayjs from 'dayjs/esm';
@@ -111,6 +114,18 @@ describe('EditAttachmentVideoUnitComponent', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('lets the editor manage the interactive slides of the unit it edits', () => {
+        const interactiveSlidesApi = TestBed.inject(InteractiveSlidesApi);
+        const load = vi.spyOn(interactiveSlidesApi, 'getInteractiveSlides').mockReturnValue(of(null as unknown as InteractiveSlides));
+
+        fixture.detectChanges();
+
+        const manager: InteractiveSlidesUploadComponent = fixture.debugElement.query(By.directive(InteractiveSlidesUploadComponent)).componentInstance;
+        expect(manager.lectureId()).toBe(1);
+        expect(manager.unitId()).toBe(1);
+        expect(load).toHaveBeenCalledWith(1, 1);
     });
 
     it('updates a video-only unit without sending attachment metadata', () => {
