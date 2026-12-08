@@ -33,21 +33,9 @@
                     }
                 </tumaet-ui-message>
             }
-            @if (lockedByCurrentUser()) {
-                <button
-                    data-button-intent="utility"
-                    data-button-intent-reason="Releases the assessment lock without deleting the complaint"
-                    type="button"
-                    id="lockButton"
-                    (click)="removeLock()"
-                    jhiTranslate="artemisApp.locks.removeButton"
-                    tumAetUiButton
-                    severity="secondary"
-                ></button>
-            }
         </div>
-        <div class="flex flex-wrap gap-y-2">
-            <div class="w-full md:w-6/12">
+        <div class="flex flex-col gap-4" data-testid="complaint-thread">
+            <div>
                 <h4 class="mb-2 text-base leading-tight font-semibold">
                     <span [jhiTranslate]="complaint().complaintType === ComplaintType.MORE_FEEDBACK ? 'artemisApp.moreFeedback.title' : 'artemisApp.complaint.title'"></span>
                     @if (handled()) {
@@ -69,19 +57,12 @@
                         </small>
                     }
                 </h4>
-                <textarea
-                    [attr.aria-label]="'artemisApp.complaint.title' | artemisTranslate"
-                    id="complaintTextArea"
-                    class="w-full px-1!"
-                    rows="4"
-                    [(ngModel)]="complaintText"
-                    [readonly]="true"
-                    [disabled]="true"
-                    tumAetUiInput
-                ></textarea>
+                <p class="mb-0 rounded-md bg-surface-raised p-3 whitespace-pre-wrap wrap-anywhere" data-testid="complaint-text">
+                    {{ complaint().complaintText }}
+                </p>
             </div>
             @if (handled() || isAllowedToRespond) {
-                <div class="w-full md:w-6/12">
+                <div>
                     <h4
                         class="mb-2 text-base leading-tight font-semibold"
                         [jhiTranslate]="complaint().complaintType === ComplaintType.MORE_FEEDBACK ? 'artemisApp.moreFeedbackResponse.title' : 'artemisApp.complaintResponse.title'"
@@ -131,8 +112,6 @@
                             >
                                 {{ 'artemisApp.complaintResponse.rejectComplaint' | artemisTranslate }}
                             </button>
-                            <!-- empty div to create additional spacing after the last button, but only for sm or up -->
-                            <div class="hidden sm:block"></div>
                         </div>
                     }
                     @if (!complaint().accepted && complaint().complaintType === ComplaintType.MORE_FEEDBACK) {
@@ -155,5 +134,18 @@
                 </div>
             }
         </div>
+        @if (lockedByCurrentUser()) {
+            <button
+                data-button-intent="utility"
+                data-button-intent-reason="Releases the assessment lock without deleting the complaint"
+                type="button"
+                id="lockButton"
+                class="mt-4"
+                (click)="removeLock()"
+                jhiTranslate="artemisApp.locks.removeButton"
+                tumAetUiButton
+                severity="secondary"
+            ></button>
+        }
     </div>
 }

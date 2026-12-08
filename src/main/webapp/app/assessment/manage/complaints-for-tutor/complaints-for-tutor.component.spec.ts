@@ -103,15 +103,14 @@ describe('ComplaintsForTutorComponent', () => {
         fixture.detectChanges();
 
         const responseTextArea = fixture.debugElement.query(By.css('#responseTextArea')).nativeElement;
-        const complainTextArea = fixture.debugElement.query(By.css('#complaintTextArea')).nativeElement;
+        const complaintText = fixture.debugElement.query(By.css('[data-testid="complaint-text"]')).nativeElement;
         expect(responseTextArea.value).toEqual(handledComplaint.complaintResponse.responseText);
         expect(responseTextArea.disabled).toBe(true);
         expect(responseTextArea.readOnly).toBe(true);
-        expect(complainTextArea.readOnly).toBe(true);
-        expect(complainTextArea.value).toEqual(handledComplaint.complaintText);
+        expect(complaintText.textContent.trim()).toBe(handledComplaint.complaintText);
     });
 
-    it('should render the section heading and both column headings in the same heading style', async () => {
+    it('renders the complaint before its response in a single thread', async () => {
         const handledComplaint = new Complaint();
         handledComplaint.id = 1;
         handledComplaint.accepted = true;
@@ -120,25 +119,16 @@ describe('ComplaintsForTutorComponent', () => {
         handledComplaint.complaintResponse.id = 1;
         handledComplaint.complaintResponse.responseText = 'gj';
         handledComplaint.complaintType = ComplaintType.COMPLAINT;
-        fixture.componentRef.setInput('isAssessor', false);
         fixture.componentRef.setInput('complaint', handledComplaint);
         fixture.detectChanges();
         await fixture.whenStable();
-        fixture.detectChanges();
 
-        const sectionHeading = fixture.nativeElement.querySelector('h3') as HTMLElement;
-        const columnHeadings = Array.from(fixture.nativeElement.querySelectorAll('h4')) as HTMLElement[];
-        // The complaint and its response are sibling columns, so their headings must be the same element, otherwise the textareas start at different heights.
-        expect(columnHeadings).toHaveLength(2);
-        expect(fixture.nativeElement.querySelectorAll('h3')).toHaveLength(1);
+        const thread: HTMLElement = fixture.nativeElement.querySelector('[data-testid="complaint-thread"]');
+        const complaintText = thread.querySelector('[data-testid="complaint-text"]')!;
+        const response = thread.querySelector('#responseTextArea')!;
 
-        for (const heading of [sectionHeading, ...columnHeadings]) {
-            expect(['mb-2', 'text-base', 'leading-tight', 'font-semibold'].every((utility) => heading.classList.contains(utility))).toBe(true);
-        }
-        expect(columnHeadings[0].className).toBe(columnHeadings[1].className);
-        // The textareas follow their heading directly in both columns.
-        expect(columnHeadings[0].nextElementSibling).toBe(fixture.nativeElement.querySelector('#complaintTextArea'));
-        expect(columnHeadings[1].nextElementSibling?.querySelector('#responseTextArea')).not.toBeNull();
+        expect(complaintText.compareDocumentPosition(response) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(thread.querySelectorAll('h4')).toHaveLength(2);
     });
 
     it('should create a new complaint response for a unhandled complaint without a connected complaint response', () => {
@@ -169,6 +159,8 @@ describe('ComplaintsForTutorComponent', () => {
 
         expect(lockButton).not.toBeNull();
         expect(lockDuration).not.toBeNull();
+        const rejectButton: HTMLElement = fixture.nativeElement.querySelector('#rejectComplaintButton');
+        expect(rejectButton.compareDocumentPosition(lockButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
         const navigateBackSpy = vi.spyOn(complaintsForTutorComponent, 'navigateBack').mockImplementation(() => {});
         lockButton.click();
