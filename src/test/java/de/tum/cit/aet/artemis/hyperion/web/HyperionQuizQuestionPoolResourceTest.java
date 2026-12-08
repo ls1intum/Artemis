@@ -1933,13 +1933,17 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         reviewed = itemRepository.save(reviewed);
         QuizQuestionPoolItem unreviewed = saveItemInUse(SINGLE_CHOICE, 2);
         withTestedLines(unreviewed, "p2.1");
-        // an approval carried over from the earlier version of the pool names no reviewer, and the account of a reviewer may be deleted since
+        // an approval carried over from the earlier version of the pool names no reviewer, nor does a review whose reviewer's account was deleted
         QuizQuestionPoolItem carriedOver = saveItemInUse(SINGLE_CHOICE, 3);
         carriedOver.setTestedLines(List.of("p3.1"));
         carriedOver.setReviewedAt(ZonedDateTime.now().minusDays(1));
         carriedOver = itemRepository.save(carriedOver);
+        // the account of a reviewer may also be a legacy tombstone, whose anonymised name is not shown
+        User tombstone = userUtilService.createAndSaveUser(TEST_PREFIX + "tombstone");
+        tombstone.setDeleted(true);
+        userTestRepository.save(tombstone);
         QuizQuestionPoolItem reviewerDeleted = saveItemInUse(SINGLE_CHOICE, 4);
-        reviewerDeleted.setReviewerId(Long.MAX_VALUE);
+        reviewerDeleted.setReviewerId(tombstone.getId());
         reviewerDeleted.setReviewedAt(ZonedDateTime.now());
         reviewerDeleted = itemRepository.save(reviewerDeleted);
         List<Long> all = List.of(reviewed.getId(), unreviewed.getId(), carriedOver.getId(), reviewerDeleted.getId());

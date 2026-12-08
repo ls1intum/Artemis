@@ -91,8 +91,8 @@ public class QuizQuestionPoolItem extends DomainObject {
 
     /**
      * The account of the instructor who marked the question as reviewed; {@code null} while it is not marked, for a review carried over from the
-     * earlier approval, which recorded no reviewer, and after that account was deleted, when the id names no account any more. A plain id
-     * without a foreign key, so that the question is not loaded with its reviewer.
+     * earlier approval, which recorded no reviewer, and after that account was deleted, which detaches it. A plain id, with a foreign key to the
+     * account in the database, rather than an association, so that the question is not loaded with its reviewer.
      */
     @Column(name = "reviewer_id")
     @Nullable

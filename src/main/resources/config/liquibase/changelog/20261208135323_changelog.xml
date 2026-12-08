@@ -6,9 +6,9 @@
     <!-- Instructors can mark a question of the quiz question pool as reviewed. reviewed_at holds when the mark was set and reviewer_id the
          account that set it; both are NULL while the question is not marked, and excluding or editing the question clears them, since a review
          is always a deliberate mark on the question as it stands. The mark is independent of review_state, which still only records whether an
-         instructor excluded the question. reviewer_id is a plain reference without a foreign key: every foreign key to jhi_user needs its own
-         lifecycle policy in the account deletion, so a deleted account leaves an id that names no account, which the pool shows as a review
-         without a reviewer, as it shows the approvals carried over below. -->
+         instructor excluded the question. reviewer_id gets its foreign key to jhi_user in 20261208144302, together with its policy in the account
+         deletion, which detaches the reviewer and leaves the question reviewed; the pool shows such a review without a reviewer, as it shows the
+         approvals carried over below. -->
     <changeSet id="20261208135323-01-add-quiz-question-pool-item-review" author="reyers">
         <addColumn tableName="quiz_question_pool_item">
             <column name="reviewer_id" type="bigint"/>

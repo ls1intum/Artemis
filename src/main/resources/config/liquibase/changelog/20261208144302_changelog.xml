@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- The reviewer of a quiz question pool item, added without a foreign key in 20261208135323, becomes a reference to jhi_user like every other
+         account a row names. The account deletion detaches the reviewer (UserDeletionReferencePolicy.QUIZ_QUESTION_POOL_REVIEWER) and the question
+         stays reviewed, without a reviewer; the foreign key nulls the column as well should an account go another way. Ids of accounts deleted
+         while the column had no foreign key name no account any more, so they are cleared first, which lets the constraint be added on any
+         database. -->
+    <changeSet id="20261208144302-01-clear-quiz-question-pool-item-reviewers-without-account" author="reyers">
+        <sql>
+            UPDATE quiz_question_pool_item SET reviewer_id = NULL
+            WHERE reviewer_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM jhi_user existing_user WHERE existing_user.id = quiz_question_pool_item.reviewer_id)
+        </sql>
+        <rollback/>
+    </changeSet>
+
+    <!-- The account deletion counts and detaches the reviewer by this column, so it is indexed; the index comes before the foreign key, which
+         MySQL would otherwise give an index of its own. -->
+    <changeSet id="20261208144302-02-quiz-question-pool-item-reviewer-foreign-key" author="reyers">
+        <createIndex indexName="idx_quiz_question_pool_item_reviewer_id" tableName="quiz_question_pool_item">
+            <column name="reviewer_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="quiz_question_pool_item" baseColumnNames="reviewer_id" constraintName="fk_quiz_question_pool_item_reviewer_id"
+                                 referencedTableName="jhi_user" referencedColumnNames="id" onDelete="SET NULL"/>
+    </changeSet>
+</databaseChangeLog>

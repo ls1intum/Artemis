@@ -99,6 +99,8 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         assertThat(userTestRepository.findById(targetId)).isEmpty();
         assertThat(counts(target)).as("nothing may be left pointing at the deleted account").isEmpty();
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM practice_log", Long.class)).as("practice logs are removed").isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM quiz_question_pool_item WHERE reviewer_id IS NULL AND reviewed_at IS NOT NULL", Long.class))
+                .as("a question the account reviewed stays reviewed, without a reviewer").isEqualTo(1L);
         assertThat(userTestRepository.findById(bystander.getId())).as("the account that shares the seeded parents survives").isPresent();
     }
 
@@ -244,6 +246,8 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.ASSESSMENT_NOTE_CREATOR, userId, values("result_id", resultId));
         seed(UserDeletionReferencePolicy.COMPLAINT_STUDENT, userId, values("result_id", resultId, "complaint_type", "COMPLAINT", "exercise_id", exerciseId));
         seed(UserDeletionReferencePolicy.COMPLAINT_REVIEWER, userId, values("complaint_id", complaintId));
+        seed(UserDeletionReferencePolicy.QUIZ_QUESTION_POOL_REVIEWER, userId, values("course_id", courseId, "lecture_unit_id", lectureUnitId, "language", "EN", "question_type",
+                "SINGLE_CHOICE", "difficulty", "MEDIUM", "item_index", 0, "state", "FILTERED", "review_state", "PENDING", "updated_at", now, "reviewed_at", now));
         seed(UserDeletionReferencePolicy.TUTOR_PARTICIPATION, userId, values("assessed_exercise_id", exerciseId));
         seed(UserDeletionReferencePolicy.SUBMISSION_VERSION_AUTHOR, userId, values("submission_id", submissionId));
         seed(UserDeletionReferencePolicy.EXERCISE_VERSION_AUTHOR, userId,
