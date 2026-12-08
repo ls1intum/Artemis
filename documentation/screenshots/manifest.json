@@ -252,7 +252,7 @@
             "route": "/course-management/{courseId}/text-exercises/new",
             "viewport": {
                 "width": 1250,
-                "height": 1700
+                "height": 1180
             },
             "selector": "form[name=editForm]",
             "waitFor": "[data-testid=switch-edit-mode-button] button",
@@ -283,7 +283,7 @@
             "route": "/course-management/{courseId}/file-upload-exercises/new",
             "viewport": {
                 "width": 1250,
-                "height": 1700
+                "height": 1180
             },
             "selector": "form[name=editForm]",
             "waitFor": "[data-testid=switch-edit-mode-button] button",
@@ -311,6 +311,25 @@
                 "height": 540
             },
             "source": ["src/main/webapp/app/quiz"]
+        },
+        {
+            "id": "quiz-exercise-footer",
+            "image": "instructor/exercises/assets/quiz/footer.png",
+            "pages": ["instructor/exercises/quiz-exercise.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/quiz-exercises/new",
+            "viewport": {
+                "width": 1440,
+                "height": 900
+            },
+            "steps": [{ "click": "text=Add Multiple-Choice Question" }, { "hover": "[data-testid=\"quiz-save\"]" }],
+            "clip": {
+                "x": 170,
+                "y": 720,
+                "width": 1270,
+                "height": 180
+            },
+            "source": ["src/main/webapp/app/quiz", "src/main/webapp/content/css/layout.css"]
         },
         {
             "id": "programming-exercise-create",
