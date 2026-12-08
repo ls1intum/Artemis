@@ -278,7 +278,22 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
     void testSolutionAppliedCheckRunsAfterADeliveredSolution(boolean solutionDelivered, int newScore, boolean checked) {
         IrisChatSession irisSession = irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise,
                 userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-        var savedSolution = saveSolutionOffer(irisSession, solutionDelivered);
+        var offer = new IrisMessage();
+        offer.addContent(new IrisTextMessageContent("Choose how to continue"));
+        offer.addContent(IrisJsonMessageContent.of(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, exercise.getId(),
+                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION), null)));
+        var savedOffer = irisMessageService.saveMessage(offer, irisSession, IrisMessageSender.LLM);
+        var solution = new IrisMessage();
+        solution.addContent(new IrisTextMessageContent("Here is the solution."));
+        var savedSolution = irisMessageService.saveMessage(solution, irisSession, IrisMessageSender.LLM);
+        if (solutionDelivered) {
+            var storedOffer = IrisSolutionOfferDTO.in(savedOffer).orElseThrow();
+            storedOffer
+                    .withResponse(
+                            new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.SHOW_SOLUTION, savedOffer.getSentAt(), null, savedSolution.getId()))
+                    .replaceIn(savedOffer);
+            irisMessageRepository.save(savedOffer);
+        }
         createSubmissionWithScore(studentParticipation, 40);
         Result result = createSubmissionWithScore(studentParticipation, newScore);
         irisRequestMockProvider.mockSolutionAppliedEventRunResponse(dto -> {
@@ -296,56 +311,6 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         else {
             verify(pyrisPipelineService, after(1000).never()).executeChatPipeline(any(), any(), any(), eq(Optional.of("solution_applied")), any(), any(), any());
         }
-    }
-
-    /**
-     * A push after a delivered solution that also stalls the progress starts only the reflection, which carries the stalled progress for a push that did not apply
-     * the solution, so that the two runs cannot interleave their messages.
-     */
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testStalledProgressAfterADeliveredSolutionGoesToTheReflection() {
-        IrisChatSession irisSession = irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise,
-                userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
-        saveSolutionOffer(irisSession, true);
-        createSubmissionWithScore(studentParticipation, 40);
-        createSubmissionWithScore(studentParticipation, 40);
-        Result result = createSubmissionWithScore(studentParticipation, 40);
-        irisRequestMockProvider.mockSolutionAppliedEventRunResponse(dto -> {
-            assertThat(dto.fallbackEvent()).isEqualTo("progress_stalled");
-            pipelineDone.set(true);
-        });
-
-        pyrisEventService.trigger(new NewResultEvent(result)).join();
-
-        await().atMost(5, TimeUnit.SECONDS).until(() -> pipelineDone.get());
-        verify(pyrisPipelineService, times(1)).executeChatPipeline(any(), any(), any(), eq(Optional.of("solution_applied")), any(), any(), any());
-        verify(pyrisPipelineService, after(1000).never()).executeChatPipeline(any(), any(), any(), eq(Optional.of("progress_stalled")), any(), any(), any());
-    }
-
-    /**
-     * Saves the offer of the complete solution and the answer after it.
-     *
-     * @return the answer, which delivered the solution if the offer was answered with it
-     */
-    private IrisMessage saveSolutionOffer(IrisChatSession irisSession, boolean solutionDelivered) {
-        var offer = new IrisMessage();
-        offer.addContent(new IrisTextMessageContent("Choose how to continue"));
-        offer.addContent(IrisJsonMessageContent.of(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, exercise.getId(),
-                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION), null)));
-        var savedOffer = irisMessageService.saveMessage(offer, irisSession, IrisMessageSender.LLM);
-        var solution = new IrisMessage();
-        solution.addContent(new IrisTextMessageContent("Here is the solution."));
-        var savedSolution = irisMessageService.saveMessage(solution, irisSession, IrisMessageSender.LLM);
-        if (solutionDelivered) {
-            var storedOffer = IrisSolutionOfferDTO.in(savedOffer).orElseThrow();
-            storedOffer
-                    .withResponse(
-                            new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.SHOW_SOLUTION, savedOffer.getSentAt(), null, savedSolution.getId()))
-                    .replaceIn(savedOffer);
-            irisMessageRepository.save(savedOffer);
-        }
-        return savedSolution;
     }
 
     @Test

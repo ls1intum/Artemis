@@ -43,7 +43,7 @@ import {
 import { IrisMcqQuestionComponent } from 'app/iris/overview/mcq-question/iris-mcq-question.component';
 import { IrisMcqCarouselComponent } from 'app/iris/overview/mcq-question/iris-mcq-carousel.component';
 import { IrisSolutionChoiceComponent } from 'app/iris/overview/solution-choice/iris-solution-choice.component';
-import { IrisSolutionChoice, isSolutionOffer, offerResponse, offeredChoices, solutionResponse } from 'app/iris/shared/entities/iris-solution-choice.model';
+import { IrisSolutionChoice, isSolutionOffer, latestOffer, offerResponse, offeredChoices, solutionResponse } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ChatServiceMode, IrisChatService, IrisLiveAssistantDraft } from 'app/iris/overview/services/iris-chat.service';
 import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.service';
@@ -246,7 +246,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     // Messages with processing
     private readonly rawMessages = toSignal(this.chatService.currentMessages(), { initialValue: [] as IrisMessage[] });
     readonly messages = computed(() => deepClone(this.rawMessages()));
-    private readonly latestOfferCandidate = computed(() => this.rawMessages().findLast((message) => !this.isIntermediateAssistantMessage(message)));
+    private readonly latestOffer = computed(() => latestOffer(this.rawMessages()));
     protected readonly isSolutionOffer = isSolutionOffer;
     protected readonly offeredChoices = offeredChoices;
 
@@ -256,7 +256,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     }
 
     protected solutionChoicesDisabled(message: IrisMessage, offer: IrisJsonMessageContent): boolean {
-        return !!offerResponse(offer) || this.isChatBusy() || !!this.chatService.pendingContext() || this.latestOfferCandidate()?.id !== message.id;
+        return !!offerResponse(offer) || this.isChatBusy() || !!this.chatService.pendingContext() || this.latestOffer()?.id !== message.id;
     }
 
     /** Disabled buttons emit no choice. */
@@ -351,8 +351,8 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     private readonly offerIsOpen = computed(
         () =>
             this.solutionChoiceEnabled() &&
-            this.latestOfferCandidate()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) &&
-            !solutionResponse(this.latestOfferCandidate()),
+            this.latestOffer()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) &&
+            !solutionResponse(this.latestOffer()),
     );
     readonly isScrolledToBottom = signal(true);
     readonly exchangeSpacerPx = signal(0);

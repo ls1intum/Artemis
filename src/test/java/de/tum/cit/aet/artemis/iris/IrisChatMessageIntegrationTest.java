@@ -189,6 +189,10 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             assertThat(dto.solutionChoice()).isEqualTo(choice);
             pipelineDone.set(true);
         });
+        // A proactive message of Iris after the offer does not end it; only the student's own message does.
+        var hint = new IrisMessage();
+        hint.addContent(new IrisTextMessageContent("Your tests still fail; start with the sort method."));
+        irisMessageService.saveMessage(hint, session, IrisMessageSender.LLM);
         if (choice == null) {
             var intermediate = new IrisMessage();
             intermediate.addContent(new IrisTextMessageContent("Checking the exercise"));
@@ -325,18 +329,25 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         assertThat(userMessage.getContent()).singleElement().isInstanceOf(IrisTextMessageContent.class);
     }
 
-    /** An offer of another session, an offer bound to another exercise, and a choice the offer does not make, clicked or typed. */
+    /** An offer of another session, an offer bound to another exercise, a choice the offer does not make, and an offer the student wrote past. */
     @ParameterizedTest
-    @CsvSource({ "true, false, SHOW_SOLUTION", "false, true, TRY_MYSELF", "false, false, SUMMARIZE" })
+    @CsvSource({ "true, false, SHOW_SOLUTION, false", "false, true, TRY_MYSELF, false", "false, false, SUMMARIZE, false", "false, false, SHOW_SOLUTION, true" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void solutionReply_rejectsAReplyThatDoesNotAnswerTheOffer(boolean otherSession, boolean otherExercise, IrisSolutionChoice choice) throws Exception {
+    void solutionReply_rejectsAReplyThatDoesNotAnswerTheOffer(boolean otherSession, boolean otherExercise, IrisSolutionChoice choice, boolean studentWroteSince) throws Exception {
         var session = createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, "student1");
         var offerSession = otherSession ? createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, "student1") : session;
         var savedOffer = saveOffer(offerSession, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, otherExercise ? session.getEntityId() + 1 : session.getEntityId(), SOLUTION_CHOICES);
+        if (studentWroteSince) {
+            var studentMessage = new IrisMessage();
+            studentMessage.addContent(new IrisTextMessageContent("never mind"));
+            irisMessageService.saveMessage(studentMessage, session, IrisMessageSender.USER);
+        }
+        int storedMessages = irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId()).size();
 
         request.postWithoutResponseBody(messagesUrl(session) + "/" + savedOffer.getId() + "/solution-choice", new IrisSolutionChoiceRequestDTO(choice, null),
                 HttpStatus.BAD_REQUEST);
-        assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId())).noneMatch(message -> message.getSender() == IrisMessageSender.USER);
+        assertThat(irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId())).hasSize(storedMessages);
+        assertThat(IrisSolutionOfferDTO.in(irisMessageRepository.findByIdElseThrow(savedOffer.getId())).orElseThrow().response()).isNull();
     }
 
     private static final List<IrisSolutionChoice> SOLUTION_CHOICES = List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION);

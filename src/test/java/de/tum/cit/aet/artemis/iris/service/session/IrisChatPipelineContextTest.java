@@ -363,14 +363,17 @@ class IrisChatPipelineContextTest {
 
     /**
      * The offer a message answers is the one its reply marker names, set when it was stored. Iris reads from a typed reply whether it chooses the solution, so only a
-     * reply to the solution offer carries the reference.
+     * reply to the solution offer carries the reference. A proactive message of Iris after the offer does not end it.
      */
     @ParameterizedTest
-    @CsvSource({ "SOLUTION, true, INSTRUCTOR SOLUTION", "SUMMARY, true, ", "UNMARKED, false, " })
+    @CsvSource({ "SOLUTION, true, INSTRUCTOR SOLUTION", "SOLUTION_THEN_HINT, true, INSTRUCTOR SOLUTION", "SUMMARY, true, ", "UNMARKED, false, " })
     void typedReplyAnswersTheMarkedOfferAndOnlyTheSolutionOfferSendsTheReference(String offer, boolean answersOffer, String sentSolution) {
         prepareProgrammingReferenceContext();
         if (!"UNMARKED".equals(offer)) {
             appendOffer("SUMMARY".equals(offer) ? SUMMARY_CHOICES : SOLUTION_CHOICES);
+        }
+        if ("SOLUTION_THEN_HINT".equals(offer)) {
+            session.getMessages().add(message(IrisMessageSender.LLM, "Your tests still fail; start with the sort method."));
         }
         session.getMessages().add(reply("yes"));
         var result = runChatPipeline();
@@ -396,8 +399,9 @@ class IrisChatPipelineContextTest {
     }
 
     // The summary answer of a run still running during a switch can land after the marker, because the switch and the new message are stored one after the other.
+    // A proactive message of Iris after the summary request does not end it.
     @ParameterizedTest
-    @CsvSource({ "SUMMARIZE, , true", "SUMMARIZE, AFTER_RESPONSE, false", "SUMMARIZE, BEFORE_RESPONSE, false", "SKIP_SUMMARY, , false" })
+    @CsvSource({ "SUMMARIZE, , true", "SUMMARIZE, HINT_AFTER_RESPONSE, true", "SUMMARIZE, AFTER_RESPONSE, false", "SUMMARIZE, BEFORE_RESPONSE, false", "SKIP_SUMMARY, , false" })
     void messageAfterTheSummaryRequestExplainsTheSolutionUnlessTheContextSwitchedSince(IrisSolutionChoice answered, String between, boolean explains) {
         prepareProgrammingReferenceContext();
         appendOffer(SUMMARY_CHOICES);
@@ -411,6 +415,9 @@ class IrisChatPipelineContextTest {
         session.getMessages().add(answer);
         if ("AFTER_RESPONSE".equals(between)) {
             session.getMessages().add(marker);
+        }
+        if ("HINT_AFTER_RESPONSE".equals(between)) {
+            session.getMessages().add(message(IrisMessageSender.LLM, "Your tests pass now."));
         }
         session.getMessages().add(message(IrisMessageSender.USER, "The loop skips the first element."));
         var result = runChatPipeline();

@@ -77,25 +77,17 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
         sessions.findByIdWithWriteLockElseThrow(sessionId);
         sessions.flush();
         var context = sessions.findContextById(sessionId).orElseThrow();
-        IrisMessage message;
-        if (response.replyMessageId() == null) {
-            message = lastOfferCandidate(sessionId);
+        var messages = sessions.findByIdWithMessagesAndContents(sessionId).getMessages();
+        // A click answers the offer as the chat stands; a typed reply answers it as the chat stood when the reply was sent.
+        var replyIndex = response.replyMessageId() == null ? messages.size() : messages.stream().map(IrisMessage::getId).toList().indexOf(response.replyMessageId());
+        if (replyIndex < 0) {
+            return null;
         }
-        else {
-            var session = sessions.findByIdWithMessagesAndContents(sessionId);
-            message = session.getMessages().reversed().stream()
-                    .filter(candidate -> candidate.getSender() != IrisMessageSender.SUMMARY && !Boolean.TRUE.equals(candidate.getIntermediate()))
-                    .takeWhile(candidate -> candidate.getSender() != IrisMessageSender.CTXSWAP).dropWhile(candidate -> !response.replyMessageId().equals(candidate.getId())).skip(1)
-                    .findFirst().orElse(null);
-        }
+        var message = IrisSolutionOfferDTO.latestIn(messages.subList(0, replyIndex)).orElse(null);
         if (message == null || !Objects.equals(message.getId(), offerMessageId)) {
             return null;
         }
         return recordOfferResponse(message, context.chatMode(), context.entityId(), response);
-    }
-
-    private @Nullable IrisMessage lastOfferCandidate(long sessionId) {
-        return irisMessageRepository.findLastOfferCandidateIdForUpdate(sessionId).flatMap(irisMessageRepository::findById).orElse(null);
     }
 
     private static @Nullable IrisMessage recordOfferResponse(@Nullable IrisMessage message, IrisChatMode mode, long entityId, IrisSolutionOfferResponseDTO response) {
@@ -148,7 +140,8 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
             throw new ConflictException("New context must belong to the same course as the session", "Iris", "irisCourseMismatch");
         }
 
-        var closedOffer = recordOfferResponse(lastOfferCandidate(sessionId), context.chatMode(), context.entityId(),
+        var latestOffer = IrisSolutionOfferDTO.latestIn(sessions.findByIdWithMessagesAndContents(sessionId).getMessages()).orElse(null);
+        var closedOffer = recordOfferResponse(latestOffer, context.chatMode(), context.entityId(),
                 new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CONTEXT_SWITCH, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null));
         var marker = IrisContextSwitchMarker.forSwitch(context.chatMode(), newMode, newEntityId, entityName);
         IrisMessage markerMessage = new IrisMessage();

@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.iris.service.session;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -27,7 +28,8 @@ public final class IrisSolutionWorkflow {
     }
 
     /**
-     * Finds the offer immediately before a reply, including a failed reservation for that same reply.
+     * Finds the offer a reply answers: the newest offer since the student's previous message, even if Iris wrote more after it, including a failed
+     * reservation for that same reply.
      *
      * @param messages       the history before the reply
      * @param mode           the current chat mode
@@ -36,7 +38,7 @@ public final class IrisSolutionWorkflow {
      * @return the message with the matching offer, if any
      */
     public static Optional<IrisMessage> offerForReply(List<IrisMessage> messages, IrisChatMode mode, long entityId, @Nullable Long replyMessageId) {
-        return messages.reversed().stream().filter(message -> message.getSender() != IrisMessageSender.SUMMARY && !Boolean.TRUE.equals(message.getIntermediate())).findFirst()
+        return IrisSolutionOfferDTO.latestIn(messages)
                 .filter(message -> IrisSolutionOfferDTO.in(message).filter(offer -> offer.acceptsResponse(replyMessageId) && offer.isFor(mode, entityId)).isPresent());
     }
 
@@ -82,7 +84,8 @@ public final class IrisSolutionWorkflow {
     }
 
     /**
-     * Whether the latest message of a history follows right after the answer that asked the student to summarize the solution.
+     * Whether the latest message of a history is the student's first message after the answer that asked them to summarize the solution; Iris may have written
+     * more after that answer.
      *
      * @param history  the history up to the student's latest message
      * @param mode     the current chat mode
@@ -90,16 +93,13 @@ public final class IrisSolutionWorkflow {
      * @return true if that message is the student's summary
      */
     public static boolean explainsSolution(List<IrisMessage> history, IrisChatMode mode, long entityId) {
-        var visible = visible(history).reversed().stream().takeWhile(message -> message.getSender() != IrisMessageSender.CTXSWAP).toList();
-        if (visible.size() < 2) {
+        if (history.isEmpty()) {
             return false;
         }
-        var previousId = visible.get(1).getId();
-        return visible.stream().map(IrisSolutionOfferDTO::in).flatMap(Optional::stream).filter(offer -> offer.isFor(mode, entityId)).map(IrisSolutionOfferDTO::response)
-                .filter(Objects::nonNull).anyMatch(response -> response.outcome() == IrisSolutionOutcome.SUMMARIZE && Objects.equals(response.answerMessageId(), previousId));
-    }
-
-    private static List<IrisMessage> visible(List<IrisMessage> messages) {
-        return messages.stream().filter(message -> message.getSender() != IrisMessageSender.SUMMARY).toList();
+        // A typed choice comes before that answer as a student message of its own, so the offer may lie outside the turn, though not before a context switch.
+        var turnIds = IrisSolutionOfferDTO.irisTurn(history.subList(0, history.size() - 1)).stream().map(IrisMessage::getId).collect(Collectors.toSet());
+        return history.reversed().stream().takeWhile(message -> message.getSender() != IrisMessageSender.CTXSWAP).map(IrisSolutionOfferDTO::in).flatMap(Optional::stream)
+                .filter(offer -> offer.isFor(mode, entityId)).map(IrisSolutionOfferDTO::response).filter(Objects::nonNull)
+                .anyMatch(response -> response.outcome() == IrisSolutionOutcome.SUMMARIZE && turnIds.contains(response.answerMessageId()));
     }
 }

@@ -168,25 +168,6 @@ public class IrisChatPipelineExecutionService {
      */
     public void execute(IrisChatSession session, Optional<String> event, Optional<IrisCourseSettings> settings, Optional<ProgrammingSubmission> latestSubmission,
             Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId, @Nullable Long userMessageId, @Nullable IrisSolutionChoice solutionChoice) {
-        execute(session, event, settings, latestSubmission, uncommittedFiles, context, clientId, userMessageId, solutionChoice, null);
-    }
-
-    /**
-     * Executes the run after a successful build that checks whether the push applied the delivered solution.
-     *
-     * @param session       the chat session with the pending reflection
-     * @param settings      the Iris settings of the course
-     * @param submission    the submission of the push
-     * @param fallbackEvent the legacy event Iris handles in the same run when the push did not apply the solution, or null
-     */
-    public void executeSolutionReflection(IrisChatSession session, IrisCourseSettings settings, ProgrammingSubmission submission, @Nullable String fallbackEvent) {
-        execute(session, Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), Optional.of(settings), Optional.of(submission), Map.of(), List.of(), null, null, null,
-                fallbackEvent);
-    }
-
-    private void execute(IrisChatSession session, Optional<String> event, Optional<IrisCourseSettings> settings, Optional<ProgrammingSubmission> latestSubmission,
-            Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId, @Nullable Long userMessageId, @Nullable IrisSolutionChoice solutionChoice,
-            @Nullable String fallbackEvent) {
         IrisSession loadedSession = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
         if (loadedSession == null) {
             throw new EntityNotFoundException("IrisSession", session.getId());
@@ -254,7 +235,7 @@ public class IrisChatPipelineExecutionService {
         boolean explainsSolution = continuesWorkflow && runChoice == null && IrisSolutionWorkflow.explainsSolution(history, chatSession.getMode(), chatSession.getEntityId());
         boolean includeSolutionReference = answeredOffer.filter(offer -> offer.offers(IrisSolutionChoice.SHOW_SOLUTION)).isPresent() && runChoice != IrisSolutionChoice.TRY_MYSELF;
         var solutionTurn = new SolutionTurn(answeredOffer.orElse(null), runChoice, explainsSolution, includeSolutionReference, solutionChoiceEnabled, group,
-                deliveredSolutionMessageId, fallbackEvent);
+                deliveredSolutionMessageId);
         boolean accepted = false;
         try {
             accepted = pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId,
@@ -364,8 +345,7 @@ public class IrisChatPipelineExecutionService {
 
         return new PyrisChatPipelineExecutionDTO(chatMode, messages, executionDto.settings(), session.getTitle(), pyrisUser, customInstructions, courseDto, programmingExercise,
                 textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext, solutionTurn.answeredOffer(),
-                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.enabled(), solutionTurn.group(), solutionTurn.deliveredSolutionMessageId(),
-                solutionTurn.fallbackEvent());
+                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.enabled(), solutionTurn.group(), solutionTurn.deliveredSolutionMessageId());
     }
 
     /**
@@ -378,10 +358,9 @@ public class IrisChatPipelineExecutionService {
      * @param enabled                    whether the solution workflow is enabled at all
      * @param group                      the group of the study while it is enabled
      * @param deliveredSolutionMessageId the answer that delivered the solution, for the run that checks whether a push applied it
-     * @param fallbackEvent              the legacy event that run handles instead when the push did not apply the solution
      */
     private record SolutionTurn(@Nullable IrisSolutionOfferDTO answeredOffer, @Nullable IrisSolutionChoice choice, boolean explainsSolution, boolean includeSolutionReference,
-            boolean enabled, @Nullable IrisSolutionGroup group, @Nullable Long deliveredSolutionMessageId, @Nullable String fallbackEvent) {
+            boolean enabled, @Nullable IrisSolutionGroup group, @Nullable Long deliveredSolutionMessageId) {
     }
 
     private static int indexOf(List<IrisMessage> messages, long id) {

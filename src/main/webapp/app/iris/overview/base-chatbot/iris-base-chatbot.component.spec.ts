@@ -291,6 +291,22 @@ describe('IrisBaseChatbotComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SKIP_SUMMARY"]').disabled).toBe(false);
     });
 
+    it.each([
+        [IrisSender.LLM, false],
+        [IrisSender.USER, true],
+    ])('keeps the offer answerable after a later message of %s only if Iris wrote it', (sender, disabled) => {
+        const offer = cloneWith(mockServerMessage, {
+            id: 10,
+            content: [
+                new IrisTextMessageContent('Trying it yourself is worth it here.'),
+                new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['TRY_MYSELF', 'SHOW_SOLUTION'] }),
+            ],
+        });
+        chatService.messages.next([offer, cloneWith(mockServerMessage, { id: 11, sender, content: [new IrisTextMessageContent('Your tests still fail.')] })]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SHOW_SOLUTION"]').disabled).toBe(disabled);
+    });
+
     it('keeps modal focus when messages arrive while the chat is hidden, then resumes chat autofocus after dismissal', () => {
         vi.useFakeTimers();
         const modalButton = document.createElement('button');

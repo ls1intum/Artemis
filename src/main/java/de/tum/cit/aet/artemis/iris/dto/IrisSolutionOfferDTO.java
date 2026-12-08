@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
@@ -48,6 +49,27 @@ public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long enti
      */
     public static Optional<IrisSolutionOfferDTO> in(IrisMessage message) {
         return IrisMessageContentTypeDTO.readFirst(message, TYPE, IrisSolutionOfferDTO.class);
+    }
+
+    /**
+     * The messages Iris wrote since the student's last own message or the last context switch, newest first. Only these can hold an offer the student can
+     * still answer, so a proactive message after an offer does not end it.
+     *
+     * @param messages the history up to the point in question
+     * @return the messages of that turn, newest first
+     */
+    public static List<IrisMessage> irisTurn(List<IrisMessage> messages) {
+        return messages.reversed().stream().takeWhile(message -> message.getSender() != IrisMessageSender.USER && message.getSender() != IrisMessageSender.CTXSWAP).toList();
+    }
+
+    /**
+     * The message with the newest offer of the current turn of Iris, see {@link #irisTurn}; a newer offer replaces an older one.
+     *
+     * @param messages the history up to the point in question
+     * @return the message with that offer, if any, whether answered or not
+     */
+    public static Optional<IrisMessage> latestIn(List<IrisMessage> messages) {
+        return irisTurn(messages).stream().filter(message -> in(message).isPresent()).findFirst();
     }
 
     /**

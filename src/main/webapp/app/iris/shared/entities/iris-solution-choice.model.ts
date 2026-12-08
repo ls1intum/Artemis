@@ -1,5 +1,5 @@
 import { IrisJsonMessageContent, IrisMessageContent, isJsonContent } from './iris-content-type.model';
-import { IrisMessage } from './iris-message.model';
+import { IrisMessage, IrisSender } from './iris-message.model';
 
 export type IrisSolutionChoice = 'TRY_MYSELF' | 'SHOW_SOLUTION' | 'SUMMARIZE' | 'SKIP_SUMMARY';
 
@@ -28,4 +28,21 @@ export function offerResponse(offer: IrisJsonMessageContent): { outcome?: string
 export function solutionResponse(message: Pick<IrisMessage, 'content'> | undefined): { outcome?: string } | undefined {
     const offer = message?.content.find(isSolutionOffer);
     return offer && isSolutionOffer(offer) ? offerResponse(offer) : undefined;
+}
+
+/**
+ * The message with the newest offer Iris made since the student's last own message or the last context switch, whether answered or not.
+ * Later messages of Iris, such as a proactive hint, keep the offer answerable; the server applies the same rule.
+ */
+export function latestOffer(messages: IrisMessage[]): IrisMessage | undefined {
+    for (let index = messages.length - 1; index >= 0; index--) {
+        const message = messages[index];
+        if (message.sender === IrisSender.USER || message.sender === IrisSender.CTXSWAP) {
+            return undefined;
+        }
+        if (message.content?.some(isSolutionOffer)) {
+            return message;
+        }
+    }
+    return undefined;
 }

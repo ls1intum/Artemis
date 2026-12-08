@@ -29,7 +29,6 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisUserDTO;
  * @param solutionChoiceEnabled      whether Pyris may offer and execute the solution workflow for this run
  * @param solutionArm                the group of the study while the workflow is enabled: OFFER lets the student choose the solution, CONTROL refuses with the same reasoning
  * @param deliveredSolutionMessageId the answer that delivered the solution, for the run after a push that checks whether the push applied it
- * @param fallbackEvent              the legacy event that run handles instead when the push did not apply the solution, so that one push starts one run
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record PyrisChatPipelineExecutionDTO(IrisChatMode chatMode, List<PyrisMessageDTO> chatHistory, PyrisPipelineExecutionSettingsDTO settings, @Nullable String sessionTitle,
@@ -37,5 +36,5 @@ public record PyrisChatPipelineExecutionDTO(IrisChatMode chatMode, List<PyrisMes
         @Nullable PyrisTextExerciseDTO textExercise, @Nullable PyrisLectureDTO lecture, @Nullable Long lectureUnitId, @Nullable PyrisSubmissionDTO programmingExerciseSubmission,
         @Nullable String textExerciseSubmission, @Nullable List<IrisMessageContextDTO> context, @Nullable IrisSolutionOfferDTO answeredOffer,
         @Nullable IrisSolutionChoice solutionChoice, boolean explainsSolution, boolean solutionChoiceEnabled, @Nullable IrisSolutionGroup solutionArm,
-        @Nullable Long deliveredSolutionMessageId, @Nullable String fallbackEvent) {
+        @Nullable Long deliveredSolutionMessageId) {
 }
