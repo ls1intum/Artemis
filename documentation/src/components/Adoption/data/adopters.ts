@@ -121,13 +121,6 @@ export const adopters: Adopter[] = [
         contact: { name: 'Andreas Vogelsang', href: 'https://cs.uni-koeln.de/sse/team/prof-dr-andreas-vogelsang' },
     },
     {
-        id: 'tu-dortmund',
-        name: 'Technische Universität Dortmund',
-        country: 'Germany',
-        status: INTERESTED,
-        contact: { name: 'Falk Howar', href: 'https://se.cs.tu-dortmund.de' },
-    },
-    {
         id: 'uni-bielefeld',
         name: 'Universität Bielefeld',
         country: 'Germany',
