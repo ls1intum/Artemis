@@ -26,9 +26,10 @@ const MAX_CORRECT_OPTIONS = 4;
 /**
  * Lets an instructor edit the pool settings of a course in a dialog: the single-choice questions per 10 slides and the optional multiple-choice
  * questions per 10 slides, and in a folded section of advanced settings the range of correct options of a multiple-choice question, the difficulty
- * mix, whether students see explanations and whether the material includes lecture transcripts and descriptions of slide figures. Each setting
- * explains itself in the tooltip of a help icon. Edits stay in the dialog's draft until it emits them to save; whether students see explanations
- * is emitted only when the instructor changed it in the dialog, so that saving the other settings keeps a change another instructor made meanwhile.
+ * mix, whether students see explanations, whether students get only reviewed questions and whether the material includes lecture transcripts and
+ * descriptions of slide figures. Each setting explains itself in the tooltip of a help icon. Edits stay in the dialog's draft until it emits them to
+ * save; whether students see explanations and whether they get only reviewed questions are emitted only when the instructor changed them in the
+ * dialog, so that saving the other settings keeps a change another instructor made meanwhile.
  */
 @Component({
     selector: 'jhi-quiz-question-pool-settings-dialog',
@@ -121,6 +122,11 @@ export class QuizQuestionPoolSettingsDialogComponent {
         this.change({ explanationsEnabled: enabled });
     }
 
+    /** Sets whether students get only the questions an instructor marked as reviewed, in practice and in quizzes created from the pool. */
+    setOnlyReviewedQuestions(enabled: boolean): void {
+        this.change({ onlyReviewedQuestions: enabled });
+    }
+
     /** Sets whether the material of lecture units with slides includes their transcripts, for material read from the next build on. */
     setTranscriptsEnabled(enabled: boolean): void {
         this.change({ transcriptsEnabled: enabled });
@@ -171,11 +177,19 @@ export class QuizQuestionPoolSettingsDialogComponent {
         this.change({ hardPercent: percent ?? 0 });
     }
 
+    /** Emits the draft to save, without the switches for students that the instructor left as they were when the dialog opened. */
     submit(): void {
         if (this.isValid() && !this.saving()) {
-            const draft = this.draft();
-            const { explanationsEnabled, ...unchangedExplanations } = draft;
-            this.save.emit(explanationsEnabled === this.opened().explanationsEnabled ? unchangedExplanations : draft);
+            const { explanationsEnabled, onlyReviewedQuestions, ...generation } = this.draft();
+            const opened = this.opened();
+            const update: PoolSettingsUpdate = generation;
+            if (explanationsEnabled !== opened.explanationsEnabled) {
+                update.explanationsEnabled = explanationsEnabled;
+            }
+            if (onlyReviewedQuestions !== opened.onlyReviewedQuestions) {
+                update.onlyReviewedQuestions = onlyReviewedQuestions;
+            }
+            this.save.emit(update);
         }
     }
 

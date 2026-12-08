@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -71,7 +72,7 @@ class HyperionCourseSettingsServiceTest {
     void updateSettings_replacesTheRowInPlace() {
         HyperionCourseSettings settings = new HyperionCourseSettings(false, 15, false, 10, 1, 4, 20, 50, 30, false, false, false);
         UnaryOperator<HyperionCourseSettings> edit = previous -> settings;
-        HyperionCourseSettingsDTO stored = HyperionCourseSettingsDTO.of(settings, true, false);
+        HyperionCourseSettingsDTO stored = HyperionCourseSettingsDTO.of(settings, false, true, false);
         when(settingsRepository.editSettings(5L, edit)).thenReturn(Optional.of(stored));
 
         assertThat(service.updateSettings(5L, edit)).isEqualTo(stored);
@@ -82,7 +83,7 @@ class HyperionCourseSettingsServiceTest {
     void updateSettings_addsTheMissingRowBeforeWriting() {
         HyperionCourseSettings settings = HyperionCourseSettings.defaultSettings();
         UnaryOperator<HyperionCourseSettings> edit = previous -> settings;
-        when(settingsRepository.editSettings(5L, edit)).thenReturn(Optional.empty()).thenReturn(Optional.of(HyperionCourseSettingsDTO.of(settings, false, false)));
+        when(settingsRepository.editSettings(5L, edit)).thenReturn(Optional.empty()).thenReturn(Optional.of(HyperionCourseSettingsDTO.of(settings, false, false, false)));
 
         service.updateSettings(5L, edit);
 
@@ -90,6 +91,40 @@ class HyperionCourseSettingsServiceTest {
         order.verify(settingsRepository).editSettings(5L, edit);
         order.verify(courseRepository).ensureDefaultConfigurations(5L);
         order.verify(settingsRepository).editSettings(5L, edit);
+    }
+
+    @Test
+    void setOnlyReviewedQuestions_updatesTheRowInPlace() {
+        when(settingsRepository.updateOnlyReviewedQuestions(5L, true)).thenReturn(1);
+
+        service.setOnlyReviewedQuestions(5L, true);
+
+        verify(settingsRepository).updateOnlyReviewedQuestions(5L, true);
+        verify(courseRepository, never()).ensureDefaultConfigurations(anyLong());
+    }
+
+    @Test
+    void setOnlyReviewedQuestions_addsTheMissingRowBeforeWriting() {
+        when(settingsRepository.updateOnlyReviewedQuestions(5L, true)).thenReturn(0).thenReturn(1);
+
+        service.setOnlyReviewedQuestions(5L, true);
+
+        InOrder order = inOrder(settingsRepository, courseRepository);
+        order.verify(settingsRepository).updateOnlyReviewedQuestions(5L, true);
+        order.verify(courseRepository).ensureDefaultConfigurations(5L);
+        order.verify(settingsRepository).updateOnlyReviewedQuestions(5L, true);
+    }
+
+    @Test
+    void getManagementSettings_readsWhetherOnlyReviewedQuestionsAreUsedAndDefaultsToAllQuestions() {
+        HyperionCourseSettingsEntity entity = new HyperionCourseSettingsEntity();
+        entity.setCourseId(5L);
+        ReflectionTestUtils.setField(entity, "onlyReviewedQuestions", true);
+        when(settingsRepository.findByCourseId(5L)).thenReturn(Optional.of(entity));
+        when(settingsRepository.findByCourseId(6L)).thenReturn(Optional.empty());
+
+        assertThat(service.getManagementSettings(5L).onlyReviewedQuestions()).isTrue();
+        assertThat(service.getManagementSettings(6L).onlyReviewedQuestions()).isFalse();
     }
 
     @Test

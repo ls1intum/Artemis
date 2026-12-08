@@ -25,12 +25,16 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         explanationsEnabled: false,
         transcriptsEnabled: false,
         visualAnalysisEnabled: false,
+        onlyReviewedQuestions: false,
     };
 
     const withMultipleChoice: PoolSettings = { ...settings, multipleChoiceEnabled: true };
 
-    /** The settings as a save sends them while the instructor left the visibility of explanations as the dialog opened with it. */
-    const { explanationsEnabled: _explanationsEnabled, ...withoutExplanations } = settings;
+    /**
+     * The settings as a save sends them while the instructor left the switches for students, the visibility of explanations and whether students
+     * get only reviewed questions, as the dialog opened with them.
+     */
+    const { explanationsEnabled: _explanationsEnabled, onlyReviewedQuestions: _onlyReviewedQuestions, ...withoutExplanations } = settings;
 
     function setup(saving = false, stored = settings): void {
         TestBed.configureTestingModule({ providers: [{ provide: TranslateService, useClass: MockTranslateService }] });
@@ -147,11 +151,45 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
 
         component.setExplanationsEnabled(true);
         component.submit();
-        expect(emitted).toHaveBeenLastCalledWith({ ...settings, singleChoiceQuestionsPerTenSlides: 25, explanationsEnabled: true });
+        expect(emitted).toHaveBeenLastCalledWith({ ...withoutExplanations, singleChoiceQuestionsPerTenSlides: 25, explanationsEnabled: true });
 
         component.setExplanationsEnabled(false);
         component.submit();
         expect(emitted.mock.lastCall![0]).not.toHaveProperty('explanationsEnabled');
+    });
+
+    it('should send whether students get only reviewed questions only when the instructor changed it in the dialog', () => {
+        setup();
+        const emitted = vi.fn();
+        component.save.subscribe(emitted);
+        // another instructor turned the setting on while the dialog was open, and a refresh brought the change
+        fixture.componentRef.setInput('settings', { ...settings, onlyReviewedQuestions: true });
+        fixture.detectChanges();
+
+        component.setSingleChoiceQuestionsPerTenSlides(25);
+        component.submit();
+        expect(emitted.mock.lastCall![0]).not.toHaveProperty('onlyReviewedQuestions');
+
+        component.setOnlyReviewedQuestions(true);
+        component.submit();
+        expect(emitted).toHaveBeenLastCalledWith({ ...withoutExplanations, singleChoiceQuestionsPerTenSlides: 25, onlyReviewedQuestions: true });
+
+        component.setOnlyReviewedQuestions(false);
+        component.submit();
+        expect(emitted.mock.lastCall![0]).not.toHaveProperty('onlyReviewedQuestions');
+    });
+
+    it('should show the stored choice for reviewed questions when the dialog opens and keep it on a save that leaves it alone', async () => {
+        setup(false, { ...settings, onlyReviewedQuestions: true });
+        expandAdvanced();
+        await fixture.whenStable();
+        const emitted = vi.fn();
+        component.save.subscribe(emitted);
+
+        expect((query('#pool-only-reviewed-enabled') as HTMLInputElement).checked).toBe(true);
+        component.submit();
+
+        expect(emitted).toHaveBeenCalledWith(withoutExplanations);
     });
 
     it('should accept whole numbers from 1 to 50 questions per 10 slides', async () => {
@@ -183,6 +221,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
             '[data-testid="pool-correct-options"]',
             '[data-testid="pool-difficulty-mix"]',
             '#pool-explanations-enabled',
+            '#pool-only-reviewed-enabled',
             '#pool-transcripts-enabled',
             '#pool-visual-analysis-enabled',
         ];
@@ -266,6 +305,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         ['correct-options', 'artemisApp.hyperion.quizQuestionPool.settings.correctOptionsHelp'],
         ['difficulty', 'artemisApp.hyperion.quizQuestionPool.settings.difficultyMixHelp'],
         ['explanations', 'artemisApp.hyperion.quizQuestionPool.settings.explanationsHelp'],
+        ['only-reviewed', 'artemisApp.hyperion.quizQuestionPool.settings.onlyReviewedQuestionsHelp'],
         ['transcripts', 'artemisApp.hyperion.quizQuestionPool.settings.transcriptsHelp'],
         ['visual-analysis', 'artemisApp.hyperion.quizQuestionPool.settings.visualAnalysisHelp'],
     ])('should describe the %s setting through the shared help icon, a focusable icon with a tooltip, instead of a text below it', (setting, helpKey) => {
@@ -310,6 +350,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
 
     it.each([
         ['explanations', 'explanationsEnabled', (dialog: QuizQuestionPoolSettingsDialogComponent) => dialog.setExplanationsEnabled(true)],
+        ['only-reviewed', 'onlyReviewedQuestions', (dialog: QuizQuestionPoolSettingsDialogComponent) => dialog.setOnlyReviewedQuestions(true)],
         ['transcripts', 'transcriptsEnabled', (dialog: QuizQuestionPoolSettingsDialogComponent) => dialog.setTranscriptsEnabled(true)],
         ['visual-analysis', 'visualAnalysisEnabled', (dialog: QuizQuestionPoolSettingsDialogComponent) => dialog.setVisualAnalysisEnabled(true)],
     ])('should switch the %s option on, which is off by default', (option, setting, switchOn) => {
@@ -323,7 +364,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         switchOn(component);
         component.submit();
 
-        expect(emitted).toHaveBeenCalledWith({ ...(setting === 'explanationsEnabled' ? settings : withoutExplanations), [setting]: true });
+        expect(emitted).toHaveBeenCalledWith({ ...withoutExplanations, [setting]: true });
     });
 
     it('should show the tooltip of a help icon on keyboard focus', () => {
@@ -416,7 +457,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         expect(query('#pool-min-correct-options')).toBeNull();
         expect(save.disabled).toBe(false);
         save.click();
-        const { explanationsEnabled: _unchanged, ...storedWithoutExplanations } = stored;
+        const { explanationsEnabled: _unchanged, onlyReviewedQuestions: _unchangedReviewed, ...storedWithoutExplanations } = stored;
         expect(emitted).toHaveBeenCalledWith({ ...storedWithoutExplanations, multipleChoiceEnabled: false, multipleChoiceQuestionsPerTenSlides: 7 });
     });
 

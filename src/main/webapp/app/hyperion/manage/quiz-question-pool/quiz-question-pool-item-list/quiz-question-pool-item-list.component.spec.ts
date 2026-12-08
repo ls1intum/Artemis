@@ -113,6 +113,19 @@ describe('QuizQuestionPoolItemListComponent', () => {
         expect(query('pool-include-2')).toBeNull();
     });
 
+    it('should relay a mark of a question as reviewed, offer none for an excluded one and disable the box of a question being saved', () => {
+        setup();
+        const emitted = vi.fn();
+        component.markReviewed.subscribe(emitted);
+
+        (query('pool-reviewed-checkbox-1').nativeElement.querySelector('input') as HTMLInputElement).click();
+        expect(emitted).toHaveBeenCalledWith({ questionId: 1, reviewed: true, version: 2 });
+        expect((query('pool-reviewed-checkbox-2').nativeElement.querySelector('input') as HTMLInputElement).disabled).toBe(true);
+
+        set('busyQuestionIds', new Set([3]));
+        expect((query('pool-reviewed-checkbox-3').nativeElement.querySelector('input') as HTMLInputElement).disabled).toBe(true);
+    });
+
     it('should offer editing for the questions in use and the excluded ones, and relay saved edits, reverts and deletions', () => {
         setup();
         set('courseId', 5);

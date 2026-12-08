@@ -63,6 +63,7 @@ describe('QuizQuestionPoolComponent', () => {
         explanationsEnabled: false,
         transcriptsEnabled: false,
         visualAnalysisEnabled: false,
+        onlyReviewedQuestions: false,
     };
 
     function question(id: number, competencyId: number, title: string): PoolQuestion {
@@ -2143,6 +2144,125 @@ describe('QuizQuestionPoolComponent', () => {
         component.selectCompetencies([9]);
         expect(component.selectedCompetencyIds()).toEqual([]);
         expect(component.questions().map((item) => item.id)).toEqual([3]);
+    });
+
+    describe('reviewed mark', () => {
+        const reviewed = (): PoolQuestion => ({ ...question(1, 9, 'Arrays'), reviewedAt: '2026-12-08T10:30:00Z', reviewerName: 'Ada Lovelace' });
+
+        it('should mark a question as reviewed on the version shown, keep it busy meanwhile and show the stored question', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            const pending = new Subject<PoolQuestion>();
+            const markSpy = vi.spyOn(poolService, 'markReviewed').mockReturnValue(pending.asObservable());
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(markSpy).toHaveBeenCalledWith(1, 1, true, 2);
+            expect(component.busyQuestionIds().has(1)).toBe(true);
+            // a second click while the first one is saved sends nothing
+            component.markReviewed({ questionId: 1, reviewed: false, version: 2 });
+            expect(markSpy).toHaveBeenCalledOnce();
+
+            pending.next(reviewed());
+            pending.complete();
+
+            expect(component.questions().find((item) => item.id === 1)).toEqual(reviewed());
+            expect(component.busyQuestionIds().has(1)).toBe(false);
+        });
+
+        it('should reload the slide coverage after a review unless the course uses every question', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(of(reviewed()));
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+
+            // the course uses every question, so a review leaves the questions in use and their coverage as they are
+            let unitCallsBefore = unitsSpy.mock.calls.length;
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore);
+
+            component.settings.set({ ...settings, onlyReviewedQuestions: true });
+            unitCallsBefore = unitsSpy.mock.calls.length;
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+        });
+
+        it('should reload the slide coverage after a review for an editor, who does not read the settings', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(of(reviewed()));
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            const unitCallsBefore = unitsSpy.mock.calls.length;
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+        });
+
+        it('should explain a mark refused because the question changed meanwhile and load the questions again', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+            const errorSpy = vi.spyOn(alertService, 'error');
+            const getQuestions = vi.mocked(poolService.getQuestions);
+            const requests = getQuestions.mock.calls.length;
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 1 });
+
+            expect(errorSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.reviewedConflict');
+            expect(getQuestions.mock.calls.length).toBeGreaterThan(requests);
+            expect(component.busyQuestionIds().has(1)).toBe(false);
+        });
+
+        it('should report any other failed mark and leave the question as it was', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { errorKey: 'excluded' } })));
+            const errorSpy = vi.spyOn(alertService, 'error');
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(errorSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.reviewFailed');
+            expect(component.questions().find((item) => item.id === 1)?.reviewedAt).toBeUndefined();
+            expect(component.busyQuestionIds().has(1)).toBe(false);
+        });
+
+        it('should load the questions again when a mark answers with an earlier version than the page shows', () => {
+            setup({ isAtLeastEditor: true });
+            // another editor saved version 3, which a refresh shows before the mark, stored on version 2, answers
+            const later: PoolQuestion = { ...question(1, 9, 'Arrays, edited elsewhere'), version: 3 };
+            const getQuestions = vi.spyOn(poolService, 'getQuestions').mockReturnValue(of(page(questions().map((item) => (item.id === 1 ? later : item)))));
+            component.refresh();
+            const requests = getQuestions.mock.calls.length;
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(of(reviewed()));
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(component.questions().find((item) => item.id === 1)?.version).toBe(3);
+            expect(getQuestions.mock.calls.length).toBeGreaterThan(requests);
+        });
+
+        it('should reload the slide coverage once the setting for reviewed questions changes, and only then', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            const updateSpy = vi.spyOn(poolService, 'updateSettings').mockReturnValue(of({ ...settings, singleChoiceQuestionsPerTenSlides: 20 }));
+
+            let unitCallsBefore = unitsSpy.mock.calls.length;
+            component.saveSettings({ ...settings, singleChoiceQuestionsPerTenSlides: 20 });
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore);
+
+            updateSpy.mockReturnValue(of({ ...settings, onlyReviewedQuestions: true }));
+            unitCallsBefore = unitsSpy.mock.calls.length;
+            component.saveSettings({ ...settings, onlyReviewedQuestions: true });
+            expect(component.settings()?.onlyReviewedQuestions).toBe(true);
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+        });
+
+        it('should pass the marks of the question lists on to the page', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            fixture.detectChanges();
+            const markSpy = vi.spyOn(poolService, 'markReviewed').mockReturnValue(of(reviewed()));
+            const list = fixture.debugElement.query(By.directive(QuizQuestionPoolItemListComponent)).componentInstance as QuizQuestionPoolItemListComponent;
+
+            list.markReviewed.emit({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(markSpy).toHaveBeenCalledWith(1, 1, true, 2);
+        });
     });
 
     it('should report a failed review decision', () => {

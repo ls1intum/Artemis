@@ -34,6 +34,24 @@ public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<H
 
     boolean existsByCourseIdAndOpenStudentPracticeWhenCompleteTrue(long courseId);
 
+    boolean existsByCourseIdAndOnlyReviewedQuestionsTrue(long courseId);
+
+    /**
+     * Sets whether the course uses only the pool questions an instructor marked as reviewed, independently of the generation settings.
+     *
+     * @param courseId the course
+     * @param enabled  whether only reviewed questions are used
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE HyperionCourseSettingsEntity entity
+            SET entity.onlyReviewedQuestions = :enabled
+            WHERE entity.courseId = :courseId
+            """)
+    int updateOnlyReviewedQuestions(@Param("courseId") long courseId, @Param("enabled") boolean enabled);
+
     /**
      * Changes student access independently of the generation settings. An instructor's choice wins over opening practice once the first pool
      * is complete, so the change clears that request.
@@ -104,7 +122,7 @@ public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<H
         return findForSettingsUpdate(courseId).map(entity -> {
             HyperionCourseSettings updated = change.apply(entity.getSettings());
             updateSettings(courseId, updated);
-            return HyperionCourseSettingsDTO.of(updated, entity.isStudentPracticeEnabled(), entity.isOpenStudentPracticeWhenComplete());
+            return HyperionCourseSettingsDTO.of(updated, entity.isOnlyReviewedQuestions(), entity.isStudentPracticeEnabled(), entity.isOpenStudentPracticeWhenComplete());
         });
     }
 

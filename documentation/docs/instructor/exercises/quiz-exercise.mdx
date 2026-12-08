@@ -227,7 +227,8 @@ such as a new lecture, does not close it again.
 
 Students can start an ungraded quiz once the pool contains eligible questions from released lecture units.
 Questions need no approval: every question the automated review accepts is used unless you exclude it, and a question
-the review rejects is never used. Students who open
+the review rejects is never used. If you turn on **Only give students reviewed questions**, a question is used only once an
+instructor marked it as **Reviewed**. Students who open
 the tab before questions are ready see a waiting message. For attachment units, students can practice once both the unit and the
 attachment are available. Practice withholds questions from the entire unit while any slide is hidden or the attachment
 has a separate student PDF, because the pool uses the original PDF to generate questions.
@@ -237,7 +238,8 @@ buttons change student access and the overnight builds independently, and the he
 **Enabled** opens practice at once when the pool holds a question in use; otherwise practice opens once the first question pool
 is complete. **Disabled** closes practice, after a confirmation when students can already practice, and also cancels the
 automatic opening. To look through the first questions privately, choose **Disabled** for **Student practice** right after setup
-and **Enabled** once you have excluded what you do not want students to see.
+and **Enabled** once you have excluded what you do not want students to see, or turn on **Only give students reviewed questions**
+so that students see only the questions you have marked as reviewed.
 While overnight generation is on and the pool still misses questions, the status card shows when the next overnight build
 starts; during the overnight build it shows how many courses are ahead of yours.
 
@@ -259,11 +261,15 @@ has the fewest for its slides, and the questions stay spread over the whole deck
 
 <Image src={smartQuizzesGenerationSettings} alt="Generation settings with question targets, optional multiple-choice questions and a difficulty mix" size={ImageSize.large} caption="The questions per 10 slides apply to each included lecture unit." />
 
-The advanced settings also hold three switches, all off by default:
+The advanced settings also hold four switches, all off by default:
 
 - **Show explanations to students**: every question is generated with an explanation of the question and of each
   answer option, and you always see them while reviewing. Students see them in quizzes created from the pool and in
   practice only when this is on.
+- **Only give students reviewed questions**: practice and **Create quiz from pool** use only the questions an instructor
+  marked as **Reviewed**, and the create-quiz dialog counts only those. Unreviewed questions are held back while this is
+  on and stay listed on the page, so you can review them there. Turning it off uses every question that is not excluded
+  again.
 - **Add lecture transcripts to the material**: for a lecture unit with slides and a completed transcription, what the
   lecturer says in the lecture video is added to the slide it is most similar to, about one line per minute of speech,
   so questions can also test what was only said. A lecture unit without slides always uses its transcript.
@@ -292,6 +298,14 @@ chosen only those linked to one of them; the competency filter likewise follows 
 Choose **Exclude** on a question that should not be used, in quizzes created from the pool or in student practice.
 An excluded question stays in its place in the list, dimmed and tagged **Excluded**, and **Include again** puts it back
 into use. Instructors can also delete a question; the next build generates a new question for its place.
+
+Beside **Exclude**, tick **Reviewed** once you have checked a question; untick it to take the mark back. Hover over the box
+to see who reviewed the question and when, such as "Reviewed by Ada Lovelace on 08.12.2026 at 10:30". A review whose reviewer
+is unknown, such as an approval from an earlier version of Smart Quizzes or one whose reviewer's account was deleted, shows
+only the date and time. A review is always a deliberate tick: excluding a question, saving an edit of it and reverting an
+edit remove the tick, and the box is disabled while the question is excluded. If another instructor edited the question
+after your page loaded it, the tick is refused and the page loads the current version, so that you review what students
+would get. The mark only matters while **Only give students reviewed questions** is on.
 
 To correct a question, in use or excluded, unfold it and choose **Edit**. The question is
 replaced by a form with its title, its text, the four answer options with their explanations and the

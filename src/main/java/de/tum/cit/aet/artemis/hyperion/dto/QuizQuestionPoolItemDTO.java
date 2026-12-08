@@ -15,7 +15,8 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * DTO describing one question of a course's quiz question pool: a question the filter accepted, in use or excluded by an instructor.
+ * DTO describing one question of a course's quiz question pool: a question the filter accepted, in use or not, such as one an instructor
+ * excluded. It goes only to editors and instructors, since it names the instructor who reviewed the question.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @Schema(description = "One question of a course's quiz question pool, which the filter accepted")
@@ -26,7 +27,9 @@ public record QuizQuestionPoolItemDTO(@NotNull @Schema(description = "Id of the 
         @NotNull @Schema(description = "Language of the question") QuizQuestionGenerationLanguage language,
         @NotNull @Schema(description = "Type of the question") QuizQuestionGenerationType questionType,
         @NotNull @Schema(description = "Difficulty band of the question") QuizQuestionDifficulty difficulty,
-        @NotNull @Schema(description = "Whether an instructor excluded the question; a question that is not excluded is used") QuizQuestionReviewState reviewState,
+        @NotNull @Schema(description = "Whether an instructor excluded the question; a question that is not excluded is used, while the course uses only reviewed questions only once it is reviewed") QuizQuestionReviewState reviewState,
+        @Schema(description = "When an instructor marked the question as reviewed, absent while it is not reviewed; excluding or editing the question removes the mark") @Nullable ZonedDateTime reviewedAt,
+        @Schema(description = "Name of the instructor who marked the question as reviewed, absent while it is not reviewed and when the reviewer is unknown, as for an approval carried over from an earlier version or after the reviewer's account was deleted") @Nullable String reviewerName,
         @Schema(description = "Whether the question tests a line that describes a figure on a slide, which a language model wrote and reviewers should check against the slide") boolean onFigureDescription,
         @Valid @Schema(description = "The question") @Nullable GeneratedQuizQuestionDTO question,
         @Schema(description = "Model that generated the question") @Nullable String generatorModel,

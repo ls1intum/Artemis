@@ -37,6 +37,8 @@ export interface HyperionCourseSettings {
     transcriptsEnabled?: boolean;
     /** Whether the material of a lecture unit with slides also holds what the figure on each slide page shows beyond the page\'s text, as the pool\'s generator model describes it from the rendered page. A description is now and then wrong, so instructors should check questions built on one against the slide. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value. */
     visualAnalysisEnabled?: boolean;
+    /** Whether students get only the questions an instructor marked as reviewed, in practice and in quizzes created from the pool; unreviewed questions are held back while it is on. Omit on update to keep the current value. */
+    onlyReviewedQuestions?: boolean;
     /** Whether students may use Smart Quizzes in this course; ignored on update. */
     studentPracticeEnabled?: boolean;
     /** Whether student practice opens on its own once the course\'s first pool is complete, as setup asks; ignored on update. */

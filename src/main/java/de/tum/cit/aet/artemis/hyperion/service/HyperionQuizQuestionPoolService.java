@@ -75,8 +75,8 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 
 /**
  * Starts pool builds and answers what the pool page shows: progress with the last build and the course's place in the overnight run, the
- * questions of the pool with their exclusion and lecture units, the lecture units themselves with their counts and exclusion, and the course's
- * settings. It also stores an instructor's edit of a question and reverts it.
+ * questions of the pool with their exclusion, review and lecture units, the lecture units themselves with their counts and exclusion, and the
+ * course's settings. It also stores an instructor's edit of a question and reverts it, and marks a question as reviewed.
  */
 @Service
 @Lazy
@@ -389,8 +389,9 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Returns one page of the questions of the course's pool, those the filter accepted, in use or excluded, with their competency titles and
-     * lecture unit names. Questions the filter rejected and questions still being generated or judged are left out. A question matches when it
+     * Returns one page of the questions of the course's pool, those the filter accepted, in use or not, so also the excluded ones and, while the
+     * course uses only reviewed questions, the unreviewed ones, with their competency titles, lecture unit names and reviewers. Questions the
+     * filter rejected and questions still being generated or judged are left out. A question matches when it
      * assesses at least one of the given competencies and belongs to one of the given lecture units; no competency or no lecture unit means no
      * restriction. The competencies the page names are those of the whole pool, whatever the filters.
      *
@@ -481,13 +482,19 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Replaces the course's Hyperion settings.
+     * Replaces the course's Hyperion settings. Whether the course uses only reviewed questions is stored apart from the generation settings and
+     * kept when the request omits it.
      *
      * @param courseId the course
      * @param settings the settings to store
      * @return the stored settings
      */
     public HyperionCourseSettingsDTO updateSettings(long courseId, HyperionCourseSettingsDTO settings) {
+        Boolean onlyReviewedQuestions = settings.onlyReviewedQuestions();
+        if (onlyReviewedQuestions != null && onlyReviewedQuestions != settingsService.usesOnlyReviewedQuestions(courseId)) {
+            settingsService.setOnlyReviewedQuestions(courseId, onlyReviewedQuestions);
+            log.info("Quiz question pool of course [{}]: {} set using only reviewed questions to {}", courseId, currentUser(), onlyReviewedQuestions);
+        }
         HyperionCourseSettings previous = settingsService.getSettings(courseId);
         HyperionCourseSettingsDTO updated = settingsService.updateSettings(courseId, settings::toSettings);
         HyperionCourseSettings stored = updated.toSettings(previous);
@@ -536,7 +543,8 @@ public class HyperionQuizQuestionPoolService {
 
     /**
      * Excludes one pool question from practice and quizzes, or uses it again. Only a question the filter accepted can be excluded: a question
-     * it rejected is never used.
+     * it rejected is never used. Excluding a question removes the mark that it is reviewed, so a question used again needs a new review before
+     * a course that uses only reviewed questions uses it.
      *
      * @param courseId    the course the question must belong to
      * @param questionId  the pool item
@@ -546,16 +554,59 @@ public class HyperionQuizQuestionPoolService {
      * @throws BadRequestAlertException if the filter has not judged the item yet or rejected it
      */
     public QuizQuestionPoolItemDTO updateReviewState(long courseId, long questionId, QuizQuestionReviewState reviewState) {
-        QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
-        if (item.getState() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.getAccepted())) {
-            throw new BadRequestAlertException("Only questions the filter accepted can be excluded", "QuizQuestionPool", "notAccepted");
-        }
+        QuizQuestionPoolItem item = findAcceptedItemOfCourse(courseId, questionId, "Only questions the filter accepted can be excluded");
         ZonedDateTime now = ZonedDateTime.now();
-        itemRepository.updateReviewState(questionId, reviewState, now);
+        if (reviewState == QuizQuestionReviewState.EXCLUDED) {
+            itemRepository.exclude(questionId, now);
+            item.setReviewerId(null);
+            item.setReviewedAt(null);
+        }
+        else {
+            itemRepository.includeAgain(questionId, now);
+        }
         item.setReviewState(reviewState);
         item.setUpdatedAt(now);
         log.info("Quiz question pool of course [{}]: {} {} question [{}]", courseId, currentUser(), reviewState == QuizQuestionReviewState.EXCLUDED ? "excluded" : "included",
                 questionId);
+        return toDTO(courseId, item);
+    }
+
+    /**
+     * Marks one pool question as reviewed by the current instructor, or removes the mark. Only a question the filter accepted can be marked, and
+     * not while it is excluded. The mark names the version of the question the instructor reviewed and is refused when the question changed
+     * since, such as by another instructor's edit, so that it never vouches for a question the instructor did not see. Removing the mark always
+     * succeeds. Neither changes the version of the question, so an edit opened before still saves, and saving it removes the mark again.
+     *
+     * @param courseId   the course the question must belong to
+     * @param questionId the pool item
+     * @param reviewed   whether the question is marked as reviewed
+     * @param version    the version of the item the instructor reviewed
+     * @param reviewerId the instructor
+     * @return the updated item
+     * @throws EntityNotFoundException  if no such item exists in the course
+     * @throws BadRequestAlertException if the filter has not accepted the question, or the question is excluded
+     * @throws ConflictException        if the question changed since that version, also while the mark was stored
+     */
+    public QuizQuestionPoolItemDTO updateReviewed(long courseId, long questionId, boolean reviewed, long version, long reviewerId) {
+        QuizQuestionPoolItem item = findAcceptedItemOfCourse(courseId, questionId, "Only questions the filter accepted can be marked as reviewed");
+        ZonedDateTime now = ZonedDateTime.now();
+        if (reviewed) {
+            if (item.getReviewState() == QuizQuestionReviewState.EXCLUDED) {
+                throw new BadRequestAlertException("An excluded question cannot be marked as reviewed", "QuizQuestionPool", "excluded");
+            }
+            if (!Long.valueOf(version).equals(item.getVersion()) || itemRepository.markReviewed(questionId, version, reviewerId, now) == 0) {
+                throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
+            }
+            item.setReviewerId(reviewerId);
+            item.setReviewedAt(now);
+        }
+        else {
+            itemRepository.clearReview(questionId, now);
+            item.setReviewerId(null);
+            item.setReviewedAt(null);
+        }
+        item.setUpdatedAt(now);
+        log.info("Quiz question pool of course [{}]: {} {} question [{}]", courseId, currentUser(), reviewed ? "marked as reviewed" : "removed the review mark of", questionId);
         return toDTO(courseId, item);
     }
 
@@ -566,8 +617,8 @@ public class HyperionQuizQuestionPoolService {
      * nor the check of the option lengths judges an instructor's edit. The edit names the version of the item it was made on, and an edit of an
      * item that changed since, such as by another instructor's edit, is refused, so that it overwrites nothing it did not show. The first edit
      * keeps the question as generated and accepted, so that the edit can be reverted. An edit is written against the current material, so it clears the mark that the question was
-     * written for earlier
-     * material. An edit that changes nothing leaves the question as it is. Pool questions carry no hints, and the edit has none.
+     * written for earlier material. An edit is no review: it also removes the mark that the question is reviewed. An edit that changes nothing
+     * leaves the question as it is, reviewed or not. Pool questions carry no hints, and the edit has none.
      *
      * @param courseId   the course the question must belong to
      * @param questionId the pool item
@@ -611,7 +662,8 @@ public class HyperionQuizQuestionPoolService {
 
     /**
      * Restores the question as generated and accepted in place of an instructor's edit. A question whose material changed after the edit stays
-     * marked as written for the earlier material, since its original was generated from that material.
+     * marked as written for the earlier material, since its original was generated from that material. A review of the edited question does not
+     * cover the restored one, so the revert removes the mark that the question is reviewed.
      *
      * @param courseId   the course the question must belong to
      * @param questionId the pool item
@@ -646,6 +698,20 @@ public class HyperionQuizQuestionPoolService {
 
     private static @Nullable String blankToNull(@Nullable String text) {
         return text == null || text.isBlank() ? null : text.strip();
+    }
+
+    /**
+     * Loads one item of the course's pool that holds a question the filter accepted.
+     *
+     * @throws EntityNotFoundException  if no such item exists in the course
+     * @throws BadRequestAlertException if the filter has not judged the item yet or rejected it, with the given message
+     */
+    private QuizQuestionPoolItem findAcceptedItemOfCourse(long courseId, long questionId, String refusal) {
+        QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
+        if (item.getState() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.getAccepted())) {
+            throw new BadRequestAlertException(refusal, "QuizQuestionPool", "notAccepted");
+        }
+        return item;
     }
 
     /**
@@ -760,7 +826,8 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Maps items to their DTOs with the competencies each assesses and the name of its lecture unit.
+     * Maps items to their DTOs with the competencies each assesses, the name of its lecture unit and the name of the instructor who reviewed it.
+     * These DTOs go only to editors and instructors.
      *
      * @param items      the items
      * @param questionOf the question to show of an item
@@ -770,23 +837,25 @@ public class HyperionQuizQuestionPoolService {
     private List<QuizQuestionPoolItemDTO> toDTOs(List<QuizQuestionPoolItem> items, Function<QuizQuestionPoolItem, @Nullable GeneratedQuizQuestionDTO> questionOf,
             Map<Long, String> titles) {
         Map<Long, Set<Long>> competencyIds = itemRepository.findCompetencyIdsPerItem(items.stream().map(QuizQuestionPoolItem::getId).toList());
+        Map<Long, String> reviewerNames = itemRepository
+                .findReviewerNamesPerItem(items.stream().filter(item -> item.getReviewedAt() != null && item.getReviewerId() != null).map(QuizQuestionPoolItem::getId).toList());
         Map<Long, UnitInfo> units = unitInfosOf(items);
         UnitInfo unknown = new UnitInfo(null, null, null, null, null);
         return items.stream()
                 .map(item -> toDTO(item, questionOf.apply(item),
                         competencyIds.getOrDefault(item.getId(), Set.of()).stream().map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList(),
-                        units.getOrDefault(item.getLectureUnitId(), unknown)))
+                        units.getOrDefault(item.getLectureUnitId(), unknown), reviewerNames.get(item.getId())))
                 .toList();
     }
 
     private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItem item, @Nullable GeneratedQuizQuestionDTO question, List<QuizQuestionPoolCompetencyDTO> competencies,
-            UnitInfo unit) {
+            UnitInfo unit, @Nullable String reviewerName) {
         // the pages a question of earlier material names number that material, not the stored PDF
         List<Integer> testedPages = unit.slidesLink() == null || item.isMaterialChanged() ? List.of() : testedPagesOf(item);
         return new QuizQuestionPoolItemDTO(item.getId(), competencies, item.getLectureUnitId(), unit.name(), item.getLanguage(), item.getQuestionType(), item.getDifficulty(),
-                item.getReviewState(), isOnFigureDescription(item), question, item.getGeneratorModel(), item.getJudgeModel(), item.getUpdatedAt(), item.getEditedAt(),
-                item.isMaterialChanged(), unit.lectureId(), unit.lectureTitle(), testedPages, testedPages.isEmpty() ? null : unit.slidesLink(),
-                testedPages.isEmpty() ? null : unit.slidesVersion(), item.getVersion());
+                item.getReviewState(), item.getReviewedAt(), reviewerName, isOnFigureDescription(item), question, item.getGeneratorModel(), item.getJudgeModel(),
+                item.getUpdatedAt(), item.getEditedAt(), item.isMaterialChanged(), unit.lectureId(), unit.lectureTitle(), testedPages,
+                testedPages.isEmpty() ? null : unit.slidesLink(), testedPages.isEmpty() ? null : unit.slidesVersion(), item.getVersion());
     }
 
     /**

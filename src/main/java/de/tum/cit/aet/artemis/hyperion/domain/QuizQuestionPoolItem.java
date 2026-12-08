@@ -37,7 +37,9 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
  * and carries its generated question, with the lines it tests and the section of the unit it was generated on, once generated and the filter's
  * decision once judged. The generator names the competencies a question assesses among
  * those linked to its lecture unit, so a question belongs to one or several competencies.
- * A judged question is used in practice and quizzes when the filter accepted it, unless an instructor excluded it ({@code reviewState}).
+ * A judged question is used in practice and quizzes when the filter accepted it, unless an instructor excluded it ({@code reviewState}); a
+ * course that uses only reviewed questions also requires an instructor to have marked it as reviewed ({@code reviewedAt}). Excluding or editing a
+ * question clears that mark.
  * An instructor can edit a question the filter accepted: {@code question} then holds the edited version, {@code originalQuestion} the question
  * as generated and accepted, and {@code editedAt} the time of the last edit; reverting restores the original. When the lecture unit's
  * material changes after generation, the unit's items are deleted and generated anew, except edited questions, which are kept with
@@ -86,6 +88,23 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Enumerated(EnumType.STRING)
     @Column(name = "review_state", nullable = false)
     private QuizQuestionReviewState reviewState = QuizQuestionReviewState.PENDING;
+
+    /**
+     * The account of the instructor who marked the question as reviewed; {@code null} while it is not marked, for a review carried over from the
+     * earlier approval, which recorded no reviewer, and after that account was deleted, when the id names no account any more. A plain id
+     * without a foreign key, so that the question is not loaded with its reviewer.
+     */
+    @Column(name = "reviewer_id")
+    @Nullable
+    private Long reviewerId;
+
+    /**
+     * When an instructor marked the question as reviewed; {@code null} while it is not marked. A question is reviewed exactly when this is set,
+     * whether or not its reviewer is still known. Excluding the question and saving an edit of it clear the mark.
+     */
+    @Column(name = "reviewed_at")
+    @Nullable
+    private ZonedDateTime reviewedAt;
 
     /** How often the question was drawn into a quiz; draws prefer the lowest count. */
     @Column(name = "selection_count", nullable = false)
@@ -285,6 +304,24 @@ public class QuizQuestionPoolItem extends DomainObject {
 
     public void setReviewState(QuizQuestionReviewState reviewState) {
         this.reviewState = reviewState;
+    }
+
+    @Nullable
+    public Long getReviewerId() {
+        return reviewerId;
+    }
+
+    public void setReviewerId(@Nullable Long reviewerId) {
+        this.reviewerId = reviewerId;
+    }
+
+    @Nullable
+    public ZonedDateTime getReviewedAt() {
+        return reviewedAt;
+    }
+
+    public void setReviewedAt(@Nullable ZonedDateTime reviewedAt) {
+        this.reviewedAt = reviewedAt;
     }
 
     public int getSelectionCount() {

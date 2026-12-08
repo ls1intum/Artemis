@@ -718,6 +718,30 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/reviewed:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: updateQuizQuestionPoolReviewed
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolReviewed'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/review:
     put:
       tags: [hyperion-quiz-question-pool]
@@ -7589,8 +7613,16 @@ components:
         reviewState:
           type: string
           description: Whether an instructor excluded the question; a question that
-            is not excluded is used
+            is not excluded is used, while the course uses only reviewed questions
+            only once it is reviewed
           enum: [PENDING, EXCLUDED]
+        reviewedAt: {type: string, format: date-time, description: 'When an instructor
+            marked the question as reviewed, absent while it is not reviewed; excluding
+            or editing the question removes the mark'}
+        reviewerName: {type: string, description: 'Name of the instructor who marked
+            the question as reviewed, absent while it is not reviewed and when the
+            reviewer is unknown, as for an approval carried over from an earlier version
+            or after the reviewer''s account was deleted'}
         onFigureDescription: {type: boolean, description: 'Whether the question tests
             a line that describes a figure on a slide, which a language model wrote
             and reviewers should check against the slide'}
@@ -8119,6 +8151,16 @@ components:
             PENDING to use it again
           enum: [PENDING, EXCLUDED]
       required: [reviewState]
+    QuizQuestionPoolReviewed:
+      type: object
+      description: Whether an instructor marks one quiz question pool item as reviewed
+      properties:
+        reviewed: {type: boolean, description: 'true to mark the question as reviewed,
+            false to remove the mark'}
+        version: {type: integer, format: int64, description: 'The version of the item
+            the instructor reviewed; marking a question that changed since, such as
+            by an edit, is refused'}
+      required: [reviewed, version]
     IngestionCoverage:
       type: object
       properties:
@@ -10028,6 +10070,10 @@ components:
             should check questions built on one against the slide. Applies to material
             numbered from then on and keeps the existing questions. Omit on update
             to keep the current value.'}
+        onlyReviewedQuestions: {type: boolean, description: 'Whether students get
+            only the questions an instructor marked as reviewed, in practice and in
+            quizzes created from the pool; unreviewed questions are held back while
+            it is on. Omit on update to keep the current value.'}
         studentPracticeEnabled: {type: boolean, description: Whether students may
             use Smart Quizzes in this course; ignored on update., readOnly: true}
         openStudentPracticeWhenComplete: {type: boolean, description: 'Whether student

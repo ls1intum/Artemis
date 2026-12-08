@@ -244,6 +244,7 @@ describe('QuizQuestionPoolService', () => {
             explanationsEnabled: false,
             transcriptsEnabled: false,
             visualAnalysisEnabled: false,
+            onlyReviewedQuestions: false,
         };
         let loaded: PoolSettings | undefined;
         service.getSettings(7).subscribe((settings) => (loaded = settings));
@@ -260,6 +261,7 @@ describe('QuizQuestionPoolService', () => {
             explanationsEnabled: true,
             transcriptsEnabled: true,
             visualAnalysisEnabled: true,
+            onlyReviewedQuestions: true,
         };
         let updated: PoolSettings | undefined;
         service.updateSettings(7, changed).subscribe((settings) => (updated = settings));
@@ -268,6 +270,14 @@ describe('QuizQuestionPoolService', () => {
         expect(req.request.body).toEqual(generation);
         req.flush(changed);
         expect(updated).toEqual(changed);
+    });
+
+    it('should read whether only reviewed questions are used as off when the server omits it', () => {
+        let loaded: PoolSettings | undefined;
+        service.getSettings(7).subscribe((settings) => (loaded = settings));
+        httpMock.expectOne((r) => r.method === 'GET' && r.url === base + '/settings').flush({ singleChoiceQuestionsPerTenSlides: 10 });
+
+        expect(loaded!.onlyReviewedQuestions).toBe(false);
     });
 
     it('should leave out whether students see explanations when the update does not set it', () => {
@@ -355,6 +365,36 @@ describe('QuizQuestionPoolService', () => {
         expect(review.request.body).toEqual({ reviewState: 'EXCLUDED' });
         expect(review.value!.reviewState).toBe('EXCLUDED');
         expect(review.value!.id).toBe(11);
+    });
+
+    it('should map who reviewed a question and when, and nothing for a question nobody reviewed', () => {
+        const page = call(service.getQuestions(7, { page: 0, size: 20 }), 'GET', '/questions?page=0&size=20', {
+            items: [
+                { ...item, reviewedAt: '2026-12-08T10:30:00Z', reviewerName: 'Ada Lovelace' },
+                { ...item, id: 12, reviewedAt: '2026-12-07T09:00:00Z' },
+                { ...item, id: 13 },
+            ],
+            totalCount: 3,
+        });
+
+        expect(page.value!.items.map((question) => [question.reviewedAt, question.reviewerName])).toEqual([
+            ['2026-12-08T10:30:00Z', 'Ada Lovelace'],
+            ['2026-12-07T09:00:00Z', undefined],
+            [undefined, undefined],
+        ]);
+    });
+
+    it('should mark a question as reviewed on the version shown without the error alert and map the updated item', () => {
+        const response = call(service.markReviewed(7, 11, true, 2), 'PUT', '/questions/11/reviewed', { ...item, reviewedAt: '2026-12-08T10:30:00Z', reviewerName: 'Ada Lovelace' });
+
+        expect(response.request.body).toEqual({ reviewed: true, version: 2 });
+        expect(response.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        expect(response.value!.reviewedAt).toBe('2026-12-08T10:30:00Z');
+        expect(response.value!.reviewerName).toBe('Ada Lovelace');
+
+        const removed = call(service.markReviewed(7, 11, false, 2), 'PUT', '/questions/11/reviewed', item);
+        expect(removed.request.body).toEqual({ reviewed: false, version: 2 });
+        expect(removed.value!.reviewedAt).toBeUndefined();
     });
 
     it('should send an edit with the version it was made on without the error alert and map the edited item', () => {

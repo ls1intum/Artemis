@@ -29,8 +29,12 @@ export interface QuizQuestionPoolItem {
     questionType: QuizQuestionPoolItemQuestionTypeEnum;
     /** Difficulty band of the question */
     difficulty: QuizQuestionPoolItemDifficultyEnum;
-    /** Whether an instructor excluded the question; a question that is not excluded is used */
+    /** Whether an instructor excluded the question; a question that is not excluded is used, while the course uses only reviewed questions only once it is reviewed */
     reviewState: QuizQuestionPoolItemReviewStateEnum;
+    /** When an instructor marked the question as reviewed, absent while it is not reviewed; excluding or editing the question removes the mark */
+    reviewedAt?: string;
+    /** Name of the instructor who marked the question as reviewed, absent while it is not reviewed and when the reviewer is unknown, as for an approval carried over from an earlier version or after the reviewer\'s account was deleted */
+    reviewerName?: string;
     /** Whether the question tests a line that describes a figure on a slide, which a language model wrote and reviewers should check against the slide */
     onFigureDescription?: boolean;
     /** The question */

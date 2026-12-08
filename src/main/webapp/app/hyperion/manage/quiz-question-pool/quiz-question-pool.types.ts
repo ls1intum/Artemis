@@ -5,7 +5,7 @@ export type PoolReviewState = 'PENDING' | 'EXCLUDED';
 
 export type PoolDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
 
-/** One question of the pool: a question the filter accepted, in use or excluded by an instructor. */
+/** One question of the pool: a question the filter accepted, in use or not, such as one an instructor excluded. */
 export interface PoolQuestion {
     id: number;
     /** The competencies the question assesses, named by the generator among those linked to its lecture unit; empty until generated. */
@@ -16,6 +16,13 @@ export interface PoolQuestion {
     questionType: GeneratedQuestionType;
     difficulty: PoolDifficulty;
     reviewState: PoolReviewState;
+    /**
+     * When an instructor marked the question as reviewed; absent while it is not reviewed. Excluding or editing the question removes the mark. A
+     * course that gives students only reviewed questions uses a question only while it is reviewed.
+     */
+    reviewedAt?: string;
+    /** The name of the instructor who marked the question as reviewed; absent while it is not reviewed and when the reviewer is unknown. */
+    reviewerName?: string;
     /** The question tests a sentence a language model wrote to describe a figure on a slide, which the reviewer should check against the slide. */
     onFigureDescription: boolean;
     question?: GeneratedQuestion;
@@ -143,13 +150,16 @@ export interface PoolSettings {
     transcriptsEnabled: boolean;
     /** Whether the material of a lecture unit with slides also holds what the figure on each slide shows beyond its text, as a language model describes it. */
     visualAnalysisEnabled: boolean;
+    /** Whether students get only the questions an instructor marked as reviewed, in practice and in quizzes created from the pool. */
+    onlyReviewedQuestions: boolean;
 }
 
 /**
- * The settings a save of the generation parameters sends. Whether students see explanations is left out when the instructor did not change it,
- * so that the save keeps the stored value, which another instructor may have changed since the settings were loaded.
+ * The settings a save of the generation parameters sends. Whether students see explanations and whether they get only reviewed questions are left
+ * out when the instructor did not change them, so that the save keeps the stored values, which another instructor may have changed since the
+ * settings were loaded.
  */
-export type PoolSettingsUpdate = Omit<PoolSettings, 'explanationsEnabled'> & { explanationsEnabled?: boolean };
+export type PoolSettingsUpdate = Omit<PoolSettings, 'explanationsEnabled' | 'onlyReviewedQuestions'> & { explanationsEnabled?: boolean; onlyReviewedQuestions?: boolean };
 
 /** The pool a build would plan with the stored settings: its size and how many questions that build would add. */
 export interface PoolPlan {
@@ -166,6 +176,14 @@ export interface PoolBuildStart {
 export interface PoolReviewRequest {
     questionId: number;
     reviewState: PoolReviewState;
+}
+
+/** Marks one pool question as reviewed or removes the mark. */
+export interface PoolReviewedRequest {
+    questionId: number;
+    reviewed: boolean;
+    /** The version of the question the instructor reviewed; the server refuses the mark when the question changed since. */
+    version: number;
 }
 
 /** One listed question with everything the list shows, computed once per change. */
@@ -226,8 +244,9 @@ export interface PoolSelection {
 }
 
 /**
- * A question a draw may take, one the filter accepted that no instructor excluded, under one competency it counts for; a question that counts
- * for several competencies comes once per competency, with the same id.
+ * A question a draw may take, one the filter accepted that no instructor excluded and, while the course gives students only reviewed questions,
+ * that an instructor marked as reviewed, under one competency it counts for; a question that counts for several competencies comes once per
+ * competency, with the same id.
  */
 export interface PoolSelectionCandidate {
     questionId: number;

@@ -75,7 +75,7 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Loads one page of the pool's questions in pool order, those the filter accepted, in use or excluded, optionally only those that assess
+     * Loads one page of the pool's questions in pool order, those the filter accepted, in use or not, optionally only those that assess
      * any of some competencies, only those of some lecture units, or both.
      *
      * @param courseId the course
@@ -162,6 +162,21 @@ export class QuizQuestionPoolService {
      */
     review(courseId: number, questionId: number, reviewState: PoolReviewState): Observable<PoolQuestion> {
         return this.api.updateQuizQuestionPoolReview(courseId, questionId, { reviewState }).pipe(map((item) => this.toPoolQuestion(item)));
+    }
+
+    /**
+     * Marks one pool question as reviewed by the current user, or removes the mark. A refusal is not shown as an alert, since the page reports it.
+     *
+     * @param courseId   the course
+     * @param questionId the pool question
+     * @param reviewed   whether the question is marked as reviewed
+     * @param version    the version of the question the user reviewed; the server refuses the mark when the question changed since
+     * @returns the updated question
+     */
+    markReviewed(courseId: number, questionId: number, reviewed: boolean, version: number): Observable<PoolQuestion> {
+        return this.api
+            .updateQuizQuestionPoolReviewed(courseId, questionId, { reviewed, version }, { context: this.withoutErrorAlert() })
+            .pipe(map((item) => this.toPoolQuestion(item)));
     }
 
     /**
@@ -309,6 +324,7 @@ export class QuizQuestionPoolService {
             explanationsEnabled: !!settings.explanationsEnabled,
             transcriptsEnabled: !!settings.transcriptsEnabled,
             visualAnalysisEnabled: !!settings.visualAnalysisEnabled,
+            onlyReviewedQuestions: !!settings.onlyReviewedQuestions,
         };
     }
 
@@ -322,6 +338,8 @@ export class QuizQuestionPoolService {
             questionType: item.questionType,
             difficulty: item.difficulty,
             reviewState: item.reviewState,
+            reviewedAt: item.reviewedAt ?? undefined,
+            reviewerName: item.reviewerName ?? undefined,
             onFigureDescription: !!item.onFigureDescription,
             question: item.question ? this.toGeneratedQuestion(item.question, item.id) : undefined,
             generatorModel: item.generatorModel ?? undefined,

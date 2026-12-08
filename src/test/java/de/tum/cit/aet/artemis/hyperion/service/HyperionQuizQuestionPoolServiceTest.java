@@ -57,6 +57,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildDTO;
@@ -637,13 +638,92 @@ class HyperionQuizQuestionPoolServiceTest {
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
         when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of());
         QuizQuestionPoolItem item = judgedItem(2L, true);
+        item.setReviewerId(7L);
+        item.setReviewedAt(ZonedDateTime.now());
         when(itemRepository.findByIdElseThrow(2L)).thenReturn(item);
 
-        assertThat(service.updateReviewState(5L, 2L, QuizQuestionReviewState.EXCLUDED).reviewState()).isEqualTo(QuizQuestionReviewState.EXCLUDED);
-        verify(itemRepository).updateReviewState(eq(2L), eq(QuizQuestionReviewState.EXCLUDED), any(ZonedDateTime.class));
+        QuizQuestionPoolItemDTO excluded = service.updateReviewState(5L, 2L, QuizQuestionReviewState.EXCLUDED);
+        assertThat(excluded.reviewState()).isEqualTo(QuizQuestionReviewState.EXCLUDED);
+        assertThat(excluded.reviewedAt()).as("excluding removes the review").isNull();
+        assertThat(item.getReviewerId()).isNull();
+        verify(itemRepository).exclude(eq(2L), any(ZonedDateTime.class));
 
-        assertThat(service.updateReviewState(5L, 2L, QuizQuestionReviewState.PENDING).reviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
-        verify(itemRepository).updateReviewState(eq(2L), eq(QuizQuestionReviewState.PENDING), any(ZonedDateTime.class));
+        QuizQuestionPoolItemDTO included = service.updateReviewState(5L, 2L, QuizQuestionReviewState.PENDING);
+        assertThat(included.reviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
+        assertThat(included.reviewedAt()).as("using the question again needs a new review").isNull();
+        verify(itemRepository).includeAgain(eq(2L), any(ZonedDateTime.class));
+    }
+
+    @Test
+    void updateReviewed_marksTheQuestionOnTheVersionTheInstructorSawAndRemovesTheMark() {
+        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
+        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of());
+        QuizQuestionPoolItem item = judgedItem(2L, true);
+        item.setVersion(3L);
+        when(itemRepository.findByIdElseThrow(2L)).thenReturn(item);
+        when(itemRepository.markReviewed(eq(2L), eq(3L), eq(7L), any(ZonedDateTime.class))).thenReturn(1);
+        when(itemRepository.findReviewerNamesPerItem(List.of(2L))).thenReturn(Map.of(2L, "Ada Lovelace"));
+
+        QuizQuestionPoolItemDTO reviewed = service.updateReviewed(5L, 2L, true, 3L, 7L);
+
+        assertThat(reviewed.reviewedAt()).isNotNull();
+        assertThat(reviewed.reviewerName()).isEqualTo("Ada Lovelace");
+        assertThat(reviewed.version()).as("a review does not change the version").isEqualTo(3L);
+        assertThat(item.getReviewerId()).isEqualTo(7L);
+
+        QuizQuestionPoolItemDTO unmarked = service.updateReviewed(5L, 2L, false, 3L, 7L);
+
+        assertThat(unmarked.reviewedAt()).isNull();
+        assertThat(unmarked.reviewerName()).isNull();
+        verify(itemRepository).clearReview(eq(2L), any(ZonedDateTime.class));
+    }
+
+    @Test
+    void updateReviewed_refusesAnExcludedARejectedOrAChangedQuestion() {
+        QuizQuestionPoolItem excluded = judgedItem(2L, true);
+        excluded.setReviewState(QuizQuestionReviewState.EXCLUDED);
+        excluded.setVersion(1L);
+        QuizQuestionPoolItem rejected = judgedItem(3L, false);
+        rejected.setVersion(1L);
+        QuizQuestionPoolItem changed = judgedItem(4L, true);
+        changed.setVersion(2L);
+        QuizQuestionPoolItem changedWhileMarked = judgedItem(6L, true);
+        changedWhileMarked.setVersion(1L);
+        when(itemRepository.findByIdElseThrow(2L)).thenReturn(excluded);
+        when(itemRepository.findByIdElseThrow(3L)).thenReturn(rejected);
+        when(itemRepository.findByIdElseThrow(4L)).thenReturn(changed);
+        when(itemRepository.findByIdElseThrow(6L)).thenReturn(changedWhileMarked);
+        when(itemRepository.markReviewed(eq(6L), eq(1L), eq(7L), any(ZonedDateTime.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> service.updateReviewed(5L, 2L, true, 1L, 7L)).isInstanceOfSatisfying(BadRequestAlertException.class,
+                error -> assertThat(error.getErrorKey()).isEqualTo("excluded"));
+        assertThatThrownBy(() -> service.updateReviewed(5L, 3L, true, 1L, 7L)).isInstanceOfSatisfying(BadRequestAlertException.class,
+                error -> assertThat(error.getErrorKey()).isEqualTo("notAccepted"));
+        assertThatThrownBy(() -> service.updateReviewed(5L, 4L, true, 1L, 7L)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> service.updateReviewed(5L, 6L, true, 1L, 7L)).isInstanceOf(ConflictException.class);
+        verify(itemRepository, never()).markReviewed(eq(2L), anyLong(), anyLong(), any());
+        verify(itemRepository, never()).markReviewed(eq(3L), anyLong(), anyLong(), any());
+        verify(itemRepository, never()).markReviewed(eq(4L), anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void updateSettings_storesWhetherOnlyReviewedQuestionsAreUsedOnlyWhenTheRequestChangesIt() {
+        HyperionCourseSettings settings = HyperionCourseSettings.defaultSettings();
+        when(settingsService.getSettings(5L)).thenReturn(settings);
+        when(settingsService.updateSettings(eq(5L), any())).thenReturn(HyperionCourseSettingsDTO.of(settings, true, false, false));
+        when(settingsService.usesOnlyReviewedQuestions(5L)).thenReturn(false, true);
+
+        service.updateSettings(5L, settingsRequest(true));
+        service.updateSettings(5L, settingsRequest(true));
+        service.updateSettings(5L, settingsRequest(null));
+
+        verify(settingsService, times(1)).setOnlyReviewedQuestions(5L, true);
+        verify(settingsService, times(2)).usesOnlyReviewedQuestions(5L);
+    }
+
+    /** A request with the default generation settings that sets whether only reviewed questions are used, or keeps it for {@code null}. */
+    private static HyperionCourseSettingsDTO settingsRequest(@Nullable Boolean onlyReviewedQuestions) {
+        return new HyperionCourseSettingsDTO(null, 10, false, 10, 1, 4, 20, 50, 30, null, null, null, onlyReviewedQuestions, null, null);
     }
 
     @Test
@@ -657,7 +737,7 @@ class HyperionQuizQuestionPoolServiceTest {
 
         assertThatThrownBy(() -> service.updateReviewState(5L, 2L, QuizQuestionReviewState.EXCLUDED)).isInstanceOf(BadRequestAlertException.class);
         assertThatThrownBy(() -> service.updateReviewState(5L, 3L, QuizQuestionReviewState.EXCLUDED)).isInstanceOf(BadRequestAlertException.class);
-        verify(itemRepository, never()).updateReviewState(anyLong(), any(), any());
+        verify(itemRepository, never()).exclude(anyLong(), any());
     }
 
     /** A pending medium single-choice item of the course's unit 4. */

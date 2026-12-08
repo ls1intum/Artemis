@@ -15,6 +15,24 @@
 <ng-template #outdatedTooltip>
     <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.list.outdatedHint' | artemisTranslate }}</p>
 </ng-template>
+<ng-template #reviewedTooltip>
+    <p class="m-0">
+        @if (question.reviewerName) {
+            {{
+                'artemisApp.hyperion.quizQuestionPool.list.reviewedBy'
+                    | artemisTranslate: { name: question.reviewerName, date: question.reviewedAt | artemisDate: 'short-date', time: question.reviewedAt | artemisDate: 'time' }
+            }}
+        } @else {
+            {{
+                'artemisApp.hyperion.quizQuestionPool.list.reviewedOn'
+                    | artemisTranslate: { date: question.reviewedAt | artemisDate: 'short-date', time: question.reviewedAt | artemisDate: 'time' }
+            }}
+        }
+    </p>
+</ng-template>
+<ng-template #reviewedExcludedTooltip>
+    <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.list.reviewedExcludedHint' | artemisTranslate }}</p>
+</ng-template>
 <ng-template #deleteBlockedTooltip>
     <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.list.deleteBlocked' | artemisTranslate }}</p>
 </ng-template>
@@ -197,6 +215,22 @@
                                     <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.exclude"></span>
                                 </button>
                             }
+                            <!-- The tooltip names who reviewed the question and when, or why the box is disabled while the question is excluded. -->
+                            <span
+                                class="inline-flex items-center gap-2"
+                                [tumAetUiTooltip]="excluded ? reviewedExcludedTooltip : question.reviewedAt ? reviewedTooltip : undefined"
+                                tumAetUiTooltipPlacement="top"
+                                [attr.data-testid]="'pool-reviewed-' + question.id"
+                            >
+                                <label class="m-0" [for]="'pool-reviewed-checkbox-' + question.id" jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.reviewed"></label>
+                                <tumaet-ui-checkbox
+                                    [inputId]="'pool-reviewed-checkbox-' + question.id"
+                                    [(checked)]="reviewedShown"
+                                    [disabled]="view.busy || excluded"
+                                    (changed)="toggleReviewed($event.checked)"
+                                    [attr.data-testid]="'pool-reviewed-checkbox-' + question.id"
+                                />
+                            </span>
                         }
                         @if (canDelete()) {
                             <span class="ms-auto inline-flex" [tumAetUiTooltip]="deletionBlocked() ? deleteBlockedTooltip : undefined" tumAetUiTooltipPlacement="top">

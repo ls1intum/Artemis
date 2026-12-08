@@ -62,6 +62,7 @@ import {
     PoolQuestion,
     PoolQuestionPage,
     PoolReviewRequest,
+    PoolReviewedRequest,
     PoolSelectionCandidate,
     PoolSelectionRequest,
     PoolSettings,
@@ -94,7 +95,8 @@ const POLL_TIMEOUT_MS = 10000;
 
 /**
  * The per-course page of Hyperion's quiz question pool: progress and build trigger, the course's pool settings, and the pool's
- * questions grouped by lecture unit: those the filter accepted, which are used unless an instructor excludes them.
+ * questions grouped by lecture unit: those the filter accepted, which are used unless an instructor excludes them and, in a course that gives
+ * students only reviewed questions, once an instructor marks them as reviewed.
  */
 @Component({
     selector: 'jhi-quiz-question-pool',
@@ -1185,8 +1187,13 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         return;
                     }
                     this.settingsRead?.unsubscribe();
+                    const usedOnlyReviewedQuestions = this.settings()?.onlyReviewedQuestions;
                     this.settings.set(stored);
                     this.loadPlan(courseId);
+                    // the slide coverage counts the questions in use, which the setting for reviewed questions decides
+                    if (stored.onlyReviewedQuestions !== usedOnlyReviewedQuestions) {
+                        this.loadLectureUnits(courseId);
+                    }
                     this.settingsDialogVisible.set(false);
                     this.alertService.success('artemisApp.hyperion.quizQuestionPool.settings.saved');
                 },
@@ -1295,6 +1302,53 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             });
     }
 
+    /**
+     * Marks a question as reviewed or removes the mark, as the exclusion does: the question is busy until the server answers and shows the stored
+     * state. A question that changed since it was loaded is not marked; the page then loads the questions again, so that the instructor sees the
+     * current version before marking it.
+     */
+    markReviewed(request: PoolReviewedRequest): void {
+        const courseId = this.courseId();
+        if (!courseId || this.busyQuestionIds().has(request.questionId)) {
+            return;
+        }
+        this.busyQuestionIds.update((ids) => new Set([...ids, request.questionId]));
+        this.poolService
+            .markReviewed(courseId, request.questionId, request.reviewed, request.version)
+            .pipe(
+                finalize(() =>
+                    this.busyQuestionIds.update((ids) => {
+                        const next = new Set(ids);
+                        next.delete(request.questionId);
+                        return next;
+                    }),
+                ),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe({
+                next: (updated) => {
+                    if (!this.isCurrent(courseId)) {
+                        return;
+                    }
+                    this.replaceQuestion(updated);
+                    // the slide coverage counts only reviewed questions while the course uses only those; editors do not read the setting
+                    if (this.settings()?.onlyReviewedQuestions !== false) {
+                        this.loadLectureUnits(courseId);
+                    }
+                },
+                error: (error: HttpErrorResponse) => {
+                    if (error.status === 409) {
+                        this.alertService.error('artemisApp.hyperion.quizQuestionPool.list.reviewedConflict');
+                        if (this.isCurrent(courseId)) {
+                            this.loadPool(courseId);
+                        }
+                        return;
+                    }
+                    this.alertService.error('artemisApp.hyperion.quizQuestionPool.list.reviewFailed');
+                },
+            });
+    }
+
     /** Shows a question as the server stored it after an instructor's edit. */
     applyEditedQuestion(updated: PoolQuestion): void {
         this.replaceQuestion(updated);
@@ -1365,15 +1419,15 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     /**
      * Shows a question as the server returned it after a change made on this page, unless the page already shows a later version that a
-     * question-list response read after the change; when the two differ in whether the question is excluded, which a review stores on any
-     * version, the page loads the questions again. A question-list response requested before the change keeps the newer question until a later
-     * response carries it.
+     * question-list response read after the change; when the two differ in whether the question is excluded or reviewed, which the server stores
+     * without a new version, the page loads the questions again. A question-list response requested before the change keeps the newer question
+     * until a later response carries it.
      */
     private replaceQuestion(updated: PoolQuestion): void {
         const shown = this.questions().find((question) => question.id === updated.id);
         if (shown && shown.version > updated.version) {
             const courseId = this.courseId();
-            if (shown.reviewState !== updated.reviewState && courseId) {
+            if ((shown.reviewState !== updated.reviewState || shown.reviewedAt !== updated.reviewedAt) && courseId) {
                 this.loadPool(courseId);
             }
             return;

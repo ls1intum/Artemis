@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewedDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
@@ -153,7 +154,8 @@ public class HyperionQuizQuestionPoolResource {
 
     /**
      * GET /courses/{courseId}/quiz-question-pool/questions : One page of the questions of the course's pool, in pool order: those the filter
-     * accepted, in use or excluded. Questions the filter rejected and questions still being generated or judged are left out.
+     * accepted, in use or not, so also the excluded ones and, while the course uses only reviewed questions, the unreviewed ones. Questions the
+     * filter rejected and questions still being generated or judged are left out.
      *
      * @param courseId       the id of the course
      * @param competencyIds  restricts the page to the questions that assess at least one of these competencies when given
@@ -278,7 +280,7 @@ public class HyperionQuizQuestionPoolResource {
 
     /**
      * PUT /courses/{courseId}/quiz-question-pool/questions/{questionId}/review : Exclude one pool question the filter accepted from practice
-     * and quizzes ({@code EXCLUDED}), or use it again ({@code PENDING}).
+     * and quizzes ({@code EXCLUDED}), or use it again ({@code PENDING}). Excluding removes the mark that the question is reviewed.
      *
      * @param courseId   the id of the course
      * @param questionId the id of the pool item
@@ -292,6 +294,25 @@ public class HyperionQuizQuestionPoolResource {
         log.debug("REST request to review quiz question pool item [{}] of course [{}]", questionId, courseId);
         courseRepository.findByIdElseThrow(courseId);
         return ResponseEntity.ok(poolService.updateReviewState(courseId, questionId, review.reviewState()));
+    }
+
+    /**
+     * PUT /courses/{courseId}/quiz-question-pool/questions/{questionId}/reviewed : Mark one pool question the filter accepted as reviewed by the
+     * current user, or remove the mark. A course that uses only reviewed questions uses a question in practice and quizzes only while it is marked.
+     *
+     * @param courseId   the id of the course
+     * @param questionId the id of the pool item
+     * @param reviewed   whether the question is marked as reviewed, with the version of the item the user reviewed
+     * @return the updated item; 400 when the filter has not accepted the question or a question to mark is excluded, 409 when a question to mark
+     *         changed since that version
+     */
+    @EnforceAtLeastEditorInCourse
+    @PutMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}/reviewed")
+    public ResponseEntity<QuizQuestionPoolItemDTO> updateQuizQuestionPoolReviewed(@PathVariable long courseId, @PathVariable long questionId,
+            @Valid @RequestBody QuizQuestionPoolReviewedDTO reviewed) {
+        log.debug("REST request to mark quiz question pool item [{}] of course [{}] as reviewed: {}", questionId, courseId, reviewed.reviewed());
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(poolService.updateReviewed(courseId, questionId, reviewed.reviewed(), reviewed.version(), userRepository.getUserIdElseThrow()));
     }
 
     /**

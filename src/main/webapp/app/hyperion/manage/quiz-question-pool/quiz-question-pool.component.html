@@ -521,6 +521,7 @@
                         [collapsedIds]="collapsedQuestionIds()"
                         (toggleCollapsed)="toggleQuestionCollapsed($event)"
                         (review)="review($event)"
+                        (markReviewed)="markReviewed($event)"
                         (delete)="confirmDeleteQuestion($event)"
                         (edited)="applyEditedQuestion($event)"
                         (revert)="confirmRevertQuestion($event)"

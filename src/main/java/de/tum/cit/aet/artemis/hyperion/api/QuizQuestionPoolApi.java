@@ -53,7 +53,9 @@ public class QuizQuestionPoolApi implements AbstractApi {
 
     /**
      * Finds lightweight candidate metadata for all items in a course's quiz question pool that are eligible
-     * for adaptive practice quizzing, avoiding full question JSON loading until items are sampled.
+     * for adaptive practice quizzing, avoiding full question JSON loading until items are sampled. Eligible are the questions in use
+     * ({@link QuizQuestionPoolItemRepository#IN_USE}), so while the course uses only reviewed questions, only reviewed ones, whose material is
+     * fully visible to students.
      *
      * @param courseId the ID of the course
      * @return the list of eligible candidate DTOs

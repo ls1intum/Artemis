@@ -127,6 +127,107 @@ describe('QuizQuestionPoolItemComponent', () => {
         expect(query('pool-exclude-7').nativeElement.disabled).toBe(true);
     });
 
+    describe('reviewed mark', () => {
+        const REVIEWED = { reviewedAt: '2026-12-08T10:30:00Z', reviewerName: 'Ada Lovelace' };
+
+        /** The checkbox input of the reviewed mark of question 7. */
+        const reviewedBox = () => query('pool-reviewed-checkbox-7').nativeElement.querySelector('input') as HTMLInputElement;
+
+        it('should offer an unticked reviewed checkbox right after the exclusion and mark the question on the version shown', () => {
+            setup(view(), true, 1);
+            const emitted = vi.fn();
+            component.markReviewed.subscribe(emitted);
+
+            const exclude = query('pool-exclude-7').nativeElement as HTMLElement;
+            const reviewed = query('pool-reviewed-7').nativeElement as HTMLElement;
+            expect(exclude.nextElementSibling).toBe(reviewed);
+            expect(reviewed.querySelector('label')?.getAttribute('jhiTranslate')).toBe('artemisApp.hyperion.quizQuestionPool.list.reviewed');
+            expect(reviewed.querySelector('label')?.getAttribute('for')).toBe('pool-reviewed-checkbox-7');
+            expect(reviewedBox().checked).toBe(false);
+            expect(reviewedBox().disabled).toBe(false);
+            reviewedBox().click();
+
+            expect(emitted).toHaveBeenCalledWith({ questionId: 7, reviewed: true, version: 2 });
+        });
+
+        it('should tick a reviewed question and remove the mark on a click', () => {
+            setup(view(REVIEWED), true, 1);
+            const emitted = vi.fn();
+            component.markReviewed.subscribe(emitted);
+
+            expect(reviewedBox().checked).toBe(true);
+            reviewedBox().click();
+
+            expect(emitted).toHaveBeenCalledWith({ questionId: 7, reviewed: false, version: 2 });
+        });
+
+        it('should show the stored state while the change is saved and after a refused one, and the new state once it is stored', () => {
+            setup(view(), true, 1);
+            reviewedBox().click();
+            fixture.detectChanges();
+            expect(component.reviewedShown()).toBe(true);
+
+            // the page marks the question as busy: the box is disabled and shows the stored state until the server answers
+            change({ item: view({}, { busy: true }) });
+            expect(reviewedBox().disabled).toBe(true);
+            expect(reviewedBox().checked).toBe(false);
+
+            // a refused change leaves the question as it was
+            change({ item: view() });
+            expect(reviewedBox().checked).toBe(false);
+            expect(reviewedBox().disabled).toBe(false);
+
+            change({ item: view(REVIEWED) });
+            expect(reviewedBox().checked).toBe(true);
+        });
+
+        it('should disable the checkbox of an excluded question and explain why', async () => {
+            setup(view({ reviewState: 'EXCLUDED' }), true, 1);
+
+            expect(reviewedBox().disabled).toBe(true);
+            expect(reviewedBox().checked).toBe(false);
+            expect(query('pool-include-7').nativeElement.nextElementSibling).toBe(query('pool-reviewed-7').nativeElement);
+            expect(await tooltipOf('pool-reviewed-7')).toContain('artemisApp.hyperion.quizQuestionPool.list.reviewedExcludedHint');
+        });
+
+        it('should name the reviewer and the date and time of the review in the tooltip', async () => {
+            setup(view(REVIEWED), true, 1);
+            const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+
+            const tooltip = await tooltipOf('pool-reviewed-7');
+
+            expect(tooltip).toContain('artemisApp.hyperion.quizQuestionPool.list.reviewedBy');
+            expect(tooltip).not.toContain('artemisApp.hyperion.quizQuestionPool.list.reviewedOn');
+            expect(instant).toHaveBeenCalledWith(
+                'artemisApp.hyperion.quizQuestionPool.list.reviewedBy',
+                expect.objectContaining({ name: 'Ada Lovelace', date: expect.stringMatching(/\S/), time: expect.stringMatching(/\d{2}:\d{2}/) }),
+            );
+        });
+
+        it('should give the date and time of a review whose reviewer is unknown', async () => {
+            setup(view({ reviewedAt: REVIEWED.reviewedAt }), true, 1);
+            const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+
+            const tooltip = await tooltipOf('pool-reviewed-7');
+
+            expect(tooltip).toContain('artemisApp.hyperion.quizQuestionPool.list.reviewedOn');
+            expect(tooltip).not.toContain('artemisApp.hyperion.quizQuestionPool.list.reviewedBy');
+            expect(instant).toHaveBeenCalledWith(
+                'artemisApp.hyperion.quizQuestionPool.list.reviewedOn',
+                expect.objectContaining({ date: expect.stringMatching(/\S/), time: expect.stringMatching(/\d{2}:\d{2}/) }),
+            );
+            expect(instant).not.toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.reviewedBy', expect.anything());
+        });
+
+        it('should show no tooltip on a question that is not reviewed and no checkbox without review rights', async () => {
+            setup(view(), true, 1);
+            expect(await tooltipOf('pool-reviewed-7')).toBeUndefined();
+
+            change({ canReview: false });
+            expect(query('pool-reviewed-7')).toBeNull();
+        });
+    });
+
     it('should tag a question built on the description of a slide figure for the reviewer', async () => {
         setup(view());
         expect(query('pool-figure-description-7')).toBeNull();

@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.atlas.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.ZonedDateTime;
 import java.util.Collections;
@@ -166,6 +169,33 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
 
         assertThat(eligibleIds).contains(poolItem1.getId(), flagged.getId(), repaired.getId()).doesNotContain(excluded.getId(), rejected.getId(), notJudged.getId(),
                 poolItemUnreleased.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceUsesOnlyReviewedQuestionsWhileTheCourseAsksForThemAndNeverNamesTheReviewer() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
+        String practice = "/api/atlas/courses/" + course.getId() + "/smart-quizzes";
+        User reviewer = userUtilService.createAndSaveUser(TEST_PREFIX + "reviewer");
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
+
+        settingsRepository.updateOnlyReviewedQuestions(course.getId(), true);
+        // no question is reviewed yet, so nothing is left to practice
+        assertThat(quizQuestionPoolItemRepository.findAllPracticeEligibleCandidatesByCourseId(course.getId())).isEmpty();
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
+        request.post(practice + "/start", null, HttpStatus.BAD_REQUEST);
+
+        quizQuestionPoolItemRepository.markReviewed(poolItem1.getId(), quizQuestionPoolItemRepository.findByIdElseThrow(poolItem1.getId()).getVersion(), reviewer.getId(),
+                ZonedDateTime.now());
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
+        String started = request.performMvcRequest(post(practice + "/start")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        PracticeSessionDTO session = request.get(practice + "/current", HttpStatus.OK, PracticeSessionDTO.class);
+        assertThat(session.questions()).extracting(PracticeQuestionDTO::id).containsExactly(poolItem1.getId());
+
+        request.postWithResponseBody(practice + "/sessions/" + session.id() + "/submit", new PracticeSubmissionDTO(List.of()), PracticeSessionReviewDTO.class, HttpStatus.OK);
+        String reviewed = request.performMvcRequest(get(practice + "/sessions/" + session.id())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        // what students receive names neither the reviewer nor when the question was reviewed
+        assertThat(List.of(started, reviewed)).allSatisfy(json -> assertThat(json).doesNotContain("reviewer", "reviewedAt", reviewer.getLogin(), reviewer.getLastName()));
     }
 
     @Test
