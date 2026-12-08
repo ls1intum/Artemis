@@ -191,6 +191,33 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: true });
         });
 
+        it('should report a logout the new session asked for as such although a logout of the session before arrives meanwhile', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            const ofTheNewSession = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+            vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
+
+            loginService.logout(true);
+            await loginService.login(new Credentials('testuser', 'password', true));
+            authServerProviderLogoutStub.mockReturnValue(ofTheNewSession);
+            loginService.logout(true);
+            // The answer of the logout from before the sign-in arrives while the new session asked to leave as well.
+            beforeTheSignIn.complete();
+            const stale = loginService.lastLogout();
+            loginService.logout(false);
+            const forcedWhileTheNewOneWaits = loginService.lastLogout();
+            ofTheNewSession.complete();
+
+            // The stale answer does not count for the new session, whose own request is still waiting.
+            expect(stale).toEqual({ forceful: false });
+            expect(forcedWhileTheNewOneWaits).toEqual({ forceful: false });
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
         it('should report the logout after a failed login as forceful, although the forceful flag is reset afterwards', async () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             vi.spyOn(authServerProvider, 'login').mockReturnValue(throwError(() => new Error('bad credentials')));

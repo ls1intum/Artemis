@@ -26,10 +26,13 @@ export class LoginService {
      * from who is signed in alone: no account is signed in either while the client reads the identity again.
      *
      * Each sign-out reports its own reason, whatever {@link logoutWasForceful} says by the time it has finished. While a sign-out that the account asked
-     * for is under way, a sign-out that the server forces meanwhile counts as asked for as well: the account is leaving either way.
+     * for is under way, a sign-out that the server forces meanwhile counts as asked for as well: the account is leaving either way. A sign-out of an
+     * earlier session, whose answer arrives that late, says nothing about the session this client is in.
      */
     readonly lastLogout = signal<{ forceful: boolean } | undefined>(undefined);
-    /** How many sign-outs that the account asked for wait for the answer of the server, of the session this client is in. */
+    /** The session this client is in. Every sign-in starts one, and a sign-out belongs to the session it started in. */
+    private session = {};
+    /** How many sign-outs of this session that the account asked for wait for the answer of the server. */
     private ownLogoutsUnderWay = 0;
 
     /**
@@ -104,7 +107,7 @@ export class LoginService {
             this.ownLogoutsUnderWay++;
             this.logoutOnServer(false);
         } else {
-            this.onLogout(true);
+            this.onLogout(true, this.session);
         }
     }
 
@@ -125,11 +128,12 @@ export class LoginService {
      * creates a credential, not by the cookie, so a cookie that stays after a failed request grants nothing new and the next refused request ends the session again.
      */
     private logoutOnServer(forceful: boolean, afterLogout?: () => void): void {
+        const session = this.session;
         this.authServerProvider
             .logout()
             .pipe(
                 finalize(() => {
-                    this.onLogout(forceful);
+                    this.onLogout(forceful, session);
                     afterLogout?.();
                 }),
             )
@@ -142,21 +146,25 @@ export class LoginService {
 
     /**
      * @param forceful whether this sign-out was forced, as it was when it started; the answer of the server to a sign-out may arrive after another one
+     * @param session  the session this sign-out started in; the answer may arrive once the client is in another one
      */
-    private onLogout(forceful: boolean): void {
+    private onLogout(forceful: boolean, session: object): void {
+        // A sign-out that the account asked for in the session this client is in; one of an earlier session only ends that session here.
+        const askedForInThisSession = !forceful && session === this.session;
+        if (askedForInThisSession) {
+            this.ownLogoutsUnderWay--;
+        }
         this.accountService.authenticate(undefined);
         this.alertService.closeAll();
         void this.router.navigateByUrl('/sign-in');
         this.authServerProvider.clearCaches().subscribe();
-        this.lastLogout.set({ forceful: forceful && this.ownLogoutsUnderWay === 0 });
-        if (!forceful) {
-            // A sign-out of a session this client left long ago may still arrive; it says nothing about the session it is in now.
-            this.ownLogoutsUnderWay = Math.max(0, this.ownLogoutsUnderWay - 1);
-        }
+        // Another sign-out that the account asked for may still be under way, so it is leaving in any case.
+        this.lastLogout.set({ forceful: !askedForInThisSession && this.ownLogoutsUnderWay === 0 });
     }
 
     /** A new session starts: no sign-out of the session before it, however late its answer arrives, says anything about this one. */
     private onSignedIn(): void {
+        this.session = {};
         this.ownLogoutsUnderWay = 0;
     }
 
