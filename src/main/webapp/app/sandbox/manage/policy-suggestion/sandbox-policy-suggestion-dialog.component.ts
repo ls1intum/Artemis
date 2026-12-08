@@ -138,7 +138,20 @@ export class SandboxPolicySuggestionDialogComponent {
     /** The tests that need an access; a test without one keeps the restrictive default and is not listed. */
     readonly testsWithAccesses = computed(() => (this.suggestion()?.tests ?? []).filter((test) => test.accesses?.length));
     readonly blockedAccesses = computed(() => (this.suggestion()?.builds ?? []).reduce((count, build) => count + (build.violations?.length ?? 0), 0));
-    readonly solutionBuildMissing = computed(() => (this.suggestion()?.builds ?? []).some((build) => build.build === 'SOLUTION' && !build.available));
+    /**
+     * Why the latest build of the solution says nothing about blocked accesses: it does not exist, or it failed before the tests ran. The suggestion then
+     * rests on the code alone, which the dialog says.
+     */
+    readonly solutionBuildProblem = computed<'solutionMissing' | 'solutionFailed' | undefined>(() => {
+        const solution = (this.suggestion()?.builds ?? []).find((build) => build.build === 'SOLUTION');
+        if (!solution) {
+            return undefined;
+        }
+        if (!solution.available) {
+            return 'solutionMissing';
+        }
+        return solution.buildFailed ? 'solutionFailed' : undefined;
+    });
     readonly shortBaseCommit = computed(() => this.suggestion()?.baseCommitHash?.substring(0, 7));
 
     /** Whether the suggested change can be reviewed and saved: not after a save, and not once the tests repository moved on. */

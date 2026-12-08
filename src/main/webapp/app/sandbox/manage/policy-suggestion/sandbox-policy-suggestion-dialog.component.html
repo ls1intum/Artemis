@@ -42,7 +42,7 @@
         @switch (shown) {
             @case ('loading') {
                 <div class="sp-row" data-testid="sandbox-suggestion-loading">
-                    <tumaet-ui-progress-spinner />
+                    <tumaet-ui-progress-spinner class="m-0" [style.width.rem]="1.5" [style.height.rem]="1.5" [ariaLabel]="'loading' | artemisTranslate" />
                     <span [jhiTranslate]="prefix + 'loading'"></span>
                 </div>
             }
@@ -71,8 +71,8 @@
                 </tumaet-ui-message>
             }
             @case ('running') {
-                <div class="sp-row" role="status" data-testid="sandbox-suggestion-running">
-                    <tumaet-ui-progress-spinner />
+                <div class="sp-row" data-testid="sandbox-suggestion-running">
+                    <tumaet-ui-progress-spinner class="m-0" [style.width.rem]="1.5" [style.height.rem]="1.5" [ariaLabel]="'loading' | artemisTranslate" />
                     <span>{{ prefix + 'running.' + suggestion()?.state | artemisTranslate }}</span>
                 </div>
                 <div class="sp-info-line">
@@ -107,9 +107,9 @@
                             <span class="text-sm" [jhiTranslate]="prefix + 'inputTruncated'"></span>
                         </tumaet-ui-message>
                     }
-                    @if (solutionBuildMissing()) {
+                    @if (solutionBuildProblem(); as problem) {
                         <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-no-solution-build">
-                            <span class="text-sm" [jhiTranslate]="prefix + 'builds.solutionMissing'"></span>
+                            <span class="text-sm" [jhiTranslate]="prefix + 'builds.' + problem"></span>
                         </tumaet-ui-message>
                     }
                     <details class="sp-file" open data-testid="sandbox-suggestion-tests">
@@ -148,7 +148,7 @@
                                                         </span>
                                                     </span>
                                                     @if (access.reason) {
-                                                        <span class="sp-mut block text-xs">{{ access.reason }}</span>
+                                                        <span class="sp-mut basis-full text-xs">{{ access.reason }}</span>
                                                     }
                                                 </li>
                                             }
@@ -197,14 +197,16 @@
                             @for (build of current.builds ?? []; track build.build) {
                                 <li data-testid="sandbox-suggestion-build">
                                     <span class="sp-strong">{{ prefix + 'builds.' + (build.build ?? 'SOLUTION') | artemisTranslate }}</span>
-                                    @if (build.available) {
+                                    @if (!build.available) {
+                                        <span class="sp-mut" [jhiTranslate]="prefix + 'builds.none'"></span>
+                                    } @else if (build.buildFailed) {
+                                        <span class="sp-mut">{{ prefix + 'builds.failed' | artemisTranslate: { commit: (build.commitHash ?? '').substring(0, 7) } }}</span>
+                                    } @else {
                                         <span class="sp-mut">{{
                                             prefix + 'builds.result'
                                                 | artemisTranslate
                                                     : { commit: (build.commitHash ?? '').substring(0, 7), failed: build.failedTestCases ?? 0, total: build.testCases ?? 0 }
                                         }}</span>
-                                    } @else {
-                                        <span class="sp-mut" [jhiTranslate]="prefix + 'builds.none'"></span>
                                     }
                                     @if (build.violations?.length) {
                                         <ul class="sp-key-map basis-full">

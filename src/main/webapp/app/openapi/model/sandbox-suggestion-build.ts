@@ -13,6 +13,7 @@ import type { SandboxSuggestionViolation } from './sandbox-suggestion-violation'
 export interface SandboxSuggestionBuild {
     build?: SandboxSuggestionBuildBuildEnum;
     available?: boolean;
+    buildFailed?: boolean;
     commitHash?: string;
     completedAt?: string;
     testCases?: number;

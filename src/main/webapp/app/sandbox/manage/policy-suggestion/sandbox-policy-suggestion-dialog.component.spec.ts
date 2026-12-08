@@ -302,9 +302,32 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(element('sandbox-suggestion-no-change')).not.toBeNull();
         expect(element('sandbox-suggestion-no-accesses')).not.toBeNull();
         expect(element('sandbox-suggestion-findings')).toBeNull();
-        expect(element('sandbox-suggestion-no-solution-build')).not.toBeNull();
+        expect(element('sandbox-suggestion-no-solution-build')?.textContent).toContain(`${PREFIX}.builds.solutionMissing`);
+        const builds = Array.from(root().querySelectorAll('[data-testid="sandbox-suggestion-build"]'));
+        expect(builds[0].textContent).toContain(`${PREFIX}.builds.result`);
+        expect(builds[1].textContent).toContain(`${PREFIX}.builds.none`);
         expect(element('sandbox-suggestion-review')).toBeNull();
         expect(comp.canReview()).toBe(false);
+    });
+
+    it('names a build that failed before the tests ran, because it shows no blocked access', () => {
+        openWith(
+            succeeded({
+                builds: [
+                    { build: 'TEMPLATE', available: true, buildFailed: true, commitHash: 'b'.repeat(40), testCases: 0, failedTestCases: 0 },
+                    { build: 'SOLUTION', available: true, buildFailed: true, commitHash: 'c'.repeat(40), testCases: 0, failedTestCases: 0 },
+                ],
+            }),
+        );
+
+        const builds = Array.from(root().querySelectorAll('[data-testid="sandbox-suggestion-build"]'));
+        expect(builds[0].textContent).toContain(`${PREFIX}.builds.failed`);
+        expect(builds[1].textContent).toContain(`${PREFIX}.builds.failed`);
+        expect(builds[1].textContent).not.toContain(`${PREFIX}.builds.result`);
+        expect(comp.solutionBuildProblem()).toBe('solutionFailed');
+        expect(element('sandbox-suggestion-no-solution-build')?.textContent).toContain(`${PREFIX}.builds.solutionFailed`);
+        // The suggestion can still be saved: it rests on the code.
+        expect(button('sandbox-suggestion-review').disabled).toBe(false);
     });
 
     it('shows the diff of the suggested change in the review and saves it with the commit message', () => {

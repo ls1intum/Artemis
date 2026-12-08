@@ -725,8 +725,10 @@
                     "TEMPLATE": "Template",
                     "SOLUTION": "Solution",
                     "result": "commit {{ commit }} · {{ failed }} of {{ total }} test cases failed",
+                    "failed": "commit {{ commit }} · the build failed before the tests ran",
                     "none": "no build result yet",
-                    "solutionMissing": "The solution has no build result yet, so this suggestion rests on the code alone. For a better one, wait for the build of the solution and suggest again."
+                    "solutionMissing": "The solution has no build result yet, so this suggestion rests on the code alone. For a better one, wait for the build of the solution and suggest again.",
+                    "solutionFailed": "The latest build of the solution failed before the tests ran, so it shows no blocked access and this suggestion rests on the code alone. For a better one, fix the build of the solution and suggest again."
                 },
                 "noChange": "The security policies already allow all of this, so there is nothing to save.",
                 "disclaimer": "A language model made this suggestion and can be wrong. Before you save, check that each access is really needed: every access a policy allows is one the students' code may use in these tests, too.",
