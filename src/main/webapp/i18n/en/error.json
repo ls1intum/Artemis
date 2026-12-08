@@ -430,6 +430,8 @@
         "interactiveSlidesInvalidPath": "The archive contains a path that is not allowed: {{ path }}",
         "interactiveSlidesUnsupportedFileType": "The archive contains a file of a type that is not served: {{ path }}",
         "interactiveSlidesTooLargeUnpacked": "The archive is too large when unpacked. At most {{ limitMegabytes }} MB are allowed.",
+        "interactiveSlidesFileTooLarge": "The file {{ path }} is too large when unpacked. At most {{ limitMegabytes }} MB are allowed for a file.",
+        "interactiveSlidesTextFileTooLarge": "The file {{ path }} is too large. Pages, scripts, stylesheets and JSON files may have at most {{ limitMegabytes }} MB.",
         "interactiveSlidesDuplicateFile": "The archive contains the same file twice: {{ path }}",
         "interactiveSlidesMissingStartPage": "The archive has no index.html in its root.",
         "interactiveSlidesRootAbsoluteUrls": "The start page loads files by an absolute path. Build the slides with the base path {{ basePath }}.",

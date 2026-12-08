@@ -36,6 +36,7 @@ export class InteractiveSlidesUploadComponent {
     protected readonly invalidFile = signal(false);
     protected readonly entryPath = signal('');
     protected readonly isLoading = signal(false);
+    protected readonly loadFailed = signal(false);
     protected readonly isBusy = signal(false);
     protected readonly uploadedNow = signal(false);
 
@@ -118,8 +119,13 @@ export class InteractiveSlidesUploadComponent {
             });
     }
 
+    protected retry(): void {
+        this.loadCurrent(this.lectureId(), this.unitId());
+    }
+
     private loadCurrent(lectureId: number, unitId: number): void {
         this.isLoading.set(true);
+        this.loadFailed.set(false);
         this.interactiveSlidesApi
             .getInteractiveSlides(lectureId, unitId)
             .pipe(takeUntilDestroyed(this.destroyRef))
@@ -129,7 +135,10 @@ export class InteractiveSlidesUploadComponent {
                     this.current.set(slides ?? undefined);
                     this.isLoading.set(false);
                 },
-                error: () => this.isLoading.set(false),
+                error: () => {
+                    this.loadFailed.set(true);
+                    this.isLoading.set(false);
+                },
             });
     }
 }

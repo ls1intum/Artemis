@@ -187,14 +187,17 @@ public class LectureUnitService {
                 // an unrelated attachment stores.
                 attachmentVideoUnit.getAttachment().fileLocation().ifPresent(location -> fileService.schedulePathForDeletion(location.path(), 5));
             }
-            // The row goes with the unit by cascade, the files of the bundle do not
-            interactiveSlidesService.removeOfDeletedUnit(attachmentVideoUnit.getId());
         }
 
         Lecture lecture = lectureRepository.findByIdWithLectureUnitsElseThrow(lectureUnitToDelete.getLecture().getId());
         // Creating a new list of lecture units without the one we want to remove
         lecture.removeLectureUnitById(lectureUnit.getId());
         lectureRepository.save(lecture);
+
+        if (lectureUnitToDelete instanceof AttachmentVideoUnit attachmentVideoUnit) {
+            // The row goes with the unit by cascade, the files of the bundle do not. This runs after the unit is gone, so a failed deletion keeps the slides.
+            interactiveSlidesService.removeOfDeletedUnit(attachmentVideoUnit.getId());
+        }
 
         if (!(lectureUnitToDelete instanceof ExerciseUnit)) {
             // update associated competency progress objects

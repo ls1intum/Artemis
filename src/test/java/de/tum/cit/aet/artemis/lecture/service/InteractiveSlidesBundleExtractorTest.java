@@ -101,6 +101,16 @@ class InteractiveSlidesBundleExtractorTest {
     }
 
     @Test
+    void stripsTheFolderThatHoldsTheWholeArchiveDespiteMetadataFilesInTheRoot() throws IOException {
+        Path archive = zip(files("dist/index.html", INDEX, "dist/assets/app.js", "console.log(1)", ".DS_Store", "binary", "__MACOSX/dist/._index.html", "x"));
+
+        InteractiveSlidesBundleExtractor.extract(archive, target);
+
+        assertThat(target.resolve("index.html")).exists();
+        assertThat(target.resolve("assets/app.js")).exists();
+    }
+
+    @Test
     void doesNotStripAFolderWhenTheStartPageIsInTheRoot() throws IOException {
         Path archive = zip(files("index.html", INDEX, "assets/app.js", "x"));
 
@@ -160,7 +170,8 @@ class InteractiveSlidesBundleExtractorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "<script src=\"/assets/app.js\"></script>", "<link href='/assets/style.css' rel='stylesheet'>", "<SCRIPT SRC = \"/app.js\"></SCRIPT>" })
+    @ValueSource(strings = { "<script src=\"/assets/app.js\"></script>", "<link href='/assets/style.css' rel='stylesheet'>", "<SCRIPT SRC = \"/app.js\"></SCRIPT>",
+            "<script src=/assets/app.js></script>", "<link rel=stylesheet href=/style.css>" })
     void refusesAStartPageThatLoadsFilesFromTheRootOfTheServer(String html) throws IOException {
         Path archive = zip(files("index.html", html));
 
@@ -218,7 +229,7 @@ class InteractiveSlidesBundleExtractorTest {
             zip.putNextEntry(new ZipEntry("index.html"));
             zip.write(INDEX.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
-            zip.putNextEntry(new ZipEntry("assets/huge.json"));
+            zip.putNextEntry(new ZipEntry("assets/huge.mp4"));
             byte[] zeros = new byte[1024 * 1024];
             for (long written = 0; written <= InteractiveSlidesBundleExtractor.MAX_FILE_BYTES; written += zeros.length) {
                 zip.write(zeros);
@@ -227,8 +238,33 @@ class InteractiveSlidesBundleExtractorTest {
         }
         assertThat(Files.size(archive)).isLessThan(1024 * 1024);
 
-        assertThatThrownBy(() -> InteractiveSlidesBundleExtractor.extract(archive, target))
-                .satisfies(thrown -> assertThat(errorKey(thrown)).isEqualTo("interactiveSlidesTooLargeUnpacked"));
+        // The file limit names the limit of a file, not the 400 MB of the whole archive
+        assertThatThrownBy(() -> InteractiveSlidesBundleExtractor.extract(archive, target)).satisfies(thrown -> {
+            assertThat(errorKey(thrown)).isEqualTo("interactiveSlidesFileTooLarge");
+            assertThat(((BadRequestAlertException) thrown).getBody().getProperties()).containsEntry("params", Map.of("path", "assets/huge.mp4", "limitMegabytes", 150L));
+        });
+    }
+
+    @Test
+    void refusesAPageOrScriptThatIsTooLargeToHaveItsBasePathReplaced() throws IOException {
+        Path archive = temp.resolve("large-script.zip");
+        try (OutputStream out = Files.newOutputStream(archive); ZipOutputStream zip = new ZipOutputStream(out)) {
+            zip.putNextEntry(new ZipEntry("index.html"));
+            zip.write(INDEX.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("assets/app.js"));
+            byte[] spaces = new byte[1024 * 1024];
+            Arrays.fill(spaces, (byte) ' ');
+            for (long written = 0; written <= InteractiveSlidesService.MAX_REWRITTEN_FILE_BYTES; written += spaces.length) {
+                zip.write(spaces);
+            }
+            zip.closeEntry();
+        }
+
+        assertThatThrownBy(() -> InteractiveSlidesBundleExtractor.extract(archive, target)).satisfies(thrown -> {
+            assertThat(errorKey(thrown)).isEqualTo("interactiveSlidesTextFileTooLarge");
+            assertThat(((BadRequestAlertException) thrown).getBody().getProperties()).containsEntry("params", Map.of("path", "assets/app.js", "limitMegabytes", 16L));
+        });
     }
 
     @Test

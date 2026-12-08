@@ -77,11 +77,12 @@ class InteractiveSlidesHeaderWriterTest {
     }
 
     @Test
-    void framesOnlyByArtemisWhenTheApplicationPolicyNamesNoAncestors() {
+    void doesNotRestrictFramingWhenTheApplicationDoesNot() {
+        // The LTI module is enabled and no platform is configured, so any site may embed the client, and the slides inside it must not be blocked
         var response = writeHeaders("", "/api/lecture/public/interactive-slides/token/index.html", APPLICATION_POLICY);
 
-        assertThat(response.getHeader("Content-Security-Policy")).isEqualTo(OWN_POLICY);
-        assertThat(response.getHeader("X-Frame-Options")).isEqualTo("SAMEORIGIN");
+        assertThat(response.getHeader("Content-Security-Policy")).isEqualTo(InteractiveSlidesHeaderWriter.POLICY_DIRECTIVES);
+        assertThat(response.getHeader("X-Frame-Options")).isEqualTo("DENY");
     }
 
     @Test

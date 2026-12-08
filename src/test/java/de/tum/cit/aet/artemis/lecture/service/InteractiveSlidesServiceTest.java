@@ -26,6 +26,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.artemis.lecture.service.InteractiveSlidesService.ServedFil
 /**
  * Unit tests for {@link InteractiveSlidesService}: storing a bundle, and above all which files a request may reach.
  */
+@Isolated("Repoints the process-wide upload root while other tests may read it")
 class InteractiveSlidesServiceTest {
 
     private static final long UNIT_ID = 42;

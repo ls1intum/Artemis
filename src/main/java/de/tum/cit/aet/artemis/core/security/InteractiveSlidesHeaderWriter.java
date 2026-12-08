@@ -1,6 +1,8 @@
 package de.tum.cit.aet.artemis.core.security;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,9 +55,9 @@ public class InteractiveSlidesHeaderWriter implements HeaderWriter {
     public void writeHeaders(HttpServletRequest request, HttpServletResponse response) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
         if (SERVED_PATH.matches(PathContainer.parsePath(path))) {
-            String frameAncestors = frameAncestorsDirective();
-            response.setHeader("Content-Security-Policy", POLICY_DIRECTIVES + "; " + frameAncestors);
-            if (OWN_FRAME_ANCESTORS.equals(frameAncestors)) {
+            Optional<String> frameAncestors = frameAncestorsDirective();
+            response.setHeader("Content-Security-Policy", frameAncestors.map(directive -> POLICY_DIRECTIVES + "; " + directive).orElse(POLICY_DIRECTIVES));
+            if (frameAncestors.filter(OWN_FRAME_ANCESTORS::equals).isPresent()) {
                 // The application-wide header forbids all framing. Artemis frames the slides, and nothing else may. When other sites may embed the client, the header is absent
                 // and the directive above states who may frame the slides.
                 response.setHeader("X-Frame-Options", "SAMEORIGIN");
@@ -66,10 +68,20 @@ public class InteractiveSlidesHeaderWriter implements HeaderWriter {
     }
 
     /**
-     * The sites that may frame the slides: the ones that may embed the client, and Artemis itself.
+     * Who may frame the slides, following who may embed the client:
+     * <ul>
+     * <li>The client may be embedded by listed sites: those sites and Artemis itself.</li>
+     * <li>The client may not be embedded at all, as stated by {@code frame-ancestors 'none'}: Artemis itself, which frames the slides inside the client.</li>
+     * <li>The application states no restriction, which is the case when the LTI module is enabled and no platform or origin is configured: no restriction for the slides either,
+     * as a restriction would block them inside a client that any site may embed.</li>
+     * </ul>
      */
-    private String frameAncestorsDirective() {
-        return Arrays.stream(applicationPolicy.get().split(";")).map(String::strip)
-                .filter(directive -> directive.startsWith("frame-ancestors 'self' ") || OWN_FRAME_ANCESTORS.equals(directive)).findFirst().orElse(OWN_FRAME_ANCESTORS);
+    private Optional<String> frameAncestorsDirective() {
+        List<String> directives = Arrays.stream(applicationPolicy.get().split(";")).map(String::strip).filter(directive -> directive.startsWith("frame-ancestors")).toList();
+        if (directives.isEmpty()) {
+            return Optional.empty();
+        }
+        String directive = directives.getFirst();
+        return Optional.of(directive.startsWith("frame-ancestors 'self' ") ? directive : OWN_FRAME_ANCESTORS);
     }
 }
