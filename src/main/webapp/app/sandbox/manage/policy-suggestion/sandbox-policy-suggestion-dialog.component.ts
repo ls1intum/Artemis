@@ -20,6 +20,7 @@ import { Subscription, timer } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
 
 import { translationNotFoundMessage } from 'app/core/config/translation.config';
+import { AccountService } from 'app/core/auth/account.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -66,6 +67,8 @@ interface PendingSave {
     startedAt?: string;
     /** Whether the server said that the change is saved, so that only the builds are missing. */
     saved: boolean;
+    /** The login of the account that sent the save. Another account in the same browser tab is never offered it. */
+    login?: string;
 }
 
 /**
@@ -93,6 +96,7 @@ interface PendingSave {
 })
 export class SandboxPolicySuggestionDialogComponent {
     private readonly suggestionApi = inject(SandboxPolicySuggestionApi);
+    private readonly accountService = inject(AccountService);
     private readonly sessionStorageService = inject(SessionStorageService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
@@ -288,27 +292,30 @@ export class SandboxPolicySuggestionDialogComponent {
             return;
         }
         const request = this.newSuggestionRequest();
+        const exerciseId = this.exerciseId();
+        // An answer that arrives after the dialog was closed and opened again makes the dialog read the suggestion again, if it still shows the exercise.
+        const reopened = () => request !== this.suggestionRequests && this.visible() && exerciseId === this.exerciseId();
         this.starting.set(true);
         this.failure.set(undefined);
         this.closeReview();
         this.suggestionApi
-            .startPolicySuggestion(this.exerciseId(), ownErrors())
+            .startPolicySuggestion(exerciseId, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (suggestion) => {
                     this.starting.set(false);
                     if (request === this.suggestionRequests) {
                         this.show(suggestion);
-                    } else if (this.visible()) {
-                        // The dialog was closed and opened again meanwhile, and may have read the suggestion before this one took its place.
+                    } else if (reopened()) {
+                        // The dialog may have read the suggestion before this one took its place.
                         this.load();
                     }
                 },
                 error: (error: HttpErrorResponse) => {
                     this.starting.set(false);
-                    if (error.status === 409 && (request === this.suggestionRequests || this.visible())) {
-                        // Someone started a suggestion for this exercise meanwhile, so that one is shown, also if the dialog was closed and opened
-                        // again before this answer and read the suggestion from before.
+                    if (error.status === 409 && (request === this.suggestionRequests || reopened())) {
+                        // Someone started a suggestion for this exercise meanwhile, so that one is shown, also if the dialog read the suggestion from
+                        // before when it was opened again.
                         this.load();
                     } else if (request === this.suggestionRequests) {
                         this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
@@ -354,7 +361,8 @@ export class SandboxPolicySuggestionDialogComponent {
             // The dialog shows another suggestion by now, whose change the review did not show, so nothing is saved.
             this.closeReview();
         } else if (this.canReview()) {
-            this.sendSave({ change: cloneWith(reviewed.change, { commitMessage }), startedAt: reviewed.startedAt, saved: false }, false);
+            const login = this.accountService.userIdentity()?.login;
+            this.sendSave({ change: cloneWith(reviewed.change, { commitMessage }), startedAt: reviewed.startedAt, saved: false, login }, false);
         }
     }
 
@@ -409,7 +417,7 @@ export class SandboxPolicySuggestionDialogComponent {
                             this.confirmedSave.set({ save, hash: '' });
                         }
                     } else if (errorKey === PROCESSING_FAILED) {
-                        this.setPendingSave(exerciseId, { change: save.change, startedAt: save.startedAt, saved: true });
+                        this.setPendingSave(exerciseId, { change: save.change, startedAt: save.startedAt, saved: true, login: save.login });
                     } else if (isFinalRefusal(error, errorKey)) {
                         // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
                         this.setPendingSave(exerciseId, undefined);
@@ -429,12 +437,14 @@ export class SandboxPolicySuggestionDialogComponent {
     }
 
     /**
-     * @returns the save of an exercise that the session storage holds; undefined if it holds none or something else
+     * @returns the save of an exercise that the session storage holds for the account that is signed in; undefined if it holds none, something else or the
+     *          save of another account
      */
     private storedPendingSave(exerciseId: number): PendingSave | undefined {
         try {
+            const login = this.accountService.userIdentity()?.login;
             const stored = this.sessionStorageService.retrieve<Partial<PendingSave>>(PENDING_SAVE_KEY + exerciseId);
-            return stored?.change ? { change: stored.change, startedAt: stored.startedAt, saved: stored.saved === true } : undefined;
+            return stored?.change && login && stored.login === login ? { change: stored.change, startedAt: stored.startedAt, saved: stored.saved === true, login } : undefined;
         } catch {
             return undefined;
         }
@@ -557,11 +567,12 @@ function isSuggestionOf(suggestion: SandboxPolicySuggestion | undefined, save: P
 }
 
 /**
- * Whether sending the same save again can never succeed, because the server answered it with a refusal that does not pass. It can still succeed after no
- * answer and after a server error, and after a refusal that passes: the session ended, the server was too busy, or another save of the exercise was running.
+ * Whether a save is not kept to be sent again, because the server answered it with a refusal that does not pass. The save can still succeed after no answer
+ * and after a server error, and after a refusal that passes: the server was too busy, or another save of the exercise was running. A session that ended
+ * (401) does not pass for the save: the client signs the account out and clears what it kept, and a save must not outlast the session it was made in.
  */
 function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined): boolean {
-    const passes = error.status === 401 || error.status === 408 || error.status === 429 || errorKey === EXERCISE_SAVE_RUNNING;
+    const passes = error.status === 408 || error.status === 429 || errorKey === EXERCISE_SAVE_RUNNING;
     return error.status >= 400 && error.status < 500 && !passes;
 }
 

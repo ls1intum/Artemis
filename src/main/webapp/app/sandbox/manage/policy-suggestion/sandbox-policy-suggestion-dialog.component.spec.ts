@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
@@ -6,6 +7,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
+import { AccountService } from 'app/core/auth/account.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
 import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
@@ -89,6 +91,7 @@ const refused = (status: number, body: object = {}) => throwError(() => new Http
 /** The change as the review sends it. */
 const SENT: SandboxPolicyChange = { ...CHANGE, commitMessage: 'Allow reading the input' };
 const STARTED_AT = '2026-12-08T10:00:00Z';
+const LOGIN = 'instructor1';
 const PROCESSING_FAILED = { message: 'error.sandboxProcessingFailed' };
 
 /** The protected members the template calls. */
@@ -111,8 +114,12 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         saveSuggestedPolicies: ReturnType<typeof vi.fn>;
     };
 
+    /** The account that is signed in. */
+    const account = signal<{ login: string } | undefined>({ login: LOGIN });
+
     beforeEach(() => {
         vi.useFakeTimers();
+        account.set({ login: LOGIN });
         suggestionApi = {
             // The server answers without content while no suggestion was made.
             getPolicySuggestion: vi.fn().mockReturnValue(of(null)),
@@ -125,6 +132,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: SandboxPolicySuggestionApi, useValue: suggestionApi },
+                { provide: AccountService, useValue: { userIdentity: account } },
             ],
         });
         fixture = TestBed.createComponent(SandboxPolicySuggestionDialogComponent);
@@ -491,7 +499,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         openWith(succeeded());
         reviewAndSave();
 
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         expect(comp.reviewOpen()).toBe(false);
         expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unprocessed`);
         // Until the builds started, nothing else is saved, and no suggestion is made that would read the results of the builds before.
@@ -518,7 +526,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         openWith(succeeded());
         reviewAndSave();
 
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
         expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unconfirmed`);
         expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
         expect(comp.suggestion()?.outdated).toBeUndefined();
@@ -574,7 +582,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         recreate();
         openWith(succeeded({ outdated: true }));
 
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
         button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
@@ -596,7 +604,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         saving.next({ commitHash: 'd'.repeat(40) });
         openWith(succeeded());
 
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
         expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unconfirmed`);
         expect(comp.saved()).toBeUndefined();
         suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'd'.repeat(40) }));
@@ -606,6 +614,58 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
         expect(comp.saved()).toBe('ddddddd');
         expect(pendingSaveInStorage()).toBeNull();
+    });
+
+    it('offers the open save to the account that sent it and to no other one in the same browser tab', () => {
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
+        openWith(succeeded());
+        reviewAndSave();
+        expect(pendingSaveInStorage()).toContain(LOGIN);
+
+        // Another instructor signs in in the same tab without the storage being cleared, e.g. because the save was stored after the session had ended.
+        account.set({ login: 'instructor2' });
+        recreate();
+        openWith(succeeded({ outdated: true }));
+
+        expect(comp.pendingSave()).toBeUndefined();
+        expect(element('sandbox-suggestion-pending-save')).toBeNull();
+        handlers.retrySave();
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledOnce();
+
+        account.set(undefined);
+        recreate();
+        open();
+        expect(comp.pendingSave()).toBeUndefined();
+    });
+
+    it('does not keep a save whose session ended', () => {
+        // The client signs the account out before the dialog learns of the 401, which clears the session storage.
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(
+            throwError(() => {
+                sessionStorage.clear();
+                return new HttpErrorResponse({ status: 401 });
+            }),
+        );
+        openWith(succeeded());
+        reviewAndSave();
+
+        expect(pendingSaveInStorage()).toBeNull();
+        expect(comp.pendingSave()).toBeUndefined();
+        expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
+
+        // The same holds for a save that is sent again.
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
+        reviewAndSave();
+        expect(pendingSaveInStorage()).not.toBeNull();
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(
+            throwError(() => {
+                sessionStorage.clear();
+                return new HttpErrorResponse({ status: 401 });
+            }),
+        );
+        handlers.retrySave();
+        expect(pendingSaveInStorage()).toBeNull();
+        expect(comp.pendingSave()).toBeUndefined();
     });
 
     it.each(['no JSON', '{ "saved": true }', '"a text"'])('takes what the session storage holds for a save only if it is one: %s', (stored) => {
@@ -626,7 +686,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         handlers.retrySave();
         fixture.detectChanges();
         // The server said before that the change is saved, which a lost answer does not take back.
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
         expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
 
@@ -757,7 +817,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         // The save of the first suggestion is kept, although the dialog shows another suggestion by now.
         saving.error(new HttpErrorResponse({ status: 500, error: PROCESSING_FAILED }));
         fixture.detectChanges();
-        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
         expect(element('sandbox-suggestion-pending-save')).not.toBeNull();
         expect(comp.failure()).toBeUndefined();
 
@@ -908,6 +968,22 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
         expect(comp.failure()).toBeUndefined();
         expect(element('sandbox-suggestion-running')?.textContent).toContain(`${PREFIX}.running.ASKING_MODEL`);
+
+        // The dialog shows another exercise by the time the refusal arrives: it says nothing about that exercise.
+        const other = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.startPolicySuggestion.mockReturnValue(other as Observable<SandboxPolicySuggestion>);
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
+        handlers.load();
+        handlers.start();
+        comp.visible.set(false);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('exerciseId', EXERCISE_ID + 1);
+        open();
+        const callsBefore = suggestionApi.getPolicySuggestion.mock.calls.length;
+        other.error(new HttpErrorResponse({ status: 409 }));
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(callsBefore);
+        fixture.componentRef.setInput('exerciseId', EXERCISE_ID);
+        fixture.detectChanges();
 
         // A closed dialog stays idle, and another failure of a start that is not the latest request is not shown.
         const calls = suggestionApi.getPolicySuggestion.mock.calls.length;
