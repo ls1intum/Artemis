@@ -23,7 +23,8 @@ import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolationCategory;
  * <li>an access Ares stopped while the test ran: {@code <caller> tried to illegally <action> <File|Network|Command|Thread> <resource> via <api> (called by
  * <method>) | <reason> but was blocked by Ares.}</li>
  * <li>an access Ares found in the compiled code before the test ran: {@code <caller> tried to illegally <action> via <api> (called by <type>) but was blocked by
- * Ares.}, where the action is a phrase like {@code access the file system} or {@code use reflection}</li>
+ * Ares.}, where the action is a phrase like {@code access the file system} or {@code use reflection}; in a German build it is the German name of the rule
+ * instead, like {@code Greift auf das Dateisystem zu}</li>
  * <li>a forbidden import: {@code The Supervised code tried to illegally import the forbidden package <package> but was blocked by Ares.}</li>
  * <li>any other text, e.g. about a class outside the supervised package, which is reported as it is</li>
  * </ul>
@@ -47,10 +48,14 @@ public final class AresViolationMessages {
      */
     private static final String UMLAUT = "(?:[^\\x00-\\x7F]{1,2}|ue|\\?)";
 
-    /** The actions of the static analysis of Ares that a section of a security policy can permit; every other one needs a change of the code. */
-    private static final Map<String, SecurityViolationCategory> STATIC_ACTIONS = Map.of("access the file system", SecurityViolationCategory.FILE, "access the network",
-            SecurityViolationCategory.NETWORK, "execute a command", SecurityViolationCategory.COMMAND, "manipulate threads", SecurityViolationCategory.THREAD,
-            "import forbidden packages", SecurityViolationCategory.PACKAGE);
+    /**
+     * The actions of the static analysis of Ares that a section of a security policy can permit; every other one needs a change of the code. Ares words the
+     * English names of its rules as actions. It has no such wording for the German names, so a German message holds the name of the rule as it is.
+     */
+    private static final Map<Pattern, SecurityViolationCategory> STATIC_ACTIONS = Map.of(Pattern.compile("access the file system|Greift auf das Dateisystem zu"),
+            SecurityViolationCategory.FILE, Pattern.compile("access the network|Greift auf das Netzwerk zu"), SecurityViolationCategory.NETWORK,
+            Pattern.compile("execute a command|F" + UMLAUT + "hrt Befehle aus"), SecurityViolationCategory.COMMAND, Pattern.compile("manipulate threads|Manipuliert Threads"),
+            SecurityViolationCategory.THREAD, Pattern.compile("import forbidden packages|Importiert verbotene Pakete"), SecurityViolationCategory.PACKAGE);
 
     /** Ares appends the method that made the call and why the access was denied to the method it names; the first one is not localized. */
     private static final List<String> API_SUFFIXES = List.of(" (called by ", " (aufgerufen von ", " | ");
@@ -141,7 +146,9 @@ public final class AresViolationMessages {
             return new SecurityViolation(kind, shortened(words[0]), shortened(words[2]), caller, api);
         }
         // The static analysis names no resource, only what the code does.
-        return new SecurityViolation(STATIC_ACTIONS.getOrDefault(access, SecurityViolationCategory.OTHER), shortened(access), null, caller, api);
+        SecurityViolationCategory category = STATIC_ACTIONS.entrySet().stream().filter(action -> action.getKey().matcher(access).matches()).map(Map.Entry::getValue).findFirst()
+                .orElse(SecurityViolationCategory.OTHER);
+        return new SecurityViolation(category, shortened(access), null, caller, api);
     }
 
     /**

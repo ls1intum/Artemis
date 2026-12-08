@@ -80,12 +80,23 @@ class PolicySuggestionAnswersTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "*", "/", "//", ".", "./", "../secret.txt", "data/../../etc/passwd", "/tmp/..", "", "  " })
+    // Besides the plain forms: paths that only become the wildcard once they are brought into one form, and the placeholders Ares replaces by a directory.
+    @ValueSource(strings = { "*", "/", "//", ".", "./", "../secret.txt", "data/../../etc/passwd", "/tmp/..", "", "  ", "./*", "*/", " * ", "/*", "data/*", "${PROJECT_ROOT}",
+            "./${PROJECT_ROOT}/", "${user.home}", "${java.io.tmpdir}", "${java.home}", "${user.dir}", "/${PROJECT_ROOT}/./${user.home}//" })
     void refusesAPathThatPermitsFarMoreThanATestNeeds(String path) {
         PolicySuggestionAnswers.Checked checked = check(files(SORTING_TEST, new FileAccess(path, true, false, false, false, false, null)));
 
         assertThat(checked.isValid()).isFalse();
         assertThat(checked.answer().tests()).isEmpty();
+    }
+
+    @Test
+    void acceptsAPathBelowADirectoryThatAresFillsIn() {
+        PolicySuggestionAnswers.Checked checked = check(files(SORTING_TEST, new FileAccess("${java.io.tmpdir}/sorting/out.txt", false, false, true, false, false, null),
+                new FileAccess("${PROJECT_ROOT}/data/", true, false, false, false, false, null)));
+
+        assertThat(checked.problems()).isEmpty();
+        assertThat(checked.answer().tests().getFirst().files()).extracting(FileAccess::path).containsExactly("${java.io.tmpdir}/sorting/out.txt", "${PROJECT_ROOT}/data");
     }
 
     @Test

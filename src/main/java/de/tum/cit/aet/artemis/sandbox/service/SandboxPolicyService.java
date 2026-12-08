@@ -176,10 +176,10 @@ public class SandboxPolicyService {
      * @param structure   the test classes with their test cases
      * @param javaSources the Java sources, by their path
      * @param buildFiles  the build files at the root of the repository
-     * @param filePaths   the paths of all files of the commit
+     * @param takenPaths  the paths of all files and directories of the commit
      */
     public record Snapshot(SandboxStatus status, SandboxPoliciesDTO policies, SandboxTestStructureDTO structure, Map<String, String> javaSources, BuildFiles buildFiles,
-            Set<String> filePaths) {
+            Set<String> takenPaths) {
     }
 
     /**
@@ -195,7 +195,7 @@ public class SandboxPolicyService {
             Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
             return new Snapshot(TestRepositoryCommitFiles.evaluate(repository, tree).status(), policiesAt(repository, commit, exercise.getPackageName()),
                     PolicyAssignments.testStructure(javaSources), javaSources, TestRepositoryCommitFiles.buildFiles(repository, tree),
-                    TestRepositoryCommitFiles.filePaths(repository, tree));
+                    TestRepositoryCommitFiles.takenPaths(repository, tree));
         });
     }
 

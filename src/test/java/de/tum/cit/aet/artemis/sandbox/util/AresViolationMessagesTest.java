@@ -103,6 +103,27 @@ class AresViolationMessagesTest {
                 new SecurityViolation(SecurityViolationCategory.OTHER, pipeline, null, null, null));
     }
 
+    @ParameterizedTest
+    // The names of the rules as the German bundle of Ares 2.2.1 holds them, which writes the umlaut of the fourth one without its vowel.
+    @CsvSource(delimiter = '|', textBlock = """
+            Greift auf das Dateisystem zu | FILE
+            Greift auf das Netzwerk zu    | NETWORK
+            F\u0308hrt Befehle aus        | COMMAND
+            Führt Befehle aus             | COMMAND
+            Manipuliert Threads           | THREAD
+            Importiert verbotene Pakete   | PACKAGE
+            Verwendet Reflection          | OTHER
+            Beendet die JVM               | OTHER
+            Greift auf nativen Code zu    | OTHER
+            """)
+    void readsTheGermanNamesOfTheRulesThatTheStaticAnalysisReportsInAGermanBuild(String action, SecurityViolationCategory category) {
+        String message = "Ares Sicherheitsfehler (Grund: Student-Code; Phase: Ausf\u0308hrung): de.example.Client.run(java.lang.String) hat versucht, illegal " + action
+                + " \u0308ber java.io.File.<init>(java.lang.String) (aufgerufen von de.example.Client) auszuf\u0308hren, wurde jedoch von Ares blockiert.";
+
+        assertThat(AresViolationMessages.parse(message))
+                .containsExactly(new SecurityViolation(category, action, null, "de.example.Client.run(java.lang.String)", "java.io.File.<init>(java.lang.String)"));
+    }
+
     @Test
     void readsTheGermanMessagesHoweverTheirUmlautsAreWritten() {
         String header = "Ares Sicherheitsfehler (Grund: Student-Code; Phase: Ausf%shrung): ";

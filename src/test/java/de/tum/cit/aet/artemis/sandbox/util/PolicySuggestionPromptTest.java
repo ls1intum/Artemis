@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,7 +113,7 @@ class PolicySuggestionPromptTest {
                 FAILED unknownToTheRepository()
                 """);
         // A failed build is named as such instead of as a build without test cases. Of a long build log, the end is kept, where the error stands.
-        assertThat(text).contains("The build failed before the tests ran, so it tells nothing about blocked accesses.\nEnd of the build log:\nxxx")
+        assertThat(text).contains("The build failed before the tests ran, so it tells nothing about blocked accesses.\nEnd of the build log, its last 3000 characters:\nxxx")
                 .contains("error: cannot find symbol\n");
         assertThat(text).doesNotContain("0 of 0 test cases passed.");
         assertThat(text).doesNotContain("x".repeat(PolicySuggestionPrompt.MAX_LOG_LENGTH));
@@ -158,13 +159,115 @@ class PolicySuggestionPromptTest {
         assertThat(data.truncated()).isTrue();
         assertThat(data.text()).contains("[cut: 7 more characters]", "[cut: 10 more characters]", "[cut: 100 more characters]", "[cut: 50 more characters]",
                 "[not listed: 5 more failed test cases]");
-        // The build file takes its share of the repository first, the sources follow while they fit, and the rest is named.
-        assertThat(data.text()).contains("--- test/T23.java ---").doesNotContain("--- test/T24.java ---")
-                .contains("[not included: test/T24.java, test/T25.java, test/T26.java, test/T27.java, test/T28.java");
+        // The build file takes its share of the repository first, the sources follow while they fit with the line that names them, and the rest is named.
+        assertThat(data.text()).contains("--- test/T22.java ---").doesNotContain("--- test/T23.java ---")
+                .contains("[not included: test/T23.java, test/T24.java, test/T25.java, test/T26.java, test/T27.java");
         assertThat(data.text()).doesNotContain("s".repeat(PolicySuggestionPrompt.MAX_STATEMENT_LENGTH + 1))
                 .doesNotContain("m".repeat(PolicySuggestionPrompt.MAX_MESSAGE_LENGTH + 1));
-        // The data has an upper bound that no exercise exceeds.
-        assertThat(data.text().length()).isLessThan(PolicySuggestionPrompt.MAX_STATEMENT_LENGTH + 3 * PolicySuggestionPrompt.MAX_REPOSITORY_LENGTH + 80_000);
+        assertThat(data.text().length()).isLessThan(PolicySuggestionPrompt.MAX_LENGTH);
+    }
+
+    @Test
+    void listsTheTestsOnlyAsFarAsTheirPartReaches() {
+        // 20 test classes of 100 test cases each: a class takes 2,256 characters, so 13 classes fit and 28 test cases of the next one.
+        List<String> cases = IntStream.range(100, 200).mapToObj(index -> "t" + index).toList();
+        SandboxTestStructureDTO structure = new SandboxTestStructureDTO(
+                IntStream.range(10, 30).mapToObj(index -> new TestClassDTO("de.example.K" + index, cases, true, false, List.of(), List.of(), List.of())).toList());
+
+        PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input("Sort.", Map.of()), policies(), structure);
+
+        assertThat(data.truncated()).isTrue();
+        String tests = section(data.text(), "TESTS");
+        assertThat(tests).contains("de.example.K22#t199\n", "de.example.K23  [no policy file: nothing is permitted]\n", "de.example.K23#t127\n")
+                .doesNotContain("de.example.K23#t128", "de.example.K24").endsWith("[not listed: 6 more test classes and 672 more test cases]\n");
+        assertThat(tests.length()).isLessThan(PolicySuggestionPrompt.MAX_TESTS_LENGTH + 200);
+    }
+
+    @Test
+    void leavesOutThePoliciesThatDoNotFitIntoTheirPartAndNamesThem() {
+        SandboxPoliciesDTO.PolicyDTO[] many = IntStream.range(0, 12)
+                .mapToObj(index -> policy("policies/P" + index + ".yaml", (index == 11 ? "small: " : "p".repeat(PolicySuggestionPrompt.MAX_POLICY_LENGTH - 500)) + index + "\n"))
+                .toArray(SandboxPoliciesDTO.PolicyDTO[]::new);
+
+        PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input("Sort.", Map.of()), policies(many), STRUCTURE);
+
+        assertThat(data.truncated()).isTrue();
+        String policies = section(data.text(), "SECURITY POLICIES");
+        // Four policies of this size fit. A small one after them still does.
+        assertThat(policies).contains("--- policies/P3.yaml ---", "--- policies/P11.yaml ---\nsmall: 11\n").doesNotContain("--- policies/P4.yaml ---")
+                .endsWith("[not included: policies/P4.yaml, policies/P5.yaml, policies/P6.yaml, policies/P7.yaml, policies/P8.yaml, policies/P9.yaml, policies/P10.yaml]\n");
+        assertThat(policies.length()).isLessThan(PolicySuggestionPrompt.MAX_POLICIES_LENGTH + 200);
+    }
+
+    @Test
+    void boundsWhatOneBuildTakesWhateverItsTestCasesReport() {
+        SecurityViolation longAccess = new SecurityViolation(SecurityViolationCategory.FILE, "read", "/tmp/" + "r".repeat(5_000), null, null);
+        // Each test case was blocked 70 times, so that 40 of them do not fit into the part of the build.
+        TestOutcome[] failed = IntStream.range(0, PolicySuggestionPrompt.MAX_FAILED_TESTS)
+                .mapToObj(index -> new TestOutcome(SORTING_TEST, "sorts()", false, "java.lang.SecurityException", Collections.nCopies(70, BLOCKED_READ)))
+                .toArray(TestOutcome[]::new);
+        BuildOutcome solution = build(PolicySuggestionBuild.SOLUTION, failed);
+        BuildOutcome template = build(PolicySuggestionBuild.TEMPLATE, new TestOutcome(SORTING_TEST, "sorts()", false, null, List.of(longAccess)));
+
+        PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input("Sort.", Map.of(), template, solution), policies(), STRUCTURE);
+
+        assertThat(data.truncated()).isTrue();
+        // A long description of a blocked access is cut instead of left out with its test case.
+        assertThat(section(data.text(), "LATEST BUILD OF THE TEMPLATE REPOSITORY")).contains("FAILED de.example.SortingTest#sorts\n  blocked by Ares: FILE read /tmp/rrr")
+                .contains("[cut: 4215 more characters]").doesNotContain("r".repeat(PolicySuggestionPrompt.MAX_MESSAGE_LENGTH));
+        String solutionBuild = section(data.text(), "LATEST BUILD OF THE SOLUTION REPOSITORY");
+        assertThat(solutionBuild).containsPattern("\\[not listed: \\d+ more failed test cases]\n$");
+        assertThat(solutionBuild.length()).isLessThan(PolicySuggestionPrompt.MAX_BUILD_LENGTH + 200);
+    }
+
+    @Test
+    void boundsARepositoryOfManyEmptyFilesAndShortensALongPathItLeavesOut() {
+        Map<String, String> testFiles = new LinkedHashMap<>();
+        IntStream.range(0, 5_000).forEach(index -> testFiles.put("test/Empty" + index + ".java", ""));
+        testFiles.put("test/" + "d".repeat(300) + "/Deep.java", "class Deep {}");
+
+        PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input("Sort.", testFiles), policies(), STRUCTURE);
+
+        assertThat(data.truncated()).isTrue();
+        String repository = section(data.text(), "TESTS REPOSITORY");
+        assertThat(repository).contains("--- test/Empty0.java ---\n").containsPattern("\\[not included: test/Empty\\d+\\.java, ").contains(" more files]\n")
+                .doesNotContain("d".repeat(201));
+        assertThat(repository.length()).isLessThan(PolicySuggestionPrompt.MAX_REPOSITORY_LENGTH + 2_000);
+    }
+
+    @Test
+    void endsTheDataAtItsLongestLengthIfEveryPartIsFull() {
+        Map<String, String> files = new LinkedHashMap<>();
+        IntStream.range(0, 60).forEach(index -> files.put("src/F" + index + ".java", "f".repeat(1_000)));
+        TestOutcome[] failed = IntStream.range(0, 60)
+                .mapToObj(index -> new TestOutcome(null, "fails" + index + "()", false, "m".repeat(PolicySuggestionPrompt.MAX_MESSAGE_LENGTH), List.of()))
+                .toArray(TestOutcome[]::new);
+        SandboxPoliciesDTO.PolicyDTO[] many = IntStream.range(0, 8).mapToObj(index -> policy("P" + index + ".yaml", "p".repeat(PolicySuggestionPrompt.MAX_POLICY_LENGTH)))
+                .toArray(SandboxPoliciesDTO.PolicyDTO[]::new);
+        List<String> cases = IntStream.range(100, 400).mapToObj(index -> "t" + index).toList();
+        SandboxTestStructureDTO structure = new SandboxTestStructureDTO(
+                IntStream.range(10, 30).mapToObj(index -> new TestClassDTO("de.example.K" + index, cases, true, false, List.of(), List.of(), List.of())).toList());
+        PolicySuggestionInput input = new PolicySuggestionInput("s".repeat(PolicySuggestionPrompt.MAX_STATEMENT_LENGTH), files, files, files,
+                List.of(build(PolicySuggestionBuild.TEMPLATE, failed), build(PolicySuggestionBuild.SOLUTION, failed)));
+
+        PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, policies(many), structure);
+
+        assertThat(data.truncated()).isTrue();
+        // The end of the data is lost, where the template and the solution repository stand, and not the tests, the policies, the builds or the tests repository.
+        assertThat(data.text()).endsWith("f\n[cut: the data ends here, because it has reached its longest length]\n")
+                .contains("===== TESTS REPOSITORY =====", "===== SOLUTION REPOSITORY =====").doesNotContain("===== TEMPLATE REPOSITORY =====");
+        assertThat(section(data.text(), "TESTS REPOSITORY")).endsWith("src/F58.java, src/F59.java]\n");
+        assertThat(data.text().length()).isLessThan(PolicySuggestionPrompt.MAX_LENGTH + 100);
+    }
+
+    /**
+     * @return the part of the data under a title, up to the next title
+     */
+    private static String section(String text, String title) {
+        String start = "\n===== " + title + " =====\n";
+        int from = text.indexOf(start) + start.length();
+        int next = text.indexOf("\n===== ", from);
+        return next < 0 ? text.substring(from) : text.substring(from, next);
     }
 
     @Test
@@ -175,7 +278,7 @@ class PolicySuggestionPromptTest {
         PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input("Sort.", testFiles), policies(), STRUCTURE);
 
         assertThat(data.truncated()).isTrue();
-        assertThat(data.text()).contains("test/T69.java and 10 more files]").doesNotContain("test/T70.java");
+        assertThat(data.text()).contains("test/T68.java and 11 more files]").doesNotContain("test/T69.java");
     }
 
     @Test
