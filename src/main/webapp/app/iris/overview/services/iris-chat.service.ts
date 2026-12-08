@@ -18,7 +18,7 @@ import { captureException } from 'app/core/error-reporting/capture-exception';
 import dayjs from 'dayjs/esm';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { IrisMessageRequestDTO } from 'app/iris/shared/entities/iris-message-request-dto.model';
-import { IrisSolutionChoice, isSolutionOffer, solutionResponse } from 'app/iris/shared/entities/iris-solution-choice.model';
+import { IrisSolutionChoice, latestOffer, solutionResponse } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { IrisMessageContentDTO } from 'app/iris/shared/entities/iris-message-content-dto.model';
 import { IrisMessageContextDTO } from 'app/iris/shared/entities/iris-message-context-dto.model';
 import { IrisCommand } from 'app/iris/shared/entities/iris-command.model';
@@ -985,9 +985,9 @@ export class IrisChatService implements OnDestroy {
     }
 
     protected close(closeOffer = false): void {
-        const lastMessage = this.messages.getValue().findLast((message) => message.sender !== IrisSender.LLM || message.final !== false);
-        if (closeOffer && this.sessionId !== undefined && lastMessage?.id !== undefined && lastMessage.content.some(isSolutionOffer) && !solutionResponse(lastMessage)) {
-            this.irisChatHttpService.closeSolutionOffer(this.sessionId, lastMessage.id).subscribe({ error: (error) => captureException(error) });
+        const offer = latestOffer(this.messages.getValue());
+        if (closeOffer && this.sessionId !== undefined && offer?.id !== undefined && !solutionResponse(offer)) {
+            this.irisChatHttpService.closeSolutionOffer(this.sessionId, offer.id).subscribe({ error: (error) => captureException(error) });
         }
         this.requestedSessionId = undefined;
         this.markerVersionSubscription?.unsubscribe();

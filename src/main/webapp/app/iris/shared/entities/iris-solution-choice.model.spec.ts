@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import dayjs from 'dayjs/esm';
 import { IrisJsonMessageContent, IrisTextMessageContent } from './iris-content-type.model';
 import { isSolutionOffer, latestOffer, offeredChoices, solutionResponse } from './iris-solution-choice.model';
 import { IrisMessage, IrisSender } from './iris-message.model';
@@ -24,8 +25,13 @@ describe('Iris solution choice content', () => {
     });
 
     // Messages of Iris after an offer keep it answerable; the student's own message or a context switch ends it, and a newer offer replaces it.
-    const text = (id: number, sender: IrisSender) => ({ id, sender, content: [new IrisTextMessageContent('text')] }) as IrisMessage;
-    const offer = (id: number) => ({ id, sender: IrisSender.LLM, content: [new IrisJsonMessageContent({ type: 'solution-offer', choices: ['TRY_MYSELF'] })] }) as IrisMessage;
+    const text = (id: number, sender: IrisSender) => ({ id, sender, sentAt: dayjs(), content: [new IrisTextMessageContent('text')] }) as IrisMessage;
+    const offer = (id: number): IrisMessage => ({
+        id,
+        sender: IrisSender.LLM,
+        sentAt: dayjs(),
+        content: [new IrisJsonMessageContent({ type: 'solution-offer', choices: ['TRY_MYSELF'] })],
+    });
     it.each([
         ['a message of Iris', text(2, IrisSender.LLM), 1],
         ['a message of the student', text(2, IrisSender.USER), undefined],
