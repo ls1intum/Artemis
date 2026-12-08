@@ -362,12 +362,35 @@ final class AresTestSources {
         for (int candidate = 0; candidate < candidates.size(); candidate++) {
             MatchResult match = candidates.get(candidate);
             int next = candidate + 1 < candidates.size() ? candidates.get(candidate + 1).start() : masked.length();
-            int bodyStart = masked.indexOf('{', match.end(), next);
+            int bodyStart = bodyStart(masked, index, match.end(), next);
             if (bodyStart >= 0) {
                 declarations.add(declaration(masked, index, match, bodyStart));
             }
         }
         return declarations;
+    }
+
+    /**
+     * In a type header a brace only occurs within parentheses, as in the annotation argument of {@code implements @A({"note"}) Runnable} or a record
+     * component, so the body opens at the first brace outside of them.
+     *
+     * @return the offset of the brace that opens the body of a type whose header lies between the offsets, or -1 if none does there
+     */
+    private static int bodyStart(String masked, JavaSourceIndex index, int from, int to) {
+        for (int offset = from; offset < to; offset++) {
+            char character = masked.charAt(offset);
+            if (character == '{') {
+                return offset;
+            }
+            if (character == '(') {
+                int closing = index.closingBracket(offset);
+                if (closing < 0 || closing >= to) {
+                    return -1;
+                }
+                offset = closing;
+            }
+        }
+        return -1;
     }
 
     /**

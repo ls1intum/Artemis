@@ -110,9 +110,34 @@ class AresTestSourcesTest {
     @ParameterizedTest
     @ValueSource(strings = { "class SortingTest {\n\n    @Public\n    static class Inner {\n    }\n}\n", "class SortingTest {\n}\n\n@Public\n",
             "class SortingTest {\n\n    static class Inner {\n\n        @HiddenTest\n        void sorts() {\n        }\n    }\n}\n",
-            "class SortingTest {\n\n    static class Inner {\n\n        @org.junit.jupiter.api.Test\n        void sorts() {\n        }\n\n        @org.junit.jupiter.api.Test\n        void sortsAgain() {\n        }\n    }\n}\n" })
+            "class SortingTest {\n\n    static class Inner {\n\n        @org.junit.jupiter.api.Test\n        void sorts() {\n        }\n\n        @org.junit.jupiter.api.Test\n        void sortsAgain() {\n        }\n    }\n}\n",
+            "class SortingTest implements @A({1}) Runnable {\n\n    static class Inner {\n\n        @HiddenTest\n        void sorts() {\n        }\n    }\n}\n" })
     void testsAndMarkersInANestedTypeOrOutsideATypeAreUnsupported(String body) {
         assertThat(analyze("package de.example;\n" + JUPITER_IMPORT + "\n" + body).problems()).containsExactly(UnsupportedReasonType.TESTS_IN_NESTED_TYPE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "class SortingTest implements @A({\"note\"}) Runnable {", "class SortingTest<T extends @A({1}) Object> {",
+            "class SortingTest extends @A(b = @B({1})) Object {", "record SortingTest(@A({1}) int x) {", "enum SortingTest implements @A({1}) Runnable {\n\n    VALUE;" })
+    void annotationArgumentsInATypeHeaderDoNotOpenItsBody(String header) {
+        AresTestSources.Summary summary = analyze(
+                "package de.example;\n\n" + header + "\n\n    @org.junit.jupiter.api.Test\n    void sorts() {\n    }\n\n    public void run() {\n    }\n}\n");
+
+        assertThat(summary.problems()).isEmpty();
+        assertThat(summary.topLevelTypes()).singleElement().satisfies(type -> {
+            assertThat(type.qualifiedName()).isEqualTo("de.example.SortingTest");
+            assertThat(type.containsTests()).isTrue();
+        });
+    }
+
+    @Test
+    void aTypeHeaderWithAParenthesisThatIsNotClosedOpensNoBody() {
+        // Such a header does not compile, so the type is not read rather than guessing where its body starts.
+        AresTestSources.Summary summary = analyze(
+                "package de.example;\n\nclass SortingTest implements @A(( Runnable {\n\n    @org.junit.jupiter.api.Test\n    void sorts() {\n    }\n}\n");
+
+        assertThat(summary.topLevelTypes()).isEmpty();
+        assertThat(summary.problems()).containsExactly(UnsupportedReasonType.TESTS_IN_NESTED_TYPE);
     }
 
     @ParameterizedTest
