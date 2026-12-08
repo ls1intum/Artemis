@@ -242,6 +242,17 @@ export class SandboxPolicySuggestionDialogComponent {
             const visible = this.visible();
             untracked(() => (visible ? this.load() : this.close()));
         });
+        effect(() => {
+            // A save belongs to the account that reviewed its change: the dialog offers it again whenever the client reads an account, and offers none while
+            // it reads none or reads another one, which the service has no save for.
+            const signedIn = !!this.accountService.userIdentity()?.login;
+            untracked(() => {
+                const exerciseId = this.exerciseId();
+                if (this.shownExerciseId === exerciseId) {
+                    this.offerPendingSave(exerciseId, signedIn ? this.pendingSaves.open(exerciseId) : undefined);
+                }
+            });
+        });
         this.destroyRef.onDestroy(() => this.poll?.unsubscribe());
     }
 
@@ -441,9 +452,11 @@ export class SandboxPolicySuggestionDialogComponent {
                             this.confirmedSave.set({ save, hash: '' });
                         }
                     } else if (errorKey === PROCESSING_FAILED) {
-                        // If the browser cannot keep that the change is saved, it still keeps the request as it was sent.
-                        const unprocessed = this.pendingSaves.keep(exerciseId, { change: kept.change, startedAt: kept.startedAt, saved: true, login: kept.login });
-                        this.offerPendingSave(exerciseId, unprocessed.kept ?? kept);
+                        // The server saved the change and only its builds failed, which the dialog says whether or not the browser can keep that state. It
+                        // keeps the request as it was sent; a retry is only sent once the browser holds it, see sendSave.
+                        const unprocessed: KeptSave = { change: kept.change, startedAt: kept.startedAt, saved: true, login: kept.login };
+                        this.pendingSaves.keep(exerciseId, unprocessed);
+                        this.offerPendingSave(exerciseId, unprocessed);
                     } else if (isFinalRefusal(error, errorKey, retry)) {
                         // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
                         this.settlePendingSave(exerciseId);

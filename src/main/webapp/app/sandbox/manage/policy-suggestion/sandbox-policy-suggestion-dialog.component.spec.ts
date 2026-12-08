@@ -877,27 +877,31 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.pendingSave()).toBeUndefined();
     });
 
-    it('does not send an open save again under another account, and says which one has to send it', () => {
+    it('offers an open save no more once another account is read, and offers it again while none is', () => {
         suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
         openWith(succeeded());
         reviewAndSave();
         expect(comp.pendingSave()?.login).toBe(LOGIN);
 
-        // The client reads another account in this tab, without the dialog being created anew.
+        // The client reads no account for a moment, as it does whenever it reads the identity again; the save waits for its account.
+        account.set(undefined);
+        fixture.detectChanges();
+        expect(comp.pendingSave()).toBeUndefined();
+        expect(element('sandbox-suggestion-retry-save')).toBeNull();
+        account.set({ login: LOGIN });
+        fixture.detectChanges();
+        expect(comp.pendingSave()?.login).toBe(LOGIN);
+
+        // The client reads another account in this tab, without the dialog being created anew. Nothing of the save reaches that account.
         account.set({ login: 'instructor2' });
-        button('sandbox-suggestion-retry-save').click();
         fixture.detectChanges();
 
+        expect(comp.pendingSave()).toBeUndefined();
+        expect(element('sandbox-suggestion-retry-save')).toBeNull();
+        expect(pendingSaveInStorage()).toBeNull();
         expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledOnce();
-        expect(comp.failure()).toBe('error.sandboxReviewedByAnotherUser');
-        // The save stays open for the account that reviewed the change.
-        expect(comp.pendingSave()?.login).toBe(LOGIN);
-        account.set({ login: LOGIN });
-        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
-        button('sandbox-suggestion-retry-save').click();
-        fixture.detectChanges();
-        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
-        expect(comp.saved()).toBe('eeeeeee');
+        // The other account can start a suggestion of its own, which an open save would stand in the way of.
+        expect(comp.canStart()).toBe(true);
     });
 
     it('does not send an open save again that the browser no longer keeps and cannot keep', () => {
