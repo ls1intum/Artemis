@@ -69,6 +69,22 @@ describe('SandboxReviewDialogComponent', () => {
         expect(saves).toEqual(['Allow reading the input']);
     });
 
+    it('uses the texts of the policy editor unless the review shows a change from elsewhere', () => {
+        const text = (testId: string) => root().querySelector(`[data-testid="${testId}"]`)?.textContent;
+        expect(text('sandbox-review-explanation')).toContain('artemisApp.sandbox.editor.review.explanation');
+        expect(text('sandbox-review-back')).toContain('artemisApp.sandbox.editor.review.back');
+        expect(root().querySelector('.sp-diff-head')?.textContent).toContain('artemisApp.sandbox.editor.review.after');
+
+        fixture.componentRef.setInput('explanationKey', 'suggestion.explanation');
+        fixture.componentRef.setInput('afterKey', 'suggestion.after');
+        fixture.componentRef.setInput('backKey', 'suggestion.back');
+        fixture.detectChanges();
+
+        expect(text('sandbox-review-explanation')).toContain('suggestion.explanation');
+        expect(text('sandbox-review-back')).toContain('suggestion.back');
+        expect(root().querySelector('.sp-diff-head')?.textContent).toContain('suggestion.after');
+    });
+
     it('names the test cases a split class releases, or that all of them stay assigned', () => {
         fixture.componentRef.setInput('assignments', [
             { sign: '+', entry: 'de.a.SortingTest#sorts', file: 'SecurityPolicy.yaml' },

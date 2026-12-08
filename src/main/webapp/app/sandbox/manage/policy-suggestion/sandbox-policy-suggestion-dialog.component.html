@@ -1,0 +1,284 @@
+@let prefix = 'artemisApp.sandbox.suggestion.';
+@let grantedPrefix = 'artemisApp.sandbox.editor.resources.granted.';
+@let shown = view();
+<tumaet-ui-dialog [(visible)]="visible" size="large" data-testid="sandbox-suggestion-dialog">
+    <ng-template #header>
+        <div class="flex flex-col">
+            <span [jhiTranslate]="prefix + 'title'"></span>
+            <span class="sp-mut text-sm font-normal" [jhiTranslate]="prefix + 'subtitle'"></span>
+        </div>
+    </ng-template>
+    <div class="sp-stack-3">
+        @if (failure(); as message) {
+            <tumaet-ui-message severity="error" [icon]="faCircleXmark" data-testid="sandbox-suggestion-failure">
+                <span class="text-sm">{{ message }}</span>
+            </tumaet-ui-message>
+        }
+        @if (unprocessed()) {
+            <tumaet-ui-message class="sp-message-fill" severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-unprocessed">
+                <span class="sp-message-row">
+                    <span class="sp-grow text-sm" [jhiTranslate]="prefix + 'unprocessed'"></span>
+                    <button
+                        type="button"
+                        tumAetUiButton
+                        severity="secondary"
+                        variant="outlined"
+                        size="small"
+                        [disabled]="saving()"
+                        (click)="retrySave()"
+                        data-testid="sandbox-suggestion-retry-builds"
+                    >
+                        {{ 'entity.action.retry' | artemisTranslate }}
+                    </button>
+                </span>
+            </tumaet-ui-message>
+        }
+        @if (saved() !== undefined) {
+            <tumaet-ui-message severity="success" [icon]="faCircleCheck" role="status" data-testid="sandbox-suggestion-saved">
+                <span class="sp-strong block" [jhiTranslate]="prefix + 'saved.title'"></span>
+                <span class="text-sm">{{ prefix + (saved() ? 'saved.text' : 'saved.textUnknown') | artemisTranslate: { hash: saved() } }}</span>
+            </tumaet-ui-message>
+        }
+        @switch (shown) {
+            @case ('loading') {
+                <div class="sp-row" data-testid="sandbox-suggestion-loading">
+                    <tumaet-ui-progress-spinner />
+                    <span [jhiTranslate]="prefix + 'loading'"></span>
+                </div>
+            }
+            @case ('loadFailed') {
+                <tumaet-ui-message class="sp-message-fill" severity="error" [icon]="faCircleXmark" data-testid="sandbox-suggestion-load-failed">
+                    <span class="sp-message-row">
+                        <span class="sp-grow text-sm" [jhiTranslate]="prefix + 'loadFailed'"></span>
+                        <button type="button" tumAetUiButton severity="secondary" variant="outlined" size="small" (click)="load()" data-testid="sandbox-suggestion-reload">
+                            {{ 'entity.action.retry' | artemisTranslate }}
+                        </button>
+                    </span>
+                </tumaet-ui-message>
+            }
+            @case ('intro') {
+                <p class="m-0 text-sm" [jhiTranslate]="prefix + 'intro.description'"></p>
+                <div class="sp-consequence">
+                    <fa-icon [icon]="faMagnifyingGlass" />
+                    <span><strong [jhiTranslate]="prefix + 'intro.readsTitle'"></strong> {{ prefix + 'intro.reads' | artemisTranslate }}</span>
+                </div>
+                <div class="sp-consequence">
+                    <fa-icon [icon]="faFloppyDisk" />
+                    <span><strong [jhiTranslate]="prefix + 'intro.savesTitle'"></strong> {{ prefix + 'intro.saves' | artemisTranslate }}</span>
+                </div>
+                <tumaet-ui-message severity="warn" [icon]="faPaperPlane" data-testid="sandbox-suggestion-sends">
+                    <span class="text-sm"><strong [jhiTranslate]="prefix + 'intro.sendsTitle'"></strong> {{ prefix + 'intro.sends' | artemisTranslate }}</span>
+                </tumaet-ui-message>
+            }
+            @case ('running') {
+                <div class="sp-row" role="status" data-testid="sandbox-suggestion-running">
+                    <tumaet-ui-progress-spinner />
+                    <span>{{ prefix + 'running.' + suggestion()?.state | artemisTranslate }}</span>
+                </div>
+                <div class="sp-info-line">
+                    <fa-icon [icon]="faCircleInfo" />
+                    <span [jhiTranslate]="prefix + 'running.hint'"></span>
+                </div>
+            }
+            @case ('failed') {
+                <tumaet-ui-message severity="error" [icon]="faCircleXmark" data-testid="sandbox-suggestion-failed">
+                    <span class="sp-strong block" [jhiTranslate]="prefix + 'failed.title'"></span>
+                    <span class="text-sm">
+                        {{ prefix + 'failed.' + (suggestion()?.failure ?? Failure.Error) | artemisTranslate }}
+                        @if (suggestion()?.problems?.length) {
+                            <ul class="sp-key-map" data-testid="sandbox-suggestion-problems">
+                                @for (problem of suggestion()?.problems ?? []; track problem) {
+                                    <li>{{ problem }}</li>
+                                }
+                            </ul>
+                        }
+                    </span>
+                </tumaet-ui-message>
+            }
+            @case ('succeeded') {
+                @if (suggestion(); as current) {
+                    @if (current.outdated && saved() === undefined && !unprocessed()) {
+                        <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-outdated">
+                            <span class="text-sm" [jhiTranslate]="prefix + 'outdated'"></span>
+                        </tumaet-ui-message>
+                    }
+                    @if (current.inputTruncated) {
+                        <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-truncated">
+                            <span class="text-sm" [jhiTranslate]="prefix + 'inputTruncated'"></span>
+                        </tumaet-ui-message>
+                    }
+                    @if (solutionBuildMissing()) {
+                        <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-no-solution-build">
+                            <span class="text-sm" [jhiTranslate]="prefix + 'builds.solutionMissing'"></span>
+                        </tumaet-ui-message>
+                    }
+                    <details class="sp-file" open data-testid="sandbox-suggestion-tests">
+                        <summary>
+                            <fa-icon class="sp-chevron" [icon]="faChevronRight" />
+                            <span class="sp-strong" [jhiTranslate]="prefix + 'tests.title'"></span>
+                            <span class="sp-mut text-xs" [jhiTranslate]="prefix + 'tests.where'"></span>
+                        </summary>
+                        @if (testsWithAccesses().length) {
+                            <ul class="sp-assignments text-sm">
+                                @for (test of testsWithAccesses(); track test.test) {
+                                    <li data-testid="sandbox-suggestion-test">
+                                        <span class="sp-mono sp-strong">{{ (test.test ?? '').replace('#', '.') }}</span>
+                                        @for (policyPath of test.policyPaths ?? []; track policyPath) {
+                                            <tumaet-ui-tag severity="secondary" size="sm" [value]="policyPath" />
+                                        }
+                                        <ul class="sp-key-map basis-full">
+                                            @for (access of test.accesses ?? []; track access.category + ' ' + access.resource) {
+                                                <li>
+                                                    <span class="sp-row">
+                                                        <span class="sp-strong">{{ prefix + 'category.' + (access.category ?? 'OTHER') | artemisTranslate }}</span>
+                                                        <span class="sp-mono">{{ access.resource }}</span>
+                                                        <span class="sp-tags">
+                                                            @for (action of access.actions ?? []; track action) {
+                                                                <tumaet-ui-tag severity="info" size="sm" [value]="grantedPrefix + action | artemisTranslate" />
+                                                            }
+                                                            @if (access.maxThreads !== undefined) {
+                                                                <tumaet-ui-tag
+                                                                    severity="secondary"
+                                                                    size="sm"
+                                                                    [value]="
+                                                                        countKey(prefix + 'tests.maxThreads', access.maxThreads) | artemisTranslate: { count: access.maxThreads }
+                                                                    "
+                                                                />
+                                                            }
+                                                        </span>
+                                                    </span>
+                                                    @if (access.reason) {
+                                                        <span class="sp-mut block text-xs">{{ access.reason }}</span>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    </li>
+                                }
+                            </ul>
+                        } @else {
+                            <p class="sp-mut m-0 p-3 text-sm" data-testid="sandbox-suggestion-no-accesses" [jhiTranslate]="prefix + 'tests.none'"></p>
+                        }
+                    </details>
+                    @if (current.findings?.length) {
+                        <details class="sp-file" open data-testid="sandbox-suggestion-findings">
+                            <summary>
+                                <fa-icon class="sp-chevron" [icon]="faChevronRight" />
+                                <span class="sp-strong" [jhiTranslate]="prefix + 'findings.title'"></span>
+                                <span class="sp-mut text-xs" [jhiTranslate]="prefix + 'findings.where'"></span>
+                            </summary>
+                            <ul class="sp-assignments text-sm">
+                                @for (finding of current.findings; track $index) {
+                                    <li>
+                                        @if (finding.test) {
+                                            <span class="sp-mono sp-strong">{{ finding.test.replace('#', '.') }}</span>
+                                        }
+                                        <tumaet-ui-tag
+                                            [severity]="finding.verdict === 'CANNOT_BE_ALLOWED' ? 'danger' : 'warn'"
+                                            size="sm"
+                                            [value]="prefix + 'findings.verdict.' + (finding.verdict ?? 'SHOULD_NOT_BE_ALLOWED') | artemisTranslate"
+                                        />
+                                        <span class="sp-mono basis-full">{{ finding.access }}</span>
+                                        @if (finding.explanation) {
+                                            <span class="sp-mut basis-full text-xs">{{ finding.explanation }}</span>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        </details>
+                    }
+                    <details class="sp-file" data-testid="sandbox-suggestion-builds">
+                        <summary>
+                            <fa-icon class="sp-chevron" [icon]="faChevronRight" />
+                            <span class="sp-strong" [jhiTranslate]="prefix + 'builds.title'"></span>
+                            <span class="sp-mut text-xs">{{ countKey(prefix + 'builds.blocked', blockedAccesses()) | artemisTranslate: { count: blockedAccesses() } }}</span>
+                        </summary>
+                        <ul class="sp-assignments text-sm">
+                            @for (build of current.builds ?? []; track build.build) {
+                                <li data-testid="sandbox-suggestion-build">
+                                    <span class="sp-strong">{{ prefix + 'builds.' + (build.build ?? 'SOLUTION') | artemisTranslate }}</span>
+                                    @if (build.available) {
+                                        <span class="sp-mut">{{
+                                            prefix + 'builds.result'
+                                                | artemisTranslate
+                                                    : { commit: (build.commitHash ?? '').substring(0, 7), failed: build.failedTestCases ?? 0, total: build.testCases ?? 0 }
+                                        }}</span>
+                                    } @else {
+                                        <span class="sp-mut" [jhiTranslate]="prefix + 'builds.none'"></span>
+                                    }
+                                    @if (build.violations?.length) {
+                                        <ul class="sp-key-map basis-full">
+                                            @for (violation of build.violations; track $index) {
+                                                <li>
+                                                    <span class="sp-mono">{{ (violation.test ?? '').replace('#', '.') }}</span>
+                                                    <span class="sp-mut">
+                                                        {{ prefix + 'category.' + (violation.category ?? 'OTHER') | artemisTranslate }}: {{ violation.action }}
+                                                    </span>
+                                                    @if (violation.resource) {
+                                                        <span class="sp-mono">{{ violation.resource }}</span>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </details>
+                    @if (!current.change) {
+                        <tumaet-ui-message severity="success" [icon]="faCircleCheck" data-testid="sandbox-suggestion-no-change">
+                            <span class="text-sm" [jhiTranslate]="prefix + 'noChange'"></span>
+                        </tumaet-ui-message>
+                    }
+                    <div class="sp-info-line">
+                        <fa-icon [icon]="faCircleInfo" />
+                        <span [jhiTranslate]="prefix + 'disclaimer'"></span>
+                    </div>
+                }
+            }
+            @default never;
+        }
+    </div>
+    <ng-template #footer>
+        <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" data-testid="sandbox-suggestion-close">
+            {{ 'entity.action.close' | artemisTranslate }}
+        </button>
+        @switch (shown) {
+            @case ('intro') {
+                <button type="button" tumAetUiButton [disabled]="starting()" (click)="start()" data-testid="sandbox-suggestion-start">
+                    {{ prefix + 'intro.start' | artemisTranslate }}
+                </button>
+            }
+            @case ('failed') {
+                <button type="button" tumAetUiButton [disabled]="starting()" (click)="start()" data-testid="sandbox-suggestion-start">
+                    {{ prefix + 'failed.again' | artemisTranslate }}
+                </button>
+            }
+            @case ('succeeded') {
+                <button type="button" tumAetUiButton severity="secondary" variant="outlined" [disabled]="starting()" (click)="start()" data-testid="sandbox-suggestion-again">
+                    {{ prefix + 'again' | artemisTranslate }}
+                </button>
+                @if (suggestion()?.change) {
+                    <button type="button" tumAetUiButton [disabled]="!canReview()" (click)="review()" data-testid="sandbox-suggestion-review">
+                        {{ prefix + 'reviewAndSave' | artemisTranslate }}
+                    </button>
+                }
+            }
+            @default {}
+        }
+    </ng-template>
+</tumaet-ui-dialog>
+<jhi-sandbox-review-dialog
+    [(visible)]="reviewOpen"
+    [preview]="reviewPreview()"
+    [descriptions]="reviewDescriptions()"
+    [assignments]="reviewAssignments()"
+    [summary]="reviewSummary()"
+    [baseCommit]="shortBaseCommit()"
+    [defaultMessage]="prefix + 'commitMessage' | artemisTranslate"
+    [busy]="saving()"
+    [explanationKey]="reviewExplanationKey"
+    [afterKey]="reviewAfterKey"
+    [backKey]="reviewBackKey"
+    (saveRequested)="save($event)"
+/>

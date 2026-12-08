@@ -654,6 +654,100 @@
                     "savedTitle": "Library scanning deactivated",
                     "savedText": "Saved as commit {{ hash }}: Ares2 now checks only the student code itself. The build it started shows whether Ares2 accepts the policies."
                 }
+            },
+            "suggestion": {
+                "menuItem": "Update Security Policy",
+                "menuItemTooltip": "A language model suggests which resource accesses the tests need. Nothing is saved before you review the change.",
+                "title": "Update Security Policy",
+                "subtitle": "A language model suggests the policies · you review every change before it is saved",
+                "loading": "Loading the latest suggestion…",
+                "loadFailed": "The suggestion could not be loaded.",
+                "startFailed": "The suggestion could not be started.",
+                "previewFailed": "The suggested change could not be rendered.",
+                "saveFailed": "Saving failed — nothing was changed.",
+                "intro": {
+                    "description": "Artemis can suggest which files, network connections, commands, threads and packages each test of this exercise needs, so that the solution passes while Ares2 keeps blocking everything else.",
+                    "readsTitle": "What is read:",
+                    "reads": "the problem statement, the Java sources and build files of the template, solution and tests repositories, the security policies, and the latest build results of the template and solution with the accesses Ares2 blocked.",
+                    "savesTitle": "What is saved:",
+                    "saves": "nothing, until you review the suggested change and save it. Saving creates one commit in the tests repository, like a change in the policy editor.",
+                    "sendsTitle": "The solution is sent to a language model.",
+                    "sends": "Everything that is read is sent to the language model your administrator configured for this feature.",
+                    "start": "Suggest Policies"
+                },
+                "running": {
+                    "COLLECTING": "Reading the exercise and the latest build results…",
+                    "ASKING_MODEL": "Asking the language model which accesses the tests need…",
+                    "CHECKING": "Checking the answer and building the change of the policies…",
+                    "hint": "This can take a few minutes. You can close this dialog: the suggestion continues and is shown when you open it again."
+                },
+                "failed": {
+                    "title": "No suggestion could be made — nothing was changed",
+                    "MODEL_FAILED": "The language model did not answer, or its answer could not be read. Try again; if it keeps failing, ask your administrator to check the language model configured for this feature.",
+                    "INVALID_ANSWER": "The language model suggested accesses that Artemis does not accept, also after it was told what was wrong:",
+                    "INTERRUPTED": "The suggestion was interrupted, for example by a restart of the server.",
+                    "ERROR": "An unexpected error occurred while the suggestion was made.",
+                    "again": "Try Again"
+                },
+                "outdated": "The tests repository changed after this suggestion was made, so its change can no longer be saved. Suggest again to get one for the current state.",
+                "inputTruncated": "The exercise is larger than what Artemis sends to the language model, so it saw only a part of the problem statement, the repositories or the failed tests. Check this suggestion with particular care.",
+                "tests": {
+                    "title": "Accesses the tests need",
+                    "where": "with the reason the language model gives and the policy file each test uses after the change",
+                    "none": "According to the language model, no test needs an access that the restrictive default policy of Ares2 blocks.",
+                    "maxThreads": {
+                        "one": "at most 1 thread",
+                        "other": "at most {{ count }} threads"
+                    }
+                },
+                "category": {
+                    "FILE": "File",
+                    "NETWORK": "Network",
+                    "COMMAND": "Command",
+                    "THREAD": "Thread",
+                    "PACKAGE": "Package",
+                    "OTHER": "Other"
+                },
+                "findings": {
+                    "title": "Blocked accesses that stay blocked",
+                    "where": "the suggestion does not allow them, so the tests that make them keep failing",
+                    "verdict": {
+                        "SHOULD_NOT_BE_ALLOWED": "Should stay blocked",
+                        "CANNOT_BE_ALLOWED": "No policy can allow this"
+                    }
+                },
+                "builds": {
+                    "title": "Build results that were read",
+                    "blocked": {
+                        "one": "1 access blocked by Ares2",
+                        "other": "{{ count }} accesses blocked by Ares2"
+                    },
+                    "TEMPLATE": "Template",
+                    "SOLUTION": "Solution",
+                    "result": "commit {{ commit }} · {{ failed }} of {{ total }} test cases failed",
+                    "none": "no build result yet",
+                    "solutionMissing": "The solution has no build result yet, so this suggestion rests on the code alone. For a better one, wait for the build of the solution and suggest again."
+                },
+                "noChange": "The security policies already allow all of this, so there is nothing to save.",
+                "disclaimer": "A language model made this suggestion and can be wrong. Before you save, check that each access is really needed: every access a policy allows is one the students' code may use in these tests, too.",
+                "again": "Suggest Again",
+                "reviewAndSave": "Review and Save",
+                "saved": {
+                    "title": "Saved",
+                    "text": "Saved as commit {{ hash }}. The builds of the template and solution it started show whether the tests pass with the new policies. Once they have finished, suggest again to see whether Ares2 still blocks an access.",
+                    "textUnknown": "The change is saved. The builds of the template and solution it started show whether the tests pass with the new policies. Once they have finished, suggest again to see whether Ares2 still blocks an access."
+                },
+                "unprocessed": "The change is saved, but Artemis could not start the builds of the template and solution. Retry to start them.",
+                "commitMessage": "Update the security policies as suggested",
+                "review": {
+                    "explanation": "Artemis built these files from the suggestion and checked them against the Ares2 version of the tests repository. The comparison below shows exactly what saving changes; nothing is saved before you confirm.",
+                    "after": "After · the suggestion",
+                    "back": "Back to the Suggestion",
+                    "summary": {
+                        "one": "1 policy file changes",
+                        "other": "{{ count }} policy files change"
+                    }
+                }
             }
         }
     }

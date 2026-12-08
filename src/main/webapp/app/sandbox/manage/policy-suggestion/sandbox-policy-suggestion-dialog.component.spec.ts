@@ -1,0 +1,530 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { TranslateService } from '@ngx-translate/core';
+import { Observable, Subject, of, throwError } from 'rxjs';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
+import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
+import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
+import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
+import { SandboxPolicySuggestion } from 'app/openapi/model/sandbox-policy-suggestion';
+import { SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
+import { POLL_INTERVAL, SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
+
+const PREFIX = 'artemisApp.sandbox.suggestion';
+const HASH = 'a'.repeat(40);
+const EXERCISE_ID = 42;
+
+/** The options of a request whose failure the dialog shows itself. */
+const OWN_ERRORS = expect.objectContaining({ context: expect.any(HttpContext) });
+
+const CHANGE: SandboxPolicyChange = {
+    baseCommitHash: HASH,
+    policies: [
+        {
+            previousPolicyPath: 'test/SecurityPolicy.yaml',
+            document: { policyPath: 'test/SecurityPolicy.yaml', testClasses: ['de.example.SortingTest'] },
+            assignedTests: ['de.example.SortingTest#sorts'],
+        },
+        { document: { policyPath: 'test/SecurityPolicy2.yaml', testClasses: ['de.example.SortingTest'] }, assignedTests: ['de.example.SortingTest#readsInput'] },
+    ],
+    removedPolicyPaths: [],
+};
+
+const running = (state: SandboxPolicySuggestion['state'] = 'COLLECTING'): SandboxPolicySuggestion => ({ state, startedAt: '2026-12-08T10:00:00Z' });
+
+const succeeded = (extra: Partial<SandboxPolicySuggestion> = {}): SandboxPolicySuggestion => ({
+    state: 'SUCCEEDED',
+    startedAt: '2026-12-08T10:00:00Z',
+    baseCommitHash: HASH,
+    builds: [
+        { build: 'TEMPLATE', available: true, commitHash: 'b'.repeat(40), testCases: 3, failedTestCases: 3 },
+        {
+            build: 'SOLUTION',
+            available: true,
+            commitHash: 'c'.repeat(40),
+            testCases: 3,
+            failedTestCases: 2,
+            violations: [
+                { test: 'de.example.SortingTest#readsInput', category: 'FILE', action: 'read', resource: 'data/input.txt', caller: 'de.example.Sorter.load' },
+                { test: 'de.example.SortingTest#exits', category: 'OTHER', action: 'terminate the JVM' },
+            ],
+        },
+    ],
+    tests: [
+        {
+            test: 'de.example.SortingTest#readsInput',
+            policyPaths: ['test/SecurityPolicy2.yaml'],
+            accesses: [
+                { category: 'FILE', resource: 'data/input.txt', actions: ['read'], reason: 'The solution reads the numbers from this file.' },
+                { category: 'THREAD', resource: 'java.lang.Thread', actions: ['create'], maxThreads: 2, reason: 'Sorting runs in two threads.' },
+            ],
+        },
+        { test: 'de.example.SortingTest#sorts', policyPaths: ['test/SecurityPolicy.yaml'] },
+    ],
+    findings: [{ test: 'de.example.SortingTest#exits', access: 'terminate the JVM', verdict: 'CANNOT_BE_ALLOWED', explanation: 'Remove the call of System.exit.' }],
+    change: CHANGE,
+    assignmentChanges: [
+        { entry: 'de.example.SortingTest#readsInput', policyPath: 'test/SecurityPolicy2.yaml', assigned: true },
+        { entry: 'de.example.SortingTest', policyPath: 'test/SecurityPolicy.yaml', assigned: false },
+    ],
+    ...extra,
+});
+
+const PREVIEW: SandboxPolicyPreview = {
+    verdict: 'COMPATIBLE',
+    frameworkVersion: '2.2.1',
+    files: [
+        { path: 'test/SecurityPolicy.yaml', previousPath: 'test/SecurityPolicy.yaml', before: 'a: 1\n', after: 'a: 2\n' },
+        { path: 'test/SecurityPolicy2.yaml', after: 'b: 1\n' },
+        { path: 'test/de/example/SortingTest.java', previousPath: 'test/de/example/SortingTest.java', before: 'class A {}\n', after: 'class B {}\n' },
+    ],
+};
+
+const refused = (status: number, body: object = {}) => throwError(() => new HttpErrorResponse({ status, error: body }));
+
+/** The protected members the template calls. */
+type Handlers = {
+    load(): void;
+    start(): void;
+    review(): void;
+    save(commitMessage: string): void;
+    retrySave(): void;
+};
+
+describe('SandboxPolicySuggestionDialogComponent', () => {
+    let fixture: ComponentFixture<SandboxPolicySuggestionDialogComponent>;
+    let comp: SandboxPolicySuggestionDialogComponent;
+    let handlers: Handlers;
+    let suggestionApi: { getPolicySuggestion: ReturnType<typeof vi.fn>; startPolicySuggestion: ReturnType<typeof vi.fn> };
+    let policyApi: { previewPolicies: ReturnType<typeof vi.fn>; savePolicies: ReturnType<typeof vi.fn> };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        suggestionApi = {
+            // The server answers without content while no suggestion was made.
+            getPolicySuggestion: vi.fn().mockReturnValue(of(null)),
+            startPolicySuggestion: vi.fn().mockReturnValue(of(running())),
+        };
+        policyApi = {
+            previewPolicies: vi.fn().mockReturnValue(of(PREVIEW)),
+            savePolicies: vi.fn().mockReturnValue(of({ policies: { baseCommitHash: 'd'.repeat(40), lastCommit: { hash: 'd'.repeat(40) } } })),
+        };
+        TestBed.configureTestingModule({
+            providers: [
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: SandboxPolicySuggestionApi, useValue: suggestionApi },
+                { provide: SandboxPolicyApi, useValue: policyApi },
+            ],
+        });
+        fixture = TestBed.createComponent(SandboxPolicySuggestionDialogComponent);
+        comp = fixture.componentInstance;
+        handlers = comp as unknown as Handlers;
+        fixture.componentRef.setInput('exerciseId', EXERCISE_ID);
+    });
+
+    afterEach(() => {
+        fixture.destroy();
+        vi.useRealTimers();
+    });
+
+    function open(): void {
+        comp.visible.set(true);
+        fixture.detectChanges();
+    }
+
+    function openWith(suggestion: SandboxPolicySuggestion): void {
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(suggestion));
+        open();
+    }
+
+    function root(): Document {
+        return (fixture.nativeElement as HTMLElement).ownerDocument;
+    }
+
+    function element(testId: string): HTMLElement | null {
+        return root().querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+    }
+
+    function button(testId: string): HTMLButtonElement {
+        return element(testId) as HTMLButtonElement;
+    }
+
+    it('sends nothing until the instructor starts the suggestion, and says that the solution is sent', () => {
+        open();
+
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, OWN_ERRORS);
+        const options = suggestionApi.getPolicySuggestion.mock.calls[0][1] as { context: HttpContext };
+        expect(options.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        expect(comp.view()).toBe('intro');
+        expect(element('sandbox-suggestion-sends')?.textContent).toContain(`${PREFIX}.intro.sendsTitle`);
+        expect(suggestionApi.startPolicySuggestion).not.toHaveBeenCalled();
+
+        button('sandbox-suggestion-start').click();
+        fixture.detectChanges();
+
+        expect(suggestionApi.startPolicySuggestion).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, OWN_ERRORS);
+        expect(comp.view()).toBe('running');
+        expect(element('sandbox-suggestion-running')?.textContent).toContain(`${PREFIX}.running.COLLECTING`);
+        expect(element('sandbox-suggestion-start')).toBeNull();
+    });
+
+    it('asks how far a running suggestion is until it has ended', () => {
+        openWith(running('COLLECTING'));
+        expect(comp.view()).toBe('running');
+
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(running('ASKING_MODEL')));
+        vi.advanceTimersByTime(POLL_INTERVAL);
+        fixture.detectChanges();
+        expect(element('sandbox-suggestion-running')?.textContent).toContain(`${PREFIX}.running.ASKING_MODEL`);
+
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
+        vi.advanceTimersByTime(POLL_INTERVAL);
+        fixture.detectChanges();
+        expect(comp.view()).toBe('succeeded');
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(3);
+
+        vi.advanceTimersByTime(10 * POLL_INTERVAL);
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops asking once the dialog is closed, and reads the suggestion again when it is opened', () => {
+        openWith(running());
+
+        comp.visible.set(false);
+        fixture.detectChanges();
+        vi.advanceTimersByTime(10 * POLL_INTERVAL);
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledOnce();
+
+        openWith(succeeded());
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+        expect(comp.view()).toBe('succeeded');
+    });
+
+    it('ignores an answer that arrives after the dialog was closed', () => {
+        const pending = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.getPolicySuggestion.mockReturnValue(pending);
+        open();
+        expect(comp.view()).toBe('loading');
+
+        comp.visible.set(false);
+        fixture.detectChanges();
+        pending.next(running());
+
+        expect(comp.suggestion()).toBeUndefined();
+        vi.advanceTimersByTime(10 * POLL_INTERVAL);
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledOnce();
+    });
+
+    it('keeps asking after a failed request, and offers to retry once several have failed', () => {
+        openWith(running());
+        suggestionApi.getPolicySuggestion.mockReturnValue(refused(503));
+
+        vi.advanceTimersByTime(2 * POLL_INTERVAL);
+        fixture.detectChanges();
+        expect(comp.view()).toBe('running');
+
+        vi.advanceTimersByTime(POLL_INTERVAL);
+        fixture.detectChanges();
+        expect(comp.view()).toBe('loadFailed');
+        vi.advanceTimersByTime(10 * POLL_INTERVAL);
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(4);
+
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
+        button('sandbox-suggestion-reload').click();
+        fixture.detectChanges();
+        expect(comp.view()).toBe('succeeded');
+    });
+
+    it('offers to retry if the suggestion cannot be loaded', () => {
+        suggestionApi.getPolicySuggestion.mockReturnValue(refused(500));
+        open();
+
+        expect(comp.view()).toBe('loadFailed');
+        expect(element('sandbox-suggestion-load-failed')?.textContent).toContain(`${PREFIX}.loadFailed`);
+        expect(element('sandbox-suggestion-start')).toBeNull();
+    });
+
+    it('lists what each test needs with the reason, what stays blocked and the builds that were read', () => {
+        openWith(succeeded({ inputTruncated: true }));
+
+        const tests = Array.from(root().querySelectorAll('[data-testid="sandbox-suggestion-test"]'));
+        // A test that needs no access keeps the restrictive default and is not listed.
+        expect(tests).toHaveLength(1);
+        expect(tests[0].textContent).toContain('de.example.SortingTest.readsInput');
+        expect(tests[0].textContent).toContain('data/input.txt');
+        expect(tests[0].textContent).toContain('The solution reads the numbers from this file.');
+        expect(tests[0].textContent).toContain(`${PREFIX}.category.THREAD`);
+        const tags = Array.from(tests[0].querySelectorAll('tumaet-ui-tag')).map((tag) => tag.textContent?.trim());
+        expect(tags).toEqual([
+            'test/SecurityPolicy2.yaml',
+            'artemisApp.sandbox.editor.resources.granted.read',
+            'artemisApp.sandbox.editor.resources.granted.create',
+            `${PREFIX}.tests.maxThreads.other`,
+        ]);
+
+        const findings = element('sandbox-suggestion-findings');
+        expect(findings?.textContent).toContain('de.example.SortingTest.exits');
+        expect(findings?.textContent).toContain(`${PREFIX}.findings.verdict.CANNOT_BE_ALLOWED`);
+        expect(findings?.textContent).toContain('Remove the call of System.exit.');
+
+        const builds = Array.from(root().querySelectorAll('[data-testid="sandbox-suggestion-build"]'));
+        expect(builds).toHaveLength(2);
+        expect(builds[1].textContent).toContain('de.example.SortingTest.readsInput');
+        expect(builds[1].textContent).toContain('terminate the JVM');
+        expect(comp.blockedAccesses()).toBe(2);
+
+        expect(element('sandbox-suggestion-truncated')).not.toBeNull();
+        expect(element('sandbox-suggestion-no-solution-build')).toBeNull();
+        expect(element('sandbox-suggestion-outdated')).toBeNull();
+        expect(element('sandbox-suggestion-no-change')).toBeNull();
+        expect(button('sandbox-suggestion-review').disabled).toBe(false);
+    });
+
+    it('says that nothing is to be saved if the policies already allow everything, and that the solution was not built', () => {
+        openWith(
+            succeeded({
+                change: undefined,
+                assignmentChanges: [],
+                tests: [],
+                findings: [],
+                builds: [
+                    { build: 'TEMPLATE', available: true, testCases: 1, failedTestCases: 0 },
+                    { build: 'SOLUTION', available: false },
+                ],
+            }),
+        );
+
+        expect(element('sandbox-suggestion-no-change')).not.toBeNull();
+        expect(element('sandbox-suggestion-no-accesses')).not.toBeNull();
+        expect(element('sandbox-suggestion-findings')).toBeNull();
+        expect(element('sandbox-suggestion-no-solution-build')).not.toBeNull();
+        expect(element('sandbox-suggestion-review')).toBeNull();
+        expect(comp.canReview()).toBe(false);
+    });
+
+    it('shows the diff of the suggested change in the review and saves it with the commit message', () => {
+        openWith(succeeded());
+
+        button('sandbox-suggestion-review').click();
+        fixture.detectChanges();
+
+        expect(policyApi.previewPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, CHANGE, OWN_ERRORS);
+        expect(comp.reviewOpen()).toBe(true);
+        expect(comp.reviewPreview()).toEqual(PREVIEW);
+        expect(Array.from(comp.reviewDescriptions().entries())).toEqual([
+            ['test/SecurityPolicy.yaml', 'Security Policy'],
+            ['test/SecurityPolicy2.yaml', 'Security Policy 2 · artemisApp.sandbox.editor.review.newFile'],
+            ['test/de/example/SortingTest.java', 'artemisApp.sandbox.editor.review.testAnnotations'],
+        ]);
+        expect(comp.reviewAssignments()).toEqual([
+            { sign: '+', entry: 'de.example.SortingTest#readsInput', file: 'SecurityPolicy2.yaml' },
+            { sign: '−', entry: 'de.example.SortingTest', file: 'SecurityPolicy.yaml' },
+        ]);
+        expect(comp.reviewSummary()).toBe(`${PREFIX}.review.summary.other · artemisApp.sandbox.editor.review.basedOn`);
+        expect(element('sandbox-review-explanation')?.textContent).toContain(`${PREFIX}.review.explanation`);
+        expect(element('sandbox-review-back')?.textContent).toContain(`${PREFIX}.review.back`);
+        expect(root().querySelectorAll('[data-testid="sandbox-review-file"]')).toHaveLength(3);
+        const review = fixture.debugElement.query(By.directive(SandboxReviewDialogComponent)).componentInstance as SandboxReviewDialogComponent;
+        expect(review.message()).toBe(`${PREFIX}.commitMessage`);
+        expect(review.canSave()).toBe(true);
+
+        handlers.save('Allow reading the input');
+        fixture.detectChanges();
+
+        expect(policyApi.savePolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, { ...CHANGE, commitMessage: 'Allow reading the input' }, OWN_ERRORS);
+        // The suggestion keeps the change as the server built it.
+        expect(comp.suggestion()?.change?.commitMessage).toBeUndefined();
+        expect(comp.reviewOpen()).toBe(false);
+        expect(comp.saved()).toBe('ddddddd');
+        expect(element('sandbox-suggestion-saved')?.textContent).toContain(`${PREFIX}.saved.text`);
+        // A saved change is not saved again.
+        expect(button('sandbox-suggestion-review').disabled).toBe(true);
+        handlers.save('Again');
+        expect(policyApi.savePolicies).toHaveBeenCalledOnce();
+    });
+
+    it('does not offer to save a suggestion that was made for an older commit of the tests repository', () => {
+        openWith(succeeded({ outdated: true }));
+
+        expect(element('sandbox-suggestion-outdated')).not.toBeNull();
+        expect(button('sandbox-suggestion-review').disabled).toBe(true);
+        handlers.review();
+        expect(policyApi.previewPolicies).not.toHaveBeenCalled();
+
+        suggestionApi.startPolicySuggestion.mockReturnValue(of(succeeded()));
+        button('sandbox-suggestion-again').click();
+        fixture.detectChanges();
+        expect(element('sandbox-suggestion-outdated')).toBeNull();
+        expect(button('sandbox-suggestion-review').disabled).toBe(false);
+    });
+
+    it('marks the suggestion as outdated if the save is refused because the tests repository changed', () => {
+        policyApi.savePolicies.mockReturnValue(refused(409, { message: 'error.sandboxPolicyChanged' }));
+        openWith(succeeded());
+        handlers.review();
+
+        handlers.save('Allow reading the input');
+        fixture.detectChanges();
+
+        expect(comp.reviewOpen()).toBe(false);
+        expect(comp.suggestion()?.outdated).toBe(true);
+        expect(comp.saved()).toBeUndefined();
+        expect(comp.failure()).toBeUndefined();
+        expect(element('sandbox-suggestion-outdated')).not.toBeNull();
+    });
+
+    it('shows why the server refused the preview or the save', () => {
+        policyApi.previewPolicies.mockReturnValue(refused(400, { message: 'error.sandboxPolicyUnused', params: { path: 'test/SecurityPolicy2.yaml' } }));
+        openWith(succeeded());
+
+        handlers.review();
+        fixture.detectChanges();
+        expect(comp.reviewOpen()).toBe(false);
+        expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxPolicyUnused');
+
+        policyApi.previewPolicies.mockReturnValue(of(PREVIEW));
+        policyApi.savePolicies.mockReturnValue(refused(500, { title: 'The tests repository could not be changed.' }));
+        handlers.review();
+        expect(comp.failure()).toBeUndefined();
+        handlers.save('Allow reading the input');
+        fixture.detectChanges();
+        expect(element('sandbox-suggestion-failure')?.textContent).toContain('The tests repository could not be changed.');
+
+        policyApi.savePolicies.mockReturnValue(refused(500));
+        handlers.review();
+        handlers.save('Allow reading the input');
+        expect(comp.failure()).toBe(`${PREFIX}.saveFailed`);
+    });
+
+    it('counts a change as saved if only reading the new commit failed', () => {
+        policyApi.savePolicies.mockReturnValue(refused(500, { message: 'error.sandboxPolicySavedButNotRead' }));
+        openWith(succeeded());
+        handlers.review();
+
+        handlers.save('Allow reading the input');
+        fixture.detectChanges();
+
+        expect(comp.saved()).toBe('');
+        expect(element('sandbox-suggestion-saved')?.textContent).toContain(`${PREFIX}.saved.textUnknown`);
+        expect(comp.failure()).toBeUndefined();
+    });
+
+    it('sends a saved change again to start the builds that did not start', () => {
+        policyApi.savePolicies.mockReturnValue(refused(500, { message: 'error.sandboxProcessingFailed' }));
+        openWith(succeeded());
+        handlers.review();
+        handlers.save('Allow reading the input');
+        fixture.detectChanges();
+
+        const sent = { ...CHANGE, commitMessage: 'Allow reading the input' };
+        expect(comp.unprocessed()).toEqual(sent);
+        expect(element('sandbox-suggestion-unprocessed')).not.toBeNull();
+        expect(button('sandbox-suggestion-review').disabled).toBe(true);
+
+        policyApi.savePolicies.mockReturnValue(of({ policies: { baseCommitHash: 'e'.repeat(40) } }));
+        button('sandbox-suggestion-retry-builds').click();
+        fixture.detectChanges();
+
+        expect(policyApi.savePolicies).toHaveBeenCalledTimes(2);
+        expect(policyApi.savePolicies).toHaveBeenLastCalledWith(EXERCISE_ID, sent, OWN_ERRORS);
+        expect(comp.unprocessed()).toBeUndefined();
+        expect(comp.saved()).toBe('eeeeeee');
+        expect(element('sandbox-suggestion-unprocessed')).toBeNull();
+    });
+
+    it('does not send a second save while one is under way', () => {
+        const pending = new Subject<object>();
+        policyApi.savePolicies.mockReturnValue(pending);
+        openWith(succeeded());
+        handlers.review();
+
+        handlers.save('First');
+        handlers.save('Second');
+
+        expect(comp.saving()).toBe(true);
+        expect(policyApi.savePolicies).toHaveBeenCalledOnce();
+    });
+
+    it('ignores the preview of a review that was closed meanwhile', () => {
+        const pending = new Subject<SandboxPolicyPreview>();
+        policyApi.previewPolicies.mockReturnValue(pending);
+        openWith(succeeded());
+        handlers.review();
+
+        comp.reviewOpen.set(false);
+        pending.next(PREVIEW);
+
+        expect(comp.reviewPreview()).toBeUndefined();
+    });
+
+    it('says why no suggestion could be made and offers to try again', () => {
+        openWith({ state: 'FAILED', failure: 'INVALID_ANSWER', problems: ['The test de.example.Unknown does not exist.'] });
+
+        expect(comp.view()).toBe('failed');
+        expect(element('sandbox-suggestion-failed')?.textContent).toContain(`${PREFIX}.failed.INVALID_ANSWER`);
+        expect(element('sandbox-suggestion-problems')?.textContent).toContain('The test de.example.Unknown does not exist.');
+
+        suggestionApi.startPolicySuggestion.mockReturnValue(of(succeeded()));
+        button('sandbox-suggestion-start').click();
+        fixture.detectChanges();
+
+        expect(comp.view()).toBe('succeeded');
+        expect(element('sandbox-suggestion-failed')).toBeNull();
+    });
+
+    it('shows the suggestion someone else started meanwhile instead of starting a second one', () => {
+        open();
+        suggestionApi.startPolicySuggestion.mockReturnValue(refused(409, { message: 'error.sandboxSuggestionRunning' }));
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(running('ASKING_MODEL')));
+
+        handlers.start();
+        fixture.detectChanges();
+
+        expect(comp.failure()).toBeUndefined();
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+        expect(element('sandbox-suggestion-running')?.textContent).toContain(`${PREFIX}.running.ASKING_MODEL`);
+    });
+
+    it('shows why the server did not start a suggestion, and starts only one at a time', () => {
+        open();
+        const pending = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.startPolicySuggestion.mockReturnValue(pending);
+
+        handlers.start();
+        handlers.start();
+        expect(suggestionApi.startPolicySuggestion).toHaveBeenCalledOnce();
+        expect(comp.starting()).toBe(true);
+
+        pending.error(new HttpErrorResponse({ status: 503, error: { message: 'error.sandboxSuggestionBusy' } }));
+        fixture.detectChanges();
+
+        expect(comp.starting()).toBe(false);
+        expect(comp.view()).toBe('intro');
+        expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxSuggestionBusy');
+
+        suggestionApi.startPolicySuggestion.mockReturnValue(refused(500));
+        handlers.start();
+        expect(comp.failure()).toBe(`${PREFIX}.startFailed`);
+    });
+
+    it('does not show the answer of a start if the dialog was closed meanwhile', () => {
+        open();
+        const pending = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.startPolicySuggestion.mockReturnValue(pending as Observable<SandboxPolicySuggestion>);
+        handlers.start();
+
+        comp.visible.set(false);
+        fixture.detectChanges();
+        pending.next(running());
+
+        expect(comp.starting()).toBe(false);
+        expect(comp.suggestion()).toBeUndefined();
+        vi.advanceTimersByTime(10 * POLL_INTERVAL);
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledOnce();
+    });
+});

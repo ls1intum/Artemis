@@ -654,6 +654,100 @@
                     "savedTitle": "Prüfung der Bibliotheken deaktiviert",
                     "savedText": "Als Commit {{ hash }} gespeichert: Ares2 prüft jetzt nur noch den Code der Studierenden selbst. Der gestartete Build zeigt, ob Ares2 die Richtlinien akzeptiert."
                 }
+            },
+            "suggestion": {
+                "menuItem": "Sicherheitsrichtlinie aktualisieren",
+                "menuItemTooltip": "Ein Sprachmodell schlägt vor, welche Ressourcenzugriffe die Tests brauchen. Nichts wird gespeichert, bevor du die Änderung geprüft hast.",
+                "title": "Sicherheitsrichtlinie aktualisieren",
+                "subtitle": "Ein Sprachmodell schlägt die Richtlinien vor · du prüfst jede Änderung, bevor sie gespeichert wird",
+                "loading": "Der letzte Vorschlag wird geladen…",
+                "loadFailed": "Der Vorschlag konnte nicht geladen werden.",
+                "startFailed": "Der Vorschlag konnte nicht gestartet werden.",
+                "previewFailed": "Die vorgeschlagene Änderung konnte nicht erzeugt werden.",
+                "saveFailed": "Speichern fehlgeschlagen — nichts wurde geändert.",
+                "intro": {
+                    "description": "Artemis kann vorschlagen, welche Dateien, Netzwerkverbindungen, Befehle, Threads und Pakete jeder Test dieser Aufgabe braucht, damit die Lösung besteht und Ares2 alles andere weiterhin blockiert.",
+                    "readsTitle": "Was gelesen wird:",
+                    "reads": "die Aufgabenstellung, die Java-Quelltexte und Build-Dateien der Repositories von Vorlage, Lösung und Tests, die Sicherheitsrichtlinien sowie die letzten Build-Ergebnisse von Vorlage und Lösung mit den Zugriffen, die Ares2 blockiert hat.",
+                    "savesTitle": "Was gespeichert wird:",
+                    "saves": "nichts, bis du die vorgeschlagene Änderung geprüft und gespeichert hast. Das Speichern erstellt einen Commit im Test-Repository, wie eine Änderung im Richtlinieneditor.",
+                    "sendsTitle": "Die Lösung wird an ein Sprachmodell gesendet.",
+                    "sends": "Alles, was gelesen wird, wird an das Sprachmodell gesendet, das deine Administration für diese Funktion eingerichtet hat.",
+                    "start": "Richtlinien vorschlagen"
+                },
+                "running": {
+                    "COLLECTING": "Die Aufgabe und die letzten Build-Ergebnisse werden gelesen…",
+                    "ASKING_MODEL": "Das Sprachmodell wird gefragt, welche Zugriffe die Tests brauchen…",
+                    "CHECKING": "Die Antwort wird geprüft und die Änderung der Richtlinien erstellt…",
+                    "hint": "Das kann einige Minuten dauern. Du kannst diesen Dialog schließen: Der Vorschlag läuft weiter und wird angezeigt, wenn du ihn wieder öffnest."
+                },
+                "failed": {
+                    "title": "Es konnte kein Vorschlag erstellt werden — nichts wurde geändert",
+                    "MODEL_FAILED": "Das Sprachmodell hat nicht geantwortet oder seine Antwort konnte nicht gelesen werden. Versuche es erneut; schlägt es weiterhin fehl, bitte deine Administration, das für diese Funktion eingerichtete Sprachmodell zu prüfen.",
+                    "INVALID_ANSWER": "Das Sprachmodell hat Zugriffe vorgeschlagen, die Artemis nicht akzeptiert, auch nachdem ihm mitgeteilt wurde, was falsch war:",
+                    "INTERRUPTED": "Der Vorschlag wurde unterbrochen, zum Beispiel durch einen Neustart des Servers.",
+                    "ERROR": "Beim Erstellen des Vorschlags ist ein unerwarteter Fehler aufgetreten.",
+                    "again": "Erneut versuchen"
+                },
+                "outdated": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Lass erneut vorschlagen, um einen Vorschlag für den aktuellen Stand zu erhalten.",
+                "inputTruncated": "Die Aufgabe ist größer als das, was Artemis an das Sprachmodell sendet, daher hat es nur einen Teil der Aufgabenstellung, der Repositories oder der fehlgeschlagenen Tests gesehen. Prüfe diesen Vorschlag besonders sorgfältig.",
+                "tests": {
+                    "title": "Zugriffe, die die Tests brauchen",
+                    "where": "mit der Begründung des Sprachmodells und der Richtliniendatei, die jeder Test nach der Änderung verwendet",
+                    "none": "Laut Sprachmodell braucht kein Test einen Zugriff, den die restriktive Standardrichtlinie von Ares2 blockiert.",
+                    "maxThreads": {
+                        "one": "höchstens 1 Thread",
+                        "other": "höchstens {{ count }} Threads"
+                    }
+                },
+                "category": {
+                    "FILE": "Datei",
+                    "NETWORK": "Netzwerk",
+                    "COMMAND": "Befehl",
+                    "THREAD": "Thread",
+                    "PACKAGE": "Paket",
+                    "OTHER": "Sonstiges"
+                },
+                "findings": {
+                    "title": "Blockierte Zugriffe, die blockiert bleiben",
+                    "where": "der Vorschlag erlaubt sie nicht, daher schlagen die Tests, die sie ausführen, weiterhin fehl",
+                    "verdict": {
+                        "SHOULD_NOT_BE_ALLOWED": "Sollte blockiert bleiben",
+                        "CANNOT_BE_ALLOWED": "Keine Richtlinie kann das erlauben"
+                    }
+                },
+                "builds": {
+                    "title": "Gelesene Build-Ergebnisse",
+                    "blocked": {
+                        "one": "1 von Ares2 blockierter Zugriff",
+                        "other": "{{ count }} von Ares2 blockierte Zugriffe"
+                    },
+                    "TEMPLATE": "Vorlage",
+                    "SOLUTION": "Lösung",
+                    "result": "Commit {{ commit }} · {{ failed }} von {{ total }} Testfällen fehlgeschlagen",
+                    "none": "noch kein Build-Ergebnis",
+                    "solutionMissing": "Die Lösung hat noch kein Build-Ergebnis, daher stützt sich dieser Vorschlag nur auf den Code. Warte für einen besseren Vorschlag auf den Build der Lösung und lass erneut vorschlagen."
+                },
+                "noChange": "Die Sicherheitsrichtlinien erlauben all das bereits, daher gibt es nichts zu speichern.",
+                "disclaimer": "Diesen Vorschlag hat ein Sprachmodell erstellt; er kann falsch sein. Prüfe vor dem Speichern, ob jeder Zugriff wirklich gebraucht wird: Jeden Zugriff, den eine Richtlinie erlaubt, darf in diesen Tests auch der Code der Studierenden nutzen.",
+                "again": "Erneut vorschlagen",
+                "reviewAndSave": "Prüfen und speichern",
+                "saved": {
+                    "title": "Gespeichert",
+                    "text": "Als Commit {{ hash }} gespeichert. Die dadurch gestarteten Builds von Vorlage und Lösung zeigen, ob die Tests mit den neuen Richtlinien bestehen. Lass erneut vorschlagen, sobald sie abgeschlossen sind, um zu sehen, ob Ares2 noch einen Zugriff blockiert.",
+                    "textUnknown": "Die Änderung ist gespeichert. Die dadurch gestarteten Builds von Vorlage und Lösung zeigen, ob die Tests mit den neuen Richtlinien bestehen. Lass erneut vorschlagen, sobald sie abgeschlossen sind, um zu sehen, ob Ares2 noch einen Zugriff blockiert."
+                },
+                "unprocessed": "Die Änderung ist gespeichert, aber Artemis konnte die Builds der Vorlage und der Lösung nicht starten. Versuche es erneut, um sie zu starten.",
+                "commitMessage": "Update the security policies as suggested",
+                "review": {
+                    "explanation": "Artemis hat diese Dateien aus dem Vorschlag erstellt und gegen die Ares2-Version des Test-Repositorys geprüft. Der Vergleich unten zeigt genau, was das Speichern ändert; nichts wird gespeichert, bevor du bestätigst.",
+                    "after": "Nachher · der Vorschlag",
+                    "back": "Zurück zum Vorschlag",
+                    "summary": {
+                        "one": "1 Richtliniendatei ändert sich",
+                        "other": "{{ count }} Richtliniendateien ändern sich"
+                    }
+                }
             }
         }
     }
