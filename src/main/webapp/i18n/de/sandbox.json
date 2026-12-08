@@ -665,6 +665,7 @@
                 "startFailed": "Der Vorschlag konnte nicht gestartet werden.",
                 "previewFailed": "Die vorgeschlagene Änderung konnte nicht erzeugt werden.",
                 "saveFailed": "Speichern fehlgeschlagen: Der Server hat nicht geantwortet oder einen Fehler gemeldet.",
+                "saveNotKept": "Nicht gesendet: Der Browser konnte diese Speicherung nicht vormerken, bis der Server sie beantwortet. Ginge die Antwort verloren, ließe sich dieselbe Speicherung dann nicht erneut senden. Prüfe, ob der Browser dieser Seite das Speichern von Daten erlaubt und ob sein Speicher nicht voll ist, und versuche es dann erneut.",
                 "intro": {
                     "description": "Artemis kann vorschlagen, welche Dateien, Netzwerkverbindungen, Befehle, Threads und Pakete jeder Test dieser Aufgabe braucht, damit die Lösung besteht und Ares2 alles andere weiterhin blockiert.",
                     "readsTitle": "Was gelesen wird:",

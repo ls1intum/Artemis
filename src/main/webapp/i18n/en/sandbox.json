@@ -665,6 +665,7 @@
                 "startFailed": "The suggestion could not be started.",
                 "previewFailed": "The suggested change could not be rendered.",
                 "saveFailed": "Saving failed: the server did not answer or reported an error.",
+                "saveNotKept": "Not sent: the browser could not keep this save until the server answers it. If the answer got lost, the same save could then not be sent again. Check that the browser lets this site store data and that its storage is not full, then try again.",
                 "intro": {
                     "description": "Artemis can suggest which files, network connections, commands, threads and packages each test of this exercise needs, so that the solution passes while Ares2 keeps blocking everything else.",
                     "readsTitle": "What is read:",

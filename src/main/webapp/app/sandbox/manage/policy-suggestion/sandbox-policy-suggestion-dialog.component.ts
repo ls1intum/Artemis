@@ -20,18 +20,16 @@ import { Subscription, timer } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
 
 import { translationNotFoundMessage } from 'app/core/config/translation.config';
-import { AccountService } from 'app/core/auth/account.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
-import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicySuggestion, SandboxPolicySuggestionFailureEnum, SandboxPolicySuggestionStateEnum } from 'app/openapi/model/sandbox-policy-suggestion';
 import { countKey, fileNameOf, nameFromPath } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { AssignmentChange, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
+import { PendingSave, SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
 const REVIEW_PREFIX = 'artemisApp.sandbox.editor.review';
@@ -48,28 +46,10 @@ const MAX_FAILED_POLLS = 3;
 /** What the dialog shows, see {@link SandboxPolicySuggestionDialogComponent.view}. */
 type View = 'loading' | 'loadFailed' | 'intro' | 'running' | 'succeeded' | 'failed';
 
-/** The session storage keeps the save of an exercise that is not settled yet under this key, followed by the id of the exercise. */
-export const PENDING_SAVE_KEY = 'artemis.sandbox.policySuggestion.pendingSave.';
-
 const SAVED_BUT_NOT_READ = 'error.sandboxPolicySavedButNotRead';
 const PROCESSING_FAILED = 'error.sandboxProcessingFailed';
 /** Another save of the exercise holds it for a moment, so the server refuses this one before it does anything. */
 const EXERCISE_SAVE_RUNNING = 'error.exerciseSaveRunning';
-
-/**
- * A save whose outcome is open: the server did not confirm it, or it saved the change and could not start the builds. Sending the same request again settles
- * both, because the server recognises a change it already committed and then only starts the builds.
- */
-interface PendingSave {
-    /** The change as it was sent, with its commit message. */
-    change: SandboxPolicyChange;
-    /** When the suggestion of the change was started, which tells it from another suggestion for the same commit. */
-    startedAt?: string;
-    /** Whether the server said that the change is saved, so that only the builds are missing. */
-    saved: boolean;
-    /** The login of the account that sent the save. Another account in the same browser tab is never offered it. */
-    login?: string;
-}
 
 /**
  * Suggests the security policies of a Java exercise with a language model. The dialog first says what is read and sent, because the solution is part of it,
@@ -96,8 +76,7 @@ interface PendingSave {
 })
 export class SandboxPolicySuggestionDialogComponent {
     private readonly suggestionApi = inject(SandboxPolicySuggestionApi);
-    private readonly accountService = inject(AccountService);
-    private readonly sessionStorageService = inject(SessionStorageService);
+    private readonly pendingSaves = inject(SandboxPendingSaveService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
 
@@ -138,8 +117,8 @@ export class SandboxPolicySuggestionDialogComponent {
     });
     /**
      * The save of this exercise that is not settled yet and whose answer is not under way either, so that the dialog offers to send it again. A save is
-     * kept until the server answers it with a verdict, also while the dialog is closed. The session storage holds it from the moment it is sent, so that it
-     * is still offered if the page is left or loaded again, even before the answer arrived: nothing else in the dialog can send that very request again.
+     * kept until the server answers it with a verdict, also while the dialog is closed, see {@link SandboxPendingSaveService}: it is kept from the moment
+     * it is sent, so that it is still offered if the page is left or loaded again, even before the answer arrived.
      */
     readonly pendingSave = signal<PendingSave | undefined>(undefined);
 
@@ -267,7 +246,7 @@ export class SandboxPolicySuggestionDialogComponent {
     private showExercise(exerciseId: number): void {
         const first = this.shownExerciseId === undefined;
         this.shownExerciseId = exerciseId;
-        this.pendingSave.set(this.storedPendingSave(exerciseId));
+        this.pendingSave.set(this.pendingSaves.open(exerciseId));
         if (first) {
             // The dialog was just created; opening it reads the suggestion.
             return;
@@ -387,8 +366,7 @@ export class SandboxPolicySuggestionDialogComponent {
             // The dialog shows another suggestion by now, whose change the review did not show, so nothing is saved.
             this.closeReview();
         } else if (this.canReview()) {
-            const login = this.accountService.userIdentity()?.login;
-            this.sendSave({ change: cloneWith(reviewed.change, { commitMessage }), startedAt: reviewed.startedAt, saved: false, login }, false);
+            this.sendSave({ change: cloneWith(reviewed.change, { commitMessage }), startedAt: reviewed.startedAt, saved: false }, false);
         }
     }
 
@@ -412,17 +390,22 @@ export class SandboxPolicySuggestionDialogComponent {
         const sameExercise = () => exerciseId === this.exerciseId();
         // What the answer says about the suggestion is only shown while the dialog shows that suggestion, and not one that someone else started meanwhile.
         const sameSuggestion = () => sameExercise() && isSuggestionOf(this.suggestion(), save);
-        this.saving.set(true);
         this.failure.set(undefined);
-        // The page can be left or loaded again before the answer arrives, and the server may have saved the change by then.
-        this.storePendingSave(exerciseId, save);
+        // The page can be left or loaded again before the answer arrives, and the server may have saved the change by then. So the request is kept first, and
+        // it is not sent if the browser cannot keep it: nothing else could send that very request again.
+        if (!this.pendingSaves.keep(exerciseId, save)) {
+            this.closeReview();
+            this.failure.set(this.translateService.instant(`${PREFIX}.saveNotKept`));
+            return;
+        }
+        this.saving.set(true);
         this.suggestionApi
             .saveSuggestedPolicies(exerciseId, save.change, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (result) => {
                     this.saving.set(false);
-                    this.setPendingSave(exerciseId, undefined);
+                    this.settlePendingSave(exerciseId);
                     if (sameExercise()) {
                         this.confirmedSave.set({ save, hash: (result.commitHash ?? '').substring(0, 7) });
                     }
@@ -438,22 +421,31 @@ export class SandboxPolicySuggestionDialogComponent {
                     const errorKey = (error.error as { message?: string } | null | undefined)?.message;
                     if (errorKey === SAVED_BUT_NOT_READ) {
                         // The change is pushed and its builds started; only reading the new commit failed.
-                        this.setPendingSave(exerciseId, undefined);
+                        this.settlePendingSave(exerciseId);
                         if (sameExercise()) {
                             this.confirmedSave.set({ save, hash: '' });
                         }
                     } else if (errorKey === PROCESSING_FAILED) {
-                        this.setPendingSave(exerciseId, { change: save.change, startedAt: save.startedAt, saved: true, login: save.login });
-                    } else if (isFinalRefusal(error, errorKey)) {
+                        const unprocessed: PendingSave = { change: save.change, startedAt: save.startedAt, saved: true };
+                        // If the browser cannot keep that the change is saved, it still keeps the request as it was sent.
+                        this.pendingSaves.keep(exerciseId, unprocessed);
+                        this.offerPendingSave(exerciseId, unprocessed);
+                    } else if (isFinalRefusal(error, errorKey, retry)) {
                         // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
-                        this.setPendingSave(exerciseId, undefined);
+                        this.settlePendingSave(exerciseId);
                         if (sameExercise()) {
                             this.showRefusal(error, `${PREFIX}.saveFailed`, sameSuggestion());
                         }
                     } else {
-                        // Without a verdict of the server the change may be saved, so the request stays to be sent again. Only a first save that the server
-                        // refused because another save of the exercise was running has saved nothing: it is reviewed and saved again.
-                        this.setPendingSave(exerciseId, retry || errorKey !== EXERCISE_SAVE_RUNNING ? save : undefined);
+                        if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
+                            // Without a verdict of the server the change may be saved, so the request stays kept as it is, to be sent again. Nothing is
+                            // written here: the answer may be that the session ended, and the dialog writes nothing for an account that is signed out.
+                            this.offerPendingSave(exerciseId, save);
+                        } else {
+                            // A first save that the server refused because another save of the exercise was running has saved nothing: it is reviewed
+                            // and saved again.
+                            this.settlePendingSave(exerciseId);
+                        }
                         if (sameExercise()) {
                             this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
                         }
@@ -462,37 +454,16 @@ export class SandboxPolicySuggestionDialogComponent {
             });
     }
 
-    /**
-     * @returns the save of an exercise that the session storage holds for the account that is signed in; undefined if it holds none, something else or the
-     *          save of another account
-     */
-    private storedPendingSave(exerciseId: number): PendingSave | undefined {
-        try {
-            const login = this.accountService.userIdentity()?.login;
-            const stored = this.sessionStorageService.retrieve<Partial<PendingSave>>(PENDING_SAVE_KEY + exerciseId);
-            return stored?.change && login && stored.login === login ? { change: stored.change, startedAt: stored.startedAt, saved: stored.saved === true, login } : undefined;
-        } catch {
-            return undefined;
-        }
+    /** Forgets the open save of an exercise, because the server gave its verdict, and no longer offers it. */
+    private settlePendingSave(exerciseId: number): void {
+        this.pendingSaves.settle(exerciseId);
+        this.offerPendingSave(exerciseId, undefined);
     }
 
-    /** Keeps the open save of an exercise, or none, and offers it in the dialog if the dialog shows that exercise. */
-    private setPendingSave(exerciseId: number, pending: PendingSave | undefined): void {
-        this.storePendingSave(exerciseId, pending);
+    /** Offers the open save of an exercise in the dialog, or none, if the dialog shows that exercise. */
+    private offerPendingSave(exerciseId: number, pending: PendingSave | undefined): void {
         if (exerciseId === this.exerciseId()) {
             this.pendingSave.set(pending);
-        }
-    }
-
-    private storePendingSave(exerciseId: number, pending: PendingSave | undefined): void {
-        try {
-            if (pending) {
-                this.sessionStorageService.store(PENDING_SAVE_KEY + exerciseId, pending);
-            } else {
-                this.sessionStorageService.remove(PENDING_SAVE_KEY + exerciseId);
-            }
-        } catch {
-            // Without the session storage, e.g. because it is full, the save is still kept until the page is left.
         }
     }
 
@@ -594,10 +565,17 @@ function isSuggestionOf(suggestion: SandboxPolicySuggestion | undefined, save: P
 
 /**
  * Whether a save is not kept to be sent again, because the server answered it with a refusal that does not pass. The save can still succeed after no answer
- * and after a server error, and after a refusal that passes: the server was too busy, or another save of the exercise was running. A session that ended
- * (401) does not pass for the save: the client signs the account out and clears what it kept, and a save must not outlast the session it was made in.
+ * and after a server error, and after a refusal that passes: the server was too busy, or another save of the exercise was running.
+ *
+ * A session that ended (401) is refused before the server looks at the request. A save that is sent for the first time is therefore not saved and not kept.
+ * Of a save that was sent before, the refusal says nothing, so that one stays kept for its account, see {@link SandboxPendingSaveService}.
+ *
+ * @param retry whether the save was sent before
  */
-function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined): boolean {
+function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined, retry: boolean): boolean {
+    if (error.status === 401) {
+        return !retry;
+    }
     const passes = error.status === 408 || error.status === 429 || errorKey === EXERCISE_SAVE_RUNNING;
     return error.status >= 400 && error.status < 500 && !passes;
 }
