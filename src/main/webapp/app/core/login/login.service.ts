@@ -47,7 +47,7 @@ export class LoginService {
         return new Promise<void>((resolve, reject) => {
             this.authServerProvider.login(credentials).subscribe({
                 next: () => {
-                    this.startSession(undefined);
+                    this.signedIn();
                     void this.accountService.identity(true).then(() => {
                         resolve();
                     });
@@ -69,7 +69,7 @@ export class LoginService {
         return new Promise<void>((resolve, reject) => {
             this.authServerProvider.loginSAML2(rememberMe).subscribe({
                 next: () => {
-                    this.startSession(undefined);
+                    this.signedIn();
                     void this.accountService.identity(true).then(() => {
                         resolve();
                     });
@@ -97,6 +97,15 @@ export class LoginService {
                 reject(err);
             }
         });
+    }
+
+    /**
+     * Tells this service that an account has signed in, which starts a session: a sign-out of the session before it, however late its answer arrives, no
+     * longer ends it or says anything about it. A sign-in that goes through this service reports itself; one that only reads the identity of the account,
+     * like signing in with a passkey, has to say so, unless it is of another account than the session's, which this service sees itself.
+     */
+    signedIn(): void {
+        this.startSession(undefined);
     }
 
     /**

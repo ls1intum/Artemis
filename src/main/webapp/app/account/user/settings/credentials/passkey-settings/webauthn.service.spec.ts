@@ -12,6 +12,7 @@ import * as credentialUtil from './util/credential.util';
 import * as credentialOptionUtil from './util/credential-option.util';
 import { encodeAsBase64Url } from 'app/foundation/util/base64.util';
 import { AccountService } from 'app/core/auth/account.service';
+import { LoginService } from 'app/core/login/login.service';
 import { signal } from '@angular/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 
@@ -43,6 +44,8 @@ describe('WebauthnService', () => {
     let webauthnApiService: MockedWebauthnApiService;
     let alertService: MockedAlertService;
     let accountService: MockedAccountService;
+    /** What a sign-in with a passkey tells the login service, which only learns of it this way. */
+    const loginServiceMock = { signedIn: vi.fn() };
 
     const mockUser: User = {
         id: 1,
@@ -82,6 +85,7 @@ describe('WebauthnService', () => {
                 { provide: WebauthnApiService, useValue: webauthnApiServiceMock },
                 { provide: AlertService, useValue: alertServiceMock },
                 { provide: AccountService, useValue: accountServiceMock },
+                { provide: LoginService, useValue: loginServiceMock },
             ],
         });
 
@@ -89,6 +93,7 @@ describe('WebauthnService', () => {
         webauthnApiService = TestBed.inject(WebauthnApiService) as unknown as MockedWebauthnApiService;
         alertService = TestBed.inject(AlertService) as unknown as MockedAlertService;
         accountService = TestBed.inject(AccountService) as unknown as MockedAccountService;
+        loginServiceMock.signedIn.mockClear();
 
         // Mock navigator.credentials
         Object.defineProperty(navigator, 'credentials', {
@@ -161,6 +166,8 @@ describe('WebauthnService', () => {
             expect(credentialUtil.getLoginCredentialWithGracefullyHandlingAuthenticatorIssues).toHaveBeenCalledWith(mockPublicKeyCredential);
             expect(webauthnApiService.loginWithPasskey).toHaveBeenCalledWith(mockPublicKeyCredential);
             expect(accountService.identity).toHaveBeenCalledWith(true);
+            // The session of the account that signed in begins here, which a sign-out that is still under way must not end.
+            expect(loginServiceMock.signedIn).toHaveBeenCalledOnce();
             expect(alertService.addErrorAlert).not.toHaveBeenCalled();
         });
 

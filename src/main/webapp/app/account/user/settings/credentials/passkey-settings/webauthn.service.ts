@@ -15,6 +15,7 @@ import { getOS } from 'app/foundation/util/os-detector.util';
 import { UserAbortedPasskeyCreationError } from 'app/account/user/settings/credentials/passkey-settings/entities/errors/user-aborted-passkey-creation.error';
 import { InvalidStateError } from 'app/account/user/settings/credentials/passkey-settings/entities/errors/invalid-state.error';
 import { AccountService } from 'app/core/auth/account.service';
+import { LoginService } from 'app/core/login/login.service';
 import { PasskeyAbortError } from 'app/account/user/settings/credentials/passkey-settings/entities/errors/passkey-abort.error';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
@@ -28,6 +29,7 @@ const CONDITIONAL_MEDIATION_REFRESH_INTERVAL_MS = 4 * 60 * 1000 + 45 * 1000;
 export class WebauthnService {
     private readonly alertService = inject(AlertService);
     private readonly accountService = inject(AccountService);
+    private readonly loginService = inject(LoginService);
     private readonly webauthnApiService = inject(WebauthnApiService);
 
     private authAbortController = new AbortController();
@@ -214,6 +216,8 @@ export class WebauthnService {
             }
 
             await this.webauthnApiService.loginWithPasskey(credential);
+            // The session of the account that signed in here begins now, whatever the client was doing with the session before it.
+            this.loginService.signedIn();
             await this.accountService.identity(true);
         } catch (error) {
             if (isConditional && this.isConditionalMediationAbortError(error)) {

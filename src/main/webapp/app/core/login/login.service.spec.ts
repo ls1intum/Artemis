@@ -314,6 +314,24 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: true });
         });
 
+        it('should start a new session when the same account signs in without this service, e.g. with a passkey', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+            signInAgain();
+
+            loginService.logout(true);
+            // A passkey signs the same account in and says so; only the identity of the account would not tell this service of it.
+            loginService.signedIn();
+            signInAgain();
+            authenticateStub.mockClear();
+            beforeTheSignIn.complete();
+
+            expect(authenticateStub).not.toHaveBeenCalled();
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
         it('should keep the session while the client only reads the identity of the account again', () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             const ownLogout = new Subject<object>();
