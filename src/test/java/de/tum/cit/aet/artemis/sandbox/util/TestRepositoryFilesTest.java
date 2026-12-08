@@ -296,6 +296,19 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void anInheritedMemberTypeDoesNotShadowAnImportedTestAnnotation() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/Base.java", "package de.example;\n\npublic class Base {\n\n    public @interface Test {\n    }\n}\n");
+        writeSource("test/de/example/Helper.java",
+                "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nclass Helper extends Base {\n\n    @Test\n    void helps() {\n    }\n}\n");
+
+        // javac binds @Test in Helper to the inherited Base.Test, but the analysis does not follow supertypes, so Helper counts as a test class without a
+        // policy; the error only ever makes the repository unsupported.
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.Helper");
+    }
+
+    @Test
     void aTestClassThatOnlyUsesJupiterAresTestIsUnsupported() throws IOException {
         writeBuildFile();
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");

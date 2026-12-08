@@ -315,6 +315,8 @@ final class AresTestSources {
     /**
      * Java resolves a simple type name first to a type the file declares, then to a single-type import, and only then to a type of the package or of a
      * wildcard import (JLS 6.4.1, 7.5). Which types the package and the wildcard imports provide is not known here, so only the first two can rule a name out.
+     * A member type that a class inherits from its supertype shadows the name in the body of the class as well (JLS 8.5), but the supertypes are not
+     * known here either; such a name is read as the imported type, so a method is taken for a test, which can only make a test class unsupported.
      *
      * @return whether the simple name used at the offset may refer to the type with the qualified name
      */
@@ -592,7 +594,9 @@ final class AresTestSources {
 
     /**
      * Finds the uses of an Ares 2 Jupiter annotation. The fully qualified name always refers to Ares; the simple name does if the file imports it, directly
-     * or with a wildcard import of its package while no other type of that name is imported or declared in the package of the file.
+     * or with a wildcard import of its package while no other type of that name is imported or declared in the package of the file. A member type of that
+     * name inherited from a supertype is not considered, see {@link #simpleNameMayReferTo}; for {@code @PublicTest} and {@code @HiddenTest} in the body
+     * of a class this would take a method for an Ares test, but only if a supertype declares its own annotation of that name.
      *
      * @param packageTypes the simple names of the types the package of the file declares, as far as they are named like an Ares annotation
      * @return the offsets of the {@code @} of every use
