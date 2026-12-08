@@ -314,6 +314,8 @@ class TestRepositoryFilesTest {
     @Test
     void ignoresAresVersionsInGradleStrings() {
         assertThat(TestRepositoryFiles.parseAresVersion("def example = \"aresVersion = '2.3.0'\"\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+        // A string within an interpolation is part of the string around it.
+        assertThat(TestRepositoryFiles.parseAresVersion("def example = \"${ \"aresVersion = '9.9.9'\" }\"\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
     }
 
     @ParameterizedTest
@@ -338,6 +340,31 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"org.example:${'hint'}:1.0\" }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation 'org.example:hint:1.0' }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"org.example:\\${hint}:1.0\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"note\" ? ares1 : ''}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"\"\"${\"note\" ? ares1 : ''}\"\"\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"${ares1}\"}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"}\" ? ares1 : ''}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${({ -> '' })() + ares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${({ -> '}' })() + ares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${[1].collect { it }.isEmpty() ? '' : ares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$ares1/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$ ${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = /\\$ares1/ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/\\$ares1/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${\"x\" ? ares1 : ''}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${ /}/ + ares1 }\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${ $/}/$ + ares1 }\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\\nares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$hint/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$ares1/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$/$ares1/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$$ares1/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$${ares1}/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef note = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"note\"}:1.0\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef note = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"x\"} note\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"org.example:${'{'}:hint}\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"org.example:${({ -> '}' })()}:hint\" }\\n||false",
             "|<!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties>|false",
             "|<properties><ares.version>2.2.1</ares.version></properties><dependency><artifactId> artemis-java-test-sandbox </artifactId></dependency>|true" })
     void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
@@ -411,6 +438,19 @@ class TestRepositoryFilesTest {
         assertThat((long) unclosed.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
 
         assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(escaped, null))).isFalse();
+        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(unclosed, null))).isFalse();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsDeeplyNestedInterpolationsQuickly() {
+        // Strings within interpolations are read on a stack, without recursion, and each character once.
+        String ares1 = "def ares1 = 'de.tum.in.ase:artemis-java-test-sandbox'\n";
+        String closed = ares1 + "dependencies { testImplementation " + "\"${".repeat(150_000) + "ares1" + "}\"".repeat(150_000) + " }\n";
+        String unclosed = ares1 + "dependencies { testImplementation " + "\"${".repeat(150_000) + "ares1 }\n";
+        assertThat((long) closed.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(closed, null))).isTrue();
         assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(unclosed, null))).isFalse();
     }
 
