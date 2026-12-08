@@ -34,6 +34,8 @@ export class LoginService {
     private session = {};
     /** Whether the session this client was in has ended, so that the next account that signs in starts a new one. */
     private sessionEnded = false;
+    /** The login of the account whose session this client is in; undefined while it does not know of one. */
+    private sessionLogin?: string;
     /** How many sign-outs of this session that the account asked for wait for the answer of the server. */
     private ownLogoutsUnderWay = 0;
 
@@ -45,6 +47,7 @@ export class LoginService {
         return new Promise<void>((resolve, reject) => {
             this.authServerProvider.login(credentials).subscribe({
                 next: () => {
+                    this.startSession(undefined);
                     void this.accountService.identity(true).then(() => {
                         resolve();
                     });
@@ -66,6 +69,7 @@ export class LoginService {
         return new Promise<void>((resolve, reject) => {
             this.authServerProvider.loginSAML2(rememberMe).subscribe({
                 next: () => {
+                    this.startSession(undefined);
                     void this.accountService.identity(true).then(() => {
                         resolve();
                     });
@@ -162,6 +166,7 @@ export class LoginService {
             this.ownLogoutsUnderWay--;
         }
         this.sessionEnded = true;
+        this.sessionLogin = undefined;
         this.accountService.authenticate(undefined);
         this.alertService.closeAll();
         void this.router.navigateByUrl('/sign-in');
@@ -171,18 +176,34 @@ export class LoginService {
     }
 
     /**
-     * The session this client is in, read at this moment: an account that signed in after the session before it ended starts a new one, however it signed in.
-     * With a passkey, for instance, this service is not called at all, so only the identity of the account tells it that a session started.
+     * The session this client is in, read at this moment. An account that is signed in after the session before it ended starts a new one, and so does an
+     * account that is signed in in place of another one. Which way it signed in does not matter: with a passkey, for instance, this service is not called
+     * at all, so only the identity of the account tells it that a session started. That the client reads the identity of the same account again, which
+     * clears it and sets it anew, starts none: a sign-out that is under way still ends the session it was asked to end.
      *
      * @returns the session this client is in now
      */
     private currentSession(): object {
-        if (this.sessionEnded && this.accountService.userIdentity()) {
-            this.session = {};
-            this.sessionEnded = false;
-            this.ownLogoutsUnderWay = 0;
+        const login = this.accountService.userIdentity()?.login;
+        if (login && (this.sessionEnded || (this.sessionLogin !== undefined && login !== this.sessionLogin))) {
+            this.startSession(login);
+        } else if (login && this.sessionLogin === undefined) {
+            // The session this client was in when it learnt of it, e.g. the one it was started in.
+            this.sessionLogin = login;
         }
         return this.session;
+    }
+
+    /**
+     * A new session starts: no sign-out of the session before it, however late its answer arrives, ends it or says anything about it.
+     *
+     * @param login the login of the account of the new session; undefined while the client is still reading it
+     */
+    private startSession(login: string | undefined): void {
+        this.session = {};
+        this.sessionEnded = false;
+        this.sessionLogin = login;
+        this.ownLogoutsUnderWay = 0;
     }
 
     lastLogoutWasForceful(): boolean {

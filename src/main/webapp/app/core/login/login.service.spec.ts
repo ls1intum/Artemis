@@ -270,6 +270,50 @@ describe('LoginService', () => {
             expect(authenticateStub).not.toHaveBeenCalled();
         });
 
+        it('should start a new session when an account signs in before the sign-out from before has finished', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+            vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            vi.spyOn(accountService, 'identity').mockImplementation(async () => {
+                signInAgain();
+                return undefined;
+            });
+            signInAgain();
+
+            // The account asks to leave and signs in again before the server answers that, without a sign-out in between.
+            loginService.logout(true);
+            await loginService.login(new Credentials('testuser', 'password', true));
+            authenticateStub.mockClear();
+            navigateByUrlStub.mockClear();
+            const reportedBefore = loginService.lastLogout();
+            beforeTheSignIn.complete();
+
+            // The new session is neither signed out nor reported as ended, and the sign-out from before does not count for it.
+            expect(authenticateStub).not.toHaveBeenCalled();
+            expect(navigateByUrlStub).not.toHaveBeenCalled();
+            expect(loginService.lastLogout()).toBe(reportedBefore);
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should start a new session when another account is signed in before the sign-out from before has finished', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+            signInAgain('instructor1');
+
+            loginService.logout(true);
+            // Another account is signed in, e.g. with a passkey, which does not go through this service.
+            signInAgain('instructor2');
+            authenticateStub.mockClear();
+            beforeTheSignIn.complete();
+
+            expect(authenticateStub).not.toHaveBeenCalled();
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
         it('should keep the session while the client only reads the identity of the account again', () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             const ownLogout = new Subject<object>();

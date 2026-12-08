@@ -428,7 +428,14 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
             providers: [
                 provideHttpClient(),
                 provideHttpClientTesting(),
-                { provide: AccountService, useValue: { userIdentity: account, authenticate: (identity?: { login: string }) => account.set(identity) } },
+                {
+                    provide: AccountService,
+                    useValue: {
+                        userIdentity: account,
+                        authenticate: (identity?: { login: string }) => account.set(identity),
+                        identity: () => Promise.resolve(account()),
+                    },
+                },
                 { provide: Router, useClass: MockRouter },
                 MockProvider(AlertService),
                 // Like the real one without a pending launch: it clears what the client kept of the session.
@@ -527,6 +534,30 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
         loadThePageAgain();
         signIn(LOGIN);
         expect(inStorage()).toContain(LOGIN);
+        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+    });
+
+    it('keeps the save of a session that began before the sign-out of the session before it was answered', async () => {
+        // The account asks to leave and signs in again before the server answers that.
+        loginService.logout(true);
+        const signingIn = loginService.login({ username: LOGIN, password: 'password', rememberMe: false });
+        TestBed.inject(HttpTestingController).expectOne('api/core/public/authenticate').flush({});
+        account.set({ login: LOGIN });
+        await signingIn;
+        TestBed.tick();
+        service.keep(EXERCISE_ID, SAVE);
+
+        signedOutAtServer();
+        TestBed.tick();
+
+        // The answer belongs to the session before, so it says nothing about this one.
+        expect(inStorage()).toContain(LOGIN);
+        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+        // A forced sign-out of this session keeps the save for its account, as it does in any other session.
+        loginService.logout(false);
+        TestBed.tick();
+        expect(inStorage()).toContain(LOGIN);
+        signIn(LOGIN);
         expect(service.open(EXERCISE_ID)).toEqual(SAVE);
     });
 
