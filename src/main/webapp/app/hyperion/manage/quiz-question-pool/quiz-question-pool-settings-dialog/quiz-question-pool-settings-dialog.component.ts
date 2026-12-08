@@ -122,7 +122,7 @@ export class QuizQuestionPoolSettingsDialogComponent {
         this.change({ explanationsEnabled: enabled });
     }
 
-    /** Sets whether students get only the questions an instructor marked as reviewed, in practice and in quizzes created from the pool. */
+    /** Sets whether students get only the questions marked as reviewed, in practice and in quizzes created from the pool. */
     setOnlyReviewedQuestions(enabled: boolean): void {
         this.change({ onlyReviewedQuestions: enabled });
     }

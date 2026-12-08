@@ -16,7 +16,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * DTO describing one question of a course's quiz question pool: a question the filter accepted, in use or not, such as one an instructor
- * excluded. It goes only to editors and instructors, since it names the instructor who reviewed the question.
+ * excluded. It goes only to editors and instructors, since it names who reviewed and who edited the question.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @Schema(description = "One question of a course's quiz question pool, which the filter accepted")
@@ -34,7 +34,8 @@ public record QuizQuestionPoolItemDTO(@NotNull @Schema(description = "Id of the 
         @Valid @Schema(description = "The question") @Nullable GeneratedQuizQuestionDTO question,
         @Schema(description = "Model that generated the question") @Nullable String generatorModel,
         @Schema(description = "Model that judged the question") @Nullable String judgeModel, @NotNull @Schema(description = "When the item last changed") ZonedDateTime updatedAt,
-        @Schema(description = "When an instructor last edited the question, absent while the question is as generated and accepted; the question shown is the edited one") @Nullable ZonedDateTime editedAt,
+        @Schema(description = "When the question was last edited, absent while the question is as generated and accepted; the question shown is the edited one") @Nullable ZonedDateTime editedAt,
+        @Schema(description = "Name of the editor or instructor who saved the last edit, absent while the question is not edited and when the editor is unknown, as for an edit saved before editors were recorded or after the editor's account was deleted") @Nullable String editorName,
         @Schema(description = "Whether the question was written for an earlier version of its lecture unit's material: the material changed after an instructor edited it, and no edit was saved since, also when the edit was reverted") boolean materialChanged,
         @Schema(description = "Id of the lecture of the question's lecture unit") @Nullable Long lectureId,
         @Schema(description = "Title of the lecture of the question's lecture unit") @Nullable String lectureTitle,

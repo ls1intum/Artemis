@@ -30,10 +30,10 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUnitCompetencyDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUserDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO;
-import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewerDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO;
@@ -754,14 +754,14 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @return one entry per item whose reviewer is known
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewerDTO(item.id, reviewer.firstName, reviewer.lastName, reviewer.login)
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUserDTO(item.id, reviewer.firstName, reviewer.lastName, reviewer.login)
             FROM QuizQuestionPoolItem item
                 JOIN User reviewer ON reviewer.id = item.reviewerId
             WHERE item.id IN :itemIds
                 AND item.reviewedAt IS NOT NULL
                 AND reviewer.deleted = FALSE
             """)
-    List<QuizQuestionPoolReviewerDTO> findReviewersByItemIds(@Param("itemIds") Collection<Long> itemIds);
+    List<QuizQuestionPoolItemUserDTO> findReviewersByItemIds(@Param("itemIds") Collection<Long> itemIds);
 
     /**
      * Returns the display names of the instructors who marked the given items as reviewed, see {@link #findReviewersByItemIds}.
@@ -773,7 +773,37 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
         if (itemIds.isEmpty()) {
             return Map.of();
         }
-        return findReviewersByItemIds(itemIds).stream().collect(Collectors.toMap(QuizQuestionPoolReviewerDTO::itemId, QuizQuestionPoolReviewerDTO::name, (first, second) -> first));
+        return findReviewersByItemIds(itemIds).stream().collect(Collectors.toMap(QuizQuestionPoolItemUserDTO::itemId, QuizQuestionPoolItemUserDTO::name, (first, second) -> first));
+    }
+
+    /**
+     * Lists the names of the editors and instructors who saved the last edit of the given items. An item that is not edited, whose edit was saved
+     * before editors were recorded, or whose editor's account was deleted is absent.
+     *
+     * @param itemIds the items
+     * @return one entry per item whose editor is known
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUserDTO(item.id, editor.firstName, editor.lastName, editor.login)
+            FROM QuizQuestionPoolItem item
+                JOIN User editor ON editor.id = item.editorId
+            WHERE item.id IN :itemIds
+                AND item.editedAt IS NOT NULL
+                AND editor.deleted = FALSE
+            """)
+    List<QuizQuestionPoolItemUserDTO> findEditorsByItemIds(@Param("itemIds") Collection<Long> itemIds);
+
+    /**
+     * Returns the display names of the editors and instructors who saved the last edit of the given items, see {@link #findEditorsByItemIds}.
+     *
+     * @param itemIds the items
+     * @return the editor's name by item id, for every item whose editor is known
+     */
+    default Map<Long, String> findEditorNamesPerItem(Collection<Long> itemIds) {
+        if (itemIds.isEmpty()) {
+            return Map.of();
+        }
+        return findEditorsByItemIds(itemIds).stream().collect(Collectors.toMap(QuizQuestionPoolItemUserDTO::itemId, QuizQuestionPoolItemUserDTO::name, (first, second) -> first));
     }
 
     /**
@@ -845,7 +875,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int markMaterialChangedOfRemainingItems(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("now") ZonedDateTime now);
 
     /**
-     * Stores an instructor's edit of a question, unless another write changed the item since the caller read it. The edit is written against
+     * Stores the edit of a question and who saved it, unless another write changed the item since the caller read it. The edit is written against
      * the current material, so it clears the mark that the question was written for earlier material. An edit is no review, so it also clears
      * the mark that the question is reviewed: the edited question needs a review of its own.
      *
@@ -854,6 +884,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @param question         the edited question
      * @param originalQuestion the question as generated and accepted: the stored question on the first edit, the stored original on later ones
      * @param testedLines      the lines the question tests, {@code null} when they belong to earlier material
+     * @param editorId         the editor or instructor who saved the edit
      * @param now              the time of the edit
      * @return 1 when the edit was stored, 0 when the item had changed or no longer exists
      */
@@ -861,16 +892,18 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolItem item
-            SET item.question = :question, item.originalQuestion = :originalQuestion, item.testedLines = :testedLines, item.editedAt = :now, item.materialChanged = FALSE,
-                item.reviewerId = NULL, item.reviewedAt = NULL, item.updatedAt = :now, item.version = item.version + 1
+            SET item.question = :question, item.originalQuestion = :originalQuestion, item.testedLines = :testedLines, item.editedAt = :now, item.editorId = :editorId,
+                item.materialChanged = FALSE, item.reviewerId = NULL, item.reviewedAt = NULL, item.updatedAt = :now, item.version = item.version + 1
             WHERE item.id = :itemId AND item.version = :version
             """)
     int updateEditedQuestion(@Param("itemId") long itemId, @Param("version") long version, @Param("question") GeneratedQuizQuestionDTO question,
-            @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion, @Param("testedLines") @Nullable List<String> testedLines, @Param("now") ZonedDateTime now);
+            @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion, @Param("testedLines") @Nullable List<String> testedLines, @Param("editorId") long editorId,
+            @Param("now") ZonedDateTime now);
 
     /**
      * Restores the question as generated and accepted in place of an instructor's edit, unless another write changed the item since the caller
-     * read it, and forgets the edit. A question whose material changed after the edit keeps that mark, since its original was generated from
+     * read it, and forgets the edit with its editor. A question whose material changed after the edit keeps that mark, since its original was
+     * generated from
      * the earlier material. The mark that the question is reviewed stays as it is: creating an edit creates no review, so reverting one removes
      * none.
      *
@@ -884,7 +917,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolItem item
-            SET item.question = :originalQuestion, item.originalQuestion = NULL, item.editedAt = NULL, item.updatedAt = :now, item.version = item.version + 1
+            SET item.question = :originalQuestion, item.originalQuestion = NULL, item.editedAt = NULL, item.editorId = NULL, item.updatedAt = :now,
+                item.version = item.version + 1
             WHERE item.id = :itemId AND item.version = :version
             """)
     int revertEditedQuestion(@Param("itemId") long itemId, @Param("version") long version, @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion,

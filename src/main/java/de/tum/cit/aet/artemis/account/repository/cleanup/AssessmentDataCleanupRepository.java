@@ -103,6 +103,29 @@ public interface AssessmentDataCleanupRepository extends ArtemisJpaRepository<Co
     int detachReviewedQuizQuestionPoolItems(@Param("userId") long userId);
 
     @Query("""
+            SELECT item.editorId AS userId, COUNT(item) AS count
+            FROM QuizQuestionPoolItem item
+            WHERE item.editorId IN :userIds
+            GROUP BY item.editorId
+            """)
+    List<UserReferenceCount> countEditedQuizQuestionPoolItems(@Param("userIds") Collection<Long> userIds);
+
+    /**
+     * Removes the account from the Smart Quizzes questions whose last edit it saved. The questions stay edited, without an editor.
+     *
+     * @param userId the account being deleted
+     * @return how many questions were detached
+     */
+    @Modifying
+    @Transactional // ok because of update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.editorId = NULL
+            WHERE item.editorId = :userId
+            """)
+    int detachEditedQuizQuestionPoolItems(@Param("userId") long userId);
+
+    @Query("""
             SELECT result.assessor.id AS userId, COUNT(result) AS count
             FROM Result result
             WHERE result.assessor.id IN :userIds

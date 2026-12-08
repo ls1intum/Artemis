@@ -41,9 +41,9 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
  * course that uses only reviewed questions also requires an instructor to have marked it as reviewed ({@code reviewedAt}). Excluding or editing a
  * question clears that mark.
  * An instructor can edit a question the filter accepted: {@code question} then holds the edited version, {@code originalQuestion} the question
- * as generated and accepted, and {@code editedAt} the time of the last edit; reverting restores the original. When the lecture unit's
- * material changes after generation, the unit's items are deleted and generated anew, except edited questions, which are kept with
- * {@code materialChanged} set. Drawing a question into a quiz increments {@code selectionCount} and sets {@code lastSelectedAt}.
+ * as generated and accepted, {@code editedAt} the time of the last edit and {@code editorId} who saved it; reverting restores the original.
+ * When the lecture unit's material changes after generation, the unit's items are deleted and generated anew, except edited questions, which
+ * are kept with {@code materialChanged} set. Drawing a question into a quiz increments {@code selectionCount} and sets {@code lastSelectedAt}.
  */
 @Entity
 @Table(name = "quiz_question_pool_item")
@@ -158,6 +158,15 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Column(name = "edited_at")
     @Nullable
     private ZonedDateTime editedAt;
+
+    /**
+     * The account of the editor or instructor who saved the last edit; {@code null} while the question is not edited, for an edit saved before
+     * editors were recorded, and after that account was deleted, which detaches it. A plain id, with a foreign key to the account in the
+     * database, rather than an association, so that the question is not loaded with its editor.
+     */
+    @Column(name = "editor_id")
+    @Nullable
+    private Long editorId;
 
     /**
      * Whether the material of the lecture unit changed after an instructor edited the question. A change of material deletes the unit's other
@@ -409,6 +418,11 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Nullable
     public ZonedDateTime getEditedAt() {
         return editedAt;
+    }
+
+    @Nullable
+    public Long getEditorId() {
+        return editorId;
     }
 
     public boolean isMaterialChanged() {

@@ -9,8 +9,21 @@
 <ng-template #figureTooltip>
     <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.list.onFigureDescriptionHint' | artemisTranslate }}</p>
 </ng-template>
+<!-- Who saved the last edit and when, formatted like the reviewed mark; an edit whose editor is unknown names only the time. -->
 <ng-template #editedTooltip>
-    <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.edit.editedHint' | artemisTranslate: { date: question.editedAt | artemisDate: 'short' } }}</p>
+    <p class="m-0">
+        @if (question.editorName) {
+            {{
+                'artemisApp.hyperion.quizQuestionPool.edit.editedBy'
+                    | artemisTranslate: { name: question.editorName, date: question.editedAt | artemisDate: 'short-date', time: question.editedAt | artemisDate: 'time' }
+            }}
+        } @else {
+            {{
+                'artemisApp.hyperion.quizQuestionPool.edit.editedOn'
+                    | artemisTranslate: { date: question.editedAt | artemisDate: 'short-date', time: question.editedAt | artemisDate: 'time' }
+            }}
+        }
+    </p>
 </ng-template>
 <ng-template #outdatedTooltip>
     <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.list.outdatedHint' | artemisTranslate }}</p>

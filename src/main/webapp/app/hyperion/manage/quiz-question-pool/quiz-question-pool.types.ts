@@ -1,6 +1,6 @@
 import { GeneratedQuestion, GeneratedQuestionType, GenerationLanguage } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
 
-/** Whether an instructor excluded a question of the pool: a question that is not excluded is used. */
+/** Whether a question of the pool was excluded: a question that is not excluded is used. */
 export type PoolReviewState = 'PENDING' | 'EXCLUDED';
 
 export type PoolDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
@@ -17,7 +17,7 @@ export interface PoolQuestion {
     difficulty: PoolDifficulty;
     reviewState: PoolReviewState;
     /**
-     * When an instructor marked the question as reviewed; absent while it is not reviewed. Excluding or editing the question removes the mark. A
+     * When the question was marked as reviewed; absent while it is not reviewed. Excluding or editing the question removes the mark. A
      * course that gives students only reviewed questions uses a question only while it is reviewed.
      */
     reviewedAt?: string;
@@ -31,8 +31,10 @@ export interface PoolQuestion {
     updatedAt: string;
     /** The version of the item, which an edit names, so that the server refuses the edit of a question that changed since it was loaded. */
     version: number;
-    /** When an instructor last edited the question; absent while the question is as generated. The question shown is the edited one. */
+    /** When the question was last edited; absent while the question is as generated. The question shown is the edited one. */
     editedAt?: string;
+    /** The name of the editor or instructor who saved the last edit; absent while the question is not edited and when the editor is unknown. */
+    editorName?: string;
     /**
      * Whether the question was written for an earlier version of its lecture unit's material: the material changed after an instructor edited it,
      * and no edit was saved since, also when the edit was reverted.
@@ -150,7 +152,7 @@ export interface PoolSettings {
     transcriptsEnabled: boolean;
     /** Whether the material of a lecture unit with slides also holds what the figure on each slide shows beyond its text, as a language model describes it. */
     visualAnalysisEnabled: boolean;
-    /** Whether students get only the questions an instructor marked as reviewed, in practice and in quizzes created from the pool. */
+    /** Whether students get only the questions marked as reviewed, in practice and in quizzes created from the pool. */
     onlyReviewedQuestions: boolean;
 }
 

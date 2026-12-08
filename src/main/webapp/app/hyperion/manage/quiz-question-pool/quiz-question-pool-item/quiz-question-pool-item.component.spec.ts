@@ -11,6 +11,8 @@ import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice
 import { QuizQuestionPoolItemEditorComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-item-editor/quiz-question-pool-item-editor.component';
 import { QuizQuestionPoolService } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.service';
 import { PoolQuestion, PoolQuestionView } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
+import hyperionEn from 'src/main/webapp/i18n/en/hyperion.json';
+import hyperionDe from 'src/main/webapp/i18n/de/hyperion.json';
 
 describe('QuizQuestionPoolItemComponent', () => {
     let fixture: ComponentFixture<QuizQuestionPoolItemComponent>;
@@ -504,10 +506,42 @@ describe('QuizQuestionPoolItemComponent', () => {
         component.revert.subscribe(reverted);
 
         expect(query('pool-edited-7').nativeElement.textContent).toContain('artemisApp.hyperion.quizQuestionPool.edit.edited');
+        // editors edit as well, so the tag names no role
+        expect(hyperionEn.artemisApp.hyperion.quizQuestionPool.edit.edited).toBe('Edited');
+        expect(hyperionDe.artemisApp.hyperion.quizQuestionPool.edit.edited).toBe('Bearbeitet');
         expect(query('pool-outdated-7')).toBeNull();
         query('pool-revert-7').nativeElement.click();
 
         expect(reverted).toHaveBeenCalledWith(7);
+    });
+
+    it('should name the editor and the date and time of the last edit in the tooltip of the edited tag', async () => {
+        setup(view({ ...EDITED, editorName: 'Grace Hopper' }), true, 1);
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+
+        const tooltip = await tooltipOf('pool-edited-7');
+
+        expect(tooltip).toContain('artemisApp.hyperion.quizQuestionPool.edit.editedBy');
+        expect(tooltip).not.toContain('artemisApp.hyperion.quizQuestionPool.edit.editedOn');
+        expect(instant).toHaveBeenCalledWith(
+            'artemisApp.hyperion.quizQuestionPool.edit.editedBy',
+            expect.objectContaining({ name: 'Grace Hopper', date: expect.stringMatching(/\S/), time: expect.stringMatching(/\d{2}:\d{2}/) }),
+        );
+    });
+
+    it('should give the date and time of an edit whose editor is unknown', async () => {
+        setup(view(EDITED), true, 1);
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+
+        const tooltip = await tooltipOf('pool-edited-7');
+
+        expect(tooltip).toContain('artemisApp.hyperion.quizQuestionPool.edit.editedOn');
+        expect(tooltip).not.toContain('artemisApp.hyperion.quizQuestionPool.edit.editedBy');
+        expect(instant).toHaveBeenCalledWith(
+            'artemisApp.hyperion.quizQuestionPool.edit.editedOn',
+            expect.objectContaining({ date: expect.stringMatching(/\S/), time: expect.stringMatching(/\d{2}:\d{2}/) }),
+        );
+        expect(instant).not.toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.edit.editedBy', expect.anything());
     });
 
     it('should tag an edited question whose material changed since as outdated and still offer to revert it', async () => {

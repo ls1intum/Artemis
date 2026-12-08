@@ -103,8 +103,8 @@ const POLL_TIMEOUT_MS = 10000;
 
 /**
  * The per-course page of Hyperion's quiz question pool: progress and build trigger, the course's pool settings, and the pool's
- * questions grouped by lecture unit: those the filter accepted, which are used unless an instructor excludes them and, in a course that gives
- * students only reviewed questions, once an instructor marks them as reviewed.
+ * questions grouped by lecture unit: those the filter accepted, which are used unless they are excluded and, in a course that gives students
+ * only reviewed questions, once they are marked as reviewed.
  */
 @Component({
     selector: 'jhi-quiz-question-pool',

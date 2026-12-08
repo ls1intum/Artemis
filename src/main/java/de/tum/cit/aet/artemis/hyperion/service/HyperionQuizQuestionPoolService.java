@@ -656,20 +656,22 @@ public class HyperionQuizQuestionPoolService {
      * ({@link HyperionQuizQuestionChecks#defectOf}) with the course's range of correct options for a multiple-choice question; neither the filter
      * nor the check of the option lengths judges an instructor's edit. The edit names the version of the item it was made on, and an edit of an
      * item that changed since, such as by another instructor's edit, is refused, so that it overwrites nothing it did not show. The first edit
-     * keeps the question as generated and accepted, so that the edit can be reverted. An edit is written against the current material, so it clears the mark that the question was
+     * keeps the question as generated and accepted, so that the edit can be reverted, and every edit records who saved it. An edit is written
+     * against the current material, so it clears the mark that the question was
      * written for earlier material. An edit is no review: it also removes the mark that the question is reviewed. An edit that changes nothing
      * leaves the question as it is, reviewed or not. Pool questions carry no hints, and the edit has none.
      *
      * @param courseId   the course the question must belong to
      * @param questionId the pool item
      * @param edit       the edited question
+     * @param editorId   the editor or instructor who saves the edit
      * @return the updated item
      * @throws EntityNotFoundException  if no such item exists in the course
      * @throws BadRequestAlertException if the filter has not accepted the question, or the edited question fails a check, which the error names
      *                                      as {@code defect} with the course's range of correct options
      * @throws ConflictException        if the item changed since the version the edit was made on, also while the edit was checked
      */
-    public QuizQuestionPoolItemDTO editQuestion(long courseId, long questionId, QuizQuestionPoolEditDTO edit) {
+    public QuizQuestionPoolItemDTO editQuestion(long courseId, long questionId, QuizQuestionPoolEditDTO edit, long editorId) {
         QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
         if (!item.getVersion().equals(edit.version())) {
             throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
@@ -693,7 +695,7 @@ public class HyperionQuizQuestionPoolService {
         GeneratedQuizQuestionDTO original = item.getOriginalQuestion() != null ? item.getOriginalQuestion() : current;
         // the edit clears the mark of earlier material, so the lines a question of earlier material named, which number that material, go with it
         List<String> testedLines = item.isMaterialChanged() ? null : item.getTestedLines();
-        if (itemRepository.updateEditedQuestion(questionId, edit.version(), edited, original, testedLines, ZonedDateTime.now()) == 0) {
+        if (itemRepository.updateEditedQuestion(questionId, edit.version(), edited, original, testedLines, editorId, ZonedDateTime.now()) == 0) {
             throw new ConflictException("The question changed while it was edited", "QuizQuestionPool", "questionChanged");
         }
         log.info("Quiz question pool of course [{}]: {} edited question [{}]", courseId, currentUser(), questionId);
@@ -701,7 +703,8 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Restores the question as generated and accepted in place of an instructor's edit. A question whose material changed after the edit stays
+     * Restores the question as generated and accepted in place of an instructor's edit, which forgets its editor. A question whose material
+     * changed after the edit stays
      * marked as written for the earlier material, since its original was generated from that material. The revert keeps the mark that the
      * question is reviewed: creating an edit creates no review, so reverting one removes none.
      *
@@ -887,8 +890,8 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Maps items to their DTOs with the competencies each assesses, the name of its lecture unit and the name of the instructor who reviewed it.
-     * These DTOs go only to editors and instructors.
+     * Maps items to their DTOs with the competencies each assesses, the name of its lecture unit, the name of the instructor who reviewed it and
+     * that of the editor or instructor who saved its last edit. These DTOs go only to editors and instructors.
      *
      * @param items      the items
      * @param questionOf the question to show of an item
@@ -900,22 +903,24 @@ public class HyperionQuizQuestionPoolService {
         Map<Long, Set<Long>> competencyIds = itemRepository.findCompetencyIdsPerItem(items.stream().map(QuizQuestionPoolItem::getId).toList());
         Map<Long, String> reviewerNames = itemRepository
                 .findReviewerNamesPerItem(items.stream().filter(item -> item.getReviewedAt() != null && item.getReviewerId() != null).map(QuizQuestionPoolItem::getId).toList());
+        Map<Long, String> editorNames = itemRepository
+                .findEditorNamesPerItem(items.stream().filter(item -> item.getEditedAt() != null && item.getEditorId() != null).map(QuizQuestionPoolItem::getId).toList());
         Map<Long, UnitInfo> units = unitInfosOf(items);
         UnitInfo unknown = new UnitInfo(null, null, null, null, null);
         return items.stream()
                 .map(item -> toDTO(item, questionOf.apply(item),
                         competencyIds.getOrDefault(item.getId(), Set.of()).stream().map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList(),
-                        units.getOrDefault(item.getLectureUnitId(), unknown), reviewerNames.get(item.getId())))
+                        units.getOrDefault(item.getLectureUnitId(), unknown), reviewerNames.get(item.getId()), editorNames.get(item.getId())))
                 .toList();
     }
 
     private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItem item, @Nullable GeneratedQuizQuestionDTO question, List<QuizQuestionPoolCompetencyDTO> competencies,
-            UnitInfo unit, @Nullable String reviewerName) {
+            UnitInfo unit, @Nullable String reviewerName, @Nullable String editorName) {
         // the pages a question of earlier material names number that material, not the stored PDF
         List<Integer> testedPages = unit.slidesLink() == null || item.isMaterialChanged() ? List.of() : testedPagesOf(item);
         return new QuizQuestionPoolItemDTO(item.getId(), competencies, item.getLectureUnitId(), unit.name(), item.getLanguage(), item.getQuestionType(), item.getDifficulty(),
                 item.getReviewState(), item.getReviewedAt(), reviewerName, isOnFigureDescription(item), question, item.getGeneratorModel(), item.getJudgeModel(),
-                item.getUpdatedAt(), item.getEditedAt(), item.isMaterialChanged(), unit.lectureId(), unit.lectureTitle(), testedPages,
+                item.getUpdatedAt(), item.getEditedAt(), editorName, item.isMaterialChanged(), unit.lectureId(), unit.lectureTitle(), testedPages,
                 testedPages.isEmpty() ? null : unit.slidesLink(), testedPages.isEmpty() ? null : unit.slidesVersion(), item.getVersion());
     }
 

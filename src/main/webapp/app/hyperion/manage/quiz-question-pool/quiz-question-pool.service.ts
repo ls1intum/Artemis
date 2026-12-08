@@ -387,6 +387,7 @@ export class QuizQuestionPoolService {
             updatedAt: item.updatedAt,
             version: item.version,
             editedAt: item.editedAt ?? undefined,
+            editorName: item.editorName ?? undefined,
             materialChanged: !!item.materialChanged,
             lectureId: item.lectureId ?? undefined,
             lectureTitle: item.lectureTitle ?? undefined,

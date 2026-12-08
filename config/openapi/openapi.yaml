@@ -7653,9 +7653,13 @@ components:
         judgeModel: {type: string, description: Model that judged the question}
         updatedAt: {type: string, format: date-time, description: When the item last
             changed}
-        editedAt: {type: string, format: date-time, description: 'When an instructor
-            last edited the question, absent while the question is as generated and
-            accepted; the question shown is the edited one'}
+        editedAt: {type: string, format: date-time, description: 'When the question
+            was last edited, absent while the question is as generated and accepted;
+            the question shown is the edited one'}
+        editorName: {type: string, description: 'Name of the editor or instructor
+            who saved the last edit, absent while the question is not edited and when
+            the editor is unknown, as for an edit saved before editors were recorded
+            or after the editor''s account was deleted'}
         materialChanged: {type: boolean, description: 'Whether the question was written
             for an earlier version of its lecture unit''s material: the material changed
             after an instructor edited it, and no edit was saved since, also when

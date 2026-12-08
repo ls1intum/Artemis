@@ -243,8 +243,8 @@ such as a new lecture, does not close it again.
 
 Students can start an ungraded quiz once the pool contains eligible questions from released lecture units.
 Questions need no approval: every question the automated review accepts is used unless you exclude it, and a question
-the review rejects is never used. If you turn on **Only give students reviewed questions**, a question is used only once an
-instructor marked it as **Reviewed**. Students who open
+the review rejects is never used. If you turn on **Only give students reviewed questions**, a question is used only once it
+was marked as **Reviewed**. Students who open
 the tab before questions are ready see a waiting message. For attachment units, students can practice once both the unit and the
 attachment are available. Practice withholds questions from the entire unit while any slide is hidden or the attachment
 has a separate student PDF, because the pool uses the original PDF to generate questions.
@@ -283,7 +283,7 @@ The advanced settings also hold four switches, all off by default:
 - **Show explanations to students**: every question is generated with an explanation of the question and of each
   answer option, and you always see them while reviewing. Students see them in quizzes created from the pool and in
   practice only when this is on.
-- **Only give students reviewed questions**: practice and **Create quiz from pool** use only the questions an instructor
+- **Only give students reviewed questions**: practice and **Create quiz from pool** use only the questions
   marked as **Reviewed**, and the create-quiz dialog counts only those. Unreviewed questions are held back while this is
   on and stay listed on the page, so you can review them there. While this is on, student practice opens only when you turn
   it on by hand; until a question is reviewed, students who open it see that no practice questions are available yet.
@@ -323,7 +323,7 @@ to see who reviewed the question and when, such as "Reviewed by Ada Lovelace on 
 is unknown, such as an approval from an earlier version of Smart Quizzes or one whose reviewer's account was deleted, shows
 only the date and time. A review is always a deliberate tick: excluding a question and saving an edit of it remove the
 tick, and the box is disabled while the question is excluded. **Revert to original** keeps the tick, since an edit is no
-review and undoing one removes none. If another instructor edited the question
+review and undoing one removes none. If someone else edited the question
 after your page loaded it, the tick is refused and the page loads the current version, so that you review what students
 would get. The mark only matters while **Only give students reviewed questions** is on.
 
@@ -335,8 +335,9 @@ option with the checkboxes of a multiple-choice question; the number of correct 
 generation settings. **Save** checks the edited question like a generated one, for example for empty or duplicate options or
 an option such as "all of the above", and shows at the form what to fix; **Cancel** discards the changes. The question keeps
 its type and the competencies it assesses, and quizzes created from the pool and student practice use the edited version
-from then on. An edited question carries the tag **Edited by an instructor**, also in its folded title line; hover over the
-tag to see when it was edited. **Revert to original** restores the question as the pool generated it, after a confirmation.
+from then on. An edited question carries the tag **Edited**, also in its folded title line; hover over the
+tag to see who saved the last edit and when, such as "Edited by Ada Lovelace on 08.12.2026 at 10:30". An edit saved before
+Smart Quizzes recorded editors, or one whose editor's account was deleted, shows only the date and time. **Revert to original** restores the question as the pool generated it, after a confirmation.
 
 When the material of a lecture unit changes, the next build deletes the unit's questions, the excluded ones included, and
 generates new ones from the current material. Edited questions are kept, so your corrections survive a new upload of the

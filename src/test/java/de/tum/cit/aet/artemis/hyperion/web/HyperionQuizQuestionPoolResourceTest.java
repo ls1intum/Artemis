@@ -1067,7 +1067,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldMarkAQuestionWhoseEditIsRevertedWhileTheUneditedQuestionsOfItsUnitAreReplaced() {
         QuizQuestionPoolItem unedited = saveItemInUse(SINGLE_CHOICE, 0);
         QuizQuestionPoolItem edited = saveItemInUse(SINGLE_CHOICE, 1);
-        itemRepository.updateEditedQuestion(edited.getId(), edited.getVersion(), edited.getQuestion(), edited.getQuestion(), edited.getTestedLines(), ZonedDateTime.now());
+        itemRepository.updateEditedQuestion(edited.getId(), edited.getVersion(), edited.getQuestion(), edited.getQuestion(), edited.getTestedLines(),
+                userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId(), ZonedDateTime.now());
         itemRepository.deleteUneditedByLectureUnit(courseId, firstTextUnit.getId());
         // the instructor reverts the edit before the questions left are marked
         edited = itemRepository.findByIdElseThrow(edited.getId());
@@ -1094,7 +1095,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolItem edited = saveItemInUse(SINGLE_CHOICE, 6);
         withTestedLines(edited, "p6.1");
         edited = itemRepository.findByIdElseThrow(edited.getId());
-        itemRepository.updateEditedQuestion(edited.getId(), edited.getVersion(), edited.getQuestion(), edited.getQuestion(), edited.getTestedLines(), ZonedDateTime.now());
+        itemRepository.updateEditedQuestion(edited.getId(), edited.getVersion(), edited.getQuestion(), edited.getQuestion(), edited.getTestedLines(),
+                userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId(), ZonedDateTime.now());
         edited = itemRepository.findByIdElseThrow(edited.getId());
         ReflectionTestUtils.setField(edited, "materialChanged", true);
         itemRepository.save(edited);
@@ -1984,6 +1986,60 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         stored = itemRepository.findByIdElseThrow(item.getId());
         assertThat(stored.getReviewerId()).isEqualTo(editor.getId());
         assertThat(stored.getReviewedAt()).isNotNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldNameWhoSavedTheLastEditAndForgetItOnRevert() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "editor1");
+        User editor = userUtilService.getUserByLogin(TEST_PREFIX + "editor1");
+        User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        QuizQuestionPoolItem item = saveAcceptedQuestion(SINGLE_CHOICE, QuizQuestionReviewState.PENDING);
+
+        // an editor edits as well as an instructor, and the question names who saved the last edit
+        QuizQuestionPoolItemDTO edited = putEdit(item.getId(), edit("While loops", 0));
+        assertThat(edited.editedAt()).isNotNull();
+        assertThat(edited.editorName()).isEqualTo(editor.getName());
+        assertThat(itemRepository.findByIdElseThrow(item.getId()).getEditorId()).isEqualTo(editor.getId());
+
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        assertThat(putEdit(item.getId(), edit("Do-while loops", 0)).editorName()).isEqualTo(instructor.getName());
+        assertThat(itemRepository.findByIdElseThrow(item.getId()).getEditorId()).isEqualTo(instructor.getId());
+        assertThat(request.get(pool() + "/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).items()).singleElement()
+                .satisfies(listed -> assertThat(listed.editorName()).isEqualTo(instructor.getName()));
+
+        // reverting forgets the edit together with its editor
+        QuizQuestionPoolItemDTO reverted = revert(item.getId());
+        assertThat(reverted.editedAt()).isNull();
+        assertThat(reverted.editorName()).isNull();
+        assertThat(itemRepository.findByIdElseThrow(item.getId()).getEditorId()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldListAnEditWithoutEditorWhenTheEditorIsUnknownOrTheAccountIsGone() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        // an edit saved before editors were recorded has none
+        QuizQuestionPoolItem earlier = saveItemInUse(SINGLE_CHOICE, 1);
+        putEdit(earlier.getId(), edit("Earlier edit", 0));
+        // the account of an editor may also be a legacy tombstone, whose anonymised name is not shown
+        QuizQuestionPoolItem ofTombstone = saveItemInUse(SINGLE_CHOICE, 2);
+        putEdit(ofTombstone.getId(), edit("Edit of a deleted account", 0));
+        User tombstone = userUtilService.createAndSaveUser(TEST_PREFIX + "edittombstone");
+        tombstone.setDeleted(true);
+        userTestRepository.save(tombstone);
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.update("UPDATE quiz_question_pool_item SET editor_id = NULL WHERE id = ?", earlier.getId());
+            jdbcTemplate.update("UPDATE quiz_question_pool_item SET editor_id = ? WHERE id = ?", tombstone.getId(), ofTombstone.getId());
+        });
+
+        Map<Long, QuizQuestionPoolItemDTO> listed = request.get(pool() + "/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).items().stream()
+                .collect(Collectors.toMap(QuizQuestionPoolItemDTO::id, listedItem -> listedItem));
+
+        assertThat(List.of(listed.get(earlier.getId()), listed.get(ofTombstone.getId()))).allSatisfy(question -> {
+            assertThat(question.editedAt()).isNotNull();
+            assertThat(question.editorName()).isNull();
+        });
     }
 
     @Test

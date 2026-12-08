@@ -353,7 +353,7 @@ public class HyperionQuizQuestionPoolResource {
             @Valid @RequestBody QuizQuestionPoolEditDTO edit) {
         log.debug("REST request to edit quiz question pool item [{}] of course [{}]", questionId, courseId);
         courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(poolService.editQuestion(courseId, questionId, edit));
+        return ResponseEntity.ok(poolService.editQuestion(courseId, questionId, edit, userRepository.getUserIdElseThrow()));
     }
 
     /**

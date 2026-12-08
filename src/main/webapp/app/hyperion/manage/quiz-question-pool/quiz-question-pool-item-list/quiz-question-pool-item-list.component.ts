@@ -3,7 +3,7 @@ import { QuizQuestionPoolItemComponent } from 'app/hyperion/manage/quiz-question
 import { PoolQuestion, PoolQuestionView, PoolReviewRequest, PoolReviewedRequest } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
 /**
- * Lists the questions of one part of the pool in pool order: the questions in use and, dimmed in their place, those an instructor excluded. A
+ * Lists the questions of one part of the pool in pool order: the questions in use and, dimmed in their place, the excluded ones. A
  * question in use can be excluded and an excluded one used again, a question that is not excluded can be marked as reviewed, and all can be
  * edited.
  */

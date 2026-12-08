@@ -173,10 +173,11 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void practiceUsesOnlyReviewedQuestionsWhileTheCourseAsksForThemAndNeverNamesTheReviewer() throws Exception {
+    void practiceUsesOnlyReviewedQuestionsWhileTheCourseAsksForThemAndNeverNamesTheReviewerOrTheEditor() throws Exception {
         settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
         String practice = "/api/atlas/courses/" + course.getId() + "/smart-quizzes";
         User reviewer = userUtilService.createAndSaveUser(TEST_PREFIX + "reviewer");
+        User editor = userUtilService.createAndSaveUser(TEST_PREFIX + "poolEditor");
         assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
 
         settingsRepository.updateOnlyReviewedQuestions(course.getId(), true);
@@ -185,6 +186,10 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
         request.post(practice + "/start", null, HttpStatus.BAD_REQUEST);
 
+        // the question was edited before it was reviewed, since an edit removes the review
+        QuizQuestionPoolItem stored = quizQuestionPoolItemRepository.findByIdElseThrow(poolItem1.getId());
+        quizQuestionPoolItemRepository.updateEditedQuestion(stored.getId(), stored.getVersion(), stored.getQuestion(), stored.getQuestion(), stored.getTestedLines(),
+                editor.getId(), ZonedDateTime.now());
         quizQuestionPoolItemRepository.markReviewed(poolItem1.getId(), quizQuestionPoolItemRepository.findByIdElseThrow(poolItem1.getId()).getVersion(), reviewer.getId(),
                 ZonedDateTime.now());
         assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
@@ -194,8 +199,9 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
 
         request.postWithResponseBody(practice + "/sessions/" + session.id() + "/submit", new PracticeSubmissionDTO(List.of()), PracticeSessionReviewDTO.class, HttpStatus.OK);
         String reviewed = request.performMvcRequest(get(practice + "/sessions/" + session.id())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        // what students receive names neither the reviewer nor when the question was reviewed
-        assertThat(List.of(started, reviewed)).allSatisfy(json -> assertThat(json).doesNotContain("reviewer", "reviewedAt", reviewer.getLogin(), reviewer.getLastName()));
+        // what students receive names neither the reviewer nor the editor, nor when the question was reviewed or edited
+        assertThat(List.of(started, reviewed)).allSatisfy(json -> assertThat(json).doesNotContain("reviewer", "reviewedAt", reviewer.getLogin(), reviewer.getLastName(), "editor",
+                "editedAt", editor.getLogin(), editor.getLastName()));
     }
 
     @Test
