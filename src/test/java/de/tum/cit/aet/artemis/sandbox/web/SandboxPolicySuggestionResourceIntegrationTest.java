@@ -7,6 +7,9 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
@@ -27,6 +30,7 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -406,8 +410,9 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
                 suggested.removedPolicyPaths());
 
         // A browser holds the session of one user for all its tabs, so a tab that kept this save may send it once another user is signed in; the commit
-        // would name that user although they did not see the change.
-        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor2"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
+        // would name that user although they did not see the change. The refusal names its own error, so that the dialog can say who has to send it.
+        request.performMvcRequest(put(savePath(TEST_PREFIX + "instructor2")).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(change)))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.message").value("error.sandboxReviewedByAnotherUser"));
 
         assertThat(pushedHead()).isEqualTo(head);
         assertThat(request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), change, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK).commitHash())
