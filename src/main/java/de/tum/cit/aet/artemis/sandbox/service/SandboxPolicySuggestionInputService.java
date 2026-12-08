@@ -176,8 +176,10 @@ public class SandboxPolicySuggestionInputService {
                     passed ? List.of() : AresViolationMessages.parse(message)));
         }
         tests.sort(Comparator.comparing((TestOutcome test) -> String.valueOf(test.testClass())).thenComparing(TestOutcome::testName));
-        String logTail = submission.filter(ProgrammingSubmission::isBuildFailed).map(this::logTail).orElse(null);
-        return new BuildOutcome(build, submission.map(ProgrammingSubmission::getCommitHash).orElse(null), result.getCompletionDate(), true, List.copyOf(tests), logTail);
+        boolean buildFailed = submission.map(ProgrammingSubmission::isBuildFailed).orElse(false);
+        String logTail = buildFailed ? logTail(submission.get()) : null;
+        return new BuildOutcome(build, submission.map(ProgrammingSubmission::getCommitHash).orElse(null), result.getCompletionDate(), true, buildFailed, List.copyOf(tests),
+                logTail);
     }
 
     private @Nullable String logTail(ProgrammingSubmission submission) {

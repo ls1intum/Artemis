@@ -53,7 +53,8 @@ public record SandboxPolicySuggestionDTO(PolicySuggestionState state, ZonedDateT
      *
      * @param build           the repository
      * @param available       whether a build result exists
-     * @param commitHash      the commit of the repository that was built
+     * @param buildFailed     whether the build failed before the tests ran, e.g. because the code does not compile, so that it says nothing about blocked accesses
+     * @param commitHash      the commit the build ran for, which is one of the tests repository if a change of the tests started it
      * @param completedAt     when the build finished
      * @param testCases       how many test cases ran
      * @param failedTestCases how many of them failed
@@ -61,8 +62,8 @@ public record SandboxPolicySuggestionDTO(PolicySuggestionState state, ZonedDateT
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     @Schema(name = "SandboxSuggestionBuildDTO")
-    public record BuildDTO(PolicySuggestionBuild build, boolean available, @Nullable String commitHash, @Nullable ZonedDateTime completedAt, int testCases, int failedTestCases,
-            List<ViolationDTO> violations) {
+    public record BuildDTO(PolicySuggestionBuild build, boolean available, boolean buildFailed, @Nullable String commitHash, @Nullable ZonedDateTime completedAt, int testCases,
+            int failedTestCases, List<ViolationDTO> violations) {
 
         /**
          * Replaces an omitted list, because it is empty, by an empty list.

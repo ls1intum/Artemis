@@ -225,7 +225,12 @@ public final class PolicySuggestionPrompt {
                 return;
             }
             List<TestOutcome> failed = build.tests().stream().filter(test -> !test.passed()).toList();
-            text.append(build.tests().size() - failed.size()).append(" of ").append(build.tests().size()).append(" test cases passed.\n");
+            if (build.buildFailed()) {
+                text.append("The build failed before the tests ran, so it tells nothing about blocked accesses.\n");
+            }
+            else {
+                text.append(build.tests().size() - failed.size()).append(" of ").append(build.tests().size()).append(" test cases passed.\n");
+            }
             if (failed.size() > MAX_FAILED_TESTS) {
                 truncated = true;
             }

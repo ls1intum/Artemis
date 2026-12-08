@@ -49,7 +49,7 @@ public final class PolicySuggestionResults {
                     violation -> violations.add(new ViolationDTO(name, violation.category(), violation.action(), violation.resource(), violation.caller(), violation.api())));
         }
         int failed = (int) build.tests().stream().filter(test -> !test.passed()).count();
-        return new BuildDTO(build.build(), build.available(), build.commitHash(), build.completedAt(), build.tests().size(), failed,
+        return new BuildDTO(build.build(), build.available(), build.buildFailed(), build.commitHash(), build.completedAt(), build.tests().size(), failed,
                 violations.stream().limit(MAX_VIOLATIONS).toList());
     }
 

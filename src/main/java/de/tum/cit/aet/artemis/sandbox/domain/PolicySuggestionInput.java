@@ -22,21 +22,22 @@ public record PolicySuggestionInput(@Nullable String problemStatement, Map<Strin
      * The latest build result of a repository.
      *
      * @param build       the repository
-     * @param commitHash  the commit of the repository that was built; null if no result exists or it names none
+     * @param commitHash  the commit the build ran for, which is one of the tests repository if a change of the tests started it; null if no result exists or it names none
      * @param completedAt when the build finished; null if no result exists
      * @param available   whether a result exists; without one the repository was never built or its result is gone
+     * @param buildFailed whether the build failed before the tests ran, e.g. because the code does not compile, so that it has no test cases
      * @param tests       the test cases that ran
-     * @param logTail     the end of the build log, which a build that failed before the tests leaves behind; null if there is none
+     * @param logTail     the end of the build log of a failed build; null if the build did not fail or its log cannot be read
      */
-    public record BuildOutcome(PolicySuggestionBuild build, @Nullable String commitHash, @Nullable ZonedDateTime completedAt, boolean available, List<TestOutcome> tests,
-            @Nullable String logTail) {
+    public record BuildOutcome(PolicySuggestionBuild build, @Nullable String commitHash, @Nullable ZonedDateTime completedAt, boolean available, boolean buildFailed,
+            List<TestOutcome> tests, @Nullable String logTail) {
 
         /**
          * @param build the repository
          * @return the outcome of a repository without a build result
          */
         public static BuildOutcome none(PolicySuggestionBuild build) {
-            return new BuildOutcome(build, null, null, false, List.of(), null);
+            return new BuildOutcome(build, null, null, false, false, List.of(), null);
         }
     }
 

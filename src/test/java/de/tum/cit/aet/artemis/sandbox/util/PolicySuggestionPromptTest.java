@@ -53,7 +53,7 @@ class PolicySuggestionPromptTest {
     }
 
     private static BuildOutcome build(PolicySuggestionBuild build, TestOutcome... tests) {
-        return new BuildOutcome(build, "a".repeat(40), ZonedDateTime.now(), true, List.of(tests), null);
+        return new BuildOutcome(build, "a".repeat(40), ZonedDateTime.now(), true, false, List.of(tests), null);
     }
 
     @Test
@@ -95,7 +95,8 @@ class PolicySuggestionPromptTest {
         BuildOutcome solution = build(PolicySuggestionBuild.SOLUTION, new TestOutcome(SORTING_TEST, "sortsDates(int)[2]", false, "expected: <1> but was: <2>\n\tat X", List.of()),
                 new TestOutcome(SORTING_TEST, "sorts()", false, "java.lang.SecurityException: ...", List.of(BLOCKED_READ)),
                 new TestOutcome(SORTING_TEST, "reverses()", true, null, List.of()), new TestOutcome(null, "unknownToTheRepository()", false, null, List.of()));
-        BuildOutcome failedBuild = new BuildOutcome(PolicySuggestionBuild.TEMPLATE, null, ZonedDateTime.now(), true, List.of(), "x".repeat(5_000) + "\nerror: cannot find symbol");
+        BuildOutcome failedBuild = new BuildOutcome(PolicySuggestionBuild.TEMPLATE, null, ZonedDateTime.now(), true, true, List.of(),
+                "x".repeat(5_000) + "\nerror: cannot find symbol");
 
         String text = PolicySuggestionPrompt.data(input("Sort.", Map.of(), BuildOutcome.none(PolicySuggestionBuild.TEMPLATE), solution, failedBuild), policies(), STRUCTURE).text();
 
@@ -110,8 +111,10 @@ class PolicySuggestionPromptTest {
                 \tat X
                 FAILED unknownToTheRepository()
                 """);
-        // Of a long build log, the end is kept, where the error stands.
-        assertThat(text).contains("0 of 0 test cases passed.\nEnd of the build log:\nxxx").contains("error: cannot find symbol\n");
+        // A failed build is named as such instead of as a build without test cases. Of a long build log, the end is kept, where the error stands.
+        assertThat(text).contains("The build failed before the tests ran, so it tells nothing about blocked accesses.\nEnd of the build log:\nxxx")
+                .contains("error: cannot find symbol\n");
+        assertThat(text).doesNotContain("0 of 0 test cases passed.");
         assertThat(text).doesNotContain("x".repeat(PolicySuggestionPrompt.MAX_LOG_LENGTH));
     }
 

@@ -10592,6 +10592,7 @@ components:
           type: string
           enum: [TEMPLATE, SOLUTION]
         available: {type: boolean}
+        buildFailed: {type: boolean}
         commitHash: {type: string}
         completedAt: {type: string, format: date-time}
         testCases: {type: integer, format: int32}

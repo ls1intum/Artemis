@@ -250,6 +250,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         assertThat(suggestion.builds()).extracting(BuildDTO::build).containsExactly(PolicySuggestionBuild.TEMPLATE, PolicySuggestionBuild.SOLUTION);
         BuildDTO solutionBuild = suggestion.builds().getLast();
         assertThat(solutionBuild.available()).isTrue();
+        assertThat(solutionBuild.buildFailed()).isFalse();
         assertThat(solutionBuild.commitHash()).isEqualTo("a".repeat(40));
         assertThat(solutionBuild.testCases()).isEqualTo(2);
         assertThat(solutionBuild.failedTestCases()).isEqualTo(1);
@@ -417,8 +418,10 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         // The latest result of the solution is the failed build, which ran no test case.
         BuildDTO solutionBuild = suggestion.builds().getLast();
         assertThat(solutionBuild.commitHash()).isEqualTo("c".repeat(40));
+        assertThat(solutionBuild.buildFailed()).isTrue();
         assertThat(solutionBuild.testCases()).isZero();
-        assertThat(requestsToTheModel(1).getFirst().get(MessageType.USER)).contains("End of the build log:\nerror: UNIQUE_COMPILE_ERROR_MARKER");
+        assertThat(requestsToTheModel(1).getFirst().get(MessageType.USER))
+                .contains("The build failed before the tests ran, so it tells nothing about blocked accesses.\nEnd of the build log:\nerror: UNIQUE_COMPILE_ERROR_MARKER");
     }
 
     @Test

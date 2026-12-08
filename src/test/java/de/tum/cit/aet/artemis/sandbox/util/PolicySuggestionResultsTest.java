@@ -73,18 +73,28 @@ class PolicySuggestionResultsTest {
         SecurityViolation read = new SecurityViolation(SecurityViolationCategory.FILE, "read", "in.txt", "de.example.Client.load", "java.io.FileReader.<init>(java.io.File)");
         SecurityViolation reflection = new SecurityViolation(SecurityViolationCategory.OTHER, "use reflection", null, null, null);
         ZonedDateTime completedAt = ZonedDateTime.now();
-        BuildOutcome solution = new BuildOutcome(PolicySuggestionBuild.SOLUTION, "a".repeat(40), completedAt, true,
+        BuildOutcome solution = new BuildOutcome(PolicySuggestionBuild.SOLUTION, "a".repeat(40), completedAt, true, false,
                 List.of(new TestOutcome(SORTING_TEST, "sorts()", false, "…", List.of(read, reflection)), new TestOutcome(null, "dynamic[1]", false, "…", List.of(reflection)),
                         new TestOutcome(SORTING_TEST, "passes()", true, null, List.of())),
                 null);
 
         List<BuildDTO> builds = PolicySuggestionResults.builds(List.of(BuildOutcome.none(PolicySuggestionBuild.TEMPLATE), solution), STRUCTURE);
 
-        assertThat(builds.getFirst()).isEqualTo(new BuildDTO(PolicySuggestionBuild.TEMPLATE, false, null, null, 0, 0, List.of()));
-        assertThat(builds.getLast()).isEqualTo(new BuildDTO(PolicySuggestionBuild.SOLUTION, true, "a".repeat(40), completedAt, 3, 2,
+        assertThat(builds.getFirst()).isEqualTo(new BuildDTO(PolicySuggestionBuild.TEMPLATE, false, false, null, null, 0, 0, List.of()));
+        assertThat(builds.getLast()).isEqualTo(new BuildDTO(PolicySuggestionBuild.SOLUTION, true, false, "a".repeat(40), completedAt, 3, 2,
                 List.of(new ViolationDTO(SORTING_TEST + "#sorts", SecurityViolationCategory.FILE, "read", "in.txt", "de.example.Client.load",
                         "java.io.FileReader.<init>(java.io.File)"), new ViolationDTO(SORTING_TEST + "#sorts", SecurityViolationCategory.OTHER, "use reflection", null, null, null),
                         new ViolationDTO("dynamic[1]", SecurityViolationCategory.OTHER, "use reflection", null, null, null))));
+    }
+
+    @Test
+    void showsABuildThatFailedBeforeTheTestsAsFailed() {
+        ZonedDateTime completedAt = ZonedDateTime.now();
+        BuildOutcome failed = new BuildOutcome(PolicySuggestionBuild.SOLUTION, "b".repeat(40), completedAt, true, true, List.of(), "error: cannot find symbol");
+
+        List<BuildDTO> builds = PolicySuggestionResults.builds(List.of(failed), STRUCTURE);
+
+        assertThat(builds).containsExactly(new BuildDTO(PolicySuggestionBuild.SOLUTION, true, true, "b".repeat(40), completedAt, 0, 0, List.of()));
     }
 
     @Test
@@ -92,7 +102,7 @@ class PolicySuggestionResultsTest {
         List<TestOutcome> tests = IntStream.range(0, PolicySuggestionResults.MAX_VIOLATIONS + 20).mapToObj(index -> new TestOutcome(SORTING_TEST, "fails" + index + "()", false,
                 "…", List.of(new SecurityViolation(SecurityViolationCategory.FILE, "read", "in" + index + ".txt", null, null)))).toList();
 
-        List<BuildDTO> builds = PolicySuggestionResults.builds(List.of(new BuildOutcome(PolicySuggestionBuild.SOLUTION, null, null, true, tests, null)), STRUCTURE);
+        List<BuildDTO> builds = PolicySuggestionResults.builds(List.of(new BuildOutcome(PolicySuggestionBuild.SOLUTION, null, null, true, false, tests, null)), STRUCTURE);
 
         assertThat(builds.getFirst().violations()).hasSize(PolicySuggestionResults.MAX_VIOLATIONS);
         assertThat(builds.getFirst().failedTestCases()).isEqualTo(PolicySuggestionResults.MAX_VIOLATIONS + 20);
