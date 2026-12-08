@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 154 features, 1223 REST endpoints in 31 modules, and 79 interaction overrides.
+Currently 20 product areas, 154 features, 1225 REST endpoints in 31 modules, and 80 interaction overrides.
 
 ## Courses
 
@@ -407,7 +407,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | sandbox | `SandboxPolicyResource` | 1 | 3 | 0 | 0 |
-| sandbox | `SandboxPolicySuggestionResource` | 1 | 0 | 1 | 0 |
+| sandbox | `SandboxPolicySuggestionResource` | 2 | 1 | 1 | 0 |
 | sandbox | `SandboxResource` | 4 | 2 | 0 | 0 |
 
 ## Quizzes
@@ -1535,6 +1535,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `POST api/quiz/courses/{courseId}/training-questions` (`QUIZ_TRAINING`)
 * `POST api/quiz/exercises/{exerciseId}/submissions/preview` (`QUIZ_AUTHORING`)
 * `POST api/sandbox/programming-exercises/{exerciseId}/policies/preview` (`PROGRAMMING_SECURITY_FRAMEWORK`)
+* `POST api/sandbox/programming-exercises/{exerciseId}/policy-suggestion/preview` (`PROGRAMMING_SECURITY_FRAMEWORK`)
 
 ### Counted as automatic calls
 
