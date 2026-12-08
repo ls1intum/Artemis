@@ -25,7 +25,6 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
-import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
 import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
@@ -73,7 +72,8 @@ interface PendingSave {
  * Suggests the security policies of a Java exercise with a language model. The dialog first says what is read and sent, because the solution is part of it,
  * then starts the suggestion on the server and asks how far it is until it ends; the suggestion goes on if the dialog is closed, and opening it again shows
  * it. A suggestion lists the accesses each test needs with the reason the model gives, and the blocked accesses that stay blocked. Nothing is saved by it: the
- * instructor reviews the diff of the policy files in the review of the policy editor and saves it as one commit, like a change made in the editor.
+ * instructor reviews the diff of the policy files in the review of the policy editor and saves it as one commit, like a change made in the editor. Unlike
+ * that one, the change is only shown and saved while the tests repository still has the commit the suggestion was made for.
  */
 @Component({
     selector: 'jhi-sandbox-policy-suggestion-dialog',
@@ -93,7 +93,6 @@ interface PendingSave {
 })
 export class SandboxPolicySuggestionDialogComponent {
     private readonly suggestionApi = inject(SandboxPolicySuggestionApi);
-    private readonly policyApi = inject(SandboxPolicyApi);
     private readonly sessionStorageService = inject(SessionStorageService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
@@ -166,10 +165,13 @@ export class SandboxPolicySuggestionDialogComponent {
 
     /** The tests that need an access; a test without one keeps the policy it has and is not listed. */
     readonly testsWithAccesses = computed(() => (this.suggestion()?.tests ?? []).filter((test) => test.accesses?.length));
-    readonly blockedAccesses = computed(() => (this.suggestion()?.builds ?? []).reduce((count, build) => count + (build.violations?.length ?? 0), 0));
+    /** How many accesses Ares blocked in the builds; of very many of them, a build lists only the first ones. */
+    readonly blockedAccesses = computed(() =>
+        (this.suggestion()?.builds ?? []).reduce((count, build) => count + Math.max(build.blockedAccesses ?? 0, build.violations?.length ?? 0), 0),
+    );
     /**
-     * Why the latest build of the solution says nothing about blocked accesses: it does not exist, or it failed before the tests ran. The suggestion then
-     * rests on the code alone, which the dialog says.
+     * Why the latest build of the solution says nothing about blocked accesses: it does not exist, or it failed before the tests ran. The dialog says so,
+     * because the accesses Ares blocked in the solution are what a suggestion learns most from.
      */
     readonly solutionBuildProblem = computed<'solutionMissing' | 'solutionFailed' | undefined>(() => {
         const solution = (this.suggestion()?.builds ?? []).find((build) => build.build === 'SOLUTION');
@@ -286,6 +288,9 @@ export class SandboxPolicySuggestionDialogComponent {
                     this.starting.set(false);
                     if (request === this.suggestionRequests) {
                         this.show(suggestion);
+                    } else if (this.visible()) {
+                        // The dialog was closed and opened again meanwhile, and may have read the suggestion before this one took its place.
+                        this.load();
                     }
                 },
                 error: (error: HttpErrorResponse) => {
@@ -315,8 +320,8 @@ export class SandboxPolicySuggestionDialogComponent {
         this.reviewPreview.set(undefined);
         this.reviewed.set(suggestion);
         this.reviewOpen.set(true);
-        this.policyApi
-            .previewPolicies(this.exerciseId(), change, ownErrors())
+        this.suggestionApi
+            .previewSuggestedPolicies(this.exerciseId(), change, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (preview) => {
@@ -368,8 +373,8 @@ export class SandboxPolicySuggestionDialogComponent {
         this.failure.set(undefined);
         // The page can be left or loaded again before the answer arrives, and the server may have saved the change by then.
         this.storePendingSave(exerciseId, save);
-        this.policyApi
-            .savePolicies(exerciseId, save.change, ownErrors())
+        this.suggestionApi
+            .saveSuggestedPolicies(exerciseId, save.change, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (result) => {

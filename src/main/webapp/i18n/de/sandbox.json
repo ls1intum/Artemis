@@ -727,8 +727,8 @@
                     "result": "Commit {{ commit }} · {{ failed }} von {{ total }} Testfällen fehlgeschlagen",
                     "failed": "Commit {{ commit }} · der Build ist fehlgeschlagen, bevor die Tests liefen",
                     "none": "noch kein Build-Ergebnis",
-                    "solutionMissing": "Die Lösung hat noch kein Build-Ergebnis, daher stützt sich dieser Vorschlag nur auf den Code. Warte für einen besseren Vorschlag auf den Build der Lösung und lass erneut vorschlagen.",
-                    "solutionFailed": "Der letzte Build der Lösung ist fehlgeschlagen, bevor die Tests liefen. Er zeigt daher keinen blockierten Zugriff, und dieser Vorschlag stützt sich nur auf den Code. Behebe für einen besseren Vorschlag den Build der Lösung und lass erneut vorschlagen."
+                    "solutionMissing": "Die Lösung hat noch kein Build-Ergebnis und zeigt daher keinen Zugriff, den Ares2 blockiert hat. Warte für einen besseren Vorschlag auf den Build der Lösung und lass erneut vorschlagen.",
+                    "solutionFailed": "Der letzte Build der Lösung ist fehlgeschlagen, bevor die Tests liefen, und zeigt daher keinen Zugriff, den Ares2 blockiert hat. Behebe für einen besseren Vorschlag den Build der Lösung und lass erneut vorschlagen."
                 },
                 "noChange": "Die Sicherheitsrichtlinien erlauben all das bereits, daher gibt es nichts zu speichern.",
                 "disclaimer": "Diesen Vorschlag hat ein Sprachmodell erstellt; er kann falsch sein. Prüfe vor dem Speichern, ob jeder Zugriff wirklich gebraucht wird: Jeden Zugriff, den eine Richtlinie erlaubt, darf in diesen Tests auch der Code der Studierenden nutzen.",

@@ -438,6 +438,8 @@
         "sandboxSuggestionNotConfigured": "A policy can only be suggested while the Security Framework is active and configured for the exercise.",
         "sandboxSuggestionRunning": "A policy suggestion for this exercise is already running.",
         "sandboxSuggestionBusy": "Too many policy suggestions are running at the moment. Try again in a few minutes.",
+        "sandboxRepositoryChanged": "The tests repository changed after this suggestion was made, so its change can no longer be saved. Suggest the policies again.",
+        "exerciseSaveRunning": "Another change of this exercise is being saved at the moment. Try again in a moment.",
         "sharingInfoMissing": "The sharing platform information is missing.",
         "problemStatementTooLong": "The problem statement must not exceed 100,000 characters.",
         "scienceExportInvalidDateRange": "The export start date must be before the end date.",

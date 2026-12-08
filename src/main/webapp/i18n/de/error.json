@@ -438,6 +438,8 @@
         "sandboxSuggestionNotConfigured": "Eine Richtlinie kann nur vorgeschlagen werden, solange das Security Framework für die Aufgabe aktiv und konfiguriert ist.",
         "sandboxSuggestionRunning": "Für diese Aufgabe läuft bereits ein Richtlinienvorschlag.",
         "sandboxSuggestionBusy": "Im Moment laufen zu viele Richtlinienvorschläge. Versuche es in einigen Minuten erneut.",
+        "sandboxRepositoryChanged": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Lass die Richtlinien erneut vorschlagen.",
+        "exerciseSaveRunning": "Eine andere Änderung dieser Aufgabe wird gerade gespeichert. Versuche es gleich noch einmal.",
         "sharingInfoMissing": "Die Informationen der Sharing-Plattform fehlen.",
         "problemStatementTooLong": "Die Aufgabenstellung darf 100.000 Zeichen nicht überschreiten.",
         "scienceExportInvalidDateRange": "Das Startdatum des Exports muss vor dem Enddatum liegen.",

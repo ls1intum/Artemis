@@ -372,8 +372,8 @@ Nothing is saved by a suggestion. **Review and Save** opens the review of the
 assignments that change and the check against the pinned Ares version. **Save Changes** then creates one commit in
 the tests repository, and the template and solution builds run again. Once they have finished, **Suggest Again**
 shows whether Ares 2 still blocks an access; like the first suggestion, it sends the exercise to the language model.
-A suggestion can no longer be saved once the tests repository has changed after it was made; suggest again in that
-case.
+A suggestion can no longer be reviewed or saved once the tests repository has changed after it was made, whatever
+changed, because the suggestion was made for the tests as they were; suggest again in that case.
 
 If the change is saved but Artemis could not start the builds, or if the server did not confirm the save at all, for
 example because the connection was lost, the dialog says so and offers **Retry**. **Retry** sends the same change
@@ -384,8 +384,8 @@ suggestion before the save is settled.
 A language model can be wrong. Before you save, check that each access is really needed, because the student code
 may use every access a policy allows in these tests. The dialog warns you if the exercise is larger than what
 Artemis sends, so that the model saw only a part of it. It also warns you if the solution has no build result yet
-or its latest build failed before the tests ran: Ares 2 then blocked nothing that the model could learn from, and the
-suggestion rests on the code alone.
+or its latest build failed before the tests ran: the solution then shows no access that Ares 2 blocked, which is what
+the model learns most from.
 
 ## Edit the Policy by Hand
 
