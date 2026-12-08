@@ -221,10 +221,15 @@ class SandboxPolicySuggestionServiceTest {
         String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(110), BASE_COMMIT, false,
                 List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
         suggestions().put(KEY, previous, Duration.ofMinutes(10));
+        long previousDeadline = deadlineOf(KEY);
         long before = System.nanoTime();
 
-        service(queued::add).start(exercise);
+        SandboxPolicySuggestionDTO started = service(queued::add).start(exercise);
 
+        // The previous suggestion was still stored when the new one took the slot, so the slot was not simply free.
+        assertThat(System.nanoTime()).isLessThan(previousDeadline);
+        assertThat(started.state()).isEqualTo(PolicySuggestionState.COLLECTING);
+        assertThat(service(queued::add).find(exercise)).contains(started);
         assertThat(deadlineOf(KEY)).isGreaterThanOrEqualTo(before + Duration.ofHours(2).toNanos());
     }
 
