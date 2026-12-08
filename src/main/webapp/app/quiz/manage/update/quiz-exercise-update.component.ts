@@ -45,6 +45,7 @@ import { CourseExerciseEditorMode } from 'app/exercise/course-exercise-editor/co
 import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/course-utils';
 import { SwitchEditModeButtonComponent } from 'app/programming/manage/update/switch-edit-mode-button/switch-edit-mode-button.component';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { QuizExerciseValidationDirective } from 'app/quiz/manage/util/quiz-exercise-validation.directive';
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
@@ -107,6 +108,7 @@ const MAX_TIMEOUT_DELAY = 2_147_483_647;
         CategorySelectorComponent,
         ExerciseAdvancedSettingsSummaryComponent,
         SwitchEditModeButtonComponent,
+        CdkScrollable,
         CompetencySelectionComponent,
         QuizQuestionListEditComponent,
         TumAetUiTooltipDirective,
