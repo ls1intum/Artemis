@@ -367,6 +367,8 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         Files.createSymbolicLink(repository.resolve("sub/self"), repository.resolve("sub").toAbsolutePath());
         Files.createSymbolicLink(repository.resolve("outside-file-link"), outsideDirectory.resolve("outside.txt"));
         Files.createSymbolicLink(repository.resolve("outside-directory-link"), outsideDirectory);
+        Files.createSymbolicLink(repository.resolve("outside-relative-link"), repository.relativize(outsideDirectory.resolve("outside.txt")));
+        Files.createSymbolicLink(repository.resolve("chained-link"), Path.of("outside-directory-link", "outside.txt"));
 
         Path archive = ReflectionTestUtils.invokeMethod(buildJobContainerService, "createTarArchive", repository);
 
@@ -383,7 +385,12 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
                 if (entry.getName().endsWith("sub/self")) {
                     selfLinkTarget = entry.getLinkName();
                 }
-                Assertions.assertThat(new String(tar.readAllBytes(), StandardCharsets.UTF_8)).doesNotContain("outside content");
+                if (entry.getName().equals("repository/chained-link")) {
+                    // A chain may retain a symbolic link to the directory link, which is omitted below.
+                    Assertions.assertThat(entry.isSymbolicLink()).isTrue();
+                    Assertions.assertThat(entry.getLinkName()).isEqualTo("outside-directory-link/outside.txt");
+                }
+                Assertions.assertThat(new String(tar.readAllBytes(), StandardCharsets.UTF_8)).as("contents of archive entry %s", entry.getName()).doesNotContain("outside content");
             }
         }
         finally {
@@ -392,6 +399,7 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         Assertions.assertThat(names).contains("repository/file.txt", "repository/inside-link");
         Assertions.assertThat(absoluteLinkTarget).as("an absolute target inside the repository is archived relative to the link").isEqualTo("../file.txt");
         Assertions.assertThat(selfLinkTarget).as("a link to its own directory has a target that is not empty").isEqualTo(".");
-        assertThat(names.stream().noneMatch(name -> name.contains("outside"))).as("links leaving the repository are not archived").isTrue();
+        Assertions.assertThat(names).doesNotContain("repository/outside-file-link", "repository/outside-relative-link")
+                .noneMatch(name -> name.startsWith("repository/outside-directory-link"));
     }
 }

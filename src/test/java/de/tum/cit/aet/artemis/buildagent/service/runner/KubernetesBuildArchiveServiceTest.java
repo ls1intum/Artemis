@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,18 +103,33 @@ class KubernetesBuildArchiveServiceTest {
     @Test
     void skipsSymbolicLinksThatPointOutsideTheRepository() throws Exception {
         Path assignment = repository("assignment", "src/main.c", "main");
-        Path outside = repository("outside", "secret.txt", "secret");
+        String outsideContent = "outside archive marker";
+        Path outside = repository("outside", "secret.txt", outsideContent);
         Files.createSymbolicLink(assignment.resolve("escape"), outside);
-        Files.createSymbolicLink(assignment.resolve("root-link"), Path.of("/"));
+        Files.createSymbolicLink(assignment.resolve("relative-escape"), assignment.relativize(outside.resolve("secret.txt")));
+        Files.createSymbolicLink(assignment.resolve("chained-link"), Path.of("escape", "secret.txt"));
         Path tests = repository("tests", "test.c", "test");
 
         Path archive = archiveService.createInputArchive(buildJob("student", "tests", "solution", new String[0]), new PreparedBuildJob(assignment, tests, null, List.of()));
 
-        Map<String, byte[]> entries = readEntries(archive);
-        assertThat(entries).containsKey("testing-dir/student/src/main.c");
-        assertThatThrownBy(() -> readEntry(archive, "testing-dir/student/escape")).isInstanceOf(AssertionError.class);
-        assertThatThrownBy(() -> readEntry(archive, "testing-dir/student/root-link")).isInstanceOf(AssertionError.class);
-        Files.delete(archive);
+        List<String> entryNames = new ArrayList<>();
+        try (TarArchiveInputStream tar = new TarArchiveInputStream(Files.newInputStream(archive))) {
+            TarArchiveEntry entry;
+            while ((entry = tar.getNextEntry()) != null) {
+                entryNames.add(entry.getName());
+                if (entry.getName().equals("testing-dir/student/chained-link")) {
+                    // The chain may remain a symbolic link, but its intermediate target must be omitted.
+                    assertThat(entry.isSymbolicLink()).isTrue();
+                    assertThat(entry.getLinkName()).isEqualTo("escape/secret.txt");
+                }
+                assertThat(new String(tar.readAllBytes(), StandardCharsets.UTF_8)).as("contents of archive entry %s", entry.getName()).doesNotContain(outsideContent);
+            }
+        }
+        finally {
+            Files.deleteIfExists(archive);
+        }
+        assertThat(entryNames).contains("testing-dir/student/src/main.c").noneMatch(name -> name.startsWith("testing-dir/student/escape"))
+                .doesNotContain("testing-dir/student/relative-escape");
     }
 
     @Test
