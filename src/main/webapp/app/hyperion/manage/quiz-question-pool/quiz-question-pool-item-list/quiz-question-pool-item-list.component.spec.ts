@@ -179,15 +179,21 @@ describe('QuizQuestionPoolItemListComponent', () => {
         expect(toggled).toHaveBeenCalledWith(1);
     });
 
-    it('should keep the same spacing between the questions whether they are folded or not', () => {
+    it('should separate the questions by a thin line and keep the same spacing whether they are folded or not', () => {
         setup();
-        const gap = () => Array.from((query('[data-testid="quiz-question-pool-item-list"]').nativeElement as HTMLElement).classList).filter((name) => name.startsWith('gap-'));
-        expect(gap()).toEqual(['gap-2']);
+        const list = query('[data-testid="quiz-question-pool-item-list"]').nativeElement as HTMLElement;
+        const spacing = () => [
+            Array.from(list.classList).filter((name) => name.startsWith('gap-') || name.startsWith('divide-')),
+            ...fixture.debugElement.queryAll(By.css('jhi-quiz-question-pool-item')).map((item) => Array.from((item.nativeElement as HTMLElement).classList)),
+        ];
+        // a line between the rows, in the semantic border colour, rather than a gap; the divider leaves out the last row
+        const expected = [['divide-y', 'divide-border'], ...Array(3).fill(['block', 'py-1.5'])];
+        expect(spacing()).toEqual(expected);
 
         set('collapsedIds', new Set([1, 2, 3]));
-        expect(gap()).toEqual(['gap-2']);
+        expect(spacing()).toEqual(expected);
 
         set('collapsedIds', new Set([1, 3]));
-        expect(gap()).toEqual(['gap-2']);
+        expect(spacing()).toEqual(expected);
     });
 });

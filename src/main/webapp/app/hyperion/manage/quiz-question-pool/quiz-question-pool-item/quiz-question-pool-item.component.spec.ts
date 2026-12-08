@@ -578,6 +578,28 @@ describe('QuizQuestionPoolItemComponent', () => {
         }
     });
 
+    it('should keep the folded tags in the row of the title, right after it, and wrap them below in line with the title text', () => {
+        setup(view({ ...EDITED, reviewedAt: '2026-12-08T10:30:00Z', reviewState: 'EXCLUDED' }, { collapsed: true }), true, 1);
+        const toggle = query('pool-item-toggle-7').nativeElement as HTMLElement;
+        const row = toggle.parentElement!;
+        const tags = query('pool-reviewed-collapsed-7').nativeElement.closest('div') as HTMLElement;
+
+        // the tags follow the title in its row instead of being pushed to the far end of it
+        expect(tags.parentElement).toBe(row);
+        expect(toggle.nextElementSibling).toBe(tags);
+        expect(toggle.classList).not.toContain('grow');
+        expect(tags.querySelectorAll('tumaet-ui-tag')).toHaveLength(3);
+        // the row is indented by the width of the arrow, which hangs into the indent, so that wrapped tags line up with the title text
+        expect(row.classList).toContain('flex-wrap');
+        expect(row.classList).toContain('ps-6');
+        expect(toggle.classList).toContain('-ms-6');
+
+        change({ item: view({}, { collapsed: false }) });
+        expect(row.classList).not.toContain('flex-wrap');
+        expect(row.classList).not.toContain('ps-6');
+        expect(toggle.classList).not.toContain('-ms-6');
+    });
+
     it('should give the folded reviewed tag the severity of a success', () => {
         setup(view({ reviewedAt: '2026-12-08T10:30:00Z' }, { collapsed: true }), true, 1);
 

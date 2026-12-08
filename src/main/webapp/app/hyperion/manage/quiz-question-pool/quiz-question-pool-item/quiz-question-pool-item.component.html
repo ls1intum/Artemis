@@ -54,13 +54,16 @@
     <jhi-quiz-question-pool-slide-dialog [(visible)]="slideDialogVisible" [question]="question" />
 }
 <div class="border-l-[3px] border-l-border pl-2 sm:pl-3" [class.opacity-60]="excluded" [attr.data-testid]="'pool-item-' + question.id">
-    <!-- While folded, the title fills its own line on a phone and the tags go below it, in line with the title text. -->
-    <div class="flex items-start gap-1" [class.flex-wrap]="view.collapsed">
-        <!-- One button folds and unfolds the question, so keyboard focus stays on it; while folded, it is the whole title line. -->
+    <!--
+        While folded, the tags follow the title and wrap below it when the line is full. The row is indented by the width of the arrow, which
+        hangs into the indent, so that wrapped tags line up with the title text.
+    -->
+    <div class="flex" [class]="view.collapsed ? 'flex-wrap items-center gap-x-2 gap-y-1 ps-6' : 'items-start gap-1'">
+        <!-- One button folds and unfolds the question, so keyboard focus stays on it; while folded, it is the arrow and the title. -->
         <button
             type="button"
             class="flex min-h-6 min-w-0 cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent p-0 text-start text-inherit focus-visible:outline-2 focus-visible:outline-offset-2"
-            [class]="view.collapsed ? 'grow basis-full sm:basis-48' : ''"
+            [class]="view.collapsed ? '-ms-6' : ''"
             [attr.aria-expanded]="!view.collapsed"
             [attr.aria-controls]="view.collapsed ? null : bodyId"
             [attr.data-testid]="'pool-item-toggle-' + question.id"
@@ -73,7 +76,7 @@
         </button>
         @if (view.collapsed) {
             @if (excluded || question.materialChanged || question.editedAt || question.reviewedAt) {
-                <div class="flex flex-wrap gap-1 max-sm:ps-6">
+                <div class="flex flex-wrap gap-1">
                     @if (excluded) {
                         <tumaet-ui-tag severity="contrast" size="sm" [attr.data-testid]="'pool-excluded-collapsed-' + question.id">
                             <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.excludedTag"></span>
