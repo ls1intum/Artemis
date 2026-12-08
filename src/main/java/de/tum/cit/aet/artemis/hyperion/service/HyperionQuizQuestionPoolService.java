@@ -662,8 +662,8 @@ public class HyperionQuizQuestionPoolService {
 
     /**
      * Restores the question as generated and accepted in place of an instructor's edit. A question whose material changed after the edit stays
-     * marked as written for the earlier material, since its original was generated from that material. A review of the edited question does not
-     * cover the restored one, so the revert removes the mark that the question is reviewed.
+     * marked as written for the earlier material, since its original was generated from that material. The revert keeps the mark that the
+     * question is reviewed: creating an edit creates no review, so reverting one removes none.
      *
      * @param courseId   the course the question must belong to
      * @param questionId the pool item

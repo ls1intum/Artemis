@@ -2253,6 +2253,56 @@ describe('QuizQuestionPoolComponent', () => {
             expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
         });
 
+        it('should reload the slide coverage after a saved edit, which removes the review, unless the course uses every question', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            vi.spyOn(alertService, 'success');
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            component.settings.set({ ...settings, onlyReviewedQuestions: true });
+            component.questions.update((questions) => questions.map((item) => (item.id === 1 ? reviewed() : item)));
+
+            let unitCallsBefore = unitsSpy.mock.calls.length;
+            component.applyEditedQuestion({ ...question(1, 9, 'Arrays, edited'), editedAt: '2026-12-08T11:00:00Z', version: 3 });
+            expect(component.questions().find((item) => item.id === 1)?.reviewedAt).toBeUndefined();
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+
+            // a course that uses every question keeps its coverage, so nothing loads again
+            component.settings.set({ ...settings, onlyReviewedQuestions: false });
+            unitCallsBefore = unitsSpy.mock.calls.length;
+            component.applyEditedQuestion({ ...question(1, 9, 'Arrays, edited again'), editedAt: '2026-12-08T12:00:00Z', version: 4 });
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore);
+        });
+
+        it('should reload the slide coverage after a saved edit for an editor, who does not read the settings', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.spyOn(alertService, 'success');
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            const unitCallsBefore = unitsSpy.mock.calls.length;
+
+            component.applyEditedQuestion({ ...question(1, 9, 'Arrays, edited'), editedAt: '2026-12-08T11:00:00Z', version: 3 });
+
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+        });
+
+        it('should keep the review and the slide coverage when an edit is reverted', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            vi.spyOn(alertService, 'success');
+            component.settings.set({ ...settings, onlyReviewedQuestions: true });
+            const editedAndReviewed: PoolQuestion = { ...reviewed(), editedAt: '2026-12-08T09:00:00Z' };
+            component.questions.update((questions) => questions.map((item) => (item.id === 1 ? editedAndReviewed : item)));
+            vi.spyOn(poolService, 'revertQuestion').mockReturnValue(of({ ...reviewed(), version: 3 }));
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            const unitCallsBefore = unitsSpy.mock.calls.length;
+
+            component.confirmRevertQuestion(1);
+            acceptConfirmation();
+
+            const reverted = component.questions().find((item) => item.id === 1)!;
+            expect(reverted.editedAt).toBeUndefined();
+            expect(reverted.reviewedAt).toBe('2026-12-08T10:30:00Z');
+            expect(reverted.reviewerName).toBe('Ada Lovelace');
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore);
+        });
+
         it('should pass the marks of the question lists on to the page', () => {
             setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
             fixture.detectChanges();

@@ -1331,10 +1331,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         return;
                     }
                     this.replaceQuestion(updated);
-                    // the slide coverage counts only reviewed questions while the course uses only those; editors do not read the setting
-                    if (this.settings()?.onlyReviewedQuestions !== false) {
-                        this.loadLectureUnits(courseId);
-                    }
+                    this.reloadCoverageAfterReviewChange(courseId);
                 },
                 error: (error: HttpErrorResponse) => {
                     if (error.status === 409) {
@@ -1349,10 +1346,27 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             });
     }
 
-    /** Shows a question as the server stored it after an instructor's edit. */
+    /**
+     * Shows a question as the server stored it after an instructor's edit. A saved edit removes the question's review, so the slide coverage is
+     * loaded again as after a change of the review.
+     */
     applyEditedQuestion(updated: PoolQuestion): void {
         this.replaceQuestion(updated);
         this.alertService.success('artemisApp.hyperion.quizQuestionPool.edit.saved');
+        const courseId = this.courseId();
+        if (courseId) {
+            this.reloadCoverageAfterReviewChange(courseId);
+        }
+    }
+
+    /**
+     * Loads the lecture units again after a question's review changed: their slide coverage counts only reviewed questions while the course uses
+     * only those. A course known to use every question needs no reload; editors do not read the setting, so for them the units load every time.
+     */
+    private reloadCoverageAfterReviewChange(courseId: number): void {
+        if (this.settings()?.onlyReviewedQuestions !== false) {
+            this.loadLectureUnits(courseId);
+        }
     }
 
     /**

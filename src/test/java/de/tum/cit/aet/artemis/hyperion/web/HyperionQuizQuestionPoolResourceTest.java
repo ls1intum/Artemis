@@ -1881,7 +1881,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void shouldRemoveTheReviewWhenTheQuestionIsExcludedEditedOrReverted() throws Exception {
+    void shouldRemoveTheReviewWhenTheQuestionIsExcludedOrEditedButKeepItWhenAnEditIsReverted() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "editor1");
         QuizQuestionPoolItem item = saveAcceptedQuestion(SINGLE_CHOICE, QuizQuestionReviewState.PENDING);
         GeneratedQuizQuestionDTO generated = item.getQuestion();
@@ -1908,12 +1908,17 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(stored.getReviewerId()).isNull();
         assertThat(stored.getReviewedAt()).isNull();
 
-        // a review of the edited question does not cover the question the revert restores
+        // creating an edit creates no review, so reverting one removes none
+        User editor = userUtilService.getUserByLogin(TEST_PREFIX + "editor1");
         assertThat(markReviewed(item.getId(), true).reviewedAt()).isNotNull();
         QuizQuestionPoolItemDTO reverted = revert(item.getId());
         assertThat(reverted.question()).isEqualTo(generated);
-        assertThat(reverted.reviewedAt()).isNull();
-        assertThat(itemRepository.findByIdElseThrow(item.getId()).getReviewedAt()).isNull();
+        assertThat(reverted.editedAt()).isNull();
+        assertThat(reverted.reviewedAt()).isNotNull();
+        assertThat(reverted.reviewerName()).isEqualTo(editor.getName());
+        stored = itemRepository.findByIdElseThrow(item.getId());
+        assertThat(stored.getReviewerId()).isEqualTo(editor.getId());
+        assertThat(stored.getReviewedAt()).isNotNull();
     }
 
     @Test

@@ -828,7 +828,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     /**
      * Restores the question as generated and accepted in place of an instructor's edit, unless another write changed the item since the caller
      * read it, and forgets the edit. A question whose material changed after the edit keeps that mark, since its original was generated from
-     * the earlier material. A review of the edited question does not cover the restored one, so the revert clears the mark that it is reviewed.
+     * the earlier material. The mark that the question is reviewed stays as it is: creating an edit creates no review, so reverting one removes
+     * none.
      *
      * @param itemId           the item
      * @param version          the item's version as the caller read it
@@ -840,8 +841,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolItem item
-            SET item.question = :originalQuestion, item.originalQuestion = NULL, item.editedAt = NULL, item.reviewerId = NULL, item.reviewedAt = NULL,
-                item.updatedAt = :now, item.version = item.version + 1
+            SET item.question = :originalQuestion, item.originalQuestion = NULL, item.editedAt = NULL, item.updatedAt = :now, item.version = item.version + 1
             WHERE item.id = :itemId AND item.version = :version
             """)
     int revertEditedQuestion(@Param("itemId") long itemId, @Param("version") long version, @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion,
