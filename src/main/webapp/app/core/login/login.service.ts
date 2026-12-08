@@ -1,4 +1,4 @@
-import { Service, inject } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs/operators';
@@ -18,6 +18,14 @@ export class LoginService {
     private sessionStorageService = inject(SessionStorageService);
 
     logoutWasForceful = false;
+
+    /**
+     * The latest sign-out of this client and whether it was forced, which also holds for the sign-out that follows a failed attempt to sign in; undefined
+     * until the first one. It changes with every sign-out, after the client has cleared what it kept of the session. A service that keeps something for an
+     * account beyond a session that the server ended learns from it that a session ended, and whether the account asked for that. It cannot learn this
+     * from who is signed in alone: no account is signed in either while the client reads the identity again.
+     */
+    readonly lastLogout = signal<{ forceful: boolean } | undefined>(undefined);
 
     /**
      * Login the user with the given credentials.
@@ -129,6 +137,7 @@ export class LoginService {
         this.alertService.closeAll();
         void this.router.navigateByUrl('/sign-in');
         this.authServerProvider.clearCaches().subscribe();
+        this.lastLogout.set({ forceful: this.logoutWasForceful });
     }
 
     lastLogoutWasForceful(): boolean {

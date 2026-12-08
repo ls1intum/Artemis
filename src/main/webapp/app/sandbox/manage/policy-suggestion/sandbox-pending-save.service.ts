@@ -31,15 +31,17 @@ interface KeptSave extends PendingSave {
  * Keeps the saves of suggested changes that are not settled yet, each for the account that sent it. Nothing but the kept request can send that very request
  * again, so a save is sent only once it is kept, see {@link keep}.
  *
- * The session storage holds a save, so that it is still there after the page was loaded again. The client empties that storage whenever a session ends. If the
- * server ended the session, which signs the account out wherever it is in Artemis, the save is put back: the same account is offered it after it signed in
- * again. A save never reaches another account: it is only handed to the account that sent it, and as soon as another account signs in, every save is removed,
- * also one that the session storage still holds from before the page was loaded. An account that signs out itself leaves none behind.
+ * The session storage holds a save, so that it is still there after the page was loaded again. The client empties that storage with every sign-out, of
+ * which the service learns from the {@link LoginService}:
+ * - If the sign-out was forced, because the server ended the session wherever the account was in Artemis or because an attempt to sign in failed, the saves
+ *   are put back. They wait for their account, which is offered them after it signed in again.
+ * - If the account signed out itself, nothing of it is kept.
+ *
+ * A save never reaches another account: it is only handed to the account that sent it, and as soon as another account is signed in, every save is removed,
+ * also one that the session storage still holds from before the page was loaded.
  *
  * The application creates this service when it starts, see `app.config.ts`, and not only once a dialog asks for a save: a session can end anywhere in Artemis,
- * and the saves have to be taken up before the client empties the session storage. While no account is signed in, the service also takes up the saves that wait
- * for their account, and it writes what it keeps once more when the page goes away: a failed attempt to sign in empties the session storage again, of which
- * the service does not learn.
+ * and the saves have to be taken up before the client empties the session storage.
  */
 @Service()
 export class SandboxPendingSaveService {
@@ -49,21 +51,22 @@ export class SandboxPendingSaveService {
 
     /** The saves kept since the page was loaded, by the id of their exercise. They outlast the session storage, which is emptied when a session ends. */
     private readonly kept = new Map<number, KeptSave>();
-    /**
-     * Whether the saves that the service keeps wait for their account, because the server ended its session or the page was loaded while no account was
-     * signed in. Only such saves are written again for an account that is not signed in: if the account signed out itself, nothing of it is put back.
-     */
-    private waiting = false;
-    /** Whether the service has seen yet who is signed in, which it has not right after the page was loaded. */
-    private started = false;
+    /** The sign-out of the client that the service dealt with last. */
+    private signOutDealtWith?: object;
 
     constructor() {
         effect(() => {
+            const signOut = this.loginService.lastLogout();
             const login = this.accountService.userIdentity()?.login;
-            untracked(() => this.onAccountChanged(login));
+            untracked(() => {
+                this.onSignOut(signOut);
+                this.onAccount(login);
+            });
         });
+        // The page may go away right after a sign-out, before the service dealt with it. The saves that are put back then have to be in the session storage
+        // for the page that is loaded next.
         const view = inject(DOCUMENT).defaultView;
-        const beforeThePageGoes = () => this.writeBeforeThePageGoes();
+        const beforeThePageGoes = () => this.onSignOut(this.loginService.lastLogout());
         view?.addEventListener('pagehide', beforeThePageGoes);
         inject(DestroyRef).onDestroy(() => view?.removeEventListener('pagehide', beforeThePageGoes));
     }
@@ -101,7 +104,6 @@ export class SandboxPendingSaveService {
             this.settle(exerciseId);
             return undefined;
         }
-        // The session storage may have been emptied since, e.g. by a failed attempt to sign in.
         this.kept.set(exerciseId, kept);
         this.write(exerciseId, kept);
         return { change: kept.change, startedAt: kept.startedAt, saved: kept.saved };
@@ -114,69 +116,44 @@ export class SandboxPendingSaveService {
     }
 
     /**
-     * Follows who is signed in. By the time an account is signed out, the client has emptied the session storage, be it that the server ended the session or
-     * that the account signed out itself. The client also reads again who is signed in now and then, during which no account is signed in for a moment
-     * although no session ended; the session storage keeps the saves then.
+     * Deals with a sign-out of the client, once. By then the client has emptied the session storage.
      *
-     * @param login the login of the account that is signed in now; undefined if none is
+     * @param signOut the latest sign-out; undefined if there was none since the page was loaded
      */
-    private onAccountChanged(login: string | undefined): void {
-        this.takeUpStoredSaves(login);
-        if (login) {
-            this.onSignedIn(login);
-        } else {
-            this.onSignedOut();
+    private onSignOut(signOut: { forceful: boolean } | undefined): void {
+        if (!signOut || signOut === this.signOutDealtWith) {
+            return;
         }
-        this.started = true;
-    }
-
-    private onSignedIn(login: string): void {
+        this.signOutDealtWith = signOut;
         for (const [exerciseId, save] of [...this.kept]) {
-            if (save.login !== login) {
-                // Another account signed in.
-                this.settle(exerciseId);
-            } else if (this.waiting || this.read(exerciseId)) {
-                // The account is back after the server ended its session, or it was signed in all the time.
+            if (signOut.forceful) {
+                // The account did not ask for this: its save waits for it, also if the page is loaded again to sign in.
                 this.write(exerciseId, save);
-            } else {
-                // The session storage was emptied by a sign-out that was not forced, of which this service did not learn because no account was signed
-                // in at that moment: the account signed out itself, so nothing of it is put back.
-                this.kept.delete(exerciseId);
-            }
-        }
-        this.waiting = false;
-    }
-
-    private onSignedOut(): void {
-        // The saves that were just taken up when the page was loaded wait for their account.
-        let waiting = !this.started;
-        for (const [exerciseId, save] of [...this.kept]) {
-            if (this.read(exerciseId)) {
-                // No session ended: the client reads again who is signed in, or the save was just taken up.
-                continue;
-            }
-            if (this.loginService.lastLogoutWasForceful()) {
-                // The server ended the session: the save is put back for its account, also for the case that the page is loaded again to sign in.
-                this.write(exerciseId, save);
-                waiting = true;
             } else {
                 // The account signed out itself.
-                this.kept.delete(exerciseId);
+                this.settle(exerciseId);
             }
         }
-        this.waiting = waiting;
     }
 
     /**
-     * Writes the saves again that belong to the account that is signed in or wait for theirs, so that they are in the session storage when the page is loaded
-     * anew, whatever emptied the storage meanwhile. Right after a sign-out that this service has not dealt with yet, nothing is written: the account may have
-     * signed out itself.
+     * Follows who is signed in. While no account is, the saves wait for theirs: the client also reads again who is signed in now and then, during which no
+     * account is signed in for a moment although no session ended.
+     *
+     * @param login the login of the account that is signed in now; undefined if none is
      */
-    private writeBeforeThePageGoes(): void {
-        const login = this.accountService.userIdentity()?.login;
-        for (const [exerciseId, save] of this.kept) {
-            if (login ? save.login === login : this.waiting) {
+    private onAccount(login: string | undefined): void {
+        this.takeUpStoredSaves(login);
+        if (!login) {
+            return;
+        }
+        for (const [exerciseId, save] of [...this.kept]) {
+            if (save.login === login) {
+                // The account is back, or it was signed in all the time.
                 this.write(exerciseId, save);
+            } else {
+                // Another account signed in.
+                this.settle(exerciseId);
             }
         }
     }
@@ -184,7 +161,7 @@ export class SandboxPendingSaveService {
     /**
      * Goes through what the session storage holds under the key of a save, e.g. from before the page was loaded. The saves of the account that is signed in
      * are taken up, and everything else is removed, so that nothing of another account stays readable. While no account is signed in, every save is taken up
-     * and none is removed: each waits for its account, and the client may empty the session storage again before that one signed in.
+     * and none is removed: each waits for its account, and the client empties the session storage again if an attempt to sign in fails.
      */
     private takeUpStoredSaves(login: string | undefined): void {
         for (const key of this.storedKeys()) {

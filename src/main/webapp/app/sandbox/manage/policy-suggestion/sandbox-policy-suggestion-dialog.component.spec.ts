@@ -119,8 +119,8 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
     /** The account that is signed in. */
     const account = signal<{ login: string } | undefined>({ login: LOGIN });
-    /** Whether the server ended the session that ended last, and not the account itself. */
-    let endedByServer: boolean;
+    /** The latest sign-out of the client, as its login service reports it. */
+    const lastSignOut = signal<{ forceful: boolean } | undefined>(undefined);
 
     function configure(): void {
         TestBed.configureTestingModule({
@@ -128,7 +128,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: SandboxPolicySuggestionApi, useValue: suggestionApi },
                 { provide: AccountService, useValue: { userIdentity: account } },
-                { provide: LoginService, useValue: { lastLogoutWasForceful: () => endedByServer } },
+                { provide: LoginService, useValue: { lastLogout: lastSignOut } },
             ],
         });
     }
@@ -143,7 +143,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         account.set({ login: LOGIN });
-        endedByServer = false;
+        lastSignOut.set(undefined);
         suggestionApi = {
             // The server answers without content while no suggestion was made.
             getPolicySuggestion: vi.fn().mockReturnValue(of(null)),
@@ -198,15 +198,16 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
     function reload(): void {
         fixture.destroy();
         TestBed.resetTestingModule();
+        lastSignOut.set(undefined);
         configure();
         create();
     }
 
-    /** What the client does at once when a session ends: no account is signed in any more, and the session storage is emptied. */
+    /** What the client does at once when a session ends: no account is signed in any more, the session storage is emptied, and the sign-out is reported. */
     function endSession(byServer: boolean): void {
-        endedByServer = byServer;
         account.set(undefined);
         sessionStorage.clear();
+        lastSignOut.set({ forceful: byServer });
     }
 
     function signOut(byServer: boolean): void {
@@ -762,9 +763,8 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
         reload();
         TestBed.tick();
-        // A failed attempt to sign in makes the client clear what it kept once more.
-        sessionStorage.clear();
-        endedByServer = false;
+        // A failed attempt to sign in makes the client clear what it kept once more, which it reports like a sign-out the account did not ask for.
+        signOut(true);
         signIn(LOGIN);
         recreate();
         openWith(succeeded({ outdated: true }));

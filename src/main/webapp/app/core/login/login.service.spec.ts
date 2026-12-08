@@ -111,6 +111,45 @@ describe('LoginService', () => {
         expect(sessionStorageService.retrieve<string>('previousUrl')).toBe('/courses');
     });
 
+    describe('lastLogout', () => {
+        it('should be undefined before any logout', () => {
+            expect(loginService.lastLogout()).toBeUndefined();
+        });
+
+        it('should report every logout with whether it was forceful, once the caches are cleared', () => {
+            const reportedWhenClearing: unknown[] = [];
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            authServerProviderLogoutStub.mockReturnValue(of({}));
+            authServerProviderClearStub.mockImplementation(() => {
+                reportedWhenClearing.push(loginService.lastLogout());
+                return of(undefined);
+            });
+
+            loginService.logout(false);
+            const forceful = loginService.lastLogout();
+            loginService.logout(true);
+            const initiatedByUser = loginService.lastLogout();
+            loginService.logout(true);
+
+            expect(forceful).toEqual({ forceful: true });
+            expect(initiatedByUser).toEqual({ forceful: false });
+            // Two logouts of the same kind are two changes of the signal.
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+            expect(loginService.lastLogout()).not.toBe(initiatedByUser);
+            expect(reportedWhenClearing).toEqual([undefined, forceful, initiatedByUser]);
+        });
+
+        it('should report the logout after a failed login as forceful, although the forceful flag is reset afterwards', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            vi.spyOn(authServerProvider, 'login').mockReturnValue(throwError(() => new Error('bad credentials')));
+
+            await expect(loginService.login(new Credentials('testuser', 'wrong', true))).rejects.toBeDefined();
+
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+            expect(loginService.lastLogoutWasForceful()).toBe(false);
+        });
+    });
+
     describe('test login', () => {
         it('should login successfully with valid credentials', async () => {
             const credentials = new Credentials('testuser', 'password', true);
