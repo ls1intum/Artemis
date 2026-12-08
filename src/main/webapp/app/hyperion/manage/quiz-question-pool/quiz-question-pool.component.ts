@@ -319,8 +319,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     });
     /** Whether the list is filtered by a competency or a lecture unit. */
     readonly isFiltered = computed(() => this.selectedCompetencyIds().length > 0 || this.selectedLectureUnitIds().length > 0);
-    /** Whether the user may delete the questions the filters select, every question of the course without a filter. */
-    readonly canDeleteQuestions = computed(() => this.isInstructor() && !!this.progress() && !this.needsSetup());
+    /**
+     * Whether the user may delete the questions the filters select, every question of the course without a filter. That takes a question the
+     * list can show, an excluded one included: planned, failed or given-up items alone do not count.
+     */
+    readonly canDeleteQuestions = computed(() => this.isInstructor() && !this.needsSetup() && (this.progress()?.accepted ?? 0) > 0);
     /**
      * What the delete button deletes: the questions of the selected competencies and lecture units, and every question of the course when
      * neither filter has a selection. A filter with a selection restricts the deletion to it, also when every offered option is selected, since
@@ -1646,14 +1649,16 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     /**
      * Opens the delete dialog for the questions the filters select, every question of the course without a filter, and requires the course
-     * title. The dialog names what it deletes and how many listed questions that are. The deletion applies to the course shown when the dialog
-     * opened and is refused if another course is shown when it is confirmed.
+     * title. The dialog names what it deletes and how many listed questions that are; the failed, rejected and given-up items of that scope go
+     * along unnamed. The deletion applies to the course shown when the dialog opened and is refused if another course is shown when it is
+     * confirmed.
      */
     confirmDeleteQuestions(): void {
         const course = this.course();
         const courseId = this.courseId();
-        // while the list of a new filter has not arrived, or could not be loaded, the count does not name what would be deleted
-        if (!course || !courseId || this.pendingFilterChange() !== undefined || this.questionCountUnknown()) {
+        // while the list of a new filter has not arrived, or could not be loaded, the count does not name what would be deleted; without a
+        // question, nothing the dialog could name would be deleted
+        if (!course || !courseId || this.pendingFilterChange() !== undefined || this.questionCountUnknown() || !this.totalQuestionCount()) {
             return;
         }
         const scope = this.deleteScope();

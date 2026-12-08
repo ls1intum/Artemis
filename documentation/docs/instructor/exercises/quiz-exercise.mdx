@@ -353,12 +353,13 @@ of its slides with something to test have questions in use, as "*n* of *m* slide
 slides without content to test do not count. Excluding a lecture unit there deletes its questions, edited ones included,
 and skips it in later builds until you include it again. Neither is possible while a build runs.
 
-Instructors delete questions with **Delete** after the filters and type the course title to confirm. Without a filter it
+Once the pool holds at least one question, excluded ones included, instructors delete questions with **Delete** after the filters
+and type the course title to confirm. Without a filter it
 deletes every question of the course; with lecture units chosen, their questions; with competencies chosen, every question that
 assesses one of them, including questions that also assess other competencies; with both, only the questions of the chosen
 competencies in the chosen lecture units. Hover over the button or focus it to see what it deletes; the confirmation names the
-chosen competencies and lecture units and how many questions the list shows. Questions the list does not show, such as rejected
-ones, are deleted as well. The next build generates the deleted questions anew. To remove every question of a lecture unit for
+chosen competencies and lecture units and how many questions the list shows. Questions that are still being generated, that
+the filter rejected or whose generation failed go along with them. The next build generates the deleted questions anew. To remove every question of a lecture unit for
 good, exclude the unit in the **Lecture units** panel instead. Nothing can be deleted while a build runs.
 
 To withdraw access, choose **Disabled** for **Student practice** and confirm. Students lose access to ongoing quizzes and

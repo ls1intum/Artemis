@@ -243,10 +243,10 @@
                     "buildRunning": "Warte, bis der laufende Lauf beendet ist."
                 },
                 "deleteDialog": {
-                    "questionAll": "Alle Fragen dieses Kurses löschen? Gelöscht werden die {{ count }} aufgelisteten Fragen und auch die, die die Liste nicht zeigt, etwa abgelehnte. Der nächste Lauf generiert sie neu.",
-                    "questionUnits": "Alle Fragen von {{ units }} löschen? Gelöscht werden die {{ count }} aufgelisteten Fragen und auch die, die die Liste nicht zeigt, etwa abgelehnte. Der nächste Lauf generiert sie neu.",
-                    "questionCompetencies": "Alle Fragen löschen, die {{ competencies }} prüfen, auch die, die zusätzlich andere Kompetenzen prüfen? Gelöscht werden die {{ count }} aufgelisteten Fragen und auch die, die die Liste nicht zeigt, etwa abgelehnte. Der nächste Lauf generiert sie neu.",
-                    "questionCompetenciesInUnits": "Nur die Fragen von {{ units }} löschen, die {{ competencies }} prüfen, auch die, die zusätzlich andere Kompetenzen prüfen? Gelöscht werden die {{ count }} aufgelisteten Fragen und auch die, die die Liste nicht zeigt, etwa abgelehnte; ihre Fragen in anderen Vorlesungseinheiten bleiben erhalten. Der nächste Lauf generiert die gelöschten Fragen neu.",
+                    "questionAll": "Alle Fragen dieses Kurses löschen? Gelöscht werden die {{ count }} aufgelisteten Fragen. Der nächste Lauf generiert sie neu.",
+                    "questionUnits": "Alle Fragen von {{ units }} löschen? Gelöscht werden die {{ count }} aufgelisteten Fragen. Der nächste Lauf generiert sie neu.",
+                    "questionCompetencies": "Alle Fragen löschen, die {{ competencies }} prüfen, auch die, die zusätzlich andere Kompetenzen prüfen? Gelöscht werden die {{ count }} aufgelisteten Fragen. Der nächste Lauf generiert sie neu.",
+                    "questionCompetenciesInUnits": "Nur die Fragen von {{ units }} löschen, die {{ competencies }} prüfen, auch die, die zusätzlich andere Kompetenzen prüfen? Gelöscht werden die {{ count }} aufgelisteten Fragen; ihre Fragen in anderen Vorlesungseinheiten bleiben erhalten. Der nächste Lauf generiert die gelöschten Fragen neu.",
                     "typeCourseTitle": "Gib den Titel des Kurses ein, um zu bestätigen.",
                     "deleted": "{{ count }} Fragen gelöscht.",
                     "failed": "Die Fragen konnten nicht gelöscht werden."

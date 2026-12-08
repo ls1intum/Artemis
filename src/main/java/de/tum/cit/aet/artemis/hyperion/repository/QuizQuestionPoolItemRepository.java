@@ -248,6 +248,49 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             @Param("lectureUnitIds") @Nullable Collection<Long> lectureUnitIds);
 
     /**
+     * Finds the items of the given lecture units that assess no competency: pending items, which assess none yet, items whose generation failed,
+     * and items given up after such failures.
+     *
+     * @param courseId       the course
+     * @param lectureUnitIds the lecture units
+     * @return the ids of the items
+     */
+    @Query("""
+            SELECT item.id
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+                AND item.lectureUnitId IN :lectureUnitIds
+                AND item.competencyIds IS EMPTY
+            """)
+    List<Long> findIdsWithoutCompetenciesOfLectureUnits(@Param("courseId") long courseId, @Param("lectureUnitIds") Collection<Long> lectureUnitIds);
+
+    /**
+     * Counts the questions of a course's pool (see {@link #IN_POOL}), in use or not.
+     *
+     * @param courseId the course
+     * @return the number of questions
+     */
+    @Query("""
+            SELECT COUNT(item)
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+            """ + IN_POOL)
+    long countPoolQuestionsForCourse(@Param("courseId") long courseId);
+
+    /**
+     * Counts the questions of the pool (see {@link #IN_POOL}) among the given items.
+     *
+     * @param itemIds the items
+     * @return the number of questions among them
+     */
+    @Query("""
+            SELECT COUNT(item)
+            FROM QuizQuestionPoolItem item
+            WHERE item.id IN :itemIds
+            """ + IN_POOL)
+    long countPoolQuestionsAmong(@Param("itemIds") Collection<Long> itemIds);
+
+    /**
      * Deletes the given items.
      *
      * @param itemIds the items

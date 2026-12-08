@@ -9396,9 +9396,11 @@ components:
         uploadUrl: {type: string}
     QuizQuestionPoolDeletion:
       type: object
-      description: The result of deleting quiz question pool items
+      description: The result of deleting questions of the quiz question pool
       properties:
-        deleted: {type: integer, format: int64, description: How many items were deleted}
+        deleted: {type: integer, format: int64, description: 'How many questions of
+            the pool were deleted, those the pool page lists; the pending, rejected,
+            failed and given-up items deleted with them are not counted'}
       required: [deleted]
     QuizBatchCreation:
       type: object

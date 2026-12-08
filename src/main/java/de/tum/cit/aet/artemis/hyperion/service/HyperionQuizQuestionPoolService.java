@@ -784,13 +784,17 @@ public class HyperionQuizQuestionPoolService {
 
     /**
      * Deletes the items of the course's pool, in every state, that assess at least one of the given competencies, including items that also
-     * assess others, and belong to one of the given lecture units; no competency and no lecture unit means every item. The next build generates
-     * them anew.
+     * assess others, and belong to one of the given lecture units; no competency and no lecture unit means every item. The items that assess no
+     * competency, those whose generation failed or was given up after it, and the pending ones, go with the competencies their lecture unit is
+     * linked to, so that a deletion leaves no failed item of its competencies behind. The next build generates the deleted items anew.
+     * <p>
+     * The result counts the questions of the pool that went, those the page lists (see {@link QuizQuestionPoolItemRepository#IN_POOL}): the
+     * failed, rejected, given-up and pending items go along without being counted, since the page shows none of them.
      *
      * @param courseId       the course
      * @param competencyIds  the competencies to clear, or none for every competency
      * @param lectureUnitIds the lecture units to clear, or none for every lecture unit
-     * @return how many items were deleted
+     * @return how many questions of the pool were deleted
      * @throws EntityNotFoundException if a lecture unit does not exist in the course
      * @throws ConflictException       if a build of the course is running
      */
@@ -798,18 +802,35 @@ public class HyperionQuizQuestionPoolService {
         if (!lectureUnitIds.isEmpty()) {
             requireLectureUnitsOfCourse(courseId, lectureUnitIds);
         }
-        int[] deleted = new int[1];
+        long[] questions = new long[1];
+        int[] items = new int[1];
         whileHoldingTheBuildLease(courseId, () -> {
             if (competencyIds.isEmpty() && lectureUnitIds.isEmpty()) {
-                deleted[0] = itemRepository.deleteAllForCourse(courseId);
+                questions[0] = itemRepository.countPoolQuestionsForCourse(courseId);
+                items[0] = itemRepository.deleteAllForCourse(courseId);
             }
             else {
-                List<Long> itemIds = itemRepository.findIdsForCourse(courseId, competencyIds, lectureUnitIds);
-                deleted[0] = itemIds.isEmpty() ? 0 : itemRepository.deleteAllByIdIn(itemIds);
+                Set<Long> itemIds = new HashSet<>(itemRepository.findIdsForCourse(courseId, competencyIds, lectureUnitIds));
+                if (!competencyIds.isEmpty()) {
+                    itemIds.addAll(findIdsWithoutCompetenciesOfLinkedUnits(courseId, competencyIds, lectureUnitIds));
+                }
+                questions[0] = itemIds.isEmpty() ? 0 : itemRepository.countPoolQuestionsAmong(itemIds);
+                items[0] = itemIds.isEmpty() ? 0 : itemRepository.deleteAllByIdIn(itemIds);
             }
         });
-        log.info("Quiz question pool of course [{}]: {} deleted {} questions of {}", courseId, currentUser(), deleted[0], deletionScope(competencyIds, lectureUnitIds));
-        return new QuizQuestionPoolDeletionDTO(deleted[0]);
+        log.info("Quiz question pool of course [{}]: {} deleted {} questions, {} items in all, of {}", courseId, currentUser(), questions[0], items[0],
+                deletionScope(competencyIds, lectureUnitIds));
+        return new QuizQuestionPoolDeletionDTO(questions[0]);
+    }
+
+    /**
+     * The items that assess no competency in the lecture units linked to one of the given competencies, within the given lecture units unless
+     * there are none: pending items, which assess none yet, items whose generation failed, and items given up after such failures.
+     */
+    private List<Long> findIdsWithoutCompetenciesOfLinkedUnits(long courseId, Collection<Long> competencyIds, Collection<Long> lectureUnitIds) {
+        Set<Long> unitIds = materialService.findLinkedUnitIds(competencyIds).values().stream().flatMap(Set::stream)
+                .filter(unitId -> lectureUnitIds.isEmpty() || lectureUnitIds.contains(unitId)).collect(Collectors.toSet());
+        return unitIds.isEmpty() ? List.of() : itemRepository.findIdsWithoutCompetenciesOfLectureUnits(courseId, unitIds);
     }
 
     private static String deletionScope(Collection<Long> competencyIds, Collection<Long> lectureUnitIds) {

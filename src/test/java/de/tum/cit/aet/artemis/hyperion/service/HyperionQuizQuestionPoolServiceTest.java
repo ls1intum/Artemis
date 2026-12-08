@@ -811,18 +811,27 @@ class HyperionQuizQuestionPoolServiceTest {
     }
 
     @Test
-    void deleteItems_clearsTheCompetencyOrThePoolUnderTheBuildLeaseAndReportsTheCount() {
+    void deleteItems_clearsTheCompetencyWithTheFailedItemsOfItsUnitsOrThePoolUnderTheBuildLeaseAndCountsTheQuestions() {
         when(buildService.tryStart(5L)).thenReturn("lease");
         when(itemRepository.findIdsForCourse(5L, List.of(9L, 10L), List.of())).thenReturn(List.of(1L, 2L, 3L, 4L));
+        // the items without a competency, failed or pending, go with the competencies their unit is linked to
+        when(materialService.findLinkedUnitIds(List.of(9L, 10L))).thenReturn(Map.of(9L, Set.of(4L), 10L, Set.of(4L, 7L)));
+        when(itemRepository.findIdsWithoutCompetenciesOfLectureUnits(5L, Set.of(4L, 7L))).thenReturn(List.of(5L, 4L));
+        when(itemRepository.countPoolQuestionsAmong(Set.of(1L, 2L, 3L, 4L, 5L))).thenReturn(3L);
+        when(itemRepository.deleteAllByIdIn(Set.of(1L, 2L, 3L, 4L, 5L))).thenReturn(5);
         when(itemRepository.findIdsForCourse(5L, List.of(11L), List.of())).thenReturn(List.of());
-        when(itemRepository.deleteAllByIdIn(List.of(1L, 2L, 3L, 4L))).thenReturn(4);
+        when(materialService.findLinkedUnitIds(List.of(11L))).thenReturn(Map.of());
+        when(itemRepository.countPoolQuestionsForCourse(5L)).thenReturn(9L);
         when(itemRepository.deleteAllForCourse(5L)).thenReturn(12);
 
-        assertThat(service.deleteItems(5L, List.of(9L, 10L), List.of()).deleted()).isEqualTo(4);
+        assertThat(service.deleteItems(5L, List.of(9L, 10L), List.of()).deleted()).as("the questions only, not the items that went with them").isEqualTo(3);
+        verify(itemRepository).deleteAllByIdIn(Set.of(1L, 2L, 3L, 4L, 5L));
         assertThat(service.deleteItems(5L, List.of(11L), List.of()).deleted()).isZero();
-        assertThat(service.deleteItems(5L, List.of(), List.of()).deleted()).isEqualTo(12);
+        assertThat(service.deleteItems(5L, List.of(), List.of()).deleted()).isEqualTo(9);
+        verify(itemRepository).deleteAllForCourse(5L);
         verify(buildService, times(3)).release(5L, "lease");
-        verify(itemRepository, never()).deleteAllByIdIn(List.of());
+        verify(itemRepository, never()).deleteAllByIdIn(Set.of());
+        verify(itemRepository, never()).findIdsWithoutCompetenciesOfLectureUnits(anyLong(), eq(Set.of()));
 
         when(buildService.tryStart(5L)).thenReturn(null);
         assertThatThrownBy(() -> service.deleteItems(5L, List.of(10L), List.of())).isInstanceOf(ConflictException.class);
@@ -833,11 +842,14 @@ class HyperionQuizQuestionPoolServiceTest {
     void deleteItems_clearsTheLectureUnitsOfTheCourseWithoutACompetency() {
         when(materialService.findUnits(List.of(4L, 7L))).thenReturn(Map.of(4L, unitOfCourse(4L, "Arrays in Java", 5L), 7L, unitOfCourse(7L, "Loops in Java", 5L)));
         when(buildService.tryStart(5L)).thenReturn("lease");
+        // the lecture units hold their items in every state, the failed ones included
         when(itemRepository.findIdsForCourse(5L, List.of(), List.of(4L, 7L))).thenReturn(List.of(1L, 2L, 3L));
-        when(itemRepository.deleteAllByIdIn(List.of(1L, 2L, 3L))).thenReturn(3);
+        when(itemRepository.countPoolQuestionsAmong(Set.of(1L, 2L, 3L))).thenReturn(2L);
+        when(itemRepository.deleteAllByIdIn(Set.of(1L, 2L, 3L))).thenReturn(3);
 
-        assertThat(service.deleteItems(5L, List.of(), List.of(4L, 7L)).deleted()).isEqualTo(3);
+        assertThat(service.deleteItems(5L, List.of(), List.of(4L, 7L)).deleted()).isEqualTo(2);
 
+        verify(materialService, never()).findLinkedUnitIds(any());
         verify(itemRepository, never()).deleteAllForCourse(anyLong());
         verify(buildService).release(5L, "lease");
     }
@@ -847,10 +859,15 @@ class HyperionQuizQuestionPoolServiceTest {
         when(materialService.findUnits(List.of(4L, 7L))).thenReturn(Map.of(4L, unitOfCourse(4L, "Arrays in Java", 5L), 7L, unitOfCourse(7L, "Loops in Java", 5L)));
         when(buildService.tryStart(5L)).thenReturn("lease");
         when(itemRepository.findIdsForCourse(5L, List.of(9L, 10L), List.of(4L, 7L))).thenReturn(List.of(1L, 2L));
-        when(itemRepository.deleteAllByIdIn(List.of(1L, 2L))).thenReturn(2);
+        // unit 8 is linked to a competency too, but lies outside the selected lecture units
+        when(materialService.findLinkedUnitIds(List.of(9L, 10L))).thenReturn(Map.of(9L, Set.of(4L, 8L), 10L, Set.of(7L)));
+        when(itemRepository.findIdsWithoutCompetenciesOfLectureUnits(5L, Set.of(4L, 7L))).thenReturn(List.of(6L));
+        when(itemRepository.countPoolQuestionsAmong(Set.of(1L, 2L, 6L))).thenReturn(2L);
+        when(itemRepository.deleteAllByIdIn(Set.of(1L, 2L, 6L))).thenReturn(3);
 
         assertThat(service.deleteItems(5L, List.of(9L, 10L), List.of(4L, 7L)).deleted()).isEqualTo(2);
 
+        verify(itemRepository).findIdsWithoutCompetenciesOfLectureUnits(5L, Set.of(4L, 7L));
         verify(itemRepository, never()).findIdsForCourse(5L, List.of(9L, 10L), List.of());
         verify(itemRepository, never()).deleteAllForCourse(anyLong());
         verify(buildService).release(5L, "lease");

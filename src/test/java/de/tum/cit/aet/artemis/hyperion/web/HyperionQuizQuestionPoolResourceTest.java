@@ -668,6 +668,12 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     }
 
     /** An item of the first text unit in the given state and failure, after the given builds without a usable question. */
+    /** Clears the competencies of the item, as a failed generation does. */
+    private QuizQuestionPoolItem withoutCompetencies(QuizQuestionPoolItem item) {
+        item.setCompetencyIds(Set.of());
+        return itemRepository.save(item);
+    }
+
     private QuizQuestionPoolItem failedItem(int index, QuizQuestionPoolItemState state, String failure, int failedBuilds) {
         QuizQuestionPoolItem item = savePendingItem(courseId, firstCompetency.getId(), index);
         item.setState(state);
@@ -2136,23 +2142,49 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void shouldDeleteTheQuestionsOfOneCompetencyAndThenTheWholePool() throws Exception {
+    void shouldDeleteTheQuestionsOfOneCompetencyWithTheFailedItemsOfItsUnitsAndThenTheWholePool() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        saveJudgedItem(courseId);
-        savePendingItem(courseId, firstCompetency.getId(), 1);
-        QuizQuestionPoolItem ofOtherCompetency = savePendingItem(courseId, secondCompetency.getId(), 2);
+        long firstId = firstCompetency.getId();
+        QuizQuestionPoolItem question = inPool(savePendingItem(courseId, firstId, 1));
+        QuizQuestionPoolItem excluded = inPool(savePendingItem(courseId, firstId, 2));
+        excluded.setReviewState(QuizQuestionReviewState.EXCLUDED);
+        itemRepository.save(excluded);
+        QuizQuestionPoolItem rejected = saveJudgedItem(SINGLE_CHOICE, 3, QuizQuestionReviewState.PENDING, false);
+        QuizQuestionPoolItem failedFilter = saveJudgedItem(SINGLE_CHOICE, 4, QuizQuestionReviewState.PENDING, false);
+        failedFilter.setState(QuizQuestionPoolItemState.FAILED_FILTER);
+        failedFilter.setAccepted(null);
+        itemRepository.save(failedFilter);
+        // a failed generation leaves no question and no competency behind, so only the unit ties these items to the competency
+        QuizQuestionPoolItem failedGeneration = withoutCompetencies(failedItem(5, QuizQuestionPoolItemState.FAILED_GENERATION, "CALL_FAILED", 0));
+        QuizQuestionPoolItem givenUp = withoutCompetencies(failedItem(6, QuizQuestionPoolItemState.ABANDONED, "NO_VALID_QUESTION:BLANK_TEXT", 2));
+        QuizQuestionPoolItem ofOtherCompetency = inPool(savePendingItemOfUnit(secondCompetency.getId(), secondTextUnit.getId(), 7));
+        QuizQuestionPoolItem failedOfOtherCompetency = withoutCompetencies(savePendingItemOfUnit(secondCompetency.getId(), secondTextUnit.getId(), 8));
+        failedOfOtherCompetency.setState(QuizQuestionPoolItemState.FAILED_GENERATION);
+        itemRepository.save(failedOfOtherCompetency);
 
-        LinkedMultiValueMap<String, String> ofFirst = new LinkedMultiValueMap<>();
-        ofFirst.add("competencyIds", String.valueOf(firstCompetency.getId()));
-        QuizQuestionPoolDeletionDTO deleted = request.delete("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", ofFirst, null,
-                QuizQuestionPoolDeletionDTO.class, HttpStatus.OK);
-        assertThat(deleted.deleted()).isEqualTo(2);
-        assertThat(itemRepository.findById(ofOtherCompetency.getId())).isPresent();
+        QuizQuestionPoolDeletionDTO deleted = deleteQuestions(params("competencyIds", firstId));
 
-        QuizQuestionPoolDeletionDTO rest = request.delete("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", new LinkedMultiValueMap<>(), null,
-                QuizQuestionPoolDeletionDTO.class, HttpStatus.OK);
-        assertThat(rest.deleted()).isEqualTo(1);
+        assertThat(deleted.deleted()).as("the questions the list shows, the excluded one included, but not the items that went with them").isEqualTo(2);
+        assertThat(itemRepository.findAllById(List.of(question.getId(), excluded.getId(), rejected.getId(), failedFilter.getId(), failedGeneration.getId(), givenUp.getId())))
+                .isEmpty();
+        assertThat(itemRepository.findAllById(List.of(ofOtherCompetency.getId(), failedOfOtherCompetency.getId()))).hasSize(2);
+
+        assertThat(deleteQuestions(params()).deleted()).isEqualTo(1);
+        assertThat(itemRepository.findAll()).noneMatch(item -> item.getCourse().getId() == courseId);
         assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).totalCount()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldDeleteEveryItemOfThePoolButCountNoQuestionWhenNoneWasAccepted() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        savePendingItem(courseId, firstCompetency.getId(), 1);
+        saveJudgedItem(SINGLE_CHOICE, 2, QuizQuestionReviewState.PENDING, false);
+        withoutCompetencies(failedItem(3, QuizQuestionPoolItemState.FAILED_GENERATION, "CALL_FAILED", 0));
+
+        assertThat(deleteQuestions(params()).deleted()).isZero();
+
+        assertThat(itemRepository.findAll()).noneMatch(item -> item.getCourse().getId() == courseId);
     }
 
     @Test
@@ -2244,15 +2276,18 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolDeletionDTO deleted = deleteQuestions(
                 params("competencyIds", firstCompetency.getId(), "competencyIds", otherCompetencyId, "lectureUnitIds", firstTextUnit.getId()));
 
-        assertThat(deleted.deleted()).as("the questions of either competency in the unit, also those the list does not show").isEqualTo(4);
+        assertThat(deleted.deleted()).as("the questions of either competency in the unit; the pending and rejected items go along uncounted").isEqualTo(2);
         assertThat(itemRepository.findAllById(List.of(inUnit.getId(), ofOtherCompetencyInUnit.getId(), pendingInUnit.getId(), rejectedInUnit.getId()))).isEmpty();
         assertThat(itemRepository.findById(inOtherUnit.getId())).isPresent();
 
         // without a competency, the deletion takes every question of the lecture units, whatever it assesses and in every state
         QuizQuestionPoolItem ofOtherCompetencyInOtherUnit = savePendingItemOfUnit(otherCompetencyId, slideDeckUnit.getId(), 6);
+        QuizQuestionPoolItem failedInOtherUnit = withoutCompetencies(savePendingItemOfUnit(firstCompetency.getId(), slideDeckUnit.getId(), 8));
+        failedInOtherUnit.setState(QuizQuestionPoolItemState.FAILED_GENERATION);
+        itemRepository.save(failedInOtherUnit);
         QuizQuestionPoolItem keptInUnit = savePendingItem(courseId, firstCompetency.getId(), 7);
-        assertThat(deleteQuestions(params("lectureUnitIds", slideDeckUnit.getId())).deleted()).isEqualTo(2);
-        assertThat(itemRepository.findAllById(List.of(inOtherUnit.getId(), ofOtherCompetencyInOtherUnit.getId()))).isEmpty();
+        assertThat(deleteQuestions(params("lectureUnitIds", slideDeckUnit.getId())).deleted()).isEqualTo(1);
+        assertThat(itemRepository.findAllById(List.of(inOtherUnit.getId(), ofOtherCompetencyInOtherUnit.getId(), failedInOtherUnit.getId()))).isEmpty();
         assertThat(itemRepository.findById(keptInUnit.getId())).isPresent();
     }
 

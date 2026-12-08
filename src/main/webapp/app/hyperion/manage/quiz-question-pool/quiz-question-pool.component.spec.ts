@@ -3038,6 +3038,55 @@ describe('QuizQuestionPoolComponent', () => {
             expect(deleteSpy).toHaveBeenCalledWith(1, [9, 10], [90, 100]);
         });
 
+        it('should show the delete button only once the pool holds a question, not for planned, rejected, failed or given-up items alone', () => {
+            setupWithUnits();
+            component.progress.set(progressWith({ accepted: 0, rejected: 2, failed: 3, givenUp: 1, toRetry: 10 }));
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[data-testid="pool-delete-questions"]')).toBeNull();
+
+            // the accepted questions include the excluded ones, which the list shows as well
+            component.progress.set(progressWith({ accepted: 1, rejected: 2, failed: 3, givenUp: 1 }));
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
+        });
+
+        it('should show the delete button while a build runs only once the pool holds a question, then disabled with its tooltip', () => {
+            setupWithUnits();
+            component.progress.set(progressWith({ running: true, accepted: 0, toRetry: 10 }));
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[data-testid="pool-delete-questions"]')).toBeNull();
+
+            component.progress.set(progressWith({ running: true, accepted: 1 }));
+            fixture.detectChanges();
+            const button = byTestId<HTMLButtonElement>('pool-delete-questions');
+            expect(button.disabled).toBe(true);
+            expect(hoverTooltip(button.parentElement!)?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteBlocked');
+        });
+
+        it('should not offer to delete when the filters match no question', () => {
+            setupWithUnits();
+            vi.spyOn(poolService, 'getQuestions').mockReturnValue(
+                of({
+                    items: [],
+                    totalCount: 0,
+                    competencies: [
+                        { id: 9, title: 'Arrays' },
+                        { id: 10, title: 'Loops' },
+                    ],
+                }),
+            );
+            const openDialog = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog');
+
+            component.selectCompetencies([10]);
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+
+            expect(component.selectedCompetencyIds()).toEqual([10]);
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+            component.confirmDeleteQuestions();
+            expect(openDialog).not.toHaveBeenCalled();
+        });
+
         it('should explain in its tooltip that nothing can be deleted while a build runs', () => {
             setupWithUnits();
             component.progress.set(progressWith({ running: true }));

@@ -243,10 +243,10 @@
                     "buildRunning": "Wait until the running build has finished."
                 },
                 "deleteDialog": {
-                    "questionAll": "Delete all questions of this course? This deletes the {{ count }} questions listed and also those the list does not show, such as rejected ones. The next build generates them anew.",
-                    "questionUnits": "Delete all questions of {{ units }}? This deletes the {{ count }} questions listed and also those the list does not show, such as rejected ones. The next build generates them anew.",
-                    "questionCompetencies": "Delete all questions that assess {{ competencies }}, including those that also assess other competencies? This deletes the {{ count }} questions listed and also those the list does not show, such as rejected ones. The next build generates them anew.",
-                    "questionCompetenciesInUnits": "Delete only the questions of {{ units }} that assess {{ competencies }}, including those that also assess other competencies? This deletes the {{ count }} questions listed and also those the list does not show, such as rejected ones; their questions in other lecture units stay. The next build generates the deleted questions anew.",
+                    "questionAll": "Delete all questions of this course? This deletes the {{ count }} questions listed. The next build generates them anew.",
+                    "questionUnits": "Delete all questions of {{ units }}? This deletes the {{ count }} questions listed. The next build generates them anew.",
+                    "questionCompetencies": "Delete all questions that assess {{ competencies }}, including those that also assess other competencies? This deletes the {{ count }} questions listed. The next build generates them anew.",
+                    "questionCompetenciesInUnits": "Delete only the questions of {{ units }} that assess {{ competencies }}, including those that also assess other competencies? This deletes the {{ count }} questions listed; their questions in other lecture units stay. The next build generates the deleted questions anew.",
                     "typeCourseTitle": "Type the title of the course to confirm.",
                     "deleted": "{{ count }} questions deleted.",
                     "failed": "The questions could not be deleted."
