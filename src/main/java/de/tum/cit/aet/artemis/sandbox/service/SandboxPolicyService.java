@@ -154,6 +154,27 @@ public class SandboxPolicyService {
     }
 
     /**
+     * Renders a change like {@link #preview(ProgrammingExercise, SandboxPolicyChangeDTO)}, but only while the commit the change is based on is still the head
+     * commit of the tests repository. A suggested change is made for everything that commit holds, e.g. for what its tests do, so it is not shown for
+     * another one.
+     *
+     * @param exercise the programming exercise
+     * @param change   the changes, with the commit they were made for
+     * @return the files before and after the change, and whether the pinned version accepts the policies
+     * @throws ConflictException if the tests repository has another head commit
+     */
+    public SandboxPolicyPreviewDTO previewAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
+        validateJavaExercise(exercise);
+        PolicyChangeRules.requireValidChange(change);
+        return readTestRepository(exercise, (repository, commit) -> {
+            if (!commit.name().equals(change.baseCommitHash())) {
+                throw PolicyConflicts.repositoryChanged();
+            }
+            return previewAt(repository, commit.getTree(), change);
+        });
+    }
+
+    /**
      * Renders a change like {@link #preview(ProgrammingExercise, SandboxPolicyChangeDTO)}, but against the commit the change is based on instead of the head
      * commit, so that a change built from a snapshot is checked against that snapshot even if someone pushed since.
      *
@@ -287,6 +308,25 @@ public class SandboxPolicyService {
      * @return the policies and the sandbox configuration after the commit
      */
     public SandboxPolicySaveResultDTO save(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
+        return save(exercise, change, user, false);
+    }
+
+    /**
+     * Saves a change like {@link #save(ProgrammingExercise, SandboxPolicyChangeDTO, User)}, but only while the commit the change is based on is still the
+     * head commit of the tests repository. The editor merges its change into a repository that changed elsewhere; a suggested change was made for everything
+     * the commit holds, e.g. for what its tests do, so it is refused once anything was pushed.
+     *
+     * @param exercise the programming exercise
+     * @param change   the changes, with the commit they were made for
+     * @param user     the acting user, who authors the commit
+     * @return the policies and the sandbox configuration after the commit
+     * @throws ConflictException if the tests repository has another head commit than the one the change was made for, unless it is the commit of this change
+     */
+    public SandboxPolicySaveResultDTO saveAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
+        return save(exercise, change, user, true);
+    }
+
+    private SandboxPolicySaveResultDTO save(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user, boolean atUnchangedHead) {
         validateJavaExercise(exercise);
         PolicyChangeRules.requireValidChange(change);
         if (change.policies().isEmpty() && change.removedPolicyPaths().isEmpty()) {
@@ -300,6 +340,9 @@ public class SandboxPolicyService {
         testRepositoryService.changeTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
             Optional<String> appliedCommit = appliedCommit(repository, fingerprint, baseCommitHash);
             if (appliedCommit.isEmpty()) {
+                if (atUnchangedHead) {
+                    requireHead(repository, baseCommitHash);
+                }
                 applyChange(repository, change, baseCommitHash);
             }
             else {
@@ -361,6 +404,15 @@ public class SandboxPolicyService {
      * Applies a change to the checkout: checks that the policies did not change since the editor loaded them, writes, renames and deletes the policy files and
      * rewrites the {@code @Policy} annotations of the test classes whose assignment changes.
      */
+    private static void requireHead(Repository repository, String commitHash) {
+        try {
+            PolicyConflicts.requireHead(repository, commitHash);
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private void applyChange(Repository repository, SandboxPolicyChangeDTO change, String baseCommitHash) {
         Path root = repository.getLocalPath();
         try {

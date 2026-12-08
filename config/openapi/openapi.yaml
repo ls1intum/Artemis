@@ -5219,6 +5219,46 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SandboxTestStructure'}
+  /api/sandbox/programming-exercises/{exerciseId}/policy-suggestion/policies:
+    put:
+      tags: [sandbox-policy-suggestion]
+      operationId: saveSuggestedPolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicySaveResult'}
+  /api/sandbox/programming-exercises/{exerciseId}/policy-suggestion/preview:
+    post:
+      tags: [sandbox-policy-suggestion]
+      operationId: previewSuggestedPolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicyPreview'}
   /api/sandbox/programming-exercises/{exerciseId}/policy-suggestion:
     get:
       tags: [sandbox-policy-suggestion]
@@ -10597,6 +10637,7 @@ components:
         completedAt: {type: string, format: date-time}
         testCases: {type: integer, format: int32}
         failedTestCases: {type: integer, format: int32}
+        blockedAccesses: {type: integer, format: int32}
         violations:
           type: array
           items: {$ref: '#/components/schemas/SandboxSuggestionViolation'}

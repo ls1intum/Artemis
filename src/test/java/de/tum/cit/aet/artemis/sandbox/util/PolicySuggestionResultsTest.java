@@ -80,8 +80,8 @@ class PolicySuggestionResultsTest {
 
         List<BuildDTO> builds = PolicySuggestionResults.builds(List.of(BuildOutcome.none(PolicySuggestionBuild.TEMPLATE), solution), STRUCTURE);
 
-        assertThat(builds.getFirst()).isEqualTo(new BuildDTO(PolicySuggestionBuild.TEMPLATE, false, false, null, null, 0, 0, List.of()));
-        assertThat(builds.getLast()).isEqualTo(new BuildDTO(PolicySuggestionBuild.SOLUTION, true, false, "a".repeat(40), completedAt, 3, 2,
+        assertThat(builds.getFirst()).isEqualTo(new BuildDTO(PolicySuggestionBuild.TEMPLATE, false, false, null, null, 0, 0, 0, List.of()));
+        assertThat(builds.getLast()).isEqualTo(new BuildDTO(PolicySuggestionBuild.SOLUTION, true, false, "a".repeat(40), completedAt, 3, 2, 3,
                 List.of(new ViolationDTO(SORTING_TEST + "#sorts", SecurityViolationCategory.FILE, "read", "in.txt", "de.example.Client.load",
                         "java.io.FileReader.<init>(java.io.File)"), new ViolationDTO(SORTING_TEST + "#sorts", SecurityViolationCategory.OTHER, "use reflection", null, null, null),
                         new ViolationDTO("dynamic[1]", SecurityViolationCategory.OTHER, "use reflection", null, null, null))));
@@ -94,7 +94,7 @@ class PolicySuggestionResultsTest {
 
         List<BuildDTO> builds = PolicySuggestionResults.builds(List.of(failed), STRUCTURE);
 
-        assertThat(builds).containsExactly(new BuildDTO(PolicySuggestionBuild.SOLUTION, true, true, "b".repeat(40), completedAt, 0, 0, List.of()));
+        assertThat(builds).containsExactly(new BuildDTO(PolicySuggestionBuild.SOLUTION, true, true, "b".repeat(40), completedAt, 0, 0, 0, List.of()));
     }
 
     @Test
@@ -105,6 +105,8 @@ class PolicySuggestionResultsTest {
         List<BuildDTO> builds = PolicySuggestionResults.builds(List.of(new BuildOutcome(PolicySuggestionBuild.SOLUTION, null, null, true, false, tests, null)), STRUCTURE);
 
         assertThat(builds.getFirst().violations()).hasSize(PolicySuggestionResults.MAX_VIOLATIONS);
+        // The accesses that are not listed are still counted.
+        assertThat(builds.getFirst().blockedAccesses()).isEqualTo(PolicySuggestionResults.MAX_VIOLATIONS + 20);
         assertThat(builds.getFirst().failedTestCases()).isEqualTo(PolicySuggestionResults.MAX_VIOLATIONS + 20);
     }
 

@@ -8,9 +8,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
@@ -18,15 +22,21 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionEnabled;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO;
+import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicyService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionService;
 
 /**
  * REST controller for the policy suggestion of the sandbox: a language model says which resource accesses the tests of a Java programming exercise need, and
  * Artemis builds the change of the security policies from it. Only instructors of the exercise's course start and read a suggestion, because it holds what
- * the solution does. A suggestion saves nothing; its change is saved through the policy editor's endpoints.
+ * the solution does. A suggestion saves nothing. Its change is previewed and saved like one of the policy editor, but only while the exercise-tests
+ * repository still has the commit the suggestion was made for: the suggestion rests on everything in that commit, e.g. on what its tests do.
  */
 @Conditional({ SandboxEnabled.class, SandboxPolicySuggestionEnabled.class })
 @Lazy
@@ -41,9 +51,19 @@ public class SandboxPolicySuggestionResource {
 
     private final SandboxPolicySuggestionService suggestionService;
 
-    public SandboxPolicySuggestionResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicySuggestionService suggestionService) {
+    private final SandboxPolicyService policyService;
+
+    private final UserRepository userRepository;
+
+    private final ProgrammingExerciseMutationGuardService mutationGuard;
+
+    public SandboxPolicySuggestionResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicySuggestionService suggestionService,
+            SandboxPolicyService policyService, UserRepository userRepository, ProgrammingExerciseMutationGuardService mutationGuard) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.suggestionService = suggestionService;
+        this.policyService = policyService;
+        this.userRepository = userRepository;
+        this.mutationGuard = mutationGuard;
     }
 
     /**
@@ -77,5 +97,44 @@ public class SandboxPolicySuggestionResource {
         log.debug("REST request to get the sandbox policy suggestion of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         return suggestionService.find(exercise).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    /**
+     * POST programming-exercises/:exerciseId/policy-suggestion/preview : renders the change of a suggestion without saving it, like the preview of the policy
+     * editor, but only while the exercise-tests repository still has the commit the suggestion was made for.
+     *
+     * @param exerciseId of the programming exercise
+     * @param change     the change of the suggestion
+     * @return 200 (OK) with the files before and after the change, or 409 (Conflict) if the exercise-tests repository changed since the suggestion was made
+     */
+    @PostMapping("programming-exercises/{exerciseId}/policy-suggestion/preview")
+    @EnforceAtLeastInstructorInExercise
+    @UsageInteraction(FeatureInteraction.VIEW)
+    public ResponseEntity<SandboxPolicyPreviewDTO> previewSuggestedPolicies(@PathVariable long exerciseId, @RequestBody SandboxPolicyChangeDTO change) {
+        log.debug("REST request to preview the suggested sandbox policies of programming exercise {}", exerciseId);
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        return ResponseEntity.ok(policyService.previewAtUnchangedHead(exercise, change));
+    }
+
+    /**
+     * PUT programming-exercises/:exerciseId/policy-suggestion/policies : saves the change of a suggestion in one commit to the exercise-tests repository and
+     * pushes it, like a save of the policy editor, but only while the repository still has the commit the suggestion was made for. Sending a saved change
+     * again starts its builds if they did not start, and saves nothing twice.
+     *
+     * @param exerciseId of the programming exercise
+     * @param change     the change of the suggestion, with the commit it was made for
+     * @return 200 (OK) with the policies and the sandbox configuration after the commit, or 409 (Conflict) if the exercise-tests repository changed since the
+     *         suggestion was made
+     */
+    @PutMapping("programming-exercises/{exerciseId}/policy-suggestion/policies")
+    @EnforceAtLeastInstructorInExercise
+    public ResponseEntity<SandboxPolicySaveResultDTO> saveSuggestedPolicies(@PathVariable long exerciseId, @RequestBody SandboxPolicyChangeDTO change) {
+        log.debug("REST request to save the suggested sandbox policies of programming exercise {}", exerciseId);
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        User user = userRepository.getUserWithAuthorities();
+        // Coordinates with live saves and generation runs that change the same repositories.
+        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
+            return ResponseEntity.ok(policyService.saveAtUnchangedHead(exercise, change, user));
+        }
     }
 }

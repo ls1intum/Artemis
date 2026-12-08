@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.SecurityViolationCategory;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.FilePermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.AccessDTO;
@@ -231,6 +232,13 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         return request.postWithResponseBody(basePath + "/policy-suggestion", null, SandboxPolicySuggestionDTO.class, expectedStatus);
     }
 
+    /**
+     * @return a change of the policies for the head commit, which a request sends that is refused for another reason than its change
+     */
+    private SandboxPolicyChangeDTO anyChange() throws Exception {
+        return new SandboxPolicyChangeDTO(pushedHead(), "Change the policies", List.of(), List.of("SecurityPolicy.yaml"));
+    }
+
     private DistributedMap<String, String> suggestions() {
         return distributedDataProvider.getExpiringMap("sandboxPolicySuggestions", Duration.ofHours(2));
     }
@@ -255,6 +263,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         assertThat(solutionBuild.commitHash()).isEqualTo("a".repeat(40));
         assertThat(solutionBuild.testCases()).isEqualTo(2);
         assertThat(solutionBuild.failedTestCases()).isEqualTo(1);
+        assertThat(solutionBuild.blockedAccesses()).isEqualTo(1);
         assertThat(solutionBuild.violations()).containsExactly(new ViolationDTO(SORTING_TEST + "#sorts", SecurityViolationCategory.FILE, "read",
                 "/var/tmp/testing-dir/data/input.txt", "de.example.Client.load", "java.nio.file.Files.readString(java.nio.file.Path)"));
         assertThat(suggestion.builds().getFirst().failedTestCases()).isEqualTo(2);
@@ -339,6 +348,53 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         SandboxPolicySuggestionDTO afterSave = request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class);
         assertThat(afterSave.outdated()).isTrue();
         assertThat(afterSave.change()).isEqualTo(suggested);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void aSuggestedChangeIsPreviewedAndSavedWhileTheTestsRepositoryHasTheCommitItWasMadeFor() throws Exception {
+        theModelAnswers(ANSWER);
+        SandboxPolicyChangeDTO suggested = startSuggestion(HttpStatus.OK).change();
+
+        SandboxPolicyPreviewDTO preview = request.postWithResponseBody(basePath + "/policy-suggestion/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.OK);
+        assertThat(preview.files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).contains("SecurityPolicy.yaml", "SecurityPolicy2.yaml");
+
+        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Let the sorting test read its input", suggested.policies(),
+                suggested.removedPolicyPaths());
+        SandboxPolicySaveResultDTO saved = request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.OK);
+
+        assertThat(saved.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("SecurityPolicy.yaml", "SecurityPolicy2.yaml");
+        String savedHead = pushedHead();
+        assertThat(savedHead).isNotEqualTo(suggested.baseCommitHash());
+        // The same request again is the one of a client that got no answer: the server recognizes its commit and saves nothing twice.
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.OK);
+        assertThat(pushedHead()).isEqualTo(savedHead);
+        // The change is saved, so the suggestion is outdated and cannot be shown or saved as another commit.
+        request.postWithResponseBody(basePath + "/policy-suggestion/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.CONFLICT);
+        SandboxPolicyChangeDTO again = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Another message", suggested.policies(), suggested.removedPolicyPaths());
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", again, SandboxPolicySaveResultDTO.class, HttpStatus.CONFLICT);
+        assertThat(pushedHead()).isEqualTo(savedHead);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void aSuggestedChangeIsRefusedOnceTheTestsChangedAlthoughThePolicyEditorCouldStillSaveIt() throws Exception {
+        theModelAnswers(ANSWER);
+        SandboxPolicyChangeDTO suggested = startSuggestion(HttpStatus.OK).change();
+        // Only the body of a test changes. The policies and their tests are as before, so the policy editor merges its change into this commit; but the
+        // suggestion was made for what the tests did before.
+        RepositoryExportTestUtil.writeFilesAndPush(testsRepository,
+                Map.of("test/de/example/SortingTest.java", TEST_CLASS.replace("// UNIQUE_TEST_MARKER", "new java.io.File(\"other.txt\").delete();")), "Change what a test does");
+        String head = pushedHead();
+        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Let the sorting test read its input", suggested.policies(),
+                suggested.removedPolicyPaths());
+
+        request.postWithResponseBody(basePath + "/policy-suggestion/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.CONFLICT);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.CONFLICT);
+
+        assertThat(pushedHead()).isEqualTo(head);
+        assertThat(request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class).outdated()).isTrue();
+        request.postWithResponseBody(basePath + "/policies/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.OK);
     }
 
     @Test
@@ -519,6 +575,10 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         startSuggestion(HttpStatus.FORBIDDEN);
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
+        // An editor previews a change in the policy editor, but neither previews nor saves a suggested one.
+        request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
+        assertThat(pushedHead()).isEqualTo(anyChange().baseCommitHash());
     }
 
     @Test
@@ -526,6 +586,8 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     void studentsCannotAskForASuggestionOrReadOne() throws Exception {
         startSuggestion(HttpStatus.FORBIDDEN);
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
+        request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -536,14 +598,18 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         startSuggestion(HttpStatus.FORBIDDEN);
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
+        request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
-    void bothEndpointsReportANonexistentExerciseToAdministrators() throws Exception {
+    void theEndpointsReportANonexistentExerciseToAdministrators() throws Exception {
         String missingExercisePath = "/api/sandbox/programming-exercises/" + (programmingExercise.getId() + 1_000_000);
 
         request.postWithResponseBody(missingExercisePath + "/policy-suggestion", null, SandboxPolicySuggestionDTO.class, HttpStatus.NOT_FOUND);
         request.get(missingExercisePath + "/policy-suggestion", HttpStatus.NOT_FOUND, SandboxPolicySuggestionDTO.class);
+        request.postWithResponseBody(missingExercisePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.NOT_FOUND);
+        request.putWithResponseBody(missingExercisePath + "/policy-suggestion/policies", anyChange(), SandboxPolicySaveResultDTO.class, HttpStatus.NOT_FOUND);
     }
 }
