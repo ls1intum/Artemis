@@ -2,8 +2,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnDestroy, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faListAlt } from '@fortawesome/free-regular-svg-icons';
-import { faDownLeftAndUpRightToCenter, faExclamationTriangle, faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icons';
+import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
+import { faDownLeftAndUpRightToCenter } from '@fortawesome/free-solid-svg-icons/faDownLeftAndUpRightToCenter';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icons/faUpRightAndDownLeftFromCenter';
 import { TranslateService } from '@ngx-translate/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { type CollaborationUser, DEFAULT_LABELS, UMLDiagramType, collabColorFromName } from '@tumaet/apollon';
@@ -76,7 +78,8 @@ const FEEDBACK_PREVIEW_HIGHLIGHT = 'var(--apollon-interactive-selection)';
         FeedbackBottomPanelComponent,
         FeedbackSplitComponent,
     ],
-    host: { '(window:beforeunload)': 'unloadNotification($event)' },
+    // aria-busy is true until the submission is loaded: a page that waits for the content (the PDF export of the exam summary) reads it.
+    host: { '(window:beforeunload)': 'unloadNotification($event)', '[attr.aria-busy]': 'isLoading()' },
 })
 export class ModelingSubmissionComponent implements OnInit, OnDestroy, ComponentCanDeactivate, ExerciseSubmission {
     private modelingSubmissionService = inject(ModelingSubmissionService);
@@ -235,6 +238,8 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
             this.route.params
                 .pipe(
                     switchMap((params) => {
+                        // The component is reused when the route parameters change: it is busy again until the next load is done
+                        this.isLoading.set(true);
                         this.submissionId = Number(params['submissionId']) || undefined;
                         this.resultId = Number(params['resultId']) || undefined;
                         this.isFeedbackView.set(!!this.submissionId);
@@ -250,9 +255,13 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
                         if (modelingSubmission) {
                             this.updateModelingSubmission(modelingSubmission);
                             this.setupMode();
+                        } else {
+                            // nothing to show: the request failed, which was reported
+                            this.isLoading.set(false);
                         }
                     },
                     error: (error) => {
+                        this.isLoading.set(false);
                         onError(this.alertService, error);
                     },
                 });
@@ -363,6 +372,8 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
         }
 
         this.updateModelAndExplanation();
+        // Everything to show was handed in, there is nothing to load
+        this.isLoading.set(false);
     }
 
     /** Clears state because Angular reuses this component across participation IDs. */

@@ -5,6 +5,7 @@
         [nextSubmissionBusy]="nextSubmissionBusy()"
         [isTeamMode]="!!modelingExercise()?.teamMode"
         [isAssessor]="isAssessor()"
+        [(lockLost)]="lockLost"
         [isTestRun]="isTestRun()"
         [exerciseDashboardLink]="exerciseDashboardLink()"
         [canOverride]="canOverride"
@@ -114,7 +115,12 @@
                         }
                     </div>
                     <div [hidden]="detailsTab() !== 'notes'">
-                        <jhi-assessment-note [assessmentNote]="result()?.assessmentNote" [showTitle]="false" (onAssessmentNoteChange)="onAssessmentNoteChange($event)" />
+                        <jhi-assessment-note
+                            [readOnly]="lockLost()"
+                            [assessmentNote]="result()?.assessmentNote"
+                            [showTitle]="false"
+                            (onAssessmentNoteChange)="onAssessmentNoteChange($event)"
+                        />
                     </div>
                     @if (complaint(); as complaint) {
                         <div [hidden]="detailsTab() !== 'complaint'">

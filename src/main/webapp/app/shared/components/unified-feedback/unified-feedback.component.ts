@@ -19,7 +19,14 @@ import { NgClass } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faCheck, faExclamationTriangle, faInfo, faLink, faLinkSlash, faMinus, faTimes, faTrashAlt } from '@fortawesome/free-solid-svg-icons';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faInfo } from '@fortawesome/free-solid-svg-icons/faInfo';
+import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
+import { faLinkSlash } from '@fortawesome/free-solid-svg-icons/faLinkSlash';
+import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faTrashAlt } from '@fortawesome/free-solid-svg-icons/faTrashAlt';
 import {
     FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER,
     FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER,

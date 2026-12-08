@@ -3,9 +3,13 @@ import { Component, computed, effect, inject, input, model, signal } from '@angu
 import { NgTemplateOutlet } from '@angular/common';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { CollapsedPanelRailItem } from 'app/shared-ui/components/collapsed-panel-rail/collapsed-panel-rail.component';
-import { faCircleInfo, faFileLines, faGraduationCap, faLightbulb, faListCheck } from '@fortawesome/free-solid-svg-icons';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faFileLines } from '@fortawesome/free-solid-svg-icons/faFileLines';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
+import { faLightbulb } from '@fortawesome/free-solid-svg-icons/faLightbulb';
+import { faListCheck } from '@fortawesome/free-solid-svg-icons/faListCheck';
 import { SafeHtml } from '@angular/platform-browser';
-import { UMLDiagramType } from '@tumaet/apollon';
+import type { UMLDiagramType } from '@tumaet/apollon';
 import { UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { SecureLinkDirective } from 'app/assessment/manage/secure-link.directive';
 import { StructuredGradingInstructionsAssessmentLayoutComponent } from 'app/assessment/manage/structured-grading-instructions-assessment-layout/structured-grading-instructions-assessment-layout.component';

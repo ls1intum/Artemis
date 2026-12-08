@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssessmentWorkspaceComponent } from 'app/assessment/manage/assessment-workspace/assessment-workspace.component';
 import { By } from '@angular/platform-browser';
 import { CollapsedPanelRailItem } from 'app/shared-ui/components/collapsed-panel-rail/collapsed-panel-rail.component';
-import { faCommentDots, faLock } from '@fortawesome/free-solid-svg-icons';
+import { faCommentDots } from '@fortawesome/free-solid-svg-icons/faCommentDots';
+import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { provideTranslateService } from '@ngx-translate/core';
 
 @Component({

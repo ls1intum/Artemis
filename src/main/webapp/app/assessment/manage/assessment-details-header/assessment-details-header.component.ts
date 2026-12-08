@@ -1,6 +1,10 @@
 import { Component, input, model, output } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCommentDots, faFlag, faLock, faPlus, faTerminal } from '@fortawesome/free-solid-svg-icons';
+import { faCommentDots } from '@fortawesome/free-solid-svg-icons/faCommentDots';
+import { faFlag } from '@fortawesome/free-solid-svg-icons/faFlag';
+import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faTerminal } from '@fortawesome/free-solid-svg-icons/faTerminal';
 import { TumAetUiTabComponent, TumAetUiTabListComponent, TumAetUiTabsComponent, TumAetUiTabsSurface } from '@tumaet/ui-angular/tabs';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ComplaintType } from 'app/assessment/shared/entities/complaint.model';

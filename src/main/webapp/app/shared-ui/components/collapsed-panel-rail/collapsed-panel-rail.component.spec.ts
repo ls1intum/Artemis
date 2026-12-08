@@ -1,7 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TranslateService } from '@ngx-translate/core';
-import { faCommentDots, faFolderOpen, faTerminal } from '@fortawesome/free-solid-svg-icons';
+import { faCommentDots } from '@fortawesome/free-solid-svg-icons/faCommentDots';
+import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
+import { faTerminal } from '@fortawesome/free-solid-svg-icons/faTerminal';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { CollapsedPanelRailComponent } from 'app/shared-ui/components/collapsed-panel-rail/collapsed-panel-rail.component';
 

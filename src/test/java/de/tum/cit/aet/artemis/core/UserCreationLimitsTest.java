@@ -12,7 +12,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
@@ -114,8 +113,8 @@ class UserCreationLimitsTest extends AbstractSpringIntegrationIndependentTest {
             key.setCreationDate(ZonedDateTime.now());
             sshKeyRepository.save(key);
         }
-        var generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048);
+        var generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new java.security.spec.ECGenParameterSpec("secp521r1"));
         String firstKey = PublicKeyEntry.toString(generator.generateKeyPair().getPublic());
         String secondKey = PublicKeyEntry.toString(generator.generateKeyPair().getPublic());
 
@@ -127,7 +126,7 @@ class UserCreationLimitsTest extends AbstractSpringIntegrationIndependentTest {
 
     private void createSshKey(String publicKey) throws Exception {
         var dto = new UserSshPublicKeyDTO(null, "Concurrent key", publicKey, null, null, null, null);
-        sshKeyService.createSshKeyForUser(user, AuthorizedKeyEntry.parseAuthorizedKeyEntry(publicKey), dto);
+        sshKeyService.createSshKeyForUser(user, dto);
     }
 
     @FunctionalInterface
