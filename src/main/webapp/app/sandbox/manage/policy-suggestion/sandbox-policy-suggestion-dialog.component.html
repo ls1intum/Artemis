@@ -14,10 +14,10 @@
                 <span class="text-sm">{{ message }}</span>
             </tumaet-ui-message>
         }
-        @if (pendingBuilds()) {
-            <tumaet-ui-message class="sp-message-fill" severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-unprocessed">
+        @if (pendingSave(); as pending) {
+            <tumaet-ui-message class="sp-message-fill" severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-pending-save">
                 <span class="sp-message-row">
-                    <span class="sp-grow text-sm" [jhiTranslate]="prefix + 'unprocessed'"></span>
+                    <span class="sp-grow text-sm" [jhiTranslate]="prefix + (pending.saved ? 'unprocessed' : 'unconfirmed')"></span>
                     <button
                         type="button"
                         tumAetUiButton
@@ -26,7 +26,7 @@
                         size="small"
                         [disabled]="saving()"
                         (click)="retrySave()"
-                        data-testid="sandbox-suggestion-retry-builds"
+                        data-testid="sandbox-suggestion-retry-save"
                     >
                         {{ 'entity.action.retry' | artemisTranslate }}
                     </button>
@@ -97,7 +97,7 @@
             }
             @case ('succeeded') {
                 @if (suggestion(); as current) {
-                    @if (current.outdated && saved() === undefined && !pendingBuilds()) {
+                    @if (current.outdated && saved() === undefined && !pendingSave()) {
                         <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-outdated">
                             <span class="text-sm" [jhiTranslate]="prefix + 'outdated'"></span>
                         </tumaet-ui-message>

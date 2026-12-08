@@ -23,6 +23,7 @@ import { translationNotFoundMessage } from 'app/core/config/translation.config';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
@@ -47,10 +48,25 @@ const MAX_FAILED_POLLS = 3;
 /** What the dialog shows, see {@link SandboxPolicySuggestionDialogComponent.view}. */
 type View = 'loading' | 'loadFailed' | 'intro' | 'running' | 'succeeded' | 'failed';
 
-/** A saved change of an exercise whose builds the server could not start. */
-interface UnprocessedChange {
-    exerciseId: number;
+/** The session storage keeps the save of an exercise that is not settled yet under this key, followed by the id of the exercise. */
+export const PENDING_SAVE_KEY = 'artemis.sandbox.policySuggestion.pendingSave.';
+
+const SAVED_BUT_NOT_READ = 'error.sandboxPolicySavedButNotRead';
+const PROCESSING_FAILED = 'error.sandboxProcessingFailed';
+/** Another save of the exercise holds it for a moment, so the server refuses this one before it does anything. */
+const EXERCISE_SAVE_RUNNING = 'error.exerciseSaveRunning';
+
+/**
+ * A save whose outcome is open: the server did not confirm it, or it saved the change and could not start the builds. Sending the same request again settles
+ * both, because the server recognises a change it already committed and then only starts the builds.
+ */
+interface PendingSave {
+    /** The change as it was sent, with its commit message. */
     change: SandboxPolicyChange;
+    /** When the suggestion of the change was started, which tells it from another suggestion for the same commit. */
+    startedAt?: string;
+    /** Whether the server said that the change is saved, so that only the builds are missing. */
+    saved: boolean;
 }
 
 /**
@@ -78,6 +94,7 @@ interface UnprocessedChange {
 export class SandboxPolicySuggestionDialogComponent {
     private readonly suggestionApi = inject(SandboxPolicySuggestionApi);
     private readonly policyApi = inject(SandboxPolicyApi);
+    private readonly sessionStorageService = inject(SessionStorageService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
 
@@ -109,12 +126,10 @@ export class SandboxPolicySuggestionDialogComponent {
     /** The short hash of the commit that saved the suggested change, or an empty text if the commit could not be read; undefined before a save. */
     readonly saved = signal<string | undefined>(undefined);
     /**
-     * A saved change whose builds the server could not start; sending it again starts them instead of saving it twice. It is kept until the builds started
-     * or the server refuses it for good, also while the dialog is closed, because nothing else in the dialog can start these builds.
+     * The save of this exercise that is not settled yet. It is kept until the server answers it with a verdict, also while the dialog is closed and, in the
+     * session storage, after the page was loaded again, because nothing else in the dialog can send that very request again.
      */
-    private readonly unprocessed = signal<UnprocessedChange | undefined>(undefined);
-    /** The saved change of this exercise whose builds did not start. */
-    readonly pendingBuilds = computed(() => (this.unprocessed()?.exerciseId === this.exerciseId() ? this.unprocessed()?.change : undefined));
+    readonly pendingSave = signal<PendingSave | undefined>(undefined);
 
     readonly reviewOpen = signal(false);
     /** The suggestion whose change the review shows. A save writes this change and no other one. */
@@ -166,10 +181,10 @@ export class SandboxPolicySuggestionDialogComponent {
         return solution.buildFailed ? 'solutionFailed' : undefined;
     });
     /**
-     * Whether a suggestion can be started: not while a change is saved, and not while a saved change waits for its builds, which a new suggestion would
-     * read the results of.
+     * Whether a suggestion can be started: not while a change is saved, and not before an open save is settled, because a new suggestion would be made for
+     * a tests repository and for builds that this save is about to change.
      */
-    readonly canStart = computed(() => !this.starting() && !this.saving() && !this.pendingBuilds());
+    readonly canStart = computed(() => !this.starting() && !this.saving() && !this.pendingSave());
 
     /**
      * Whether the suggested change can be reviewed and saved: not after a save, not once the tests repository moved on, and not while another suggestion
@@ -214,6 +229,10 @@ export class SandboxPolicySuggestionDialogComponent {
     });
 
     constructor() {
+        effect(() => {
+            const exerciseId = this.exerciseId();
+            untracked(() => this.pendingSave.set(this.storedPendingSave(exerciseId)));
+        });
         effect(() => {
             const visible = this.visible();
             untracked(() => (visible ? this.load() : this.close()));
@@ -307,7 +326,7 @@ export class SandboxPolicySuggestionDialogComponent {
                 error: (error: HttpErrorResponse) => {
                     if (request === this.reviewRequests && this.reviewOpen()) {
                         this.closeReview();
-                        this.showRefusal(error, `${PREFIX}.previewFailed`);
+                        this.showRefusal(error, `${PREFIX}.previewFailed`, true);
                     }
                 },
             });
@@ -320,67 +339,103 @@ export class SandboxPolicySuggestionDialogComponent {
             // The dialog shows another suggestion by now, whose change the review did not show, so nothing is saved.
             this.closeReview();
         } else if (this.canReview()) {
-            this.sendSave(cloneWith(reviewed.change, { commitMessage }), reviewed);
+            this.sendSave({ change: cloneWith(reviewed.change, { commitMessage }), startedAt: reviewed.startedAt, saved: false }, false);
         }
     }
 
-    /** Sends a saved change again whose builds did not start; the server recognises it and only starts the builds. */
+    /** Sends the save again that is not settled yet. The server recognises a change it already committed and then only starts the builds. */
     protected retrySave(): void {
-        const change = this.pendingBuilds();
-        if (change) {
-            this.sendSave(change);
+        const pending = this.pendingSave();
+        if (pending) {
+            this.sendSave(pending, true);
         }
     }
 
     /**
-     * @param change   the change to save
-     * @param reviewed the suggestion the change is of; undefined if a saved change is sent again to start its builds
+     * @param save  the save to send
+     * @param retry whether it was sent before
      */
-    private sendSave(change: SandboxPolicyChange, reviewed?: SandboxPolicySuggestion): void {
+    private sendSave(save: PendingSave, retry: boolean): void {
         if (this.saving()) {
             return;
         }
         const exerciseId = this.exerciseId();
-        // The answer says how the save of this change ended, so it is only shown while the dialog still shows the exercise and the suggestion it is about.
-        const shown = () => exerciseId === this.exerciseId() && (!reviewed || reviewed === this.suggestion());
-        const forgetUnprocessed = () => this.unprocessed.update((unprocessed) => (unprocessed?.change === change ? undefined : unprocessed));
+        const sameExercise = () => exerciseId === this.exerciseId();
+        // What the answer says about the suggestion is only shown while the dialog shows that suggestion, and not one that someone else started meanwhile.
+        const sameSuggestion = () => sameExercise() && isSuggestionOf(this.suggestion(), save);
         this.saving.set(true);
         this.failure.set(undefined);
         this.policyApi
-            .savePolicies(exerciseId, change, ownErrors())
+            .savePolicies(exerciseId, save.change, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (result) => {
                     this.saving.set(false);
-                    forgetUnprocessed();
-                    if (shown()) {
+                    this.setPendingSave(exerciseId, undefined);
+                    if (sameSuggestion()) {
                         this.closeReview();
                         this.saved.set((result.policies?.lastCommit?.hash ?? result.policies?.baseCommitHash ?? '').substring(0, 7));
                     }
                 },
                 error: (error: HttpErrorResponse) => {
                     this.saving.set(false);
+                    if (sameExercise()) {
+                        this.closeReview();
+                    }
                     const errorKey = (error.error as { message?: string } | null | undefined)?.message;
-                    if (errorKey === 'error.sandboxProcessingFailed') {
-                        // The change is pushed, so it stays to be sent again until its builds started, whatever the dialog shows by then.
-                        this.unprocessed.set({ exerciseId, change });
-                    } else if (errorKey === 'error.sandboxPolicySavedButNotRead' || error.status === 409) {
-                        // Either the builds started and only reading the new commit failed, or the server refuses the change for good, because the tests
-                        // repository changed since: sending it again can start nothing.
-                        forgetUnprocessed();
-                    }
-                    if (!shown()) {
-                        return;
-                    }
-                    this.closeReview();
-                    if (errorKey === 'error.sandboxPolicySavedButNotRead') {
-                        this.saved.set('');
-                    } else if (errorKey !== 'error.sandboxProcessingFailed') {
-                        // After any other failure, e.g. a lost connection, a saved change whose builds did not start stays to be sent again.
-                        this.showRefusal(error, `${PREFIX}.saveFailed`);
+                    if (errorKey === SAVED_BUT_NOT_READ) {
+                        // The change is pushed and its builds started; only reading the new commit failed.
+                        this.setPendingSave(exerciseId, undefined);
+                        if (sameSuggestion()) {
+                            this.saved.set('');
+                        }
+                    } else if (errorKey === PROCESSING_FAILED) {
+                        this.setPendingSave(exerciseId, { change: save.change, startedAt: save.startedAt, saved: true });
+                    } else if (isFinalRefusal(error, errorKey)) {
+                        // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
+                        this.setPendingSave(exerciseId, undefined);
+                        if (sameExercise()) {
+                            this.showRefusal(error, `${PREFIX}.saveFailed`, sameSuggestion());
+                        }
+                    } else {
+                        // Without a verdict of the server the change may be saved, so the request stays to be sent again. Only a first save that the server
+                        // refused because another save of the exercise was running has saved nothing: it is reviewed and saved again.
+                        if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
+                            this.setPendingSave(exerciseId, save);
+                        }
+                        if (sameExercise()) {
+                            this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
+                        }
                     }
                 },
             });
+    }
+
+    /**
+     * @returns the save of an exercise that the session storage holds; undefined if it holds none or something else
+     */
+    private storedPendingSave(exerciseId: number): PendingSave | undefined {
+        try {
+            const stored = this.sessionStorageService.retrieve<Partial<PendingSave>>(PENDING_SAVE_KEY + exerciseId);
+            return stored?.change ? { change: stored.change, startedAt: stored.startedAt, saved: stored.saved === true } : undefined;
+        } catch {
+            return undefined;
+        }
+    }
+
+    private setPendingSave(exerciseId: number, pending: PendingSave | undefined): void {
+        try {
+            if (pending) {
+                this.sessionStorageService.store(PENDING_SAVE_KEY + exerciseId, pending);
+            } else {
+                this.sessionStorageService.remove(PENDING_SAVE_KEY + exerciseId);
+            }
+        } catch {
+            // Without the session storage, e.g. because it is full, the save is still kept until the page is left.
+        }
+        if (exerciseId === this.exerciseId()) {
+            this.pendingSave.set(pending);
+        }
     }
 
     /** Shows the suggestion and, while it runs, asks again later how far it is. */
@@ -444,11 +499,13 @@ export class SandboxPolicySuggestionDialogComponent {
     }
 
     /**
-     * Shows why the server refused a preview or a save. A conflict means that the tests repository has another commit than the one the suggestion was made
-     * for, so the suggestion is outdated, which the dialog explains itself.
+     * Shows why the server refused a preview or a save. A conflict means that the tests repository has another commit than the one the change was made for.
+     * If the dialog shows the suggestion of that change, the suggestion is outdated, which the dialog explains itself.
+     *
+     * @param ofShownSuggestion whether the refused change is the one of the suggestion the dialog shows
      */
-    private showRefusal(error: HttpErrorResponse, fallbackKey: string): void {
-        if (error.status === 409) {
+    private showRefusal(error: HttpErrorResponse, fallbackKey: string, ofShownSuggestion: boolean): void {
+        if (error.status === 409 && ofShownSuggestion) {
             this.suggestion.update((suggestion) => (suggestion ? cloneWith(suggestion, { outdated: true }) : suggestion));
         } else {
             this.failure.set(this.errorMessage(error, fallbackKey));
@@ -467,6 +524,20 @@ export class SandboxPolicySuggestionDialogComponent {
         }
         return body?.title ?? body?.detail ?? this.translateService.instant(fallbackKey);
     }
+}
+
+/** Whether a suggestion is the one whose change a save writes. */
+function isSuggestionOf(suggestion: SandboxPolicySuggestion | undefined, save: PendingSave): boolean {
+    return !!suggestion && suggestion.startedAt === save.startedAt && suggestion.baseCommitHash === save.change.baseCommitHash;
+}
+
+/**
+ * Whether sending the same save again can never succeed, because the server answered it with a refusal that does not pass. It can still succeed after no
+ * answer and after a server error, and after a refusal that passes: the session ended, the server was too busy, or another save of the exercise was running.
+ */
+function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined): boolean {
+    const passes = error.status === 401 || error.status === 408 || error.status === 429 || errorKey === EXERCISE_SAVE_RUNNING;
+    return error.status >= 400 && error.status < 500 && !passes;
 }
 
 /** The options of a request whose failure the dialog shows itself, so no error alert pops up for it as well. */

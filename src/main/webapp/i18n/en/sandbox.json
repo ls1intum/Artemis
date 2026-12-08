@@ -664,7 +664,7 @@
                 "loadFailed": "The suggestion could not be loaded.",
                 "startFailed": "The suggestion could not be started.",
                 "previewFailed": "The suggested change could not be rendered.",
-                "saveFailed": "The server did not confirm that the change was saved. Review and save it again: a change that was saved after all is not saved twice.",
+                "saveFailed": "Saving failed: the server did not answer or reported an error.",
                 "intro": {
                     "description": "Artemis can suggest which files, network connections, commands, threads and packages each test of this exercise needs, so that the solution passes while Ares2 keeps blocking everything else.",
                     "readsTitle": "What is read:",
@@ -741,6 +741,7 @@
                     "textUnknown": "The change is saved. The builds of the template and solution it started show whether the tests pass with the new policies. Once they have finished, suggest again to see whether Ares2 still blocks an access."
                 },
                 "unprocessed": "The change is saved, but Artemis could not start the builds of the template and solution. Retry to start them.",
+                "unconfirmed": "The server did not confirm that the change was saved. Retry to send the same change again: if it was saved after all, it is not saved twice.",
                 "commitMessage": "Update the security policies as suggested",
                 "review": {
                     "explanation": "Artemis built these files from the suggestion and checked them against the Ares2 version of the tests repository. The comparison below shows exactly what saving changes; nothing is saved before you confirm.",
