@@ -542,6 +542,31 @@ describe('ModelingAssessmentComponent', () => {
             expect(created.detailText).toBe('');
         });
 
+        it('keeps a typed title that Apollon drops when the points change, and shows it in Apollon again', async () => {
+            fixture.componentRef.setInput('umlModel', makeMockModel());
+            fixture.detectChanges();
+            const addOrUpdate = vi.spyOn(comp.apollonEditor!, 'addOrUpdateAssessment');
+            const [created] = comp.generateFeedbackFromAssessment([assessmentFor({ title: 'Positive', feedback: '', score: 2 })]);
+
+            // Apollon clears a title that reads like a default together with the points change
+            comp.generateFeedbackFromAssessment([assessmentFor({ title: undefined, feedback: '', score: 0 })]);
+
+            expect(created.text).toBe('Positive');
+            expect(created.detailText).toBe('');
+            expect(created.credits).toBe(0);
+            await Promise.resolve();
+            expect(addOrUpdate).toHaveBeenCalledWith(expect.objectContaining({ modelElementId: PACKAGE_ID, title: 'Positive', score: 0 }));
+        });
+
+        it('lets the tutor clear a title when the points stay the same', () => {
+            const [created] = comp.generateFeedbackFromAssessment([assessmentFor({ title: 'Positive', feedback: 'Extract an interface.', score: 2 })]);
+
+            comp.generateFeedbackFromAssessment([assessmentFor({ title: '', feedback: 'Extract an interface.', score: 2 })]);
+
+            expect(created.text).toBe('Extract an interface.');
+            expect(created.detailText).toBeUndefined();
+        });
+
         it('moves the description back into text when the tutor clears the title', () => {
             const titled = Feedback.forModeling(1, 'Missing abstraction', PACKAGE_ID, 'Package');
             titled.detailText = 'Extract an interface.';
