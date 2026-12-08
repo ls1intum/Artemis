@@ -903,7 +903,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(progress.total()).isZero();
         assertThat(progress.running()).isFalse();
         assertThat(progress.overnightCoursesAhead()).isNull();
-        assertThat(progress.nextOvernightBuild()).as("the next start of the configured schedule").isAfter(ZonedDateTime.now().minusMinutes(1));
+        assertThat(progress.nextOvernightBuild()).as("the test configuration disables the overnight schedule").isNull();
         assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).items()).isNullOrEmpty();
 
         // while an overnight run lasts, the page learns how many courses wait before the course, also when none does

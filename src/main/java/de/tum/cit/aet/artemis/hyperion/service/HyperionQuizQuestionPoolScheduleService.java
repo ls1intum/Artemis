@@ -16,10 +16,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -30,6 +33,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
@@ -60,6 +64,10 @@ import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepositor
  * oldest first and never-completed first, so a course the window cut off comes early in the next run. Courses whose end date has passed
  * are skipped, and so is a course whose build lease another build holds. While the run lasts, the order of the courses waiting for a turn
  * is published under {@link #OVERNIGHT_QUEUE}, so that the pool page on every node can tell how many courses are ahead of a course.
+ * <p>
+ * A run is not lost when the node is down at the start of the window, for example while it restarts: every
+ * {@value #CATCH_UP_INTERVAL_MINUTES} minutes, and a minute after the node started, the node starts the run of the window it is in when it
+ * has not started that run yet. Such a run ends where the window ends.
  */
 @Service
 @Lazy(false)
@@ -74,6 +82,9 @@ public class HyperionQuizQuestionPoolScheduleService {
 
     /** How many turns in a row of one course may find the generator not answering before the run gives the course up for the night. */
     static final int MAX_UNAVAILABLE_TURNS = 6;
+
+    /** How often, in minutes, the node checks whether the run of the window it is in has started. */
+    static final long CATCH_UP_INTERVAL_MINUTES = 15;
 
     /** When the overnight run starts, as a cron expression in the server's time zone. */
     static final String SCHEDULE_CRON = "${artemis.hyperion.quiz-pool.schedule-cron:0 0 22 * * *}";
@@ -111,11 +122,20 @@ public class HyperionQuizQuestionPoolScheduleService {
 
     private final DistributedMap<String, List<Long>> overnightQueue;
 
+    /** The configured start of the overnight run, or {@code null} when the schedule is disabled. */
+    private final @Nullable CronExpression schedule;
+
+    /** The start of the window whose run this node started last, or {@code null} before its first run. */
+    private final AtomicReference<ZonedDateTime> lastRunWindow = new AtomicReference<>();
+
+    /** The runs this node started that are still going on. */
+    private final AtomicInteger activeRuns = new AtomicInteger();
+
     public HyperionQuizQuestionPoolScheduleService(HyperionCourseSettingsRepository settingsRepository, CourseRepository courseRepository,
             QuizQuestionPoolBuildRepository buildRepository, HyperionQuizQuestionPoolBuildService buildService, HyperionQuizQuestionPoolModelService modelService,
             FeatureToggleService featureToggleService, @Qualifier("hyperionQuizQuestionPoolTaskExecutor") TaskExecutor executor, DistributedDataProvider distributedDataProvider,
-            @Value("${artemis.hyperion.quiz-pool.schedule-window-hours:7}") int windowHours, @Value("${artemis.hyperion.quiz-pool.schedule-lanes:2}") int lanes,
-            @Value("${artemis.hyperion.quiz-pool.schedule-questions-per-turn:12}") int questionsPerTurn,
+            @Value(SCHEDULE_CRON) String scheduleCron, @Value("${artemis.hyperion.quiz-pool.schedule-window-hours:7}") int windowHours,
+            @Value("${artemis.hyperion.quiz-pool.schedule-lanes:2}") int lanes, @Value("${artemis.hyperion.quiz-pool.schedule-questions-per-turn:12}") int questionsPerTurn,
             @Value("${artemis.hyperion.quiz-pool.schedule-generator-pause:PT5M}") Duration generatorPause) {
         if (windowHours < 1 || windowHours > 23) {
             throw new IllegalArgumentException("artemis.hyperion.quiz-pool.schedule-window-hours must be between 1 and 23, got " + windowHours);
@@ -139,6 +159,7 @@ public class HyperionQuizQuestionPoolScheduleService {
         this.generatorPause = generatorPause;
         // A run lasts the window and the current unit of work of its lanes; the entry expires after that should a node stop during a run.
         this.overnightQueue = distributedDataProvider.getExpiringMap(OVERNIGHT_QUEUE, window.plusHours(1));
+        this.schedule = Scheduled.CRON_DISABLED.equals(scheduleCron) ? null : CronExpression.parse(scheduleCron);
     }
 
     /**
@@ -146,14 +167,101 @@ public class HyperionQuizQuestionPoolScheduleService {
      */
     @Scheduled(cron = SCHEDULE_CRON)
     public void startScheduledBuilds() {
-        ZonedDateTime now = ZonedDateTime.now();
-        ZonedDateTime deadline = now.plus(window);
+        startScheduledBuilds(ZonedDateTime.now());
+    }
+
+    /**
+     * Starts the run of the window that begins at {@code now}, unless this node already started it.
+     *
+     * @param now the time the schedule fired
+     * @return whether the run was handed to the pool's build executor
+     */
+    boolean startScheduledBuilds(ZonedDateTime now) {
+        return startRun(currentWindowStart(now).orElse(now), now);
+    }
+
+    /**
+     * Starts the run of the window the node is in when the node has not started it, for example because it was down when the window began.
+     * Runs on the scheduling node every {@value #CATCH_UP_INTERVAL_MINUTES} minutes, the first time a minute after the node started.
+     */
+    @Scheduled(initialDelay = 1, fixedDelay = CATCH_UP_INTERVAL_MINUTES, timeUnit = TimeUnit.MINUTES)
+    public void startMissedRun() {
+        startMissedRun(ZonedDateTime.now());
+    }
+
+    /**
+     * Starts the run of the window that contains {@code now} when no run of this node is going on and this node has not started the run of
+     * that window. The run ends where the window ends.
+     *
+     * @param now the current time
+     * @return whether a run was handed to the pool's build executor
+     */
+    boolean startMissedRun(ZonedDateTime now) {
+        if (activeRuns.get() > 0) {
+            return false;
+        }
+        Optional<ZonedDateTime> windowStart = currentWindowStart(now);
+        if (windowStart.isEmpty() || isSameStart(windowStart.get(), lastRunWindow.get())) {
+            return false;
+        }
+        log.info("Scheduled quiz question pool build: the run of the window that began at {} has not started on this node, starting it now", windowStart.get());
+        return startRun(windowStart.get(), now);
+    }
+
+    /**
+     * The start of the window that contains {@code time}: the latest start of the schedule at or before {@code time} that lies less than the
+     * window before it.
+     *
+     * @param time the time to look at
+     * @return the start of the window, or empty when {@code time} lies in no window or the schedule is disabled
+     */
+    Optional<ZonedDateTime> currentWindowStart(ZonedDateTime time) {
+        if (schedule == null) {
+            return Optional.empty();
+        }
+        ZonedDateTime start = null;
+        ZonedDateTime next = schedule.next(time.minus(window));
+        while (next != null && !next.isAfter(time)) {
+            start = next;
+            next = schedule.next(next);
+        }
+        return Optional.ofNullable(start);
+    }
+
+    /**
+     * Hands the run of the window that begins at {@code windowStart} to the pool's build executor, unless this node already started it. The
+     * run ends where the window ends. When the executor takes no further task, the window counts as not started, so the next check tries
+     * again.
+     */
+    private boolean startRun(ZonedDateTime windowStart, ZonedDateTime now) {
+        ZonedDateTime previous = lastRunWindow.getAndSet(windowStart);
+        if (isSameStart(windowStart, previous)) {
+            log.info("Scheduled quiz question pool build: the run of the window that began at {} has already started", windowStart);
+            return false;
+        }
+        ZonedDateTime deadline = windowStart.plus(window);
+        activeRuns.incrementAndGet();
         try {
-            executor.execute(() -> buildEnabledPools(now, deadline));
+            executor.execute(() -> {
+                try {
+                    buildEnabledPools(now, deadline);
+                }
+                finally {
+                    activeRuns.decrementAndGet();
+                }
+            });
+            return true;
         }
         catch (TaskRejectedException e) {
-            log.error("Scheduled quiz question pool build could not be started: the pool executor is full", e);
+            activeRuns.decrementAndGet();
+            lastRunWindow.compareAndSet(windowStart, previous);
+            log.error("Scheduled quiz question pool build could not be started: the pool executor is full; the next check tries again", e);
+            return false;
         }
+    }
+
+    private static boolean isSameStart(ZonedDateTime start, @Nullable ZonedDateTime other) {
+        return other != null && other.isEqual(start);
     }
 
     /**
