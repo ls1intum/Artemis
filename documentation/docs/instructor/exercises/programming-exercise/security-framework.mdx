@@ -349,8 +349,8 @@ suggestion runs for an exercise at a time.
 A finished suggestion has three lists:
 
 - **Accesses the tests need** names, for each test, every access with the reason the model gives, and the policy
-  file the test uses after the change. A test that needs no access is not listed and keeps the restrictive default
-  policy of Ares 2.
+  file the test uses after the change. A test for which the model names no access is not listed and keeps the policy
+  it has; if it has none, that is the restrictive default policy of Ares 2.
 - **Blocked accesses that stay blocked** names accesses that Ares 2 blocked and that the suggestion does not allow:
   either the model finds that the test should not need them, or no policy can allow them. A test that makes such an
   access keeps failing until you change the solution or the test.
@@ -360,17 +360,21 @@ A finished suggestion has three lists:
 
 The model only names accesses; Artemis builds the policy files from them. It adds the accesses to the policy of each
 test and never removes an access you allowed. Test cases of one policy that need different accesses move to new
-policy files, so that no test is allowed what only another one needs. Artemis refuses an answer that names a test
-the repository does not have, contains a wildcard, allows the whole project directory or the root of the file
-system, or that the pinned Ares version does not accept. It then asks the model once more with these problems, and
-the suggestion fails without changing anything if the second answer is refused as well.
+policy files, so that no test is allowed what only another one needs. The exception are the test cases that can
+only use the policy of their class, which are the inherited and the overloaded ones: they share one policy, and it
+allows what any of them needs. Artemis refuses an answer that names a test the repository does not have, contains a
+wildcard, allows the whole project directory or the root of the file system, or that the pinned Ares version does
+not accept. It then asks the model once more with these problems, and the suggestion fails without changing
+anything if the second answer is refused as well.
 
 Nothing is saved by a suggestion. **Review and Save** opens the review of the
 [policy editor](#edit-the-policies-in-the-policy-editor): the changes of every file side by side, the test case
 assignments that change and the check against the pinned Ares version. **Save Changes** then creates one commit in
 the tests repository, and the template and solution builds run again. Once they have finished, **Suggest Again**
-shows whether Ares 2 still blocks an access. A suggestion can no longer be saved once the tests repository has
-changed after it was made; suggest again in that case.
+shows whether Ares 2 still blocks an access; like the first suggestion, it sends the exercise to the language model.
+A suggestion can no longer be saved once the tests repository has changed after it was made; suggest again in that
+case. If the change is saved but Artemis could not start the builds, the dialog says so and offers **Retry**, also
+after you closed and opened it again; start the builds this way before you ask for another suggestion.
 
 A language model can be wrong. Before you save, check that each access is really needed, because the student code
 may use every access a policy allows in these tests. The dialog warns you if the exercise is larger than what
