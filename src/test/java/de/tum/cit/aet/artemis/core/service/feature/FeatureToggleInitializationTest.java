@@ -68,36 +68,57 @@ class FeatureToggleInitializationTest {
 
     @ParameterizedTest
     @CsvSource({ ",,false", ",true,true", ",false,false", "true,,true", "false,,false", "true,false,true", "false,true,false", "true,true,true", "false,false,false" })
-    void smartQuizzesStartupAppliesTheConfiguredValue(Boolean configured, Boolean saved, boolean expected) {
+    void startupAppliesTheConfiguredFeatureValue(Boolean configured, Boolean saved, boolean expected) {
+        assertStartupValue(Feature.SmartQuizzes, "artemis.hyperion.quiz-pool.enabled-on-startup", configured, saved, expected);
+        assertStartupValue(Feature.AtlasAgent, "artemis.atlas.agent.enabled-on-startup", configured, saved, expected);
+    }
+
+    private void assertStartupValue(Feature feature, String property, Boolean configured, Boolean saved, boolean expected) {
         var provider = new LocalDataProviderService();
         DistributedMap<Feature, Boolean> features = provider.getMap("features");
         if (saved != null) {
-            features.put(Feature.SmartQuizzes, saved);
+            features.put(feature, saved);
         }
         var websocket = mock(WebsocketMessagingService.class);
-        var runner = new ApplicationContextRunner().withUserConfiguration(ApplicationConfiguration.class, FeatureToggleService.class)
-                .withPropertyValues("spring.profiles.active=core").withBean(DistributedDataProvider.class, () -> provider)
-                .withBean(WebsocketMessagingService.class, () -> websocket).withBean(ProfileService.class, () -> mock(ProfileService.class))
-                .withBean(RateLimitConfigurationService.class, () -> mock(RateLimitConfigurationService.class));
+        var runner = startupContext(provider, websocket);
         if (configured != null) {
-            runner = runner.withPropertyValues("artemis.hyperion.quiz-pool.enabled-on-startup=" + configured);
+            runner = runner.withPropertyValues(property + "=" + configured);
         }
         runner.run(context -> {
             context.getBean(ApplicationRunner.class).run(new DefaultApplicationArguments());
             if (configured != null) {
-                assertThat(features.get(Feature.SmartQuizzes)).as("shared state before the first feature read").isEqualTo(expected);
+                assertThat(features.get(feature)).as("%s shared state before the first feature read", feature).isEqualTo(expected);
             }
             var service = context.getBean(FeatureToggleService.class);
-            assertThat(service.isFeatureEnabled(Feature.SmartQuizzes)).isEqualTo(expected);
+            assertThat(service.isFeatureEnabled(feature)).as("%s after startup", feature).isEqualTo(expected);
             if (configured != null && expected != Boolean.TRUE.equals(saved)) {
                 verify(websocket).sendMessage(FEATURE_TOGGLES.at(), service.enabledFeatures());
             }
             else {
                 verifyNoInteractions(websocket);
             }
-            service.updateFeatureToggles(Map.of(Feature.SmartQuizzes, !expected));
-            assertThat(service.isFeatureEnabled(Feature.SmartQuizzes)).isEqualTo(!expected);
+            service.updateFeatureToggles(Map.of(feature, !expected));
+            assertThat(service.isFeatureEnabled(feature)).as("%s after an admin update", feature).isEqualTo(!expected);
         });
+    }
+
+    @Test
+    void smartQuizzesAndAtlasAgentCanHaveDifferentStartupValues() {
+        var provider = new LocalDataProviderService();
+        DistributedMap<Feature, Boolean> features = provider.getMap("features");
+        features.put(Feature.SmartQuizzes, true);
+        startupContext(provider, mock(WebsocketMessagingService.class))
+                .withPropertyValues("artemis.hyperion.quiz-pool.enabled-on-startup=false", "artemis.atlas.agent.enabled-on-startup=true").run(context -> {
+                    context.getBean(ApplicationRunner.class).run(new DefaultApplicationArguments());
+                    assertThat(features.get(Feature.SmartQuizzes)).isFalse();
+                    assertThat(features.get(Feature.AtlasAgent)).isTrue();
+                });
+    }
+
+    private ApplicationContextRunner startupContext(DistributedDataProvider provider, WebsocketMessagingService websocket) {
+        return new ApplicationContextRunner().withUserConfiguration(ApplicationConfiguration.class, FeatureToggleService.class).withPropertyValues("spring.profiles.active=core")
+                .withBean(DistributedDataProvider.class, () -> provider).withBean(WebsocketMessagingService.class, () -> websocket)
+                .withBean(ProfileService.class, () -> mock(ProfileService.class)).withBean(RateLimitConfigurationService.class, () -> mock(RateLimitConfigurationService.class));
     }
 
     @Test

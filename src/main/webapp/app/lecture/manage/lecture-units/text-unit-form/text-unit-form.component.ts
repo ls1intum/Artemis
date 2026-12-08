@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime } from 'rxjs/operators';
 import { TranslateService } from '@ngx-translate/core';
-import { faTimes } from '@fortawesome/free-solid-svg-icons';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { CompetencyLectureUnitLink } from 'app/atlas/shared/entities/competency.model';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { UnitFormChange } from 'app/lecture/manage/lecture-units/unit-form-change.model';
@@ -14,6 +14,7 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiFormFieldComponent } from '@tumaet/ui-angular/form-field';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -49,6 +50,7 @@ export type MarkdownCache = {
         MarkdownEditorMonacoComponent,
         FaIconComponent,
         ArtemisTranslatePipe,
+        TumAetUiMessageComponent,
     ],
 })
 export class TextUnitFormComponent extends LectureUnitReleaseDateFormDirective implements OnInit, OnDestroy {
@@ -58,6 +60,7 @@ export class TextUnitFormComponent extends LectureUnitReleaseDateFormDirective i
     private readonly formBuilder = inject(FormBuilder);
 
     protected readonly faTimes = faTimes;
+    protected readonly CONTENT_MAX_LENGTH = 100_000;
 
     formData = input<TextUnitFormData>();
 
@@ -79,6 +82,7 @@ export class TextUnitFormComponent extends LectureUnitReleaseDateFormDirective i
 
     // not included in reactive form; backed by a signal so the [(markdown)] two-way binding re-renders under zoneless
     private readonly _content = signal<string | undefined>(undefined);
+    protected readonly isContentTooLong = computed(() => (this._content()?.length ?? 0) > this.CONTENT_MAX_LENGTH);
     get content(): string | undefined {
         return this._content();
     }
@@ -95,7 +99,7 @@ export class TextUnitFormComponent extends LectureUnitReleaseDateFormDirective i
     });
 
     private readonly statusChanges = toSignal(this.form.statusChanges ?? 'INVALID');
-    isFormValid = computed(() => this.statusChanges() === 'VALID' && this.isReleaseDateTextValid());
+    isFormValid = computed(() => this.statusChanges() === 'VALID' && this.isReleaseDateTextValid() && !this.isContentTooLong());
 
     private markdownChanges = new Subject<string>();
     private markdownChangesSubscription!: Subscription; // set in ngOnInit(), always before ngOnDestroy() unsubscribes
@@ -136,7 +140,7 @@ export class TextUnitFormComponent extends LectureUnitReleaseDateFormDirective i
             return;
         }
         // A control reports its change before the form takes it over, so the form's own value and validity lag one change behind here.
-        const valid = Object.values(this.form.controls).every((control) => !control.invalid) && this.isReleaseDateTextValid();
+        const valid = Object.values(this.form.controls).every((control) => !control.invalid) && this.isReleaseDateTextValid() && !this.isContentTooLong();
         this.formChanged.emit({ data: this.currentFormData(), immediate, valid });
     }
 

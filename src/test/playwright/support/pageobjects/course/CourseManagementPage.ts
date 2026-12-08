@@ -92,9 +92,7 @@ export class CourseManagementPage {
             }
         }
 
-        // The management overview redirects instructors to onboarding while course setup is incomplete. Section
-        // routes remain accessible, so fall back directly instead of waiting for navigation elements that onboarding
-        // intentionally does not render. This also recovers from a responsive menu or router click that did not settle.
+        // Fall back to the section route if responsive navigation did not settle.
         await this.page.goto(sectionUrl);
         await this.page.waitForURL(expectedUrl, { timeout: 30_000 });
     }
@@ -332,6 +330,17 @@ export class CourseManagementPage {
      */
     getCourseSidebarTitle() {
         return this.page.locator('#test-course-title');
+    }
+
+    /** Opens the detailed overview when an instructor first visits a new course. */
+    async showCourseOverview() {
+        const dismiss = this.page.getByTestId('preparation-dismiss');
+        const title = this.getCourseTitle();
+        await dismiss.or(title).first().waitFor({ state: 'visible' });
+        if (await dismiss.isVisible()) {
+            await dismiss.click();
+        }
+        await title.waitFor({ state: 'visible' });
     }
 
     /**
