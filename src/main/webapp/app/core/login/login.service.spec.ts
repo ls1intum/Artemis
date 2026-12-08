@@ -112,6 +112,15 @@ describe('LoginService', () => {
     });
 
     describe('lastLogout', () => {
+        /**
+         * An account signs in again after the session before it ended. Which way it signed in does not matter: with a passkey, for instance, this service
+         * is not called at all, and only the identity of the account tells it that a session started.
+         */
+        function signInAgain(login = 'testuser'): void {
+            accountService.userIdentity.set({ id: 1, login } as any);
+            TestBed.tick();
+        }
+
         it('should be undefined before any logout', () => {
             expect(loginService.lastLogout()).toBeUndefined();
         });
@@ -169,16 +178,14 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: true });
         });
 
-        it('should leave a new session alone when the answer to a sign-out of the session before arrives', async () => {
+        it('should leave a new session alone when the answer to a sign-out of the session before arrives', () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             const beforeTheSignIn = new Subject<object>();
             authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
-            vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
-            vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
 
             loginService.logout(true);
             loginService.logout(false);
-            await loginService.login(new Credentials('testuser', 'password', true));
+            signInAgain();
             authenticateStub.mockClear();
             navigateByUrlStub.mockClear();
             authServerProviderClearStub.mockClear();
@@ -196,32 +203,30 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: true });
         });
 
-        it('should keep the previous url of a new session when the answer to a sign-out of the session before arrives', async () => {
+        it('should keep the previous url of a new session when the answer to a sign-out of the session before arrives', () => {
             const sessionStorageService = TestBed.inject(SessionStorageService);
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             const beforeTheSignIn = new Subject<object>();
             authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
-            vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
-            vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
 
             loginService.logoutWithServerSession('/courses');
-            await loginService.login(new Credentials('testuser', 'password', true));
+            // Another request learns that the session ended before the server answers the first sign-out, and an account signs in again.
+            loginService.logout(false);
+            signInAgain();
             sessionStorageService.store('previousUrl', '/lectures');
             beforeTheSignIn.complete();
 
             expect(sessionStorageService.retrieve<string>('previousUrl')).toBe('/lectures');
         });
 
-        it('should report a logout the new session asked for as such although a logout of the session before arrives meanwhile', async () => {
+        it('should report a logout the new session asked for as such although a logout of the session before arrives meanwhile', () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             const beforeTheSignIn = new Subject<object>();
             const ofTheNewSession = new Subject<object>();
             authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
-            vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
-            vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
 
             loginService.logout(true);
-            await loginService.login(new Credentials('testuser', 'password', true));
+            signInAgain();
             authServerProviderLogoutStub.mockReturnValue(ofTheNewSession);
             loginService.logout(true);
             // The answer of the sign-out from before the sign-in arrives while the new session asked to leave as well.
@@ -234,6 +239,42 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: false });
             loginService.logout(false);
             expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should start a new session whichever way an account signs in, e.g. with a passkey', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+
+            loginService.logout(true);
+            loginService.logout(false);
+            // A passkey signs the account in without this service: only the identity of the account says that a session started.
+            signInAgain('instructor2');
+            loginService.logout(false);
+            const ofTheNewSession = loginService.lastLogout();
+            authenticateStub.mockClear();
+            beforeTheSignIn.complete();
+
+            expect(ofTheNewSession).toEqual({ forceful: true });
+            expect(authenticateStub).not.toHaveBeenCalled();
+        });
+
+        it('should keep the session while the client only reads the identity of the account again', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const ownLogout = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(ownLogout);
+            signInAgain();
+
+            loginService.logout(true);
+            // The client reads the identity again, which clears it and sets it anew, while the sign-out waits for the server.
+            accountService.userIdentity.set(undefined);
+            TestBed.tick();
+            signInAgain();
+            ownLogout.complete();
+
+            // The sign-out still ends the session it was asked to end.
+            expect(authenticateStub).toHaveBeenCalledWith(undefined);
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
         });
 
         it('should report the logout after a failed login as forceful, although the forceful flag is reset afterwards', async () => {

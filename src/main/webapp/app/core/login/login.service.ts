@@ -1,4 +1,4 @@
-import { Service, inject, signal } from '@angular/core';
+import { Service, effect, inject, signal, untracked } from '@angular/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs/operators';
@@ -30,10 +30,23 @@ export class LoginService {
      * arrives once an account has signed in again ends nothing and reports nothing.
      */
     readonly lastLogout = signal<{ forceful: boolean } | undefined>(undefined);
-    /** The session this client is in. Every sign-in starts one, and a sign-out belongs to the session it started in. */
+    /** The session this client is in. A sign-out belongs to the session it started in, whatever session the client is in once the server answers it. */
     private session = {};
+    /** Whether the session this client was in has ended, so that the next account that signs in starts a new one. */
+    private sessionEnded = false;
     /** How many sign-outs of this session that the account asked for wait for the answer of the server. */
     private ownLogoutsUnderWay = 0;
+
+    constructor() {
+        effect(() => {
+            const signedIn = !!this.accountService.userIdentity();
+            untracked(() => {
+                if (signedIn && this.sessionEnded) {
+                    this.onSignedIn();
+                }
+            });
+        });
+    }
 
     /**
      * Login the user with the given credentials.
@@ -43,7 +56,6 @@ export class LoginService {
         return new Promise<void>((resolve, reject) => {
             this.authServerProvider.login(credentials).subscribe({
                 next: () => {
-                    this.onSignedIn();
                     void this.accountService.identity(true).then(() => {
                         resolve();
                     });
@@ -65,7 +77,6 @@ export class LoginService {
         return new Promise<void>((resolve, reject) => {
             this.authServerProvider.loginSAML2(rememberMe).subscribe({
                 next: () => {
-                    this.onSignedIn();
                     void this.accountService.identity(true).then(() => {
                         resolve();
                     });
@@ -159,6 +170,7 @@ export class LoginService {
         if (!forceful) {
             this.ownLogoutsUnderWay--;
         }
+        this.sessionEnded = true;
         this.accountService.authenticate(undefined);
         this.alertService.closeAll();
         void this.router.navigateByUrl('/sign-in');
@@ -167,9 +179,13 @@ export class LoginService {
         this.lastLogout.set({ forceful: forceful && this.ownLogoutsUnderWay === 0 });
     }
 
-    /** A new session starts: no sign-out of the session before it, however late its answer arrives, says anything about this one. */
+    /**
+     * An account has signed in after the session before it ended, however it signed in: a new session starts, and no sign-out of the session before it, however
+     * late its answer arrives, ends it or says anything about it.
+     */
     private onSignedIn(): void {
         this.session = {};
+        this.sessionEnded = false;
         this.ownLogoutsUnderWay = 0;
     }
 
