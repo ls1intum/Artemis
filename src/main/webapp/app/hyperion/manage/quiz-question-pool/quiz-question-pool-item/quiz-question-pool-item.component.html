@@ -72,7 +72,7 @@
             >
         </button>
         @if (view.collapsed) {
-            @if (excluded || question.materialChanged || question.editedAt) {
+            @if (excluded || question.materialChanged || question.editedAt || question.reviewedAt) {
                 <div class="flex flex-wrap gap-1 max-sm:ps-6">
                     @if (excluded) {
                         <tumaet-ui-tag severity="contrast" size="sm" [attr.data-testid]="'pool-excluded-collapsed-' + question.id">
@@ -84,10 +84,20 @@
                             <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.outdated"></span>
                         </tumaet-ui-tag>
                     }
+                    <!-- The folded tags of an edit and of a review name who made it and when, as the unfolded tag and checkbox do. -->
                     @if (question.editedAt) {
-                        <tumaet-ui-tag severity="info" size="sm" [attr.data-testid]="'pool-edited-collapsed-' + question.id">
-                            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.edited"></span>
-                        </tumaet-ui-tag>
+                        <span class="inline-flex" [tumAetUiTooltip]="editedTooltip" tumAetUiTooltipPlacement="top">
+                            <tumaet-ui-tag severity="info" size="sm" [attr.data-testid]="'pool-edited-collapsed-' + question.id">
+                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.edited"></span>
+                            </tumaet-ui-tag>
+                        </span>
+                    }
+                    @if (question.reviewedAt) {
+                        <span class="inline-flex" [tumAetUiTooltip]="reviewedTooltip" tumAetUiTooltipPlacement="top">
+                            <tumaet-ui-tag severity="success" size="sm" [attr.data-testid]="'pool-reviewed-collapsed-' + question.id">
+                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.reviewed"></span>
+                            </tumaet-ui-tag>
+                        </span>
                     }
                 </div>
             }

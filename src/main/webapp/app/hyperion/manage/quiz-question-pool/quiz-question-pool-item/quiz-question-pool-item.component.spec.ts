@@ -564,6 +564,8 @@ describe('QuizQuestionPoolItemComponent', () => {
     it.each([
         { case: 'an edited question', tags: ['edited'], changes: EDITED },
         { case: 'an excluded and outdated question', tags: ['excluded', 'outdated'], changes: { reviewState: 'EXCLUDED', materialChanged: true } as const },
+        { case: 'a reviewed question', tags: ['reviewed'], changes: { reviewedAt: '2026-12-08T10:30:00Z' } },
+        { case: 'an edited and reviewed question', tags: ['edited', 'reviewed'], changes: { ...EDITED, reviewedAt: '2026-12-08T10:30:00Z' } },
     ])('should tag $case in its folded title line', ({ tags, changes }) => {
         setup(view(changes, { collapsed: true }), true, 1);
         for (const tag of tags) {
@@ -574,5 +576,36 @@ describe('QuizQuestionPoolItemComponent', () => {
         for (const tag of tags) {
             expect(query(`pool-${tag}-collapsed-7`)).toBeNull();
         }
+    });
+
+    it('should give the folded reviewed tag the severity of a success', () => {
+        setup(view({ reviewedAt: '2026-12-08T10:30:00Z' }, { collapsed: true }), true, 1);
+
+        expect(query('pool-reviewed-collapsed-7').componentInstance.severity()).toBe('success');
+        expect(query('pool-reviewed-collapsed-7').nativeElement.textContent).toContain('artemisApp.hyperion.quizQuestionPool.list.reviewed');
+    });
+
+    it.each([
+        {
+            tag: 'reviewed',
+            changes: { reviewedAt: '2026-12-08T10:30:00Z', reviewerName: 'Ada Lovelace' },
+            shown: 'list.reviewedBy',
+            hidden: 'list.reviewedOn',
+            name: 'Ada Lovelace',
+        },
+        { tag: 'reviewed', changes: { reviewedAt: '2026-12-08T10:30:00Z' }, shown: 'list.reviewedOn', hidden: 'list.reviewedBy', name: undefined },
+        { tag: 'edited', changes: { ...EDITED, editorName: 'Grace Hopper' }, shown: 'edit.editedBy', hidden: 'edit.editedOn', name: 'Grace Hopper' },
+        { tag: 'edited', changes: EDITED, shown: 'edit.editedOn', hidden: 'edit.editedBy', name: undefined },
+    ])('should name who made the mark and when on hovering the folded $tag tag ($shown)', async ({ tag, changes, shown, hidden, name }) => {
+        setup(view(changes, { collapsed: true }), true, 1);
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+
+        // the tooltip sits on the element around the tag, as on the unfolded tags
+        const tooltip = await tooltipOf(query(`pool-${tag}-collapsed-7`).nativeElement.parentElement);
+
+        expect(tooltip).toContain(`artemisApp.hyperion.quizQuestionPool.${shown}`);
+        expect(tooltip).not.toContain(`artemisApp.hyperion.quizQuestionPool.${hidden}`);
+        const when = { date: expect.stringMatching(/\S/), time: expect.stringMatching(/\d{2}:\d{2}/) };
+        expect(instant).toHaveBeenCalledWith(`artemisApp.hyperion.quizQuestionPool.${shown}`, expect.objectContaining(name ? { ...when, name } : when));
     });
 });
