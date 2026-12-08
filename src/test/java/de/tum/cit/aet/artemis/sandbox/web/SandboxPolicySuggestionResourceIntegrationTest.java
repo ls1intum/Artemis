@@ -239,11 +239,12 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     void instructorsGetTheChangeThatArtemisBuildsFromTheAnswerOfTheModel() throws Exception {
         theModelAnswers(ANSWER);
 
-        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.ACCEPTED);
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 
         assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
         assertThat(suggestion.failure()).isNull();
         assertThat(suggestion.baseCommitHash()).isEqualTo(pushedHead());
+        assertThat(suggestion.outdated()).isFalse();
         assertThat(suggestion.inputTruncated()).isFalse();
         // The build results that were read, with the access Ares blocked in the solution.
         assertThat(suggestion.builds()).extracting(BuildDTO::build).containsExactly(PolicySuggestionBuild.TEMPLATE, PolicySuggestionBuild.SOLUTION);
@@ -285,7 +286,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     void theModelIsGivenTheExerciseAsMarkedDataAndTheBlockedAccesses() throws Exception {
         theModelAnswers(ANSWER);
 
-        startSuggestion(HttpStatus.ACCEPTED);
+        startSuggestion(HttpStatus.OK);
 
         Map<MessageType, String> request = requestsToTheModel(1).getFirst();
         String system = request.get(MessageType.SYSTEM);
@@ -308,7 +309,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void theSuggestedChangeIsSavedThroughThePolicyEditor() throws Exception {
         theModelAnswers(ANSWER);
-        SandboxPolicyChangeDTO suggested = startSuggestion(HttpStatus.ACCEPTED).change();
+        SandboxPolicyChangeDTO suggested = startSuggestion(HttpStatus.OK).change();
         SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Let the sorting test read its input", suggested.policies(),
                 suggested.removedPolicyPaths());
 
@@ -319,6 +320,10 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         assertThat(saved.policies().policies().getLast().assignedTests()).containsExactly(SORTING_TEST + "#sorts");
         assertThat(saved.policies().policies().getLast().document().files()).containsExactly(new FilePermissionDTO("data/input.txt", true, false, false, false, false));
         assertThat(pushedHead()).isNotEqualTo(suggested.baseCommitHash());
+        // The suggestion was made for the commit before the save, so it is reported as outdated from now on.
+        SandboxPolicySuggestionDTO afterSave = request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class);
+        assertThat(afterSave.outdated()).isTrue();
+        assertThat(afterSave.change()).isEqualTo(suggested);
     }
 
     @Test
@@ -327,7 +332,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         String refused = ANSWER.replace(SORTING_TEST + "#sorts", "de.example.UnknownTest").replace("./data/input.txt", "*");
         theModelAnswers(refused, ANSWER);
 
-        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.ACCEPTED);
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 
         assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
         assertThat(suggestion.change().policies()).hasSize(2);
@@ -342,7 +347,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     void anAnswerThatIsNoJsonObjectIsAskedForAgain() throws Exception {
         theModelAnswers("The test needs to read data/input.txt, so permit that.", "```json\n" + ANSWER + "```");
 
-        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.ACCEPTED);
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 
         assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
         assertThat(requestsToTheModel(2).getLast().get(MessageType.USER)).contains("The answer was not a single JSON object in the requested format");
@@ -355,7 +360,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         String headBefore = pushedHead();
         theModelAnswers(wildcard, wildcard);
 
-        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.ACCEPTED);
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 
         assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.FAILED);
         assertThat(suggestion.failure()).isEqualTo(PolicySuggestionFailure.INVALID_ANSWER);
@@ -373,7 +378,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     void aSuggestionFailsIfTheModelCannotBeReached() throws Exception {
         when(azureOpenAiChatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("connection refused"));
 
-        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.ACCEPTED);
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 
         assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.FAILED);
         assertThat(suggestion.failure()).isEqualTo(PolicySuggestionFailure.MODEL_FAILED);
@@ -381,7 +386,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         // A failed suggestion can be followed by another one.
         reset(azureOpenAiChatModel);
         theModelAnswers(ANSWER);
-        assertThat(startSuggestion(HttpStatus.ACCEPTED).state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
+        assertThat(startSuggestion(HttpStatus.OK).state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
     }
 
     @Test
@@ -389,7 +394,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     void nothingChangesIfThePoliciesAlreadyPermitWhatTheModelNames() throws Exception {
         theModelAnswers("{ \"tests\": [], \"findings\": [] }");
 
-        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.ACCEPTED);
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 
         assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
         assertThat(suggestion.change()).isNull();
@@ -407,7 +412,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         buildLogEntryService.saveBuildLogs(List.of(new BuildLogEntry(ZonedDateTime.now(), "error: UNIQUE_COMPILE_ERROR_MARKER", failedBuild)), failedBuild, failedResult);
         theModelAnswers("{}");
 
-        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.ACCEPTED);
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 
         // The latest result of the solution is the failed build, which ran no test case.
         BuildDTO solutionBuild = suggestion.builds().getLast();
@@ -426,8 +431,8 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void aSecondSuggestionIsRefusedWhileOneRunsAndAnInterruptedOneIsReplaced() throws Exception {
         String key = String.valueOf(programmingExercise.getId());
-        SandboxPolicySuggestionDTO running = new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, ZonedDateTime.now().minusMinutes(1), pushedHead(), List.of(), false,
-                List.of(), List.of(), null, List.of(), null, List.of());
+        SandboxPolicySuggestionDTO running = new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, ZonedDateTime.now().minusMinutes(1), pushedHead(), false, List.of(),
+                false, List.of(), List.of(), null, List.of(), null, List.of());
         suggestions().put(key, jsonMapper.writeValueAsString(running));
 
         startSuggestion(HttpStatus.CONFLICT);
@@ -435,14 +440,14 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
 
         // A suggestion whose node went away never ends, so after a while it counts as failed and no longer blocks the next one.
-        SandboxPolicySuggestionDTO stale = new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, ZonedDateTime.now().minusMinutes(31), pushedHead(), List.of(), false,
-                List.of(), List.of(), null, List.of(), null, List.of());
+        SandboxPolicySuggestionDTO stale = new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, ZonedDateTime.now().minusMinutes(31), pushedHead(), false, List.of(),
+                false, List.of(), List.of(), null, List.of(), null, List.of());
         suggestions().put(key, jsonMapper.writeValueAsString(stale));
         SandboxPolicySuggestionDTO interrupted = request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class);
         assertThat(interrupted.state()).isEqualTo(PolicySuggestionState.FAILED);
         assertThat(interrupted.failure()).isEqualTo(PolicySuggestionFailure.INTERRUPTED);
         theModelAnswers(ANSWER);
-        assertThat(startSuggestion(HttpStatus.ACCEPTED).state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
+        assertThat(startSuggestion(HttpStatus.OK).state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
     }
 
     @Test
@@ -452,7 +457,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
         request.get(basePath + "/policy-suggestion", HttpStatus.NO_CONTENT, SandboxPolicySuggestionDTO.class);
         theModelAnswers(ANSWER);
-        assertThat(startSuggestion(HttpStatus.ACCEPTED).state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
+        assertThat(startSuggestion(HttpStatus.OK).state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
     }
 
     @Test

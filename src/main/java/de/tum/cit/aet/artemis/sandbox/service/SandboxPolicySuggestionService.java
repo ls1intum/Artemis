@@ -113,7 +113,7 @@ public class SandboxPolicySuggestionService {
     public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise) {
         SandboxPolicyService.Snapshot snapshot = policyService.getSnapshot(exercise);
         if (snapshot.status() != SandboxStatus.CONFIGURED) {
-            throw new BadRequestAlertException("A policy can only be suggested while the sandbox is active and configured.", ENTITY_NAME, "sandboxPolicyNotConfigured");
+            throw new BadRequestAlertException("A policy can only be suggested while the sandbox is active and configured.", ENTITY_NAME, "sandboxSuggestionNotConfigured");
         }
         String key = String.valueOf(exercise.getId());
         Progress progress = new Progress(ZonedDateTime.now(), snapshot.policies().baseCommitHash());
@@ -125,17 +125,18 @@ public class SandboxPolicySuggestionService {
             suggestions().remove(key);
             throw new ServiceUnavailableAlertException("Too many policy suggestions are running. Try again in a few minutes.", ENTITY_NAME, "sandboxSuggestionBusy");
         }
-        return find(exercise.getId()).orElseGet(() -> progress.at(PolicySuggestionState.COLLECTING));
+        return find(exercise).orElseGet(() -> progress.at(PolicySuggestionState.COLLECTING));
     }
 
     /**
      * Reads the suggestion of an exercise.
      *
-     * @param exerciseId the id of the programming exercise
+     * @param exercise the programming exercise
      * @return the running suggestion or the last one that finished; empty if there is none or it is too old
      */
-    public Optional<SandboxPolicySuggestionDTO> find(long exerciseId) {
-        return read(suggestions().get(String.valueOf(exerciseId))).map(suggestion -> isInterrupted(suggestion) ? interrupted(suggestion) : suggestion);
+    public Optional<SandboxPolicySuggestionDTO> find(ProgrammingExercise exercise) {
+        return read(suggestions().get(String.valueOf(exercise.getId()))).map(suggestion -> isInterrupted(suggestion) ? interrupted(suggestion) : suggestion)
+                .map(suggestion -> withOutdated(exercise, suggestion));
     }
 
     /**
@@ -247,16 +248,16 @@ public class SandboxPolicySuggestionService {
         }
 
         private SandboxPolicySuggestionDTO at(PolicySuggestionState state) {
-            return new SandboxPolicySuggestionDTO(state, startedAt, baseCommitHash, builds, inputTruncated, List.of(), List.of(), null, List.of(), null, List.of());
+            return new SandboxPolicySuggestionDTO(state, startedAt, baseCommitHash, false, builds, inputTruncated, List.of(), List.of(), null, List.of(), null, List.of());
         }
 
         private SandboxPolicySuggestionDTO failed(PolicySuggestionFailure failure, List<String> problems) {
-            return new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, startedAt, baseCommitHash, builds, inputTruncated, List.of(), List.of(), null, List.of(), failure,
-                    problems);
+            return new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, startedAt, baseCommitHash, false, builds, inputTruncated, List.of(), List.of(), null, List.of(),
+                    failure, problems);
         }
 
         private SandboxPolicySuggestionDTO succeeded(PolicySuggestionAnswer answer, PolicySuggestionChanges.Built built) {
-            return new SandboxPolicySuggestionDTO(PolicySuggestionState.SUCCEEDED, startedAt, baseCommitHash, builds, inputTruncated,
+            return new SandboxPolicySuggestionDTO(PolicySuggestionState.SUCCEEDED, startedAt, baseCommitHash, false, builds, inputTruncated,
                     PolicySuggestionResults.tests(answer.tests(), built.policyPathsByTest()), PolicySuggestionResults.findings(answer.findings()), built.change(),
                     PolicySuggestionResults.assignmentChanges(built), null, List.of());
         }
@@ -267,8 +268,22 @@ public class SandboxPolicySuggestionService {
     }
 
     private static SandboxPolicySuggestionDTO interrupted(SandboxPolicySuggestionDTO suggestion) {
-        return new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, suggestion.startedAt(), suggestion.baseCommitHash(), suggestion.builds(), suggestion.inputTruncated(),
-                List.of(), List.of(), null, List.of(), PolicySuggestionFailure.INTERRUPTED, List.of());
+        return new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, suggestion.startedAt(), suggestion.baseCommitHash(), false, suggestion.builds(),
+                suggestion.inputTruncated(), List.of(), List.of(), null, List.of(), PolicySuggestionFailure.INTERRUPTED, List.of());
+    }
+
+    /**
+     * A finished suggestion is made for one commit of the tests repository. Once the repository has another head commit, e.g. because the suggested change
+     * was saved, a save of the change would be refused as a conflict, so the client offers a new suggestion instead.
+     */
+    private SandboxPolicySuggestionDTO withOutdated(ProgrammingExercise exercise, SandboxPolicySuggestionDTO suggestion) {
+        boolean outdated = suggestion.state() == PolicySuggestionState.SUCCEEDED
+                && inputService.testsHeadCommit(exercise).filter(head -> !head.equals(suggestion.baseCommitHash())).isPresent();
+        if (!outdated) {
+            return suggestion;
+        }
+        return new SandboxPolicySuggestionDTO(suggestion.state(), suggestion.startedAt(), suggestion.baseCommitHash(), true, suggestion.builds(), suggestion.inputTruncated(),
+                suggestion.tests(), suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems());
     }
 
     private void store(String key, SandboxPolicySuggestionDTO suggestion) {

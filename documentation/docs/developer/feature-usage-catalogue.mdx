@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 154 features, 1221 REST endpoints in 31 modules, and 78 interaction overrides.
+Currently 20 product areas, 154 features, 1223 REST endpoints in 31 modules, and 79 interaction overrides.
 
 ## Courses
 
@@ -407,6 +407,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | sandbox | `SandboxPolicyResource` | 1 | 3 | 0 | 0 |
+| sandbox | `SandboxPolicySuggestionResource` | 1 | 0 | 1 | 0 |
 | sandbox | `SandboxResource` | 4 | 2 | 0 | 0 |
 
 ## Quizzes
@@ -1579,6 +1580,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/programming/programming-exercise-participations/{participationId}/latest-pending-submission` (`PROGRAMMING_RESULTS`)
 * `GET api/programming/programming-exercises/{exerciseId}/latest-pending-submissions` (`PROGRAMMING_RESULTS`)
 * `GET api/programming/programming-exercises/{exerciseId}/selected-build-runs/{selectedBuildRunId}` (`PROGRAMMING_REEVALUATION`)
+* `GET api/sandbox/programming-exercises/{exerciseId}/policy-suggestion` (`PROGRAMMING_SECURITY_FRAMEWORK`)
 * `GET api/tutorialgroup/tutorial-groups/{tutorialGroupId}/title` (`TUTORIAL_GROUPS`)
 * `PATCH api/communication/courses/{courseId}/conversations/{conversationId}/mark-as-read` (`CONVERSATION_ORGANIZATION`)
 * `POST api/core/public/client-errors` (`MONITORING`)

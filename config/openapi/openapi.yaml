@@ -5219,6 +5219,35 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SandboxTestStructure'}
+  /api/sandbox/programming-exercises/{exerciseId}/policy-suggestion:
+    get:
+      tags: [sandbox-policy-suggestion]
+      operationId: getPolicySuggestion
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicySuggestion'}
+    post:
+      tags: [sandbox-policy-suggestion]
+      operationId: startPolicySuggestion
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicySuggestion'}
 components:
   schemas:
     CourseCompetency:
@@ -10527,3 +10556,94 @@ components:
         inheritedCases:
           type: array
           items: {type: string}
+    SandboxPolicySuggestion:
+      type: object
+      properties:
+        state:
+          type: string
+          enum: [COLLECTING, ASKING_MODEL, CHECKING, SUCCEEDED, FAILED]
+        startedAt: {type: string, format: date-time}
+        baseCommitHash: {type: string}
+        outdated: {type: boolean}
+        builds:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxSuggestionBuild'}
+        inputTruncated: {type: boolean}
+        tests:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxSuggestionTest'}
+        findings:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxSuggestionFinding'}
+        change: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        assignmentChanges:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxSuggestionAssignmentChange'}
+        failure:
+          type: string
+          enum: [MODEL_FAILED, INVALID_ANSWER, INTERRUPTED, ERROR]
+        problems:
+          type: array
+          items: {type: string}
+    SandboxSuggestionBuild:
+      type: object
+      properties:
+        build:
+          type: string
+          enum: [TEMPLATE, SOLUTION]
+        available: {type: boolean}
+        commitHash: {type: string}
+        completedAt: {type: string, format: date-time}
+        testCases: {type: integer, format: int32}
+        failedTestCases: {type: integer, format: int32}
+        violations:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxSuggestionViolation'}
+    SandboxSuggestionViolation:
+      type: object
+      properties:
+        test: {type: string}
+        category:
+          type: string
+          enum: [FILE, NETWORK, COMMAND, THREAD, PACKAGE, OTHER]
+        action: {type: string}
+        resource: {type: string}
+        caller: {type: string}
+        api: {type: string}
+    SandboxSuggestionTest:
+      type: object
+      properties:
+        test: {type: string}
+        policyPaths:
+          type: array
+          items: {type: string}
+        accesses:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxSuggestionAccess'}
+    SandboxSuggestionAccess:
+      type: object
+      properties:
+        category:
+          type: string
+          enum: [FILE, NETWORK, COMMAND, THREAD, PACKAGE, OTHER]
+        resource: {type: string}
+        actions:
+          type: array
+          items: {type: string}
+        maxThreads: {type: integer, format: int32}
+        reason: {type: string}
+    SandboxSuggestionFinding:
+      type: object
+      properties:
+        test: {type: string}
+        access: {type: string}
+        verdict:
+          type: string
+          enum: [SHOULD_NOT_BE_ALLOWED, CANNOT_BE_ALLOWED]
+        explanation: {type: string}
+    SandboxSuggestionAssignmentChange:
+      type: object
+      properties:
+        entry: {type: string}
+        policyPath: {type: string}
+        assigned: {type: boolean}

@@ -22,6 +22,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param state             how far the suggestion is
  * @param startedAt         when it was started
  * @param baseCommitHash    the commit of the tests repository it was made for, which the change names as its base
+ * @param outdated          whether the tests repository has another head commit by now, so that the change can no longer be saved
  * @param builds            the build results that were read, with the accesses Ares blocked in them
  * @param inputTruncated    whether the model saw only a part of the exercise, because the repositories, the problem statement or the failed tests exceed what is sent
  * @param tests             the accesses each test needs, with the reason the model gives
@@ -32,8 +33,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param problems          what the checks refused in the answer of the model; only for {@link PolicySuggestionFailure#INVALID_ANSWER}
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record SandboxPolicySuggestionDTO(PolicySuggestionState state, ZonedDateTime startedAt, @Nullable String baseCommitHash, List<BuildDTO> builds, boolean inputTruncated,
-        List<TestDTO> tests, List<FindingDTO> findings, @Nullable SandboxPolicyChangeDTO change, List<AssignmentChangeDTO> assignmentChanges,
+public record SandboxPolicySuggestionDTO(PolicySuggestionState state, ZonedDateTime startedAt, @Nullable String baseCommitHash, boolean outdated, List<BuildDTO> builds,
+        boolean inputTruncated, List<TestDTO> tests, List<FindingDTO> findings, @Nullable SandboxPolicyChangeDTO change, List<AssignmentChangeDTO> assignmentChanges,
         @Nullable PolicySuggestionFailure failure, List<String> problems) {
 
     /**

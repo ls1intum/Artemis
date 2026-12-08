@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
-import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
@@ -53,15 +51,15 @@ public class SandboxPolicySuggestionResource {
      * exercise-tests repository and the latest build results of its template and solution. It runs in the background and replaces the previous suggestion.
      *
      * @param exerciseId of the programming exercise
-     * @return 202 (Accepted) with the state of the suggestion, 409 (Conflict) if one is already running for the exercise, or 503 (Service Unavailable) if too
-     *         many are running
+     * @return 200 (OK) with the state of the suggestion right after its start, 409 (Conflict) if one is already running for the exercise, or 503 (Service
+     *         Unavailable) if too many are running
      */
     @PostMapping("programming-exercises/{exerciseId}/policy-suggestion")
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<SandboxPolicySuggestionDTO> startPolicySuggestion(@PathVariable long exerciseId) {
         log.debug("REST request to suggest the sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(suggestionService.start(exercise));
+        return ResponseEntity.ok(suggestionService.start(exercise));
     }
 
     /**
@@ -77,9 +75,7 @@ public class SandboxPolicySuggestionResource {
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     public ResponseEntity<SandboxPolicySuggestionDTO> getPolicySuggestion(@PathVariable long exerciseId) {
         log.debug("REST request to get the sandbox policy suggestion of programming exercise {}", exerciseId);
-        if (!programmingExerciseRepository.existsById(exerciseId)) {
-            throw new EntityNotFoundException("Programming exercise", exerciseId);
-        }
-        return suggestionService.find(exerciseId).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        return suggestionService.find(exercise).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 }

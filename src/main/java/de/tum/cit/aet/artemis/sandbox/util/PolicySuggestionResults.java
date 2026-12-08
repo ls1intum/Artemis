@@ -5,8 +5,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import org.jspecify.annotations.Nullable;
-
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAccess;
@@ -106,11 +104,10 @@ public final class PolicySuggestionResults {
     }
 
     /**
-     * @param built what was built from the answer; null if nothing was built
+     * @param built what was built from the answer
      * @return the tests the change assigns to another policy
      */
-    public static List<AssignmentChangeDTO> assignmentChanges(PolicySuggestionChanges.@Nullable Built built) {
-        return built == null ? List.of()
-                : built.assignmentChanges().stream().map(change -> new AssignmentChangeDTO(change.entry(), change.policyPath(), change.assigned())).toList();
+    public static List<AssignmentChangeDTO> assignmentChanges(PolicySuggestionChanges.Built built) {
+        return built.assignmentChanges().stream().map(change -> new AssignmentChangeDTO(change.entry(), change.policyPath(), change.assigned())).toList();
     }
 }

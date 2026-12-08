@@ -112,6 +112,21 @@ class ArtemisConfigHelperTest {
     }
 
     @Test
+    void testSandboxPolicySuggestionRequiresTheSandboxAndItsOwnProperty() {
+        when(mockEnv.acceptsProfiles(any(Profiles.class))).thenReturn(true);
+        mockProperty(Constants.SANDBOX_ENABLED_PROPERTY_NAME, true);
+        // The property is optional, so an instance that never heard of it does not ask a language model.
+        when(mockEnv.getProperty(Constants.SANDBOX_POLICY_SUGGESTION_ENABLED_PROPERTY_NAME, Boolean.class, false)).thenReturn(false);
+        assertThat(artemisConfigHelper.isSandboxPolicySuggestionEnabled(mockEnv)).isFalse();
+
+        when(mockEnv.getProperty(Constants.SANDBOX_POLICY_SUGGESTION_ENABLED_PROPERTY_NAME, Boolean.class, false)).thenReturn(true);
+        assertThat(artemisConfigHelper.isSandboxPolicySuggestionEnabled(mockEnv)).isTrue();
+
+        mockProperty(Constants.SANDBOX_ENABLED_PROPERTY_NAME, false);
+        assertThat(artemisConfigHelper.isSandboxPolicySuggestionEnabled(mockEnv)).isFalse();
+    }
+
+    @Test
     void testHyperionExerciseGenerationRequiresHyperionPropertyAndProfiles() {
         mockProperty(Constants.HYPERION_ENABLED_PROPERTY_NAME, true);
         when(mockEnv.getProperty(Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME, Boolean.class, false)).thenReturn(true);
@@ -162,12 +177,12 @@ class ArtemisConfigHelperTest {
         assertThat(artemisConfigHelper.getEnabledFeatures(environment)).isEmpty();
         for (String property : List.of(Constants.ATLAS_ENABLED_PROPERTY_NAME, Constants.ATLASLLM_ENABLED_PROPERTY_NAME, Constants.HYPERION_ENABLED_PROPERTY_NAME,
                 Constants.HYPERION_EXERCISE_GENERATION_ENABLED_PROPERTY_NAME, Constants.DEIMOS_ENABLED_PROPERTY_NAME, Constants.SANDBOX_ENABLED_PROPERTY_NAME,
-                Constants.IRIS_ENABLED_PROPERTY_NAME, Constants.EXAM_ENABLED_PROPERTY_NAME, Constants.PLAGIARISM_ENABLED_PROPERTY_NAME, Constants.TEXT_ENABLED_PROPERTY_NAME,
-                Constants.MODELING_ENABLED_PROPERTY_NAME, Constants.FILEUPLOAD_ENABLED_PROPERTY_NAME, Constants.LECTURE_ENABLED_PROPERTY_NAME,
-                Constants.TUTORIAL_GROUP_ENABLED_PROPERTY_NAME, Constants.PASSKEY_ENABLED_PROPERTY_NAME, Constants.SHARING_ENABLED_PROPERTY_NAME,
-                Constants.LTI_ENABLED_PROPERTY_NAME, Constants.ATHENA_ENABLED_PROPERTY_NAME, Constants.APOLLON_ENABLED_PROPERTY_NAME, Constants.LDAP_ENABLED_PROPERTY_NAME,
-                Constants.SAML2_ENABLED_PROPERTY_NAME, Constants.OIDC_ENABLED_PROPERTY_NAME, Constants.THEIA_ENABLED_PROPERTY_NAME, Constants.WEAVIATE_ENABLED_PROPERTY_NAME,
-                Constants.AGENT_ACCESS_ENABLED_PROPERTY_NAME)) {
+                Constants.SANDBOX_POLICY_SUGGESTION_ENABLED_PROPERTY_NAME, Constants.IRIS_ENABLED_PROPERTY_NAME, Constants.EXAM_ENABLED_PROPERTY_NAME,
+                Constants.PLAGIARISM_ENABLED_PROPERTY_NAME, Constants.TEXT_ENABLED_PROPERTY_NAME, Constants.MODELING_ENABLED_PROPERTY_NAME,
+                Constants.FILEUPLOAD_ENABLED_PROPERTY_NAME, Constants.LECTURE_ENABLED_PROPERTY_NAME, Constants.TUTORIAL_GROUP_ENABLED_PROPERTY_NAME,
+                Constants.PASSKEY_ENABLED_PROPERTY_NAME, Constants.SHARING_ENABLED_PROPERTY_NAME, Constants.LTI_ENABLED_PROPERTY_NAME, Constants.ATHENA_ENABLED_PROPERTY_NAME,
+                Constants.APOLLON_ENABLED_PROPERTY_NAME, Constants.LDAP_ENABLED_PROPERTY_NAME, Constants.SAML2_ENABLED_PROPERTY_NAME, Constants.OIDC_ENABLED_PROPERTY_NAME,
+                Constants.THEIA_ENABLED_PROPERTY_NAME, Constants.WEAVIATE_ENABLED_PROPERTY_NAME, Constants.AGENT_ACCESS_ENABLED_PROPERTY_NAME)) {
             environment.setProperty(property, "true");
         }
         assertThat(artemisConfigHelper.getEnabledFeatures(environment)).isEmpty();

@@ -105,6 +105,25 @@ public class SandboxPolicySuggestionInputService {
     }
 
     /**
+     * @param exercise the programming exercise
+     * @return the head commit of the tests repository; empty if the exercise has no tests repository, the repository has no commit or it cannot be read
+     */
+    public Optional<String> testsHeadCommit(ProgrammingExercise exercise) {
+        LocalVCRepositoryUri repositoryUri = exercise.getVcsTestRepositoryUri();
+        if (repositoryUri == null) {
+            return Optional.empty();
+        }
+        String branch = configurationService.repositoryBranch(exercise);
+        try (Repository repository = bareGitRepositoryService.getBareRepository(repositoryUri, branch, false)) {
+            return Optional.ofNullable(repository.resolve(Constants.R_HEADS + branch)).map(ObjectId::name);
+        }
+        catch (IOException | GitException e) {
+            log.warn("Could not read the head commit of the tests repository of exercise {}", exercise.getId(), e);
+            return Optional.empty();
+        }
+    }
+
+    /**
      * @return the Java sources and the build files of the head commit of a repository, by their path; empty if the repository cannot be read, so that a
      *         suggestion can still be made from the rest
      */
