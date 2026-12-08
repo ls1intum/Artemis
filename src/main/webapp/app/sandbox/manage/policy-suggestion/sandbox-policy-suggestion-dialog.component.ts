@@ -192,11 +192,12 @@ export class SandboxPolicySuggestionDialogComponent {
 
     /**
      * Whether the suggested change can be reviewed and saved: not after a save, not once the tests repository moved on, and not while another suggestion
-     * is about to replace this one.
+     * is about to replace this one. Also not while the client reads no account: the change is saved under the account that reviews it, and the client has
+     * none for as long as it reads the identity again, which it does e.g. when a change of the email address is confirmed.
      */
     readonly canReview = computed(() => {
         const suggestion = this.suggestion();
-        return !!suggestion?.change && !suggestion.outdated && this.saved() === undefined && this.canStart();
+        return !!suggestion?.change && !suggestion.outdated && this.saved() === undefined && this.canStart() && !!this.accountService.userIdentity()?.login;
     });
 
     readonly reviewBaseCommit = computed(() => this.reviewed()?.baseCommitHash?.substring(0, 7));
@@ -348,7 +349,8 @@ export class SandboxPolicySuggestionDialogComponent {
         this.reviewPreview.set(undefined);
         this.reviewed.set(suggestion);
         this.reviewOpen.set(true);
-        // The change is saved under the account that reviews it here, also if another one is signed in by the time the save is sent.
+        // The change is saved under the account that reviews it here, also if another one is signed in by the time the save is sent. There is one, because
+        // the review does not open while the client reads no account.
         this.reviewedBy = this.accountService.userIdentity()?.login;
         this.suggestionApi
             .previewSuggestedPolicies(this.exerciseId(), change, ownErrors())

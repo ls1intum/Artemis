@@ -843,6 +843,25 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.pendingSave()).toBeUndefined();
     });
 
+    it('does not open the review while the client reads no account, and opens it once it read one', () => {
+        openWith(succeeded());
+        // The client reads the identity again, e.g. because a change of the email address was confirmed; it has no account until the answer arrives.
+        account.set(undefined);
+        fixture.detectChanges();
+
+        expect(comp.canReview()).toBe(false);
+        expect(button('sandbox-suggestion-review').disabled).toBe(true);
+        handlers.review();
+        fixture.detectChanges();
+        expect(suggestionApi.previewSuggestedPolicies).not.toHaveBeenCalled();
+
+        account.set({ login: LOGIN });
+        fixture.detectChanges();
+        expect(comp.canReview()).toBe(true);
+        reviewAndSave();
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
+    });
+
     it('does not send a first save under another account than the one that reviewed the change', () => {
         openWith(succeeded());
         handlers.review();
