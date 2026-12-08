@@ -30,6 +30,13 @@ public class HyperionCourseSettingsEntity {
     @Column(name = "settings", nullable = false, columnDefinition = "json")
     private HyperionCourseSettings settings = HyperionCourseSettings.defaultSettings();
 
+    @Column(name = "student_practice_enabled", nullable = false)
+    private boolean studentPracticeEnabled;
+
+    public boolean isStudentPracticeEnabled() {
+        return studentPracticeEnabled;
+    }
+
     public Long getCourseId() {
         return courseId;
     }

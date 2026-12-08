@@ -10,7 +10,7 @@ import { map, tap } from 'rxjs/operators';
 import { ProgrammingExerciseParticipationService } from 'app/programming/manage/services/programming-exercise-participation.service';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
-import { faClockRotateLeft } from '@fortawesome/free-solid-svg-icons';
+import { faClockRotateLeft } from '@fortawesome/free-solid-svg-icons/faClockRotateLeft';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { ButtonComponent, ButtonSize, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { Feedback } from 'app/assessment/shared/entities/feedback.model';
@@ -136,7 +136,7 @@ export class RepositoryViewComponent implements OnInit, OnDestroy {
             const repositoryType = params['repositoryType'] ?? RepositoryType.USER;
             this.repositoryType.set(repositoryType);
             this.vcsAccessLogRoute.set(this.router.url + '/vcs-access-log');
-            this.enableVcsAccessLog.set(this.router.url.includes('course-management') && params['repositoryType'] !== RepositoryType.TESTS);
+            this.enableVcsAccessLog.set(this.router.url.includes('course-management'));
             if (repositoryType === RepositoryType.USER) {
                 this.loadStudentParticipation(repositoryId);
             } else if (repositoryType === RepositoryType.AUXILIARY) {
@@ -252,6 +252,7 @@ export class RepositoryViewComponent implements OnInit, OnDestroy {
                         this.domainService.setDomain([DomainType.AUXILIARY_REPOSITORY, auxiliaryRepo]);
                         this.repositoryUri.set(auxiliaryRepo.repositoryUri!);
                     }
+                    this.allowVcsAccessLog.set(this.accountService.isAtLeastInstructorInCourse(this.getCourseFromExercise(exercise)));
                 }),
             )
             .subscribe({

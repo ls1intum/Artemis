@@ -110,7 +110,7 @@ class GradingScaleIntegrationTest extends AbstractSpringIntegrationIndependentBa
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExamGradingScaleEndpointsRejectExamOfOtherCourse() throws Exception {
+    void practiceExamGradingScaleEndpointsRejectExamOfOtherCourse() throws Exception {
         var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         Course otherCourse = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         userUtilService.enrollUserInCourse(instructor, otherCourse, CourseRole.INSTRUCTOR);

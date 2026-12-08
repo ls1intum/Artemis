@@ -3,12 +3,12 @@
 // (fork PRs), so the two paths cannot drift. Reads PR_NUMBER from the env and sets the step outputs
 // has_client_changes, has_server_changes, client_modules, server_modules, changed_files.
 module.exports = async ({ github, context, core }) => {
+    const { getServerCoverageSource } = await import('../../supporting_scripts/code-coverage/utils.mjs');
     const prNumber = Number(process.env.PR_NUMBER);
     const files = await github.paginate(github.rest.pulls.listFiles, {
         owner: context.repo.owner, repo: context.repo.repo, pull_number: prNumber, per_page: 100,
     });
     const CLIENT = 'src/main/webapp/app/';
-    const SERVER = 'src/main/java/de/tum/cit/aet/artemis/';
     const changed = [];
     const clientModules = new Set();
     const serverModules = new Set();
@@ -20,9 +20,11 @@ module.exports = async ({ github, context, core }) => {
             hasClient = true; changed.push(p);
             const rel = p.slice(CLIENT.length);
             if (rel.includes('/')) clientModules.add(rel.split('/')[0]);
-        } else if (p.startsWith(SERVER) && p.endsWith('.java')) {
+        } else {
+            const source = getServerCoverageSource(p);
+            if (!source) continue;
             hasServer = true; changed.push(p);
-            serverModules.add(p.slice(SERVER.length).split('/')[0]);
+            serverModules.add(source.testModule);
         }
     }
     core.setOutput('has_client_changes', String(hasClient));

@@ -74,17 +74,14 @@ export class TeamComponent implements OnInit {
         { field: 'email', headerKey: 'artemisApp.team.detail.students.email', sort: true },
     ];
 
-    constructor() {
-        void this.accountService.identity().then((user: User | undefined) => {
-            this.currentUser.set(user);
-            this.isAdmin.set(this.accountService.isAdmin());
-        });
-    }
-
     /**
      * Fetches the exercise and team from the server
      */
     ngOnInit() {
+        void this.accountService.identity().then((user: User | undefined) => {
+            this.currentUser.set(user);
+            this.isAdmin.set(this.accountService.isAdmin());
+        });
         this.route.params.subscribe({
             next: (params) => {
                 this.setLoadingState(true);
