@@ -153,12 +153,20 @@ public final class FilePathConverter {
     }
 
     /**
+     * @return the directory that holds the interactive HTML slides of all attachment video units, one subdirectory per unit
+     */
+    @NonNull
+    public static Path getInteractiveSlidesFileSystemPath() {
+        return root().resolve("attachments").resolve("interactive-slides");
+    }
+
+    /**
      * @param attachmentVideoUnitId the id of the attachment video unit
      * @return the directory that holds all uploaded versions of the interactive HTML slides of the unit, one subdirectory per version
      */
     @NonNull
     public static Path getInteractiveSlidesUnitFileSystemPath(long attachmentVideoUnitId) {
-        return root().resolve("attachments").resolve("interactive-slides").resolve(String.valueOf(attachmentVideoUnitId));
+        return getInteractiveSlidesFileSystemPath().resolve(String.valueOf(attachmentVideoUnitId));
     }
 
     /**
