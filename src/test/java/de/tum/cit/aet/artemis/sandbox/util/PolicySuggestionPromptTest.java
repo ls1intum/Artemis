@@ -257,7 +257,7 @@ class PolicySuggestionPromptTest {
         assertThat(data.text()).endsWith("f\n[cut: the data ends here, because it has reached its longest length]\n")
                 .contains("===== TESTS REPOSITORY =====", "===== SOLUTION REPOSITORY =====").doesNotContain("===== TEMPLATE REPOSITORY =====");
         assertThat(section(data.text(), "TESTS REPOSITORY")).endsWith("src/F58.java, src/F59.java]\n");
-        assertThat(data.text().length()).isLessThan(PolicySuggestionPrompt.MAX_LENGTH + 100);
+        assertThat(data.text()).hasSize(PolicySuggestionPrompt.MAX_LENGTH);
     }
 
     /**
