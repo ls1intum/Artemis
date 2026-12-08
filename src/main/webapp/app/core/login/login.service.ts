@@ -1,4 +1,4 @@
-import { Service, effect, inject, signal, untracked } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
 import { finalize } from 'rxjs/operators';
@@ -36,17 +36,6 @@ export class LoginService {
     private sessionEnded = false;
     /** How many sign-outs of this session that the account asked for wait for the answer of the server. */
     private ownLogoutsUnderWay = 0;
-
-    constructor() {
-        effect(() => {
-            const signedIn = !!this.accountService.userIdentity();
-            untracked(() => {
-                if (signedIn && this.sessionEnded) {
-                    this.onSignedIn();
-                }
-            });
-        });
-    }
 
     /**
      * Login the user with the given credentials.
@@ -112,6 +101,7 @@ export class LoginService {
      * Will redirect to home when done.
      */
     logout(wasInitiatedByUser: boolean) {
+        this.currentSession();
         this.logoutWasForceful = !wasInitiatedByUser;
 
         if (wasInitiatedByUser) {
@@ -129,6 +119,7 @@ export class LoginService {
      * @param previousUrl the url to return to after signing in again. It is stored only once the logout finished, because the logout clears the session storage.
      */
     logoutWithServerSession(previousUrl: string) {
+        this.currentSession();
         this.logoutWasForceful = true;
         this.logoutOnServer(true, () => this.sessionStorageService.store('previousUrl', previousUrl));
     }
@@ -147,7 +138,7 @@ export class LoginService {
             .logout()
             .pipe(
                 finalize(() => {
-                    if (session !== this.session) {
+                    if (session !== this.currentSession()) {
                         return;
                     }
                     this.onLogout(forceful);
@@ -180,13 +171,18 @@ export class LoginService {
     }
 
     /**
-     * An account has signed in after the session before it ended, however it signed in: a new session starts, and no sign-out of the session before it, however
-     * late its answer arrives, ends it or says anything about it.
+     * The session this client is in, read at this moment: an account that signed in after the session before it ended starts a new one, however it signed in.
+     * With a passkey, for instance, this service is not called at all, so only the identity of the account tells it that a session started.
+     *
+     * @returns the session this client is in now
      */
-    private onSignedIn(): void {
-        this.session = {};
-        this.sessionEnded = false;
-        this.ownLogoutsUnderWay = 0;
+    private currentSession(): object {
+        if (this.sessionEnded && this.accountService.userIdentity()) {
+            this.session = {};
+            this.sessionEnded = false;
+            this.ownLogoutsUnderWay = 0;
+        }
+        return this.session;
     }
 
     lastLogoutWasForceful(): boolean {

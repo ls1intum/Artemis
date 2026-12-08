@@ -118,7 +118,11 @@ describe('LoginService', () => {
          */
         function signInAgain(login = 'testuser'): void {
             accountService.userIdentity.set({ id: 1, login } as any);
-            TestBed.tick();
+        }
+
+        /** What ending a session does to the identity of the account; the account service of these specs keeps it, the real one clears it. */
+        function noAccountSignedIn(): void {
+            accountService.userIdentity.set(undefined);
         }
 
         it('should be undefined before any logout', () => {
@@ -185,6 +189,7 @@ describe('LoginService', () => {
 
             loginService.logout(true);
             loginService.logout(false);
+            noAccountSignedIn();
             signInAgain();
             authenticateStub.mockClear();
             navigateByUrlStub.mockClear();
@@ -212,6 +217,7 @@ describe('LoginService', () => {
             loginService.logoutWithServerSession('/courses');
             // Another request learns that the session ended before the server answers the first sign-out, and an account signs in again.
             loginService.logout(false);
+            noAccountSignedIn();
             signInAgain();
             sessionStorageService.store('previousUrl', '/lectures');
             beforeTheSignIn.complete();
@@ -226,13 +232,17 @@ describe('LoginService', () => {
             authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
 
             loginService.logout(true);
+            // A forced sign-out ends that session before the server answers it, and an account signs in again and asks to leave as well.
+            loginService.logout(false);
+            noAccountSignedIn();
             signInAgain();
             authServerProviderLogoutStub.mockReturnValue(ofTheNewSession);
             loginService.logout(true);
-            // The answer of the sign-out from before the sign-in arrives while the new session asked to leave as well.
+            // The answer of the sign-out from before the sign-in arrives while the new session waits for its own.
             beforeTheSignIn.complete();
             loginService.logout(false);
             const forcedWhileTheNewOneWaits = loginService.lastLogout();
+            noAccountSignedIn();
             ofTheNewSession.complete();
 
             expect(forcedWhileTheNewOneWaits).toEqual({ forceful: false });
@@ -248,7 +258,8 @@ describe('LoginService', () => {
 
             loginService.logout(true);
             loginService.logout(false);
-            // A passkey signs the account in without this service: only the identity of the account says that a session started.
+            noAccountSignedIn();
+            // A passkey signs the account in without this service: only the identity of the account says that a session started, and it says so at once.
             signInAgain('instructor2');
             loginService.logout(false);
             const ofTheNewSession = loginService.lastLogout();
@@ -268,7 +279,6 @@ describe('LoginService', () => {
             loginService.logout(true);
             // The client reads the identity again, which clears it and sets it anew, while the sign-out waits for the server.
             accountService.userIdentity.set(undefined);
-            TestBed.tick();
             signInAgain();
             ownLogout.complete();
 
