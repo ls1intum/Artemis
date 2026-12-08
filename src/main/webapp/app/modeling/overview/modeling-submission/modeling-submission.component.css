@@ -96,13 +96,14 @@ jhi-modeling-assessment {
 }
 
 /* The diagram above and the general feedback panel below share the layout's height; a splitter divides them. With a panel under
-   it the diagram may shrink below its usual minimum, so the split can hand the panel its share. */
+   it the diagram may shrink below its usual minimum, so the split can hand the panel its share. Stacked on a narrow screen, the
+   diagram has no share to fill and keeps its minimum, or it would be as high as its content: nothing. */
 .modeling-submission-split {
     flex: 1 1 auto;
     min-height: 0;
 }
 
-.modeling-submission-split--divided .modeling-submission-assessment-layout__canvas {
+.modeling-submission-split--divided:not(.feedback-split--stacked) .modeling-submission-assessment-layout__canvas {
     min-height: 0;
 }
 
