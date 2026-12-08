@@ -22,7 +22,7 @@ import { FeedbackSplitComponent } from 'app/exercise/feedback-bottom-panel/feedb
 import { TumAetUiSplitterComponent } from '@tumaet/ui-angular/splitter';
 import { parseJson } from 'app/foundation/util/json.util';
 import { NgTemplateOutlet } from '@angular/common';
-import { faListAlt } from '@fortawesome/free-regular-svg-icons';
+import { faListAlt } from '@fortawesome/free-regular-svg-icons/faListAlt';
 import { CollapsedPanelRailComponent, CollapsedPanelRailItem } from 'app/shared-ui/components/collapsed-panel-rail/collapsed-panel-rail.component';
 
 @Component({

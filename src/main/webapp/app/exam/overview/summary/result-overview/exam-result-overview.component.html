@@ -3,13 +3,13 @@
         <h3 class="mt-6 mb-[12px] text-base font-semibold" data-testid="exam-summary-heading" jhiTranslate="artemisApp.exam.examSummary.points.overview"></h3>
 
         @if (hasManuallyAssessedExercises()) {
-            <p class="mb-3 text-sm" data-testid="test-exam-partial-result" jhiTranslate="artemisApp.exam.examSummary.partialTestExamResult"></p>
+            <p class="mb-3 text-sm" data-testid="practice-exam-partial-result" jhiTranslate="artemisApp.exam.examSummary.partialPracticeExamResult"></p>
         }
         @if (pendingExerciseIds().size > 0) {
-            <p class="mb-3 text-sm" data-testid="test-exam-results-pending" jhiTranslate="artemisApp.exam.examSummary.automaticResultsPending"></p>
+            <p class="mb-3 text-sm" data-testid="practice-exam-results-pending" jhiTranslate="artemisApp.exam.examSummary.automaticResultsPending"></p>
         }
         @if (bonusPending()) {
-            <p class="mb-3 text-sm" data-testid="test-exam-bonus-pending" jhiTranslate="artemisApp.exam.examSummary.bonusResultPending"></p>
+            <p class="mb-3 text-sm" data-testid="practice-exam-bonus-pending" jhiTranslate="artemisApp.exam.examSummary.bonusResultPending"></p>
         }
         <jhi-collapsible-card [isCardContentCollapsed]="isCollapsed['grading-table']" [toggleCollapse]="toggleCollapse('grading-table')">
             <div class="header truncate text-base font-semibold" jhiTranslate="artemisApp.exam.examSummary.resultTable"></div>
@@ -168,7 +168,7 @@
                         }
                         @if (studentExamWithGrade()?.studentResult?.gradeWithBonus?.finalGrade) {
                             <p class="m-0 text-base font-semibold" data-testid="exam-result-grade-before-bonus">
-                                @if (isTestExam()) {
+                                @if (isPracticeExam()) {
                                     <span jhiTranslate="artemisApp.exam.examSummary.theoreticalGradeBeforeBonus"></span>
                                 } @else {
                                     <span jhiTranslate="artemisApp.exam.examSummary.gradeBeforeBonus"></span>
@@ -176,7 +176,7 @@
                                 {{ studentExamWithGrade().studentResult.overallGrade }}
                             </p>
                             <p class="m-0 text-base font-semibold" data-testid="exam-result-grade-after-bonus">
-                                @if (isTestExam()) {
+                                @if (isPracticeExam()) {
                                     <span jhiTranslate="artemisApp.exam.examSummary.theoreticalGradeAfterBonus"></span>
                                 } @else {
                                     <span jhiTranslate="artemisApp.exam.examSummary.gradeAfterBonus"></span>
@@ -185,7 +185,7 @@
                             </p>
                         } @else if (gradingScaleExists()) {
                             <p class="m-0 text-base font-semibold" data-testid="exam-result-grade">
-                                @if (isTestExam()) {
+                                @if (isPracticeExam()) {
                                     <span jhiTranslate="artemisApp.exam.examSummary.theoreticalGrade"></span>
                                 } @else {
                                     <span jhiTranslate="artemisApp.exam.examSummary.grade"></span>

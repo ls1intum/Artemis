@@ -485,6 +485,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
         try {
             course = await courseManagementAPIRequests.createCourse({ courseName: `TUM UI team configuration ${generateUUID()}`, allowCommunication: false });
             await page.goto(`/course-management/${course.id}/modeling-exercises/new`);
+            await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
             const configuration = page.getByTestId('team-configuration');
             const modes = configuration.getByTestId('team-mode-options');
             const sizes = configuration.getByTestId('team-size-options');

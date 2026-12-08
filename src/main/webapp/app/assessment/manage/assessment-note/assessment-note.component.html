@@ -18,6 +18,7 @@
                 [attr.maxlength]="NOTE_MAX_LENGTH"
                 (input)="onAssessmentNoteInput($event)"
                 [value]="assessmentNote()?.note ?? ''"
+                [readOnly]="readOnly()"
                 name="assessment_note"
                 id="assessment_note"
                 aria-labelledby="assessment-note-label"

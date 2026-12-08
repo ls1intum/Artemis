@@ -18,6 +18,7 @@ export class AssessmentNoteComponent {
     readonly assessmentNote = input<AssessmentNote | undefined>();
     /** Whether the title is shown; a host that names the note elsewhere (e.g. in a tab) turns it off. */
     readonly showTitle = input(true);
+    readonly readOnly = input(false);
 
     readonly onAssessmentNoteChange = output<AssessmentNote>();
 

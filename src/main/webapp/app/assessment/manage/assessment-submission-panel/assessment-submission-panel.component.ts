@@ -1,6 +1,6 @@
 import { Component, input } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faFileAlt } from '@fortawesome/free-regular-svg-icons';
+import { faFileAlt } from '@fortawesome/free-regular-svg-icons/faFileAlt';
 import { AssessmentScore } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AssessmentScoreTagsComponent } from 'app/assessment/manage/assessment-score-tags/assessment-score-tags.component';

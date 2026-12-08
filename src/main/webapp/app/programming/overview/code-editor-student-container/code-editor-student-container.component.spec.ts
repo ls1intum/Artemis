@@ -11,6 +11,7 @@ import { MockProgrammingExerciseParticipationService } from 'test/helpers/mocks/
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { of } from 'rxjs';
+import dayjs from 'dayjs/esm';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { ActivatedRoute } from '@angular/router';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
@@ -95,6 +96,17 @@ describe('CodeEditorStudentContainerComponent', () => {
 
         expect(getParticipationSubmissionCountSpy).toHaveBeenCalledOnce();
         expect(comp.numberOfSubmissionsForSubmissionPolicy()).toBe(5);
+    });
+
+    it.each([true, false])('opens the practice editor read-only when the course has ended: %s', (ended) => {
+        const exercise = { ...studentParticipation.exercise!, course: { endDate: dayjs().add(ended ? -1 : 1, 'day') }, dueDate: dayjs().subtract(2, 'days') };
+        vi.spyOn(programmingExerciseParticipationService, 'getStudentParticipationWithLatestResult').mockReturnValue(of({ ...studentParticipation, exercise, testRun: true }));
+        vi.spyOn(submissionPolicyService, 'getSubmissionPolicyOfProgrammingExercise').mockReturnValue(of(undefined));
+
+        comp.ngOnInit();
+
+        expect(comp.repositoryIsLocked()).toBe(ended);
+        expect(comp.canSubmitExercise()).toBe(!ended);
     });
 
     it.each([undefined, { active: false } as SubmissionPolicy])(

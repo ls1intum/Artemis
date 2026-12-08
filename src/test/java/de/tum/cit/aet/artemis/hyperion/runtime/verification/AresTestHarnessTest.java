@@ -25,6 +25,16 @@ class AresTestHarnessTest {
     }
 
     @Test
+    void canonicalGradleHarnessIsAccepted() throws Exception {
+        String root = "templates/java/test/gradle/projectTemplate/";
+        var files = new HashMap<String, String>();
+        for (String path : List.of("build.gradle", "gradle/AresReservedPackages.gradle", "SecurityPolicy.yaml")) {
+            files.put(path, new ClassPathResource(root + path).getContentAsString(StandardCharsets.UTF_8));
+        }
+        assertThat(AresTestHarness.reasons(GenerationBuildTool.GRADLE, files)).isEmpty();
+    }
+
+    @Test
     void legacyDependencyCannotSupplyTheCurrentHarness() {
         var files = new HashMap<>(current());
         files.put("build.gradle", "testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'");
