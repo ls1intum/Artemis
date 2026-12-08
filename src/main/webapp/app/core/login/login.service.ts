@@ -26,8 +26,8 @@ export class LoginService {
      * from who is signed in alone: no account is signed in either while the client reads the identity again.
      *
      * Each sign-out reports its own reason, whatever {@link logoutWasForceful} says by the time it has finished. While a sign-out that the account asked
-     * for is under way, a sign-out that the server forces meanwhile counts as asked for as well: the account is leaving either way. A sign-out of an
-     * earlier session, whose answer arrives that late, says nothing about the session this client is in.
+     * for is under way, a sign-out that the server forces meanwhile counts as asked for as well: the account is leaving either way. A sign-out whose answer
+     * arrives once an account has signed in again ends nothing and reports nothing.
      */
     readonly lastLogout = signal<{ forceful: boolean } | undefined>(undefined);
     /** The session this client is in. Every sign-in starts one, and a sign-out belongs to the session it started in. */
@@ -107,7 +107,7 @@ export class LoginService {
             this.ownLogoutsUnderWay++;
             this.logoutOnServer(false);
         } else {
-            this.onLogout(true, this.session);
+            this.onLogout(true);
         }
     }
 
@@ -126,6 +126,9 @@ export class LoginService {
      * Asks the server to end the session and then removes the local traces of it. The local logout runs even if the request fails: the browser must not keep presenting
      * a user as signed in whose session the server just rejected or who asked to leave. What an outdated session may do is decided by the server on every request that
      * creates a credential, not by the cookie, so a cookie that stays after a failed request grants nothing new and the next refused request ends the session again.
+     *
+     * The answer may arrive once an account has signed in again. The session this sign-out ends was then left long ago, and ending the one the client is in now is
+     * not what it was asked to do, so nothing of it is done any more.
      */
     private logoutOnServer(forceful: boolean, afterLogout?: () => void): void {
         const session = this.session;
@@ -133,7 +136,10 @@ export class LoginService {
             .logout()
             .pipe(
                 finalize(() => {
-                    this.onLogout(forceful, session);
+                    if (session !== this.session) {
+                        return;
+                    }
+                    this.onLogout(forceful);
                     afterLogout?.();
                 }),
             )
@@ -145,13 +151,12 @@ export class LoginService {
     }
 
     /**
+     * Ends the session this client is in.
+     *
      * @param forceful whether this sign-out was forced, as it was when it started; the answer of the server to a sign-out may arrive after another one
-     * @param session  the session this sign-out started in; the answer may arrive once the client is in another one
      */
-    private onLogout(forceful: boolean, session: object): void {
-        // A sign-out that the account asked for in the session this client is in; one of an earlier session only ends that session here.
-        const askedForInThisSession = !forceful && session === this.session;
-        if (askedForInThisSession) {
+    private onLogout(forceful: boolean): void {
+        if (!forceful) {
             this.ownLogoutsUnderWay--;
         }
         this.accountService.authenticate(undefined);
@@ -159,7 +164,7 @@ export class LoginService {
         void this.router.navigateByUrl('/sign-in');
         this.authServerProvider.clearCaches().subscribe();
         // Another sign-out that the account asked for may still be under way, so it is leaving in any case.
-        this.lastLogout.set({ forceful: !askedForInThisSession && this.ownLogoutsUnderWay === 0 });
+        this.lastLogout.set({ forceful: forceful && this.ownLogoutsUnderWay === 0 });
     }
 
     /** A new session starts: no sign-out of the session before it, however late its answer arrives, says anything about this one. */

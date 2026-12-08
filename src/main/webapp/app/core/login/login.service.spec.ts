@@ -169,26 +169,47 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: true });
         });
 
-        it('should report a forced logout of a new session as forced although a logout of the session before is still under way', async () => {
+        it('should leave a new session alone when the answer to a sign-out of the session before arrives', async () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
-            const serverLogout = new Subject<object>();
-            authServerProviderLogoutStub.mockReturnValue(serverLogout);
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
             vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
             vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
 
             loginService.logout(true);
             loginService.logout(false);
-            expect(loginService.lastLogout()).toEqual({ forceful: false });
-            // Someone signs in again before the answer to the logout from before arrives.
             await loginService.login(new Credentials('testuser', 'password', true));
-            loginService.logout(false);
-            const inTheNewSession = loginService.lastLogout();
-            serverLogout.complete();
-            loginService.logout(false);
+            authenticateStub.mockClear();
+            navigateByUrlStub.mockClear();
+            authServerProviderClearStub.mockClear();
+            const reportedBefore = loginService.lastLogout();
 
-            expect(inTheNewSession).toEqual({ forceful: true });
-            // The answer of the logout from before does not make a later forced sign-out count as one the account asked for either.
+            beforeTheSignIn.complete();
+
+            // The new session is neither signed out nor reported as ended.
+            expect(authenticateStub).not.toHaveBeenCalled();
+            expect(navigateByUrlStub).not.toHaveBeenCalled();
+            expect(authServerProviderClearStub).not.toHaveBeenCalled();
+            expect(loginService.lastLogout()).toBe(reportedBefore);
+            // A forced sign-out of the new session is reported as forced, because that session asked for nothing.
+            loginService.logout(false);
             expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should keep the previous url of a new session when the answer to a sign-out of the session before arrives', async () => {
+            const sessionStorageService = TestBed.inject(SessionStorageService);
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+            vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
+
+            loginService.logoutWithServerSession('/courses');
+            await loginService.login(new Credentials('testuser', 'password', true));
+            sessionStorageService.store('previousUrl', '/lectures');
+            beforeTheSignIn.complete();
+
+            expect(sessionStorageService.retrieve<string>('previousUrl')).toBe('/lectures');
         });
 
         it('should report a logout the new session asked for as such although a logout of the session before arrives meanwhile', async () => {
@@ -203,15 +224,12 @@ describe('LoginService', () => {
             await loginService.login(new Credentials('testuser', 'password', true));
             authServerProviderLogoutStub.mockReturnValue(ofTheNewSession);
             loginService.logout(true);
-            // The answer of the logout from before the sign-in arrives while the new session asked to leave as well.
+            // The answer of the sign-out from before the sign-in arrives while the new session asked to leave as well.
             beforeTheSignIn.complete();
-            const stale = loginService.lastLogout();
             loginService.logout(false);
             const forcedWhileTheNewOneWaits = loginService.lastLogout();
             ofTheNewSession.complete();
 
-            // The stale answer does not count for the new session, whose own request is still waiting.
-            expect(stale).toEqual({ forceful: false });
             expect(forcedWhileTheNewOneWaits).toEqual({ forceful: false });
             expect(loginService.lastLogout()).toEqual({ forceful: false });
             loginService.logout(false);
