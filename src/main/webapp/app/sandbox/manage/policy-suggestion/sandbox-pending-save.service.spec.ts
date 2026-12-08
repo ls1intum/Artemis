@@ -96,8 +96,8 @@ describe('SandboxPendingSaveService', () => {
     it('keeps a save for the account that sent it until it is settled, also when the page is loaded again', () => {
         expect(service.open(EXERCISE_ID)).toBeUndefined();
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toEqual(KEPT);
-        expect(service.keep(EXERCISE_ID + 1, { change: SAVE.change, saved: true })).toEqual({ change: SAVE.change, startedAt: undefined, saved: true, login: LOGIN });
+        expect(service.keep(EXERCISE_ID, SAVE)).toEqual({ kept: KEPT });
+        expect(service.keep(EXERCISE_ID + 1, { change: SAVE.change, saved: true })).toEqual({ kept: { change: SAVE.change, startedAt: undefined, saved: true, login: LOGIN } });
 
         expect(service.open(EXERCISE_ID)).toEqual(KEPT);
         expect(inStorage()).toContain(LOGIN);
@@ -114,7 +114,7 @@ describe('SandboxPendingSaveService', () => {
     it('says that a save is not kept if the session storage refuses it', () => {
         const store = refuseToStore();
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toBeUndefined();
+        expect(service.keep(EXERCISE_ID, SAVE)).toEqual({ notKept: 'storage' });
 
         expect(store).toHaveBeenCalledOnce();
         expect(service.open(EXERCISE_ID)).toBeUndefined();
@@ -128,25 +128,25 @@ describe('SandboxPendingSaveService', () => {
     it('says that a save is not kept if the session storage ignores it', () => {
         vi.spyOn(TestBed.inject(SessionStorageService), 'store').mockImplementation(() => undefined);
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toBeUndefined();
+        expect(service.keep(EXERCISE_ID, SAVE)).toEqual({ notKept: 'storage' });
         expect(service.open(EXERCISE_ID)).toBeUndefined();
     });
 
     it('counts a save as kept whose request the session storage still holds, although it refuses to store it again', () => {
-        expect(service.keep(EXERCISE_ID, SAVE)).toEqual(KEPT);
+        expect(service.keep(EXERCISE_ID, SAVE)).toEqual({ kept: KEPT });
         const store = refuseToStore();
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toEqual(KEPT);
+        expect(service.keep(EXERCISE_ID, SAVE)).toEqual({ kept: KEPT });
         // That the server saved the change meanwhile is not in the storage then, but the request to send again is, so the save still counts as kept.
         const saved: PendingSave = { change: SAVE.change, startedAt: SAVE.startedAt, saved: true };
-        expect(service.keep(EXERCISE_ID, saved)).toEqual({ ...saved, login: LOGIN });
+        expect(service.keep(EXERCISE_ID, saved)).toEqual({ kept: { ...saved, login: LOGIN } });
         expect(inStorage()).toContain('"saved":false');
         expect(service.open(EXERCISE_ID)).toEqual({ ...saved, login: LOGIN });
         // Another request is not the one the storage holds.
-        expect(
-            service.keep(EXERCISE_ID, { change: { baseCommitHash: 'b'.repeat(40), policies: [], removedPolicyPaths: [] }, startedAt: SAVE.startedAt, saved: false }),
-        ).toBeUndefined();
-        expect(service.keep(EXERCISE_ID, { change: SAVE.change, startedAt: '2026-12-08T11:00:00Z', saved: false })).toBeUndefined();
+        expect(service.keep(EXERCISE_ID, { change: { baseCommitHash: 'b'.repeat(40), policies: [], removedPolicyPaths: [] }, startedAt: SAVE.startedAt, saved: false })).toEqual({
+            notKept: 'storage',
+        });
+        expect(service.keep(EXERCISE_ID, { change: SAVE.change, startedAt: '2026-12-08T11:00:00Z', saved: false })).toEqual({ notKept: 'storage' });
         expect(service.open(EXERCISE_ID)).toEqual({ ...saved, login: LOGIN });
 
         // After the page was loaded again, the storage only knows the request as it was sent.
@@ -155,10 +155,24 @@ describe('SandboxPendingSaveService', () => {
         expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
+    it('keeps a save that was kept before for the account that reviewed its change, and no other one', () => {
+        const kept = service.keep(EXERCISE_ID, SAVE).kept!;
+
+        // The client reads another account in this tab, e.g. after a confirmation that refreshes the identity.
+        account.set({ login: OTHER_LOGIN });
+
+        expect(service.keep(EXERCISE_ID, kept)).toEqual({ notKept: 'anotherAccount' });
+        expect(service.keep(EXERCISE_ID, { ...kept, saved: true })).toEqual({ notKept: 'anotherAccount' });
+        // A new save of the account that is signed in is kept as its own.
+        expect(service.keep(EXERCISE_ID + 1, SAVE).kept?.login).toBe(OTHER_LOGIN);
+        account.set({ login: LOGIN });
+        expect(service.keep(EXERCISE_ID, kept)).toEqual({ kept });
+    });
+
     it('keeps nothing while no account is signed in', () => {
         account.set(undefined);
 
-        expect(service.keep(EXERCISE_ID, SAVE)).toBeUndefined();
+        expect(service.keep(EXERCISE_ID, SAVE)).toEqual({ notKept: 'storage' });
         expect(inStorage()).toBeNull();
         expect(service.open(EXERCISE_ID)).toBeUndefined();
     });

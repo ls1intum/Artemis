@@ -28,6 +28,9 @@ export interface KeptSave extends PendingSave {
     login: string;
 }
 
+/** What keeping a save ended in: the save as it is kept, or why it is not kept, see {@link SandboxPendingSaveService.keep}. */
+export type KeepResult = { kept: KeptSave; notKept?: undefined } | { kept?: undefined; notKept: 'storage' | 'anotherAccount' };
+
 /**
  * Keeps the saves of suggested changes that are not settled yet, each for the account that sent it. Nothing but the kept request can send that very request
  * again, so a save is sent only once it is kept, see {@link keep}.
@@ -75,21 +78,29 @@ export class SandboxPendingSaveService {
     /**
      * Keeps a save of the account that is signed in until it is settled.
      *
-     * @returns the save as it is kept, for the account that is signed in; undefined if the session storage does not hold its request, e.g. because it is
-     *          full or the browser does not allow it. The save must not be sent then: if its answer got lost and the page was loaded again, nothing could
-     *          send it again. Whether the storage also took that the server saved the change does not matter for that.
+     * @param save a new save of the account that is signed in, or one that is kept, which stays with the account that reviewed its change
+     * @returns the save as it is kept; otherwise why it is not kept, which says that the session storage does not hold its request ('storage'), e.g.
+     *          because it is full or the browser does not allow it, or that it is of another account than the one signed in ('anotherAccount'). The save
+     *          must not be sent then: without its request, a lost answer could not be followed by the same request after the page was loaded again, and a
+     *          save of another account would be committed under the account that is signed in. Whether the storage also took that the server saved the
+     *          change does not matter for the request.
      */
-    keep(exerciseId: number, save: PendingSave): KeptSave | undefined {
+    keep(exerciseId: number, save: PendingSave | KeptSave): KeepResult {
         const login = this.accountService.userIdentity()?.login;
-        if (!login) {
-            return undefined;
+        // A save that is kept stays with the account that reviewed its change, however often it is sent again.
+        const owner = (save as Partial<KeptSave>).login ?? login;
+        if (!login || !owner) {
+            return { notKept: 'storage' };
         }
-        const kept: KeptSave = { change: save.change, startedAt: save.startedAt, saved: save.saved, login };
+        if (owner !== login) {
+            return { notKept: 'anotherAccount' };
+        }
+        const kept: KeptSave = { change: save.change, startedAt: save.startedAt, saved: save.saved, login: owner };
         if (!this.write(exerciseId, kept)) {
-            return undefined;
+            return { notKept: 'storage' };
         }
         this.kept.set(exerciseId, kept);
-        return kept;
+        return { kept };
     }
 
     /** @returns the save of an exercise that is kept for the account that is signed in; undefined if there is none */

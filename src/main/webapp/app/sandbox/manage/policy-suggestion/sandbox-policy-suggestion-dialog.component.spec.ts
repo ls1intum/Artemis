@@ -843,6 +843,29 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.pendingSave()).toBeUndefined();
     });
 
+    it('does not send an open save again under another account, and says which one has to send it', () => {
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
+        openWith(succeeded());
+        reviewAndSave();
+        expect(comp.pendingSave()?.login).toBe(LOGIN);
+
+        // The client reads another account in this tab, without the dialog being created anew.
+        account.set({ login: 'instructor2' });
+        button('sandbox-suggestion-retry-save').click();
+        fixture.detectChanges();
+
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenCalledOnce();
+        expect(comp.failure()).toBe('error.sandboxReviewedByAnotherUser');
+        // The save stays open for the account that reviewed the change.
+        expect(comp.pendingSave()?.login).toBe(LOGIN);
+        account.set({ login: LOGIN });
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'e'.repeat(40) }));
+        button('sandbox-suggestion-retry-save').click();
+        fixture.detectChanges();
+        expect(suggestionApi.saveSuggestedPolicies).toHaveBeenLastCalledWith(EXERCISE_ID, LOGIN, SENT, OWN_ERRORS);
+        expect(comp.saved()).toBe('eeeeeee');
+    });
+
     it('does not send an open save again that the browser no longer keeps and cannot keep', () => {
         suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
         openWith(succeeded());

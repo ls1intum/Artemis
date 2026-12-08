@@ -50,6 +50,8 @@ const SAVED_BUT_NOT_READ = 'error.sandboxPolicySavedButNotRead';
 const PROCESSING_FAILED = 'error.sandboxProcessingFailed';
 /** Another save of the exercise holds it for a moment, so the server refuses this one before it does anything. */
 const EXERCISE_SAVE_RUNNING = 'error.exerciseSaveRunning';
+/** The server refuses a save that another account sends; the dialog says the same before it sends one. */
+const REVIEWED_BY_ANOTHER_USER = 'error.sandboxReviewedByAnotherUser';
 
 /**
  * Suggests the security policies of a Java exercise with a language model. The dialog first says what is read and sent, because the solution is part of it,
@@ -394,10 +396,11 @@ export class SandboxPolicySuggestionDialogComponent {
         this.failure.set(undefined);
         // The page can be left or loaded again before the answer arrives, and the server may have saved the change by then. So the request is kept first, and
         // it is not sent if the browser cannot keep it: nothing else could send that very request again.
-        const kept = this.pendingSaves.keep(exerciseId, save);
+        const { kept, notKept } = this.pendingSaves.keep(exerciseId, save);
         if (!kept) {
             this.closeReview();
-            this.failure.set(this.translateService.instant(`${PREFIX}.saveNotKept`));
+            // A save of an account that is no longer signed in is not sent: the server would refuse it, and its commit would name the account that is.
+            this.failure.set(this.translateService.instant(notKept === 'anotherAccount' ? REVIEWED_BY_ANOTHER_USER : `${PREFIX}.saveNotKept`));
             return;
         }
         this.saving.set(true);
@@ -431,8 +434,8 @@ export class SandboxPolicySuggestionDialogComponent {
                         }
                     } else if (errorKey === PROCESSING_FAILED) {
                         // If the browser cannot keep that the change is saved, it still keeps the request as it was sent.
-                        const unprocessed = this.pendingSaves.keep(exerciseId, { change: kept.change, startedAt: kept.startedAt, saved: true });
-                        this.offerPendingSave(exerciseId, unprocessed ?? kept);
+                        const unprocessed = this.pendingSaves.keep(exerciseId, { change: kept.change, startedAt: kept.startedAt, saved: true, login: kept.login });
+                        this.offerPendingSave(exerciseId, unprocessed.kept ?? kept);
                     } else if (isFinalRefusal(error, errorKey, retry)) {
                         // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
                         this.settlePendingSave(exerciseId);
