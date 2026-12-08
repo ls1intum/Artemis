@@ -5238,7 +5238,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SandboxPolicySaveResult'}
+              schema: {$ref: '#/components/schemas/SandboxSuggestionSaveResult'}
   /api/sandbox/programming-exercises/{exerciseId}/policy-suggestion/preview:
     post:
       tags: [sandbox-policy-suggestion]
@@ -10641,6 +10641,10 @@ components:
         violations:
           type: array
           items: {$ref: '#/components/schemas/SandboxSuggestionViolation'}
+    SandboxSuggestionSaveResult:
+      type: object
+      properties:
+        commitHash: {type: string}
     SandboxSuggestionViolation:
       type: object
       properties:

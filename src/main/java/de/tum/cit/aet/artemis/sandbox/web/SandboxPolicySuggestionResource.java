@@ -27,8 +27,8 @@ import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionEnabled;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
-import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxSuggestionSaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicyService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionService;
 
@@ -123,18 +123,17 @@ public class SandboxPolicySuggestionResource {
      *
      * @param exerciseId of the programming exercise
      * @param change     the change of the suggestion, with the commit it was made for
-     * @return 200 (OK) with the policies and the sandbox configuration after the commit, or 409 (Conflict) if the exercise-tests repository changed since the
-     *         suggestion was made
+     * @return 200 (OK) with the commit that holds the change, or 409 (Conflict) if the exercise-tests repository changed since the suggestion was made
      */
     @PutMapping("programming-exercises/{exerciseId}/policy-suggestion/policies")
     @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<SandboxPolicySaveResultDTO> saveSuggestedPolicies(@PathVariable long exerciseId, @RequestBody SandboxPolicyChangeDTO change) {
+    public ResponseEntity<SandboxSuggestionSaveResultDTO> saveSuggestedPolicies(@PathVariable long exerciseId, @RequestBody SandboxPolicyChangeDTO change) {
         log.debug("REST request to save the suggested sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
         // Coordinates with live saves and generation runs that change the same repositories.
         try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
-            return ResponseEntity.ok(policyService.saveAtUnchangedHead(exercise, change, user));
+            return ResponseEntity.ok(new SandboxSuggestionSaveResultDTO(policyService.saveAtUnchangedHead(exercise, change, user)));
         }
     }
 }

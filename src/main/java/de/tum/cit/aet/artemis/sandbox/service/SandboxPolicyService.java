@@ -308,7 +308,11 @@ public class SandboxPolicyService {
      * @return the policies and the sandbox configuration after the commit
      */
     public SandboxPolicySaveResultDTO save(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
-        return save(exercise, change, user, false);
+        commit(exercise, change, user, false);
+        // The policies and the configuration are read from one commit, so a commit pushed right after this one cannot mix two states in the answer. The change
+        // is pushed and processed at this point, so a failed read names that: the editor then reads the saved policies again instead of reporting a failed save.
+        return readTestRepository(exercise, (repository, commit) -> new SandboxPolicySaveResultDTO(policiesAt(repository, commit, exercise.getPackageName()),
+                configurationService.getConfiguration(repository, commit.getTree())), "sandboxPolicySavedButNotRead");
     }
 
     /**
@@ -319,14 +323,22 @@ public class SandboxPolicyService {
      * @param exercise the programming exercise
      * @param change   the changes, with the commit they were made for
      * @param user     the acting user, who authors the commit
-     * @return the policies and the sandbox configuration after the commit
-     * @throws ConflictException if the tests repository has another head commit than the one the change was made for, unless it is the commit of this change
+     * @return the hash of the commit that holds the change; if the same request was saved before, that is the commit of then, whatever was pushed since
+     * @throws ConflictException if the tests repository has another head commit than the one the change was made for, unless the change is saved already
      */
-    public SandboxPolicySaveResultDTO saveAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
-        return save(exercise, change, user, true);
+    public String saveAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
+        String fingerprint = commit(exercise, change, user, true);
+        return readTestRepository(exercise, (repository, head) -> appliedCommit(repository, head, fingerprint, String.valueOf(change.baseCommitHash()))
+                .orElseThrow(() -> new IOException("The commit of the saved change is not in the tests repository")), "sandboxPolicySavedButNotRead");
     }
 
-    private SandboxPolicySaveResultDTO save(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user, boolean atUnchangedHead) {
+    /**
+     * Applies a change to the tests repository in one commit and pushes it, unless the commit of this very request is there already.
+     *
+     * @param atUnchangedHead whether the change is refused if the tests repository has another head commit than the one the change is based on
+     * @return the fingerprint of the change, which its commit carries
+     */
+    private String commit(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user, boolean atUnchangedHead) {
         validateJavaExercise(exercise);
         PolicyChangeRules.requireValidChange(change);
         if (change.policies().isEmpty() && change.removedPolicyPaths().isEmpty()) {
@@ -338,23 +350,25 @@ public class SandboxPolicyService {
         }
         String fingerprint = fingerprint(change);
         testRepositoryService.changeTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
-            Optional<String> appliedCommit = appliedCommit(repository, fingerprint, baseCommitHash);
-            if (appliedCommit.isEmpty()) {
-                if (atUnchangedHead) {
-                    requireHead(repository, baseCommitHash);
+            try {
+                ObjectId head = repository.resolve(Constants.HEAD);
+                Optional<String> appliedCommit = head == null ? Optional.empty() : appliedCommit(repository, head, fingerprint, baseCommitHash);
+                if (appliedCommit.isPresent()) {
+                    PolicyConflicts.requireStillApplied(repository, appliedCommit.get());
+                    return;
                 }
-                applyChange(repository, change, baseCommitHash);
+                if (atUnchangedHead) {
+                    PolicyConflicts.requireHead(repository, baseCommitHash);
+                }
             }
-            else {
-                PolicyConflicts.requireStillApplied(repository, appliedCommit.get());
+            catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
+            applyChange(repository, change, baseCommitHash);
         });
         log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
                 change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
-        // The policies and the configuration are read from one commit, so a commit pushed right after this one cannot mix two states in the answer. The change
-        // is pushed and processed at this point, so a failed read names that: the editor then reads the saved policies again instead of reporting a failed save.
-        return readTestRepository(exercise, (repository, commit) -> new SandboxPolicySaveResultDTO(policiesAt(repository, commit, exercise.getPackageName()),
-                configurationService.getConfiguration(repository, commit.getTree())), "sandboxPolicySavedButNotRead");
+        return fingerprint;
     }
 
     /**
@@ -376,13 +390,11 @@ public class SandboxPolicyService {
      * whose push succeeded but whose processing failed: the change must not be applied again, which would fail as a conflict with itself. The fingerprint
      * covers the whole request, including the commit the editor loaded, so a different change, even of the same base commit, has another fingerprint and still
      * fails as a conflict.
+     *
+     * @param head the commit to search back from
      */
-    private static Optional<String> appliedCommit(Repository repository, String fingerprint, String baseCommitHash) {
+    private static Optional<String> appliedCommit(Repository repository, ObjectId head, String fingerprint, String baseCommitHash) throws IOException {
         try (RevWalk revWalk = new RevWalk(repository)) {
-            ObjectId head = repository.resolve(Constants.HEAD);
-            if (head == null) {
-                return Optional.empty();
-            }
             revWalk.markStart(revWalk.parseCommit(head));
             ObjectId base = repository.resolve(baseCommitHash);
             if (base != null && repository.getObjectDatabase().has(base)) {
@@ -395,24 +407,12 @@ public class SandboxPolicyService {
             }
             return Optional.empty();
         }
-        catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 
     /**
      * Applies a change to the checkout: checks that the policies did not change since the editor loaded them, writes, renames and deletes the policy files and
      * rewrites the {@code @Policy} annotations of the test classes whose assignment changes.
      */
-    private static void requireHead(Repository repository, String commitHash) {
-        try {
-            PolicyConflicts.requireHead(repository, commitHash);
-        }
-        catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
     private void applyChange(Repository repository, SandboxPolicyChangeDTO change, String baseCommitHash) {
         Path root = repository.getLocalPath();
         try {
