@@ -309,8 +309,8 @@ public final class PolicySuggestionAnswers {
      * Joins the accesses of a test that the answer lists twice, before they are checked.
      */
     private static TestPermissions joined(TestPermissions first, TestPermissions second) {
-        return new TestPermissions(first.test(), joined(first.files(), second.files()), joined(first.network(), second.network()),
-                joined(first.commands(), second.commands()), joined(first.threads(), second.threads()), joined(first.packages(), second.packages()));
+        return new TestPermissions(first.test(), joined(first.files(), second.files()), joined(first.network(), second.network()), joined(first.commands(), second.commands()),
+                joined(first.threads(), second.threads()), joined(first.packages(), second.packages()));
     }
 
     private static <T> List<T> joined(List<T> first, List<T> second) {

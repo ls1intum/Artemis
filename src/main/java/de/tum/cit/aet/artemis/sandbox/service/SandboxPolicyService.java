@@ -153,6 +153,52 @@ public class SandboxPolicyService {
         return readTestRepository(exercise, (repository, commit) -> previewAt(repository, commit.getTree(), change));
     }
 
+    /**
+     * Renders a change like {@link #preview(ProgrammingExercise, SandboxPolicyChangeDTO)}, but against the commit the change is based on instead of the head
+     * commit, so that a change built from a snapshot is checked against that snapshot even if someone pushed since.
+     *
+     * @param exercise the programming exercise
+     * @param change   the changes, with the commit they are based on
+     * @return the files before and after the change, and whether the version pinned in that commit accepts the policies
+     * @throws ConflictException if the tests repository has no such commit
+     */
+    public SandboxPolicyPreviewDTO previewAtBaseCommit(ProgrammingExercise exercise, SandboxPolicyChangeDTO change) {
+        validateJavaExercise(exercise);
+        PolicyChangeRules.requireValidChange(change);
+        return readTestRepository(exercise, (repository, _) -> previewAt(repository, requireCommit(repository, String.valueOf(change.baseCommitHash())).getTree(), change));
+    }
+
+    /**
+     * What a commit of the tests repository holds for the sandbox, read at once, so that its parts never mix two states.
+     *
+     * @param status      whether the sandbox is active and configured in the commit
+     * @param policies    the policies as the editor shows them, with the hash of the commit
+     * @param structure   the test classes with their test cases
+     * @param javaSources the Java sources, by their path
+     * @param buildFiles  the build files at the root of the repository
+     * @param filePaths   the paths of all files of the commit
+     */
+    public record Snapshot(SandboxStatus status, SandboxPoliciesDTO policies, SandboxTestStructureDTO structure, Map<String, String> javaSources, BuildFiles buildFiles,
+            Set<String> filePaths) {
+    }
+
+    /**
+     * Reads the head commit of the tests repository for a policy suggestion.
+     *
+     * @param exercise the programming exercise
+     * @return the policies, the test cases and the files of the head commit
+     */
+    public Snapshot getSnapshot(ProgrammingExercise exercise) {
+        validateJavaExercise(exercise);
+        return readTestRepository(exercise, (repository, commit) -> {
+            RevTree tree = commit.getTree();
+            Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
+            return new Snapshot(TestRepositoryCommitFiles.evaluate(repository, tree).status(), policiesAt(repository, commit, exercise.getPackageName()),
+                    PolicyAssignments.testStructure(javaSources), javaSources, TestRepositoryCommitFiles.buildFiles(repository, tree),
+                    TestRepositoryCommitFiles.filePaths(repository, tree));
+        });
+    }
+
     private SandboxPolicyPreviewDTO previewAt(Repository repository, RevTree tree, SandboxPolicyChangeDTO change) throws IOException {
         @Nullable
         String frameworkVersion = TestRepositoryCommitFiles.aresVersion(repository, tree).orElse(null);

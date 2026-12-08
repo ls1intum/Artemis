@@ -50,9 +50,9 @@ class PolicySuggestionAnswersTest {
 
     @Test
     void acceptsTheAccessesOfATestClassAndOfASingleTestCase() {
-        TestPermissions wholeClass = new TestPermissions(SORTING_TEST, List.of(READ_INPUT), List.of(new NetworkAccess("localhost", 8080, true, true, false, "The client connects.")),
-                List.of(new CommandAccess("python3", List.of("check.py"), null)), List.of(new ThreadAccess("java.lang.Thread", 2, null)),
-                List.of(new PackageAccess("java.util.concurrent", null)));
+        TestPermissions wholeClass = new TestPermissions(SORTING_TEST, List.of(READ_INPUT),
+                List.of(new NetworkAccess("localhost", 8080, true, true, false, "The client connects.")), List.of(new CommandAccess("python3", List.of("check.py"), null)),
+                List.of(new ThreadAccess("java.lang.Thread", 2, null)), List.of(new PackageAccess("java.util.concurrent", null)));
         TestPermissions inherited = files("de.example.MoreSortingTest#sorts", READ_INPUT);
 
         PolicySuggestionAnswers.Checked checked = check(wholeClass, inherited);

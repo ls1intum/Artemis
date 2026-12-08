@@ -146,8 +146,7 @@ public final class PolicySuggestionChanges {
     static SandboxPolicyDocumentDTO documentOf(String languageConfiguration, TestPermissions test) {
         return new SandboxPolicyDocumentDTO("", languageConfiguration, null, null, List.of(),
                 test.files().stream().map(file -> new FilePermissionDTO(file.path(), file.read(), file.overwrite(), file.create(), file.execute(), file.delete())).toList(),
-                test.network().stream().map(endpoint -> new NetworkPermissionDTO(endpoint.host(), endpoint.port(), endpoint.open(), endpoint.send(), endpoint.receive()))
-                        .toList(),
+                test.network().stream().map(endpoint -> new NetworkPermissionDTO(endpoint.host(), endpoint.port(), endpoint.open(), endpoint.send(), endpoint.receive())).toList(),
                 test.commands().stream().map(command -> new CommandPermissionDTO(command.command(), command.arguments())).toList(),
                 test.threads().stream().map(thread -> new ThreadPermissionDTO(thread.threadClass(), thread.maxThreads())).toList(),
                 test.packages().stream().map(permission -> new PackagePermissionDTO(permission.packageName())).toList(), List.of());
@@ -189,8 +188,10 @@ public final class PolicySuggestionChanges {
                 Access access = inPlace != null ? inPlace.target() : Access.of(policy.document());
                 List<String> testClasses = declaredTestClasses(policy.document().testClasses(), assigned, extraClasses(policy));
                 changed.add(new SandboxPolicyChangeDTO.PolicyChangeDTO(policy.policyPath(), access.in(policy.document(), policy.policyPath(), testClasses), assigned));
-                policy.assignedTests().stream().filter(entry -> !assigned.contains(entry)).forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), false)));
-                assigned.stream().filter(entry -> !policy.assignedTests().contains(entry)).forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), true)));
+                policy.assignedTests().stream().filter(entry -> !assigned.contains(entry))
+                        .forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), false)));
+                assigned.stream().filter(entry -> !policy.assignedTests().contains(entry))
+                        .forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), true)));
             }
         }
         for (Map.Entry<Group, String> path : paths.entrySet()) {
@@ -317,7 +318,8 @@ public final class PolicySuggestionChanges {
             String basePath = assignments.pathOf(testCase);
             SandboxPolicyDocumentDTO document = basePath == null ? null : assignments.policy(basePath).document();
             if (basePath != null && document == null) {
-                problems.add("The policy " + basePath + " of the test " + testCase + " cannot be changed here, because the policy editor shows it read-only. Change it in the repository.");
+                problems.add("The policy " + basePath + " of the test " + testCase
+                        + " cannot be changed here, because the policy editor shows it read-only. Change it in the repository.");
                 return;
             }
             Access base = document == null ? Access.NONE : Access.of(document);

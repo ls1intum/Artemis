@@ -26,11 +26,12 @@ class AresViolationMessagesTest {
 
     @Test
     void readsABlockedFileAccessWithItsCallerAndTheMethodItUsed() {
-        String message = "java.lang.SecurityException: " + HEADER + "de.example.Client.loadConfiguration tried to illegally read File /var/tmp/testing-dir/assignment/config.txt via"
+        String message = "java.lang.SecurityException: " + HEADER
+                + "de.example.Client.loadConfiguration tried to illegally read File /var/tmp/testing-dir/assignment/config.txt via"
                 + " java.nio.file.Files.readAllBytes(java.nio.file.Path) (called by de.example.ClientTest.readsTheConfiguration)" + NO_RULE + BLOCKED;
 
-        assertThat(AresViolationMessages.parse(message)).containsExactly(new SecurityViolation(SecurityViolationCategory.FILE, "read",
-                "/var/tmp/testing-dir/assignment/config.txt", "de.example.Client.loadConfiguration", "java.nio.file.Files.readAllBytes(java.nio.file.Path)"));
+        assertThat(AresViolationMessages.parse(message)).containsExactly(new SecurityViolation(SecurityViolationCategory.FILE, "read", "/var/tmp/testing-dir/assignment/config.txt",
+                "de.example.Client.loadConfiguration", "java.nio.file.Files.readAllBytes(java.nio.file.Path)"));
     }
 
     @ParameterizedTest
@@ -80,8 +81,8 @@ class AresViolationMessagesTest {
         String message = HEADER + "de.example.Client.run(java.lang.String) tried to illegally " + action
                 + " via java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[]) (called by de.example.Client)" + BLOCKED;
 
-        assertThat(AresViolationMessages.parse(message)).containsExactly(new SecurityViolation(category, action, null, "de.example.Client.run(java.lang.String)",
-                "java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[])"));
+        assertThat(AresViolationMessages.parse(message)).containsExactly(
+                new SecurityViolation(category, action, null, "de.example.Client.run(java.lang.String)", "java.lang.reflect.Method.invoke(java.lang.Object, java.lang.Object[])"));
         assertThat(category.canBePermitted()).isEqualTo(category != SecurityViolationCategory.OTHER);
     }
 
@@ -98,7 +99,8 @@ class AresViolationMessagesTest {
         String pipeline = "ProcessBuilder.startPipeline was called with a pipeline element that is not a ProcessBuilder and was blocked by Ares.";
 
         assertThat(AresViolationMessages.parse(HEADER + scope + "\n" + HEADER + pipeline)).containsExactly(
-                new SecurityViolation(SecurityViolationCategory.OTHER, scope, null, null, null), new SecurityViolation(SecurityViolationCategory.OTHER, pipeline, null, null, null));
+                new SecurityViolation(SecurityViolationCategory.OTHER, scope, null, null, null),
+                new SecurityViolation(SecurityViolationCategory.OTHER, pipeline, null, null, null));
     }
 
     @Test

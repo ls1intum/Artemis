@@ -134,8 +134,8 @@ class PolicySuggestionChangesTest {
             }
         });
         SandboxPolicyDocumentDTO template = PolicyDocuments.newPolicyTemplate(new BuildFiles(files.get("build.gradle"), null), "de.example").orElse(null);
-        return new SandboxPoliciesDTO("0123456789abcdef0123456789abcdef01234567", new SandboxPoliciesDTO.CommitDTO("0123456789abcdef0123456789abcdef01234567", "Ada", ZonedDateTime.now()),
-                "2.2.1", false, policies, template);
+        return new SandboxPoliciesDTO("0123456789abcdef0123456789abcdef01234567",
+                new SandboxPoliciesDTO.CommitDTO("0123456789abcdef0123456789abcdef01234567", "Ada", ZonedDateTime.now()), "2.2.1", false, policies, template);
     }
 
     private PolicySuggestionChanges.Built build(TestPermissions... tests) {
@@ -253,7 +253,8 @@ class PolicySuggestionChangesTest {
         files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("first") + testMethod("second") + testMethod("third")));
         FileAccess writeLog = new FileAccess("logs", false, false, true, false, false, null);
 
-        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#first", writeLog), needs(SORTING_TEST + "#second", READ_INPUT), needs(SORTING_TEST + "#third", READ_INPUT));
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#first", writeLog), needs(SORTING_TEST + "#second", READ_INPUT),
+                needs(SORTING_TEST + "#third", READ_INPUT));
 
         assertThat(built.change().policies()).hasSize(2);
         SandboxPolicyChangeDTO.PolicyChangeDTO kept = built.change().policies().getFirst();
@@ -367,8 +368,8 @@ class PolicySuggestionChangesTest {
     void givesTheTestCasesThatFollowTheClassAnnotationWhatAnyOfThemNeeds() {
         files.put("build.gradle", BUILD_FILE);
         files.put(POLICY_PATH, policy(SORTING_TEST));
-        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH,
-                testMethod("sorts") + "\n    @Test\n    void sortsDates(int count) {\n    }\n" + "\n    @Test\n    void sortsDates(String name) {\n    }\n" + testMethod("reverses")));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts") + "\n    @Test\n    void sortsDates(int count) {\n    }\n"
+                + "\n    @Test\n    void sortsDates(String name) {\n    }\n" + testMethod("reverses")));
         FileAccess writeLog = new FileAccess("logs", false, false, true, false, false, null);
 
         PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sortsDates", READ_INPUT), needs(SORTING_TEST + "#reverses", writeLog));
