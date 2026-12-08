@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.sandbox.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -26,11 +25,13 @@ import java.util.concurrent.Executor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.task.TaskRejectedException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
+import de.tum.cit.aet.artemis.core.service.distributed.api.map.DelegatingDistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -216,15 +217,28 @@ class SandboxPolicySuggestionServiceTest {
 
     @Test
     void aNewSuggestionIsKeptForItsOwnTimeAndNotForTheRestOfThePreviousOne() {
-        // The previous suggestion ended long ago and is about to expire.
-        String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusHours(2), BASE_COMMIT, false,
+        // The previous suggestion ended a while ago, so its entry has far less time left than a new one gets.
+        String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(110), BASE_COMMIT, false,
                 List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
-        suggestions().put(KEY, previous, Duration.ofMillis(300));
-        SandboxPolicySuggestionService service = service(queued::add);
+        suggestions().put(KEY, previous, Duration.ofMinutes(10));
+        long before = System.nanoTime();
 
-        service.start(exercise);
+        service(queued::add).start(exercise);
 
-        await().pollDelay(Duration.ofMillis(400)).atMost(Duration.ofSeconds(5))
-                .untilAsserted(() -> assertThat(service.find(exercise)).map(SandboxPolicySuggestionDTO::state).contains(PolicySuggestionState.COLLECTING));
+        assertThat(deadlineOf(KEY)).isGreaterThanOrEqualTo(before + Duration.ofHours(2).toNanos());
+    }
+
+    /**
+     * Reads when the map drops an entry from where the map keeps it, so that no test has to wait for an entry to expire.
+     *
+     * @return the deadline of the entry, on the clock of {@link System#nanoTime()}
+     */
+    @SuppressWarnings("unchecked")
+    private long deadlineOf(String key) {
+        Object map = suggestions();
+        while (map instanceof DelegatingDistributedMap<?, ?>) {
+            map = ReflectionTestUtils.getField(map, "delegate");
+        }
+        return ((Map<String, Long>) ReflectionTestUtils.getField(map, "expiryDeadlines")).get(key);
     }
 }
