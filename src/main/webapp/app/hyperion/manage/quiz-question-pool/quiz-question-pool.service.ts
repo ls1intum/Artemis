@@ -138,14 +138,16 @@ export class QuizQuestionPoolService {
 
     /**
      * Turns student practice on or off. Turned on while the pool holds no question in use, practice opens once the first pool is complete
-     * instead, which the stored settings say.
+     * instead, which the stored settings say. While the course gives students only reviewed questions, turning practice on opens it at once,
+     * and setup's request only waits, without effect until the course uses every question again.
      *
-     * @param courseId the course
-     * @param enabled  whether students may practice
+     * @param courseId         the course
+     * @param enabled          whether students may practice
+     * @param whenPoolComplete whether setup asks, which opens practice once the first pool is complete rather than by hand
      * @returns the stored settings
      */
-    updateStudentPracticeAccess(courseId: number, enabled: boolean): Observable<PoolSettings> {
-        return this.api.updateStudentPracticeAccess(courseId, { enabled }).pipe(map((stored) => this.toSettings(stored)));
+    updateStudentPracticeAccess(courseId: number, enabled: boolean, whenPoolComplete = false): Observable<PoolSettings> {
+        return this.api.updateStudentPracticeAccess(courseId, { enabled }, whenPoolComplete || undefined).pipe(map((stored) => this.toSettings(stored)));
     }
 
     /** Changes scheduling independently of the generation parameters and student access. */

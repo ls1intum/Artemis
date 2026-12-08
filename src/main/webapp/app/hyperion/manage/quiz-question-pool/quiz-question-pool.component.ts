@@ -188,11 +188,16 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** Error text for the bulk-delete dialog; an empty value closes it. */
     private readonly deleteError = new Subject<string>();
     readonly settings = signal<PoolSettings | undefined>(undefined);
-    /** Whether the practice switch shows practice on: while it is open, and while it waits for the first complete pool. */
-    readonly practiceShownOn = computed(() => {
+    /**
+     * Whether practice waits for the first complete pool, which a build then opens. While the course gives students only reviewed questions, no
+     * build opens practice, so a stored request does not wait for anything until the course uses every question again.
+     */
+    readonly practiceWaitsForPool = computed(() => {
         const settings = this.settings();
-        return !!settings && (settings.studentPracticeEnabled || settings.openStudentPracticeWhenComplete);
+        return !!settings && settings.openStudentPracticeWhenComplete && !settings.studentPracticeEnabled && !settings.onlyReviewedQuestions;
     });
+    /** Whether the practice switch shows practice on: while it is open, and while it waits for the first complete pool. */
+    readonly practiceShownOn = computed(() => !!this.settings()?.studentPracticeEnabled || this.practiceWaitsForPool());
     private readonly courseChanged = new Subject<void>();
     readonly settingsDialogVisible = signal(false);
     readonly createQuizDialogVisible = signal(false);
@@ -724,7 +729,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             if (wasRunning && courseId) {
                 this.loadPlan(courseId);
                 this.loadLectureUnits(courseId);
-                if (this.isInstructor() && this.settings()?.openStudentPracticeWhenComplete) {
+                if (this.isInstructor() && this.practiceWaitsForPool()) {
                     this.loadSettings(courseId);
                 }
             }
@@ -853,7 +858,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     /**
      * Starts the first build with the saved generation settings and opts the course into overnight updates. Student practice opens on its own
-     * once the first pool is complete, so students never see a half-built pool.
+     * once the first pool is complete, so students never see a half-built pool; while the course gives students only reviewed questions, the
+     * request waits and practice opens only when an instructor turns it on.
      */
     setupSmartQuizzes(): void {
         const courseId = this.courseId();
@@ -870,8 +876,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             return;
         }
         this.isSavingSettings.set(true);
-        // Practice is turned on before the pool holds a question in use, so the server opens it once the first pool is complete.
-        const enableOptions = this.poolService.updateOvernightGeneration(courseId, true).pipe(switchMap(() => this.poolService.updateStudentPracticeAccess(courseId, true)));
+        // Practice is requested before the pool holds a question in use, so the server opens it once the first pool is complete.
+        const enableOptions = this.poolService.updateOvernightGeneration(courseId, true).pipe(switchMap(() => this.poolService.updateStudentPracticeAccess(courseId, true, true)));
         this.requestBuild(courseId, enableOptions);
     }
 
@@ -1038,7 +1044,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     /**
      * Turns practice on or off. The switch shows practice on while it waits for the first complete pool, too. Turning it on opens practice
-     * at once when the pool holds a question in use and otherwise once the first pool is complete, as the server decides. Turning open practice
+     * at once when the pool holds a question in use and otherwise once the first pool is complete, as the server decides; while the course gives
+     * students only reviewed questions, it opens practice at once. Turning open practice
      * off also interrupts access to active attempts, so it asks first; turning off practice that only waits stops the waiting without asking,
      * once the settings read again show that practice did not open meanwhile.
      *

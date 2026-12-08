@@ -48,6 +48,7 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -1337,6 +1338,62 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolProgressDTO complete = poolService.getProgress(courseId);
         assertThat(complete.toGenerate() + complete.toJudge()).isZero();
         HyperionCourseSettingsDTO opened = request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
+        assertThat(opened.studentPracticeEnabled()).isTrue();
+        assertThat(opened.openStudentPracticeWhenComplete()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldNotOpenStudentPracticeAfterACompleteBuildWhileTheCourseUsesOnlyReviewedQuestions() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        String pool = "/api/hyperion/courses/" + courseId + "/quiz-question-pool";
+        settingsService.setOnlyReviewedQuestions(courseId, true);
+
+        // setup records its request to open practice once the first pool is complete, without opening practice
+        HyperionCourseSettingsDTO requested = request.putWithResponseBody(pool + "/student-practice?whenPoolComplete=true", new QuizQuestionPoolToggleDTO(true),
+                HyperionCourseSettingsDTO.class, HttpStatus.OK);
+        assertThat(requested.studentPracticeEnabled()).isFalse();
+        assertThat(requested.openStudentPracticeWhenComplete()).isTrue();
+
+        // a complete build opens nothing, also once a reviewed question exists, and keeps the request
+        build();
+        QuizQuestionPoolProgressDTO complete = poolService.getProgress(courseId);
+        assertThat(complete.toGenerate() + complete.toJudge()).isZero();
+        assertThat(request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class).studentPracticeEnabled()).isFalse();
+        QuizQuestionPoolItem accepted = itemRepository.findPoolPageForCourse(courseId, List.of(), List.of(), PageRequest.of(0, 1)).getContent().getFirst();
+        itemRepository.markReviewed(accepted.getId(), accepted.getVersion(), userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId(), ZonedDateTime.now());
+        assertThat(itemRepository.hasPracticeEligibleQuestions(courseId)).isTrue();
+        build();
+        HyperionCourseSettingsDTO stillClosed = request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
+        assertThat(stillClosed.studentPracticeEnabled()).isFalse();
+        assertThat(stillClosed.openStudentPracticeWhenComplete()).isTrue();
+
+        // once the course uses every question again, the next complete build opens practice as setup asked
+        settingsService.setOnlyReviewedQuestions(courseId, false);
+        build();
+        HyperionCourseSettingsDTO opened = request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
+        assertThat(opened.studentPracticeEnabled()).isTrue();
+        assertThat(opened.openStudentPracticeWhenComplete()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldOpenStudentPracticeByHandAtOnceWhileTheCourseUsesOnlyReviewedQuestionsEvenWithoutAReviewedQuestion() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        String pool = "/api/hyperion/courses/" + courseId + "/quiz-question-pool";
+        // the course uses every question: setup and the switch alike wait for the first complete pool while it holds no question in use
+        HyperionCourseSettingsDTO waiting = request.putWithResponseBody(pool + "/student-practice?whenPoolComplete=true", new QuizQuestionPoolToggleDTO(true),
+                HyperionCourseSettingsDTO.class, HttpStatus.OK);
+        assertThat(waiting.studentPracticeEnabled()).isFalse();
+        assertThat(waiting.openStudentPracticeWhenComplete()).isTrue();
+        request.putWithResponseBody(pool + "/student-practice", new QuizQuestionPoolToggleDTO(false), HyperionCourseSettingsDTO.class, HttpStatus.OK);
+
+        settingsService.setOnlyReviewedQuestions(courseId, true);
+        saveItemInUse(SINGLE_CHOICE, 1);
+        assertThat(itemRepository.hasPracticeEligibleQuestions(courseId)).as("no question is reviewed").isFalse();
+        HyperionCourseSettingsDTO opened = request.putWithResponseBody(pool + "/student-practice", new QuizQuestionPoolToggleDTO(true), HyperionCourseSettingsDTO.class,
+                HttpStatus.OK);
+
         assertThat(opened.studentPracticeEnabled()).isTrue();
         assertThat(opened.openStudentPracticeWhenComplete()).isFalse();
     }

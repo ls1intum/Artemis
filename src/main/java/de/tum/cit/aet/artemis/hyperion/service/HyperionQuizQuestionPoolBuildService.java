@@ -712,14 +712,15 @@ public class HyperionQuizQuestionPoolBuildService {
      * Opens student practice once, when setup asked to open it with the first complete pool, the build that just ended leaves nothing in the
      * course's pool to generate or judge and the pool holds a question students can practice; items that failed for good do not count, while items
      * that failed on a transient failure, which the next build revives, do. Without such a question practice keeps waiting. Practice stays open
-     * when later material adds gaps.
+     * when later material adds gaps. While the course gives students only reviewed questions, practice opens only when an instructor turns it on
+     * by hand, so the request stays stored without effect until the course uses every question again.
      *
      * @param courseId the course whose build ended
      */
     private void openStudentPracticeIfRequestedAndComplete(long courseId) {
         try {
-            if (settingsService.opensStudentPracticeWhenComplete(courseId) && !hasWorkLeft(courseId) && itemRepository.hasPracticeEligibleQuestions(courseId)
-                    && settingsService.openStudentPracticeRequestedWhenComplete(courseId)) {
+            if (settingsService.opensStudentPracticeWhenComplete(courseId) && !settingsService.usesOnlyReviewedQuestions(courseId) && !hasWorkLeft(courseId)
+                    && itemRepository.hasPracticeEligibleQuestions(courseId) && settingsService.openStudentPracticeRequestedWhenComplete(courseId)) {
                 log.info("Quiz question pool of course [{}]: the first pool is complete; student practice opened", courseId);
             }
         }

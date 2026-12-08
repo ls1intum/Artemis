@@ -1406,7 +1406,7 @@ describe('QuizQuestionPoolComponent', () => {
         byTestId('pool-setup-button').click();
         component.setupSmartQuizzes();
         expect(overnight).toHaveBeenCalledExactlyOnceWith(1, true);
-        expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, true, true);
         expect(build).not.toHaveBeenCalled();
         pending.next(waiting);
         pending.complete();
@@ -1541,6 +1541,64 @@ describe('QuizQuestionPoolComponent', () => {
         expect(byTestId('pool-setup').textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.effects');
     });
 
+    describe('student practice while only reviewed questions are used', () => {
+        it('should neither show a stored request to open practice as waiting nor explain it, since no build opens practice then', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            component.settings.set({ ...settings, openStudentPracticeWhenComplete: true, onlyReviewedQuestions: true });
+            fixture.detectChanges();
+
+            expect(component.practiceWaitsForPool()).toBe(false);
+            expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(false);
+            expect(byTestId('pool-student-practice-pending')).toBeNull();
+
+            // once the course uses every question again, the stored request waits for the first complete pool as before
+            component.settings.set({ ...settings, openStudentPracticeWhenComplete: true });
+            fixture.detectChanges();
+
+            expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
+            expect(byTestId('pool-student-practice-pending')).not.toBeNull();
+        });
+
+        it('should open practice by hand at once, also while a stored request would otherwise show it as waiting', async () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of({ ...settings, onlyReviewedQuestions: true, studentPracticeEnabled: true }));
+            component.settings.set({ ...settings, openStudentPracticeWhenComplete: true, onlyReviewedQuestions: true });
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            pressToggle('pool-student-practice-toggle', 'enable');
+
+            expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+            expect(component.settings()?.studentPracticeEnabled).toBe(true);
+            expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
+            expect(byTestId('pool-student-practice-pending')).toBeNull();
+        });
+
+        it('should not load the settings again when a build ends, since no build opens practice then', () => {
+            setupWithBuilds();
+            component.settings.set({ ...settings, openStudentPracticeWhenComplete: true, onlyReviewedQuestions: true });
+            const progressSpy = vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
+            component.startBuild();
+            vi.advanceTimersByTime(3000);
+            vi.mocked(poolService.getSettings).mockClear();
+
+            progressSpy.mockReturnValue(of(progress));
+            vi.advanceTimersByTime(3000);
+
+            expect(poolService.getSettings).not.toHaveBeenCalled();
+            expect(component.settings()?.studentPracticeEnabled).toBe(false);
+        });
+
+        it('should say before setup that practice does not open by itself', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            showEmptyCourse();
+            component.settings.set({ ...settings, onlyReviewedQuestions: true });
+            fixture.detectChanges();
+
+            expect(byTestId('pool-setup-effects').textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.effectsOnlyReviewed');
+        });
+    });
+
     it('loads the settings again when a build ends while practice waits for the first complete pool, so that the opened practice shows', () => {
         setupWithBuilds();
         component.settings.set({ ...settings, openStudentPracticeWhenComplete: true });
@@ -1655,7 +1713,7 @@ describe('QuizQuestionPoolComponent', () => {
         params.next({ courseId: '2' });
         pending.next();
         pending.complete();
-        expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, true, true);
         expect(build).toHaveBeenCalledExactlyOnceWith(1);
         expect(component.settings()).toEqual(settings);
         expect(component.isStartingBuild()).toBe(false);

@@ -212,17 +212,20 @@ public class HyperionQuizQuestionPoolResource {
 
     /**
      * Turns student practice on or off. Turned on while the pool holds no question in use, practice opens once the first pool is complete
-     * instead; turned off, it also stops waiting for that.
+     * instead; turned off, it also stops waiting for that. While the course gives students only reviewed questions, turning practice on opens it
+     * at once, and only setup's request waits, without effect until the course uses every question again.
      *
-     * @param courseId the course
-     * @param toggle   whether students may practice using its pool
+     * @param courseId         the course
+     * @param toggle           whether students may practice using its pool
+     * @param whenPoolComplete whether setup asks, which opens practice once the first pool is complete rather than by hand
      * @return the stored settings, with the student access and whether practice waits for the first complete pool
      */
     @EnforceAtLeastInstructorInCourse
     @PutMapping("courses/{courseId}/quiz-question-pool/student-practice")
-    public ResponseEntity<HyperionCourseSettingsDTO> updateStudentPracticeAccess(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolToggleDTO toggle) {
+    public ResponseEntity<HyperionCourseSettingsDTO> updateStudentPracticeAccess(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolToggleDTO toggle,
+            @Parameter(description = "Whether setup asks, which opens practice once the first pool is complete rather than by hand") @RequestParam(defaultValue = "false") boolean whenPoolComplete) {
         courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(poolService.updateStudentPracticeAccess(courseId, toggle.enabled()));
+        return ResponseEntity.ok(poolService.updateStudentPracticeAccess(courseId, toggle.enabled(), whenPoolComplete));
     }
 
     /**

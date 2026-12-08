@@ -236,7 +236,8 @@ has a separate student PDF, because the pool uses the original PDF to generate q
 After setup, **Student practice** and **Overnight generation** sit beside the status card; their **Enabled** and **Disabled**
 buttons change student access and the overnight builds independently, and the help icon after each title explains the option.
 **Enabled** opens practice at once when the pool holds a question in use; otherwise practice opens once the first question pool
-is complete. **Disabled** closes practice, after a confirmation when students can already practice, and also cancels the
+is complete. While **Only give students reviewed questions** is on, practice opens only when you choose **Enabled**, which opens it
+at once, also before you have reviewed a question; setup and builds do not open it then. **Disabled** closes practice, after a confirmation when students can already practice, and also cancels the
 automatic opening. To look through the first questions privately, choose **Disabled** for **Student practice** right after setup
 and **Enabled** once you have excluded what you do not want students to see, or turn on **Only give students reviewed questions**
 so that students see only the questions you have marked as reviewed.
@@ -268,8 +269,10 @@ The advanced settings also hold four switches, all off by default:
   practice only when this is on.
 - **Only give students reviewed questions**: practice and **Create quiz from pool** use only the questions an instructor
   marked as **Reviewed**, and the create-quiz dialog counts only those. Unreviewed questions are held back while this is
-  on and stay listed on the page, so you can review them there. Turning it off uses every question that is not excluded
-  again.
+  on and stay listed on the page, so you can review them there. While this is on, student practice opens only when you turn
+  it on by hand; until a question is reviewed, students who open it see that no practice questions are available yet.
+  Turning it off uses every question that is not excluded again, and a request from setup to open practice once the first
+  pool is complete applies again.
 - **Add lecture transcripts to the material**: for a lecture unit with slides and a completed transcription, what the
   lecturer says in the lecture video is added to the slide it is most similar to, about one line per minute of speech,
   so questions can also test what was only said. A lecture unit without slides always uses its transcript.

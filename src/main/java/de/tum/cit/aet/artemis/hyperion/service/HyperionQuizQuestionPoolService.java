@@ -508,15 +508,20 @@ public class HyperionQuizQuestionPoolService {
     /**
      * Turns student practice on or off. Turning it off also cancels opening it once the first pool is complete. Turning it on opens practice at
      * once when the pool holds a question students can practice; without one, students would find nothing to practice, so practice opens once the
-     * first pool is complete instead, as setup asks. Practice that is open already stays open.
+     * first pool is complete instead, as setup asks. Practice that is open already stays open. While the course gives students only reviewed
+     * questions, no build opens practice: turning it on by hand opens it at once, also before any question is reviewed, and setup
+     * ({@code whenPoolComplete}) only records its request, which applies once the course uses every question again.
      *
-     * @param courseId the course
-     * @param enabled  whether students may practice using the course's pool
+     * @param courseId         the course
+     * @param enabled          whether students may practice using the course's pool
+     * @param whenPoolComplete whether setup asks, which opens practice once the first pool is complete rather than by hand
      * @return the stored settings, with the student access and whether practice waits for the first complete pool
      */
-    public HyperionCourseSettingsDTO updateStudentPracticeAccess(long courseId, boolean enabled) {
+    public HyperionCourseSettingsDTO updateStudentPracticeAccess(long courseId, boolean enabled, boolean whenPoolComplete) {
         HyperionCourseSettingsDTO current = settingsService.getManagementSettings(courseId);
-        boolean waitForPool = enabled && !Boolean.TRUE.equals(current.studentPracticeEnabled()) && !itemRepository.hasPracticeEligibleQuestions(courseId);
+        boolean opening = enabled && !Boolean.TRUE.equals(current.studentPracticeEnabled());
+        boolean onlyReviewed = Boolean.TRUE.equals(current.onlyReviewedQuestions());
+        boolean waitForPool = opening && (onlyReviewed ? whenPoolComplete : !itemRepository.hasPracticeEligibleQuestions(courseId));
         if (waitForPool) {
             settingsService.setOpenStudentPracticeWhenComplete(courseId, true);
         }
@@ -524,8 +529,9 @@ public class HyperionQuizQuestionPoolService {
             settingsService.setStudentPracticeEnabled(courseId, enabled);
         }
         if (log.isInfoEnabled()) {
-            log.info("Quiz question pool of course [{}]: {} set student practice access to {}{}", courseId, currentUser(), enabled,
-                    waitForPool ? "; it opens once the first pool is complete" : "");
+            String waiting = onlyReviewed ? "; the request to open it once the first pool is complete waits while only reviewed questions are used"
+                    : "; it opens once the first pool is complete";
+            log.info("Quiz question pool of course [{}]: {} set student practice access to {}{}", courseId, currentUser(), enabled, waitForPool ? waiting : "");
         }
         return settingsService.getManagementSettings(courseId);
     }

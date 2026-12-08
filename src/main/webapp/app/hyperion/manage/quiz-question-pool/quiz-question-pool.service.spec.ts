@@ -317,6 +317,17 @@ describe('QuizQuestionPoolService', () => {
         expect(stored?.studentPracticeEnabled).toBe(false);
         expect(stored?.openStudentPracticeWhenComplete).toBe(true);
 
+        // setup asks to open practice once the first pool is complete rather than by hand
+        service.updateStudentPracticeAccess(7, true, true).subscribe();
+        const setupRequest = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/student-practice?whenPoolComplete=true' });
+        expect(setupRequest.request.body).toEqual({ enabled: true });
+        setupRequest.flush({
+            studentPracticeEnabled: false,
+            openStudentPracticeWhenComplete: true,
+            singleChoiceQuestionsPerTenSlides: 10,
+            multipleChoiceQuestionsPerTenSlides: 10,
+        });
+
         service.updateOvernightGeneration(7, false).subscribe();
         const overnight = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/overnight-generation' });
         expect(overnight.request.body).toEqual({ enabled: false });

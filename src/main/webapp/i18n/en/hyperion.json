@@ -9,6 +9,7 @@
                 "setup": {
                     "title": "Your first question pool",
                     "effects": "Setup starts generating questions now and schedules overnight updates. Smart Quizzes opens for students automatically once the first question pool is complete. Students can practise with every question from fully visible material that the automatic checks accept, unless you exclude it.",
+                    "effectsOnlyReviewed": "Setup starts generating questions now and schedules overnight updates. Because students get only reviewed questions, Smart Quizzes does not open for them by itself: turn on student practice once you have reviewed the questions they should get.",
                     "estimate": "Questions planned for the first build",
                     "sources": "Lecture units included",
                     "noMaterial": "There is no material to build from yet. Link a lecture unit containing a PDF, transcript or text to a course competency, then refresh this page.",
@@ -71,7 +72,7 @@
                     "explanationsEnabled": "Show explanations to students",
                     "explanationsHelp": "Students see the explanations of each question and its options in quizzes and practice. Off by default, since a wrong explanation teaches something false.",
                     "onlyReviewedQuestions": "Only give students reviewed questions",
-                    "onlyReviewedQuestionsHelp": "While this is on, questions nobody marked as reviewed are held back from practice and from quizzes created from the pool. Excluding or editing a question removes its mark.",
+                    "onlyReviewedQuestionsHelp": "While this is on, questions nobody marked as reviewed are held back from practice and from quizzes created from the pool. Excluding or editing a question removes its mark. While it is on, student practice opens only when you turn it on by hand.",
                     "transcriptsEnabled": "Add lecture transcripts to the material",
                     "transcriptsHelp": "Adds what the lecturer says in the lecture video to the material of units with slides. It doubles each request to the language model and did not yield more usable questions in our tests.",
                     "visualAnalysisEnabled": "Describe the figures on slides",

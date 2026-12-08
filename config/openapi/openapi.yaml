@@ -635,6 +635,12 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
+      - name: whenPoolComplete
+        in: query
+        description: Whether setup asks, which opens practice once the first pool
+          is complete rather than by hand
+        required: false
+        schema: {type: boolean, default: false}
       requestBody:
         content:
           application/json:

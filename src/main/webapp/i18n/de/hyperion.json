@@ -9,6 +9,7 @@
                 "setup": {
                     "title": "Dein erster Fragenpool",
                     "effects": "Die Einrichtung startet jetzt die Fragengenerierung und aktiviert nächtliche Aktualisierungen. Smart Quizzes öffnet für Studierende automatisch, sobald der erste Fragenpool vollständig ist. Sie können mit jeder Frage zu vollständig freigegebenem Material üben, die die automatische Prüfung annimmt, sofern du sie nicht ausschließt.",
+                    "effectsOnlyReviewed": "Die Einrichtung startet jetzt die Fragengenerierung und aktiviert nächtliche Aktualisierungen. Da Studierende nur geprüfte Fragen bekommen, öffnet Smart Quizzes für sie nicht von selbst: Schalte die Übungsquizze ein, sobald du die Fragen geprüft hast, die sie bekommen sollen.",
                     "estimate": "Geplante Fragen für den ersten Lauf",
                     "sources": "Einbezogene Vorlesungseinheiten",
                     "noMaterial": "Für die Generierung fehlt noch Material. Verknüpfe eine Vorlesungseinheit mit PDF, Transkript oder Text mit einer Kurskompetenz und aktualisiere anschließend diese Seite.",
@@ -71,7 +72,7 @@
                     "explanationsEnabled": "Erklärungen für Studierende anzeigen",
                     "explanationsHelp": "Studierende sehen die Erklärungen jeder Frage und ihrer Optionen in Quizzen und beim Üben. Standardmäßig aus, weil eine falsche Erklärung etwas Falsches lehrt.",
                     "onlyReviewedQuestions": "Studierenden nur geprüfte Fragen geben",
-                    "onlyReviewedQuestionsHelp": "Solange dies aktiv ist, werden Fragen, die niemand als geprüft markiert hat, beim Üben und in Quizzen aus dem Pool zurückgehalten. Wenn du eine Frage ausschließt oder bearbeitest, wird ihre Markierung entfernt.",
+                    "onlyReviewedQuestionsHelp": "Solange dies aktiv ist, werden Fragen, die niemand als geprüft markiert hat, beim Üben und in Quizzen aus dem Pool zurückgehalten. Wenn du eine Frage ausschließt oder bearbeitest, wird ihre Markierung entfernt. Solange dies aktiv ist, öffnen die Übungsquizze nur, wenn du sie von Hand einschaltest.",
                     "transcriptsEnabled": "Vorlesungstranskripte zum Material hinzufügen",
                     "transcriptsHelp": "Ergänzt das Material von Einheiten mit Folien um das, was die Lehrperson im Vorlesungsvideo sagt. Das verdoppelt jede Anfrage an das Sprachmodell und brachte in unseren Tests keine zusätzlichen brauchbaren Fragen.",
                     "visualAnalysisEnabled": "Abbildungen auf Folien beschreiben",

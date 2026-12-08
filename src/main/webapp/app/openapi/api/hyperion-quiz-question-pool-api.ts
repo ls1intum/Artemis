@@ -274,10 +274,14 @@ export class HyperionQuizQuestionPoolApi {
      *
      * @param courseId
      * @param quizQuestionPoolToggle
+     * @param whenPoolComplete Whether setup asks, which opens practice once the first pool is complete rather than by hand
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    updateStudentPracticeAccess(courseId: number, quizQuestionPoolToggle: QuizQuestionPoolToggle, options?: import('./request-options').RequestOptions): Observable<HyperionCourseSettings> {
-        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/student-practice`;
+    updateStudentPracticeAccess(courseId: number, quizQuestionPoolToggle: QuizQuestionPoolToggle, whenPoolComplete?: boolean, options?: import('./request-options').RequestOptions): Observable<HyperionCourseSettings> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'whenPoolComplete', whenPoolComplete);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/student-practice${queryString ? `?${queryString}` : ''}`;
         return this.http.put<HyperionCourseSettings>(url, quizQuestionPoolToggle, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

@@ -109,7 +109,15 @@
             <section class="flex flex-col items-start gap-4" aria-labelledby="pool-setup-title">
                 <h2 id="pool-setup-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.title"></h2>
                 @if (isInstructor()) {
-                    <p class="m-0" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.effects"></p>
+                    <p
+                        class="m-0"
+                        data-testid="pool-setup-effects"
+                        [jhiTranslate]="
+                            settings()?.onlyReviewedQuestions
+                                ? 'artemisApp.hyperion.quizQuestionPool.setup.effectsOnlyReviewed'
+                                : 'artemisApp.hyperion.quizQuestionPool.setup.effects'
+                        "
+                    ></p>
                     @if (plan(); as firstPlan) {
                         @if (firstPlan.missing > 0) {
                             <dl class="m-0 flex flex-wrap gap-x-8 gap-y-3">
@@ -284,7 +292,7 @@
                                     />
                                 </div>
                             </div>
-                            @if (courseSettings.openStudentPracticeWhenComplete && !courseSettings.studentPracticeEnabled) {
+                            @if (practiceWaitsForPool()) {
                                 <!-- Without a width of its own, the note wraps within the rows rather than widening the card. -->
                                 <p class="m-0 mt-2 w-0 min-w-full text-sm text-muted-color" data-testid="pool-student-practice-pending">
                                     {{ 'artemisApp.hyperion.quizQuestionPool.access.opensWhenComplete' | artemisTranslate }}
