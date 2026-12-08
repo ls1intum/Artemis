@@ -217,7 +217,7 @@ public class ModelingExerciseResource {
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Create a modeling exercise", description = """
             Creates a modeling exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with a \
-            personal access token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
+            agent token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
             so the instructor must review it before that date and can move the date in the Artemis web interface. \
             title, diagramType, maxPoints, includedInOverallScore and courseId are required, and the \
             diagram type cannot be changed later.""")
@@ -309,8 +309,7 @@ public class ModelingExerciseResource {
     @ManualConfig
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Update a modeling exercise", description = """
-            Replaces the editable fields of an existing modeling exercise, so send the whole exercise. A request with a personal access \
-            token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must \
+            Replaces the editable fields of an existing modeling exercise, so send the whole exercise. An agent token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must \
             keep releaseDate in the future. Published exercises can be changed only in the Artemis web interface.""")
     public ResponseEntity<ModelingExerciseResponseDTO> updateModelingExercise(@RequestBody UpdateModelingExerciseDTO updateModelingExerciseDTO,
             @RequestParam(value = "notificationText", required = false) String notificationText) {
@@ -340,7 +339,7 @@ public class ModelingExerciseResource {
             throw new ConflictException("The exercise group cannot be changed here.", ENTITY_NAME, "exerciseGroupCannotChange");
         }
 
-        // A personal access token may only change an exercise that is still a draft, and must not publish it. Checked before
+        // An agent token may only change an exercise that is still a draft, and must not publish it. Checked before
         // update() applies the DTO to the managed entity.
         AgentDraftRules.requireStillDraft(originalExercise.getReleaseDate(), originalExercise.getStartDate(), updateModelingExerciseDTO.releaseDate(),
                 updateModelingExerciseDTO.startDate());
@@ -419,7 +418,7 @@ public class ModelingExerciseResource {
     @GetMapping("modeling-exercises/{exerciseId}")
     @EnforceAtLeastTutorInExercise
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
-    @Operation(summary = "Get a modeling exercise", description = "Returns all fields of a modeling exercise. Exercises of exams cannot be read with a personal access token.")
+    @Operation(summary = "Get a modeling exercise", description = "Returns all fields of a modeling exercise. Exercises of exams cannot be read with an agent token.")
     public ResponseEntity<ModelingExerciseResponseDTO> getModelingExercise(@PathVariable Long exerciseId) {
         log.debug("REST request to get ModelingExercise : {}", exerciseId);
         var modelingExercise = modelingExerciseRepository.findWithEagerExampleSubmissionsAndCompetenciesByIdElseThrow(exerciseId);
