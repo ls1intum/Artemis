@@ -1117,6 +1117,31 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(suggestionApi.startPolicySuggestion).toHaveBeenCalledOnce();
     });
 
+    it('shows the suggestion of a start whose answer got lost once the server has it, and starts no second one meanwhile', () => {
+        openWith(succeeded());
+        // The connection fails while the server is still starting the suggestion, so reading it brings the one from before.
+        suggestionApi.startPolicySuggestion.mockReturnValue(refused(0));
+        handlers.start();
+        fixture.detectChanges();
+        expect(comp.view()).toBe('succeeded');
+        expect(button('sandbox-suggestion-again').disabled).toBe(false);
+
+        // The instructor starts again meanwhile; the server refuses that, because the suggestion of the first start is running.
+        suggestionApi.startPolicySuggestion.mockReturnValue(refused(409, { message: 'error.sandboxSuggestionRunning' }));
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(running()));
+        handlers.start();
+        fixture.detectChanges();
+
+        expect(comp.view()).toBe('running');
+        expect(comp.failure()).toBeUndefined();
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded({ startedAt: '2026-12-08T11:00:00Z' })));
+        vi.advanceTimersByTime(POLL_INTERVAL);
+        fixture.detectChanges();
+        // The suggestion of the first start is shown, and the model was asked once.
+        expect(comp.suggestion()?.startedAt).toBe('2026-12-08T11:00:00Z');
+        expect(suggestionApi.startPolicySuggestion).toHaveBeenCalledTimes(2);
+    });
+
     it('shows why the server did not start a suggestion, and starts only one at a time', () => {
         open();
         const pending = new Subject<SandboxPolicySuggestion>();
