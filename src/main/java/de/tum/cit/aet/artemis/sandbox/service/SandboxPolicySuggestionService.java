@@ -202,7 +202,7 @@ public class SandboxPolicySuggestionService {
                 continue;
             }
             PolicySuggestionChanges.Built built = PolicySuggestionChanges.build(snapshot.policies(), snapshot.structure(), checked.answer().tests(),
-                    snapshot.filePaths()::contains);
+                    snapshot.takenPaths()::contains);
             problems = built.change() == null ? built.problems() : problemsOf(exercise, snapshot, built.change());
             if (problems.isEmpty()) {
                 log.info("Suggested the security policies of programming exercise {}: {} tests need accesses, {} findings, {} policies change", exercise.getId(),

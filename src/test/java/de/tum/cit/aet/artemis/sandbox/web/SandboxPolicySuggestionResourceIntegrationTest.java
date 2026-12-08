@@ -285,6 +285,19 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void aNewPolicyGetsAPathThatNeitherAFileNorADirectoryOfTheRepositoryHas() throws Exception {
+        RepositoryExportTestUtil.writeFilesAndPush(testsRepository, Map.of("SecurityPolicy2.yaml/keep.txt", "a directory with the name of a policy file\n"), "Add a directory");
+        theModelAnswers(ANSWER);
+
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
+
+        assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
+        assertThat(suggestion.tests()).singleElement().satisfies(test -> assertThat(test.policyPaths()).containsExactly("SecurityPolicy3.yaml"));
+        assertThat(suggestion.change().policies().getLast().document().policyPath()).isEqualTo("SecurityPolicy3.yaml");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void theModelIsGivenTheExerciseAsMarkedDataAndTheBlockedAccesses() throws Exception {
         theModelAnswers(ANSWER);
 
