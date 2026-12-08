@@ -16,6 +16,9 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { SandboxPolicySuggestion } from '../model/sandbox-policy-suggestion';
+import { SandboxPolicyPreview } from '../model/sandbox-policy-preview';
+import { SandboxPolicyChange } from '../model/sandbox-policy-change';
+import { SandboxPolicySaveResult } from '../model/sandbox-policy-save-result';
 
 @Injectable({ providedIn: 'root' })
 export class SandboxPolicySuggestionApi {
@@ -31,6 +34,30 @@ export class SandboxPolicySuggestionApi {
     getPolicySuggestion(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<SandboxPolicySuggestion> {
         const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion`;
         return this.http.get<SandboxPolicySuggestion>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
+     * @param sandboxPolicyChange
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    previewSuggestedPolicies(exerciseId: number, sandboxPolicyChange: SandboxPolicyChange, options?: import('./request-options').RequestOptions): Observable<SandboxPolicyPreview> {
+        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion/preview`;
+        return this.http.post<SandboxPolicyPreview>(url, sandboxPolicyChange, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param exerciseId
+     * @param sandboxPolicyChange
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    saveSuggestedPolicies(exerciseId: number, sandboxPolicyChange: SandboxPolicyChange, options?: import('./request-options').RequestOptions): Observable<SandboxPolicySaveResult> {
+        const url = `${this.basePath}/api/sandbox/programming-exercises/${exerciseId}/policy-suggestion/policies`;
+        return this.http.put<SandboxPolicySaveResult>(url, sandboxPolicyChange, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

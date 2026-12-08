@@ -18,6 +18,7 @@ export interface SandboxSuggestionBuild {
     completedAt?: string;
     testCases?: number;
     failedTestCases?: number;
+    blockedAccesses?: number;
     violations?: Array<SandboxSuggestionViolation>;
 }
 
