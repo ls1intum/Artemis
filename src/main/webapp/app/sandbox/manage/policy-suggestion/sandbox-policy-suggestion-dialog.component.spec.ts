@@ -1096,6 +1096,27 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(element('sandbox-suggestion-running')?.textContent).toContain(`${PREFIX}.running.ASKING_MODEL`);
     });
 
+    it('reads the suggestion if the answer of a start got lost, so that it is not started a second time', () => {
+        openWith(succeeded());
+        // The server may have started the suggestion; its answer never arrived.
+        suggestionApi.startPolicySuggestion.mockReturnValue(refused(0));
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(running()));
+
+        handlers.start();
+        fixture.detectChanges();
+
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+        expect(comp.view()).toBe('running');
+        expect(comp.failure()).toBeUndefined();
+        // The dialog waits for the suggestion of the server instead of offering to start another one.
+        expect(element('sandbox-suggestion-again')).toBeNull();
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
+        vi.advanceTimersByTime(POLL_INTERVAL);
+        fixture.detectChanges();
+        expect(comp.view()).toBe('succeeded');
+        expect(suggestionApi.startPolicySuggestion).toHaveBeenCalledOnce();
+    });
+
     it('shows why the server did not start a suggestion, and starts only one at a time', () => {
         open();
         const pending = new Subject<SandboxPolicySuggestion>();

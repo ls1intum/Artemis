@@ -439,6 +439,7 @@
         "sandboxSuggestionRunning": "A policy suggestion for this exercise is already running.",
         "sandboxSuggestionBusy": "Too many policy suggestions are running at the moment. Try again in a few minutes.",
         "sandboxRepositoryChanged": "The tests repository changed after this suggestion was made, so its change can no longer be saved. Suggest the policies again.",
+        "sandboxReviewedByAnotherUser": "The change was reviewed by another account. Sign in again as the account that reviewed it and retry; a save names the account it was reviewed by.",
         "exerciseSaveRunning": "Another change of this exercise is being saved at the moment. Try again in a moment.",
         "sharingInfoMissing": "The sharing platform information is missing.",
         "problemStatementTooLong": "The problem statement must not exceed 100,000 characters.",

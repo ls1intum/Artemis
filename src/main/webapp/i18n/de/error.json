@@ -439,6 +439,7 @@
         "sandboxSuggestionRunning": "Für diese Aufgabe läuft bereits ein Richtlinienvorschlag.",
         "sandboxSuggestionBusy": "Im Moment laufen zu viele Richtlinienvorschläge. Versuche es in einigen Minuten erneut.",
         "sandboxRepositoryChanged": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Lass die Richtlinien erneut vorschlagen.",
+        "sandboxReviewedByAnotherUser": "Die Änderung wurde von einem anderen Konto geprüft. Melde dich wieder mit dem Konto an, das sie geprüft hat, und versuche es erneut: Eine Speicherung nennt das Konto, das sie geprüft hat.",
         "exerciseSaveRunning": "Eine andere Änderung dieser Aufgabe wird gerade gespeichert. Versuche es gleich noch einmal.",
         "sharingInfoMissing": "Die Informationen der Sharing-Plattform fehlen.",
         "problemStatementTooLong": "Die Aufgabenstellung darf 100.000 Zeichen nicht überschreiten.",

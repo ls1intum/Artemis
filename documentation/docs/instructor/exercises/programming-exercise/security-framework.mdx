@@ -331,8 +331,9 @@ Working out which files, network connections, commands, threads and packages eac
 after Ares 2 blocked the solution. **Update Security Policy** in the **More actions** menu of the exercise page asks a
 language model for them instead. The entry is shown to instructors of a Java exercise whose sandbox is
 **Configured**, and only if an administrator offers the suggestion with
-`artemis.sandbox.policy-suggestion.enabled: true` and assigned a language model to it, see
-[LLM Configuration](/admin/llm-configuration#assignments).
+`artemis.sandbox.policy-suggestion.enabled: true`. A suggestion needs a language model assigned to it as well, see
+[LLM Configuration](/admin/llm-configuration#assignments); without one the entry is still shown, and a suggestion
+fails.
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -362,7 +363,8 @@ A finished suggestion has three lists:
 
 The model only names accesses; Artemis builds the policy files from them. It adds the accesses to the policy of each
 test and never removes an access you allowed. Test cases of one policy that need different accesses move to new
-policy files, so that no test is allowed what only another one needs. The exception are the test cases that can
+policy files, so that no test is allowed what only another one needs of the accesses the suggestion adds; what the
+policy allowed before stays with every test of it. The exception are the test cases that can
 only use the policy of their class, which are the inherited and the overloaded ones: they share one policy, and it
 allows what any of them needs. Artemis refuses an answer that names a test the repository does not have, contains a
 wildcard, allows the whole project directory or the root of the file system, or that the pinned Ares version does
@@ -384,7 +386,7 @@ this offer for you while you close it and when you load the page again in the sa
 and it starts no other suggestion before the save is settled. If Artemis signs you out because your session ended,
 the offer is still there after you signed in again in that tab, for your account only. A save names you as the one
 who reviewed the change, so Artemis refuses it while someone else is signed in in the same browser; it goes through
-once you are signed in again.
+once you are signed in again, unless that someone else opened the exercise in this tab, which drops the offer.
 
 A language model can be wrong. Before you save, check that each access is really needed, because the student code
 may use every access a policy allows in these tests. The dialog warns you if the exercise is larger than what

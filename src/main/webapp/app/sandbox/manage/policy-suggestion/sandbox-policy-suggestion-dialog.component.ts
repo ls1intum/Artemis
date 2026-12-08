@@ -318,11 +318,12 @@ export class SandboxPolicySuggestionDialogComponent {
                 },
                 error: (error: HttpErrorResponse) => {
                     this.starting.set(false);
-                    if (error.status === 409 && (request === this.suggestionRequests || reopened())) {
-                        // Someone started a suggestion for this exercise meanwhile, so that one is shown, also if the dialog read the suggestion from
-                        // before when it was opened again.
+                    const current = request === this.suggestionRequests;
+                    if ((error.status === 409 || !answered(error)) && (current || reopened())) {
+                        // Someone started a suggestion for this exercise meanwhile, or the server may have started this one and its answer got lost: the
+                        // suggestion of the exercise is read, so that a running one is shown and waited for instead of being started a second time.
                         this.load();
-                    } else if (request === this.suggestionRequests) {
+                    } else if (current) {
                         this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
                     }
                 },
@@ -581,6 +582,11 @@ function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined, 
     // A save that another account sends is refused with 403; the account that reviewed the change can still send it once it is signed in again.
     const passes = error.status === 403 || error.status === 408 || error.status === 429 || errorKey === EXERCISE_SAVE_RUNNING;
     return error.status >= 400 && error.status < 500 && !passes;
+}
+
+/** Whether the server answered a request itself, so that it did not do what the request asked for. */
+function answered(error: HttpErrorResponse): boolean {
+    return error.status >= 400 && error.status < 600;
 }
 
 /** The options of a request whose failure the dialog shows itself, so no error alert pops up for it as well. */
