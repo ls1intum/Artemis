@@ -969,22 +969,6 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.failure()).toBeUndefined();
         expect(element('sandbox-suggestion-running')?.textContent).toContain(`${PREFIX}.running.ASKING_MODEL`);
 
-        // The dialog shows another exercise by the time the refusal arrives: it says nothing about that exercise.
-        const other = new Subject<SandboxPolicySuggestion>();
-        suggestionApi.startPolicySuggestion.mockReturnValue(other as Observable<SandboxPolicySuggestion>);
-        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
-        handlers.load();
-        handlers.start();
-        comp.visible.set(false);
-        fixture.detectChanges();
-        fixture.componentRef.setInput('exerciseId', EXERCISE_ID + 1);
-        open();
-        const callsBefore = suggestionApi.getPolicySuggestion.mock.calls.length;
-        other.error(new HttpErrorResponse({ status: 409 }));
-        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(callsBefore);
-        fixture.componentRef.setInput('exerciseId', EXERCISE_ID);
-        fixture.detectChanges();
-
         // A closed dialog stays idle, and another failure of a start that is not the latest request is not shown.
         const calls = suggestionApi.getPolicySuggestion.mock.calls.length;
         const closed = new Subject<SandboxPolicySuggestion>();
@@ -1025,6 +1009,38 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         fixture.detectChanges();
         expect(comp.suggestion()?.outdated).toBeUndefined();
         expect(button('sandbox-suggestion-review').disabled).toBe(false);
+    });
+
+    it('shows nothing of an exercise once it belongs to another one, also if an answer for the exercise from before arrives', () => {
+        openWith(succeeded());
+        const started = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.startPolicySuggestion.mockReturnValue(started as Observable<SandboxPolicySuggestion>);
+        handlers.start();
+        // The page shows another exercise while the dialog stays open. That exercise has no suggestion.
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(null));
+        fixture.componentRef.setInput('exerciseId', EXERCISE_ID + 1);
+        fixture.detectChanges();
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenLastCalledWith(EXERCISE_ID + 1, OWN_ERRORS);
+        expect(comp.view()).toBe('intro');
+        const reads = suggestionApi.getPolicySuggestion.mock.calls.length;
+
+        started.next(running());
+        fixture.detectChanges();
+        expect(comp.view()).toBe('intro');
+        expect(comp.starting()).toBe(false);
+
+        // Nor does the refusal of a start for the exercise from before make the dialog read anything.
+        const refusedStart = new Subject<SandboxPolicySuggestion>();
+        suggestionApi.startPolicySuggestion.mockReturnValue(refusedStart as Observable<SandboxPolicySuggestion>);
+        handlers.start();
+        fixture.componentRef.setInput('exerciseId', EXERCISE_ID);
+        fixture.detectChanges();
+        const readsAfterChange = suggestionApi.getPolicySuggestion.mock.calls.length;
+        expect(readsAfterChange).toBe(reads + 1);
+        refusedStart.error(new HttpErrorResponse({ status: 409 }));
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(readsAfterChange);
+        vi.advanceTimersByTime(10 * POLL_INTERVAL);
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(readsAfterChange);
     });
 
     it('counts every access Ares blocked in a build, also those the build does not list', () => {

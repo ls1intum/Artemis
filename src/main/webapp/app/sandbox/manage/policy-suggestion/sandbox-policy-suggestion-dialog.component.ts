@@ -158,6 +158,8 @@ export class SandboxPolicySuggestionDialogComponent {
     private poll?: Subscription;
     /** The suggestion whose change the server refused because the tests repository changed. It stays outdated, whatever an older answer says. */
     private refused?: SandboxPolicySuggestion;
+    /** The exercise the dialog shows; undefined until it shows its first one. */
+    private shownExerciseId?: number;
 
     readonly view = computed<View>(() => {
         if (this.loading()) {
@@ -248,16 +250,38 @@ export class SandboxPolicySuggestionDialogComponent {
     constructor() {
         effect(() => {
             const exerciseId = this.exerciseId();
-            untracked(() => {
-                this.pendingSave.set(this.storedPendingSave(exerciseId));
-                this.confirmedSave.set(undefined);
-            });
+            untracked(() => this.showExercise(exerciseId));
         });
         effect(() => {
             const visible = this.visible();
             untracked(() => (visible ? this.load() : this.close()));
         });
         this.destroyRef.onDestroy(() => this.poll?.unsubscribe());
+    }
+
+    /**
+     * Takes up the save that is open for an exercise. If the dialog showed another exercise before, it shows nothing of that one any more: everything it
+     * shows belongs to one exercise, an answer that is under way for the exercise from before is ignored, and an open dialog reads the suggestion of the new
+     * exercise.
+     */
+    private showExercise(exerciseId: number): void {
+        const first = this.shownExerciseId === undefined;
+        this.shownExerciseId = exerciseId;
+        this.pendingSave.set(this.storedPendingSave(exerciseId));
+        if (first) {
+            // The dialog was just created; opening it reads the suggestion.
+            return;
+        }
+        this.confirmedSave.set(undefined);
+        this.refused = undefined;
+        this.suggestion.set(undefined);
+        this.loadFailed.set(false);
+        this.failure.set(undefined);
+        if (this.visible()) {
+            this.load();
+        } else {
+            this.close();
+        }
     }
 
     /** Reads the latest suggestion of the exercise, which may still be running or may have been made by another instructor. */
