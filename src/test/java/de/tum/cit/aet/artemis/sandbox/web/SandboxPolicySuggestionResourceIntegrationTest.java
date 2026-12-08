@@ -59,6 +59,7 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.AssignmentC
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.BuildDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.FindingDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.ViolationDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxSuggestionSaveResultDTO;
 
 /**
  * Tests the endpoints of the policy suggestion against real LocalVC repositories and build results in the database, with the chat model mocked: who may ask
@@ -361,19 +362,26 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
         SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Let the sorting test read its input", suggested.policies(),
                 suggested.removedPolicyPaths());
-        SandboxPolicySaveResultDTO saved = request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.OK);
+        SandboxSuggestionSaveResultDTO saved = request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK);
 
-        assertThat(saved.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("SecurityPolicy.yaml", "SecurityPolicy2.yaml");
         String savedHead = pushedHead();
         assertThat(savedHead).isNotEqualTo(suggested.baseCommitHash());
-        // The same request again is the one of a client that got no answer: the server recognizes its commit and saves nothing twice.
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.OK);
-        assertThat(pushedHead()).isEqualTo(savedHead);
+        assertThat(saved.commitHash()).isEqualTo(savedHead);
+        SandboxPoliciesDTO policies = request.get(basePath + "/policies", HttpStatus.OK, SandboxPoliciesDTO.class);
+        assertThat(policies.policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("SecurityPolicy.yaml", "SecurityPolicy2.yaml");
+        // The same request again is the one of a client that got no answer: the server recognizes its commit and saves nothing twice. It names that commit
+        // also after someone pushed something else.
+        testsRepository.workingCopy().pull().call();
+        RepositoryExportTestUtil.writeFilesAndPush(testsRepository, Map.of("test/de/example/Notes.txt", "pushed after the save\n"), "Push something else");
+        String laterHead = pushedHead();
+        assertThat(request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK).commitHash())
+                .isEqualTo(savedHead);
+        assertThat(pushedHead()).isEqualTo(laterHead);
         // The change is saved, so the suggestion is outdated and cannot be shown or saved as another commit.
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.CONFLICT);
         SandboxPolicyChangeDTO again = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Another message", suggested.policies(), suggested.removedPolicyPaths());
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", again, SandboxPolicySaveResultDTO.class, HttpStatus.CONFLICT);
-        assertThat(pushedHead()).isEqualTo(savedHead);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", again, SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
+        assertThat(pushedHead()).isEqualTo(laterHead);
     }
 
     @Test
@@ -390,7 +398,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
                 suggested.removedPolicyPaths());
 
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", suggested, SandboxPolicyPreviewDTO.class, HttpStatus.CONFLICT);
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.CONFLICT);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", change, SandboxSuggestionSaveResultDTO.class, HttpStatus.CONFLICT);
 
         assertThat(pushedHead()).isEqualTo(head);
         assertThat(request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class).outdated()).isTrue();
@@ -577,7 +585,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
         // An editor previews a change in the policy editor, but neither previews nor saves a suggested one.
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
         assertThat(pushedHead()).isEqualTo(anyChange().baseCommitHash());
     }
 
@@ -587,7 +595,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         startSuggestion(HttpStatus.FORBIDDEN);
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -599,7 +607,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         request.get(basePath + "/policy-suggestion", HttpStatus.FORBIDDEN, SandboxPolicySuggestionDTO.class);
         verify(azureOpenAiChatModel, never()).call(any(Prompt.class));
         request.postWithResponseBody(basePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.FORBIDDEN);
-        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
+        request.putWithResponseBody(basePath + "/policy-suggestion/policies", anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
@@ -610,6 +618,6 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         request.postWithResponseBody(missingExercisePath + "/policy-suggestion", null, SandboxPolicySuggestionDTO.class, HttpStatus.NOT_FOUND);
         request.get(missingExercisePath + "/policy-suggestion", HttpStatus.NOT_FOUND, SandboxPolicySuggestionDTO.class);
         request.postWithResponseBody(missingExercisePath + "/policy-suggestion/preview", anyChange(), SandboxPolicyPreviewDTO.class, HttpStatus.NOT_FOUND);
-        request.putWithResponseBody(missingExercisePath + "/policy-suggestion/policies", anyChange(), SandboxPolicySaveResultDTO.class, HttpStatus.NOT_FOUND);
+        request.putWithResponseBody(missingExercisePath + "/policy-suggestion/policies", anyChange(), SandboxSuggestionSaveResultDTO.class, HttpStatus.NOT_FOUND);
     }
 }
