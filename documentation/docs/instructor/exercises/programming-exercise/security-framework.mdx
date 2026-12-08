@@ -356,8 +356,9 @@ A finished suggestion has three lists:
   either the model finds that the test should not need them, or no policy can allow them. A test that makes such an
   access keeps failing until you change the solution or the test.
 - **Build results that were read** names, for the latest build of the template and of the solution, the commit it ran
-  for, how many test cases failed, and every access Ares 2 blocked. A build that failed before the tests ran is
-  named as such.
+  for, how many test cases failed, and the accesses Ares 2 blocked. Of a build with very many of them, it names the
+  first hundred; the number above the builds counts them all. A build that failed before the tests ran is named as
+  such.
 
 The model only names accesses; Artemis builds the policy files from them. It adds the accesses to the policy of each
 test and never removes an access you allowed. Test cases of one policy that need different accesses move to new
