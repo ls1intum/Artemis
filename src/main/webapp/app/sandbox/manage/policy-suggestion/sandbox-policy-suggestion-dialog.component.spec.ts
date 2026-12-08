@@ -160,6 +160,19 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         return element(testId) as HTMLButtonElement;
     }
 
+    function pendingSaveInStorage(): string | null {
+        return sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID);
+    }
+
+    /** Creates the dialog anew, as after the page was left or loaded again. */
+    function recreate(): void {
+        fixture.destroy();
+        fixture = TestBed.createComponent(SandboxPolicySuggestionDialogComponent);
+        comp = fixture.componentInstance;
+        handlers = comp as unknown as Handlers;
+        fixture.componentRef.setInput('exerciseId', EXERCISE_ID);
+    }
+
     /** Reviews the suggestion that is shown and saves its change. */
     function reviewAndSave(): void {
         handlers.review();
@@ -391,6 +404,8 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.reviewOpen()).toBe(false);
         expect(comp.saved()).toBe('ddddddd');
         expect(element('sandbox-suggestion-saved')?.textContent).toContain(`${PREFIX}.saved.text`);
+        // The server confirmed the save, so nothing is left to send again.
+        expect(pendingSaveInStorage()).toBeNull();
         // A saved change is not saved again.
         expect(button('sandbox-suggestion-review').disabled).toBe(true);
         handlers.save('Again');
@@ -445,6 +460,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(element('sandbox-suggestion-failure')?.textContent).toContain('The policy has no test.');
         // The server refused the change, so nothing is left to send again, and the change can be reviewed once more.
         expect(comp.pendingSave()).toBeUndefined();
+        expect(pendingSaveInStorage()).toBeNull();
         expect(comp.canReview()).toBe(true);
 
         policyApi.savePolicies.mockReturnValue(refused(403));
@@ -550,12 +566,8 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         policyApi.savePolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
         openWith(succeeded());
         reviewAndSave();
-        fixture.destroy();
 
-        fixture = TestBed.createComponent(SandboxPolicySuggestionDialogComponent);
-        comp = fixture.componentInstance;
-        handlers = comp as unknown as Handlers;
-        fixture.componentRef.setInput('exerciseId', EXERCISE_ID);
+        recreate();
         openWith(succeeded({ outdated: true }));
 
         expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
@@ -564,7 +576,32 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         fixture.detectChanges();
         expect(policyApi.savePolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
         expect(comp.pendingSave()).toBeUndefined();
-        expect(sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID)).toBeNull();
+        expect(pendingSaveInStorage()).toBeNull();
+    });
+
+    it('offers a save again whose answer had not arrived when the page was left', () => {
+        const saving = new Subject<object>();
+        policyApi.savePolicies.mockReturnValue(saving);
+        openWith(succeeded());
+        reviewAndSave();
+        // While the answer is under way, the save is not offered again, but it is kept for the case that the answer never reaches this dialog.
+        expect(comp.pendingSave()).toBeUndefined();
+        expect(pendingSaveInStorage()).not.toBeNull();
+
+        recreate();
+        saving.next({ policies: { baseCommitHash: 'd'.repeat(40) } });
+        openWith(succeeded());
+
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false });
+        expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unconfirmed`);
+        expect(comp.saved()).toBeUndefined();
+        policyApi.savePolicies.mockReturnValue(of({ policies: { baseCommitHash: 'd'.repeat(40) } }));
+        button('sandbox-suggestion-retry-save').click();
+        fixture.detectChanges();
+        expect(policyApi.savePolicies).toHaveBeenCalledTimes(2);
+        expect(policyApi.savePolicies).toHaveBeenLastCalledWith(EXERCISE_ID, SENT, OWN_ERRORS);
+        expect(comp.saved()).toBe('ddddddd');
+        expect(pendingSaveInStorage()).toBeNull();
     });
 
     it.each(['no JSON', '{ "saved": true }', '"a text"'])('takes what the session storage holds for a save only if it is one: %s', (stored) => {
@@ -613,6 +650,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         reviewAndSave();
 
         expect(comp.pendingSave()).toBeUndefined();
+        expect(pendingSaveInStorage()).toBeNull();
         expect(comp.suggestion()?.outdated).toBeUndefined();
         expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.exerciseSaveRunning');
         expect(button('sandbox-suggestion-review').disabled).toBe(false);

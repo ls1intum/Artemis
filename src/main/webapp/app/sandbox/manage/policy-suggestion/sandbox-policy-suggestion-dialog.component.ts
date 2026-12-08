@@ -126,8 +126,9 @@ export class SandboxPolicySuggestionDialogComponent {
     /** The short hash of the commit that saved the suggested change, or an empty text if the commit could not be read; undefined before a save. */
     readonly saved = signal<string | undefined>(undefined);
     /**
-     * The save of this exercise that is not settled yet. It is kept until the server answers it with a verdict, also while the dialog is closed and, in the
-     * session storage, after the page was loaded again, because nothing else in the dialog can send that very request again.
+     * The save of this exercise that is not settled yet and whose answer is not under way either, so that the dialog offers to send it again. A save is
+     * kept until the server answers it with a verdict, also while the dialog is closed. The session storage holds it from the moment it is sent, so that it
+     * is still offered if the page is left or loaded again, even before the answer arrived: nothing else in the dialog can send that very request again.
      */
     readonly pendingSave = signal<PendingSave | undefined>(undefined);
 
@@ -365,6 +366,8 @@ export class SandboxPolicySuggestionDialogComponent {
         const sameSuggestion = () => sameExercise() && isSuggestionOf(this.suggestion(), save);
         this.saving.set(true);
         this.failure.set(undefined);
+        // The page can be left or loaded again before the answer arrives, and the server may have saved the change by then.
+        this.storePendingSave(exerciseId, save);
         this.policyApi
             .savePolicies(exerciseId, save.change, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
@@ -400,9 +403,7 @@ export class SandboxPolicySuggestionDialogComponent {
                     } else {
                         // Without a verdict of the server the change may be saved, so the request stays to be sent again. Only a first save that the server
                         // refused because another save of the exercise was running has saved nothing: it is reviewed and saved again.
-                        if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
-                            this.setPendingSave(exerciseId, save);
-                        }
+                        this.setPendingSave(exerciseId, retry || errorKey !== EXERCISE_SAVE_RUNNING ? save : undefined);
                         if (sameExercise()) {
                             this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
                         }
@@ -423,7 +424,15 @@ export class SandboxPolicySuggestionDialogComponent {
         }
     }
 
+    /** Keeps the open save of an exercise, or none, and offers it in the dialog if the dialog shows that exercise. */
     private setPendingSave(exerciseId: number, pending: PendingSave | undefined): void {
+        this.storePendingSave(exerciseId, pending);
+        if (exerciseId === this.exerciseId()) {
+            this.pendingSave.set(pending);
+        }
+    }
+
+    private storePendingSave(exerciseId: number, pending: PendingSave | undefined): void {
         try {
             if (pending) {
                 this.sessionStorageService.store(PENDING_SAVE_KEY + exerciseId, pending);
@@ -432,9 +441,6 @@ export class SandboxPolicySuggestionDialogComponent {
             }
         } catch {
             // Without the session storage, e.g. because it is full, the save is still kept until the page is left.
-        }
-        if (exerciseId === this.exerciseId()) {
-            this.pendingSave.set(pending);
         }
     }
 
