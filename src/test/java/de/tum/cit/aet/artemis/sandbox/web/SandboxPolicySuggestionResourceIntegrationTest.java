@@ -21,6 +21,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -371,6 +372,26 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         // The build results that were read are still reported.
         assertThat(suggestion.builds()).hasSize(2);
         requestsToTheModel(2);
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void anAnswerThatStoppedAtTheOutputLimitOrIsEmptyIsNotUsed() throws Exception {
+        String headBefore = pushedHead();
+        // The object is complete, but the model stopped at its output limit, so tests or findings may be missing behind it.
+        ChatResponse truncated = new ChatResponse(List.of(new Generation(new AssistantMessage(ANSWER), ChatGenerationMetadata.builder().finishReason("length").build())));
+        when(azureOpenAiChatModel.call(any(Prompt.class))).thenReturn(truncated, response("  "));
+
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
+
+        assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.FAILED);
+        assertThat(suggestion.failure()).isEqualTo(PolicySuggestionFailure.INVALID_ANSWER);
+        assertThat(suggestion.problems()).hasSize(1);
+        assertThat(suggestion.change()).isNull();
+        assertThat(suggestion.tests()).isEmpty();
+        // The second request says that the first answer could not be read.
+        assertThat(requestsToTheModel(2).getLast().get(MessageType.USER)).contains("Your previous answer was refused for these reasons:\n- " + suggestion.problems().getFirst());
         assertThat(pushedHead()).isEqualTo(headBefore);
     }
 
