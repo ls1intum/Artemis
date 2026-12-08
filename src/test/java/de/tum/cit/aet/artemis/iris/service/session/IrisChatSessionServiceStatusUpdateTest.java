@@ -432,6 +432,36 @@ class IrisChatSessionServiceStatusUpdateTest {
                 marker -> marker.contains("\"type\":\"solution-request\"") && marker.contains("\"chatMode\":\"PROGRAMMING_EXERCISE_CHAT\"") && marker.contains("\"entityId\":3"));
     }
 
+    /** A failed run is invalidated before its clicked offer reopens, so a late result of that run cannot answer the offer a retry claims. */
+    @Test
+    void failedRunIsInvalidatedBeforeItsOfferReopens() {
+        var session = new IrisChatSession();
+        session.setId(2L);
+        session.setUserId(5L);
+        when(irisSessionRepository.findById(2L)).thenReturn(Optional.of(session));
+        var job = new ChatJob("run-1", 1L, 2L, 3L, null, 10L, null);
+        stubJobLock(job);
+        var offer = new IrisMessage();
+        offer.setId(10L);
+        offer.setSender(IrisMessageSender.LLM);
+        offer.addContent(solutionOffer(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 3L, List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION)));
+        var clicked = new de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO(de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia.CLICK,
+                de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome.SHOW_SOLUTION, java.time.ZonedDateTime.now(), null, null);
+        de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO.in(offer).orElseThrow().withResponse(clicked).replaceIn(offer);
+        var storedResponse = de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO.in(offer).orElseThrow().response();
+        var current = new IrisChatSession();
+        current.setId(2L);
+        current.setMessages(new ArrayList<>(List.of(offer)));
+        when(irisSessionRepository.findByIdWithMessagesAndContents(2L)).thenReturn(current);
+        var statusUpdate = new PyrisChatStatusUpdateDTO(null, PyrisRunState.FAILED, null, null, null, null, null, null, null, null, null);
+
+        irisChatSessionService.handleStatusUpdate(job, statusUpdate);
+
+        var order = inOrder(pyrisJobService, irisSessionRepository);
+        order.verify(pyrisJobService).removeJob(job);
+        order.verify(irisSessionRepository).updateSolutionOfferResponse(2L, 10L, storedResponse, null);
+    }
+
     @Test
     void finalResultStatusUpdateWithSuggestedContextAppliesContextSwitchBeforeTheAnswer() {
         var session = contextSwitchSession();

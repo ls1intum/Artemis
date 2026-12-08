@@ -224,6 +224,8 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
             if (statusUpdate.runState() == PyrisRunState.FAILED && job.assistantMessageId() == null && job.userMessageId() != null && session instanceof IrisChatSession) {
                 pyrisJobService.runWithJobLock(job.jobId(), () -> {
                     if (pyrisJobService.getJob(job.jobId()) instanceof TrackedSessionBasedPyrisJob tracked && tracked.assistantMessageId() == null) {
+                        // Invalidated before the offer reopens, so a result of the failed run that arrives before the terminal cleanup can no longer answer it.
+                        pyrisJobService.removeJob(tracked);
                         var current = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
                         if (current != null) {
                             updateSolutionOffer(session, current.getMessages(), tracked, IrisSolutionOutcome.UNCLASSIFIED, null);
