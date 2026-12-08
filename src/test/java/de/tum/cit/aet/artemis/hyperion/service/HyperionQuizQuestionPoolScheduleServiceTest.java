@@ -6,11 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -36,6 +37,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
@@ -85,6 +87,9 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
 
     private AutoCloseable mocks;
 
+    /** The default schedule: the run starts at 22:00 and its window of 7 hours ends at 05:00. */
+    private static final String NIGHTLY = "0 0 22 * * *";
+
     private final ZonedDateTime now = ZonedDateTime.parse("2026-10-16T00:00:00+02:00");
 
     private final ZonedDateTime openDeadline = ZonedDateTime.now().plusHours(1);
@@ -98,13 +103,13 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
         when(featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)).thenReturn(true);
         when(buildService.buildAndRelease(anyLong(), any(), anyLong(), any(), any(), anyInt())).thenReturn(outcome(StopReason.COMPLETED));
         scheduler = new HyperionQuizQuestionPoolScheduleService(settingsRepository, courseRepository, buildRepository, buildService, modelService, featureToggleService, executor,
-                distributedDataProvider, 7, 1, 12, Duration.ZERO);
+                distributedDataProvider, NIGHTLY, 7, 1, 12, Duration.ZERO);
     }
 
     /** A scheduler with a window of 7 hours and the given lanes, questions per turn and pause after the generator stopped answering. */
     private HyperionQuizQuestionPoolScheduleService scheduler(TaskExecutor taskExecutor, int lanes, int questionsPerTurn, Duration pause) {
         return new HyperionQuizQuestionPoolScheduleService(settingsRepository, courseRepository, buildRepository, buildService, modelService, featureToggleService, taskExecutor,
-                distributedDataProvider, 7, lanes, questionsPerTurn, pause);
+                distributedDataProvider, NIGHTLY, 7, lanes, questionsPerTurn, pause);
     }
 
     /**
@@ -128,6 +133,16 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
             return build;
         });
         return courses;
+    }
+
+    /**
+     * The scheduler as a spy whose runs do nothing: a run would wait for the start of a window in the future, since its lanes pause until
+     * the time the run started.
+     */
+    private HyperionQuizQuestionPoolScheduleService spiedScheduler() {
+        HyperionQuizQuestionPoolScheduleService spied = spy(scheduler);
+        doReturn(0).when(spied).buildEnabledPools(any(), any());
+        return spied;
     }
 
     @AfterEach
@@ -299,24 +314,79 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
 
     @Test
     void startScheduledBuilds_runsOnThePoolExecutorWithADeadlineAtTheEndOfTheWindow() {
-        Course course = course(1L, null);
-        when(settingsRepository.findAll()).thenReturn(List.of(settings(1L, true)));
-        when(courseRepository.findById(1L)).thenReturn(Optional.of(course));
-        when(buildService.tryStart(1L)).thenReturn("lease");
-        QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
-        build.setId(10L);
-        when(buildService.recordStart(any(), any(), anyInt())).thenReturn(build);
-        ZonedDateTime before = ZonedDateTime.now();
+        HyperionQuizQuestionPoolScheduleService spied = spiedScheduler();
+        ZonedDateTime fired = ZonedDateTime.parse("2099-10-16T22:00:00.004+02:00");
 
-        scheduler.startScheduledBuilds();
+        assertThat(spied.startScheduledBuilds(fired)).isTrue();
 
         ArgumentCaptor<Runnable> run = ArgumentCaptor.forClass(Runnable.class);
         verify(executor).execute(run.capture());
-        verify(buildService, never()).tryStart(anyLong());
+        verify(spied, never()).buildEnabledPools(any(), any());
         run.getValue().run();
-        ArgumentCaptor<ZonedDateTime> deadline = ArgumentCaptor.forClass(ZonedDateTime.class);
-        verify(buildService).buildAndRelease(eq(1L), isNull(), eq(10L), eq("lease"), deadline.capture(), eq(12));
-        assertThat(deadline.getValue()).isBetween(before.plusHours(7), ZonedDateTime.now().plusHours(7));
+        verify(spied).buildEnabledPools(fired, ZonedDateTime.parse("2099-10-17T05:00:00+02:00"));
+    }
+
+    @Test
+    void startMissedRun_startsTheRunOfTheCurrentWindowThatEndsWithTheWindow() {
+        HyperionQuizQuestionPoolScheduleService spied = spiedScheduler();
+        ZonedDateTime late = ZonedDateTime.parse("2099-10-16T23:40:00+02:00");
+        ArgumentCaptor<Runnable> run = ArgumentCaptor.forClass(Runnable.class);
+
+        assertThat(spied.startMissedRun(late)).isTrue();
+
+        verify(executor).execute(run.capture());
+        run.getValue().run();
+        verify(spied).buildEnabledPools(late, ZonedDateTime.parse("2099-10-17T05:00:00+02:00"));
+    }
+
+    @Test
+    void startMissedRun_findsTheWindowThatBeganTheEveningBeforeAfterMidnight() {
+        assertThat(scheduler.currentWindowStart(ZonedDateTime.parse("2099-10-17T02:30:00+02:00"))).contains(ZonedDateTime.parse("2099-10-16T22:00:00+02:00"));
+        assertThat(scheduler.currentWindowStart(ZonedDateTime.parse("2099-10-17T05:00:00+02:00"))).as("the window has ended").isEmpty();
+        assertThat(scheduler.currentWindowStart(ZonedDateTime.parse("2099-10-16T21:59:00+02:00"))).as("the window has not begun").isEmpty();
+    }
+
+    @Test
+    void startMissedRun_startsNothingOutsideTheWindow() {
+        assertThat(scheduler.startMissedRun(ZonedDateTime.parse("2099-10-16T12:00:00+02:00"))).isFalse();
+
+        verify(executor, never()).execute(any());
+    }
+
+    @Test
+    void startMissedRun_startsNothingWhenTheScheduleIsDisabled() {
+        scheduler = new HyperionQuizQuestionPoolScheduleService(settingsRepository, courseRepository, buildRepository, buildService, modelService, featureToggleService, executor,
+                distributedDataProvider, "-", 7, 1, 12, Duration.ZERO);
+
+        assertThat(scheduler.startMissedRun(ZonedDateTime.parse("2099-10-16T23:00:00+02:00"))).isFalse();
+
+        verify(executor, never()).execute(any());
+    }
+
+    @Test
+    void startMissedRun_startsTheRunOfAWindowOnlyOnce() {
+        scheduler = spiedScheduler();
+        ArgumentCaptor<Runnable> run = ArgumentCaptor.forClass(Runnable.class);
+        assertThat(scheduler.startScheduledBuilds(ZonedDateTime.parse("2099-10-16T22:00:00.004+02:00"))).isTrue();
+        verify(executor).execute(run.capture());
+
+        assertThat(scheduler.startMissedRun(ZonedDateTime.parse("2099-10-16T22:15:00+02:00"))).as("while the run is going on").isFalse();
+        run.getValue().run();
+        assertThat(scheduler.startMissedRun(ZonedDateTime.parse("2099-10-17T01:00:00+02:00"))).as("after the run of this window ended").isFalse();
+        assertThat(scheduler.startScheduledBuilds(ZonedDateTime.parse("2099-10-16T22:00:00+02:00"))).as("the schedule firing again for this window").isFalse();
+
+        verify(executor).execute(any());
+        assertThat(scheduler.startMissedRun(ZonedDateTime.parse("2099-10-17T22:20:00+02:00"))).as("the next window").isTrue();
+    }
+
+    @Test
+    void startMissedRun_triesAgainWhenTheExecutorTookNoTask() {
+        doThrow(new TaskRejectedException("full")).doNothing().when(executor).execute(any());
+
+        assertThat(scheduler.startMissedRun(ZonedDateTime.parse("2099-10-16T22:30:00+02:00"))).isFalse();
+        assertThat(scheduler.startMissedRun(ZonedDateTime.parse("2099-10-16T22:45:00+02:00"))).isTrue();
+
+        verify(executor, times(2)).execute(any());
     }
 
     @Test
