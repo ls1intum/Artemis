@@ -986,7 +986,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
             vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockReturnValue(getProgrammingLanguageFeature(ProgrammingLanguage.JAVA));
 
-            comp.isSimpleMode.set(true);
+            comp.preferredSimpleMode.set(true);
 
             comp.ngOnInit();
 
