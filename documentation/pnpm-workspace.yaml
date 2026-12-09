@@ -84,7 +84,7 @@ overrides:
   uuid: '14.0.3'
   webpack: '5.112.2'
   # Kept on the 5.x line (docs' webpack tooling requires ^5; 6.x is an API break).
-  webpack-dev-server: '6.1.0'
+  webpack-dev-server: '6.2.1'
   websocket-driver: '0.7.5'
   # Must stay >= 7.5.14 and >= 8.23.0 respectively, which fixed GHSA-37g9-w4hg-h9qr.
   'ws@>=7.0.0 <7.5.14': '7.5.14'
