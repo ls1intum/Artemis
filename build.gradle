@@ -632,7 +632,7 @@ dependencies {
     // Prometheus needs protobuf-java transitively; declare it directly to force the latest version (avoids CVEs).
     // A constraint is insufficient here: a competing enforced platform pins protobuf-java to an older 4.34.x, and
     // only a direct dependency reliably wins the version conflict.
-    implementation "com.google.protobuf:protobuf-java:4.36.2"
+    implementation "com.google.protobuf:protobuf-java:4.37.0"
 
     // The Jackson annotations, which never moved to the tools.jackson group and are the one part of Jackson 2 that
     // Artemis still writes against. Version supplied by the jackson-bom override (dependencyManagement block above).
