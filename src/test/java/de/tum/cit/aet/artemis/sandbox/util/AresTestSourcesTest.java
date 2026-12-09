@@ -136,7 +136,7 @@ class AresTestSourcesTest {
         AresTestSources.Summary summary = analyze(packageDeclaration + "\n\nclass SortingTest {\n}\n");
 
         assertThat(summary.topLevelTypes()).singleElement().satisfies(type -> assertThat(type.qualifiedName()).isEqualTo("de.example.SortingTest"));
-        assertThat(AresTestSources.aresNamedTopLevelTypes(packageDeclaration + "\n\npublic @interface Policy {\n}\n")).containsExactly("de.example.Policy");
+        assertThat(AresTestSources.shadowingTopLevelTypes(packageDeclaration + "\n\npublic @interface Policy {\n}\n")).containsExactly("de.example.Policy");
     }
 
     @Test

@@ -3,10 +3,10 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.regex.MatchResult;
@@ -32,17 +32,24 @@ final class BuildFileSyntax {
 
     private static final String ARES_1_ARTIFACT = "artemis-java-test-sandbox";
 
+    /**
+     * What delimits a Gradle string that may name a dependency: a quote, or the slash of a slashy {@code /.../} or dollar slashy {@code $/.../$} string,
+     * which Gradle accepts for a coordinate as well, e.g. {@code testImplementation(/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/)}.
+     */
+    private static final String GRADLE_STRING_DELIMITER = "['\"/]";
+
     /** The Ares 1 artifact up to the end of the string that names it, with an optional version, e.g. {@code artemis-java-test-sandbox:1.13.0'}. */
-    private static final String ARES_1_ARTIFACT_TO_STRING_END = ARES_1_ARTIFACT + "\\s*+(?::[^'\"\\s]*+)?['\"]";
+    private static final String ARES_1_ARTIFACT_TO_STRING_END = ARES_1_ARTIFACT + "\\s*+(?::[^'\"/\\s]*+)?" + GRADLE_STRING_DELIMITER;
 
     /**
      * The Ares 1 library in the coordinate of a Gradle dependency, e.g. {@code 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'}. The bare name in another
-     * string, e.g. in {@code println 'artemis-java-test-sandbox'}, is none.
+     * string, e.g. in {@code println 'artemis-java-test-sandbox'}, is none, and neither is a path, whose group would contain a slash.
      */
-    private static final Pattern GRADLE_ARES_1_COORDINATE = Pattern.compile("['\"][^'\"\\s:]++\\s*+:\\s*+" + ARES_1_ARTIFACT_TO_STRING_END);
+    private static final Pattern GRADLE_ARES_1_COORDINATE = Pattern.compile(GRADLE_STRING_DELIMITER + "[^'\"/\\s:]++\\s*+:\\s*+" + ARES_1_ARTIFACT_TO_STRING_END);
 
     /** The Ares 1 library in the {@code name} entry of a Gradle dependency, also with a quoted key, e.g. {@code name: 'artemis-java-test-sandbox'}. */
-    private static final Pattern GRADLE_ARES_1_NAME_ENTRY = Pattern.compile("(?<![\\w$'\"])(?:name|'name'|\"name\")\\s*+:\\s*+['\"]\\s*+" + ARES_1_ARTIFACT_TO_STRING_END);
+    private static final Pattern GRADLE_ARES_1_NAME_ENTRY = Pattern
+            .compile("(?<![\\w$'\"])(?:name|'name'|\"name\")\\s*+:\\s*+" + GRADLE_STRING_DELIMITER + "\\s*+" + ARES_1_ARTIFACT_TO_STRING_END);
 
     private static final String TRIPLE_DOUBLE_QUOTE = "\"\"\"";
 
@@ -52,8 +59,17 @@ final class BuildFileSyntax {
      */
     private static final Pattern GRADLE_DEPENDENCY_DECLARATIONS = Pattern.compile("(?<![\\w$])dependencies\\s*+(?:\\{|\\(\\s*+\\{|\\.\\s*+add\\s*+\\()");
 
-    /** The name of a variable, property or map entry that a value right after it is assigned to, e.g. {@code ares1} of {@code def ares1 =} or {@code [ares1:}. */
-    private static final Pattern GRADLE_VALUE_NAME = Pattern.compile("(?:(?<![\\w$])([A-Za-z_][\\w$]*+)|['\"]([A-Za-z_][\\w$]*+)['\"])\\s*+[=:]\\s*+$");
+    /**
+     * The name of a variable, property or map entry that a value right after it is assigned to, e.g. {@code ares1} of {@code def ares1 =} or
+     * {@code [ares1:}, with the separator as its third group, which tells the assignment from the map entry.
+     */
+    private static final Pattern GRADLE_VALUE_NAME = Pattern.compile("(?:(?<![\\w$])([A-Za-z_][\\w$]*+)|['\"]([A-Za-z_][\\w$]*+)['\"])\\s*+([=:])\\s*+$");
+
+    /** How many maps a dependency notation is read through at most, so that reading its names costs no more than a fixed number of steps. */
+    private static final int MAX_MAP_NESTING = 8;
+
+    /** The name a name right after it is read from, e.g. {@code deps} of {@code deps.core}, as its first group. */
+    private static final Pattern GRADLE_RECEIVER = Pattern.compile("(?<![\\w$.])([A-Za-z_][\\w$]*+)\\s*+\\.\\s*+$");
 
     /** A Gradle identifier. */
     private static final Pattern GRADLE_IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*+");
@@ -176,9 +192,25 @@ final class BuildFileSyntax {
             Arrays.fill(declared, declaration[0], declaration[1], true);
             // A name in the code or interpolated in a string refers to a variable, e.g. ares1 in "${ares1}", but not the text of a string, e.g. 'org.example:hint'.
             GRADLE_IDENTIFIER.matcher(withoutComments).region(declaration[0], declaration[1]).results().filter(name -> !noCode[name.start()] || interpolated[name.start()])
-                    .forEach(name -> usedNames.add(name.group()));
+                    .forEach(name -> addUsedName(withoutComments, noCode, interpolated, usedNames, name));
         }
-        return notations.stream().anyMatch(notation -> declared[notation.start()] || valueName(withoutComments, noCode, notation).filter(usedNames::contains).isPresent());
+        return notations.stream()
+                .anyMatch(notation -> declared[notation.start()] || !Collections.disjoint(valueNames(withoutComments, noCode, notation), usedNames));
+    }
+
+    /**
+     * Adds the name a declaration of dependencies uses: the name itself, and the name with the one it is read from, e.g. {@code deps.core} as well as
+     * {@code core} for {@code testImplementation deps.core}. A map entry is only used through its map, so the qualified name tells {@code deps.core} from
+     * {@code legacy.core}, see {@link #valueNames}.
+     *
+     * @param interpolated for each character whether it is code in an interpolation of a string, e.g. {@code libs} in {@code "$libs.ares1"}
+     */
+    private static void addUsedName(String code, boolean[] noCode, boolean[] interpolated, Set<String> usedNames, MatchResult name) {
+        usedNames.add(name.group());
+        Matcher receiver = GRADLE_RECEIVER.matcher(code).useTransparentBounds(true).region(Math.max(0, name.start() - MAX_VALUE_DISTANCE), name.start());
+        if (receiver.find() && (!noCode[receiver.start(1)] || interpolated[receiver.start(1)])) {
+            usedNames.add(receiver.group(1) + "." + name.group());
+        }
     }
 
     /**
@@ -213,25 +245,50 @@ final class BuildFileSyntax {
     }
 
     /**
-     * @return the name the notation is the value of: for a coordinate the name right before it, e.g. {@code ares1} of {@code def ares1 = '...'}, and for a
-     *         {@code name} entry the name of the map or arguments it is in, e.g. {@code ares1} of {@code def ares1 = [name: '...']}; empty if there is none
+     * The names a declaration of dependencies may use the notation by: the name it is assigned to, e.g. {@code ares1} of {@code def ares1 = '...'}, and for
+     * the entry of a map the name of the map with its key and the name of the map alone, e.g. {@code legacy.core} and {@code legacy} of
+     * {@code def legacy = [core: '...']}. The key alone is none of them: another map may hold another dependency under it, as {@code deps.core} does.
+     * Only {@link #MAX_MAP_NESTING} maps are read through, which is more than a build nests in practice.
+     *
+     * @return the names, or none if the notation is not assigned to any
      */
-    private static Optional<String> valueName(String withoutComments, boolean[] noCode, Notation notation) {
-        int bracket = notation.coordinate() ? notation.start() : openingBracketBefore(withoutComments, noCode, notation.start());
-        if (bracket < 0) {
-            return Optional.empty();
+    private static Set<String> valueNames(String code, boolean[] noCode, Notation notation) {
+        int value = notation.coordinate() ? notation.start() : openingBracketBefore(code, noCode, notation.start());
+        Deque<String> names = new ArrayDeque<>();
+        for (int level = 0; level < MAX_MAP_NESTING && value >= 0; level++) {
+            Matcher assigned = valueNameBefore(code, noCode, value);
+            if (assigned == null) {
+                break;
+            }
+            names.addFirst(assigned.group(assigned.group(1) != null ? 1 : 2));
+            if ("=".equals(assigned.group(3))) {
+                // An assignment names the value itself, while a map entry is named by the map it is in, whose own name is read next.
+                break;
+            }
+            value = openingBracketBefore(code, noCode, assigned.start());
         }
+        // Every name from the outermost on, e.g. legacy and legacy.core, because a declaration may use the whole map or the entry.
+        Set<String> valueNames = new HashSet<>();
+        StringBuilder name = new StringBuilder();
+        for (String part : names) {
+            name.append(name.isEmpty() ? "" : ".").append(part);
+            valueNames.add(name.toString());
+        }
+        return valueNames;
+    }
+
+    /**
+     * @param value the offset of a value, of the bracket of the map it is in, or of the key of the entry it is in
+     * @return the match of {@link #GRADLE_VALUE_NAME} that names the value, or null if nothing names it there
+     */
+    private static Matcher valueNameBefore(String code, boolean[] noCode, int value) {
         // Parentheses around a value keep it, e.g. def ares1 = ('...').
-        int value = bracket;
-        while (value > Math.max(0, bracket - MAX_VALUE_DISTANCE) && !noCode[value - 1]
-                && (withoutComments.charAt(value - 1) == '(' || Character.isWhitespace(withoutComments.charAt(value - 1)))) {
-            value--;
+        int name = value;
+        while (name > Math.max(0, value - MAX_VALUE_DISTANCE) && !noCode[name - 1] && (code.charAt(name - 1) == '(' || Character.isWhitespace(code.charAt(name - 1)))) {
+            name--;
         }
-        Matcher name = GRADLE_VALUE_NAME.matcher(withoutComments).useTransparentBounds(true).region(Math.max(0, value - MAX_VALUE_DISTANCE), value);
-        if (!name.find()) {
-            return Optional.empty();
-        }
-        return Optional.of(name.group(name.group(1) != null ? 1 : 2));
+        Matcher named = GRADLE_VALUE_NAME.matcher(code).useTransparentBounds(true).region(Math.max(0, name - MAX_VALUE_DISTANCE), name);
+        return named.find() ? named : null;
     }
 
     /** @return the offset of the bracket of the map or arguments that the code at the offset is in, or -1 if there is none close before it */

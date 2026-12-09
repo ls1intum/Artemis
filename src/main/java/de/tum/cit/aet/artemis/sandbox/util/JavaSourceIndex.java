@@ -46,8 +46,10 @@ final class JavaSourceIndex {
         Arrays.fill(closing, -1);
         List<MatchResult> declarations = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).results().toList();
         int[] enclosingBrace = matchBrackets(masked, declarations);
+        boolean[] typeBodyBrace = typeBodyBraces(masked, declarations);
         for (int declaration = 0; declaration < declarations.size(); declaration++) {
-            scopes.computeIfAbsent(declarations.get(declaration).group(2), _ -> new ArrayList<>()).add(scope(enclosingBrace[declaration]));
+            MatchResult declared = declarations.get(declaration);
+            scopes.computeIfAbsent(declared.group(2), _ -> new ArrayList<>()).add(scope(enclosingBrace[declaration], declared.start(), typeBodyBrace));
         }
     }
 
@@ -86,15 +88,62 @@ final class JavaSourceIndex {
     }
 
     /**
-     * @param brace the brace that opens the body a type is declared in, or -1 for a top-level type
-     * @return the scope of the type: that body up to its closing brace, or the whole source
+     * @param brace         the brace that opens the body a type is declared in, or -1 for a top-level type
+     * @param declaration   the offset where the declaration of the type starts
+     * @param typeBodyBrace for each offset whether a brace there opens the body of a type, see {@link #typeBodyBraces}
+     * @return the scope of the type: the whole source for a top-level type, the body that declares it for a member type, and that body from the declaration
+     *         on for a local type, which a statement before it does not see (JLS 6.3)
      */
-    private int[] scope(int brace) {
+    private int[] scope(int brace, int declaration, boolean[] typeBodyBrace) {
         if (brace < 0) {
             return new int[] { 0, length };
         }
         int end = closing[brace] < 0 ? length : closing[brace];
-        return new int[] { brace + 1, end };
+        return new int[] { typeBodyBrace[brace] ? brace + 1 : declaration, end };
+    }
+
+    /**
+     * @param declarations the type declarations of the source, in their order
+     * @return for each offset whether a brace there opens the body of a type, so that a type declared in that body is a member type and not a local one.
+     *         The body of a type opens before the next declaration; otherwise its header would contain that declaration, which no type that compiles has.
+     *         Searching each body only up to the next declaration reads the source once, also one with very many declarations without a body.
+     */
+    private boolean[] typeBodyBraces(String masked, List<MatchResult> declarations) {
+        boolean[] typeBodyBrace = new boolean[length + 1];
+        for (int declaration = 0; declaration < declarations.size(); declaration++) {
+            int next = declaration + 1 < declarations.size() ? declarations.get(declaration + 1).start() : length;
+            int body = typeBodyBrace(masked, declarations.get(declaration).end(), next);
+            if (body >= 0) {
+                typeBodyBrace[body] = true;
+            }
+        }
+        return typeBodyBrace;
+    }
+
+    /**
+     * In a type header a brace only occurs within parentheses, as in the annotation argument of {@code implements @A({"note"}) Runnable} or a record
+     * component, so the body opens at the first brace outside of them.
+     *
+     * @param masked the source the index was read from, see {@link #of(String)}
+     * @return the offset of the brace that opens the body of a type whose header lies between the offsets, or -1 if none does there
+     */
+    int typeBodyBrace(String masked, int from, int to) {
+        int offset = from;
+        while (offset < to) {
+            char character = masked.charAt(offset);
+            if (character == '{') {
+                return offset;
+            }
+            if (character == '(') {
+                int closingParenthesis = closing[offset];
+                if (closingParenthesis < 0 || closingParenthesis >= to) {
+                    return -1;
+                }
+                offset = closingParenthesis;
+            }
+            offset++;
+        }
+        return -1;
     }
 
     /**
@@ -122,6 +171,11 @@ final class JavaSourceIndex {
     /**
      * Java resolves a simple type name to a single-type import before a type of the own package, and to such a type before a type-import-on-demand
      * (JLS 6.4.1, 7.5). A type that the source itself declares where the name is used comes first, see {@link #isShadowedAt}.
+     * <p>
+     * A single-static import counts as such an import as well, although it may import a field or a method instead of a member type, which would leave the
+     * name to the imports and the package. Whether it is a type is not known here, as the imported type is outside the source. Counting it can only report
+     * a class as not supported, while not counting it would read an annotation as the Ares one although it may be another, and so report a sandbox as
+     * configured that Ares does not enforce.
      *
      * @param qualifiedName     the fully qualified name of a type
      * @param packageDeclaresIt whether the package of the source declares a type of the same simple name
