@@ -232,6 +232,15 @@ describe('ProgrammingExerciseInformationComponent', () => {
             expect(comp.programmingExercise().packageName).toBe('de.tum.cit.aet.bubblesort');
         });
 
+        it('should report the generated package name, so the language section shows it', () => {
+            const onPackageNameGenerated = vi.fn();
+            fixture.componentRef.setInput('programmingExerciseCreationConfig', { ...programmingExerciseCreationConfigMock, onPackageNameGenerated });
+
+            fixture.changeDetectorRef.detectChanges();
+
+            expect(onPackageNameGenerated).toHaveBeenCalled();
+        });
+
         it('should add the course short name when switching back to simple mode after the course loaded', () => {
             fixture.componentRef.setInput('isSimpleMode', false);
             fixture.changeDetectorRef.detectChanges();

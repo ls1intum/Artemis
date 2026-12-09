@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Signal } from '@angular/core';
+import { ChangeDetectorRef, Signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 import { NgModel } from '@angular/forms';
@@ -21,6 +21,7 @@ import { MAX_PACKAGE_NAME_LENGTH } from 'app/foundation/constants/input.constant
  */
 type LanguageInternals = ProgrammingExerciseLanguageComponent & {
     packageNameField: Signal<NgModel | undefined>;
+    changeDetectorRef: ChangeDetectorRef;
 };
 const internals = (c: ProgrammingExerciseLanguageComponent): LanguageInternals => c as LanguageInternals;
 
@@ -141,6 +142,14 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         expect(packageNameInput.maxLength).toBe(MAX_PACKAGE_NAME_LENGTH);
         vi.spyOn(internals(comp), 'packageNameField').mockReturnValue({ valid: true } as NgModel);
         expect(comp.isPackageNameValid()).toBe(true);
+    });
+
+    it('should refresh the section when a package name was generated outside it', () => {
+        const markForCheck = vi.spyOn(internals(comp).changeDetectorRef, 'markForCheck');
+
+        comp.showGeneratedPackageName();
+
+        expect(markForCheck).toHaveBeenCalledOnce();
     });
 
     it('should report a package name typed by the instructor, so it is no longer generated', () => {

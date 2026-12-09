@@ -35,6 +35,7 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
     packageNamePattern: '',
     packageNameEditedByUser: false,
     onPackageNameEdited(): void {},
+    onPackageNameGenerated(): void {},
     packageNameRequired: false,
     problemStatementLoaded: false,
     projectTypes: [],

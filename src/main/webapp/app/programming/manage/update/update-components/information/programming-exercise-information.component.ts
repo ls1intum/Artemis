@@ -352,6 +352,7 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
         if (!this.isImport() && !this.programmingExerciseCreationConfig().packageNameEditedByUser) {
             // The generated package name follows the short name until the instructor types their own
             this.programmingExercise().packageName = deriveDefaultPackageName(this.programmingExercise()) ?? this.programmingExercise().packageName;
+            this.programmingExerciseCreationConfig().onPackageNameGenerated();
         }
 
         this.updateIsShortNameValid();

@@ -197,6 +197,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     staticCodeAnalysisChanged = () => this.onStaticCodeAnalysisChanged();
     packageNameEdited = () => (this.packageNameEditedByUser = true);
     packageNameEditedByUser = false;
+    packageNameGenerated = () => this.exerciseLanguageComponent()?.showGeneratedPackageName();
 
     auxiliaryRepositoryDuplicateNames = false;
     auxiliaryRepositoryDuplicateDirectories = false;
@@ -1166,6 +1167,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     private updateDefaultPackageName() {
         if (this.isSimpleMode() && this.isCreate && !this.packageNameEditedByUser) {
             this.programmingExercise.packageName = deriveDefaultPackageName(this.programmingExercise) ?? this.programmingExercise.packageName;
+            this.packageNameGenerated();
         }
     }
 
@@ -1787,6 +1789,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.packageNamePattern = this.packageNamePattern;
         config.packageNameEditedByUser = this.packageNameEditedByUser;
         config.onPackageNameEdited = this.packageNameEdited;
+        config.onPackageNameGenerated = this.packageNameGenerated;
         config.supportedLanguages = this.supportedLanguages;
         config.selectedProgrammingLanguage = this.selectedProgrammingLanguage;
         config.onProgrammingLanguageChange = this.programmingLanguageChanged;
