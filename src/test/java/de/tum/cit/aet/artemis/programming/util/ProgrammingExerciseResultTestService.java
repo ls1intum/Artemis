@@ -62,9 +62,9 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 import de.tum.cit.aet.artemis.programming.dto.BuildResultNotification;
 import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingService;
 import de.tum.cit.aet.artemis.programming.service.StaticCodeAnalysisService;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
@@ -136,7 +136,7 @@ public class ProgrammingExerciseResultTestService {
     private ParticipationUtilService participationUtilService;
 
     @Autowired
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Value("${artemis.temp-path}")
     private Path tempPath;
@@ -192,7 +192,7 @@ public class ProgrammingExerciseResultTestService {
         // Make sure we only have one participation
         var participations = participationRepository.findByExerciseId(programmingExercise.getId());
         for (ProgrammingExerciseStudentParticipation participation : participations) {
-            participationVCSAccessTokenRepository.deleteByParticipationId(participation.getId());
+            studentGitTokenRepository.deleteByParticipationId(participation.getId());
         }
         participationRepository.deleteAll(participations);
         programmingExerciseStudentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, loginName);
