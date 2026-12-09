@@ -66,6 +66,21 @@ class FeatureToggleInitializationTest {
         assertThat(reinitializedService.isFeatureEnabled(Feature.SmartQuizzes)).isTrue();
     }
 
+    @Test
+    void examSupervisionDefaultsToDisabledAndKeepsAnExistingEnabledChoice() {
+        var provider = new LocalDataProviderService();
+        var websocket = mock(WebsocketMessagingService.class);
+        var profiles = mock(ProfileService.class);
+        var rateLimit = mock(RateLimitConfigurationService.class);
+        var service = new FeatureToggleService(websocket, provider, profiles, rateLimit, false, false, false, false);
+
+        assertThat(service.disabledFeatures()).contains(Feature.ExamSupervision);
+        service.enableFeature(Feature.ExamSupervision);
+
+        var reinitializedService = new FeatureToggleService(websocket, provider, profiles, rateLimit, false, false, false, false);
+        assertThat(reinitializedService.isFeatureEnabled(Feature.ExamSupervision)).isTrue();
+    }
+
     @ParameterizedTest
     @CsvSource({ ",,false", ",true,true", ",false,false", "true,,true", "false,,false", "true,false,true", "false,true,false", "true,true,true", "false,false,false" })
     void startupAppliesTheConfiguredFeatureValue(Boolean configured, Boolean saved, boolean expected) {
