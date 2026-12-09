@@ -824,6 +824,8 @@ class TestRepositoryFilesTest {
             "|<project><properties><ares.version>2.2.1</ares.version></properties><dependencies><dependency><artifactId>other</artifactId><exclusions>"
                     + "<exclusion><groupId>de.tum.in.ase</groupId><artifactId>artemis-java-test-sandbox</artifactId></exclusion></exclusions>"
                     + "</dependency></dependencies></project>|false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [current: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']"
+                    + "\\ndependencies { testImplementation(/$deps.current['note']/.tokenize('[')[0]) }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndependencies { def note = 'a name: /artemis-java-test-sandbox/ b' }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef legacy = $/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/$\\ndependencies { testImplementation legacy }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
@@ -1007,6 +1009,22 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void readsADependencyAndAVersionOnlyWhereTheBuildDeclaresThem() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        // A dependencyManagement only pins the version of a dependency that is declared elsewhere, so the library is no dependency of this build.
+        String managed = "<project><properties><ares.version>2.2.1</ares.version></properties><dependencyManagement><dependencies><dependency>"
+                + "<groupId>de.tum.in.ase</groupId><artifactId>artemis-java-test-sandbox</artifactId></dependency></dependencies></dependencyManagement></project>";
+        assertThat(evaluate(sources, new BuildFiles(null, managed)).unsupportedReasons()).isEmpty();
+        // The text of a CDATA section is no markup, so a tag within it opens no element and hides no property of the project.
+        String cdata = "<project><description><![CDATA[<tag>]]></description><properties><ares.version>2.2.1</ares.version></properties></project>";
+        assertThat(TestRepositoryFiles.parseAresVersion(null, cdata)).contains("2.2.1");
+        // A comment between the names of a receiver does not hide it, so the write to the map of its own still sets no project property.
+        assertThat(TestRepositoryFiles.parseAresVersion("ext { aresVersion = '2.2.1' }\nversions. /* note */ aresVersion = '2.3.0'\n", null)).contains("2.2.1");
+        // Groovy closes a string of tripled quotes with the last three quotes of a run, so the pin after it is code.
+        assertThat(TestRepositoryFiles.parseAresVersion("def label = \"${\"\"\"a\"\"\"\"}\"\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+    }
+
+    @Test
     void readsTheAresVersionOnlyWhereTheBuildReadsIt() {
         Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
         // A write to a map of its own sets no project property, so it neither pins the version nor disagrees with the pin that does.
@@ -1025,7 +1043,7 @@ class TestRepositoryFilesTest {
     @Test
     void namesTheBuildFileThatRefersToAres1OrPinsNoVersion() {
         Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
-        String ares1Pom = "<dependency><artifactId>artemis-java-test-sandbox</artifactId></dependency>";
+        String ares1Pom = "<project><dependencies><dependency><artifactId>artemis-java-test-sandbox</artifactId></dependency></dependencies></project>";
         String ares1Gradle = "dependencies { testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\n";
 
         assertThat(evaluate(sources, new BuildFiles(null, ares1Pom)).unsupportedReasons()).containsExactly(new UnsupportedReason("pom.xml", UnsupportedReasonType.ARES_1),
