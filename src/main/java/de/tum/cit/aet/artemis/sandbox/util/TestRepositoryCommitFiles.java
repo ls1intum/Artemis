@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.MatchResult;
 
 import org.eclipse.jgit.api.Git;
@@ -131,6 +132,28 @@ public final class TestRepositoryCommitFiles {
             }
         }
         return javaSources;
+    }
+
+    /**
+     * Lists the paths a commit has taken, to find one for a new file. The directories count, because a file cannot have the path of a directory either.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the path of every file, directory, symbolic link and submodule of the commit
+     * @throws IOException if the tree cannot be read
+     */
+    public static Set<String> takenPaths(Repository repository, RevTree tree) throws IOException {
+        Set<String> paths = new TreeSet<>();
+        try (TreeWalk treeWalk = new TreeWalk(repository)) {
+            treeWalk.addTree(tree);
+            while (treeWalk.next()) {
+                paths.add(treeWalk.getPathString());
+                if (treeWalk.isSubtree()) {
+                    treeWalk.enterSubtree();
+                }
+            }
+        }
+        return paths;
     }
 
     /**

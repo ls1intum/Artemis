@@ -1,0 +1,199 @@
+package de.tum.cit.aet.artemis.sandbox.service;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.revwalk.RevTree;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+
+import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
+import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
+import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.exception.GitException;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
+import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
+import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
+import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionEnabled;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.BuildOutcome;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.TestOutcome;
+import de.tum.cit.aet.artemis.sandbox.util.AresViolationMessages;
+import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryCommitFiles;
+
+/**
+ * Reads what a policy suggestion is made from: the problem statement, the template, solution and tests repository, and the latest build result of the template
+ * and of the solution, with the accesses Ares blocked in them.
+ * <p>
+ * The repositories are read from their bare repositories on the server, the template and the solution from the head commit of their branch. The build results
+ * are the latest ones that exist; they can be older than the repositories, so the suggestion reports the commit and the date of each.
+ */
+@Conditional({ SandboxEnabled.class, SandboxPolicySuggestionEnabled.class })
+@Lazy
+@Service
+public class SandboxPolicySuggestionInputService {
+
+    private static final Logger log = LoggerFactory.getLogger(SandboxPolicySuggestionInputService.class);
+
+    private static final String GRADLE_BUILD_FILE = "build.gradle";
+
+    private static final String MAVEN_BUILD_FILE = "pom.xml";
+
+    /** The lines kept from the end of the log of a build that failed before the tests ran; the error that stopped a build stands at its end. */
+    private static final int MAX_LOG_LINES = 60;
+
+    private final BareGitRepositoryService bareGitRepositoryService;
+
+    private final SandboxConfigurationService configurationService;
+
+    private final ResultRepository resultRepository;
+
+    private final ProgrammingSubmissionRepository programmingSubmissionRepository;
+
+    private final TestCaseFeedbackRepository testCaseFeedbackRepository;
+
+    private final BuildLogEntryService buildLogEntryService;
+
+    public SandboxPolicySuggestionInputService(BareGitRepositoryService bareGitRepositoryService, SandboxConfigurationService configurationService,
+            ResultRepository resultRepository, ProgrammingSubmissionRepository programmingSubmissionRepository, TestCaseFeedbackRepository testCaseFeedbackRepository,
+            BuildLogEntryService buildLogEntryService) {
+        this.bareGitRepositoryService = bareGitRepositoryService;
+        this.configurationService = configurationService;
+        this.resultRepository = resultRepository;
+        this.programmingSubmissionRepository = programmingSubmissionRepository;
+        this.testCaseFeedbackRepository = testCaseFeedbackRepository;
+        this.buildLogEntryService = buildLogEntryService;
+    }
+
+    /**
+     * Reads the exercise for a suggestion.
+     *
+     * @param exercise the programming exercise, with its template and solution participation
+     * @param snapshot the commit of the tests repository the suggestion is made for
+     * @return what was read
+     */
+    public PolicySuggestionInput collect(ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot) {
+        String branch = configurationService.repositoryBranch(exercise);
+        Map<String, String> testFiles = withBuildFiles(snapshot.buildFiles(), snapshot.javaSources());
+        List<BuildOutcome> builds = List.of(latestBuild(PolicySuggestionBuild.TEMPLATE, exercise.getTemplateParticipation()),
+                latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation()));
+        return new PolicySuggestionInput(exercise.getProblemStatement(), filesOf(exercise.getVcsTemplateRepositoryUri(), branch, exercise),
+                filesOf(exercise.getVcsSolutionRepositoryUri(), branch, exercise), testFiles, builds);
+    }
+
+    /**
+     * @param exercise the programming exercise
+     * @return the head commit of the tests repository; empty if the exercise has no tests repository, the repository has no commit or it cannot be read
+     */
+    public Optional<String> testsHeadCommit(ProgrammingExercise exercise) {
+        LocalVCRepositoryUri repositoryUri = exercise.getVcsTestRepositoryUri();
+        if (repositoryUri == null) {
+            return Optional.empty();
+        }
+        String branch = configurationService.repositoryBranch(exercise);
+        try (Repository repository = bareGitRepositoryService.getBareRepository(repositoryUri, branch, false)) {
+            return Optional.ofNullable(repository.resolve(Constants.R_HEADS + branch)).map(ObjectId::name);
+        }
+        catch (IOException | GitException e) {
+            log.warn("Could not read the head commit of the tests repository of exercise {}", exercise.getId(), e);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * @return the Java sources and the build files of the head commit of a repository, by their path; empty if the repository cannot be read, so that a
+     *         suggestion can still be made from the rest
+     */
+    private Map<String, String> filesOf(@Nullable LocalVCRepositoryUri repositoryUri, String branch, ProgrammingExercise exercise) {
+        if (repositoryUri == null) {
+            return Map.of();
+        }
+        try (Repository repository = bareGitRepositoryService.getBareRepository(repositoryUri, branch, false); RevWalk revWalk = new RevWalk(repository)) {
+            ObjectId head = repository.resolve(Constants.R_HEADS + branch);
+            if (head == null) {
+                return Map.of();
+            }
+            RevTree tree = revWalk.parseCommit(head).getTree();
+            return withBuildFiles(TestRepositoryCommitFiles.buildFiles(repository, tree), TestRepositoryCommitFiles.javaSources(repository, tree));
+        }
+        catch (IOException | GitException e) {
+            log.warn("Could not read the repository {} of exercise {} for a policy suggestion", repositoryUri, exercise.getId(), e);
+            return Map.of();
+        }
+    }
+
+    private static Map<String, String> withBuildFiles(BuildFiles buildFiles, Map<String, String> javaSources) {
+        Map<String, String> files = new LinkedHashMap<>();
+        if (buildFiles.gradleBuild() != null) {
+            files.put(GRADLE_BUILD_FILE, buildFiles.gradleBuild());
+        }
+        if (buildFiles.mavenPom() != null) {
+            files.put(MAVEN_BUILD_FILE, buildFiles.mavenPom());
+        }
+        files.putAll(javaSources);
+        return files;
+    }
+
+    /**
+     * Reads the latest build result of a repository: its test cases with the accesses Ares blocked, and the end of the build log if the build failed before
+     * the tests ran.
+     */
+    private BuildOutcome latestBuild(PolicySuggestionBuild build, @Nullable ProgrammingExerciseParticipation participation) {
+        Optional<Result> latest = participation == null ? Optional.empty() : resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId());
+        if (latest.isEmpty()) {
+            return BuildOutcome.none(build);
+        }
+        Result result = latest.get();
+        Optional<ProgrammingSubmission> submission = programmingSubmissionRepository.findByResultId(result.getId());
+        List<TestOutcome> tests = new ArrayList<>();
+        for (TestCaseFeedback feedback : testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(result.getId())) {
+            String message = feedback.getMessageText();
+            boolean passed = Boolean.TRUE.equals(feedback.isPositive());
+            tests.add(new TestOutcome(feedback.getTestCase().getTestClass(), feedback.getTestCase().getTestName(), passed, message,
+                    passed ? List.of() : AresViolationMessages.parse(message)));
+        }
+        tests.sort(Comparator.comparing((TestOutcome test) -> String.valueOf(test.testClass())).thenComparing(TestOutcome::testName));
+        boolean buildFailed = submission.map(ProgrammingSubmission::isBuildFailed).orElse(false);
+        String logTail = buildFailed ? logTail(submission.get()) : null;
+        return new BuildOutcome(build, submission.map(ProgrammingSubmission::getCommitHash).orElse(null), result.getCompletionDate(), true, buildFailed, List.copyOf(tests),
+                logTail);
+    }
+
+    private @Nullable String logTail(ProgrammingSubmission submission) {
+        try {
+            List<BuildLogEntry> entries = buildLogEntryService.getLatestBuildLogs(submission);
+            if (entries.isEmpty()) {
+                return null;
+            }
+            return entries.subList(Math.max(0, entries.size() - MAX_LOG_LINES), entries.size()).stream().map(BuildLogEntry::getLog).collect(Collectors.joining("\n"));
+        }
+        catch (RuntimeException e) {
+            // A build log that is gone or cannot be read is no reason to give up: the test results say more about blocked accesses anyway.
+            log.warn("Could not read the build log of submission {} for a policy suggestion", submission.getId(), e);
+            return null;
+        }
+    }
+}

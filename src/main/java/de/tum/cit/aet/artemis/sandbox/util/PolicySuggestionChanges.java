@@ -1,0 +1,470 @@
+package de.tum.cit.aet.artemis.sandbox.util;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Predicate;
+
+import org.jspecify.annotations.Nullable;
+
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.CommandPermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.FilePermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.NetworkPermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.PackagePermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.ThreadPermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
+
+/**
+ * Builds the change of the security policies that gives each test the resource accesses a checked answer of the language model names. The model only says
+ * what a test needs; which policy files are written and which tests use them is decided here, the same way for every answer:
+ * <ul>
+ * <li>A test keeps everything its policy permits and gets what it needs in addition. A test whose policy already permits what it needs is not changed.</li>
+ * <li>Tests that use the same policy and need the same end up in one policy. If these are all tests of their policy, the policy itself is changed; otherwise a
+ * new policy is written next to it and the tests are moved to it, so that no other test gets more than before.</li>
+ * <li>The test cases of a class that cannot have a {@code @Policy} annotation of their own, see {@link PolicyAssignments}, follow the class annotation, so
+ * they all get what any of them needs.</li>
+ * </ul>
+ * Whether the tests repository accepts the change, e.g. the rules of {@link PolicyChangeRules} for inherited test methods, is checked like for a change of the
+ * policy editor.
+ */
+public final class PolicySuggestionChanges {
+
+    private static final String NEW_POLICY_NAME = "SecurityPolicy";
+
+    private static final String NEW_POLICY_EXTENSION = ".yaml";
+
+    private PolicySuggestionChanges() {
+        throw new UnsupportedOperationException("Utility class");
+    }
+
+    /**
+     * A test that a change assigns to a policy or releases from one.
+     *
+     * @param entry      a test class for all of its test cases, or {@code Class#method} for a single test case
+     * @param policyPath the path of the policy
+     * @param assigned   whether the test uses the policy after the change; otherwise it no longer does
+     */
+    public record AssignmentChange(String entry, String policyPath, boolean assigned) {
+    }
+
+    /**
+     * What is built from an answer.
+     *
+     * @param change            the change of the policies; null if the policies already permit everything the answer names, or if there are problems
+     * @param policyPathsByTest the policies that the test cases of each test of the answer use after the change, by the test as the answer names it
+     * @param assignmentChanges the tests the change assigns to another policy
+     * @param problems          why no change can be built, one sentence each
+     */
+    public record Built(@Nullable SandboxPolicyChangeDTO change, Map<String, List<String>> policyPathsByTest, List<AssignmentChange> assignmentChanges, List<String> problems) {
+    }
+
+    /**
+     * The resource accesses of a policy or of a test, each resource once. Two of them are equal if they permit the same, in any order.
+     */
+    private record Access(Map<String, FilePermissionDTO> files, Map<String, NetworkPermissionDTO> network, Map<List<String>, CommandPermissionDTO> commands,
+            Map<String, ThreadPermissionDTO> threads, Map<String, PackagePermissionDTO> packages) {
+
+        private static final Access NONE = of(List.of(), List.of(), List.of(), List.of(), List.of());
+
+        private static Access of(SandboxPolicyDocumentDTO document) {
+            return of(document.files(), document.network(), document.commands(), document.threads(), document.packages());
+        }
+
+        private static Access of(List<FilePermissionDTO> files, List<NetworkPermissionDTO> network, List<CommandPermissionDTO> commands, List<ThreadPermissionDTO> threads,
+                List<PackagePermissionDTO> packages) {
+            Access access = new Access(new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>(), new LinkedHashMap<>());
+            files.forEach(file -> access.files.merge(file.path(), file, Access::both));
+            network.forEach(endpoint -> access.network.merge(endpoint.host() + " " + endpoint.port(), endpoint, Access::both));
+            commands.forEach(command -> {
+                List<String> key = new ArrayList<>(List.of(command.command()));
+                key.addAll(command.arguments());
+                access.commands.putIfAbsent(key, command);
+            });
+            threads.forEach(thread -> access.threads.merge(thread.threadClass(), thread,
+                    (first, second) -> new ThreadPermissionDTO(first.threadClass(), Math.max(first.maxThreads(), second.maxThreads()))));
+            packages.forEach(permission -> access.packages.putIfAbsent(permission.packageName(), permission));
+            return access;
+        }
+
+        /**
+         * @return everything this and the other access permit, in the order of this one, followed by what only the other one permits
+         */
+        private Access plus(Access other) {
+            return of(joined(files.values(), other.files.values()), joined(network.values(), other.network.values()), joined(commands.values(), other.commands.values()),
+                    joined(threads.values(), other.threads.values()), joined(packages.values(), other.packages.values()));
+        }
+
+        private static <T> List<T> joined(Iterable<T> first, Iterable<T> second) {
+            List<T> joined = new ArrayList<>();
+            first.forEach(joined::add);
+            second.forEach(joined::add);
+            return joined;
+        }
+
+        private static FilePermissionDTO both(FilePermissionDTO first, FilePermissionDTO second) {
+            return new FilePermissionDTO(first.path(), first.read() || second.read(), first.overwrite() || second.overwrite(), first.create() || second.create(),
+                    first.execute() || second.execute(), first.delete() || second.delete());
+        }
+
+        private static NetworkPermissionDTO both(NetworkPermissionDTO first, NetworkPermissionDTO second) {
+            return new NetworkPermissionDTO(first.host(), first.port(), first.open() || second.open(), first.send() || second.send(), first.receive() || second.receive());
+        }
+
+        private SandboxPolicyDocumentDTO in(SandboxPolicyDocumentDTO document, String policyPath, List<String> testClasses) {
+            return new SandboxPolicyDocumentDTO(policyPath, document.languageConfiguration(), document.supervisedPackage(), document.mainClass(), testClasses,
+                    List.copyOf(files.values()), List.copyOf(network.values()), List.copyOf(commands.values()), List.copyOf(threads.values()), List.copyOf(packages.values()),
+                    document.timeouts());
+        }
+    }
+
+    /**
+     * The test cases that use one policy and end up with the same accesses.
+     *
+     * @param basePath the policy they use; null if they use the strict default policy of Ares, without a policy file
+     * @param target   what their policy permits after the change
+     */
+    private record Group(@Nullable String basePath, Access target) {
+    }
+
+    /**
+     * @param languageConfiguration the language configuration of the document
+     * @param test                  the accesses of a test
+     * @return a policy document that permits the accesses, without a path and without test classes, e.g. to check its values
+     */
+    static SandboxPolicyDocumentDTO documentOf(String languageConfiguration, TestPermissions test) {
+        return new SandboxPolicyDocumentDTO("", languageConfiguration, null, null, List.of(),
+                test.files().stream().map(file -> new FilePermissionDTO(file.path(), file.read(), file.overwrite(), file.create(), file.execute(), file.delete())).toList(),
+                test.network().stream().map(endpoint -> new NetworkPermissionDTO(endpoint.host(), endpoint.port(), endpoint.open(), endpoint.send(), endpoint.receive())).toList(),
+                test.commands().stream().map(command -> new CommandPermissionDTO(command.command(), command.arguments())).toList(),
+                test.threads().stream().map(thread -> new ThreadPermissionDTO(thread.threadClass(), thread.maxThreads())).toList(),
+                test.packages().stream().map(permission -> new PackagePermissionDTO(permission.packageName())).toList(), List.of());
+    }
+
+    /**
+     * Builds the change that gives the tests of a checked answer what they need.
+     *
+     * @param policies  the policies of the commit the change is based on
+     * @param structure the test classes of that commit
+     * @param tests     the accesses each test needs, checked by {@link PolicySuggestionAnswers#check}
+     * @param pathTaken whether a file of the tests repository already has a path, so that no new policy is written over it
+     * @return the change with the policies the tests use afterwards, or the problems
+     */
+    public static Built build(SandboxPoliciesDTO policies, SandboxTestStructureDTO structure, List<TestPermissions> tests, Predicate<String> pathTaken) {
+        Assignments assignments = new Assignments(policies, structure);
+        List<String> problems = new ArrayList<>();
+        Map<Group, List<String>> groups = groups(assignments, needsByTestCase(assignments, tests), problems);
+        if (!problems.isEmpty()) {
+            return new Built(null, Map.of(), List.of(), List.copyOf(problems));
+        }
+        Map<Group, String> paths = paths(assignments, groups, pathTaken);
+        // The test cases that move to another policy than the one they use.
+        Map<String, String> moved = new LinkedHashMap<>();
+        groups.forEach((group, testCases) -> {
+            if (!paths.get(group).equals(group.basePath())) {
+                testCases.forEach(testCase -> moved.put(testCase, paths.get(group)));
+            }
+        });
+        Map<String, List<String>> entries = entriesAfter(assignments, moved);
+        List<SandboxPolicyChangeDTO.PolicyChangeDTO> changed = new ArrayList<>();
+        List<AssignmentChange> assignmentChanges = new ArrayList<>();
+        for (SandboxPoliciesDTO.PolicyDTO policy : policies.policies()) {
+            Group inPlace = groups.keySet().stream().filter(group -> policy.policyPath().equals(group.basePath()) && policy.policyPath().equals(paths.get(group))).findFirst()
+                    .orElse(null);
+            Optional<List<String>> reassigned = reassignedTests(policy, entries);
+            if (policy.document() != null && (inPlace != null || reassigned.isPresent())) {
+                List<String> assigned = reassigned.orElse(policy.assignedTests());
+                Access access = inPlace != null ? inPlace.target() : Access.of(policy.document());
+                List<String> testClasses = declaredTestClasses(policy.document().testClasses(), assigned, extraClasses(policy));
+                changed.add(new SandboxPolicyChangeDTO.PolicyChangeDTO(policy.policyPath(), access.in(policy.document(), policy.policyPath(), testClasses), assigned));
+                policy.assignedTests().stream().filter(entry -> !assigned.contains(entry))
+                        .forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), false)));
+                assigned.stream().filter(entry -> !policy.assignedTests().contains(entry))
+                        .forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, policy.policyPath(), true)));
+            }
+        }
+        for (Map.Entry<Group, String> path : paths.entrySet()) {
+            Group group = path.getKey();
+            if (path.getValue().equals(group.basePath())) {
+                continue;
+            }
+            SandboxPoliciesDTO.PolicyDTO base = group.basePath() == null ? null : assignments.policy(group.basePath());
+            SandboxPolicyDocumentDTO template = base != null ? base.document() : policies.newPolicyTemplate();
+            List<String> assigned = entries.getOrDefault(path.getValue(), List.of());
+            List<String> testClasses = declaredTestClasses(template.testClasses(), assigned, base == null ? List.of() : extraClasses(base));
+            changed.add(new SandboxPolicyChangeDTO.PolicyChangeDTO(null, group.target().in(template, path.getValue(), testClasses), assigned));
+            assigned.forEach(entry -> assignmentChanges.add(new AssignmentChange(entry, path.getValue(), true)));
+        }
+        SandboxPolicyChangeDTO change = changed.isEmpty() ? null : new SandboxPolicyChangeDTO(policies.baseCommitHash(), null, List.copyOf(changed), List.of());
+        return new Built(change, policyPathsByTest(assignments, tests, moved), List.copyOf(assignmentChanges), List.of());
+    }
+
+    /**
+     * @param entries the entries of the policies after the change, see {@link #entriesAfter}
+     * @return the tests the policy lists after the change, if they are other tests than before; the same tests in another order are no change
+     */
+    private static Optional<List<String>> reassignedTests(SandboxPoliciesDTO.PolicyDTO policy, Map<String, List<String>> entries) {
+        return Optional.ofNullable(entries.get(policy.policyPath())).filter(after -> !new HashSet<>(after).equals(new HashSet<>(policy.assignedTests())));
+    }
+
+    /**
+     * Which policy each test case uses in the commit the change is based on.
+     */
+    private static final class Assignments {
+
+        private final Map<String, SandboxTestStructureDTO.TestClassDTO> classes = new TreeMap<>();
+
+        private final Map<String, SandboxPoliciesDTO.PolicyDTO> policies = new LinkedHashMap<>();
+
+        /** The policy of each entry, see {@link PolicyAssignments}. */
+        private final Map<String, String> pathsByEntry = new LinkedHashMap<>();
+
+        private final boolean canCreatePolicies;
+
+        private Assignments(SandboxPoliciesDTO policies, SandboxTestStructureDTO structure) {
+            structure.testClasses().stream().filter(testClass -> testClass.testClass() && !testClass.switchedOff())
+                    .forEach(testClass -> classes.put(testClass.qualifiedName(), testClass));
+            policies.policies().forEach(policy -> {
+                this.policies.put(policy.policyPath(), policy);
+                policy.assignedTests().forEach(entry -> pathsByEntry.put(entry, policy.policyPath()));
+            });
+            canCreatePolicies = policies.newPolicyTemplate() != null;
+        }
+
+        private SandboxPoliciesDTO.PolicyDTO policy(String path) {
+            return policies.get(path);
+        }
+
+        /**
+         * @param testCase a test case as {@code Class#method}
+         * @return the path of the policy it uses; null if it uses none
+         */
+        private @Nullable String pathOf(String testCase) {
+            String ofClass = pathsByEntry.get(PolicyAssignments.testClassOf(testCase));
+            return ofClass != null ? ofClass : pathsByEntry.get(testCase);
+        }
+
+        /**
+         * @param entry a test class or {@code Class#method}
+         * @return the test cases of the entry a policy can be assigned to, each as {@code Class#method}
+         */
+        private List<String> testCasesOf(String entry) {
+            SandboxTestStructureDTO.TestClassDTO testClass = classes.get(PolicyAssignments.testClassOf(entry));
+            if (testClass == null) {
+                return List.of();
+            }
+            if (entry.indexOf(PolicyAssignments.METHOD_SEPARATOR) >= 0) {
+                return List.of(entry);
+            }
+            return PolicySuggestionAnswers.assignableCases(testClass).stream().map(testCase -> entry + PolicyAssignments.METHOD_SEPARATOR + testCase).toList();
+        }
+
+        /**
+         * @return the test cases that use a policy, each as {@code Class#method}
+         */
+        private Set<String> testCasesUsing(String policyPath) {
+            Set<String> testCases = new LinkedHashSet<>();
+            policies.get(policyPath).assignedTests().forEach(entry -> {
+                List<String> ofEntry = testCasesOf(entry);
+                // A test of a class that the structure does not list still uses the policy, so the policy is never taken to be free of other tests.
+                testCases.addAll(ofEntry.isEmpty() ? List.of(entry) : ofEntry);
+            });
+            return testCases;
+        }
+    }
+
+    /**
+     * What each test case needs. A test class of the answer stands for all of its test cases, and the test cases that follow the class annotation get what
+     * any of them needs.
+     *
+     * @return the accesses by test case, as {@code Class#method}, in the order of the answer
+     */
+    private static Map<String, Access> needsByTestCase(Assignments assignments, List<TestPermissions> tests) {
+        Map<String, Access> needs = new LinkedHashMap<>();
+        for (TestPermissions test : tests) {
+            Access access = Access.of(documentOf("", test));
+            assignments.testCasesOf(test.test()).forEach(testCase -> needs.merge(testCase, access, Access::plus));
+        }
+        for (SandboxTestStructureDTO.TestClassDTO testClass : assignments.classes.values()) {
+            Set<String> classBound = new LinkedHashSet<>(testClass.overloadedCases());
+            classBound.addAll(testClass.inheritedCases());
+            classBound.removeAll(testClass.fixedCases());
+            List<String> bound = classBound.stream().map(testCase -> testClass.qualifiedName() + PolicyAssignments.METHOD_SEPARATOR + testCase).toList();
+            bound.stream().map(needs::get).filter(Objects::nonNull).reduce(Access::plus).ifPresent(shared -> bound.forEach(testCase -> needs.put(testCase, shared)));
+        }
+        return needs;
+    }
+
+    /**
+     * Groups the test cases whose policy has to change by their policy and what it has to permit afterwards.
+     *
+     * @param problems takes the reasons why a test case cannot get what it needs
+     * @return the test cases of each group, in the order of the answer
+     */
+    private static Map<Group, List<String>> groups(Assignments assignments, Map<String, Access> needs, List<String> problems) {
+        Map<Group, List<String>> groups = new LinkedHashMap<>();
+        needs.forEach((testCase, need) -> {
+            String basePath = assignments.pathOf(testCase);
+            SandboxPolicyDocumentDTO document = basePath == null ? null : assignments.policy(basePath).document();
+            if (basePath != null && document == null) {
+                problems.add("The policy " + basePath + " of the test " + testCase
+                        + " cannot be changed here, because the policy editor shows it read-only. Change it in the repository.");
+                return;
+            }
+            Access base = document == null ? Access.NONE : Access.of(document);
+            Access target = base.plus(need);
+            if (target.equals(base)) {
+                return;
+            }
+            if (basePath == null && !assignments.canCreatePolicies) {
+                problems.add("The test " + testCase + " uses no policy file, and a new one cannot be created, because the build tool of the tests repository is not recognized.");
+                return;
+            }
+            groups.computeIfAbsent(new Group(basePath, target), _ -> new ArrayList<>()).add(testCase);
+        });
+        return groups;
+    }
+
+    /**
+     * Chooses the policy file of each group. If every test case of a policy changes, the largest of its groups keeps the file, so that the file does not stay
+     * behind without a test; every other group gets a new file next to it.
+     *
+     * @return the path of the policy of each group
+     */
+    private static Map<Group, String> paths(Assignments assignments, Map<Group, List<String>> groups, Predicate<String> pathTaken) {
+        Map<Group, String> paths = new LinkedHashMap<>();
+        Set<String> taken = new HashSet<>(assignments.policies.keySet());
+        String firstPolicy = assignments.policies.keySet().stream().findFirst().orElse("");
+        for (String basePath : assignments.policies.keySet()) {
+            List<Group> ofBase = groups.keySet().stream().filter(group -> basePath.equals(group.basePath())).toList();
+            Set<String> changing = new HashSet<>();
+            ofBase.forEach(group -> changing.addAll(groups.get(group)));
+            if (!ofBase.isEmpty() && changing.containsAll(assignments.testCasesUsing(basePath))) {
+                // Of several groups of the same size, the first one in the order of the answer.
+                Group largest = ofBase.stream().max(Comparator.comparingInt(group -> groups.get(group).size())).orElseThrow();
+                paths.put(largest, basePath);
+            }
+        }
+        for (Group group : groups.keySet()) {
+            if (!paths.containsKey(group)) {
+                String sibling = group.basePath() != null ? group.basePath() : firstPolicy;
+                String path = newPath(sibling.substring(0, sibling.lastIndexOf('/') + 1), taken, pathTaken);
+                taken.add(path);
+                paths.put(group, path);
+            }
+        }
+        // The groups in the order of the answer, whichever of them kept its file.
+        Map<Group, String> ordered = new LinkedHashMap<>();
+        groups.keySet().forEach(group -> ordered.put(group, paths.get(group)));
+        return ordered;
+    }
+
+    /**
+     * @param directory the directory of the new policy with its trailing separator; empty for the root of the repository
+     * @return the first free path of {@code SecurityPolicy2.yaml}, {@code SecurityPolicy3.yaml}, ..., the file names the policy editor gives its new policies
+     */
+    private static String newPath(String directory, Set<String> taken, Predicate<String> pathTaken) {
+        for (int number = 2;; number++) {
+            String path = directory + NEW_POLICY_NAME + number + NEW_POLICY_EXTENSION;
+            if (!taken.contains(path) && !pathTaken.test(path)) {
+                return path;
+            }
+        }
+    }
+
+    /**
+     * The tests each policy lists after the test cases moved. Only the classes with a moved test case are listed anew: a class that was assigned as a whole
+     * and moves as a whole stays one entry, so that test cases added to it later use its policy, and every other class is listed by its test cases.
+     *
+     * @param moved the new policy of each moved test case
+     * @return the entries by the path of their policy, for every policy whose entries change and for the new ones
+     */
+    private static Map<String, List<String>> entriesAfter(Assignments assignments, Map<String, String> moved) {
+        Set<String> affected = new LinkedHashSet<>();
+        moved.keySet().forEach(testCase -> affected.add(PolicyAssignments.testClassOf(testCase)));
+        Map<String, List<String>> entries = new LinkedHashMap<>();
+        assignments.policies.forEach((path, policy) -> {
+            List<String> kept = policy.assignedTests().stream().filter(entry -> !affected.contains(PolicyAssignments.testClassOf(entry))).toList();
+            if (kept.size() < policy.assignedTests().size()) {
+                entries.put(path, new ArrayList<>(kept));
+            }
+        });
+        for (String testClass : affected) {
+            Map<String, String> pathsAfter = new LinkedHashMap<>();
+            for (String testCase : assignments.testCasesOf(testClass)) {
+                String path = moved.getOrDefault(testCase, assignments.pathOf(testCase));
+                if (path != null) {
+                    pathsAfter.put(testCase, path);
+                }
+            }
+            Set<String> distinct = new HashSet<>(pathsAfter.values());
+            boolean wholeClass = assignments.pathsByEntry.containsKey(testClass) && distinct.size() == 1 && pathsAfter.size() == assignments.testCasesOf(testClass).size();
+            if (wholeClass) {
+                entries.computeIfAbsent(distinct.iterator().next(), _ -> new ArrayList<>()).add(testClass);
+            }
+            else {
+                pathsAfter.forEach((testCase, path) -> entries.computeIfAbsent(path, _ -> new ArrayList<>()).add(testCase));
+            }
+        }
+        return entries;
+    }
+
+    /**
+     * The test classes a policy declares that are no classes of its tests, e.g. a helper class of the tests. They stay declared when the tests change.
+     */
+    private static List<String> extraClasses(SandboxPoliciesDTO.PolicyDTO policy) {
+        Set<String> classesOfTests = new HashSet<>();
+        policy.assignedTests().forEach(entry -> classesOfTests.add(PolicyAssignments.testClassOf(entry)));
+        return policy.document().testClasses().stream().filter(testClass -> testClass.indexOf(PolicyAssignments.METHOD_SEPARATOR) < 0 && !classesOfTests.contains(testClass))
+                .toList();
+    }
+
+    /**
+     * The test classes a policy declares, like the policy editor decides it: the classes of its tests and its extra classes. The classes the committed
+     * document lists keep their position, so that an unchanged list renders unchanged, and new ones follow in alphabetical order.
+     *
+     * @param previous     the classes the document lists
+     * @param tests        the tests the policy lists after the change
+     * @param extraClasses the classes that stay declared without a test, see {@link #extraClasses}
+     */
+    private static List<String> declaredTestClasses(List<String> previous, List<String> tests, List<String> extraClasses) {
+        Set<String> declared = new LinkedHashSet<>();
+        tests.forEach(entry -> declared.add(PolicyAssignments.testClassOf(entry)));
+        declared.addAll(extraClasses);
+        // A declaration of single test cases, e.g. pkg.Test#first, stays as it is while its class is still declared.
+        List<String> kept = previous.stream().filter(testClass -> declared.contains(PolicyAssignments.testClassOf(testClass))).toList();
+        List<String> result = new ArrayList<>(kept);
+        declared.stream().filter(testClass -> !kept.contains(testClass)).sorted().forEach(result::add);
+        return List.copyOf(result);
+    }
+
+    /**
+     * @return the policies that the test cases of each test of the answer use after the change, by the test as the answer names it; a test whose test cases
+     *         use no policy file has none
+     */
+    private static Map<String, List<String>> policyPathsByTest(Assignments assignments, List<TestPermissions> tests, Map<String, String> moved) {
+        Map<String, List<String>> paths = new LinkedHashMap<>();
+        for (TestPermissions test : tests) {
+            Set<String> ofTest = new LinkedHashSet<>();
+            for (String testCase : assignments.testCasesOf(test.test())) {
+                String path = moved.getOrDefault(testCase, assignments.pathOf(testCase));
+                if (path != null) {
+                    ofTest.add(path);
+                }
+            }
+            paths.put(test.test(), List.copyOf(ofTest));
+        }
+        return paths;
+    }
+}

@@ -1,0 +1,186 @@
+package de.tum.cit.aet.artemis.sandbox.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.nio.file.Path;
+import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.IntStream;
+
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
+import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
+import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
+import de.tum.cit.aet.artemis.programming.exception.GitException;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
+import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.BuildOutcome;
+import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
+
+/**
+ * Tests what {@link SandboxPolicySuggestionInputService} reads if a part of the exercise is missing or cannot be read: a suggestion is then made from the rest,
+ * so none of these cases may fail. The integration test of the resource covers an exercise that has everything.
+ */
+class SandboxPolicySuggestionInputServiceTest {
+
+    private static final String BRANCH = "main";
+
+    private static final long PARTICIPATION_ID = 5;
+
+    private static final long RESULT_ID = 7;
+
+    @TempDir
+    Path tempDir;
+
+    private BareGitRepositoryService bareGitRepositoryService;
+
+    private ResultRepository resultRepository;
+
+    private ProgrammingSubmissionRepository programmingSubmissionRepository;
+
+    private BuildLogEntryService buildLogEntryService;
+
+    private SandboxPolicySuggestionInputService service;
+
+    private ProgrammingExercise exercise;
+
+    @BeforeEach
+    void setUp() {
+        bareGitRepositoryService = mock(BareGitRepositoryService.class);
+        resultRepository = mock(ResultRepository.class);
+        programmingSubmissionRepository = mock(ProgrammingSubmissionRepository.class);
+        buildLogEntryService = mock(BuildLogEntryService.class);
+        SandboxConfigurationService configurationService = mock(SandboxConfigurationService.class);
+        when(configurationService.repositoryBranch(any())).thenReturn(BRANCH);
+        service = new SandboxPolicySuggestionInputService(bareGitRepositoryService, configurationService, resultRepository, programmingSubmissionRepository,
+                mock(TestCaseFeedbackRepository.class), buildLogEntryService);
+        exercise = mock(ProgrammingExercise.class);
+        when(exercise.getProblemStatement()).thenReturn("Sort the numbers.");
+    }
+
+    private static SandboxPolicyService.Snapshot snapshot(BuildFiles buildFiles) {
+        return new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, null, null, Map.of("test/SortingTest.java", "class SortingTest {}"), buildFiles, Set.of());
+    }
+
+    /** @return a bare repository without a commit, as a repository is right after its creation */
+    private Repository emptyRepository() throws Exception {
+        Path directory = tempDir.resolve("empty.git");
+        Git.init().setBare(true).setDirectory(directory.toFile()).setInitialBranch(BRANCH).call().close();
+        return new Repository(new FileRepositoryBuilder().setGitDir(directory.toFile()).setBare().setup(), directory, mock(LocalVCRepositoryUri.class));
+    }
+
+    private void theSolutionHasAFailedBuild() {
+        SolutionProgrammingExerciseParticipation participation = mock(SolutionProgrammingExerciseParticipation.class);
+        when(participation.getId()).thenReturn(PARTICIPATION_ID);
+        when(exercise.getSolutionParticipation()).thenReturn(participation);
+        Result result = new Result();
+        result.setId(RESULT_ID);
+        result.setCompletionDate(ZonedDateTime.now());
+        when(resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(PARTICIPATION_ID)).thenReturn(Optional.of(result));
+        ProgrammingSubmission submission = new ProgrammingSubmission();
+        submission.setBuildFailed(true);
+        submission.setCommitHash("c".repeat(40));
+        when(programmingSubmissionRepository.findByResultId(RESULT_ID)).thenReturn(Optional.of(submission));
+    }
+
+    @Test
+    void readsNothingOfARepositoryThatTheExerciseLacksOrThatCannotBeRead() {
+        LocalVCRepositoryUri solutionUri = mock(LocalVCRepositoryUri.class);
+        when(exercise.getVcsTemplateRepositoryUri()).thenReturn(null);
+        when(exercise.getVcsSolutionRepositoryUri()).thenReturn(solutionUri);
+        when(bareGitRepositoryService.getBareRepository(eq(solutionUri), anyString(), anyBoolean())).thenThrow(new GitException("The repository is gone"));
+
+        PolicySuggestionInput input = service.collect(exercise, snapshot(new BuildFiles(null, "<project/>")));
+
+        assertThat(input.problemStatement()).isEqualTo("Sort the numbers.");
+        assertThat(input.templateFiles()).isEmpty();
+        assertThat(input.solutionFiles()).isEmpty();
+        // The tests repository comes from the commit the suggestion is made for, with the build file of its build tool first.
+        assertThat(input.testFiles().keySet()).containsExactly("pom.xml", "test/SortingTest.java");
+        // Without a participation, there is no build to read.
+        assertThat(input.builds()).containsExactly(BuildOutcome.none(PolicySuggestionBuild.TEMPLATE), BuildOutcome.none(PolicySuggestionBuild.SOLUTION));
+    }
+
+    @Test
+    void readsNothingOfARepositoryWithoutACommit() throws Exception {
+        LocalVCRepositoryUri solutionUri = mock(LocalVCRepositoryUri.class);
+        when(exercise.getVcsSolutionRepositoryUri()).thenReturn(solutionUri);
+        when(bareGitRepositoryService.getBareRepository(eq(solutionUri), anyString(), anyBoolean())).thenReturn(emptyRepository());
+
+        PolicySuggestionInput input = service.collect(exercise, snapshot(new BuildFiles("plugins { id 'java' }", null)));
+
+        assertThat(input.solutionFiles()).isEmpty();
+        assertThat(input.testFiles().keySet()).containsExactly("build.gradle", "test/SortingTest.java");
+    }
+
+    @Test
+    void theTestsRepositoryHasNoHeadCommitIfItIsMissingEmptyOrUnreadable() throws Exception {
+        assertThat(service.testsHeadCommit(exercise)).isEmpty();
+
+        LocalVCRepositoryUri testsUri = mock(LocalVCRepositoryUri.class);
+        when(exercise.getVcsTestRepositoryUri()).thenReturn(testsUri);
+        when(bareGitRepositoryService.getBareRepository(eq(testsUri), anyString(), anyBoolean())).thenReturn(emptyRepository());
+        assertThat(service.testsHeadCommit(exercise)).isEmpty();
+
+        when(bareGitRepositoryService.getBareRepository(eq(testsUri), anyString(), anyBoolean())).thenThrow(new GitException("The repository is gone"));
+        assertThat(service.testsHeadCommit(exercise)).isEmpty();
+    }
+
+    @Test
+    void aFailedBuildKeepsTheEndOfItsLog() {
+        theSolutionHasAFailedBuild();
+        List<BuildLogEntry> log = IntStream.rangeClosed(1, 100).mapToObj(line -> new BuildLogEntry(ZonedDateTime.now(), "line " + line)).toList();
+        when(buildLogEntryService.getLatestBuildLogs(any())).thenReturn(log);
+
+        BuildOutcome solution = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
+
+        assertThat(solution.available()).isTrue();
+        assertThat(solution.buildFailed()).isTrue();
+        assertThat(solution.commitHash()).isEqualTo("c".repeat(40));
+        assertThat(solution.tests()).isEmpty();
+        // The error that stopped a build stands at the end of its log.
+        assertThat(solution.logTail()).startsWith("line 41\nline 42\n").endsWith("\nline 100").hasLineCount(60);
+    }
+
+    @Test
+    void aFailedBuildWithoutAReadableLogIsStillReportedAsFailed() {
+        theSolutionHasAFailedBuild();
+        when(buildLogEntryService.getLatestBuildLogs(any())).thenReturn(List.of());
+
+        BuildOutcome withoutLog = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
+
+        assertThat(withoutLog.buildFailed()).isTrue();
+        assertThat(withoutLog.logTail()).isNull();
+
+        when(buildLogEntryService.getLatestBuildLogs(any())).thenThrow(new IllegalStateException("The build log is gone"));
+
+        BuildOutcome withUnreadableLog = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
+
+        assertThat(withUnreadableLog.buildFailed()).isTrue();
+        assertThat(withUnreadableLog.logTail()).isNull();
+    }
+}

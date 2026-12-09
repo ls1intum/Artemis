@@ -359,6 +359,13 @@ artemis:
       max-pool-size: 4
       queue-capacity: 25
 
+  # The policy suggestion of the sandbox sends the repositories of an exercise, the solution included, to its preset,
+  # so it is always assigned explicitly (see artemis.llm).
+  sandbox:
+    policy-suggestion:
+      enabled: false
+      # llm-preset: selfhosted
+
   weaviate:
     enabled: false
 

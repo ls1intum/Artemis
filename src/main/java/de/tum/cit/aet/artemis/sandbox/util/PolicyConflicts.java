@@ -215,6 +215,29 @@ public final class PolicyConflicts {
         }
     }
 
+    /**
+     * Requires that the tests repository still has a commit as its head commit. A change that was made for everything the commit holds, like a suggested one
+     * for what its tests do, is refused once anything was pushed, whereas {@link #requireUnchangedSince(Repository, String)} only looks at the policies.
+     *
+     * @param repository the checked-out exercise-tests repository
+     * @param commitHash the commit the change was made for
+     * @throws IOException       if the repository cannot be read
+     * @throws ConflictException if the head commit is another one
+     */
+    public static void requireHead(Repository repository, String commitHash) throws IOException {
+        ObjectId head = repository.resolve(Constants.HEAD);
+        if (head == null || !head.name().equals(commitHash)) {
+            throw repositoryChanged();
+        }
+    }
+
+    /**
+     * @return the refusal of a change that was made for another commit than the head commit of the tests repository
+     */
+    public static ConflictException repositoryChanged() {
+        return new ConflictException("The tests repository changed after this change was made for it. Suggest the policies again.", ENTITY_NAME, "sandboxRepositoryChanged");
+    }
+
     private static ConflictException policiesChanged() {
         return new ConflictException("The security policies changed in the tests repository after the editor loaded them. Reload them and try again.", ENTITY_NAME,
                 "sandboxPolicyChanged");
