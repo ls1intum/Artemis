@@ -130,36 +130,7 @@ public class HyperionQuizQuestionPoolSelectionService {
      * @return the drawn items in draw order
      */
     static List<QuizQuestionPoolItem> draw(List<QuizQuestionPoolItem> eligible, Map<Long, List<Long>> countsFor, List<Long> competencyIds, int count) {
-        Set<Long> requested = new HashSet<>(competencyIds);
-        Map<Long, Map<Long, Map<Cell, Deque<QuizQuestionPoolItem>>>> queues = new LinkedHashMap<>();
-        for (QuizQuestionPoolItem item : eligible) {
-            for (Long competencyId : countsFor.getOrDefault(item.getId(), List.of())) {
-                if (requested.contains(competencyId)) {
-                    queues.computeIfAbsent(competencyId, id -> new LinkedHashMap<>()).computeIfAbsent(item.getLectureUnitId(), unitId -> new LinkedHashMap<>())
-                            .computeIfAbsent(new Cell(item.getQuestionType(), item.getDifficulty()), cell -> new ArrayDeque<>()).add(item);
-                }
-            }
-        }
-        Set<Long> taken = new HashSet<>();
-        List<Source> competencies = new ArrayList<>();
-        for (Map<Long, Map<Cell, Deque<QuizQuestionPoolItem>>> units : queues.values()) {
-            List<Source> unitSources = new ArrayList<>();
-            for (Map<Cell, Deque<QuizQuestionPoolItem>> cells : units.values()) {
-                List<Source> cellSources = new ArrayList<>();
-                for (Deque<QuizQuestionPoolItem> cell : cells.values()) {
-                    cellSources.add(() -> {
-                        QuizQuestionPoolItem item = cell.pollFirst();
-                        while (item != null && !taken.add(item.getId())) {
-                            item = cell.pollFirst();
-                        }
-                        return item;
-                    });
-                }
-                unitSources.add(new RoundRobin(cellSources));
-            }
-            competencies.add(new RoundRobin(unitSources));
-        }
-        Source root = new RoundRobin(competencies);
+        Source root = roundRobinOver(queuesOf(eligible, countsFor, new HashSet<>(competencyIds)));
         List<QuizQuestionPoolItem> drawn = new ArrayList<>();
         while (drawn.size() < count) {
             QuizQuestionPoolItem item = root.next();
@@ -169,6 +140,53 @@ public class HyperionQuizQuestionPoolSelectionService {
             drawn.add(item);
         }
         return drawn;
+    }
+
+    /**
+     * Queues the items to draw from by competency, lecture unit and cell, every level in the order in which its first item appears in
+     * {@code eligible}; an item is queued for each of the requested competencies it counts for.
+     */
+    private static Map<Long, Map<Long, Map<Cell, Deque<QuizQuestionPoolItem>>>> queuesOf(List<QuizQuestionPoolItem> eligible, Map<Long, List<Long>> countsFor,
+            Set<Long> requested) {
+        Map<Long, Map<Long, Map<Cell, Deque<QuizQuestionPoolItem>>>> queues = new LinkedHashMap<>();
+        for (QuizQuestionPoolItem item : eligible) {
+            for (Long competencyId : countsFor.getOrDefault(item.getId(), List.of())) {
+                if (requested.contains(competencyId)) {
+                    queues.computeIfAbsent(competencyId, id -> new LinkedHashMap<>()).computeIfAbsent(item.getLectureUnitId(), unitId -> new LinkedHashMap<>())
+                            .computeIfAbsent(new Cell(item.getQuestionType(), item.getDifficulty()), cell -> new ArrayDeque<>()).add(item);
+                }
+            }
+        }
+        return queues;
+    }
+
+    /** Draws round-robin over the competencies of the queues, within a competency over its lecture units and within a unit over its cells. */
+    private static Source roundRobinOver(Map<Long, Map<Long, Map<Cell, Deque<QuizQuestionPoolItem>>>> queues) {
+        Set<Long> taken = new HashSet<>();
+        List<Source> competencies = new ArrayList<>();
+        for (Map<Long, Map<Cell, Deque<QuizQuestionPoolItem>>> units : queues.values()) {
+            List<Source> unitSources = new ArrayList<>();
+            for (Map<Cell, Deque<QuizQuestionPoolItem>> cells : units.values()) {
+                List<Source> cellSources = new ArrayList<>();
+                for (Deque<QuizQuestionPoolItem> cell : cells.values()) {
+                    cellSources.add(untakenOf(cell, taken));
+                }
+                unitSources.add(new RoundRobin(cellSources));
+            }
+            competencies.add(new RoundRobin(unitSources));
+        }
+        return new RoundRobin(competencies);
+    }
+
+    /** The items of a cell's queue in order, skipping those that were taken from another queue already; an item it returns counts as taken. */
+    private static Source untakenOf(Deque<QuizQuestionPoolItem> cell, Set<Long> taken) {
+        return () -> {
+            QuizQuestionPoolItem item = cell.pollFirst();
+            while (item != null && !taken.add(item.getId())) {
+                item = cell.pollFirst();
+            }
+            return item;
+        };
     }
 
     /** The question type and difficulty of a cell within a lecture unit. */

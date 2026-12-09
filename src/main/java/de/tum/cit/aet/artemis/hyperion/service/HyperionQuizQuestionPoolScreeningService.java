@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeInput;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -97,9 +98,9 @@ public class HyperionQuizQuestionPoolScreeningService {
     @Nullable
     public QuizQuestionPoolScreening screeningOf(Course course, @Nullable Long userId, LectureUnit unit, NumberedMaterial material, BooleanSupplier afterEachCall) {
         List<MaterialLine> lines = material.lines();
-        Optional<QuizQuestionPoolLectureUnit> record = lectureUnitRepository.findByCourseIdAndLectureUnitId(course.getId(), unit.getId());
-        if (record.isPresent() && material.fingerprint().equals(record.get().getFingerprint()) && record.get().getScreening() != null) {
-            return record.get().getScreening();
+        Optional<QuizQuestionPoolLectureUnit> unitRecord = lectureUnitRepository.findByCourseIdAndLectureUnitId(course.getId(), unit.getId());
+        if (unitRecord.isPresent() && material.fingerprint().equals(unitRecord.get().getFingerprint()) && unitRecord.get().getScreening() != null) {
+            return unitRecord.get().getScreening();
         }
         List<Range> ranges = new ArrayList<>();
         for (List<MaterialLine> piece : pieces(lines, materialService.maxMaterialCharacters())) {
@@ -117,7 +118,7 @@ public class HyperionQuizQuestionPoolScreeningService {
             ranges.addAll(rangesIn(answer.output(), piece));
         }
         QuizQuestionPoolScreening screening = new QuizQuestionPoolScreening(ranges);
-        if (lectureUnitRepository.updateScreening(course.getId(), unit.getId(), material.fingerprint(), screening, ZonedDateTime.now()) == 0) {
+        if (lectureUnitRepository.updateScreening(course.getId(), unit.getId(), material.fingerprint(), screening, ZonedDateTime.now(ZoneId.systemDefault())) == 0) {
             log.info("Quiz question pool of course [{}]: the material of lecture unit [{}] changed after the build reconciled it; its screening is used by this build only",
                     course.getId(), unit.getId());
         }
@@ -186,7 +187,7 @@ public class HyperionQuizQuestionPoolScreeningService {
         try {
             return Category.valueOf(category.strip().toUpperCase(Locale.ROOT).replace(' ', '_'));
         }
-        catch (IllegalArgumentException e) {
+        catch (IllegalArgumentException _) {
             return Category.OTHER;
         }
     }

@@ -34,6 +34,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.atlas.api.CompetencyRelationApi;
 import de.tum.cit.aet.artemis.core.exception.ApiConditionNotPresentException;
+import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureTranscriptionsRepositoryApi;
@@ -309,7 +310,7 @@ public class HyperionQuizQuestionPoolMaterialService {
         if (!hasStoredPdf(unit)) {
             throw new IOException("Lecture unit " + unit.getId() + " has no stored PDF");
         }
-        Optional<Path> pdf = unit.getAttachment().fileLocation().map(location -> location.path());
+        Optional<Path> pdf = unit.getAttachment().fileLocation().map(FileSystemLocation::path);
         if (pdf.isEmpty()) {
             throw new IOException("The PDF of lecture unit " + unit.getId() + " has no file location");
         }
@@ -397,7 +398,7 @@ public class HyperionQuizQuestionPoolMaterialService {
         }
         Optional<Boolean> yieldsText = yieldsText(videoUnit);
         if (yieldsText.isPresent()) {
-            return yieldsText.get() ? ofSlides : videoFingerprint(videoUnit, transcriptPart(videoUnit));
+            return Boolean.TRUE.equals(yieldsText.get()) ? ofSlides : videoFingerprint(videoUnit, transcriptPart(videoUnit));
         }
         String unread = videoFingerprint(videoUnit, UNREAD);
         if (recorded == null || recorded.equals(unread) || !recorded.startsWith(videoFingerprint(videoUnit, ""))) {
@@ -453,7 +454,7 @@ public class HyperionQuizQuestionPoolMaterialService {
      */
     private Optional<Boolean> yieldsText(AttachmentVideoUnit unit) {
         try {
-            Optional<Path> pdf = unit.getAttachment().fileLocation().map(location -> location.path());
+            Optional<Path> pdf = unit.getAttachment().fileLocation().map(FileSystemLocation::path);
             if (pdf.isEmpty()) {
                 return Optional.empty();
             }

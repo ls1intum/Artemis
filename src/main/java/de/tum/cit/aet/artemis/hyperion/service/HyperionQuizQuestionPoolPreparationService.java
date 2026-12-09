@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeInput;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -179,9 +180,9 @@ public class HyperionQuizQuestionPoolPreparationService {
             this.userId = userId;
             this.settings = settings;
             this.afterEachCall = afterEachCall;
-            for (QuizQuestionPoolLectureUnit record : lectureUnitRepository.findAllByCourseId(course.getId())) {
-                if (record.getSlideCount() != null) {
-                    countedRecords.put(record.getLectureUnitId(), record);
+            for (QuizQuestionPoolLectureUnit unitRecord : lectureUnitRepository.findAllByCourseId(course.getId())) {
+                if (unitRecord.getSlideCount() != null) {
+                    countedRecords.put(unitRecord.getLectureUnitId(), unitRecord);
                 }
             }
             Map<Long, CourseCompetency> competencies = courseCompetencyApi.map(api -> api.findAllForCourse(course.getId())).orElse(Set.of()).stream()
@@ -248,10 +249,11 @@ public class HyperionQuizQuestionPoolPreparationService {
                 lines = materialService.withTranscript(unit, lines, notAssessable);
             }
             lectureUnitRepository.updateTestablePages(course.getId(), lectureUnitId, material.fingerprint(),
-                    HyperionQuizQuestionPoolMaterial.testableSlidePages(lines, notAssessable), ZonedDateTime.now());
+                    HyperionQuizQuestionPoolMaterial.testableSlidePages(lines, notAssessable), ZonedDateTime.now(ZoneId.systemDefault()));
             // the plan's count holds only for the material it was counted from; material read in another version is counted as it was read
-            QuizQuestionPoolLectureUnit record = countedRecords.get(lectureUnitId);
-            int slides = record != null && material.fingerprint().equals(record.getFingerprint()) ? record.getSlideCount() : HyperionQuizQuestionPoolMaterial.pageCount(numbered);
+            QuizQuestionPoolLectureUnit countedRecord = countedRecords.get(lectureUnitId);
+            int slides = countedRecord != null && material.fingerprint().equals(countedRecord.getFingerprint()) ? countedRecord.getSlideCount()
+                    : HyperionQuizQuestionPoolMaterial.pageCount(numbered);
             return new UnitText(lines, notAssessable, slides, HyperionQuizQuestionPoolMaterial.render(lines, materialService.maxMaterialCharacters(), notAssessable));
         }
     }

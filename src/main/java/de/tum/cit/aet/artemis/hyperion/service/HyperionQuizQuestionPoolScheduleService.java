@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.hyperion.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_SCHEDULING;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -167,7 +168,7 @@ public class HyperionQuizQuestionPoolScheduleService {
      */
     @Scheduled(cron = SCHEDULE_CRON)
     public void startScheduledBuilds() {
-        startScheduledBuilds(ZonedDateTime.now());
+        startScheduledBuilds(ZonedDateTime.now(ZoneId.systemDefault()));
     }
 
     /**
@@ -186,7 +187,7 @@ public class HyperionQuizQuestionPoolScheduleService {
      */
     @Scheduled(initialDelay = 1, fixedDelay = CATCH_UP_INTERVAL_MINUTES, timeUnit = TimeUnit.MINUTES)
     public void startMissedRun() {
-        startMissedRun(ZonedDateTime.now());
+        startMissedRun(ZonedDateTime.now(ZoneId.systemDefault()));
     }
 
     /**
@@ -293,7 +294,7 @@ public class HyperionQuizQuestionPoolScheduleService {
                 try {
                     otherLanes.add(CompletableFuture.runAsync(() -> runLane(run), executor));
                 }
-                catch (TaskRejectedException e) {
+                catch (TaskRejectedException _) {
                     log.warn("Scheduled quiz question pool build runs on {} lanes: the pool executor took no further lane", lane - 1);
                     break;
                 }
@@ -374,13 +375,7 @@ public class HyperionQuizQuestionPoolScheduleService {
      */
     private void runLane(Run run) {
         while (!run.queue().isEmpty() && featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)) {
-            if (!waitForPause(run) || !ZonedDateTime.now().isBefore(run.deadline())) {
-                if (run.windowEnded().compareAndSet(false, true)) {
-                    log.info("Scheduled quiz question pool build: the window ended, {} courses wait for the next run", run.queue().size());
-                }
-                return;
-            }
-            if (!featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)) {
+            if (windowEndedFor(run) || !featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)) {
                 return;
             }
             Long courseId = run.queue().pollFirst();
@@ -389,32 +384,57 @@ public class HyperionQuizQuestionPoolScheduleService {
             }
             publishQueue(run);
             Optional<HyperionQuizQuestionPoolBuildService.StopReason> stopReason = buildTurn(courseId, run.now(), run.deadline());
-            if (stopReason.isEmpty()) {
-                continue;
+            if (stopReason.isPresent()) {
+                run.built().add(courseId);
+                afterTurn(run, courseId, stopReason.get());
             }
-            run.built().add(courseId);
-            switch (stopReason.get()) {
-                case TURN_ENDED -> {
-                    run.unavailableTurns().remove(courseId);
+        }
+    }
+
+    /**
+     * Waits out a pause of the run, see {@link #waitForPause}, and tells whether the lane stops because the window ended; the first lane to find
+     * that logs it.
+     *
+     * @return whether the window ended, or the thread was interrupted while waiting
+     */
+    private boolean windowEndedFor(Run run) {
+        if (waitForPause(run) && ZonedDateTime.now(ZoneId.systemDefault()).isBefore(run.deadline())) {
+            return false;
+        }
+        if (run.windowEnded().compareAndSet(false, true)) {
+            log.info("Scheduled quiz question pool build: the window ended, {} courses wait for the next run", run.queue().size());
+        }
+        return true;
+    }
+
+    /**
+     * Puts a course back to the end of the queue after its turn when the turn ended with questions left, or found the generator not answering
+     * fewer than {@link #MAX_UNAVAILABLE_TURNS} times in a row; then every lane pauses, see {@link #runLane}.
+     *
+     * @param stopReason why the course's turn ended
+     */
+    private void afterTurn(Run run, long courseId, HyperionQuizQuestionPoolBuildService.StopReason stopReason) {
+        switch (stopReason) {
+            case TURN_ENDED -> {
+                run.unavailableTurns().remove(courseId);
+                run.queue().addLast(courseId);
+                publishQueue(run);
+            }
+            case GENERATION_UNAVAILABLE -> {
+                int turns = run.unavailableTurns().merge(courseId, 1, Integer::sum);
+                if (turns < MAX_UNAVAILABLE_TURNS) {
+                    run.pausedUntil().accumulateAndGet(ZonedDateTime.now(ZoneId.systemDefault()).plus(generatorPause), (current, next) -> next.isAfter(current) ? next : current);
+                    log.warn("Scheduled quiz question pool build: the generator did not answer for course [{}]; the lanes pause for {} s and try the course again ({} of {})",
+                            courseId, generatorPause.toSeconds(), turns, MAX_UNAVAILABLE_TURNS - 1);
                     run.queue().addLast(courseId);
                     publishQueue(run);
                 }
-                case GENERATION_UNAVAILABLE -> {
-                    int turns = run.unavailableTurns().merge(courseId, 1, Integer::sum);
-                    if (turns < MAX_UNAVAILABLE_TURNS) {
-                        run.pausedUntil().accumulateAndGet(ZonedDateTime.now().plus(generatorPause), (current, next) -> next.isAfter(current) ? next : current);
-                        log.warn("Scheduled quiz question pool build: the generator did not answer for course [{}]; the lanes pause for {} s and try the course again ({} of {})",
-                                courseId, generatorPause.toSeconds(), turns, MAX_UNAVAILABLE_TURNS - 1);
-                        run.queue().addLast(courseId);
-                        publishQueue(run);
-                    }
-                    else {
-                        log.warn("Scheduled quiz question pool build: the generator did not answer for course [{}] in {} turns in a row; the course waits for the next run",
-                                courseId, turns);
-                    }
+                else {
+                    log.warn("Scheduled quiz question pool build: the generator did not answer for course [{}] in {} turns in a row; the course waits for the next run", courseId,
+                            turns);
                 }
-                default -> run.unavailableTurns().remove(courseId);
             }
+            default -> run.unavailableTurns().remove(courseId);
         }
     }
 
@@ -435,7 +455,7 @@ public class HyperionQuizQuestionPoolScheduleService {
             try {
                 Thread.sleep(Duration.between(now, until));
             }
-            catch (InterruptedException e) {
+            catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 return false;
             }

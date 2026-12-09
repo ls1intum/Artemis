@@ -228,23 +228,9 @@ public class HyperionQuizQuestionFilterService {
         for (boolean withId : List.of(true, false)) {
             for (int position = 0; position < results.size(); position++) {
                 ResultOutput result = results.get(position);
-                if (result == null || (result.id() != null && !result.id().isBlank()) != withId) {
-                    continue;
+                if (result != null && hasId(result) == withId) {
+                    takeVerdict(course, result, position, candidates, verdicts, named);
                 }
-                int index = indexOf(result.id(), position);
-                if (withId) {
-                    named.add(index);
-                }
-                Optional<Verdict> verdict = verdictOf(result);
-                if (index < 0 || index >= candidates.size() || verdicts.get(index) != null || verdict.isEmpty() || (!withId && named.contains(index))) {
-                    continue;
-                }
-                if (verdict.get().outcome() == Outcome.ACCEPT && !solvesAsKeyed(result.solved(), candidates.get(index).question())) {
-                    // an acceptance of a key the judge did not find correct is no verdict; the question is judged again
-                    log.info("Quiz question pool of course [{}]: the filter accepted question {} but solved it as {}", course.getId(), index + 1, result.solved());
-                    continue;
-                }
-                verdicts.set(index, verdict.get());
             }
         }
         long missing = verdicts.stream().filter(Objects::isNull).count();
@@ -252,6 +238,37 @@ public class HyperionQuizQuestionFilterService {
             log.info("Quiz question pool of course [{}]: the filter answer has no usable verdict for {} of {} questions", course.getId(), missing, candidates.size());
         }
         return verdicts;
+    }
+
+    /** Whether a result names the question it judges by an ID. */
+    private static boolean hasId(ResultOutput result) {
+        return result.id() != null && !result.id().isBlank();
+    }
+
+    /**
+     * Takes the usable verdict of one result for the question it names, see {@link #indexOf}, unless that question has a verdict already or, for a
+     * result without an ID, a result with an ID named it. An acceptance whose solution does not match the question's key is no verdict.
+     *
+     * @param position the position of the result in the answer
+     * @param verdicts the verdicts so far, by question, which this result may fill
+     * @param named    the questions that results with an ID named so far, which a result with an ID adds to
+     */
+    private static void takeVerdict(Course course, ResultOutput result, int position, List<Candidate> candidates, List<@Nullable Verdict> verdicts, Set<Integer> named) {
+        boolean withId = hasId(result);
+        int index = indexOf(result.id(), position);
+        if (withId) {
+            named.add(index);
+        }
+        Optional<Verdict> verdict = verdictOf(result);
+        if (index < 0 || index >= candidates.size() || verdicts.get(index) != null || verdict.isEmpty() || (!withId && named.contains(index))) {
+            return;
+        }
+        if (verdict.get().outcome() == Outcome.ACCEPT && !solvesAsKeyed(result.solved(), candidates.get(index).question())) {
+            // an acceptance of a key the judge did not find correct is no verdict; the question is judged again
+            log.info("Quiz question pool of course [{}]: the filter accepted question {} but solved it as {}", course.getId(), index + 1, result.solved());
+            return;
+        }
+        verdicts.set(index, verdict.get());
     }
 
     /**
@@ -446,16 +463,23 @@ public class HyperionQuizQuestionFilterService {
         boolean rejected = outcome == Outcome.REJECT;
         List<QuizQuestionFilterVerdictDTO> verdicts = JUDGED_MODES.stream().map(mode -> {
             boolean failing = failures.contains(mode);
-            String justification = !failing ? "" : outcome == Outcome.REPAIR ? "Repaired: " + reason : reason;
+            String justification = "";
+            if (failing) {
+                justification = outcome == Outcome.REPAIR ? "Repaired: " + reason : reason;
+            }
             return new QuizQuestionFilterVerdictDTO(mode, rejected && failing ? 1 : 0, rejected && failing, justification);
         }).toList();
         return new QuizQuestionFilterDecisionDTO(!rejected, rejected ? 0 : 1, verdicts, reason, outcome == Outcome.REPAIR);
     }
 
     private static PoolQuestionOutput toQuestionOutput(RepairedQuestionOutput repaired) {
-        List<PoolOptionOutput> options = repaired.options() == null ? null
-                : repaired.options().stream().map(option -> option == null ? null : new PoolOptionOutput(option.text(), option.correct(), option.explanation())).toList();
+        List<PoolOptionOutput> options = repaired.options() == null ? null : repaired.options().stream().map(HyperionQuizQuestionFilterService::toOptionOutput).toList();
         return new PoolQuestionOutput(null, repaired.title(), repaired.questionText(), null, options, repaired.explanation(), null, null, null);
+    }
+
+    @Nullable
+    private static PoolOptionOutput toOptionOutput(@Nullable RepairedOptionOutput option) {
+        return option == null ? null : new PoolOptionOutput(option.text(), option.correct(), option.explanation());
     }
 
     /** Renders one question as the prompt shows it, with lettered options, the keyed letters and every explanation. */
