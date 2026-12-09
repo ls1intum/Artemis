@@ -69,7 +69,8 @@ final class BuildFileSyntax {
      * The name of a variable, property or map entry that a value right after it is assigned to, e.g. {@code ares1} of {@code def ares1 =} or
      * {@code [ares1:}, with the separator as its third group, which tells the assignment from the map entry.
      */
-    private static final Pattern GRADLE_VALUE_NAME = Pattern.compile("(?:(?<![\\w$])([A-Za-z_][\\w$]*+)|['\"]([A-Za-z_][\\w$]*+)['\"])\\s*+([=:])\\s*+$");
+    private static final Pattern GRADLE_VALUE_NAME = Pattern
+            .compile("(?:(?<![\\w$.])([A-Za-z_]\\w*+(?:\\s*+\\.\\s*+[A-Za-z_]\\w*+)*+)|['\"]([A-Za-z_][\\w$]*+)['\"])\\s*+([=:])\\s*+$");
 
     /** How many maps a dependency notation is read through at most, so that reading its names costs no more than a fixed number of steps. */
     private static final int MAX_MAP_NESTING = 8;
@@ -239,33 +240,44 @@ final class BuildFileSyntax {
             // A name in the code or interpolated in a string refers to a variable, e.g. ares1 in "${ares1}", but not the text of a string, e.g. 'org.example:hint'.
             GRADLE_NAME_REFERENCE.matcher(withoutComments).region(declaration[0], declaration[1]).results()
                     .filter(reference -> !noCode[reference.start(1)] || interpolated[reference.start(1)])
-                    .forEach(reference -> addUsedNames(withoutComments, noCode, usedNames, reference));
+                    .forEach(reference -> addUsedNames(withoutComments, noCode, interpolated, usedNames, reference));
         }
         return notations.stream().anyMatch(notation -> declared[notation.start()] || !Collections.disjoint(valueNames(withoutComments, noCode, notation), usedNames));
     }
 
     /**
      * Adds the names a declaration of dependencies uses through a reference: the whole path, e.g. {@code deps.current.core} of
-     * {@code testImplementation deps.current.core}, which names no entry of {@code deps.legacy} and not the whole {@code deps}, see {@link #valueNames}.
-     * The path is also added without its leading project property aliases, e.g. {@code ares1} of {@code project.ext.ares1}, because those name no value of
-     * their own; at most {@link #MAX_PROPERTY_ALIASES} of them are dropped, so that a reference costs a fixed number of steps whatever its length.
+     * {@code testImplementation deps.current.core}, which names no entry of {@code deps.legacy} and not the whole {@code deps}, see {@link #valueNames} and
+     * {@link #addPath}.
+     *
+     * @param interpolated for each character whether it is code in an interpolation of a string, e.g. {@code libs} in {@code "$libs.ares1"}
      */
-    private static void addUsedNames(String code, boolean[] noCode, Set<String> usedNames, MatchResult reference) {
+    private static void addUsedNames(String code, boolean[] noCode, boolean[] interpolated, Set<String> usedNames, MatchResult reference) {
         List<String> names = new ArrayList<>();
         names.add(reference.group(1));
         int read = reference.end(1);
         Matcher parts = GRADLE_NAME.matcher(code).region(reference.start(2), reference.end());
         while (parts.find()) {
-            // Within a string only a $name.name reads a name, with nothing between the two: the " . note" of "$legacy . note" is text.
-            if (noCode[read] && parts.start() > read + 1) {
+            // A $name.name of a string reads a name only where the names are contiguous: the " . note" of "$legacy . note" is text, while the code of a
+            // ${...}, which is marked as interpolated, may space its dots like any other code.
+            if (parts.start() > read + 1 && noCode[read] && !interpolated[read]) {
                 break;
             }
             names.add(parts.group());
             read = parts.end();
         }
-        usedNames.add(String.join(".", names));
-        for (int alias = 0; alias < Math.min(MAX_PROPERTY_ALIASES, names.size() - 1) && GRADLE_PROPERTY_ALIASES.contains(names.get(alias)); alias++) {
-            usedNames.add(String.join(".", names.subList(alias + 1, names.size())));
+        addPath(usedNames, names);
+    }
+
+    /**
+     * Adds the names a dotted path may be used by: the path itself, and the path without its leading project property aliases, e.g. {@code ares1} as well as
+     * {@code project.ext.ares1}, because those aliases name no value of their own. At most {@link #MAX_PROPERTY_ALIASES} of them are dropped, so that a path
+     * costs a fixed number of steps whatever its length.
+     */
+    private static void addPath(Set<String> names, List<String> path) {
+        names.add(String.join(".", path));
+        for (int alias = 0; alias < Math.min(MAX_PROPERTY_ALIASES, path.size() - 1) && GRADLE_PROPERTY_ALIASES.contains(path.get(alias)); alias++) {
+            names.add(String.join(".", path.subList(alias + 1, path.size())));
         }
     }
 
@@ -319,8 +331,9 @@ final class BuildFileSyntax {
     /**
      * The names a declaration of dependencies may use the notation by: the name it is assigned to, e.g. {@code ares1} of {@code def ares1 = '...'}, and for
      * the entry of a map the name of the map with its key and the name of the map alone, e.g. {@code legacy.core} and {@code legacy} of
-     * {@code def legacy = [core: '...']}. The key alone is none of them: another map may hold another dependency under it, as {@code deps.core} does.
-     * Only {@link #MAX_MAP_NESTING} maps are read through, which is more than a build nests in practice.
+     * {@code def legacy = [core: '...']}. The key alone is none of them: another map may hold another dependency under it, as {@code deps.core} does. A name
+     * is qualified as it is written, so {@code deps.legacy = '...'} is named {@code deps.legacy}, and the project property aliases of {@link #addPath} are
+     * dropped from it. Only {@link #MAX_MAP_NESTING} maps are read through, which is more than a build nests in practice.
      *
      * @return the names, or none if the notation is not assigned to any
      */
@@ -341,10 +354,10 @@ final class BuildFileSyntax {
         }
         // Every name from the outermost on, e.g. legacy and legacy.core, because a declaration may use the whole map or the entry.
         Set<String> valueNames = new HashSet<>();
-        StringBuilder name = new StringBuilder();
+        List<String> path = new ArrayList<>();
         for (String part : names) {
-            name.append(name.isEmpty() ? "" : ".").append(part);
-            valueNames.add(name.toString());
+            GRADLE_NAME.matcher(part).results().forEach(name -> path.add(name.group()));
+            addPath(valueNames, path);
         }
         return valueNames;
     }
