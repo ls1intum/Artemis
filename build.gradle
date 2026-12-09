@@ -824,7 +824,7 @@ dependencies {
     annotationProcessor "org.glassfish.jaxb:jaxb-runtime:${jaxb_runtime_version}"
     annotationProcessor "org.springframework.boot:spring-boot-configuration-processor:${spring_boot_version}"
 
-    implementation "org.mnode.ical4j:ical4j:4.4.0"
+    implementation "org.mnode.ical4j:ical4j:4.5.0"
 
 
     // ---- CHECKSTYLE DEPENDENCIES ----
