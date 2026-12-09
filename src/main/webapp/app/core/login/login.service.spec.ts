@@ -351,6 +351,27 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: false });
         });
 
+        it('should end the session of a sign-out whose answer arrives while the client reads no account', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const ownLogout = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(ownLogout);
+            signInAgain();
+
+            loginService.logout(true);
+            // The client is reading the identity again, so it has no account when the answer to the sign-out arrives.
+            accountService.userIdentity.set(undefined);
+            ownLogout.complete();
+
+            // The session the sign-out was asked to end is ended, and not taken for another one that began meanwhile.
+            expect(authenticateStub).toHaveBeenCalledWith(undefined);
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+            // The account that is read afterwards is in the session the sign-out ended, so a sign-out of its own is its own again.
+            signInAgain();
+            authServerProviderLogoutStub.mockReturnValue(of({}));
+            loginService.logout(true);
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+        });
+
         it('should report the logout after a failed login as forceful, although the forceful flag is reset afterwards', async () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             vi.spyOn(authServerProvider, 'login').mockReturnValue(throwError(() => new Error('bad credentials')));
