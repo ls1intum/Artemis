@@ -331,9 +331,10 @@ Working out which files, network connections, commands, threads and packages eac
 after Ares 2 blocked the solution. **Update Security Policy** in the **More actions** menu of the exercise page asks a
 language model for them instead. The entry is shown to instructors of a Java exercise whose sandbox is
 **Configured**, and only if an administrator offers the suggestion with
-`artemis.sandbox.policy-suggestion.enabled: true`. A suggestion needs a language model assigned to it as well, see
-[LLM Configuration](/admin/llm-configuration#assignments); without one the entry is still shown, and a suggestion
-fails.
+`artemis.sandbox.policy-suggestion.enabled: true`. The suggestion also needs a language model assigned to it, see
+[LLM Configuration](/admin/llm-configuration#assignments): with the suggestion enabled and no preset assigned to
+`artemis.sandbox.policy-suggestion.llm-preset`, the server does not start at all and says which assignment is
+missing.
 
 <Callout variant={CalloutVariant.warning}>
 

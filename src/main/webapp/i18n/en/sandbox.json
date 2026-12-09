@@ -669,11 +669,11 @@
                 "intro": {
                     "description": "Artemis can suggest which files, network connections, commands, threads and packages each test of this exercise needs, so that the solution passes while Ares2 keeps blocking everything else.",
                     "readsTitle": "What is read:",
-                    "reads": "the problem statement, the Java sources and build files of the template, solution and tests repositories, the security policies, and the latest build results of the template and solution with the accesses Ares2 blocked.",
+                    "reads": "the problem statement, the Java sources and build files of the template, solution and tests repositories, the security policies, and the latest build results of the template and solution: the accesses Ares2 blocked, the messages of failed test cases and the end of the build log of a build that failed.",
                     "savesTitle": "What is saved:",
-                    "saves": "nothing, until you review the suggested change and save it. Saving creates one commit in the tests repository, like a change in the policy editor.",
+                    "saves": "no change to the policies, until you review the suggested change and save it. Saving creates one commit in the tests repository, like a change in the policy editor. The suggestion itself is stored for the exercise, so that you find it again after closing the dialog.",
                     "sendsTitle": "The solution is sent to a language model.",
-                    "sends": "Everything that is read is sent to the language model your administrator configured for this feature.",
+                    "sends": "What is read is sent to the language model your administrator configured for this feature, as far as it fits the request: long parts are shortened and the rest is left out.",
                     "start": "Suggest Policies"
                 },
                 "running": {
@@ -745,7 +745,7 @@
                 "unconfirmed": "The server did not confirm that the change was saved. Retry to send the same change again: if it was saved after all, it is not saved twice.",
                 "commitMessage": "Update the security policies as suggested",
                 "review": {
-                    "explanation": "Artemis built these files from the suggestion and checked them against the Ares2 version of the tests repository. The comparison below shows exactly what saving changes; nothing is saved before you confirm.",
+                    "explanation": "Artemis built these files from the suggestion. The comparison below shows exactly what saving changes, and the check against the Ares2 version of the tests repository says what it could verify; nothing is saved before you confirm.",
                     "after": "After · the suggestion",
                     "back": "Back to the Suggestion",
                     "summary": {

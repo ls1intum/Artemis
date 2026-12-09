@@ -669,11 +669,11 @@
                 "intro": {
                     "description": "Artemis kann vorschlagen, welche Dateien, Netzwerkverbindungen, Befehle, Threads und Pakete jeder Test dieser Aufgabe braucht, damit die Lösung besteht und Ares2 alles andere weiterhin blockiert.",
                     "readsTitle": "Was gelesen wird:",
-                    "reads": "die Aufgabenstellung, die Java-Quelltexte und Build-Dateien der Repositories von Vorlage, Lösung und Tests, die Sicherheitsrichtlinien sowie die letzten Build-Ergebnisse von Vorlage und Lösung mit den Zugriffen, die Ares2 blockiert hat.",
+                    "reads": "die Aufgabenstellung, die Java-Quelltexte und Build-Dateien der Repositories von Vorlage, Lösung und Tests, die Sicherheitsrichtlinien sowie die letzten Build-Ergebnisse von Vorlage und Lösung: die Zugriffe, die Ares2 blockiert hat, die Meldungen fehlgeschlagener Testfälle und das Ende des Build-Logs eines fehlgeschlagenen Builds.",
                     "savesTitle": "Was gespeichert wird:",
-                    "saves": "nichts, bis du die vorgeschlagene Änderung geprüft und gespeichert hast. Das Speichern erstellt einen Commit im Test-Repository, wie eine Änderung im Richtlinieneditor.",
+                    "saves": "keine Änderung an den Richtlinien, bis du die vorgeschlagene Änderung geprüft und gespeichert hast. Das Speichern erstellt einen Commit im Test-Repository, wie eine Änderung im Richtlinieneditor. Der Vorschlag selbst wird zur Aufgabe gespeichert, damit du ihn wiederfindest, wenn du den Dialog schließt.",
                     "sendsTitle": "Die Lösung wird an ein Sprachmodell gesendet.",
-                    "sends": "Alles, was gelesen wird, wird an das Sprachmodell gesendet, das deine Administration für diese Funktion eingerichtet hat.",
+                    "sends": "Was gelesen wird, wird an das Sprachmodell gesendet, das deine Administration für diese Funktion eingerichtet hat, soweit es in die Anfrage passt: Lange Teile werden gekürzt, der Rest entfällt.",
                     "start": "Richtlinien vorschlagen"
                 },
                 "running": {
@@ -745,7 +745,7 @@
                 "unconfirmed": "Der Server hat nicht bestätigt, dass die Änderung gespeichert wurde. Versuche es erneut, um dieselbe Änderung noch einmal zu senden: Wurde sie doch gespeichert, wird sie nicht doppelt gespeichert.",
                 "commitMessage": "Update the security policies as suggested",
                 "review": {
-                    "explanation": "Artemis hat diese Dateien aus dem Vorschlag erstellt und gegen die Ares2-Version des Test-Repositorys geprüft. Der Vergleich unten zeigt genau, was das Speichern ändert; nichts wird gespeichert, bevor du bestätigst.",
+                    "explanation": "Artemis hat diese Dateien aus dem Vorschlag erstellt. Der Vergleich unten zeigt genau, was das Speichern ändert, und die Prüfung gegen die Ares2-Version des Test-Repositorys sagt, was sie bestätigen konnte; nichts wird gespeichert, bevor du bestätigst.",
                     "after": "Nachher · der Vorschlag",
                     "back": "Zurück zum Vorschlag",
                     "summary": {
