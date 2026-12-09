@@ -288,8 +288,7 @@ class AresPolicyAnnotationsTest {
     void readsThePolicyPathOfAnArgumentWithComments(String comment) {
         String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" " + comment + "\n)");
 
-        assertThat(AresPolicyAnnotations.find(source)).singleElement()
-                .satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
     }
 
     @ParameterizedTest

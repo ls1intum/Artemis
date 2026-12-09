@@ -359,17 +359,17 @@ class TestRepositoryFilesTest {
     void aMemberTypeShadowsTheAresPolicyInTheWholeBodyThatDeclaresIt() {
         // javac binds @Policy of Inner to the member type, because a member type is in scope in the whole body that declares it (JLS 6.3), also before it.
         String members = """
-                    @Policy("Other.yaml")
-                    static class Inner {
-                    }
+                @Policy("Other.yaml")
+                static class Inner {
+                }
 
-                    @interface Policy {
-                        String value();
-                    }
+                @interface Policy {
+                    String value();
+                }
 
-                    @Test
-                    void runs() {
-                    }""";
+                @Test
+                void runs() {
+                }""";
         String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("@de.tum.cit.ase.ares.api.Policy(", "@Policy(")
                 .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", "import de.tum.cit.ase.ares.api.Policy;\nimport de.tum.cit.ase.ares.api.jupiter.Public;")
                 .replace("    @Test\n    void runs() {\n    }", members);
@@ -379,13 +379,11 @@ class TestRepositoryFilesTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.jupiter.*;|test/de/example/ExtendWith.java|false",
-            "import de.tum.cit.ase.ares.api.jupiter.*;||true",
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.jupiter.*;|test/de/example/ExtendWith.java|false", "import de.tum.cit.ase.ares.api.jupiter.*;||true",
             "import de.tum.cit.ase.ares.api.jupiter.*;\\nimport org.junit.jupiter.api.extension.ExtendWith;|test/de/example/ExtendWith.java|true" })
     void anExtendWithTypeOfTheSamePackageRegistersNoJUnitExtension(String imports, String otherPath, boolean unsupported) {
         // javac binds @ExtendWith to de.example.ExtendWith, which registers no JUnit extension, unless the file imports JUnit's annotation by name.
-        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest")
-                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", imports.replace("\\n", "\n"))
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("import de.tum.cit.ase.ares.api.jupiter.Public;", imports.replace("\\n", "\n"))
                 .replace("@Public", "@Public\n@ExtendWith(JupiterSecurityExtension.class)");
         Map<String, String> sources = new HashMap<>(Map.of("test/de/example/SortingTest.java", sortingTest));
         if (otherPath != null) {

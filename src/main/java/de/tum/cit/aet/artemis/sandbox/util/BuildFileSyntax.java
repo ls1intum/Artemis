@@ -194,8 +194,7 @@ final class BuildFileSyntax {
             GRADLE_IDENTIFIER.matcher(withoutComments).region(declaration[0], declaration[1]).results().filter(name -> !noCode[name.start()] || interpolated[name.start()])
                     .forEach(name -> addUsedName(withoutComments, noCode, interpolated, usedNames, name));
         }
-        return notations.stream()
-                .anyMatch(notation -> declared[notation.start()] || !Collections.disjoint(valueNames(withoutComments, noCode, notation), usedNames));
+        return notations.stream().anyMatch(notation -> declared[notation.start()] || !Collections.disjoint(valueNames(withoutComments, noCode, notation), usedNames));
     }
 
     /**
