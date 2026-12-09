@@ -675,7 +675,7 @@ class TestRepositoryFilesTest {
     @Test
     void readsTheAresVersionFromBuildFileContents() {
         assertThat(TestRepositoryFiles.parseAresVersion("ext {\n    aresVersion = '2.3.0'\n}\n", null)).contains("2.3.0");
-        assertThat(TestRepositoryFiles.parseAresVersion(null, "<properties><ares.version>2.2.1</ares.version></properties>")).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><properties><ares.version>2.2.1</ares.version></properties></project>")).contains("2.2.1");
         assertThat(TestRepositoryFiles.parseAresVersion(null, "<project/>")).isEmpty();
     }
 
@@ -684,7 +684,8 @@ class TestRepositoryFilesTest {
         String gradleBuild = "// aresVersion = '2.3.0'\n/* aresVersion = \"9.9.9\" */\nrepositories { maven { url 'https://example.org/maven' } }\ndef aresVersion = '2.2.1'\n";
         assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
         assertThat(TestRepositoryFiles.parseAresVersion("// aresVersion = '2.3.0'\n", null)).isEmpty();
-        assertThat(TestRepositoryFiles.parseAresVersion(null, "<!-- <ares.version>2.3.0</ares.version> -->\n<ares.version>2.2.1</ares.version>")).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(null,
+                "<project><properties><!-- <ares.version>2.3.0</ares.version> -->\n<ares.version>2.2.1</ares.version></properties></project>")).contains("2.2.1");
     }
 
     @Test
@@ -814,6 +815,15 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\ndef deps = ['legacy$core': 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', legacy: [core: 'x:y:1']]"
                     + "\\ndependencies { testImplementation deps.legacy.core }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef deps = ['legacy.core': 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']" + "\\ndependencies { testImplementation deps }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(group: 'g', name: '''artemis-java-test-sandbox''', version: '1') }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(group: 'g', name: $/artemis-java-test-sandbox/$, version: '1') }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(deps['current']) }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(deps['legacy']) }\\n||true",
+            "|<project><properties><ares.version>2.2.1</ares.version></properties><dependencies><dependency><artifactId>other</artifactId><exclusions>"
+                    + "<exclusion><groupId>de.tum.in.ase</groupId><artifactId>artemis-java-test-sandbox</artifactId></exclusion></exclusions>"
+                    + "</dependency></dependencies></project>|false",
             "ext { aresVersion = '2.2.1' }\\ndependencies { def note = 'a name: /artemis-java-test-sandbox/ b' }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef legacy = $/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/$\\ndependencies { testImplementation legacy }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
@@ -822,8 +832,9 @@ class TestRepositoryFilesTest {
                     + "\\ndependencies { testImplementation d.a.c }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
                     + "\\ndependencies { testImplementation d }\\n||true",
-            "|<!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties>|false",
-            "|<properties><ares.version>2.2.1</ares.version></properties><dependency><artifactId> artemis-java-test-sandbox </artifactId></dependency>|true" })
+            "|<project><!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties></project>|false",
+            "|<project><properties><ares.version>2.2.1</ares.version></properties><dependencies><dependency><artifactId> artemis-java-test-sandbox </artifactId>"
+                    + "</dependency></dependencies></project>|true" })
     void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
         Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
         String gradle = gradleBuild == null ? null : gradleBuild.replace("\\n", "\n").replace("\\r", "\r");
@@ -903,8 +914,8 @@ class TestRepositoryFilesTest {
         String gradleBuild = "def hint = 'de.tum.in.ase:artemis-java-test-sandbox'\n".repeat(10_000) + "dependencies { testImplementation other }\n".repeat(10_000);
         assertThat((long) gradleBuild.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
 
-        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(gradleBuild, null))).isFalse();
-        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(gradleBuild + "dependencies { testImplementation hint }\n", null))).isTrue();
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(gradleBuild, null)).any()).isFalse();
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(gradleBuild + "dependencies { testImplementation hint }\n", null)).any()).isTrue();
     }
 
     @Test
@@ -917,8 +928,8 @@ class TestRepositoryFilesTest {
         assertThat((long) escaped.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
         assertThat((long) unclosed.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
 
-        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(escaped, null))).isFalse();
-        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(unclosed, null))).isFalse();
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(escaped, null)).any()).isFalse();
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(unclosed, null)).any()).isFalse();
     }
 
     @Test
@@ -930,8 +941,8 @@ class TestRepositoryFilesTest {
         String unclosed = ares1 + "dependencies { testImplementation " + "\"${".repeat(150_000) + "ares1 }\n";
         assertThat((long) closed.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
 
-        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(closed, null))).isTrue();
-        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(unclosed, null))).isFalse();
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(closed, null)).any()).isTrue();
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(unclosed, null)).any()).isFalse();
     }
 
     @Test
@@ -951,7 +962,7 @@ class TestRepositoryFilesTest {
     void aCompleteLiteralIsAPin(String gradleBuild) {
         assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
         // The Gradle build decides the version, whatever the POM next to it pins.
-        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, "<properties><ares.version>2.3.0</ares.version></properties>")).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, "<project><properties><ares.version>2.3.0</ares.version></properties></project>")).contains("2.2.1");
     }
 
     @Test
@@ -965,20 +976,20 @@ class TestRepositoryFilesTest {
     @ParameterizedTest
     @ValueSource(strings = { "ext { aresVersion /* pinned */ = \"${base}.1\" }\n", "ext { aresVersion = /* pinned */ '2.2' + '.1' }\n" })
     void anAssignmentWithACommentThatPinsNoReadableVersionDoesNotFallBackToTheMavenPin(String gradleBuild) {
-        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, "<properties><ares.version>2.3.0</ares.version></properties>")).isEmpty();
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, "<project><properties><ares.version>2.3.0</ares.version></properties></project>")).isEmpty();
     }
 
     @Test
     void aMavenProfileThatPinsTheAresVersionMakesTheBuildUnsupported() {
         Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
-        String rootPin = "<properties><ares.version>2.2.1</ares.version></properties>";
+        String rootPin = "<project><properties><ares.version>2.2.1</ares.version></properties>";
         String profile = "<profiles><profile><activation><activeByDefault>true</activeByDefault></activation>"
                 + "<properties><ares.version>2.3.0</ares.version></properties></profile></profiles>";
         var reason = new UnsupportedReason("pom.xml", UnsupportedReasonType.ARES_VERSION_IN_MAVEN_PROFILE);
 
         // While the profile is active, Maven uses its version instead of the one of the POM, which Artemis would read and change.
         assertThat(evaluate(sources, new BuildFiles(null, rootPin + profile)).unsupportedReasons()).containsExactly(reason);
-        assertThat(evaluate(sources, new BuildFiles(null, profile)).unsupportedReasons()).containsExactly(reason);
+        assertThat(evaluate(sources, new BuildFiles(null, "<project>" + profile)).unsupportedReasons()).containsExactly(reason);
         // XML allows whitespace before the > of a tag.
         String spacedProfile = profile.replace("<profiles>", "<profiles >").replace("</profiles>", "</profiles\n>");
         assertThat(evaluate(sources, new BuildFiles(null, rootPin + spacedProfile)).unsupportedReasons()).containsExactly(reason);
@@ -988,11 +999,27 @@ class TestRepositoryFilesTest {
         String spacedProperty = profile.replace("<ares.version>2.3.0</ares.version>", "<ares.version >2.3.0</ares.version\n>");
         assertThat(evaluate(sources, new BuildFiles(null, rootPin + spacedProperty)).unsupportedReasons()).containsExactly(reason);
         // A Gradle build that pins the version is the one the exercise uses, and a profile in a comment pins nothing.
-        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", profile)).unsupportedReasons()).isEmpty();
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", "<project>" + profile)).unsupportedReasons()).isEmpty();
         assertThat(evaluate(sources, new BuildFiles(null, rootPin + "<!-- " + profile + " -->")).unsupportedReasons()).isEmpty();
         // Profiles that are not closed last to the end of the POM.
         String unclosedProfile = profile.replace("</profiles>", "");
         assertThat(evaluate(sources, new BuildFiles(null, rootPin + unclosedProfile)).unsupportedReasons()).containsExactly(reason);
+    }
+
+    @Test
+    void readsTheAresVersionOnlyWhereTheBuildReadsIt() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        // A write to a map of its own sets no project property, so it neither pins the version nor disagrees with the pin that does.
+        String ownObject = "ext { aresVersion = '2.2.1' }\ndef versions = [:]\nversions.aresVersion = '2.3.0'\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(ownObject, null)).contains("2.2.1");
+        assertThat(evaluate(sources, new BuildFiles(ownObject, null)).unsupportedReasons()).isEmpty();
+        // The project property itself counts, however it is written.
+        assertThat(TestRepositoryFiles.parseAresVersion("project.ext.aresVersion = '2.2.1'\n", null)).contains("2.2.1");
+        // The properties of a plugin configuration are the plugin's own, so an element of the same name there is no second pin.
+        String pluginProperties = "<project><properties><ares.version>2.2.1</ares.version></properties><build><plugins><plugin><configuration>"
+                + "<properties><ares.version>2.3.0</ares.version></properties></configuration></plugin></plugins></build></project>";
+        assertThat(TestRepositoryFiles.parseAresVersion(null, pluginProperties)).contains("2.2.1");
+        assertThat(evaluate(sources, new BuildFiles(null, pluginProperties)).unsupportedReasons()).isEmpty();
     }
 
     @Test
@@ -1008,10 +1035,15 @@ class TestRepositoryFilesTest {
         assertThat(evaluate(sources, new BuildFiles(null, "<project/>")).unsupportedReasons())
                 .containsExactly(new UnsupportedReason("pom.xml", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
         // A Gradle build that assigns the version decides it, also if Artemis cannot read it, so the pin of the POM next to it does not count.
-        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = \"${base}.1\" }\n", "<properties><ares.version>2.2.1</ares.version></properties>")).unsupportedReasons())
-                .containsExactly(new UnsupportedReason("build.gradle", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = \"${base}.1\" }\n", "<project><properties><ares.version>2.2.1</ares.version></properties></project>"))
+                .unsupportedReasons()).containsExactly(new UnsupportedReason("build.gradle", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
         assertThat(evaluate(sources, new BuildFiles(null, null)).unsupportedReasons())
                 .containsExactly(new UnsupportedReason("build.gradle", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
+        // Each build file that declares the library is named, so a POM that declares it next to a Gradle build that does not names the POM.
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", ares1Pom)).unsupportedReasons())
+                .containsExactly(new UnsupportedReason("pom.xml", UnsupportedReasonType.ARES_1));
+        assertThat(evaluate(sources, new BuildFiles(ares1Gradle + "ext { aresVersion = '2.2.1' }\n", ares1Pom)).unsupportedReasons())
+                .containsExactly(new UnsupportedReason("build.gradle", UnsupportedReasonType.ARES_1), new UnsupportedReason("pom.xml", UnsupportedReasonType.ARES_1));
     }
 
     @Test
@@ -1053,7 +1085,8 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\ndef notes = \"$base", "ext { aresVersion = '2.2.1' }\ndef path = $/$$", "ext { aresVersion = '2.2.1' }\ndef path = $/${''}$$$" })
     void readsTheAresVersionNextToCommentsAndStringsThatAreNotClosed(String gradleBuild) {
         assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
-        assertThat(TestRepositoryFiles.parseAresVersion(null, "<ares.version>2.2.1</ares.version>\n<!-- <ares.version>9.9.9</ares.version>")).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(null,
+                "<project><properties><ares.version>2.2.1</ares.version>\n<!-- <ares.version>9.9.9</ares.version></properties></project>")).contains("2.2.1");
     }
 
     @ParameterizedTest
@@ -1077,11 +1110,11 @@ class TestRepositoryFilesTest {
     void pinsOfTheSameVersionAndComparisonsPinIt() {
         assertThat(TestRepositoryFiles.parseAresVersion("project.ext.aresVersion = '2.2.1'\nproject.ext.aresVersion = '2.2.1'\n", null)).contains("2.2.1");
         assertThat(TestRepositoryFiles.parseAresVersion("ext { aresVersion = '2.2.1' }\nif (aresVersion == '2.2.1') { println 'Ares 2' }\n", null)).contains("2.2.1");
-        assertThat(TestRepositoryFiles.parseAresVersion(null, "<properties><ares.version >2.2.1</ares.version\n></properties>")).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><properties><ares.version >2.2.1</ares.version\n></properties></project>")).contains("2.2.1");
         // A reference to another property is no pin, and next to a pin it leaves the version the build uses unknown.
-        assertThat(TestRepositoryFiles.parseAresVersion(null, "<properties><ares.version>${base.version}</ares.version></properties>")).isEmpty();
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><properties><ares.version>${base.version}</ares.version></properties></project>")).isEmpty();
         assertThat(TestRepositoryFiles.parseAresVersion(null,
-                "<properties><ares.version>2.2.1</ares.version></properties><properties><ares.version>${base.version}</ares.version></properties>")).isEmpty();
+                "<project><properties><ares.version>2.2.1</ares.version></properties><properties><ares.version>${base.version}</ares.version></properties></project>")).isEmpty();
     }
 
     @Test
