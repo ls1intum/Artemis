@@ -170,6 +170,8 @@ class SecurityPolicySchemaTest {
                 replacing(THREAD_COUNT, "createTheFollowingNumberOfThreads: -0x1"), replacing(TIMEOUT, "timeout: !!int 1a"), replacing(TIMEOUT, "timeout: !!int 0z"),
                 replacing(PACKAGE, "theSupervisedCodeUsesTheFollowingPackage: \"class.example\""), replacing("\"org.apache.commons.lang3\"", "1"),
                 Arguments.of("supervised code that is no mapping", VERSION + "\nregardingTheSupervisedCode: [ ]\n"),
+                Arguments.of("resource accesses that are no mapping",
+                        VALID_POLICY.substring(0, VALID_POLICY.indexOf("  theFollowingResourceAccessesArePermitted:")) + "  theFollowingResourceAccessesArePermitted: [ ]\n"),
                 replacing("  - onThisPathAndAllPathsBelow", "  - 1\n      - onThisPathAndAllPathsBelow"), replacing("  - onTheHost", "  - 1\n      - onTheHost"),
                 replacing("        receiveData: false\n", ""),
                 replacing("\"git\"\n        withTheseArguments: [ \"status\" ]", "\"git\"\n        withTheseArguments: [ \"status\" ]\n        extra: 1"),

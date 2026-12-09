@@ -598,7 +598,7 @@ public final class Constants {
     public static final String MODULE_FEATURE_GLOBAL_SEARCH = "globalsearch";
 
     /**
-     * The name of the module feature for agent access (personal access tokens). It is published to the client when
+     * The name of the module feature for agent access (agent tokens). It is published to the client when
      * {@link #AGENT_ACCESS_ENABLED_PROPERTY_NAME} is enabled, so the client can hide the token settings otherwise.
      */
     public static final String MODULE_FEATURE_AGENT_ACCESS = "agent-access";
@@ -813,8 +813,8 @@ public final class Constants {
 
     public static final String BEARER_PREFIX = "Bearer ";
 
-    /** The start of every personal access token secret, which tells it apart from a JWT in an Authorization header. */
-    public static final String PERSONAL_ACCESS_TOKEN_PREFIX = "art_pat_";
+    /** The start of every agent token secret, which tells it apart from a JWT in an Authorization header. */
+    public static final String AGENT_TOKEN_PREFIX = "art_pat_";
 
     public static final String REDIS = "Redis";
 

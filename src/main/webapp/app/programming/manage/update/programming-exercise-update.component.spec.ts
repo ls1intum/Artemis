@@ -564,11 +564,13 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp['externalImport'].set(undefined);
         });
 
-        it('is available when an instructor edits an existing exercise and the sandbox module is enabled', () => {
+        it('is available when an editor or instructor edits an existing exercise and the sandbox module is enabled', () => {
             const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_SANDBOX);
-            vi.spyOn(accountService, 'isAtLeastInstructorForExercise').mockReturnValue(true);
+            const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
 
             comp['updateSandboxCardAvailability']();
+
+            expect(editor).toHaveBeenCalledWith(comp.programmingExercise);
 
             expect(moduleFeature).toHaveBeenCalledWith(MODULE_FEATURE_SANDBOX);
             expect(comp.sandboxCardAvailable()).toBe(true);
@@ -625,18 +627,18 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(leave.defaultPrevented).toBe(false);
         });
 
-        it('is not available without the sandbox module, for an editor, or while creating or importing an exercise', () => {
+        it('is not available without the sandbox module, for a tutor or student, or while creating or importing an exercise', () => {
             const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
-            const instructor = vi.spyOn(accountService, 'isAtLeastInstructorForExercise').mockReturnValue(true);
+            const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
             comp['updateSandboxCardAvailability']();
             expect(comp.sandboxCardAvailable()).toBe(false);
 
             moduleFeature.mockReturnValue(true);
-            instructor.mockReturnValue(false);
+            editor.mockReturnValue(false);
             comp['updateSandboxCardAvailability']();
             expect(comp.sandboxCardAvailable()).toBe(false);
 
-            instructor.mockReturnValue(true);
+            editor.mockReturnValue(true);
             comp.isImportFromExistingExercise = true;
             comp['updateSandboxCardAvailability']();
             expect(comp.sandboxCardAvailable()).toBe(false);

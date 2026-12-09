@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,9 +40,9 @@ final class AresTestSources {
 
     /**
      * A package declaration at the start of a line. Only the whitespace of its own line comes before it (JLS 3.6), so a file of blank lines is not read to its end
-     * again from each of them.
+     * again from each of them. Its name may have whitespace or comments around each dot, e.g. {@code package de . example;}.
      */
-    private static final Pattern PACKAGE_DECLARATION = Pattern.compile("^[ \\t\\f]*+package\\s++([\\p{javaJavaIdentifierPart}.]++)\\s*+;", Pattern.MULTILINE);
+    private static final Pattern PACKAGE_DECLARATION = Pattern.compile("^[ \\t\\f]*+package\\s++(" + AresPolicyAnnotations.QUALIFIED_NAME + ")\\s*+;", Pattern.MULTILINE);
 
     /** A type declaration; the keyword must not follow a dot, so {@code Foo.class} is no declaration. */
     private static final Pattern TYPE_DECLARATION = AresPolicyAnnotations.TYPE_DECLARATION;
@@ -58,6 +57,9 @@ final class AresTestSources {
 
     /** A dot of a qualified name with the whitespace Java allows around it, e.g. in {@code extends de.example . ParentTest}. */
     private static final Pattern DOT_WITH_WHITESPACE = Pattern.compile("\\s*+\\.\\s*+");
+
+    /** An annotation up to the end of its name, e.g. {@code @A} of {@code @A({1})}. */
+    private static final Pattern ANNOTATION_NAME = Pattern.compile(AresPolicyAnnotations.ANNOTATION_START + AresPolicyAnnotations.QUALIFIED_NAME);
 
     private static final String JUNIT_API_PACKAGE = "org.junit.jupiter.api";
 
@@ -86,6 +88,20 @@ final class AresTestSources {
     private static final String UNSUPPORTED_ARES_MARKER = "JupiterAresTest";
 
     private static final String SECURITY_EXTENSION = "JupiterSecurityExtension";
+
+    private static final String POLICY = "Policy";
+
+    /** The simple names of the Ares annotations and the extension that a type of the same name in the package of a source may shadow. */
+    private static final Set<String> ARES_SIMPLE_NAMES = Stream
+            .of(Stream.of(POLICY, UNSUPPORTED_ARES_MARKER, SECURITY_EXTENSION), ARES_CLASS_MARKERS.stream(), ARES_METHOD_MARKERS.stream()).flatMap(Function.identity())
+            .collect(Collectors.toUnmodifiableSet());
+
+    /**
+     * The simple names this class reads, both of Ares and of JUnit: a type of the same name that the package of a source declares shadows the one a
+     * wildcard import provides, so the names of the types of the repository are collected for all of them, see {@link #shadowingTopLevelTypes(String)}.
+     */
+    private static final Set<String> SHADOWABLE_SIMPLE_NAMES = Stream.of(ARES_SIMPLE_NAMES.stream(), JUNIT_TEST_MARKERS.keySet().stream(), Stream.of(EXTEND_WITH_NAME))
+            .flatMap(Function.identity()).collect(Collectors.toUnmodifiableSet());
 
     /** The {@code .class} after a type name. */
     private static final String CLASS_LITERAL = "\\s*\\.\\s*class" + END_OF_IDENTIFIER;
@@ -118,7 +134,7 @@ final class AresTestSources {
      * The parts of Ares the Security Framework itself switches on and off: the policy annotation and the markers and extension that register the sandbox,
      * relative to {@link #ARES_2_PACKAGE}. Tests that use only these keep working without the Ares library once the sandbox is off.
      */
-    private static final Set<String> SANDBOX_APIS = Stream.concat(Stream.of("Policy", JUPITER + "*", JUPITER + SECURITY_EXTENSION, JUPITER + UNSUPPORTED_ARES_MARKER),
+    private static final Set<String> SANDBOX_APIS = Stream.concat(Stream.of(POLICY, JUPITER + "*", JUPITER + SECURITY_EXTENSION, JUPITER + UNSUPPORTED_ARES_MARKER),
             Stream.concat(ARES_CLASS_MARKERS.stream(), ARES_METHOD_MARKERS.stream()).map(marker -> JUPITER + marker)).collect(Collectors.toUnmodifiableSet());
 
     /** The {@code @} of an Ares marker and its optional package. */
@@ -140,7 +156,7 @@ final class AresTestSources {
      * @param methodPolicies   the Ares {@code @Policy} annotations of its methods, by the name of the method; Ares applies such an annotation instead of the
      *                             one of the class to that test case
      * @param registersSandbox whether it registers the Ares sandbox through {@code @Public} or {@code @Hidden} on the type or {@code @PublicTest} or
-     *                             {@code @HiddenTest} on a method
+     *                             {@code @HiddenTest} on a method; in a type with a supertype only their qualified name counts on a method
      * @param containsTests    whether one of its methods is a JUnit or Ares test
      * @param testSignatures   the signatures of its test methods, in the order of the source, which a subclass may inherit
      * @param methodSignatures the signatures of all its methods, in the order of the source, which decide whether it overrides a test method it would
@@ -205,6 +221,26 @@ final class AresTestSources {
             List<String> supertypes) {
     }
 
+    /**
+     * The parts of a source file that the uses of the Ares markers are resolved against.
+     *
+     * @param masked       the masked source, see {@link AresPolicyAnnotations#mask(String)}
+     * @param index        the index of the masked source
+     * @param packageTypes the simple names of the types the package of the file declares, as far as they are named like an Ares annotation
+     * @param declarations the top-level type declarations, in their order
+     */
+    private record Source(String masked, JavaSourceIndex index, Set<String> packageTypes, List<Declaration> declarations) {
+    }
+
+    /**
+     * A use of an Ares marker.
+     *
+     * @param offset    the offset of its {@code @}
+     * @param qualified whether it names the marker with its package, so no other type of the same simple name can shadow it
+     */
+    private record MarkerUse(int offset, boolean qualified) {
+    }
+
     private AresTestSources() {
         throw new UnsupportedOperationException("Utility class");
     }
@@ -212,16 +248,29 @@ final class AresTestSources {
     /**
      * @param path   the path of the file relative to the repository root
      * @param source the content of the file
-     * @return how the file uses Ares
+     * @return how the file uses Ares, as if no other file of its package declared a type named like an Ares annotation
      */
     static Summary analyze(String path, String source) {
+        return analyze(path, source, Set.of());
+    }
+
+    /**
+     * @param path            the path of the file relative to the repository root
+     * @param source          the content of the file
+     * @param repositoryTypes the qualified names of the top-level types of the repository that are named like an Ares or JUnit annotation, see
+     *                            {@link #shadowingTopLevelTypes(String)}
+     * @return how the file uses Ares
+     */
+    static Summary analyze(String path, String source, Set<String> repositoryTypes) {
         String masked = AresPolicyAnnotations.mask(source);
         JavaSourceIndex sourceIndex = JavaSourceIndex.of(masked);
         int[] depth = braceDepths(masked);
         String packageName = packageName(masked);
+        // A type of the file's own package shadows an Ares annotation of the same simple name that only a wildcard import provides (JLS 6.4.1).
+        Set<String> packageTypes = SHADOWABLE_SIMPLE_NAMES.stream().filter(name -> repositoryTypes.contains(qualify(packageName, name))).collect(Collectors.toSet());
         List<Declaration> declarations = topLevelDeclarations(masked, sourceIndex, depth);
         List<UnsupportedReasonType> problems = new ArrayList<>();
-        List<AresPolicyAnnotations.Annotation> annotations = AresPolicyAnnotations.find(source);
+        List<AresPolicyAnnotations.Annotation> annotations = AresPolicyAnnotations.find(source, packageTypes.contains(POLICY));
 
         List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType = new ArrayList<>();
         declarations.forEach(_ -> methodPoliciesByType.add(new LinkedHashMap<>()));
@@ -229,13 +278,14 @@ final class AresTestSources {
         List<List<AresPolicyAnnotations.Annotation>> policiesByType = policiesByType(annotations, masked, declarations, depth, testDeclarations, methodPoliciesByType, problems);
         boolean[] registers = new boolean[declarations.size()];
         boolean[] tests = new boolean[declarations.size()];
-        markAresClassMarkers(masked, sourceIndex, declarations, depth, registers, problems);
-        markAresMethodMarkers(masked, sourceIndex, declarations, depth, registers, tests, problems);
-        if (!aresMarkerOffsets(masked, sourceIndex, UNSUPPORTED_ARES_MARKER).isEmpty() || registersSecurityExtensionDirectly(masked, sourceIndex)) {
+        Source file = new Source(masked, sourceIndex, packageTypes, declarations);
+        markAresClassMarkers(file, depth, registers, problems);
+        markAresMethodMarkers(file, depth, registers, tests, problems);
+        if (!aresMarkerUses(masked, sourceIndex, packageTypes, UNSUPPORTED_ARES_MARKER).isEmpty() || registersSecurityExtensionDirectly(masked, sourceIndex, packageTypes)) {
             // Ares also registers its sandbox through these, but the Security Framework only manages tests that use @Public, @Hidden, @PublicTest or @HiddenTest.
             addOnce(problems, UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES);
         }
-        markJUnitTests(masked, sourceIndex, declarations, depth, tests, problems);
+        markJUnitTests(file, depth, tests, problems);
 
         List<TypeDeclaration> types = typeDeclarations(masked, sourceIndex, packageName, declarations, policiesByType, methodPoliciesByType, registers, tests);
         if (types.stream().filter(TypeDeclaration::isRelevant).count() > 1) {
@@ -249,6 +299,22 @@ final class AresTestSources {
             }
         }
         return new Summary(path, List.copyOf(types), List.copyOf(problems), masked.contains(ARES_1_PACKAGE), aresApis(masked));
+    }
+
+    /**
+     * @param source the content of a Java file
+     * @return the qualified names of the top-level types of the file that have the simple name of an Ares or JUnit annotation this class reads, e.g.
+     *         {@code de.example.Policy}; without an import of the annotation such a type shadows it in its whole package, not only in its own file
+     */
+    static List<String> shadowingTopLevelTypes(String source) {
+        if (SHADOWABLE_SIMPLE_NAMES.stream().noneMatch(source::contains)) {
+            return List.of();
+        }
+        String masked = AresPolicyAnnotations.mask(source);
+        int[] depth = braceDepths(masked);
+        String packageName = packageName(masked);
+        return TYPE_DECLARATION.matcher(masked).results().filter(declaration -> depth[declaration.start()] == 0 && SHADOWABLE_SIMPLE_NAMES.contains(declaration.group(2)))
+                .map(declaration -> qualify(packageName, declaration.group(2))).toList();
     }
 
     /**
@@ -303,11 +369,10 @@ final class AresTestSources {
     /**
      * Marks the declarations that register the sandbox through an Ares class marker.
      */
-    private static void markAresClassMarkers(String masked, JavaSourceIndex index, List<Declaration> declarations, int[] depth, boolean[] registers,
-            List<UnsupportedReasonType> problems) {
+    private static void markAresClassMarkers(Source file, int[] depth, boolean[] registers, List<UnsupportedReasonType> problems) {
         for (String marker : ARES_CLASS_MARKERS) {
-            for (int offset : aresMarkerOffsets(masked, index, marker)) {
-                int owner = depth[offset] == 0 ? followingDeclaration(declarations, offset) : -1;
+            for (MarkerUse use : aresMarkerUses(file.masked(), file.index(), file.packageTypes(), marker)) {
+                int owner = depth[use.offset()] == 0 ? followingDeclaration(file.declarations(), use.offset()) : -1;
                 if (owner >= 0) {
                     registers[owner] = true;
                 }
@@ -321,13 +386,15 @@ final class AresTestSources {
     /**
      * Marks the declarations that register the sandbox through an Ares method marker, whose methods are therefore Ares tests.
      */
-    private static void markAresMethodMarkers(String masked, JavaSourceIndex index, List<Declaration> declarations, int[] depth, boolean[] registers, boolean[] tests,
-            List<UnsupportedReasonType> problems) {
+    private static void markAresMethodMarkers(Source file, int[] depth, boolean[] registers, boolean[] tests, List<UnsupportedReasonType> problems) {
+        List<Declaration> declarations = file.declarations();
         for (String marker : ARES_METHOD_MARKERS) {
-            for (int offset : aresMarkerOffsets(masked, index, marker)) {
-                int owner = enclosingDeclaration(declarations, offset, depth);
+            for (MarkerUse use : aresMarkerUses(file.masked(), file.index(), file.packageTypes(), marker)) {
+                int owner = enclosingDeclaration(declarations, use.offset(), depth);
                 if (owner >= 0) {
-                    registers[owner] = true;
+                    // A member type that the class inherits from a supertype shadows the simple name in its body (JLS 8.5), and whether a supertype, maybe
+                    // one of a library, declares one is not known here; so only the qualified name is sure to be the Ares marker in such a class.
+                    registers[owner] |= use.qualified() || declarations.get(owner).supertypes().isEmpty();
                     tests[owner] = true;
                 }
                 else {
@@ -340,16 +407,18 @@ final class AresTestSources {
     /**
      * Marks the declarations whose methods are JUnit tests.
      */
-    private static void markJUnitTests(String masked, JavaSourceIndex index, List<Declaration> declarations, int[] depth, boolean[] tests, List<UnsupportedReasonType> problems) {
+    private static void markJUnitTests(Source file, int[] depth, boolean[] tests, List<UnsupportedReasonType> problems) {
+        String masked = file.masked();
         JUNIT_TEST_MARKER_USES.forEach((simpleName, uses) -> {
             String qualifiedName = JUNIT_TEST_MARKERS.get(simpleName) + "." + simpleName;
             Matcher junitMarkers = uses.matcher(masked);
             while (junitMarkers.find()) {
-                // A simple name that an import or a declaration of the file gives to another annotation does not make a test.
-                if (junitMarkers.group(1) == null && !simpleNameMayReferTo(index, simpleName, qualifiedName, junitMarkers.start())) {
+                // A simple name that an import, the package or a declaration of the file gives to another annotation does not make a test.
+                if (junitMarkers.group(1) == null
+                        && !simpleNameMayReferTo(file.index(), simpleName, qualifiedName, file.packageTypes().contains(simpleName), junitMarkers.start())) {
                     continue;
                 }
-                int owner = enclosingDeclaration(declarations, junitMarkers.start(), depth);
+                int owner = enclosingDeclaration(file.declarations(), junitMarkers.start(), depth);
                 if (owner >= 0) {
                     tests[owner] = true;
                 }
@@ -362,17 +431,23 @@ final class AresTestSources {
 
     /**
      * Java resolves a simple type name first to a type the file declares, then to a single-type import, and only then to a type of the package or of a
-     * wildcard import (JLS 6.4.1, 7.5). Which types the package and the wildcard imports provide is not known here, so only the first two can rule a name out.
+     * wildcard import (JLS 6.4.1, 7.5). A member type that a class inherits from its supertype shadows the name in the body of the class as well (JLS 8.5),
+     * but the supertypes are not known here; such a name is read as the imported type, so a method is taken for a test, which can only make a test class
+     * unsupported.
      *
+     * @param packageDeclaresIt whether the package of the file declares a type of the simple name, which without an import of the qualified type gives the
+     *                              name, see {@link #shadowingTopLevelTypes(String)}
      * @return whether the simple name used at the offset may refer to the type with the qualified name
      */
-    private static boolean simpleNameMayReferTo(JavaSourceIndex index, String simpleName, String qualifiedName, int offset) {
-        for (String imported : index.importedTypes(simpleName)) {
-            if (!imported.equals(qualifiedName)) {
+    private static boolean simpleNameMayReferTo(JavaSourceIndex index, String simpleName, String qualifiedName, boolean packageDeclaresIt, int offset) {
+        boolean imported = false;
+        for (String importedType : index.importedTypes(simpleName)) {
+            if (!importedType.equals(qualifiedName)) {
                 return false;
             }
+            imported = true;
         }
-        return !index.isShadowedAt(simpleName, offset);
+        return (imported || !packageDeclaresIt) && !index.isShadowedAt(simpleName, offset);
     }
 
     /**
@@ -488,7 +563,7 @@ final class AresTestSources {
 
     private static @Nullable String packageName(String masked) {
         Matcher matcher = PACKAGE_DECLARATION.matcher(masked);
-        return matcher.find() ? matcher.group(1) : null;
+        return matcher.find() ? WHITESPACE.matcher(matcher.group(1)).replaceAll("") : null;
     }
 
     /**
@@ -504,37 +579,12 @@ final class AresTestSources {
         for (int candidate = 0; candidate < candidates.size(); candidate++) {
             MatchResult match = candidates.get(candidate);
             int next = candidate + 1 < candidates.size() ? candidates.get(candidate + 1).start() : masked.length();
-            int bodyStart = typeBodyStart(masked, match.end(), next);
+            int bodyStart = index.typeBodyBrace(masked, match.end(), next);
             if (bodyStart >= 0) {
                 declarations.add(declaration(masked, index, match, bodyStart));
             }
         }
         return declarations;
-    }
-
-    /**
-     * The header of a type may contain braces that open no body: in the arguments of an annotation, e.g. {@code extends @Marker({ 1 }) ParentTest}, also of
-     * a record component. Both stand in parentheses, which the header has nowhere else.
-     *
-     * @param from the offset after the name of a type declaration
-     * @param to   the offset of the next type declaration, before which the body has to open
-     * @return the offset of the brace that opens the body of the type; -1 if there is none
-     */
-    static int typeBodyStart(String masked, int from, int to) {
-        int parentheses = 0;
-        for (int index = from; index < to; index++) {
-            char character = masked.charAt(index);
-            if (character == '(') {
-                parentheses++;
-            }
-            else if (character == ')') {
-                parentheses = Math.max(0, parentheses - 1);
-            }
-            else if (character == '{' && parentheses == 0) {
-                return index;
-            }
-        }
-        return -1;
     }
 
     /**
@@ -633,16 +683,13 @@ final class AresTestSources {
      * @return whether the file registers the security extension itself, e.g. with {@code @ExtendWith(JupiterSecurityExtension.class)}; a mere import does
      *         not count
      */
-    private static boolean registersSecurityExtensionDirectly(String masked, JavaSourceIndex index) {
-        boolean simpleNameIsAres = simpleNameRefersTo(index, SECURITY_EXTENSION, ARES_JUPITER_PACKAGE + "." + SECURITY_EXTENSION);
-        boolean[] inExtendWith = extendWithArguments(masked, index);
+    private static boolean registersSecurityExtensionDirectly(String masked, JavaSourceIndex index, Set<String> packageTypes) {
+        boolean simpleNameIsAres = index.simpleNameRefersTo(ARES_JUPITER_PACKAGE + "." + SECURITY_EXTENSION, packageTypes.contains(SECURITY_EXTENSION));
+        boolean[] inExtendWith = extendWithArguments(masked, index, packageTypes.contains(EXTEND_WITH_NAME));
         Matcher uses = SECURITY_EXTENSION_USE.matcher(masked);
         while (uses.find()) {
-            // Only an argument of @ExtendWith registers the extension; the class literal elsewhere, e.g. in a field, does not.
-            if (!inExtendWith[uses.start()]) {
-                continue;
-            }
-            if (continuesAName(masked, uses.start())) {
+            // Only an argument of @ExtendWith registers the extension; the class literal elsewhere, e.g. in a field, does not, and neither does another name.
+            if (!inExtendWith[uses.start()] || continuesAName(masked, uses.start())) {
                 continue;
             }
             if (uses.group(1) != null || (simpleNameIsAres && !index.isShadowedAt(SECURITY_EXTENSION, uses.start()))) {
@@ -657,14 +704,8 @@ final class AresTestSources {
      *         {@code de.example . JupiterSecurityExtension}, whose dot may have whitespace or comments around it
      */
     private static boolean continuesAName(String masked, int offset) {
-        if (offset > 0 && Character.isJavaIdentifierPart(masked.charAt(offset - 1))) {
-            return true;
-        }
-        int before = offset - 1;
-        while (before >= 0 && Character.isWhitespace(masked.charAt(before))) {
-            before--;
-        }
-        return before >= 0 && masked.charAt(before) == '.';
+        // The name is an argument of @ExtendWith, so its opening parenthesis comes before it.
+        return Character.isJavaIdentifierPart(masked.charAt(offset - 1)) || AresPolicyAnnotations.followsADot(masked, offset);
     }
 
     /**
@@ -677,16 +718,19 @@ final class AresTestSources {
     }
 
     /**
-     * Reads the uses of JUnit's {@code @ExtendWith} once; an annotation of the same simple name that an import or a declaration of the file gives to another
-     * type does not count.
+     * Reads the uses of JUnit's {@code @ExtendWith} once; an annotation of the same simple name that an import, the package or a declaration of the file
+     * gives to another type does not count.
      *
+     * @param packageDeclaresExtendWith whether the package of the file declares a type named {@code ExtendWith}, which without an import of JUnit's gives
+     *                                      the name, so that the annotation registers no JUnit extension
      * @return for each offset whether it lies in the argument list of an {@code @ExtendWith}
      */
-    private static boolean[] extendWithArguments(String masked, JavaSourceIndex index) {
+    private static boolean[] extendWithArguments(String masked, JavaSourceIndex index, boolean packageDeclaresExtendWith) {
         int[] change = new int[masked.length() + 1];
         Matcher extendWith = EXTEND_WITH.matcher(masked);
         while (extendWith.find()) {
-            if (extendWith.group(1) == null && !simpleNameMayReferTo(index, EXTEND_WITH_NAME, JUNIT_EXTENSION_PACKAGE + "." + EXTEND_WITH_NAME, extendWith.start())) {
+            if (extendWith.group(1) == null
+                    && !simpleNameMayReferTo(index, EXTEND_WITH_NAME, JUNIT_EXTENSION_PACKAGE + "." + EXTEND_WITH_NAME, packageDeclaresExtendWith, extendWith.start())) {
                 continue;
             }
             int open = extendWith.end();
@@ -757,31 +801,26 @@ final class AresTestSources {
 
     /**
      * Finds the uses of an Ares 2 Jupiter annotation. The fully qualified name always refers to Ares; the simple name does if the file imports it, directly
-     * or with a wildcard import of its package while no other type of that name is imported.
+     * or with a wildcard import of its package while no other type of that name is imported or declared in the package of the file. A member type of that
+     * name inherited from a supertype is not considered here, see {@link #simpleNameMayReferTo}; the caller decides where it may shadow the simple name.
      *
-     * @return the offsets of the {@code @} of every use
+     * @param packageTypes the simple names of the types the package of the file declares, as far as they are named like an Ares annotation
+     * @return every use
      */
-    private static List<Integer> aresMarkerOffsets(String masked, JavaSourceIndex index, String simpleName) {
+    private static List<MarkerUse> aresMarkerUses(String masked, JavaSourceIndex index, Set<String> packageTypes, String simpleName) {
         String qualifiedName = ARES_JUPITER_PACKAGE + "." + simpleName;
-        boolean simpleNameIsAres = simpleNameRefersTo(index, simpleName, qualifiedName);
+        boolean simpleNameIsAres = index.simpleNameRefersTo(qualifiedName, packageTypes.contains(simpleName));
         Matcher uses = MARKER_USES.get(simpleName).matcher(masked);
-        List<Integer> offsets = new ArrayList<>();
+        List<MarkerUse> markerUses = new ArrayList<>();
         while (uses.find()) {
             boolean qualified = uses.group(1) != null;
             boolean simpleNameApplies = simpleNameIsAres && !AresPolicyAnnotations.followsADot(masked, uses.start());
             // A type of the same name that the file declares itself shadows the Ares one where it is in scope.
             if (qualified || (simpleNameApplies && !index.isShadowedAt(simpleName, uses.start()))) {
-                offsets.add(uses.start());
+                markerUses.add(new MarkerUse(uses.start(), qualified));
             }
         }
-        return offsets;
-    }
-
-    private static boolean simpleNameRefersTo(JavaSourceIndex index, String simpleName, String qualifiedName) {
-        List<String> imported = index.importedTypes(simpleName);
-        boolean importsIt = imported.contains(qualifiedName);
-        boolean importsOther = imported.stream().anyMatch(type -> !qualifiedName.equals(type));
-        return importsIt || (!importsOther && index.importsOnDemand(ARES_JUPITER_PACKAGE));
+        return markerUses;
     }
 
     private static void addOnce(List<UnsupportedReasonType> problems, UnsupportedReasonType problem) {
