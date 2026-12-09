@@ -23,8 +23,8 @@ overrides:
   # `<script type="application/json">` block without re-escaping `</script`, so a docs page
   # embedding JSON could break out of the element. The two packages ship from one repository and
   # are released together, so they are pinned to the same version.
-  '@swc/core': '1.16.22'
-  '@swc/html': '1.16.22'
+  '@swc/core': '1.16.30'
+  '@swc/html': '1.16.30'
   # Kept on the 1.x line (docs' express 4 stack requires ^1).
   body-parser: '2.4.0'
   brace-expansion: '5.0.13'
