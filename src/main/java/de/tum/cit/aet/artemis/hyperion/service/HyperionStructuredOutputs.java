@@ -1,12 +1,16 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
@@ -45,16 +49,22 @@ final class HyperionStructuredOutputs {
      */
     private static final JsonMapper EXACT_LENIENT_MAPPER = LENIENT_MAPPER.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
-    /** A whole answer set in a Markdown code fence, optionally labelled as JSON. */
-    private static final Pattern CODE_FENCE = Pattern.compile("^\\s*```[A-Za-z]*\\s*\\n(.*?)\\n?\\s*```\\s*$", Pattern.DOTALL);
+    /**
+     * A whole answer set in a Markdown code fence, optionally labelled as JSON. Each part of the pattern can match a character in one way only, so
+     * that matching takes linear time; the whitespace it leaves around the answer is stripped.
+     */
+    private static final Pattern CODE_FENCE = Pattern.compile("^\\s*+```[A-Za-z]*+[^\\S\\n]*+\\n\\s*+(.*)```\\s*+$", Pattern.DOTALL);
 
     /** The JSON escapes of whitespace, {@code \n}, {@code \r} and {@code \t}, as they appear in an answer that is not parsed. */
     private static final Pattern ESCAPED_WHITESPACE = Pattern.compile("\\\\[nrt]");
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
-    /** A boolean or a number outside a string literal, such as {@code true}, {@code True}, {@code 3} or {@code -0.5}. */
-    private static final Pattern SCALAR = Pattern.compile("(?<![\\w.])(?:true|false|-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)(?![\\w.])", Pattern.CASE_INSENSITIVE);
+    /** A boolean outside a string literal, such as {@code true} or {@code True}. */
+    private static final Pattern BOOLEAN = Pattern.compile("(?<![\\w.])(?:true|false)(?![\\w.])", Pattern.CASE_INSENSITIVE);
+
+    /** A number outside a string literal, such as {@code 3}, {@code -0.5} or {@code 1E-3}. */
+    private static final Pattern NUMBER = Pattern.compile("(?<![\\w.])-?\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?(?![\\w.])", Pattern.CASE_INSENSITIVE);
 
     /** The finish reason of an answer that stopped at the output token limit. */
     private static final String FINISH_REASON_LENGTH = "length";
@@ -169,7 +179,7 @@ final class HyperionStructuredOutputs {
      * @param <T>      the output type
      * @return the output and how it was read
      */
-    static <T> Answer<T> read(ChatResponse response, OutputShape<T> shape, Function<String, @Nullable String> repair) {
+    static <T> Answer<T> read(ChatResponse response, OutputShape<T> shape, UnaryOperator<@Nullable String> repair) {
         String text = LLMTokenUsageService.extractResponseText(response);
         if (text == null || text.isBlank()) {
             return Answer.unusable(Reading.EMPTY);
@@ -247,7 +257,10 @@ final class HyperionStructuredOutputs {
                 start = Math.min(start, index);
             }
         }
-        return SCALAR.matcher(outside.substring(start)).results().map(match -> match.group().toLowerCase(Locale.ROOT)).toList();
+        String json = outside.substring(start);
+        // a boolean and a number never overlap, so their matches in the order of the text are those of one pattern for both
+        return Stream.of(BOOLEAN, NUMBER).flatMap(scalar -> scalar.matcher(json).results()).sorted(Comparator.comparingInt(MatchResult::start))
+                .map(match -> match.group().toLowerCase(Locale.ROOT)).toList();
     }
 
     /**
@@ -273,17 +286,9 @@ final class HyperionStructuredOutputs {
                 continue;
             }
             outside.append(' ');
-            int end = index + 1;
-            while (end < text.length() && text.charAt(end) != character) {
-                end += text.charAt(end) == '\\' ? 2 : 1;
-            }
-            String literal = text.substring(index + 1, Math.min(end, text.length()));
-            int next = end + 1;
-            while (next < text.length() && Character.isWhitespace(text.charAt(next))) {
-                next++;
-            }
-            if (next >= text.length() || text.charAt(next) != ':') {
-                values.add(literal);
+            int end = closingQuote(text, index);
+            if (!colonFollows(text, end)) {
+                values.add(text.substring(index + 1, Math.min(end, text.length())));
             }
             previous = character;
             index = end + 1;
@@ -291,11 +296,30 @@ final class HyperionStructuredOutputs {
         return new Literals(values, outside.toString());
     }
 
+    /** The index of the quote that closes the string literal opening at the given index, escaped characters skipped; at least the text's length when it is not closed. */
+    private static int closingQuote(String text, int opening) {
+        char quote = text.charAt(opening);
+        int end = opening + 1;
+        while (end < text.length() && text.charAt(end) != quote) {
+            end += text.charAt(end) == '\\' ? 2 : 1;
+        }
+        return end;
+    }
+
+    /** Whether the first character after the given index that is no whitespace is a colon, which makes the literal ending there a property name. */
+    private static boolean colonFollows(String text, int end) {
+        int next = end + 1;
+        while (next < text.length() && Character.isWhitespace(text.charAt(next))) {
+            next++;
+        }
+        return next < text.length() && text.charAt(next) == ':';
+    }
+
     private static <T> Optional<T> readStrict(String text, Class<T> type) {
         try {
             return Optional.ofNullable(STRICT_MAPPER.readValue(text, type));
         }
-        catch (JacksonException e) {
+        catch (JacksonException _) {
             return Optional.empty();
         }
     }
@@ -308,7 +332,7 @@ final class HyperionStructuredOutputs {
         try {
             return Optional.ofNullable(LENIENT_MAPPER.readValue(json, shape.type()));
         }
-        catch (JacksonException e) {
+        catch (JacksonException _) {
             return Optional.empty();
         }
     }
@@ -322,7 +346,7 @@ final class HyperionStructuredOutputs {
             List<I> list = EXACT_LENIENT_MAPPER.readValue(json, EXACT_LENIENT_MAPPER.getTypeFactory().constructCollectionType(List.class, itemType));
             return Optional.ofNullable(list);
         }
-        catch (JacksonException e) {
+        catch (JacksonException _) {
             return Optional.empty();
         }
     }
@@ -346,7 +370,7 @@ final class HyperionStructuredOutputs {
                 }
             }
         }
-        catch (JacksonException e) {
+        catch (JacksonException _) {
             return null;
         }
         return new Values(strings, scalars);
@@ -363,6 +387,6 @@ final class HyperionStructuredOutputs {
             return false;
         }
         ChatGenerationMetadata metadata = response.getResult().getMetadata();
-        return metadata != null && metadata.getFinishReason() != null && FINISH_REASON_LENGTH.equals(metadata.getFinishReason().toLowerCase(Locale.ROOT));
+        return metadata.getFinishReason() != null && FINISH_REASON_LENGTH.equals(metadata.getFinishReason().toLowerCase(Locale.ROOT));
     }
 }

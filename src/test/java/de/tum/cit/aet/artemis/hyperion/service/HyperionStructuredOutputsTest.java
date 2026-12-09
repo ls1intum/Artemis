@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -158,7 +158,7 @@ class HyperionStructuredOutputsTest {
     }
 
     private Answer<Claims> read(String text, @Nullable String repaired) {
-        Function<String, @Nullable String> repair = broken -> {
+        UnaryOperator<@Nullable String> repair = broken -> {
             repairRequests.add(broken);
             return repaired;
         };

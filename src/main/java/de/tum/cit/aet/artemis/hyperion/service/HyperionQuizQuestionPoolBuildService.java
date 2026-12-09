@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.getSanitized
 import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.getSanitizedCourseTitle;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -605,7 +606,7 @@ public class HyperionQuizQuestionPoolBuildService {
         // and checks whether it may go on, so that the preparation of the material stops as soon as the build lost its lease, was asked to stop
         // or reached its deadline.
         AfterEachCall afterEachCall = new AfterEachCall(
-                () -> renewLease(courseId, leaseToken) && !isCancelRequested(leaseToken) && (deadline == null || ZonedDateTime.now().isBefore(deadline)));
+                () -> renewLease(courseId, leaseToken) && !isCancelRequested(leaseToken) && (deadline == null || ZonedDateTime.now(ZoneId.systemDefault()).isBefore(deadline)));
         Materials materials = preparationService.materialsOf(course, userId, settings, afterEachCall);
         Counters counters = new Counters();
         boolean leaseHeld = true;
@@ -847,7 +848,7 @@ public class HyperionQuizQuestionPoolBuildService {
         item.setFailure(failure);
         item.setState(retryable && attempts < MAX_ATTEMPTS ? QuizQuestionPoolItemState.PENDING : QuizQuestionPoolItemState.FAILED_GENERATION);
         item.setClaimedAt(null);
-        item.setUpdatedAt(ZonedDateTime.now());
+        item.setUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()));
         if (saveIfStillOwned(item) && item.getState() == QuizQuestionPoolItemState.FAILED_GENERATION) {
             counters.failed(failure);
         }

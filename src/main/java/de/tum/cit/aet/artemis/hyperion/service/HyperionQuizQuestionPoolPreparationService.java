@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeInput;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -215,7 +216,7 @@ public class HyperionQuizQuestionPoolPreparationService {
                 lines = materialService.withTranscript(unit, lines, notAssessable);
             }
             lectureUnitRepository.updateTestablePages(course.getId(), unit.getId(), material.fingerprint(),
-                    HyperionQuizQuestionPoolMaterial.testableSlidePages(lines, notAssessable), ZonedDateTime.now());
+                    HyperionQuizQuestionPoolMaterial.testableSlidePages(lines, notAssessable), ZonedDateTime.now(ZoneId.systemDefault()));
             return HyperionQuizQuestionPoolMaterial.render(lines, materialService.maxMaterialCharacters(), notAssessable);
         }
     }

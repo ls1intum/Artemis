@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
 import java.io.IOException;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -104,12 +105,11 @@ public class HyperionQuizQuestionPoolFigureService {
      * @return the sentences of the description of every described page, by page; a page whose figure shows nothing beyond its text has none
      */
     public Map<Integer, List<String>> descriptionsOf(Course course, @Nullable Long userId, AttachmentVideoUnit unit, NumberedMaterial material, BooleanSupplier afterEachCall) {
-        List<MaterialLine> slides = material.lines();
         Map<Integer, List<String>> described = new TreeMap<>();
         // stored descriptions belong to the material the unit's record names; the descriptions of other material are not taken over
         lectureUnitRepository.findByCourseIdAndLectureUnitId(course.getId(), unit.getId())
-                .filter(record -> material.fingerprint().equals(record.getFingerprint()) && record.getFigureDescriptions() != null)
-                .ifPresent(record -> record.getFigureDescriptions().pages().forEach(page -> described.put(page.page(), page.sentences())));
+                .filter(unitRecord -> material.fingerprint().equals(unitRecord.getFingerprint()) && unitRecord.getFigureDescriptions() != null)
+                .ifPresent(unitRecord -> unitRecord.getFigureDescriptions().pages().forEach(page -> described.put(page.page(), page.sentences())));
         int pageCount;
         try {
             pageCount = materialService.pageCount(unit);
@@ -122,35 +122,22 @@ public class HyperionQuizQuestionPoolFigureService {
         int newlyDescribed = 0;
         int failedInARow = 0;
         for (int page = 1; page <= pageCount && failedInARow < MAX_FAILED_PAGES_IN_A_ROW; page++) {
-            if (described.containsKey(page)) {
-                // a described page separates the failed pages, which are then no longer in a row
-                failedInARow = 0;
-                continue;
-            }
-            byte[] jpeg = render(course, unit, page);
-            if (jpeg == null) {
-                // a page that cannot be rendered says nothing about whether the generator accepts images, so it is not counted as a failed page
-                continue;
-            }
-            Answer<FigureOutput> answer = describe(course, userId, unit, page, jpeg, slides, afterEachCall);
-            if (answer != null && answer.reading() == Reading.STOPPED) {
-                log.info("Quiz question pool of course [{}]: the build stopped while it described the figures of lecture unit [{}]; page {} and the pages after it wait for a "
-                        + "later build", course.getId(), unit.getId(), page);
+            PageOutcome outcome = describePage(course, userId, unit, page, material, described, afterEachCall);
+            if (outcome == PageOutcome.STOPPED) {
                 break;
             }
-            if (answer == null) {
-                log.warn("Quiz question pool of course [{}]: page {} of lecture unit [{}] stays without a description of its figure until a later build", course.getId(), page,
-                        unit.getId());
-                failedInARow++;
-                continue;
+            switch (outcome) {
+                // a described page separates the failed pages, which are then no longer in a row
+                case DESCRIBED_BEFORE -> failedInARow = 0;
+                case DESCRIBED -> {
+                    failedInARow = 0;
+                    newlyDescribed++;
+                }
+                case FAILED -> failedInARow++;
+                default -> {
+                    // a page that cannot be rendered says nothing about whether the generator accepts images, so it is not counted as a failed page
+                }
             }
-            failedInARow = 0;
-            newlyDescribed++;
-            described.put(page, sentencesOf(answer.output()));
-            List<QuizQuestionPoolFigureDescriptions.Page> pages = new ArrayList<>();
-            described.forEach((number, text) -> pages.add(new QuizQuestionPoolFigureDescriptions.Page(number, text)));
-            lectureUnitRepository.updateFigureDescriptions(course.getId(), unit.getId(), material.fingerprint(), new QuizQuestionPoolFigureDescriptions(pages),
-                    ZonedDateTime.now());
         }
         if (failedInARow >= MAX_FAILED_PAGES_IN_A_ROW) {
             log.warn("Quiz question pool of course [{}]: the figures of {} pages of lecture unit [{}] in a row got no description, so the generator model may not accept images; "
@@ -161,6 +148,55 @@ public class HyperionQuizQuestionPoolFigureService {
                     newlyDescribed, unit.getId(), described.values().stream().filter(sentences -> !sentences.isEmpty()).count(), pageCount);
         }
         return described;
+    }
+
+    /** What became of a page of the unit in {@link #descriptionsOf}. */
+    private enum PageOutcome {
+        /** The page had a description already. */
+        DESCRIBED_BEFORE,
+        /** The page could not be rendered and is left to a later build. */
+        NOT_RENDERED,
+        /** The page got no usable description and is left to a later build. */
+        FAILED,
+        /** The page was described and the descriptions of the unit were stored. */
+        DESCRIBED,
+        /** The build may not go on; the page and the pages after it are left to a later build. */
+        STOPPED
+    }
+
+    /**
+     * Describes the figure on one page of the unit that has no description yet and stores the descriptions of the unit with the new one, see
+     * {@link #descriptionsOf}.
+     *
+     * @param described the descriptions of the unit by page, which receives the new one
+     * @return what became of the page
+     */
+    private PageOutcome describePage(Course course, @Nullable Long userId, AttachmentVideoUnit unit, int page, NumberedMaterial material, Map<Integer, List<String>> described,
+            BooleanSupplier afterEachCall) {
+        if (described.containsKey(page)) {
+            return PageOutcome.DESCRIBED_BEFORE;
+        }
+        byte[] jpeg = render(course, unit, page);
+        if (jpeg == null) {
+            return PageOutcome.NOT_RENDERED;
+        }
+        Answer<FigureOutput> answer = describe(course, userId, unit, page, jpeg, material.lines(), afterEachCall);
+        if (answer != null && answer.reading() == Reading.STOPPED) {
+            log.info("Quiz question pool of course [{}]: the build stopped while it described the figures of lecture unit [{}]; page {} and the pages after it wait for a "
+                    + "later build", course.getId(), unit.getId(), page);
+            return PageOutcome.STOPPED;
+        }
+        if (answer == null) {
+            log.warn("Quiz question pool of course [{}]: page {} of lecture unit [{}] stays without a description of its figure until a later build", course.getId(), page,
+                    unit.getId());
+            return PageOutcome.FAILED;
+        }
+        described.put(page, sentencesOf(answer.output()));
+        List<QuizQuestionPoolFigureDescriptions.Page> pages = new ArrayList<>();
+        described.forEach((number, text) -> pages.add(new QuizQuestionPoolFigureDescriptions.Page(number, text)));
+        lectureUnitRepository.updateFigureDescriptions(course.getId(), unit.getId(), material.fingerprint(), new QuizQuestionPoolFigureDescriptions(pages),
+                ZonedDateTime.now(ZoneId.systemDefault()));
+        return PageOutcome.DESCRIBED;
     }
 
     /** Renders one page of the unit's PDF; {@code null} when it cannot be rendered, which leaves the page to a later build. */

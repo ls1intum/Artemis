@@ -16,6 +16,7 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -102,10 +103,18 @@ final class HyperionQuizQuestionPoolMaterial {
     private static final Pattern CREDIT_LINE = Pattern.compile("^(folien|slides|quelle|quellen|source|sources|bildquelle|image source|credits?)\\s*:",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
-    /** Marks of source code that a slide title never carries: statement and block punctuation, an empty call, an arrow or a leading keyword. */
-    private static final Pattern CODE_MARK = Pattern
-            .compile("[;{}=<>\\[\\]]|\\(\\)|->|::|//|^\\s*@|^\\s*(public|private|protected|static|class|interface|enum|abstract|final|int|long|double|float|char|boolean|void"
-                    + "|for|if|else|while|do|switch|case|return|new|import|package|try|catch|throw)\\b");
+    /**
+     * Marks of source code that a slide title never carries: statement and block punctuation, an empty call, an arrow, a double colon, a comment
+     * or a leading annotation; see also {@link #LEADING_DECLARATION_KEYWORD} and {@link #LEADING_STATEMENT_KEYWORD}.
+     */
+    private static final Pattern CODE_PUNCTUATION = Pattern.compile("[;{}=<>\\[\\]]|\\(\\)|->|::|//|^\\s*@");
+
+    /** A leading keyword of a declaration in source code, such as {@code public}, {@code int} or {@code import}, which a slide title never starts with. */
+    private static final Pattern LEADING_DECLARATION_KEYWORD = Pattern
+            .compile("^\\s*(public|private|protected|static|class|interface|enum|abstract|final|int|long|double|float|char|boolean|void|import|package)\\b");
+
+    /** A leading keyword of a statement in source code, such as {@code for}, {@code return} or {@code new}, which a slide title never starts with. */
+    private static final Pattern LEADING_STATEMENT_KEYWORD = Pattern.compile("^\\s*(for|if|else|while|do|switch|case|return|new|try|catch|throw)\\b");
 
     /** The most words a slide title has. */
     private static final int MAX_TITLE_WORDS = 8;
@@ -273,34 +282,14 @@ final class HyperionQuizQuestionPoolMaterial {
      * @return the page each repeated line repeats, by line ID
      */
     static Map<String, Integer> repeats(List<MaterialLine> lines) {
-        Map<Integer, List<MaterialLine>> pages = new LinkedHashMap<>();
-        for (MaterialLine line : lines) {
-            if (line.part() == Part.SLIDES) {
-                pages.computeIfAbsent(line.page(), page -> new ArrayList<>()).add(line);
-            }
-        }
-        Map<String, List<List<MaterialLine>>> copiesByText = new LinkedHashMap<>();
-        for (List<MaterialLine> page : pages.values()) {
-            for (int start = 0; start + MIN_REPEATED_BLOCK_LINES <= page.size(); start++) {
-                List<MaterialLine> block = page.subList(start, start + MIN_REPEATED_BLOCK_LINES);
-                if (block.stream().mapToLong(line -> line.text().codePoints().filter(Character::isLetterOrDigit).count()).sum() >= MIN_REPEATED_BLOCK_CHARACTERS) {
-                    // compared with their case, since code such as DEFAULT_VALUE and default_value names different things
-                    String text = block.stream().map(line -> collapsed(line.text())).collect(Collectors.joining("\n"));
-                    copiesByText.computeIfAbsent(text, key -> new ArrayList<>()).add(block);
-                }
-            }
-        }
         Set<String> kept = new HashSet<>();
         Map<String, Integer> repeated = new LinkedHashMap<>();
-        for (List<List<MaterialLine>> copies : copiesByText.values()) {
+        for (List<List<MaterialLine>> copies : copiesOfBlocks(slidesByPage(lines)).values()) {
             List<Integer> pagesShowingIt = copies.stream().map(copy -> copy.getFirst().page()).distinct().sorted().toList();
             if (pagesShowingIt.size() < 2) {
                 continue;
             }
-            int keptPage = pagesShowingIt.getFirst();
-            for (int index = 1; index < pagesShowingIt.size() && pagesShowingIt.get(index) == keptPage + 1; index++) {
-                keptPage = pagesShowingIt.get(index);
-            }
+            int keptPage = keptPage(pagesShowingIt);
             for (List<MaterialLine> copy : copies) {
                 for (MaterialLine line : copy) {
                     if (copy.getFirst().page() == keptPage) {
@@ -316,6 +305,45 @@ final class HyperionQuizQuestionPoolMaterial {
         return repeated;
     }
 
+    /** The lines of the slides by page, in the order of the material; lines of a text are left out. */
+    private static Map<Integer, List<MaterialLine>> slidesByPage(List<MaterialLine> lines) {
+        Map<Integer, List<MaterialLine>> pages = new LinkedHashMap<>();
+        for (MaterialLine line : lines) {
+            if (line.part() == Part.SLIDES) {
+                pages.computeIfAbsent(line.page(), page -> new ArrayList<>()).add(line);
+            }
+        }
+        return pages;
+    }
+
+    /**
+     * Every run of {@link #MIN_REPEATED_BLOCK_LINES} consecutive lines of a page with at least {@link #MIN_REPEATED_BLOCK_CHARACTERS} letters and
+     * digits, by its text, in the order of the pages, see {@link #repeats}.
+     */
+    private static Map<String, List<List<MaterialLine>>> copiesOfBlocks(Map<Integer, List<MaterialLine>> pages) {
+        Map<String, List<List<MaterialLine>>> copiesByText = new LinkedHashMap<>();
+        for (List<MaterialLine> page : pages.values()) {
+            for (int start = 0; start + MIN_REPEATED_BLOCK_LINES <= page.size(); start++) {
+                List<MaterialLine> block = page.subList(start, start + MIN_REPEATED_BLOCK_LINES);
+                if (block.stream().mapToLong(line -> line.text().codePoints().filter(Character::isLetterOrDigit).count()).sum() >= MIN_REPEATED_BLOCK_CHARACTERS) {
+                    // compared with their case, since code such as DEFAULT_VALUE and default_value names different things
+                    String text = block.stream().map(line -> collapsed(line.text())).collect(Collectors.joining("\n"));
+                    copiesByText.computeIfAbsent(text, key -> new ArrayList<>()).add(block);
+                }
+            }
+        }
+        return copiesByText;
+    }
+
+    /** The page whose copy of a block stays: the last page of the first run of consecutive pages that show it, see {@link #repeats}. */
+    private static int keptPage(List<Integer> pagesShowingIt) {
+        int keptPage = pagesShowingIt.getFirst();
+        for (int index = 1; index < pagesShowingIt.size() && pagesShowingIt.get(index) == keptPage + 1; index++) {
+            keptPage = pagesShowingIt.get(index);
+        }
+        return keptPage;
+    }
+
     /**
      * Finds the slide titles and credit lines of a deck, which a question may name as context but which hold nothing to test. A title is the
      * first line of a page with more than one line that reads like a heading: it starts with a capital letter or a digit, carries no mark of
@@ -329,12 +357,7 @@ final class HyperionQuizQuestionPoolMaterial {
      * @return {@link Category#TITLE} or, for a credit line, {@link Category#REFERENCES}, by line ID
      */
     static Map<String, Category> titlesAndCredits(List<MaterialLine> lines) {
-        Map<Integer, List<MaterialLine>> pages = new LinkedHashMap<>();
-        for (MaterialLine line : lines) {
-            if (line.part() == Part.SLIDES) {
-                pages.computeIfAbsent(line.page(), page -> new ArrayList<>()).add(line);
-            }
-        }
+        Map<Integer, List<MaterialLine>> pages = slidesByPage(lines);
         Map<String, Long> pagesOpeningWith = pages.values().stream().filter(page -> page.size() > 1).map(page -> comparable(page.getFirst().text()))
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
         Map<String, Category> found = new LinkedHashMap<>();
@@ -486,33 +509,40 @@ final class HyperionQuizQuestionPoolMaterial {
     private static int renderWithin(List<MaterialLine> lines, int maxCharacters, Map<String, String> notAssessable, List<String> rendered) {
         int used = 0;
         int index = 0;
-        while (index < lines.size()) {
-            int end = index;
-            while (end < lines.size() && lines.get(end).page() == lines.get(index).page() && lines.get(end).part() == lines.get(index).part()) {
-                end++;
-            }
+        for (List<MaterialLine> pageLines : pagesOf(lines)) {
             List<Integer> ends = new ArrayList<>();
-            List<String> page = renderPage(lines.subList(index, end), notAssessable, ends);
+            List<String> page = renderPage(pageLines, notAssessable, ends);
             int pageLength = page.stream().mapToInt(line -> line.length() + 1).sum();
             if (used + pageLength > maxCharacters) {
-                int shown = 0;
-                if (rendered.isEmpty()) {
-                    for (int line = 0; line < page.size() && used + page.get(line).length() + 1 <= maxCharacters; line++) {
-                        rendered.add(page.get(line));
-                        used += page.get(line).length() + 1;
-                        shown = ends.get(line);
-                    }
-                    if (rendered.isEmpty()) {
-                        rendered.add(prefixOf(page.getFirst(), maxCharacters - 1));
-                    }
-                }
-                return index + shown;
+                return index + (rendered.isEmpty() ? renderFirstPageCut(page, ends, maxCharacters, rendered) : 0);
             }
             rendered.addAll(page);
             used += pageLength;
-            index = end;
+            index += pageLines.size();
         }
         return index;
+    }
+
+    /**
+     * Renders the lines of a first page that alone exceeds the budget into {@code rendered} as long as they fit, or the start of its first line
+     * when not even that fits, see {@link #render}.
+     *
+     * @param page the rendered lines of the page
+     * @param ends for every rendered line, the number of the page's lines up to the last one it shows
+     * @return the number of the page's lines up to the last one shown
+     */
+    private static int renderFirstPageCut(List<String> page, List<Integer> ends, int maxCharacters, List<String> rendered) {
+        int used = 0;
+        int shown = 0;
+        for (int line = 0; line < page.size() && used + page.get(line).length() + 1 <= maxCharacters; line++) {
+            rendered.add(page.get(line));
+            used += page.get(line).length() + 1;
+            shown = ends.get(line);
+        }
+        if (rendered.isEmpty()) {
+            rendered.add(prefixOf(page.getFirst(), maxCharacters - 1));
+        }
+        return shown;
     }
 
     /**
@@ -613,7 +643,7 @@ final class HyperionQuizQuestionPoolMaterial {
      * The lines, in the given form, whose number of pages passes the given test, when there are at least {@link #MIN_PAGES_FOR_BOILERPLATE}
      * pages.
      */
-    private static Set<String> repeatedOn(List<List<String>> pages, Function<String, String> form, IntPredicate enoughPages) {
+    private static Set<String> repeatedOn(List<List<String>> pages, UnaryOperator<String> form, IntPredicate enoughPages) {
         if (pages.size() < MIN_PAGES_FOR_BOILERPLATE) {
             return Set.of();
         }
@@ -744,8 +774,13 @@ final class HyperionQuizQuestionPoolMaterial {
 
     private static boolean readsLikeTitle(String line) {
         String text = line.strip();
-        return !text.isEmpty() && (Character.isUpperCase(text.codePointAt(0)) || Character.isDigit(text.codePointAt(0))) && !CODE_MARK.matcher(text).find()
+        return !text.isEmpty() && (Character.isUpperCase(text.codePointAt(0)) || Character.isDigit(text.codePointAt(0))) && !hasCodeMark(text)
                 && !".,;:!?".contains(text.substring(text.length() - 1)) && words(text) <= MAX_TITLE_WORDS;
+    }
+
+    /** Whether a line carries a mark of source code, see {@link #CODE_PUNCTUATION}. */
+    private static boolean hasCodeMark(String line) {
+        return CODE_PUNCTUATION.matcher(line).find() || LEADING_DECLARATION_KEYWORD.matcher(line).find() || LEADING_STATEMENT_KEYWORD.matcher(line).find();
     }
 
     private static int words(String line) {
