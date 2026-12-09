@@ -1020,8 +1020,25 @@ class TestRepositoryFilesTest {
         assertThat(TestRepositoryFiles.parseAresVersion(null, cdata)).contains("2.2.1");
         // A comment between the names of a receiver does not hide it, so the write to the map of its own still sets no project property.
         assertThat(TestRepositoryFiles.parseAresVersion("ext { aresVersion = '2.2.1' }\nversions. /* note */ aresVersion = '2.3.0'\n", null)).contains("2.2.1");
-        // Groovy closes a string of tripled quotes with the last three quotes of a run, so the pin after it is code.
+        // Groovy closes a string of tripled quotes with the last three quotes of a run, so the pin after it is code, in both quote styles.
         assertThat(TestRepositoryFiles.parseAresVersion("def label = \"${\"\"\"a\"\"\"\"}\"\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion("def label = '''a''''\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+        // The delimiter of the other kind within a comment or a CDATA section is part of its text and opens no section of its own.
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><!-- <![CDATA[ --><properties><ares.version>2.2.1</ares.version></properties></project>"))
+                .contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(null,
+                "<project><description><![CDATA[<!--]]></description><properties><ares.version>2.2.1</ares.version></properties></project>")).contains("2.2.1");
+    }
+
+    @Test
+    @Timeout(30)
+    void readsAPomOfVeryManyNestedElementsInTheSameStepsAsAShallowOne() {
+        // The context of an element is kept while the elements are read, so no tag reads the ones above it again, which would be quadratic.
+        String nested = "<project><build><plugins><plugin><configuration>" + "<a>".repeat(100_000)
+                + "</configuration></plugin></plugins></build><properties><ares.version>2.2.1</ares.version></properties></project>";
+
+        // The elements that are not closed hold the properties after them, so this POM pins no version Maven would read either.
+        assertThat(TestRepositoryFiles.parseAresVersion(null, nested)).isEmpty();
     }
 
     @Test
