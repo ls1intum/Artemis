@@ -72,7 +72,7 @@ jobs:
         with:
           ref: ${{ inputs.commit_sha }}
       - name: Setup Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: '${{ env.java }}'
@@ -235,7 +235,7 @@ jobs:
           # The planner owns diff selection; execution shards need only the tested tree.
           fetch-depth: 1
       - name: Setup Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.java }}
@@ -366,7 +366,7 @@ jobs:
           ref: ${{ inputs.commit_sha }}
       - name: Setup Java
         if: ${{ needs.server-test-shards.outputs.full_suite == 'true' && needs.server-tests.result == 'success' }}
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.java }}
