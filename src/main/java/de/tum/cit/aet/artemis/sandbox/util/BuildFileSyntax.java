@@ -233,6 +233,7 @@ final class BuildFileSyntax {
                 .concat(coordinates.stream().map(coordinate -> new Notation(coordinate.start(), stringStart(withoutComments, strings, coordinate.start(), coordinate.end()), true)),
                         nameEntries.stream().map(nameEntry -> new Notation(nameEntry.start(), stringStart(withoutComments, strings, nameEntry.start(1), nameEntry.end()), false)))
                 .filter(notation -> notation.delimiter() >= 0).toList();
+        int[] enclosing = enclosingBrackets(withoutComments, noCode);
         List<int[]> declarations = dependencyDeclarations(withoutMarked(gradleBuild, noCode));
         // Read once, so that many notations do not read the declarations again each.
         boolean[] declared = new boolean[gradleBuild.length()];
@@ -244,7 +245,7 @@ final class BuildFileSyntax {
                     .filter(reference -> !noCode[reference.start(1)] || interpolated[reference.start(1)])
                     .forEach(reference -> addUsedNames(withoutComments, noCode, interpolated, usedNames, reference));
         }
-        return notations.stream().anyMatch(notation -> declared[notation.start()] || !Collections.disjoint(valueNames(withoutComments, noCode, notation), usedNames));
+        return notations.stream().anyMatch(notation -> declared[notation.start()] || !Collections.disjoint(valueNames(withoutComments, noCode, enclosing, notation), usedNames));
     }
 
     /**
@@ -340,8 +341,8 @@ final class BuildFileSyntax {
      *
      * @return the names, or none if the notation is not assigned to any
      */
-    private static Set<String> valueNames(String code, boolean[] noCode, Notation notation) {
-        int value = notation.coordinate() ? notation.delimiter() : openingBracketBefore(code, noCode, notation.start());
+    private static Set<String> valueNames(String code, boolean[] noCode, int[] enclosing, Notation notation) {
+        int value = notation.coordinate() ? notation.delimiter() : enclosing[notation.start()];
         Deque<List<String>> names = new ArrayDeque<>();
         for (int level = 0; level < MAX_MAP_NESTING && value >= 0; level++) {
             Matcher assigned = valueNameBefore(code, noCode, value);
@@ -355,7 +356,7 @@ final class BuildFileSyntax {
                 // An assignment names the value itself, while a map entry is named by the map it is in, whose own name is read next.
                 break;
             }
-            value = openingBracketBefore(code, noCode, assigned.start());
+            value = enclosing[assigned.start()];
         }
         // Every name from the outermost on, e.g. legacy and legacy.core, because a declaration may use the whole map or the entry.
         Set<String> valueNames = new HashSet<>();
@@ -385,22 +386,30 @@ final class BuildFileSyntax {
         return named.find() ? named : null;
     }
 
-    /** @return the offset of the bracket of the map or arguments that the code at the offset is in, or -1 if there is none close before it */
-    private static int openingBracketBefore(String code, boolean[] noCode, int offset) {
-        int depth = 0;
-        for (int index = offset - 1; index >= Math.max(0, offset - MAX_VALUE_DISTANCE); index--) {
-            char character = code.charAt(index);
-            if (noCode[index]) {
+    /**
+     * Read in one pass, so that the entries of a map are reached however long the ones before them are.
+     *
+     * @return for each character the offset of the bracket of the map or arguments it is in, or -1 if it is in none; a brace opens a block or a closure and
+     *         no map, so a value within one is assigned to no entry
+     */
+    private static int[] enclosingBrackets(String code, boolean[] noCode) {
+        int[] enclosing = new int[code.length() + 1];
+        Deque<Integer> open = new ArrayDeque<>();
+        for (int index = 0; index <= code.length(); index++) {
+            int bracket = open.isEmpty() ? -1 : open.peek();
+            enclosing[index] = bracket >= 0 && code.charAt(bracket) != '{' ? bracket : -1;
+            if (index == code.length() || noCode[index]) {
                 continue;
             }
-            if (")]}".indexOf(character) >= 0) {
-                depth++;
+            char character = code.charAt(index);
+            if ("([{".indexOf(character) >= 0) {
+                open.push(index);
             }
-            else if ("([{".indexOf(character) >= 0 && depth-- == 0) {
-                return character == '{' ? -1 : index;
+            else if (")]}".indexOf(character) >= 0 && !open.isEmpty()) {
+                open.pop();
             }
         }
-        return -1;
+        return enclosing;
     }
 
     /**
