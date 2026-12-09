@@ -225,6 +225,11 @@
                     "name": "Git over SSH with key types that can no longer be added",
                     "description": "Allows users to authenticate for Git operations over SSH with a key of a type or size that can no longer be added, for example Ed25519 and DSA keys, security keys (sk-...), ECDSA P\u2011256 keys and RSA keys below 3072 bits. This only applies to keys that were added earlier. ECDSA P\u2011384, ECDSA P\u2011521 and RSA keys with at least 3072 bits always work. Build agents are not affected.",
                     "disableWarning": "Users whose SSH key is of such a type or size can no longer use SSH for Git operations. They can use HTTPS with a token, or add an ECDSA P\u2011521 key in their settings."
+                },
+                "ExamSupervision": {
+                    "name": "Exam supervision",
+                    "description": "Lets editors and instructors show the seating plan of an exam room on a projector, and gives the staff of an exam its rooms for the supervision on site.",
+                    "disableWarning": "Exam staff can no longer open the projector views or load the rooms of an exam for the supervision. Rooms and seat assignments are kept."
                 }
             }
         }
