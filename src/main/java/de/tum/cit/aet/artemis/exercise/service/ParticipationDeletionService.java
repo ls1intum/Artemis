@@ -32,7 +32,7 @@ import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -67,7 +67,7 @@ public class ParticipationDeletionService {
 
     private final BuildLogEntryService buildLogEntryService;
 
-    private final ParticipationVcsAccessTokenService participationVcsAccessTokenService;
+    private final StudentGitTokenService studentGitTokenService;
 
     private final Optional<ContinuousIntegrationService> continuousIntegrationService;
 
@@ -82,8 +82,7 @@ public class ParticipationDeletionService {
             TeamScoreRepository teamScoreRepository, ResultService resultService, StudentScoreRepository studentScoreRepository,
             ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
             Optional<ContinuousIntegrationService> continuousIntegrationService, Optional<VersionControlService> versionControlService, GitService gitService,
-            BuildLogEntryService buildLogEntryService, ParticipationVcsAccessTokenService participationVcsAccessTokenService,
-            Optional<SharedQueueManagementService> localCISharedBuildJobQueueService) {
+            BuildLogEntryService buildLogEntryService, StudentGitTokenService studentGitTokenService, Optional<SharedQueueManagementService> localCISharedBuildJobQueueService) {
         this.studentParticipationRepository = studentParticipationRepository;
         this.participantScoreRepository = participantScoreRepository;
         this.submissionRepository = submissionRepository;
@@ -97,7 +96,7 @@ public class ParticipationDeletionService {
         this.versionControlService = versionControlService;
         this.gitService = gitService;
         this.buildLogEntryService = buildLogEntryService;
-        this.participationVcsAccessTokenService = participationVcsAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
         this.localCISharedBuildJobQueueService = localCISharedBuildJobQueueService;
     }
 
@@ -193,7 +192,7 @@ public class ParticipationDeletionService {
             // delete local repository cache
             gitService.deleteLocalRepository(repositoryUri);
 
-            participationVcsAccessTokenService.deleteByParticipationId(participationId);
+            studentGitTokenService.deleteByParticipationId(participationId);
         }
 
         // If local CI is active, remove all queued jobs for participation
