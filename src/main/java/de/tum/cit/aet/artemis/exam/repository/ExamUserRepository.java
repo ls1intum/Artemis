@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserAttendanceCheckDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO;
 
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -103,6 +104,24 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             WHERE eu.exam.id = :examId
             """)
     Set<Long> findUserIdsByExamId(@Param("examId") long examId);
+
+    /**
+     * Gets the planned and actual room and seat of every student registered for an exam, without loading the students themselves.
+     *
+     * @param examId the exam to query for
+     * @return one location per registered student
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO(
+                eu.plannedRoom,
+                eu.plannedSeat,
+                eu.actualRoom,
+                eu.actualSeat
+            )
+            FROM ExamUser eu
+            WHERE eu.exam.id = :examId
+            """)
+    List<ExamSupervisionStudentLocationDTO> findSupervisionLocationsByExamId(@Param("examId") long examId);
 
     List<ExamUser> findAllByUserId(long userId);
 

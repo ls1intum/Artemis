@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 153 features, 1212 REST endpoints in 30 modules, and 77 interaction overrides.
+Currently 20 product areas, 154 features, 1213 REST endpoints in 30 modules, and 77 interaction overrides.
 
 ## Courses
 
@@ -727,6 +727,14 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | exam | `ExamResource` | 4 | 2 | 0 | 0 |
+
+### Exam supervision
+
+`EXAM_SUPERVISION`: Supervising an exam on site: its rooms and the seating plans on the projectors.
+
+| Module | Resource | Actions | Views | Automatic | System |
+|--------|----------|--------:|------:|----------:|-------:|
+| exam | `ExamSupervisionResource` | 0 | 1 | 0 | 0 |
 
 ## Lectures
 
