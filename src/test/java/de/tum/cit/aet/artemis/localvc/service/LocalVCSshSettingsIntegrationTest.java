@@ -33,6 +33,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import com.jayway.jsonpath.JsonPath;
+
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.UserActivityService;
 import de.tum.cit.aet.artemis.core.util.SessionTestUtil;
@@ -148,10 +150,8 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         // A number whose first bit is set and that has no zero byte in front of it is negative in the encoding of SSH.
         byte[] negativeModulus = new byte[384];
         Arrays.fill(negativeModulus, (byte) 0xAB);
-        byte[] oversizedModulus = BigInteger.ONE.shiftLeft(16384).or(BigInteger.ONE).toByteArray();
-        return Stream.of(Arguments.of("no line", null, "invalidKeyFormat"), Arguments.of("an empty line", "", "invalidKeyFormat"),
-                Arguments.of("a line of whitespace", "  \n ", "invalidKeyFormat"), Arguments.of("a comment line", "# comment", "invalidKeyFormat"),
-                Arguments.of("a single word", "hello", "invalidKeyFormat"), Arguments.of("key data that is not Base64", "ssh-rsa not*base64 comment", "invalidKeyFormat"),
+        return Stream.of(Arguments.of("a comment line", "# comment", "invalidKeyFormat"), Arguments.of("a single word", "hello", "invalidKeyFormat"),
+                Arguments.of("key data that is not Base64", "ssh-rsa not*base64 comment", "invalidKeyFormat"),
                 Arguments.of("ECDSA key data that ends too early", "ecdsa-sha2-nistp521 AAAA", "invalidKeyFormat"),
                 Arguments.of("RSA key data that ends too early", "ssh-rsa AAAA", "invalidKeyFormat"),
                 Arguments.of("ECDSA key data in a line that names RSA", "ssh-rsa " + ecdsaKeyData, "invalidKeyFormat"),
@@ -164,8 +164,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
                 Arguments.of("two accepted keys, separated by a form feed", ecdsaKey + "\f" + ecdsaKey, "invalidKeyFormat"),
                 Arguments.of("a key after a comment line, as in an authorized_keys file", "# my keys\n" + ecdsaKey, "invalidKeyFormat"),
                 Arguments.of("an RSA key with a negative modulus", rsaKeyLine(publicExponent, negativeModulus), "invalidKeyFormat"),
-                Arguments.of("a key type that the SSH library does not know", "ssh-foo AAAAB3NzaC1yc2E=", "keyTypeNotAccepted"),
-                Arguments.of("an RSA key with a modulus of 16385 bits, which is too long to be read at all", rsaKeyLine(publicExponent, oversizedModulus), "keyTooLong"));
+                Arguments.of("a key type that the SSH library does not know", "ssh-foo AAAAB3NzaC1yc2E=", "keyTypeNotAccepted"));
     }
 
     /**
@@ -180,28 +179,44 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         return "ssh-rsa " + Base64.getEncoder().encodeToString(keyData.getCompactData());
     }
 
-    /**
-     * The column for the key holds 1000 characters. A line of exactly that length is stored, a longer one gets an answer that says so before anything reads it.
-     */
-    @ParameterizedTest
-    @CsvSource({ "1000,OK", "1001,BAD_REQUEST" })
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("keyLinesRejectedByRequestValidation")
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void keyLineCanBeAsLongAsItsColumn(int length, HttpStatus expectedStatus) throws Exception {
+    void rejectKeyLineThatViolatesRequestConstraints(String description, String keyLine, String constraint) throws Exception {
         User student = userTestRepository.getUser();
+
+        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, keyLine),
+                HttpStatus.BAD_REQUEST, null);
+
+        var problem = JsonPath.parse(response.getContentAsString());
+        assertThat(problem.<String>read("$.message")).isEqualTo("error.validation");
+        assertThat(problem.<String>read("$.fieldErrors[0].field")).isEqualTo("publicKey");
+        assertThat(problem.<String>read("$.fieldErrors[0].message")).isEqualTo(constraint);
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).isEmpty();
+    }
+
+    private static Stream<Arguments> keyLinesRejectedByRequestValidation() throws Exception {
+        byte[] oversizedModulus = BigInteger.ONE.shiftLeft(16384).or(BigInteger.ONE).toByteArray();
+        return Stream.of(Arguments.of("no line", null, "NotBlank"), Arguments.of("an empty line", "", "NotBlank"), Arguments.of("a line of whitespace", "  \n ", "NotBlank"),
+                Arguments.of("an RSA key with a modulus of 16385 bits", rsaKeyLine(new byte[] { 1, 0, 1 }, oversizedModulus), "Size"),
+                Arguments.of("a 1001-character key line", keyLineWithLength(1001), "Size"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void storeKeyLineAtColumnLimit() throws Exception {
+        User student = userTestRepository.getUser();
+        String key = keyLineWithLength(1000);
+
+        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key), HttpStatus.OK, null);
+
+        assertThat(key).hasSize(1000);
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(key));
+    }
+
+    private static String keyLineWithLength(int length) throws Exception {
         String keyWithoutComment = publicKey("P-521", false) + " ";
-        String key = keyWithoutComment + "c".repeat(length - keyWithoutComment.length());
-
-        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key), expectedStatus,
-                null);
-
-        assertThat(key).hasSize(length);
-        if (expectedStatus == HttpStatus.OK) {
-            assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(key));
-        }
-        else {
-            assertThat(response.getContentAsString()).contains("keyTooLong");
-            assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).isEmpty();
-        }
+        return keyWithoutComment + "c".repeat(length - keyWithoutComment.length());
     }
 
     /**
