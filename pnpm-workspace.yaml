@@ -9,14 +9,14 @@ packages:
 catalog:
   '@analogjs/vite-plugin-angular': 2.9.7
   '@analogjs/vitest-angular': 2.9.7
-  '@angular-devkit/architect': 0.2203.0
-  '@angular-devkit/core': 22.3.0
+  '@angular-devkit/architect': 0.2203.1
+  '@angular-devkit/core': 22.3.1
   # Released from angular/components with @angular/cdk, and peers on exactly that cdk version:
   # move both together.
   '@angular/aria': 22.3.2
-  '@angular/build': 22.3.0
+  '@angular/build': 22.3.1
   '@angular/cdk': 22.3.2
-  '@angular/cli': 22.3.0
+  '@angular/cli': 22.3.1
   '@angular/common': 22.3.2
   '@angular/compiler': 22.3.2
   '@angular/compiler-cli': 22.3.2
