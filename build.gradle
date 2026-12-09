@@ -833,7 +833,7 @@ dependencies {
     checkstyle "org.codehaus.plexus:plexus-container-default:2.1.1"
     checkstyle "org.codehaus.plexus:plexus-classworlds:2.12.1"
     // Override plexus-utils to fix Zip Slip vulnerability (GHSA-6fmv-xxpf-w3cw)
-    checkstyle "org.codehaus.plexus:plexus-utils:4.2.0"
+    checkstyle "org.codehaus.plexus:plexus-utils:4.3.0"
     checkstyle "com.puppycrawl.tools:checkstyle:${checkstyle_version}"
 
 
