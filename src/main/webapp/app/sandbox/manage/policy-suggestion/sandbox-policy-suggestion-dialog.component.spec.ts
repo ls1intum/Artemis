@@ -877,6 +877,48 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.pendingSave()).toBeUndefined();
     });
 
+    it('offers no save again when another account is read while its answer is under way', () => {
+        const saving = new Subject<object>();
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);
+        openWith(succeeded());
+        reviewAndSave();
+
+        // The client reads another account before the answer arrives, so the save of the account that reviewed the change is gone by then.
+        account.set({ login: 'instructor2' });
+        fixture.detectChanges();
+        saving.error(new HttpErrorResponse({ status: 0 }));
+        fixture.detectChanges();
+
+        expect(comp.pendingSave()).toBeUndefined();
+        expect(element('sandbox-suggestion-retry-save')).toBeNull();
+        expect(pendingSaveInStorage()).toBeNull();
+        expect(comp.canStart()).toBe(true);
+    });
+
+    it('offers a save again whose answer arrived while the client read no account', () => {
+        const saving = new Subject<object>();
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(saving);
+        openWith(succeeded());
+        reviewAndSave();
+
+        // The client reads the identity again, so no account is signed in for a moment, and the answer arrives in that moment.
+        account.set(undefined);
+        fixture.detectChanges();
+        saving.error(new HttpErrorResponse({ status: 0 }));
+        fixture.detectChanges();
+        expect(comp.pendingSave()).toBeUndefined();
+
+        // The same account is read again, which the save waited for.
+        account.set({ login: LOGIN });
+        fixture.detectChanges();
+
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(of({ commitHash: 'd'.repeat(40) }));
+        button('sandbox-suggestion-retry-save').click();
+        fixture.detectChanges();
+        expect(comp.saved()).toBe('ddddddd');
+    });
+
     it('offers an open save no more once another account is read, and offers it again while none is', () => {
         suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(0));
         openWith(succeeded());

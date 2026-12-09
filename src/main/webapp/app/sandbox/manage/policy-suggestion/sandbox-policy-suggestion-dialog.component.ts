@@ -456,7 +456,7 @@ export class SandboxPolicySuggestionDialogComponent {
                         // keeps the request as it was sent; a retry is only sent once the browser holds it, see sendSave.
                         const unprocessed: KeptSave = { change: kept.change, startedAt: kept.startedAt, saved: true, login: kept.login };
                         this.pendingSaves.keep(exerciseId, unprocessed);
-                        this.offerPendingSave(exerciseId, unprocessed);
+                        this.offerKeptSave(exerciseId, unprocessed);
                     } else if (isFinalRefusal(error, errorKey, retry)) {
                         // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
                         this.settlePendingSave(exerciseId);
@@ -467,7 +467,7 @@ export class SandboxPolicySuggestionDialogComponent {
                         if (retry || errorKey !== EXERCISE_SAVE_RUNNING) {
                             // Without a verdict of the server the change may be saved, so the request stays kept as it is, to be sent again. Nothing is
                             // written here: the answer may be that the session ended, and the dialog writes nothing for an account that is signed out.
-                            this.offerPendingSave(exerciseId, kept);
+                            this.offerKeptSave(exerciseId, kept);
                         } else {
                             // A first save that the server refused because another save of the exercise was running has saved nothing: it is reviewed
                             // and saved again.
@@ -485,6 +485,16 @@ export class SandboxPolicySuggestionDialogComponent {
     private settlePendingSave(exerciseId: number): void {
         this.pendingSaves.settle(exerciseId);
         this.offerPendingSave(exerciseId, undefined);
+    }
+
+    /**
+     * Offers a save again once an answer about it arrived, as far as it is still the save of the account that is signed in: the account may have changed
+     * while the answer was under way, and the client may be reading the identity again, during which no account is signed in.
+     *
+     * @param save what the dialog says about the save, which the answer of the server tells, and not what the service could keep of it
+     */
+    private offerKeptSave(exerciseId: number, save: KeptSave): void {
+        this.offerPendingSave(exerciseId, this.pendingSaves.open(exerciseId) ? save : undefined);
     }
 
     /** Offers the open save of an exercise in the dialog, or none, if the dialog shows that exercise. */

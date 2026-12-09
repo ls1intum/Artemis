@@ -274,6 +274,8 @@ describe('WebauthnService', () => {
             await expect(service.loginWithPasskey()).rejects.toThrow(apiError);
             expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.userSettings.passkeySettingsPage.error.login');
             expect(vi.mocked(captureException)).toHaveBeenCalledWith(apiError);
+            // The server did not sign the account in, so no session began and a sign-out that is still under way still ends the one from before.
+            expect(loginServiceMock.signedIn).not.toHaveBeenCalled();
         });
 
         it('should call accountService.identity after successful login', async () => {
