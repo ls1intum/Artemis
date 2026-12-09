@@ -3,7 +3,7 @@
     "description": "Playwright tests for Artemis",
     "private": true,
     "license": "MIT",
-    "packageManager": "pnpm@12.25.1",
+    "packageManager": "pnpm@12.28.0",
     "devDependencies": {
         "@eslint/js": "10.0.1",
         "@playwright/test": "1.65.1",
