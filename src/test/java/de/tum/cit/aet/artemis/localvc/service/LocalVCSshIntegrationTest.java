@@ -16,14 +16,18 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
+import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
+import org.apache.sshd.certificate.OpenSshCertificateBuilder;
 import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.auth.keyboard.UserInteraction;
 import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
@@ -31,6 +35,7 @@ import org.apache.sshd.client.future.ConnectFuture;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.SshException;
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
 import org.apache.sshd.common.kex.KexProposalOption;
 import org.apache.sshd.common.session.helpers.AbstractSession;
@@ -47,10 +52,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.localvc.service.ssh.HashUtils;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshGitCommand;
@@ -76,6 +84,9 @@ class LocalVCSshIntegrationTest extends LocalVCIntegrationTest {
 
     @Value("${artemis.version-control.ssh-port}")
     private int sshPort;
+
+    @Autowired
+    private FeatureToggleService featureToggleService;
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
@@ -237,6 +248,107 @@ class LocalVCSshIntegrationTest extends LocalVCIntegrationTest {
         try (SshClient client = SshClient.setUpDefaultClient()) {
             client.start();
             return connect(client, user, keyPair).isAuthenticated();
+        }
+    }
+
+    /**
+     * A user cannot authenticate with an OpenSSH certificate, not even with one that was stored before certificates were refused when a key is added. The
+     * server hands the whole certificate to the authenticator, which refuses it. The key that the certificate names works on its own.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCertificateDoesNotAuthenticateButItsKeyDoes() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        User user = userTestRepository.getUser();
+        userSshPublicKeyRepository.deleteAll();
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp521r1"));
+        KeyPair keyPair = generator.generateKeyPair();
+        PublicKey certificate = OpenSshCertificateBuilder.userCertificate().id("test").publicKey(keyPair.getPublic()).sign(generator.generateKeyPair());
+        userSshPublicKeyRepository.save(createNewPublicKey(HashUtils.getSha512Fingerprint(certificate), PublicKeyEntry.toString(certificate), user));
+
+        assertThatThrownBy(() -> authenticateOverSsh(user, new KeyPair(certificate, keyPair.getPrivate()))).isInstanceOf(SshException.class);
+
+        userSshPublicKeyRepository.save(createNewPublicKey(HashUtils.getSha512Fingerprint(keyPair.getPublic()), PublicKeyEntry.toString(keyPair.getPublic()), user));
+
+        assertThat(authenticateOverSsh(user, keyPair)).isTrue();
+    }
+
+    /**
+     * While the keys of types that can no longer be added are switched off, the server tells the client why such a key was refused and lets it go on to its next
+     * key. A user who has only such a key cannot authenticate and reads why. A user who also has an accepted key still gets in, also if the client offers the
+     * other key first, which a disconnect at the refused key would prevent.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testLegacyKeyIsRefusedWithANoticeWhileSwitchedOffAndAnAcceptedKeyStillWorks() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        // an RSA key with 2048 bits, which can no longer be added
+        KeyPair legacyKeyPair = setupKeyPairAndAddToUser();
+        User user = userTestRepository.getUser();
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp521r1"));
+        KeyPair acceptedKeyPair = generator.generateKeyPair();
+        userSshPublicKeyRepository
+                .save(createNewPublicKey(HashUtils.getSha512Fingerprint(acceptedKeyPair.getPublic()), PublicKeyEntry.toString(acceptedKeyPair.getPublic()), user));
+        List<String> notices = new CopyOnWriteArrayList<>();
+
+        featureToggleService.disableFeature(Feature.SshLegacyUserKeys);
+        try {
+            assertThatThrownBy(() -> authenticateOverSsh(user, notices, legacyKeyPair)).isInstanceOf(SshException.class);
+            assertThat(notices).singleElement().asString().contains("no longer accepts", "ECDSA P-521", "/user-settings/credentials");
+
+            notices.clear();
+            assertThat(authenticateOverSsh(user, notices, legacyKeyPair, acceptedKeyPair)).isTrue();
+            assertThat(notices).singleElement().asString().contains("no longer accepts");
+        }
+        finally {
+            featureToggleService.enableFeature(Feature.SshLegacyUserKeys);
+        }
+
+        notices.clear();
+        assertThat(authenticateOverSsh(user, notices, legacyKeyPair)).isTrue();
+        assertThat(notices).isEmpty();
+    }
+
+    /**
+     * Authenticates with the given keys in their order, as an SSH client that shows the notices of the server to its user.
+     *
+     * @param user     the user to authenticate as
+     * @param notices  collects what the server tells the client while it authenticates
+     * @param keyPairs the key pairs to offer, in this order
+     * @return whether the session ended up authenticated
+     * @throws IOException if the connection or the authentication itself fails
+     */
+    private boolean authenticateOverSsh(User user, List<String> notices, KeyPair... keyPairs) throws IOException {
+        try (SshClient client = SshClient.setUpDefaultClient()) {
+            client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
+            client.setUserInteraction(new UserInteraction() {
+
+                @Override
+                public void welcome(ClientSession session, String banner, String lang) {
+                    notices.add(banner);
+                }
+
+                @Override
+                public String[] interactive(ClientSession session, String name, String instruction, String lang, String[] prompt, boolean[] echo) {
+                    return new String[0];
+                }
+
+                @Override
+                public String getUpdatedPassword(ClientSession session, String prompt, String lang) {
+                    return null;
+                }
+            });
+            client.start();
+            ConnectFuture connectFuture = client.connect(user.getName(), URI.create(artemisServerUrl).getHost(), sshPort);
+            connectFuture.await(10, TimeUnit.SECONDS);
+            ClientSession session = connectFuture.getSession();
+            for (KeyPair keyPair : keyPairs) {
+                session.addPublicKeyIdentity(keyPair);
+            }
+            session.auth().verify(10, TimeUnit.SECONDS);
+            return session.isAuthenticated();
         }
     }
 
