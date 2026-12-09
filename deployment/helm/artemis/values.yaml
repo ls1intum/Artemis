@@ -280,7 +280,7 @@ postgresql:
   deploy: true
   image:
     repository: postgres
-    tag: "18.7-alpine"
+    tag: "19.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa"
     pullPolicy: IfNotPresent
   auth:
     database: "Artemis"
