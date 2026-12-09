@@ -379,7 +379,8 @@ class TestRepositoryFilesTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.jupiter.*;|test/de/example/ExtendWith.java|false", "import de.tum.cit.ase.ares.api.jupiter.*;||true",
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.jupiter.*;\\nimport org.junit.jupiter.api.extension.*;|test/de/example/ExtendWith.java|false",
+            "import de.tum.cit.ase.ares.api.jupiter.*;\\nimport org.junit.jupiter.api.extension.*;||true",
             "import de.tum.cit.ase.ares.api.jupiter.*;\\nimport org.junit.jupiter.api.extension.ExtendWith;|test/de/example/ExtendWith.java|true" })
     void anExtendWithTypeOfTheSamePackageRegistersNoJUnitExtension(String imports, String otherPath, boolean unsupported) {
         // javac binds @ExtendWith to de.example.ExtendWith, which registers no JUnit extension, unless the file imports JUnit's annotation by name.
@@ -788,6 +789,17 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = /ares1$/ }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$$$ ares1/$ }\\n||false",
             "ext { aresVersion = '2.2.1' }\\n// ends at a lone carriage return\\rdependencies { testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { def note = 'see /de.tum.in.ase:artemis-java-test-sandbox:1.13.0/ for history' }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation files('libs/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/x.jar') }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation 'a' + name: 'artemis-java-test-sandbox' }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { def note = 'a name: /artemis-java-test-sandbox/ b' }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = $/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/$\\ndependencies { testImplementation legacy }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
+                    + "\\ndependencies { testImplementation d.b.c }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
+                    + "\\ndependencies { testImplementation d.a.c }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
+                    + "\\ndependencies { testImplementation d }\\n||true",
             "|<!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties>|false",
             "|<properties><ares.version>2.2.1</ares.version></properties><dependency><artifactId> artemis-java-test-sandbox </artifactId></dependency>|true" })
     void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
