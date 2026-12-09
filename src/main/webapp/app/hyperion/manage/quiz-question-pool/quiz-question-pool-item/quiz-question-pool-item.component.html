@@ -248,7 +248,9 @@
                                 tumAetUiTooltipPlacement="top"
                                 [attr.data-testid]="'pool-reviewed-' + question.id"
                             >
-                                <label class="m-0" [for]="'pool-reviewed-checkbox-' + question.id" jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.reviewed"></label>
+                                <label class="m-0" [for]="'pool-reviewed-checkbox-' + question.id">{{
+                                    'artemisApp.hyperion.quizQuestionPool.list.reviewed' | artemisTranslate
+                                }}</label>
                                 <tumaet-ui-checkbox
                                     [inputId]="'pool-reviewed-checkbox-' + question.id"
                                     [(checked)]="reviewedShown"

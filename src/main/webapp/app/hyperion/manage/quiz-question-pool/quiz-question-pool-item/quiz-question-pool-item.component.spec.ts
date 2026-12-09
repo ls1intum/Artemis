@@ -143,7 +143,7 @@ describe('QuizQuestionPoolItemComponent', () => {
             const exclude = query('pool-exclude-7').nativeElement as HTMLElement;
             const reviewed = query('pool-reviewed-7').nativeElement as HTMLElement;
             expect(exclude.nextElementSibling).toBe(reviewed);
-            expect(reviewed.querySelector('label')?.getAttribute('jhiTranslate')).toBe('artemisApp.hyperion.quizQuestionPool.list.reviewed');
+            expect(reviewed.querySelector('label')?.textContent?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.reviewed');
             expect(reviewed.querySelector('label')?.getAttribute('for')).toBe('pool-reviewed-checkbox-7');
             expect(reviewedBox().checked).toBe(false);
             expect(reviewedBox().disabled).toBe(false);

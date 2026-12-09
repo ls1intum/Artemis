@@ -174,7 +174,9 @@ export class SearchableMultiSelectComponent implements ControlValueAccessor {
         }
         this.search.set('');
         const firstSelected = this.options().findIndex((option) => this.isSelected(option));
-        this.activeIndex.set(firstSelected >= 0 ? firstSelected : this.options().length ? 0 : -1);
+        // Without a chosen option, the first option is active, or none when there are no options.
+        const firstOption = this.options().length ? 0 : -1;
+        this.activeIndex.set(firstSelected >= 0 ? firstSelected : firstOption);
         const viewportWidth = this.trigger().nativeElement.ownerDocument.defaultView?.innerWidth ?? Number.MAX_SAFE_INTEGER;
         const width = Math.max(MIN_PANEL_WIDTH_PX, this.trigger().nativeElement.getBoundingClientRect().width);
         this.panelWidth.set(Math.min(width, viewportWidth - 2 * VIEWPORT_MARGIN_PX));

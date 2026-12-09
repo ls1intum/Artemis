@@ -1381,7 +1381,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         if (quoted.length < 2) {
             return quoted.join('');
         }
-        return `${quoted.slice(0, -1).join(', ')} ${this.translateService.instant('artemisApp.hyperion.quizQuestionPool.filter.or')} ${quoted[quoted.length - 1]}`;
+        return `${quoted.slice(0, -1).join(', ')} ${this.translateService.instant('artemisApp.hyperion.quizQuestionPool.filter.or')} ${quoted.at(-1)}`;
     }
 
     /**

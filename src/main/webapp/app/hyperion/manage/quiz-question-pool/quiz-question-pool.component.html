@@ -120,13 +120,13 @@
                     ></p>
                     @if (atlasLinkableUnits().length) {
                         @if (atlasLinking(); as linking) {
-                            <p class="m-0 flex items-center gap-2" role="status" data-testid="pool-setup-atlas-progress">
+                            <output class="m-0 flex items-center gap-2" data-testid="pool-setup-atlas-progress">
                                 <fa-icon [icon]="faRotate" animation="spin" />
                                 <span
                                     jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasProgress"
                                     [translateValues]="{ current: linking.current, total: linking.total }"
                                 ></span>
-                            </p>
+                            </output>
                             <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasLeaveHint"></p>
                         } @else {
                             <button tumAetUiButton type="button" data-testid="pool-setup-link-atlas" [disabled]="isStartingBuild()" (click)="linkWithAtlas()">
@@ -143,19 +143,13 @@
                             }
                         }
                     } @else if (missingCompetencies) {
-                        <a
-                            tumAetUiButton
-                            data-testid="pool-setup-create-competencies"
-                            [routerLink]="['/course-management', courseId(), 'competency-management']"
-                            jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.createCompetencies"
-                        ></a>
+                        <a tumAetUiButton data-testid="pool-setup-create-competencies" [routerLink]="['/course-management', courseId(), 'competency-management']">{{
+                            'artemisApp.hyperion.quizQuestionPool.setup.createCompetencies' | artemisTranslate
+                        }}</a>
                     } @else {
-                        <a
-                            tumAetUiButton
-                            data-testid="pool-setup-link-lectures"
-                            [routerLink]="['/course-management', courseId(), 'lectures']"
-                            jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.linkLectureUnits"
-                        ></a>
+                        <a tumAetUiButton data-testid="pool-setup-link-lectures" [routerLink]="['/course-management', courseId(), 'lectures']">{{
+                            'artemisApp.hyperion.quizQuestionPool.setup.linkLectureUnits' | artemisTranslate
+                        }}</a>
                     }
                 </div>
             }
@@ -217,11 +211,9 @@
                                 @if (result.failed) {
                                     <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.atlasFailed" [translateValues]="{ failed: result.failed }"></span>
                                 }
-                                <a
-                                    data-testid="pool-setup-review-competencies"
-                                    [routerLink]="['/course-management', courseId(), 'competency-management']"
-                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.reviewCompetencies"
-                                ></a>
+                                <a data-testid="pool-setup-review-competencies" [routerLink]="['/course-management', courseId(), 'competency-management']">{{
+                                    'artemisApp.hyperion.quizQuestionPool.setup.reviewCompetencies' | artemisTranslate
+                                }}</a>
                             </span>
                         </tumaet-ui-message>
                     }
@@ -589,7 +581,7 @@
     >
         <div class="flex flex-col gap-6">
             @if (!isLoading() && !questions().length && isFiltered()) {
-                <p class="m-0 text-muted-color" role="status" data-testid="pool-filter-no-match" jhiTranslate="artemisApp.hyperion.quizQuestionPool.filter.noMatch"></p>
+                <output class="m-0 block text-muted-color" data-testid="pool-filter-no-match" jhiTranslate="artemisApp.hyperion.quizQuestionPool.filter.noMatch"></output>
             }
             @for (unit of groups(); track unit.id) {
                 <section class="flex flex-col gap-2" [attr.data-testid]="'pool-unit-' + unit.id">
