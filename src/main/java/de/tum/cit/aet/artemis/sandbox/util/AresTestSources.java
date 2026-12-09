@@ -590,14 +590,8 @@ final class AresTestSources {
      *         {@code de.example . JupiterSecurityExtension}, whose dot may have whitespace or comments around it
      */
     private static boolean continuesAName(String masked, int offset) {
-        if (offset > 0 && Character.isJavaIdentifierPart(masked.charAt(offset - 1))) {
-            return true;
-        }
-        int before = offset - 1;
-        while (before >= 0 && Character.isWhitespace(masked.charAt(before))) {
-            before--;
-        }
-        return before >= 0 && masked.charAt(before) == '.';
+        // The name is an argument of @ExtendWith, so its opening parenthesis comes before it.
+        return Character.isJavaIdentifierPart(masked.charAt(offset - 1)) || AresPolicyAnnotations.followsADot(masked, offset);
     }
 
     /**

@@ -175,6 +175,19 @@ class AresCompatibilityManifestTest {
     }
 
     @Test
+    void aLiteralKeyWithTheListEntryMarkerIsNoAcceptedField() {
+        // The release lists a field with the list entry marker, so only the marker check keeps the literal key from passing as the entries of that list.
+        AresCompatibilityManifest listingAListEntry = AresCompatibilityManifest.parse(
+                RELEASE + "aresVersion: \"2.2.1\"\n    policyFormatVersions: { minimum: 1, maximum: 1 }\n    fields: [ thisPolicyFileCompliesToThePolicyVersion, \"entries[]\" ]");
+
+        CompatibilityCheck check = listingAListEntry.check("2.2.1", "thisPolicyFileCompliesToThePolicyVersion: 1\n\"entries[]\": 1\n");
+
+        assertThat(check.verdict()).isEqualTo(CompatibilityVerdict.INCOMPATIBLE);
+        assertThat(check.unsupportedFields()).containsExactly("entries[]");
+        assertThat(check.unsupportedFormatVersion()).isNull();
+    }
+
+    @Test
     void aReleaseTheManifestDoesNotListIsNotVerified() {
         assertThat(manifest.check("9.9.9", FULL_POLICY)).isEqualTo(CompatibilityCheck.UNVERIFIED);
         assertThat(AresCompatibilityManifest.empty().check(SecurityPolicySchema.VERIFIED_ARES_VERSION, FULL_POLICY)).isEqualTo(CompatibilityCheck.UNVERIFIED);
