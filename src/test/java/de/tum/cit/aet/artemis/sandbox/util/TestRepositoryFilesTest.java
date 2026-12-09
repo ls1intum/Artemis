@@ -791,7 +791,14 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\n// ends at a lone carriage return\\rdependencies { testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndependencies { def note = 'see /de.tum.in.ase:artemis-java-test-sandbox:1.13.0/ for history' }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation files('libs/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/x.jar') }\\n||false",
-            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation 'a' + name: 'artemis-java-test-sandbox' }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(group: 'a', name: 'artemis-java-test-sandbox', version: '1') }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation('''de.tum.in.ase:artemis-java-test-sandbox:1.13.0''') }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(files($/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/helper.jar/$)) }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'"
+                    + "\\ndependencies { testImplementation((/$legacy . note/).split(' ')[0]) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\next.ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'" + "\\ndependencies { testImplementation project.ext.ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = [a: [b: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']]\\ndef other = [legacy: [a: [b: 'x:y:1']]]"
+                    + "\\ndependencies { testImplementation other.legacy.a.b }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndependencies { def note = 'a name: /artemis-java-test-sandbox/ b' }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef legacy = $/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/$\\ndependencies { testImplementation legacy }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
@@ -814,6 +821,19 @@ class TestRepositoryFilesTest {
         else {
             assertThat(evaluate(sources, new BuildFiles(gradle, mavenPom)).unsupportedReasons()).noneMatch(unsupported -> unsupported.type() == UnsupportedReasonType.ARES_1);
         }
+    }
+
+    @Test
+    @Timeout(20)
+    void readsAReferenceOfVeryManyNamesInTheSameStepsAsAShortOne() {
+        // Keeping every name of a reference from one on would need the square of its length in characters, which a build file of 80 KB is enough for.
+        String reference = "a" + ".a".repeat(40_000);
+        String gradleBuild = "ext { aresVersion = '2.2.1' }\ndef a = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\ndependencies { testImplementation %s }\n"
+                .formatted(reference);
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+
+        // The declaration reads the entry a.a.…, which names no value of the build, so it declares no dependency on Ares 1.
+        assertThat(evaluate(sources, new BuildFiles(gradleBuild, null)).unsupportedReasons()).noneMatch(unsupported -> unsupported.type() == UnsupportedReasonType.ARES_1);
     }
 
     @Test
