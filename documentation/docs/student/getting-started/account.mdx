@@ -13,7 +13,7 @@ import emailChangePending from './assets/account/email-change-pending.png';
 import emailChangeConfirmed from './assets/account/email-change-confirmed.png';
 
 This page explains two things about your account that can surprise you: how you change your email address, and why
-Artemis sometimes asks you to sign in again before you can add an SSH key, a passkey or an access token.
+Artemis sometimes asks you to sign in before you create or reveal a credential.
 
 ## Changing your email address
 
@@ -62,20 +62,17 @@ valid for 24 hours.
 
 </Callout>
 
-## Signing in again before you add a key, passkey or token
+## Signing in again before you create or reveal a credential
 
-When your password has been changed or reset, a browser that was still signed in from before can keep reading Artemis,
-but it can no longer add anything that would outlive the password change. That covers SSH keys, passkeys and access
-tokens, and it includes showing you the access token of an exercise repository for cloning.
+Artemis may sign you out when you create a credential or reveal a Git token. Credentials include SSH keys and passkeys
+that you add in **User Settings**, and Git tokens that Artemis creates automatically for programming exercise
+repositories and shows in their clone dialogs.
 
-Without this, someone using a forgotten session could add their own key or passkey, and it would keep working after you
-changed your password.
+These sign-outs occur if your current session began before your password was changed or reset. After you sign in, you
+can proceed normally with the action that you attempted.
 
-What you see: Artemis signs you out and opens the sign-in page, saying that you signed in before your credentials last
-changed. After you sign in again, you land on the page you came from and can repeat what you were doing.
+This protects your account: someone using an old, still-signed-in browser session cannot create a credential or reveal a
+Git token that would continue to grant access after your password change.
 
-This also applies to you right after you change your own password: sign in again before you add a new SSH key or
-passkey.
-
-See [Integrated Code Lifecycle](/student/tools-reference/integrated-code-lifecycle) for how to use SSH keys and access
+See [Integrated Code Lifecycle](/student/tools-reference/integrated-code-lifecycle) for how to use SSH keys and Git
 tokens.
