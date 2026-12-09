@@ -30,7 +30,7 @@ import de.tum.cit.aet.artemis.core.security.jwt.TokenProvider;
  * calls {@link #requireCurrentSession()} first, which compares the time the session was established, the {@code iat} of the
  * token, to the time the credentials last changed. The check costs two lookups, and only on those rare operations: nothing
  * is added to ordinary requests, which is why it can live here and not in the request filter. One more place applies it,
- * because the client reads the account on every load of the app: the personal access token is left out for an outdated
+ * because the client reads the account on every load of the app: the agent token is left out for an outdated
  * session. That read already has the account at hand, so it costs one lookup, and only for an account that has such a token.
  * <p>
  * It deliberately leaves everything else alone. A stale token can still read what the account may read until it expires.

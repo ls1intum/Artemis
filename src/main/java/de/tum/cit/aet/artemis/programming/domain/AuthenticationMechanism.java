@@ -6,9 +6,9 @@ public enum AuthenticationMechanism {
      */
     PASSWORD,
     /**
-     * The user used the participation+user token to authenticate to the LocalVC
+     * The user used a student git token to authenticate to LocalVC.
      */
-    PARTICIPATION_VCS_ACCESS_TOKEN,
+    STUDENT_GIT_TOKEN,
     /**
      * The user used the user token to authenticate to the LocalVC
      */
@@ -30,9 +30,9 @@ public enum AuthenticationMechanism {
      */
     AUTH_HEADER_MISSING,
     /**
-     * The user used a repository-scoped VCS access token (course staff token bound to a single base repository) to authenticate to the LocalVC
+     * The user used a staff git token to authenticate to LocalVC.
      */
-    REPOSITORY_VCS_ACCESS_TOKEN,
+    STAFF_GIT_TOKEN,
     /**
      * A build agent used the token of the build job it is currently processing, which is valid only for the
      * repositories of that job and only while the job is running
@@ -40,7 +40,7 @@ public enum AuthenticationMechanism {
     BUILD_JOB_TOKEN,
 
     /**
-     * A coding agent used the personal access token of an instructor or editor, which opens only the template, solution, tests and auxiliary
+     * A coding agent used the agent token of an instructor or editor, which opens only the template, solution, tests and auxiliary
      * repositories of exercises in the courses of its owner, and lets it push only while an exercise is still a draft. Appended at the end,
      * because the access log stores the position of a mechanism.
      */
