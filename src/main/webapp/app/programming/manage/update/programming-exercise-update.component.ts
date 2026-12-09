@@ -1,3 +1,4 @@
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { createExerciseMetadataHandlers } from 'app/exercise/synchronization/metadata/exercise-metadata-handlers';
 import { isEqual } from 'lodash-es';
 import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
@@ -19,7 +20,7 @@ import type { ProgrammingExerciseImport } from 'app/programming/api/programming-
 import { TranslateService } from '@ngx-translate/core';
 import { catchError, finalize, map, switchMap, take, tap } from 'rxjs/operators';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { Exercise, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
@@ -104,6 +105,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
     styleUrls: ['../../shared/programming-exercise-form.css'],
     providers: [HyperionGenerationActivityFacade, TumAetUiConfirmationService],
     imports: [
+        CdkScrollable,
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
         CreateVariantWithAiButtonComponent,
@@ -169,27 +171,18 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     buildTimeWindowComponent = viewChild(ProgrammingExerciseBuildTimeWindowComponent);
 
     packageNamePattern = '';
-    isSimpleMode = signal<boolean>(true);
+    readonly preferredSimpleMode = signal(this.localStorageService.retrieve<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE) ?? true);
+    readonly importing = computed(() => this.isImportFromExistingExercise || this.isImportFromFile || this.isExternalImport);
+    readonly isSimpleMode = computed(() => !this.importing() && this.preferredSimpleMode());
     private buildTimeWindowKeptVisible = false;
     isAuxiliaryRepositoryInputValid = signal<boolean>(true);
 
     isEditFieldDisplayedRecord = computed(() => {
-        const inputFieldEditModeMapping = IS_DISPLAYED_IN_SIMPLE_MODE;
-
+        const simple = this.isSimpleMode();
         const isEditFieldDisplayedMapping: Partial<Record<ProgrammingExerciseInputField, boolean>> = {};
-        Object.keys(inputFieldEditModeMapping).forEach((key) => {
-            let isDisplayed = true;
-            if (this.isSimpleMode() && !(this.isImportFromFile || this.isImportFromExistingExercise)) {
-                isDisplayed = inputFieldEditModeMapping[key as ProgrammingExerciseInputField];
-            }
-
-            isEditFieldDisplayedMapping[key as ProgrammingExerciseInputField] = isDisplayed;
-        });
-        // show the SHORT_NAME field when using an external import
-        if (this.isExternalImport) {
-            isEditFieldDisplayedMapping[ProgrammingExerciseInputField.SHORT_NAME] = true;
+        for (const [field, shownInSimpleMode] of Object.entries(IS_DISPLAYED_IN_SIMPLE_MODE)) {
+            isEditFieldDisplayedMapping[field as ProgrammingExerciseInputField] = !simple || shownInSimpleMode;
         }
-
         return isEditFieldDisplayedMapping as Record<ProgrammingExerciseInputField, boolean>;
     });
 
@@ -346,7 +339,8 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     public sequentialTestRunsAllowed = false;
     public auxiliaryRepositoriesSupported = false;
     auxiliaryRepositoriesValid = signal<boolean>(true);
-    public theiaEnabled = false;
+    private readonly theiaEnabled = signal(false);
+    protected readonly onlineIdeAvailable = computed(() => !this.isExamMode() && this.theiaEnabled());
     readonly plagiarismEnabled = signal(false);
 
     // Additional options for import
@@ -370,8 +364,6 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         });
         this.generationActivity.generationReverted.pipe(takeUntilDestroyed()).subscribe(() => this.refreshAfterGeneration());
         this.generationActivity.exerciseContentsInvalidated.pipe(takeUntilDestroyed()).subscribe(() => this.refreshAfterGeneration());
-        const editModeRetrievedFromLocalStorage: boolean | undefined = this.localStorageService.retrieve(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE);
-        this.isSimpleMode.set(editModeRetrievedFromLocalStorage !== undefined ? editModeRetrievedFromLocalStorage : true);
 
         effect(() => {
             // Recalculate whenever the edit mode changes — in BOTH directions. Simple and detailed mode expose a
@@ -678,6 +670,14 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                             });
                         }
                     }
+                    if (this.importing() && this.isExamMode()) {
+                        this.programmingExercise.mode = ExerciseMode.INDIVIDUAL;
+                        this.programmingExercise.teamAssignmentConfig = undefined;
+                        this.programmingExercise.allowOnlineIde = false;
+                        if (this.programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
+                            this.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
+                        }
+                    }
                 }),
             )
             .subscribe(() => this.setupMetadataSync());
@@ -695,7 +695,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         if (this.profileService.isProfileActive(PROFILE_LOCALCI)) {
             this.isLocalCIEnabled = true;
         }
-        this.theiaEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_THEIA);
+        this.theiaEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_THEIA));
         this.plagiarismEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_PLAGIARISM));
         this.defineSupportedProgrammingLanguages();
     }
@@ -756,7 +756,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             },
             {
                 title: 'artemisApp.programmingExercise.wizardMode.detailedSteps.difficultyStepTitle',
-                valid: (this.exerciseDifficultyComponent()?.teamConfigComponent?.formValid && this.validIdeSelection()) ?? false,
+                valid: !!((this.isExamMode() || this.exerciseDifficultyComponent()?.teamConfigComponent?.formValid) && this.validIdeSelection()),
             },
             {
                 title: 'artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepTitle',
@@ -876,10 +876,6 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         this.programmingExercise.projectKey = undefined;
         if (this.programmingExercise.submissionPolicy) {
             this.programmingExercise.submissionPolicy.id = undefined;
-        }
-        if (this.isExamMode() && this.programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
-            // Exam exercises cannot be not included into the total score. NOT_INCLUDED exercises will be converted to INCLUDED ones
-            this.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
         }
     }
 
@@ -1231,8 +1227,8 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     }
 
     switchEditMode = () => {
-        this.isSimpleMode.update((isSimpleMode) => !isSimpleMode);
-        this.localStorageService.store<boolean>(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, this.isSimpleMode());
+        this.preferredSimpleMode.update((simple) => !simple);
+        this.localStorageService.store(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, this.preferredSimpleMode());
     };
 
     /** Lets the form footer check the form again when the reasons it displays block a click. */
@@ -1274,25 +1270,24 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
      * checking if at least one of Online Editor, Offline Ide, or Online Ide is selected
      */
     validIdeSelection = () => {
-        if (this.theiaEnabled) {
-            return this.programmingExercise?.allowOnlineEditor || this.programmingExercise?.allowOfflineIde || this.programmingExercise?.allowOnlineIde;
-        } else {
-            return this.programmingExercise?.allowOnlineEditor || this.programmingExercise?.allowOfflineIde;
-        }
+        return (
+            this.programmingExercise?.allowOnlineEditor || this.programmingExercise?.allowOfflineIde || (this.onlineIdeAvailable() && !!this.programmingExercise?.allowOnlineIde)
+        );
     };
 
     /**
      * Checking if the online IDE is selected and a valid image is selected
      */
     validOnlineIdeSelection = () => {
-        return !this.programmingExercise?.allowOnlineIde || this.programmingExercise?.buildConfig!.theiaImage !== undefined;
+        return this.isExamMode() || !this.programmingExercise?.allowOnlineIde || this.programmingExercise?.buildConfig!.theiaImage !== undefined;
     };
 
-    isEventInsideTextArea(event: Event): boolean {
-        if (event.target instanceof Element) {
-            return event.target.tagName === 'TEXTAREA' || event.target.className === 'native-edit-context';
-        }
-        return false;
+    /**
+     * Whether the Enter key keeps its default action. It does not in a text input, so that Enter does not submit the form; everywhere else
+     * (editors, buttons, links) it does.
+     */
+    allowEnter(event: Event): boolean {
+        return !(event.target instanceof HTMLInputElement);
     }
 
     /**
@@ -1654,7 +1649,9 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
 
     private validateExerciseIdeSelection(validationErrorReasons: ValidationReason[]): void {
         if (!this.validIdeSelection()) {
-            const translateKey = this.theiaEnabled ? 'artemisApp.programmingExercise.allowOnlineEditor.alert' : 'artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia';
+            const translateKey = this.onlineIdeAvailable()
+                ? 'artemisApp.programmingExercise.allowOnlineEditor.alert'
+                : 'artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia';
             validationErrorReasons.push({
                 translateKey: translateKey,
                 translateValues: {},

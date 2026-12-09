@@ -373,6 +373,28 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(participationWithoutAssessment.student()).as("student of participation is hidden").isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({ "false,false", "false,true", "true,false", "true,true" })
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void retrieveParticipationForSubmission_preservesIndividualAssessmentRegardlessOfDeadline(boolean deadlinePassed, boolean existingAssessment) throws Exception {
+        TextSubmission submission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true);
+        submission = existingAssessment
+                ? textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, submission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor1")
+                : textExerciseUtilService.saveTextSubmission(textExercise, submission, TEST_PREFIX + "student1");
+        var originalResultId = existingAssessment ? submission.getLatestResult().getId() : null;
+        exerciseUtilService.updateExerciseDueDate(textExercise.getId(), deadlinePassed ? now().minusDays(1) : now().plusDays(1));
+
+        request.get("/api/text/text-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class);
+
+        var results = submissionRepository.findByIdWithResultsElseThrow(submission.getId()).getResults();
+        if (existingAssessment) {
+            assertThat(results).extracting(Result::getId).containsExactly(originalResultId);
+        }
+        else {
+            assertThat(results).hasSize(1);
+        }
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void retrieveParticipationForLockedSubmission() throws Exception {
@@ -974,10 +996,10 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getDataForTextEditor_testExam() throws Exception {
+    void getDataForTextEditor_practiceExam() throws Exception {
         var student = TEST_PREFIX + "student1";
         // create exam
-        Exam exam = examUtilService.addTestExamWithExerciseGroup(course, true);
+        Exam exam = examUtilService.addPracticeExamWithExerciseGroup(course, true);
         exam.setStartDate(now().minusHours(2));
         exam.setEndDate(now().minusHours(1));
         exam.setVisibleDate(now().minusHours(3));
@@ -1003,7 +1025,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(participation.exercise().exerciseGroup()).as("the nested exam shape is exposed so the client can detect exam mode").isNotNull();
         assertThat(participation.exercise().exerciseGroup().exam()).as("the nested exam reference is exposed").isNotNull();
         assertThat(participation.exercise().exerciseGroup().exam().examMode()).as("exam mode is exposed for the text editor")
-                .isEqualTo(de.tum.cit.aet.artemis.exam.domain.ExamMode.TEST);
+                .isEqualTo(de.tum.cit.aet.artemis.exam.domain.ExamMode.PRACTICE);
     }
 
     @Test
@@ -2014,7 +2036,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // This is to ensure the fix for https://github.com/ls1intum/Artemis/issues/4962 is not removed. Please ensure that problem is not occurring
         // if you remove or change this verification. This test uses a spy because the error was caused by and EntityNotFound exception related to MySQL
-        // however the intergration tests use H2 in-memory database so same code did not produce the same error.
+        // however the integration tests do not run on MySQL by default so the same code did not produce the same error.
         verify(textBlockService, times(irrelevantCallCount + 3)).findAllBySubmissionId(textSubmission.getId());
 
         Set<TextBlock> textBlocks = textBlockRepository.findAllBySubmissionId(submissionId(textSubmissionWithoutAssessment));

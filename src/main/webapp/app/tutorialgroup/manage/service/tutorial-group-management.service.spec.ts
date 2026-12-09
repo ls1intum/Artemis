@@ -34,6 +34,7 @@ describe('TutorialGroupManagementService', () => {
             isUserTutor: true,
             numberOfRegisteredUsers: 8,
             averageAttendance: 6,
+            attendancePercentage: 75,
             tutorialGroupSchedule: { validFromInclusive: '2026-10-26', validToInclusive: '2027-02-01' },
             nextSession: { start: '2026-10-26T10:00:00Z', end: '2026-10-26T11:00:00Z' },
         };
@@ -50,6 +51,7 @@ describe('TutorialGroupManagementService', () => {
             isUserTutor: true,
             numberOfRegisteredUsers: 8,
             averageAttendance: 6,
+            attendancePercentage: 75,
         });
         http.verify();
     });

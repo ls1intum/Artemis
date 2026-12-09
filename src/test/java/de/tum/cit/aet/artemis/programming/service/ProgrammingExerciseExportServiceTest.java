@@ -887,7 +887,7 @@ class ProgrammingExerciseExportServiceTest extends AbstractSpringIntegrationLoca
     void tutorCanDownloadTheOptedInTestExamSolutionBeforeStudentPublication() throws Exception {
         createExamSnapshotFixture();
         var exam = programmingExercise.getExerciseGroup().getExam();
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         exam.setExampleSolutionsVisibleToTutors(true);
         exam.setExampleSolutionPublicationDate(ZonedDateTime.now().plusDays(1));
         examTestRepository.save(exam);

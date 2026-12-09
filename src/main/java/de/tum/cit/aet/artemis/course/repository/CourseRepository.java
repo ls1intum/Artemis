@@ -22,6 +22,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import de.tum.cit.aet.artemis.account.domain.Organization;
@@ -77,6 +78,38 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
         }
         return saved;
     }
+
+    /**
+     * Stores new courses that belong together, so that either all of them exist afterwards or none of them. This is the one
+     * exception to the rule of {@link #saveWithDefaultConfigurations(Course)} that each statement commits on its own: when the
+     * insert of a later course fails, for example because its short name was taken in the meantime, the earlier courses must
+     * not stay behind, as the next attempt would then be refused because of their short names. The transaction covers only the
+     * storing of the courses; what the caller does afterwards, such as creating the default channels, is not part of it.
+     *
+     * @param courses the new courses to store, each with its configurations
+     * @return the stored courses in the order of the given courses
+     */
+    @Transactional // ok because the courses must be stored together
+    default List<Course> saveAllWithDefaultConfigurations(List<Course> courses) {
+        return courses.stream().map(this::saveWithDefaultConfigurations).toList();
+    }
+
+    /**
+     * Checks for existing teaching material, including unpublished items, without loading course collections.
+     *
+     * @param courseId the course to inspect
+     * @return whether the instructor has already added teaching material
+     */
+    @Query("""
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM Exercise e WHERE e.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM Lecture l WHERE l.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM Exam exam WHERE exam.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM CourseCompetency cc WHERE cc.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM TutorialGroup tg WHERE tg.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM Faq f WHERE f.course.id = :courseId)
+                THEN TRUE ELSE FALSE END
+            """)
+    boolean hasTeachingMaterial(@Param("courseId") long courseId);
 
     /**
      * Answers in one query whether a course has lectures, competencies, tutorial groups, accepted FAQs, quiz questions
@@ -255,7 +288,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT new de.tum.cit.aet.artemis.course.dto.ActiveCourseDTO(c.id, c.title, c.shortName, c.semester, COUNT(DISTINCT ucr.user.id))
             FROM Course c
                 LEFT JOIN c.courseRoles ucr ON ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
-                    AND ucr.user.deleted = FALSE
+                AND ucr.user.deleted = FALSE
             WHERE c.startDate <= :now
                 AND c.endDate >= :now
                 AND c.testCourse = FALSE
@@ -480,10 +513,10 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT c
             FROM Course c
             WHERE c.endDate >= :now
-            AND EXISTS (
-                SELECT ucr FROM UserCourseRole ucr
-                WHERE ucr.course.id = c.id AND ucr.user.id = :userId
-                AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
+                AND EXISTS (
+                    SELECT ucr FROM UserCourseRole ucr
+                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+                    AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
                                  de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
                                  de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
             )
@@ -695,7 +728,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT COUNT(c) > 0
             FROM Course c
             WHERE c.id = :courseId
-            AND c.learningPathsEnabled IS TRUE
+                AND c.learningPathsEnabled IS TRUE
             """)
     boolean hasLearningPathsEnabled(@Param("courseId") long courseId);
 
@@ -745,10 +778,10 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT c
             FROM Course c
             WHERE :isAdmin = TRUE
-               OR EXISTS (
-                   SELECT ucr FROM UserCourseRole ucr
-                   WHERE ucr.course.id = c.id AND ucr.user.id = :userId
-                   AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
+                OR EXISTS (
+                    SELECT ucr FROM UserCourseRole ucr
+                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+                    AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
                                     de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
                                     de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
                )
@@ -766,9 +799,9 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT c
             FROM Course c
             WHERE :isAdmin = TRUE
-               OR EXISTS (
-                   SELECT ucr FROM UserCourseRole ucr
-                   WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+                OR EXISTS (
+                    SELECT ucr FROM UserCourseRole ucr
+                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
                )
             """)
     List<Course> findAllAccessibleCoursesForUser(@Param("userId") Long userId, @Param("isAdmin") boolean isAdmin);
@@ -789,9 +822,9 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             )
             FROM Course c
             WHERE :isAdmin = TRUE
-               OR EXISTS (
-                   SELECT ucr FROM UserCourseRole ucr
-                   WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+                OR EXISTS (
+                    SELECT ucr FROM UserCourseRole ucr
+                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
                )
             """)
     List<CourseForSearchFilterDTO> findAllAccessibleCoursesForSearchFilter(@Param("userId") long userId, @Param("isAdmin") boolean isAdmin, @Param("now") ZonedDateTime now);
@@ -811,18 +844,18 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT c
             FROM Course c
             WHERE c.id IN :courseIds
-               AND (:isAdmin = TRUE
-                   OR EXISTS (
-                       SELECT ucr FROM UserCourseRole ucr
-                       WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+                AND (:isAdmin = TRUE
+                    OR EXISTS (
+                        SELECT ucr FROM UserCourseRole ucr
+                        WHERE ucr.course.id = c.id AND ucr.user.id = :userId
                    ))
             """)
     List<Course> findAllAccessibleCoursesForUserAndIdIn(@Param("userId") Long userId, @Param("isAdmin") boolean isAdmin, @Param("courseIds") Collection<Long> courseIds);
 
     @Query("""
-                SELECT course.timeZone
-                FROM Course course
-                WHERE course.id = :courseId
+            SELECT course.timeZone
+            FROM Course course
+            WHERE course.id = :courseId
             """)
     Optional<String> getTimeZoneOfCourseById(@Param("courseId") long courseId);
 

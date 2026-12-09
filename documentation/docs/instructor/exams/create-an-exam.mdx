@@ -2,7 +2,7 @@
 id: create-an-exam
 title: Create an Exam
 sidebar_label: Create an Exam
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-09
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -99,6 +99,10 @@ moves the end date. **Grace period (seconds)** is the extra time students get to
 ends, and defaults to 180 seconds. No new submissions are possible during the grace period — it exists so that
 pressing submit at the last second still works.
 
+When creating or importing an exam, choose an end date on or before the course end. The same limit applies when you reschedule the exam or extend its working time for all students. To run it later, extend the course end date first. You can still edit other settings on an existing exam whose end date falls after the course end.
+
+The course end also makes the template, solution, tests and auxiliary repositories read-only. See [Repository Access Configuration](/instructor/exercises/programming-exercise/repository-access#course-end).
+
 <Image src={examConduction} alt="Exam Conduction section with the visible, start and end dates" size={ImageSize.large} caption="Exam Conduction" />
 
 ### Exam Exercises
@@ -134,10 +138,10 @@ assessed exam and object to it. See [Student Review and Complaints](/instructor/
 **Example Solution Publication Date** is when students who participated can see the example solutions of every
 exercise in the exam. Leave it blank to keep solutions hidden from students.
 
-For a test exam, enable **Show example solutions to tutors** to share the solutions already configured in its
+For a practice exam, enable **Show example solutions to tutors** to share the solutions already configured in its
 exercises. The setting is off by default. When you save it, course tutors can find **Example Solutions** under
-the exam in course management. This also applies to test exams with a supervised session. The student publication
-date still controls when students can see the solutions.
+the exam in course management. This also applies to practice exams with a supervised session. The student
+publication date still controls when students can see the solutions.
 
 ### Exam Texts
 
