@@ -359,7 +359,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     protected readonly onlineIdeAvailable = computed(() => !this.isExamMode() && this.theiaEnabled());
     readonly plagiarismEnabled = signal(false);
     /**
-     * Whether the sandbox card is shown in the advanced mode: only when an existing exercise is edited by an instructor of its course, and the sandbox module
+     * Whether the sandbox card is shown in the advanced mode: only when an existing exercise is edited by an editor or instructor of its course, and the sandbox module
      * is enabled. Creating an exercise uses the template's setup and an import keeps the setup of its source; the card changes it afterwards.
      */
     readonly sandboxCardAvailable = signal(false);
@@ -744,9 +744,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         const editsExistingExercise =
             this.isEdit && !this.isImportFromExistingExercise && !this.isImportFromFile && !this.isExternalImport && this.programmingExercise?.id !== undefined;
         this.sandboxCardAvailable.set(
-            editsExistingExercise &&
-                this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) &&
-                this.accountService.isAtLeastInstructorForExercise(this.programmingExercise),
+            editsExistingExercise && this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) && this.accountService.isAtLeastEditorForExercise(this.programmingExercise),
         );
     }
 

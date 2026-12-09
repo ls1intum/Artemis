@@ -202,10 +202,11 @@ public final class AresAgentDetection {
         Optional<BuildTool> buildTool = TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom());
         boolean maven = buildTool.map(BuildTool.MAVEN::equals).orElse(buildFiles.gradleBuild() == null);
         if (maven) {
-            return Stream.ofNullable(buildFiles.mavenPom()).map(content -> BuildFileSyntax.withoutMarked(content, BuildFileSyntax.mavenComments(content)))
+            return Stream.ofNullable(buildFiles.mavenPom()).map(content -> BuildFileSyntax.withoutMarked(content, BuildFileSyntax.mavenCommentsAndCdata(content)))
                     .anyMatch(MavenAgentDetection::attachesAresAgent);
         }
-        return gradleAttachesAresAgent(BuildFileSyntax.withoutMarked(buildFiles.gradleBuild(), BuildFileSyntax.gradleComments(buildFiles.gradleBuild())));
+        return Stream.ofNullable(buildFiles.gradleBuild()).map(content -> BuildFileSyntax.withoutMarked(content, GradleStringSyntax.comments(content)))
+                .anyMatch(AresAgentDetection::gradleAttachesAresAgent);
     }
 
     /**
@@ -223,7 +224,7 @@ public final class AresAgentDetection {
      *         file has more calls or tasks than the detection follows
      */
     private static List<List<String>> passedJavaAgents(String code) {
-        boolean[] strings = BuildFileSyntax.gradleCommentsAndStrings(code);
+        boolean[] strings = GradleStringSyntax.commentsAndStrings(code);
         List<MatchResult> calls = Stream.of(GRADLE_JVM_ARGS, GRADLE_PROVIDERS, GRADLE_EXECUTABLE).flatMap(pattern -> pattern.matcher(code).results())
                 .filter(call -> !strings[call.start()]).sorted(Comparator.comparingInt(MatchResult::start)).toList();
         List<MatchResult> interfaces = GRADLE_PROVIDER_INTERFACE.matcher(code).results().filter(mention -> !strings[mention.start()]).limit(MAX_GRADLE_DECLARATIONS + 1L).toList();

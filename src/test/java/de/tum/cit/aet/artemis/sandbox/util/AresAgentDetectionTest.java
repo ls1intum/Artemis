@@ -339,10 +339,11 @@ class AresAgentDetectionTest {
     @Test
     void onlyTheBuildFileOfTheBuildToolThatPinsAresCounts() {
         String gradleWithoutAgent = "ext { aresVersion = '2.2.1' }\n";
-        String mavenWithAgent = "<properties><ares.version>2.2.1</ares.version></properties><artifactId>ares</artifactId><classifier>agent</classifier>"
+        // The version of a POM is a property of the project, so the properties stand in its project element, as in every POM Maven reads.
+        String mavenWithAgent = "<project><properties><ares.version>2.2.1</ares.version></properties><artifactId>ares</artifactId><classifier>agent</classifier>"
                 + "<build><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><configuration>"
                 + "<argLine>-javaagent:${settings.localRepository}/de/tum/cit/ase/ares/${ares.version}/ares-${ares.version}-agent.jar</argLine>"
-                + "</configuration></plugin></plugins></build>";
+                + "</configuration></plugin></plugins></build></project>";
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(null, mavenWithAgent))).isTrue();
 
         // The Gradle build pins the Ares version, so it is the build that runs; the pom.xml next to it does not attach the agent to the tests.

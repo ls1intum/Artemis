@@ -4,49 +4,56 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { UserSshPublicKey } from 'app/programming/shared/entities/user-ssh-public-key.model';
+import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SshUserSettingsComponent } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.component';
-import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { triggerDeleteDialogDelete } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
 import { provideRouter } from '@angular/router';
+import { ECDSA_P521, ED25519 } from 'test/helpers/sample/ssh-public-keys';
 
 describe('SshUserSettingsComponent', () => {
     let fixture: ComponentFixture<SshUserSettingsComponent>;
     let comp: SshUserSettingsComponent;
-    const mockKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJxKWdvcbNTWl4vBjsijoY5HN5dpjxU40huy1PFpdd2o comment';
-    const mockedUserSshKeys = [
+    const mockKey = ECDSA_P521;
+    const mockedUserSshKeys: GetUserSshPublicKeyDTO[] = [
         {
             id: 3,
             publicKey: mockKey,
             label: 'Key label',
             keyHash: 'Key hash',
-        } as UserSshPublicKey,
+            creationDate: '2026-01-01T00:00:00Z',
+        },
         {
             id: 4,
             publicKey: mockKey,
             label: 'Key label',
             keyHash: 'Key hash 2',
-        } as UserSshPublicKey,
+            creationDate: '2026-01-01T00:00:00Z',
+        },
     ];
     let alertServiceMock: {
         error: ReturnType<typeof vi.fn>;
         success: ReturnType<typeof vi.fn>;
     };
     let sshServiceMock: {
-        deleteSshPublicKey: ReturnType<typeof vi.fn>;
-        getSshPublicKeys: ReturnType<typeof vi.fn>;
-        sshKeys: UserSshPublicKey[];
+        addUserSshPublicKey: ReturnType<typeof vi.fn>;
+        deleteUserSshPublicKey: ReturnType<typeof vi.fn>;
+        getUserSshPublicKeys: ReturnType<typeof vi.fn>;
+        getServerSshFingerprints: ReturnType<typeof vi.fn>;
+        setCachedUserSshPublicKeys: ReturnType<typeof vi.fn>;
     };
     let translateService: TranslateService;
 
     beforeEach(async () => {
         sshServiceMock = {
-            deleteSshPublicKey: vi.fn(),
-            getSshPublicKeys: vi.fn(),
-            sshKeys: [],
+            addUserSshPublicKey: vi.fn(),
+            deleteUserSshPublicKey: vi.fn(),
+            getUserSshPublicKeys: vi.fn(),
+            getServerSshFingerprints: vi.fn(),
+            setCachedUserSshPublicKeys: vi.fn(),
         };
         alertServiceMock = {
             error: vi.fn(),
@@ -55,7 +62,7 @@ describe('SshUserSettingsComponent', () => {
         await TestBed.configureTestingModule({
             imports: [SshUserSettingsComponent],
             providers: [
-                { provide: SshUserSettingsService, useValue: sshServiceMock },
+                { provide: SshService, useValue: sshServiceMock },
                 { provide: AlertService, useValue: alertServiceMock },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
@@ -78,57 +85,51 @@ describe('SshUserSettingsComponent', () => {
     });
 
     it('should initialize with User without keys', async () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(of([] as UserSshPublicKey[]));
-        comp.ngOnInit();
-        expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalled();
-        expect(comp.keyCount()).toBe(0);
+        sshServiceMock.getUserSshPublicKeys.mockReturnValue(of([] as GetUserSshPublicKeyDTO[]));
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(sshServiceMock.getUserSshPublicKeys).toHaveBeenCalled();
+        expect(sshServiceMock.setCachedUserSshPublicKeys).toHaveBeenCalledWith([]);
     });
 
     it('should initialize with User with keys', async () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys as UserSshPublicKey[]));
-        comp.ngOnInit();
-        expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalled();
-        expect(comp.sshPublicKeys()).toHaveLength(2);
-        expect(comp.sshPublicKeys()[0].publicKey).toEqual(mockKey);
-        expect(comp.keyCount()).toBe(2);
+        sshServiceMock.getUserSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(sshServiceMock.getUserSshPublicKeys).toHaveBeenCalled();
+        expect(sshServiceMock.setCachedUserSshPublicKeys).toHaveBeenCalledWith(mockedUserSshKeys);
     });
 
     it('should delete SSH key', async () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys as UserSshPublicKey[]));
-        sshServiceMock.deleteSshPublicKey.mockReturnValue(of(new HttpResponse({ status: 200 })));
-        comp.ngOnInit();
+        sshServiceMock.getUserSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
+        sshServiceMock.deleteUserSshPublicKey.mockReturnValue(of(new HttpResponse({ status: 200 })));
+        fixture.detectChanges();
+        await fixture.whenStable();
         comp.deleteSshKey(mockedUserSshKeys[0]);
-        expect(sshServiceMock.deleteSshPublicKey).toHaveBeenCalled();
+        expect(sshServiceMock.deleteUserSshPublicKey).toHaveBeenCalled();
     });
 
-    it('should fail to load SSH keys', () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(throwError(() => new HttpResponse({ body: new Blob() })));
-        comp.ngOnInit();
-        expect(comp.keyCount()).toBe(0);
-        expect(alertServiceMock.error).toHaveBeenCalled();
-    });
-
-    /**
-     * The row actions live in a menu whose content is destroyed the moment an item is activated, so the
-     * confirmation the item opens has to outlive it.
-     */
-    describe('delete from the row menu', () => {
+    describe('SSH key actions', () => {
         let templateFixture: ComponentFixture<SshUserSettingsComponent>;
         let deleteDialogService: DeleteDialogService;
+        const fingerprints = { RSA: 'SHA256:rsa', EdDSA: 'SHA256:ed25519', EC: 'SHA256:ecdsa' };
+        const getServerSshFingerprints = vi.fn().mockResolvedValue(fingerprints);
 
         beforeEach(async () => {
             TestBed.resetTestingModule();
             sshServiceMock = {
-                deleteSshPublicKey: vi.fn().mockReturnValue(of(new HttpResponse({ status: 200 }))),
-                getSshPublicKeys: vi.fn().mockReturnValue(of(mockedUserSshKeys as UserSshPublicKey[])),
-                sshKeys: [],
+                addUserSshPublicKey: vi.fn().mockReturnValue(of(new HttpResponse({ status: 201 }))),
+                deleteUserSshPublicKey: vi.fn().mockReturnValue(of(new HttpResponse({ status: 200 }))),
+                getUserSshPublicKeys: vi.fn().mockReturnValue(of(mockedUserSshKeys)),
+                getServerSshFingerprints,
+                setCachedUserSshPublicKeys: vi.fn(),
             };
             alertServiceMock = { error: vi.fn(), success: vi.fn() };
 
             await TestBed.configureTestingModule({
                 imports: [SshUserSettingsComponent, FontAwesomeTestingModule],
                 providers: [
-                    { provide: SshUserSettingsService, useValue: sshServiceMock },
+                    { provide: SshService, useValue: sshServiceMock },
                     { provide: AlertService, useValue: alertServiceMock },
                     { provide: TranslateService, useClass: MockTranslateService },
                     provideRouter([]),
@@ -146,43 +147,125 @@ describe('SshUserSettingsComponent', () => {
 
         afterEach(() => templateFixture?.destroy());
 
-        const openRowMenu = () => {
-            const trigger = templateFixture.nativeElement.querySelector('tbody button[aria-haspopup="menu"]') as HTMLButtonElement;
-            expect(trigger).not.toBeNull();
-            trigger.click();
+        it('shows a load failure in the table', async () => {
+            sshServiceMock.getUserSshPublicKeys.mockReturnValue(throwError(() => new Error('Load failed')));
+            templateFixture.componentInstance.refreshSshKeys();
             templateFixture.detectChanges();
-        };
-
-        const menuItem = (label: string) => [...document.querySelectorAll('[role="menuitem"]')].find((item) => (item.textContent ?? '').includes(label)) as HTMLElement | undefined;
-
-        it('deletes the key after the menu that opened the confirmation is gone', () => {
-            openRowMenu();
-
-            const deleteItem = menuItem('deleteSshKey');
-            expect(deleteItem).toBeDefined();
-            deleteItem!.click();
+            await templateFixture.whenStable();
             templateFixture.detectChanges();
 
-            // Activating the item closes the menu, which is exactly what used to take the delete handler with it.
-            expect(document.querySelector('[role="menu"]')).toBeNull();
+            const status = (templateFixture.nativeElement as HTMLElement).querySelector('tbody [role="status"]');
+            expect(status?.textContent).toContain('loadKeyFailure');
+        });
+
+        it('deletes the key after confirming the row action', () => {
+            const deleteButton = templateFixture.nativeElement.querySelector('[data-testid="deleteSshKeyButton"]') as HTMLButtonElement;
+            deleteButton.click();
+
             expect(deleteDialogService.openDeleteDialog).toHaveBeenCalledOnce();
 
             const [dialogData] = vi.mocked(deleteDialogService.openDeleteDialog).mock.calls[0];
             triggerDeleteDialogDelete(dialogData.delete);
 
-            expect(sshServiceMock.deleteSshPublicKey).toHaveBeenCalledWith(mockedUserSshKeys[0].id);
+            expect(sshServiceMock.deleteUserSshPublicKey).toHaveBeenCalledWith(mockedUserSshKeys[0].id);
         });
 
-        it('links to the canonical SSH detail routes', () => {
-            const fingerprintsLink = templateFixture.nativeElement.querySelector('a[href$="/fingerprints"]') as HTMLAnchorElement;
-            const addLink = templateFixture.nativeElement.querySelector('[data-testid="addNewSshKeyButton"]') as HTMLAnchorElement;
+        async function renderDialog() {
+            templateFixture.detectChanges();
+            await templateFixture.whenStable();
+            templateFixture.detectChanges();
+            return document.querySelector<HTMLElement>('[role="dialog"]')!;
+        }
 
-            expect(fingerprintsLink.getAttribute('href')).toBe('/user-settings/credentials/ssh/fingerprints');
-            expect(addLink.getAttribute('href')).toBe('/user-settings/credentials/ssh/add');
+        it('opens a blank form and refreshes the key list after adding a key', async () => {
+            const addButton = templateFixture.nativeElement.querySelector('[data-testid="addNewSshKeyButton"]') as HTMLButtonElement;
+            addButton.click();
+            const dialog = await renderDialog();
+            const keyField = dialog.querySelector<HTMLTextAreaElement>('[data-testid="sshKeyField"]')!;
+            expect(keyField.value).toBe('');
+            expect(keyField.readOnly).toBe(false);
 
-            openRowMenu();
-            const viewLink = menuItem('viewExistingSshKey') as HTMLAnchorElement;
-            expect(viewLink.getAttribute('href')).toBe('/user-settings/credentials/ssh/view/3');
+            const save = () => dialog.querySelector<HTMLButtonElement>('.tumaet-ui-dialog-footer [data-testid="saveSshKeyButton"] button')!;
+            keyField.value = mockKey.padEnd(1001, 'x');
+            keyField.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(true);
+            expect(keyField.getAttribute('aria-invalid')).toBe('true');
+            const errorId = keyField.getAttribute('aria-describedby');
+            const error = document.getElementById(errorId!);
+            expect(error?.getAttribute('role')).toBe('alert');
+            expect(error?.hidden).toBe(false);
+
+            keyField.value = ED25519;
+            keyField.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(true);
+            expect(error?.hidden).toBe(false);
+
+            keyField.value = mockKey.padEnd(1000, 'x');
+            keyField.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(false);
+            expect(keyField.hasAttribute('aria-invalid')).toBe(false);
+            expect(keyField.hasAttribute('aria-describedby')).toBe(false);
+
+            keyField.value = mockKey;
+            keyField.dispatchEvent(new Event('input'));
+            await renderDialog();
+
+            const expiryInput = dialog.querySelector<HTMLInputElement>('#ssh-key-expiry-date')!;
+            expiryInput.value = 'invalid date';
+            expiryInput.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(true);
+
+            expiryInput.value = '';
+            expiryInput.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(false);
+            save().click();
+            await renderDialog();
+
+            expect(sshServiceMock.addUserSshPublicKey).toHaveBeenCalledWith(expect.objectContaining({ publicKey: mockKey, expiryDate: undefined }));
+            expect(sshServiceMock.getUserSshPublicKeys).toHaveBeenCalledTimes(2);
+            expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+            addButton.click();
+            const reopenedDialog = await renderDialog();
+            expect(reopenedDialog.querySelector<HTMLTextAreaElement>('[data-testid="sshKeyField"]')?.value).toBe('');
+        });
+
+        it('opens the selected key read-only', async () => {
+            const viewButton = templateFixture.nativeElement.querySelector('[data-testid="viewSshKeyButton"]') as HTMLButtonElement;
+            viewButton.click();
+            const dialog = await renderDialog();
+
+            expect(dialog.querySelector('[data-testid="sshKeyValue"]')?.textContent?.trim()).toBe(mockedUserSshKeys[0].publicKey);
+            expect(dialog.querySelector('input, textarea')).toBeNull();
+            expect(dialog.querySelector('.tumaet-ui-dialog-footer')).toBeNull();
+        });
+
+        it('opens the server fingerprints dialog even when the user has no SSH keys', async () => {
+            sshServiceMock.getUserSshPublicKeys.mockReturnValue(of([]));
+            templateFixture.componentInstance.refreshSshKeys();
+            templateFixture.detectChanges();
+
+            const button = templateFixture.nativeElement.querySelector('[data-testid="displayServerFingerprintsButton"]') as HTMLButtonElement;
+            expect(getServerSshFingerprints).toHaveBeenCalledOnce();
+            button.click();
+
+            const dialog = await renderDialog();
+            expect(getServerSshFingerprints).toHaveBeenCalledOnce();
+            expect(Array.from(dialog.querySelectorAll('dt'), (label) => label.textContent.trim())).toEqual(['RSA', 'Ed25519', 'ECDSA']);
+            expect(Array.from(dialog.querySelectorAll('dd'), (value) => value.textContent.trim())).toEqual(Object.values(fingerprints));
+
+            dialog.querySelector<HTMLButtonElement>('button')!.click();
+            expect(await renderDialog()).toBeNull();
+            button.click();
+
+            const reopenedDialog = await renderDialog();
+            expect(Array.from(reopenedDialog.querySelectorAll('dd'), (value) => value.textContent.trim())).toEqual(Object.values(fingerprints));
+            expect(getServerSshFingerprints).toHaveBeenCalledOnce();
         });
     });
 });
