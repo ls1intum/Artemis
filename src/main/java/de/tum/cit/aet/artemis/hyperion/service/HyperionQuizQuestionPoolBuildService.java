@@ -799,16 +799,14 @@ public class HyperionQuizQuestionPoolBuildService {
         AfterEachCall afterEachCall = new AfterEachCall(
                 () -> leaseKept.getAsBoolean() && !isCancelRequested(leaseToken) && (deadline == null || ZonedDateTime.now(ZoneId.systemDefault()).isBefore(deadline)));
         Materials materials = preparationService.materialsOf(course, userId, settings, afterEachCall);
-        BuildRun run = new BuildRun(courseId, course, userId, leaseToken, settings, materials, leaseKept);
-        StopReason loopEnd = workThrough(run, deadline, generationLimit, afterEachCall);
-        long seconds = Duration.ofNanos(System.nanoTime() - startedAt).toSeconds();
-        return run.counters.toOutcome(loggedStopReason(run, loopEnd, seconds));
+        return new BuildRun(courseId, course, userId, leaseToken, settings, materials, leaseKept).run(startedAt, deadline, generationLimit, afterEachCall);
     }
 
     /**
-     * What the units of work of one build need, see {@link #build(long, Long, String, ZonedDateTime, int)}, and how far the build got.
+     * One run of {@link #build(long, Long, String, ZonedDateTime, int)}: what its units of work need, how far it got, and the loop that works
+     * through them.
      */
-    private static final class BuildRun {
+    private final class BuildRun {
 
         private final long courseId;
 
@@ -846,133 +844,148 @@ public class HyperionQuizQuestionPoolBuildService {
             this.materials = materials;
             this.leaseKept = leaseKept;
         }
-    }
 
-    /**
-     * Works the units of work of a build one after the other, renewing the lease after each, until the build may not go on or nothing is left
-     * to work on.
-     *
-     * @param afterEachCall tells whether the build may go on after a model call that prepared a unit's material
-     * @return why the work ended; {@link StopReason#COMPLETED} when nothing is left to work on
-     */
-    private StopReason workThrough(BuildRun run, @Nullable ZonedDateTime deadline, int generationLimit, AfterEachCall afterEachCall) {
-        do {
-            StopReason stopReason = nextUnitOfWork(run, deadline, generationLimit, afterEachCall);
-            if (stopReason != null) {
-                return stopReason;
+        /**
+         * Works through the build, see {@link #workThrough}, and logs how it ended.
+         *
+         * @param startedAt       when the build started, as {@link System#nanoTime()} gave it
+         * @param deadline        the time after which the build starts no further unit of work; {@code null} for none
+         * @param generationLimit the most items the build generates a question for; {@link Integer#MAX_VALUE} for no limit
+         * @param afterEachCall   tells whether the build may go on after a model call that prepared a unit's material
+         * @return what the build did
+         */
+        private BuildOutcome run(long startedAt, @Nullable ZonedDateTime deadline, int generationLimit, AfterEachCall afterEachCall) {
+            StopReason loopEnd = workThrough(deadline, generationLimit, afterEachCall);
+            long seconds = Duration.ofNanos(System.nanoTime() - startedAt).toSeconds();
+            return counters.toOutcome(loggedStopReason(loopEnd, seconds));
+        }
+
+        /**
+         * Works the units of work of a build one after the other, renewing the lease after each, until the build may not go on or nothing is left
+         * to work on.
+         *
+         * @param afterEachCall tells whether the build may go on after a model call that prepared a unit's material
+         * @return why the work ended; {@link StopReason#COMPLETED} when nothing is left to work on
+         */
+        private StopReason workThrough(@Nullable ZonedDateTime deadline, int generationLimit, AfterEachCall afterEachCall) {
+            do {
+                StopReason stopReason = nextUnitOfWork(deadline, generationLimit, afterEachCall);
+                if (stopReason != null) {
+                    return stopReason;
+                }
             }
-        }
-        while (run.leaseKept.getAsBoolean());
-        return StopReason.LEASE_LOST;
-    }
-
-    /**
-     * Does the next unit of work of a build: judges the next batch of generated items or, while the turn allows, generates the next batch.
-     *
-     * @return why the build ends instead of or after this unit of work, or {@code null} when it goes on once it renewed its lease
-     */
-    @Nullable
-    private StopReason nextUnitOfWork(BuildRun run, @Nullable ZonedDateTime deadline, int generationLimit, AfterEachCall afterEachCall) {
-        if (isCancelRequested(run.leaseToken)) {
-            return StopReason.CANCELLED;
-        }
-        if (deadline != null && !ZonedDateTime.now(ZoneId.systemDefault()).isBefore(deadline)) {
-            return StopReason.DEADLINE;
-        }
-        List<QuizQuestionPoolItem> toJudge = claimJudgeBatch(run.courseId);
-        if (!toJudge.isEmpty()) {
-            judge(run.course, run.userId, toJudge, run.materials, run.settings, run.counters, run.leaseKept);
-            return null;
-        }
-        if (run.generationsAnswered >= generationLimit) {
-            // The questions of this turn are judged; the items left to generate, including those whose question the filter rejected, wait for the next turn.
-            boolean pendingLeft = !itemRepository.findAllByCourseIdAndState(run.courseId, QuizQuestionPoolItemState.PENDING, PageRequest.of(0, 1)).isEmpty();
-            return pendingLeft ? StopReason.TURN_ENDED : StopReason.COMPLETED;
-        }
-        return generateNextBatch(run, generationLimit, afterEachCall);
-    }
-
-    /**
-     * Generates the next batch of a build with at most as many items as its turn leaves, see {@link #claimBatch}.
-     *
-     * @return why the build ends after the call, or {@code null} when it goes on once it renewed its lease
-     */
-    @Nullable
-    private StopReason generateNextBatch(BuildRun run, int generationLimit, AfterEachCall afterEachCall) {
-        Batch batch = claimBatch(run.courseId, run.materials, run.settings, Math.min(generationBatchSize, generationLimit - run.generationsAnswered), run.givenUp);
-        if (afterEachCall.stopped()) {
-            // A model call that prepared a unit's material found that the build may not go on; the loop ends for the reason it found.
-            return null;
-        }
-        if (batch.items().isEmpty()) {
-            return StopReason.COMPLETED;
-        }
-        if (generate(run.course, run.userId, batch, run.materials, run.settings, run.counters, run.leaseKept)) {
-            run.generationsAnswered += batch.items().size();
-        }
-        giveUpSectionIfFailed(run, batch);
-        if (!run.counters.generatorUnavailable()) {
-            return null;
-        }
-        // The loop renews the lease and checks for a cancellation before its next unit of work, which this exit skips. The lease comes first: a build that lost it must not
-        // drop the pending items of the course, which belong to the build that took the course over. An accepted cancellation still drops them.
-        if (!run.leaseKept.getAsBoolean()) {
+            while (leaseKept.getAsBoolean());
             return StopReason.LEASE_LOST;
         }
-        return isCancelRequested(run.leaseToken) ? StopReason.CANCELLED : StopReason.GENERATION_UNAVAILABLE;
-    }
 
-    /** Leaves the section of a generated batch to the next build when every item of the batch failed for good, see {@link #claimBatch}. */
-    private void giveUpSectionIfFailed(BuildRun run, Batch batch) {
-        QuizQuestionPoolItem first = batch.items().getFirst();
-        if (!batch.section().isEmpty() && batch.items().stream().allMatch(item -> item.getState() == QuizQuestionPoolItemState.FAILED_GENERATION)) {
-            run.givenUp.add(new SectionOfUnit(first.getLectureUnitId(), first.getLanguage(), first.getQuestionType(), batch.section().getFirst().page()));
-            if (log.isInfoEnabled()) {
-                log.info("Quiz question pool of course [{}]: the batch of lecture unit [{}] on {} failed for good; the build leaves that section to the next build", run.courseId,
-                        first.getLectureUnitId(), rangeName(batch.section()));
+        /**
+         * Does the next unit of work of a build: judges the next batch of generated items or, while the turn allows, generates the next batch.
+         *
+         * @return why the build ends instead of or after this unit of work, or {@code null} when it goes on once it renewed its lease
+         */
+        @Nullable
+        private StopReason nextUnitOfWork(@Nullable ZonedDateTime deadline, int generationLimit, AfterEachCall afterEachCall) {
+            if (isCancelRequested(leaseToken)) {
+                return StopReason.CANCELLED;
             }
+            if (deadline != null && !ZonedDateTime.now(ZoneId.systemDefault()).isBefore(deadline)) {
+                return StopReason.DEADLINE;
+            }
+            List<QuizQuestionPoolItem> toJudge = claimJudgeBatch(courseId);
+            if (!toJudge.isEmpty()) {
+                judge(course, userId, toJudge, materials, settings, counters, leaseKept);
+                return null;
+            }
+            if (generationsAnswered >= generationLimit) {
+                // The questions of this turn are judged; the items left to generate, including those whose question the filter rejected, wait for the next turn.
+                boolean pendingLeft = !itemRepository.findAllByCourseIdAndState(courseId, QuizQuestionPoolItemState.PENDING, PageRequest.of(0, 1)).isEmpty();
+                return pendingLeft ? StopReason.TURN_ENDED : StopReason.COMPLETED;
+            }
+            return generateNextBatch(generationLimit, afterEachCall);
         }
-    }
 
-    /**
-     * Logs how a build ended and returns why it stopped. A build that found nothing left to work on but whose every generation call failed stops as
-     * {@link StopReason#GENERATION_UNAVAILABLE}; a build that was cancelled drops the items it did not generate yet.
-     *
-     * @param loopEnd why the work of the build ended, see {@link #workThrough}
-     * @param seconds how long the build took
-     * @return why the build stopped
-     */
-    private StopReason loggedStopReason(BuildRun run, StopReason loopEnd, long seconds) {
-        long courseId = run.courseId;
-        Counters counters = run.counters;
-        switch (loopEnd) {
-            case CANCELLED -> {
-                int dropped = itemRepository.deleteAllByCourseIdAndState(courseId, QuizQuestionPoolItemState.PENDING);
-                log.info("Quiz question pool build of course [{}] was cancelled after {} s; {} items that were not generated yet are dropped; {}", courseId, seconds, dropped,
-                        counters);
+        /**
+         * Generates the next batch of a build with at most as many items as its turn leaves, see {@link #claimBatch}.
+         *
+         * @return why the build ends after the call, or {@code null} when it goes on once it renewed its lease
+         */
+        @Nullable
+        private StopReason generateNextBatch(int generationLimit, AfterEachCall afterEachCall) {
+            Batch batch = claimBatch(courseId, materials, settings, Math.min(generationBatchSize, generationLimit - generationsAnswered), givenUp);
+            if (afterEachCall.stopped()) {
+                // A model call that prepared a unit's material found that the build may not go on; the loop ends for the reason it found.
+                return null;
             }
-            case DEADLINE ->
-                log.info("Quiz question pool build of course [{}] stops at its deadline after {} s; the remaining items wait for the next build; {}", courseId, seconds, counters);
-            case TURN_ENDED -> log.info("Quiz question pool build of course [{}] ends its turn after {} s and {} generated items; the remaining items wait for its next turn; {}",
-                    courseId, seconds, run.generationsAnswered, counters);
-            case GENERATION_UNAVAILABLE -> log.warn(
-                    "Quiz question pool build of course [{}] stops after {} s: the generation calls of {} different batches in a row failed; the remaining items wait for the next build; {}",
-                    courseId, seconds, MAX_CONSECUTIVE_FAILED_BATCHES, counters);
-            case LEASE_LOST ->
-                log.warn("Quiz question pool build of course [{}] stops after {} s: its lease expired and another build took over the course; {}", courseId, seconds, counters);
-            default -> {
-                // nothing was left to work on
-                if (counters.everyGenerationCallFailed()) {
-                    // Fewer batches than the limit of failed batches in a row can be left, and their items fail with their attempts spent; ending as unavailable lets the
-                    // overnight run pause and try the course again, and the next build revives those items.
-                    log.warn("Quiz question pool build of course [{}] stops after {} s: every generation call of the build failed; the remaining items wait for the next build; {}",
-                            courseId, seconds, counters);
-                    return StopReason.GENERATION_UNAVAILABLE;
+            if (batch.items().isEmpty()) {
+                return StopReason.COMPLETED;
+            }
+            if (generate(course, userId, batch, materials, settings, counters, leaseKept)) {
+                generationsAnswered += batch.items().size();
+            }
+            giveUpSectionIfFailed(batch);
+            if (!counters.generatorUnavailable()) {
+                return null;
+            }
+            // The loop renews the lease and checks for a cancellation before its next unit of work, which this exit skips. The lease comes first: a build that lost it must not
+            // drop the pending items of the course, which belong to the build that took the course over. An accepted cancellation still drops them.
+            if (!leaseKept.getAsBoolean()) {
+                return StopReason.LEASE_LOST;
+            }
+            return isCancelRequested(leaseToken) ? StopReason.CANCELLED : StopReason.GENERATION_UNAVAILABLE;
+        }
+
+        /** Leaves the section of a generated batch to the next build when every item of the batch failed for good, see {@link #claimBatch}. */
+        private void giveUpSectionIfFailed(Batch batch) {
+            QuizQuestionPoolItem first = batch.items().getFirst();
+            if (!batch.section().isEmpty() && batch.items().stream().allMatch(item -> item.getState() == QuizQuestionPoolItemState.FAILED_GENERATION)) {
+                givenUp.add(new SectionOfUnit(first.getLectureUnitId(), first.getLanguage(), first.getQuestionType(), batch.section().getFirst().page()));
+                if (log.isInfoEnabled()) {
+                    log.info("Quiz question pool of course [{}]: the batch of lecture unit [{}] on {} failed for good; the build leaves that section to the next build", courseId,
+                            first.getLectureUnitId(), rangeName(batch.section()));
                 }
-                log.info("Quiz question pool build of course [{}] finished after {} s; {}", courseId, seconds, counters);
             }
         }
-        return loopEnd;
+
+        /**
+         * Logs how a build ended and returns why it stopped. A build that found nothing left to work on but whose every generation call failed stops as
+         * {@link StopReason#GENERATION_UNAVAILABLE}; a build that was cancelled drops the items it did not generate yet.
+         *
+         * @param loopEnd why the work of the build ended, see {@link #workThrough}
+         * @param seconds how long the build took
+         * @return why the build stopped
+         */
+        private StopReason loggedStopReason(StopReason loopEnd, long seconds) {
+            switch (loopEnd) {
+                case CANCELLED -> {
+                    int dropped = itemRepository.deleteAllByCourseIdAndState(courseId, QuizQuestionPoolItemState.PENDING);
+                    log.info("Quiz question pool build of course [{}] was cancelled after {} s; {} items that were not generated yet are dropped; {}", courseId, seconds, dropped,
+                            counters);
+                }
+                case DEADLINE -> log.info("Quiz question pool build of course [{}] stops at its deadline after {} s; the remaining items wait for the next build; {}", courseId,
+                        seconds, counters);
+                case TURN_ENDED ->
+                    log.info("Quiz question pool build of course [{}] ends its turn after {} s and {} generated items; the remaining items wait for its next turn; {}", courseId,
+                            seconds, generationsAnswered, counters);
+                case GENERATION_UNAVAILABLE -> log.warn(
+                        "Quiz question pool build of course [{}] stops after {} s: the generation calls of {} different batches in a row failed; the remaining items wait for the next build; {}",
+                        courseId, seconds, MAX_CONSECUTIVE_FAILED_BATCHES, counters);
+                case LEASE_LOST ->
+                    log.warn("Quiz question pool build of course [{}] stops after {} s: its lease expired and another build took over the course; {}", courseId, seconds, counters);
+                default -> {
+                    // nothing was left to work on
+                    if (counters.everyGenerationCallFailed()) {
+                        // Fewer batches than the limit of failed batches in a row can be left, and their items fail with their attempts spent; ending as unavailable lets the
+                        // overnight run pause and try the course again, and the next build revives those items.
+                        log.warn(
+                                "Quiz question pool build of course [{}] stops after {} s: every generation call of the build failed; the remaining items wait for the next build; {}",
+                                courseId, seconds, counters);
+                        return StopReason.GENERATION_UNAVAILABLE;
+                    }
+                    log.info("Quiz question pool build of course [{}] finished after {} s; {}", courseId, seconds, counters);
+                }
+            }
+            return loopEnd;
+        }
     }
 
     /**
@@ -1383,12 +1396,13 @@ public class HyperionQuizQuestionPoolBuildService {
         int usable = 0;
         int otherDifficulty = 0;
         for (int index = 0; index < batch.size(); index++) {
-            Stored stored = storeGenerated(batch.get(index), questions.get(index), claimed.section(), sectionLineIds, material, course.getId(), counters);
-            if (stored != Stored.FAILED) {
+            QuizQuestionPoolItem item = batch.get(index);
+            MappedQuestion mapped = questions.get(index);
+            if (storeGenerated(item, mapped, claimed.section(), sectionLineIds, material, course.getId(), counters)) {
                 usable++;
-            }
-            if (stored == Stored.OTHER_DIFFICULTY) {
-                otherDifficulty++;
+                if (namesOtherDifficulty(mapped, item)) {
+                    otherDifficulty++;
+                }
             }
         }
         if (usable < batch.size()) {
@@ -1401,34 +1415,29 @@ public class HyperionQuizQuestionPoolBuildService {
         return true;
     }
 
-    /** How {@link #storeGenerated} dealt with the question a generation call returned for an item. */
-    private enum Stored {
-        /** The question is no usable question; the item records why. */
-        FAILED,
-        /** The question was stored with the difficulty its position asked for, or without naming one. */
-        AS_ASKED,
-        /** The question was stored, but names another difficulty than its position asked for. */
-        OTHER_DIFFICULTY
+    /** Whether a generated question names another difficulty than the position of its item asked for; one that names none does not. */
+    private static boolean namesOtherDifficulty(MappedQuestion mapped, QuizQuestionPoolItem item) {
+        return mapped.difficulty() != null && mapped.difficulty() != item.getDifficulty().getPromptValue();
     }
 
     /**
      * Stores the question a generation call returned for an item when it is usable, see {@link #generate}: a question that names lines, but
-     * none of the requested section, is no usable question.
+     * none of the requested section, is no usable question; its item records why.
      *
      * @param section        the lines of the section the call asked about
      * @param sectionLineIds the IDs of those lines
-     * @return how the question was dealt with
+     * @return whether the question was usable and stored
      */
-    private Stored storeGenerated(QuizQuestionPoolItem item, MappedQuestion mapped, List<MaterialLine> section, Set<String> sectionLineIds, ItemMaterial material, long courseId,
+    private boolean storeGenerated(QuizQuestionPoolItem item, MappedQuestion mapped, List<MaterialLine> section, Set<String> sectionLineIds, ItemMaterial material, long courseId,
             Counters counters) {
         if (mapped.question() == null) {
             recordGenerationFailure(item, noValidQuestion(mapped.defect()), true, counters);
-            return Stored.FAILED;
+            return false;
         }
         List<String> testedLines = mapped.lines().stream().filter(sectionLineIds::contains).distinct().toList();
         if (!mapped.lines().isEmpty() && testedLines.isEmpty()) {
             recordGenerationFailure(item, noValidQuestion(HyperionQuizQuestionChecks.Defect.OUTSIDE_SECTION), true, counters);
-            return Stored.FAILED;
+            return false;
         }
         int attempt = item.getGenerationAttempts() + 1;
         item.setQuestion(withShuffledOptions(mapped.question(), optionOrderSeed(item.getId(), attempt)));
@@ -1436,7 +1445,6 @@ public class HyperionQuizQuestionPoolBuildService {
         item.setTestedLines(testedLines);
         item.setSectionFirstPage(section.getFirst().page());
         item.setSectionLastPage(section.getLast().page());
-        boolean otherDifficulty = mapped.difficulty() != null && mapped.difficulty() != item.getDifficulty().getPromptValue();
         item.setGeneratorModel(modelService.generatorModel());
         item.setGenerationAttempts(attempt);
         item.setFailure(null);
@@ -1446,7 +1454,7 @@ public class HyperionQuizQuestionPoolBuildService {
         if (saveIfStillOwned(item)) {
             counters.generated++;
         }
-        return otherDifficulty ? Stored.OTHER_DIFFICULTY : Stored.AS_ASKED;
+        return true;
     }
 
     private Answer<PoolQuestionsOutput> askGenerator(Course course, @Nullable Long userId, String systemPrompt, String userPrompt, BooleanSupplier afterEachCall) {
@@ -1678,17 +1686,19 @@ public class HyperionQuizQuestionPoolBuildService {
             return;
         }
         boolean slides = material.lines().getFirst().part() == HyperionQuizQuestionPoolMaterial.Part.SLIDES;
-        PagesShown shown = pagesShown(toCheck, material, settings, counters);
-        List<MaterialLine> shownLines = material.lines().stream().filter(line -> shown.pages().contains(line.page())).toList();
+        Map<Long, SortedSet<Integer>> pagesOfItem = pagesShown(toCheck, material, settings, counters);
+        List<QuizQuestionPoolItem> shownItems = toCheck.stream().filter(item -> pagesOfItem.containsKey(item.getId())).toList();
+        SortedSet<Integer> shownPages = new TreeSet<>();
+        pagesOfItem.values().forEach(shownPages::addAll);
+        List<MaterialLine> shownLines = material.lines().stream().filter(line -> shownPages.contains(line.page())).toList();
         String pagesBlock = HyperionQuizQuestionPoolMaterial.groundingBlock(material.unit(),
                 HyperionQuizQuestionPoolMaterial.render(shownLines, materialService.maxMaterialCharacters(), material.notAssessable()));
-        List<QuizQuestionPoolItem> toJudge = withoutLengthCues(course, userId, shown.items(), pagesBlock, settings, counters, leaseKept);
+        List<QuizQuestionPoolItem> toJudge = withoutLengthCues(course, userId, shownItems, pagesBlock, settings, counters, leaseKept);
         if (toJudge.isEmpty() || leaseKept.stopped()) {
             return;
         }
         List<HyperionQuizQuestionFilterService.Candidate> candidates = toJudge.stream()
-                .map(item -> new HyperionQuizQuestionFilterService.Candidate(item.getQuestion(), item.getDifficulty(), pagesName(shown.pagesOfItem().get(item.getId()), slides)))
-                .toList();
+                .map(item -> new HyperionQuizQuestionFilterService.Candidate(item.getQuestion(), item.getDifficulty(), pagesName(pagesOfItem.get(item.getId()), slides))).toList();
         List<HyperionQuizQuestionFilterService.@Nullable Verdict> verdicts = filterService.judge(course, userId, material.competencyBlock(), pagesBlock, candidates, leaseKept);
         if (leaseKept.stopped()) {
             log.warn("Quiz question pool of course [{}]: the build lost its lease during the filter call for {} questions; their verdicts are discarded", course.getId(),
@@ -1721,45 +1731,37 @@ public class HyperionQuizQuestionPoolBuildService {
     }
 
     /**
-     * The items one filter call judges and the pages it shows, see {@link #pagesShown}.
-     *
-     * @param items       the items whose pages fit into the prompt, in order
-     * @param pagesOfItem the pages shown for each of them, by item id
-     * @param pages       all pages the call shows
-     */
-    private record PagesShown(List<QuizQuestionPoolItem> items, Map<Long, SortedSet<Integer>> pagesOfItem, SortedSet<Integer> pages) {
-    }
-
-    /**
      * Picks the pages one filter call shows for the items to check, see {@link #judge}: the questions are taken in order as long as their pages fit
      * into the prompt's character budget together with those of the questions before them. A question whose pages with their neighbours do not fit
      * is shown its named pages only. A question that names no line is judged alone on as much of its section as fits; one whose named pages alone
      * do not fit fails, and the others wait for the next filter call.
+     *
+     * @return the pages shown for each item the call judges, by item id; the items whose pages do not fit have no entry
      */
-    private PagesShown pagesShown(List<QuizQuestionPoolItem> toCheck, ItemMaterial material, HyperionCourseSettings settings, Counters counters) {
+    private Map<Long, SortedSet<Integer>> pagesShown(List<QuizQuestionPoolItem> toCheck, ItemMaterial material, HyperionCourseSettings settings, Counters counters) {
         QuizQuestionGenerationType questionType = toCheck.getFirst().getQuestionType();
         List<List<MaterialLine>> sections = sectionsOf(material, questionType, settings);
         List<Integer> firstPages = firstPagesOf(sections);
         Map<String, Integer> pageOf = pageOf(material);
-        PagesShown shown = new PagesShown(new ArrayList<>(), new HashMap<>(), new TreeSet<>());
+        Map<Long, SortedSet<Integer>> pagesOfItem = new HashMap<>();
+        SortedSet<Integer> shownPages = new TreeSet<>();
         for (QuizQuestionPoolItem item : toCheck) {
             List<MaterialLine> section = sections.get(sectionOf(item.getTestedLines(), item.getSectionFirstPage(), item.getSectionLastPage(), firstPages, pageOf));
             SortedSet<Integer> pages = contextPages(item.getTestedLines(), pageOf, section);
-            SortedSet<Integer> together = new TreeSet<>(shown.pages());
+            SortedSet<Integer> together = new TreeSet<>(shownPages);
             together.addAll(pages);
             if (!fitsTheBudget(material, together)) {
                 // the neighbours of the pages a question names are a help, its named pages are required
                 pages = citedPages(item.getTestedLines(), pageOf, section);
-                together = new TreeSet<>(shown.pages());
+                together = new TreeSet<>(shownPages);
                 together.addAll(pages);
             }
             // a question that names no line, from before questions named them, is judged alone on as much of its section as fits
-            if (fitsTheBudget(material, together) || (shown.items().isEmpty() && (item.getTestedLines() == null || item.getTestedLines().isEmpty()))) {
-                shown.pages().addAll(pages);
-                shown.items().add(item);
-                shown.pagesOfItem().put(item.getId(), pages);
+            if (fitsTheBudget(material, together) || (pagesOfItem.isEmpty() && (item.getTestedLines() == null || item.getTestedLines().isEmpty()))) {
+                shownPages.addAll(pages);
+                pagesOfItem.put(item.getId(), pages);
             }
-            else if (shown.items().isEmpty()) {
+            else if (pagesOfItem.isEmpty()) {
                 // not even the pages this question names fit into a prompt, so the filter cannot judge it against them
                 recordFilterFailure(item, FAILURE_PAGES_TOO_LONG, counters);
             }
@@ -1769,7 +1771,7 @@ public class HyperionQuizQuestionPoolBuildService {
                 giveBack(item, QuizQuestionPoolItemState.GENERATED);
             }
         }
-        return shown;
+        return pagesOfItem;
     }
 
     /** Whether the given pages of a unit's material fit into a prompt's character budget as a whole, see {@link HyperionQuizQuestionPoolMaterial#render}. */
@@ -2001,7 +2003,7 @@ public class HyperionQuizQuestionPoolBuildService {
         Integer previous = null;
         for (int page : pages) {
             if (start != null && page != previous + 1) {
-                runs.add(start.equals(previous) ? String.valueOf(start) : start + " to " + previous);
+                runs.add(pageRunName(start, previous));
                 start = null;
             }
             if (start == null) {
@@ -2009,16 +2011,21 @@ public class HyperionQuizQuestionPoolBuildService {
             }
             previous = page;
         }
-        runs.add(start.equals(previous) ? String.valueOf(start) : start + " to " + previous);
-        boolean several = pages.size() > 1;
-        String name;
+        runs.add(pageRunName(start, previous));
+        return pagesNoun(pages.size() > 1, slides) + String.join(" and ", runs);
+    }
+
+    /** Names a run of consecutive pages, such as {@code 3 to 5}, or a single page. */
+    private static String pageRunName(int start, int end) {
+        return start == end ? String.valueOf(start) : start + " to " + end;
+    }
+
+    /** The word {@link #pagesName} puts before the pages, followed by a space. */
+    private static String pagesNoun(boolean several, boolean slides) {
         if (slides) {
-            name = several ? "pages " : "page ";
+            return several ? "pages " : "page ";
         }
-        else {
-            name = several ? "paragraphs " : "paragraph ";
-        }
-        return name + String.join(" and ", runs);
+        return several ? "paragraphs " : "paragraph ";
     }
 
     /**
