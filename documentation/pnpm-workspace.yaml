@@ -70,7 +70,7 @@ overrides:
   # Must stay >= 6.16.0, which fixed CVE-2026-82417 (DoS via attacker-controlled isBuffer)
   # and CVE-2026-82562 (array-limit bypass via bracket-key comma parsing).
   qs: '6.17.1'
-  serialize-javascript: '7.1.4'
+  serialize-javascript: '7.1.5'
   shell-quote: '1.12.0'
   # Kept on the 3.x line (docs' SVG toolchain requires ^3).
   svgo: '4.1.0'

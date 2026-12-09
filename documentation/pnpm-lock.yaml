@@ -206,7 +206,7 @@ overrides:
   postcss-selector-parser@6: 6.1.5
   postcss-selector-parser@7: 7.1.7
   qs: 6.17.1
-  serialize-javascript: 7.1.4
+  serialize-javascript: 7.1.5
   shell-quote: 1.12.0
   svgo: 4.1.0
   terser@>=5.0.0 <5.51.3: 5.51.3
@@ -5554,8 +5554,8 @@ packages:
     resolution: {integrity: sha512-1gnZf7DFcoIcajTjTwjwuDjzuz4PPcY2StKPlsGAQ1+YH20IRVrBaXSWmdjowTJ6u8Rc01PoYOGHXfP1mYcZNQ==}
     engines: {node: '>= 18'}
 
-  serialize-javascript@7.1.4:
-    resolution: {integrity: sha512-FqlEuoTq/zRmA4Lg6aOqyH3lCHbUtCB0bmHCeFniX2GBdDqMJM3FwdvEhlE5Pim1dlt2FfBdVPmUNNiGhhKqpw==}
+  serialize-javascript@7.1.5:
+    resolution: {integrity: sha512-8YxzXvpSvNitephSjF3hUd6xaNJJx8IPXFldxorGn38OqGkRzzSjtzoa2R5BD54jZrZ7kIb3df+oeOzWXEQ+bw==}
     engines: {node: '>=20.0.0'}
 
   serve-handler@6.1.7:
@@ -10153,7 +10153,7 @@ snapshots:
       globby: 13.2.2
       normalize-path: 3.0.0
       schema-utils: 4.5.0
-      serialize-javascript: 7.1.4
+      serialize-javascript: 7.1.5
       webpack: 5.112.2(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(svgo@4.1.0)
 
   core-js-compat@3.50.0:
@@ -10218,7 +10218,7 @@ snapshots:
       jest-worker: 29.7.0
       postcss: 8.5.34
       schema-utils: 4.5.0
-      serialize-javascript: 7.1.4
+      serialize-javascript: 7.1.5
       webpack: 5.112.2(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(svgo@4.1.0)
     optionalDependencies:
       clean-css: 5.3.3
@@ -13134,7 +13134,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  serialize-javascript@7.1.4: {}
+  serialize-javascript@7.1.5: {}
 
   serve-handler@6.1.7:
     dependencies:
