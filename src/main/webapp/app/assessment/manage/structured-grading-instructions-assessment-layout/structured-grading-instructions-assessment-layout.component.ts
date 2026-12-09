@@ -6,7 +6,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { Component, OnDestroy, computed, effect, inject, input, viewChildren } from '@angular/core';
-import { faCrosshairs } from '@fortawesome/free-solid-svg-icons/faCrosshairs';
+import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
 import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
 import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
@@ -56,7 +56,7 @@ export class StructuredGradingInstructionsAssessmentLayoutComponent implements O
     readonly allowDrop = computed(() => !this.readonly());
     // Icons
     faInfoCircle = faInfoCircle;
-    faCrosshairs = faCrosshairs;
+    faClipboard = faClipboard;
     faMinus = faMinus;
     faPlus = faPlus;
 

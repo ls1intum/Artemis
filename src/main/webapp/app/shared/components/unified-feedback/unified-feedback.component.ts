@@ -11,6 +11,7 @@ import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { faTrashAlt } from '@fortawesome/free-solid-svg-icons/faTrashAlt';
+import { faPaste } from '@fortawesome/free-solid-svg-icons/faPaste';
 import {
     FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER,
     FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER,
@@ -314,6 +315,7 @@ export class UnifiedFeedbackComponent {
     protected readonly Feedback = Feedback;
     protected readonly faTimes = faTimes;
     protected readonly faTrashAlt = faTrashAlt;
+    protected readonly faPaste = faPaste;
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly faExclamationTriangle = faExclamationTriangle;
     protected readonly faMinus = faMinus;

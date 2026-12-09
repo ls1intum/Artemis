@@ -3,7 +3,7 @@ import { GradingInstruction } from 'app/exercise/structured-grading-criterion/gr
 import { Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
-import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
+import { faLinkSlash } from '@fortawesome/free-solid-svg-icons/faLinkSlash';
 import { ConfirmIconComponent } from 'app/shared-ui/confirm-icon/confirm-icon.component';
 
 @Component({
@@ -19,7 +19,7 @@ export class GradingInstructionLinkIconComponent {
     /** Fired after the grading instruction is cleared so parents can refresh usage counts (zoneless). */
     readonly linkRemoved = output<void>();
 
-    confirmIcon = faTrash;
+    confirmIcon = faLinkSlash;
 
     /**
      * remove grading instruction on click
