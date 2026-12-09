@@ -53,6 +53,7 @@ import de.tum.cit.aet.artemis.iris.config.IrisProactiveProperties;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
@@ -274,9 +275,12 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
      * @param uncommittedFiles The uncommitted files from the client
      * @param context          Optional list of context objects providing information about what the user is viewing (not persisted)
      * @param clientId         Identifies the browser tab the message was sent from, so a command Iris issues mid-pipeline is addressed back to it; null if the client sent none
+     * @param userMessageId    The student message the run answers
+     * @param solutionChoice   The button the student clicked on the offer the message answers; null for a typed message
      */
-    public void requestAndHandleResponseWithAdditionalData(IrisChatSession session, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId) {
-        chatPipelineExecutionService.execute(session, Optional.empty(), Optional.empty(), Optional.empty(), uncommittedFiles, context, clientId);
+    public void requestAndHandleResponseWithAdditionalData(IrisChatSession session, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId,
+            @Nullable Long userMessageId, @Nullable IrisSolutionChoice solutionChoice) {
+        chatPipelineExecutionService.execute(session, Optional.empty(), Optional.empty(), Optional.empty(), uncommittedFiles, context, clientId, userMessageId, solutionChoice);
     }
 
     // -------------------------------------------------------------------------
@@ -580,9 +584,9 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         // Marker append and context update under one session write lock, in the repository. If the append were the
         // only holder it would release the lock on its own commit, and the context update would cascade-merge a
         // stale message list that orphanRemoval then prunes.
-        IrisMessage savedMarker = irisSessionRepository.switchContextAndAppendMarker(session.getId(), newMode, newEntityId, resolved.course().getId(), resolved.entityName());
+        var contextSwitch = irisSessionRepository.switchContextAndAppendMarker(session.getId(), newMode, newEntityId, resolved.course().getId(), resolved.entityName());
 
-        if (savedMarker == null) {
+        if (contextSwitch == null) {
             // Lost the race to an identical switch, so mirror the context and stay quiet.
             session.setMode(newMode);
             session.setEntityId(newEntityId);
@@ -592,7 +596,10 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         // Callers read the mode straight after this call, and the locked instance they never see is the updated one.
         session.setMode(newMode);
         session.setEntityId(newEntityId);
-        sendOverWebsocket(session, savedMarker);
+        if (contextSwitch.closedOffer() != null) {
+            sendOverWebsocket(session, contextSwitch.closedOffer());
+        }
+        sendOverWebsocket(session, contextSwitch.marker());
     }
 
     /**

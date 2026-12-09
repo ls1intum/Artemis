@@ -1,3 +1,4 @@
+import { IrisJsonMessageContent } from 'app/iris/shared/entities/iris-content-type.model';
 import { faAnglesRight } from '@fortawesome/free-solid-svg-icons/faAnglesRight';
 import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
@@ -14,9 +15,11 @@ import { faPenToSquare } from '@fortawesome/free-solid-svg-icons/faPenToSquare';
 import { faThumbsDown } from '@fortawesome/free-solid-svg-icons/faThumbsDown';
 import { faThumbsUp } from '@fortawesome/free-solid-svg-icons/faThumbsUp';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { combineLatest, finalize, map } from 'rxjs';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { IrisAssistantMessage, IrisMessage, IrisSender } from 'app/iris/shared/entities/iris-message.model';
 import { IrisErrorMessageKey } from 'app/iris/shared/entities/iris-errors.model';
@@ -35,9 +38,12 @@ import {
     getMcqSetData,
     isMcqContent,
     isMcqSetContent,
+    isTextContent,
 } from 'app/iris/shared/entities/iris-content-type.model';
 import { IrisMcqQuestionComponent } from 'app/iris/overview/mcq-question/iris-mcq-question.component';
 import { IrisMcqCarouselComponent } from 'app/iris/overview/mcq-question/iris-mcq-carousel.component';
+import { IrisSolutionChoiceComponent } from 'app/iris/overview/solution-choice/iris-solution-choice.component';
+import { IrisSolutionChoice, isSolutionOffer, latestOffer, offerResponse, offeredChoices, solutionResponse } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ChatServiceMode, IrisChatService, IrisLiveAssistantDraft } from 'app/iris/overview/services/iris-chat.service';
 import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.service';
@@ -128,6 +134,7 @@ const LIVE_DRAFT_CATCH_UP_MS = 400;
         IrisCitationTextComponent,
         IrisMcqQuestionComponent,
         IrisMcqCarouselComponent,
+        IrisSolutionChoiceComponent,
         IrisActivityFeedComponent,
         TumAetUiConfirmDialogComponent,
         TumAetUiMenuComponent,
@@ -146,6 +153,7 @@ const LIVE_DRAFT_CATCH_UP_MS = 400;
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IrisBaseChatbotComponent implements AfterViewInit {
+    private readonly featureToggleService = inject(FeatureToggleService);
     protected accountService = inject(AccountService);
     protected translateService = inject(TranslateService);
     private readonly alertService = inject(AlertService);
@@ -226,9 +234,43 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     readonly active = toSignal(this.statusService.getActiveStatus(), { initialValue: true });
     readonly citationInfo = toSignal(this.chatService.currentCitationInfo(), { initialValue: [] as IrisCitationMetaDTO[] });
 
+    /** Offers exist only in the offer group of an enabled solution workflow; the control group has none. */
+    readonly solutionChoiceEnabled = toSignal(
+        combineLatest([
+            this.featureToggleService.getFeatureToggleActive(FeatureToggle.IrisSolutionChoice),
+            this.featureToggleService.getFeatureToggleActive(FeatureToggle.IrisSolutionOfferGroup),
+        ]).pipe(map(([enabled, offerGroup]) => enabled && offerGroup)),
+        { initialValue: false },
+    );
+
     // Messages with processing
     private readonly rawMessages = toSignal(this.chatService.currentMessages(), { initialValue: [] as IrisMessage[] });
-    readonly messages = computed(() => this.processMessages(this.rawMessages()));
+    readonly messages = computed(() => deepClone(this.rawMessages()));
+    private readonly latestOffer = computed(() => latestOffer(this.rawMessages()));
+    protected readonly isSolutionOffer = isSolutionOffer;
+    protected readonly offeredChoices = offeredChoices;
+
+    protected selectedSolutionChoice(offer: IrisJsonMessageContent): IrisSolutionChoice | undefined {
+        const outcome = offerResponse(offer)?.outcome;
+        return offeredChoices(offer).find((choice) => choice === outcome);
+    }
+
+    protected solutionChoicesDisabled(message: IrisMessage, offer: IrisJsonMessageContent): boolean {
+        return !!offerResponse(offer) || this.isChatBusy() || !!this.chatService.pendingContext() || this.latestOffer()?.id !== message.id;
+    }
+
+    /** Disabled buttons emit no choice. */
+    protected onSolutionChoice(message: IrisMessage, choice: IrisSolutionChoice): void {
+        if (!this.solutionChoiceEnabled() || message.id === undefined) return;
+        this.isLoading.set(true);
+        this.chatService
+            .chooseSolution(message.id, choice)
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.isLoading.set(false)),
+            )
+            .subscribe();
+    }
     // Tracks whether the chat service has finished its first session-load attempt for the
     // current context. Prevents downstream gates (notably the onboarding tour) from acting
     // on the BehaviorSubject's empty initial value before the real messages arrive.
@@ -290,13 +332,9 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         const decision = this.userAccepted();
         return decision === LLMSelectionDecision.CLOUD_AI || decision === LLMSelectionDecision.LOCAL_AI;
     });
-    readonly isInputDisabled = computed(
-        () =>
-            this.isLoading() ||
-            !this.active() ||
-            !!(this.rateLimitInfo()?.rateLimit && this.rateLimitInfo().currentMessageCount === this.rateLimitInfo().rateLimit) ||
-            this.awaitingAnswer(),
-    );
+    protected readonly isResponseRateLimited = computed(() => !!(this.rateLimitInfo()?.rateLimit && this.rateLimitInfo().currentMessageCount === this.rateLimitInfo().rateLimit));
+    private readonly isChatBusy = computed(() => this.isLoading() || !this.active() || this.awaitingAnswer());
+    readonly isInputDisabled = computed(() => this.isChatBusy() || this.isResponseRateLimited());
     // Without a session there is nothing to send to: the chat service rejects the message, so sending while the session
     // is still loading would only lose what the user typed.
     readonly isSendDisabled = computed(() => !this.newMessageTextContent().trim() || this.isInputDisabled() || this.currentSessionId() === undefined);
@@ -306,7 +344,15 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             this.isAIEnabled() &&
             this.active() &&
             (!this.rateLimitInfo()?.rateLimit || this.rateLimitInfo().currentMessageCount !== this.rateLimitInfo().rateLimit) &&
-            !this.awaitingAnswer(),
+            !this.awaitingAnswer() &&
+            !this.offerIsOpen(),
+    );
+    /** While an offer waits for the student's choice, its buttons are the next step; the suggestions of a solution appear once the summary is declined. */
+    private readonly offerIsOpen = computed(
+        () =>
+            this.solutionChoiceEnabled() &&
+            this.latestOffer()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) &&
+            !solutionResponse(this.latestOffer()),
     );
     readonly isScrolledToBottom = signal(true);
     readonly exchangeSpacerPx = signal(0);
@@ -792,13 +838,6 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         });
     }
 
-    /**
-     * Process messages for display (clone)
-     */
-    private processMessages(rawMessages: IrisMessage[]): IrisMessage[] {
-        return deepClone(rawMessages);
-    }
-
     protected isIntermediateAssistantMessage(message: IrisMessage | undefined): boolean {
         return message?.sender === IrisSender.LLM && message.final === false;
     }
@@ -868,17 +907,16 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             const provider = this.contextProvider();
             const context = provider ? provider() : undefined;
 
-            this.chatService
-                .sendMessage(content, {}, context && context.length > 0 ? context : undefined)
-                .pipe(takeUntilDestroyed(this.destroyRef))
-                .subscribe({
-                    next: () => {
-                        this.isLoading.set(false);
-                    },
-                    error: () => {
-                        this.isLoading.set(false);
-                    },
-                });
+            const sentContext = context && context.length > 0 ? context : undefined;
+            const sent = this.chatService.sendMessage(content, {}, sentContext);
+            sent.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+                next: () => {
+                    this.isLoading.set(false);
+                },
+                error: () => {
+                    this.isLoading.set(false);
+                },
+            });
             this.newMessageTextContent.set('');
             // The echoed user message renders asynchronously; anchor it after the DOM exists.
             this.pendingAnchorScroll = true;
@@ -890,12 +928,13 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         if (message.sender !== IrisSender.USER) {
             return;
         }
+        const text = message.content.find(isTextContent)?.textContent;
         let observable;
         if (message.id) {
             observable = this.chatService.resendMessage(message);
             this.resendAnimationActive.set(true);
-        } else if (message.content?.[0]?.textContent) {
-            observable = this.chatService.sendMessage(message.content[0].textContent);
+        } else if (text) {
+            observable = this.chatService.sendMessage(text);
         } else {
             this.resendAnimationActive.set(false);
             return;

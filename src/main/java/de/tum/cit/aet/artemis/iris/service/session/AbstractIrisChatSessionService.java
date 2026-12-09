@@ -27,11 +27,16 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqContentDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqOptionDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMcqQuestionDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisCitationService;
@@ -64,7 +69,7 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
 
     protected final IrisMessageService irisMessageService;
 
-    private final IrisMessageRepository irisMessageRepository;
+    protected final IrisMessageRepository irisMessageRepository;
 
     private final IrisChatWebsocketService irisChatWebsocketService;
 
@@ -208,10 +213,27 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
 
         TrackedSessionBasedPyrisJob updatedJob;
         if (statusUpdate.result() != null) {
-            updatedJob = finalResultUpdate ? handleResultStatusUpdate(job, statusUpdate, session, sessionTitle)
-                    : handleIntermediateResultStatusUpdate(job, statusUpdate, session, sessionTitle);
+            updatedJob = finalResultUpdate ? handleResultStatusUpdate(job, statusUpdate, session, sessionTitle) : pyrisJobService.runWithJobLock(job.jobId(), () -> {
+                if (pyrisJobService.getJob(job.jobId()) instanceof TrackedSessionBasedPyrisJob trackedJob && trackedJob.assistantMessageId() == null) {
+                    return handleIntermediateResultStatusUpdate(trackedJob, statusUpdate, session, sessionTitle);
+                }
+                return job;
+            });
         }
         else {
+            if (statusUpdate.runState() == PyrisRunState.FAILED && job.assistantMessageId() == null && job.userMessageId() != null && session instanceof IrisChatSession) {
+                pyrisJobService.runWithJobLock(job.jobId(), () -> {
+                    if (pyrisJobService.getJob(job.jobId()) instanceof TrackedSessionBasedPyrisJob tracked && tracked.assistantMessageId() == null) {
+                        // Invalidated before the offer reopens, so a result of the failed run that arrives before the terminal cleanup can no longer answer it.
+                        pyrisJobService.removeJob(tracked);
+                        var current = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
+                        if (current != null) {
+                            updateSolutionOffer(session, current.getMessages(), tracked, IrisSolutionOutcome.UNCLASSIFIED, null);
+                        }
+                    }
+                    return null;
+                });
+            }
             applyNonResultSideEffects(session, job, statusUpdate, sessionTitle);
             updatedJob = recordTokenUsage(session, job, statusUpdate, null);
         }
@@ -268,10 +290,23 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
             for (var content : parseResultContents(result)) {
                 message.addContent(content);
             }
+            if (statusUpdate.solutionOffer() != null) {
+                message.addContent(IrisJsonMessageContent.of(statusUpdate.solutionOffer()));
+            }
+            if (statusUpdate.solutionRequest() != null) {
+                message.addContent(IrisJsonMessageContent.of(statusUpdate.solutionRequest()));
+            }
             var citationInfo = irisCitationService.map(service -> service.resolveCitationInfo(result)).orElse(List.of());
             // Only the steps no interim message of the run shows yet; a Pyris without per-message steps sends the whole run.
             message.setToolActivity(emptyToNull(statusUpdate.messageActivities() != null ? statusUpdate.messageActivities() : statusUpdate.activities()));
-            var savedMessage = irisMessageService.saveMessage(message, session, IrisMessageSender.LLM);
+            var reflection = statusUpdate.solutionOffer();
+            var savedMessage = reflection != null && reflection.reflectedSolutionMessageId() != null
+                    ? irisSessionRepository.appendSolutionReflection(session.getId(), message, reflection)
+                    : irisMessageService.saveMessage(message, session, IrisMessageSender.LLM);
+            if (savedMessage == null) {
+                return recordTokenUsage(session, trackedJob, statusUpdate, null);
+            }
+            updateSolutionOffer(session, session.getMessages(), trackedJob, statusUpdate.solutionChoice(), savedMessage.getId());
             var updatedJob = trackedJob.withAssistantMessageId(savedMessage.getId());
             pyrisJobService.updateJob(updatedJob);
             irisChatWebsocketService.sendMessage(session, savedMessage, PyrisRunState.RUNNING, statusUpdate.error(), sessionTitle, citationInfo, job.jobId(),
@@ -281,6 +316,23 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
             updatedJob = recordTokenUsage(session, updatedJob, statusUpdate, savedMessage);
             pyrisJobService.updateJob(updatedJob);
             return updatedJob;
+        });
+    }
+
+    private void updateSolutionOffer(S session, List<IrisMessage> messages, TrackedSessionBasedPyrisJob job, @Nullable IrisSolutionOutcome outcome, @Nullable Long answerId) {
+        if (job.userMessageId() == null || !(session instanceof IrisChatSession)) {
+            return;
+        }
+        IrisSolutionWorkflow.offerAwaitingAnswer(messages, job.userMessageId()).ifPresent(message -> {
+            var offer = IrisSolutionOfferDTO.in(message).orElseThrow();
+            var response = offer.response();
+            var updated = answerId != null ? response.answeredBy(outcome != null ? outcome : IrisSolutionOutcome.UNCLASSIFIED, answerId)
+                    : response.via() == IrisSolutionResponseVia.CLICK ? null
+                            : new IrisSolutionOfferResponseDTO(response.via(), IrisSolutionOutcome.UNCLASSIFIED, response.answeredAt(), response.replyMessageId(), null);
+            var changed = irisSessionRepository.updateSolutionOfferResponse(session.getId(), message.getId(), response, updated);
+            if (changed != null) {
+                irisChatWebsocketService.sendMessage(session, changed, null, null);
+            }
         });
     }
 

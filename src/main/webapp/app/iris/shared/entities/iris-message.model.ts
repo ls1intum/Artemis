@@ -30,7 +30,7 @@ export class IrisAssistantMessage implements BaseEntity {
 
 export interface IrisUserMessage extends BaseEntity {
     id?: number;
-    content: IrisTextMessageContent[];
+    content: IrisMessageContent[];
     sentAt?: dayjs.Dayjs;
     sender: IrisSender.USER;
     messageDifferentiator?: number;

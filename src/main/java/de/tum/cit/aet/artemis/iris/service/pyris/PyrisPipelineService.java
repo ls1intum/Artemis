@@ -26,8 +26,6 @@ import de.tum.cit.aet.artemis.course.service.CourseLoadService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
 import de.tum.cit.aet.artemis.iris.dto.StruggleEpisodeDTO;
@@ -51,6 +49,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.struggle.PyrisStruggleInterventionPipelineExecutionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.struggle.PyrisStruggleSignalDTO;
+import de.tum.cit.aet.artemis.iris.service.pyris.job.ChatJob;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.StruggleInterventionJob;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
 
@@ -124,8 +123,9 @@ public class PyrisPipelineService {
      * @param runId         the run id of the registered job
      * @param dtoMapper     a function to create the concrete DTO type for this pipeline from the base DTO
      * @param statusUpdater a consumer to update the status of the pipeline execution
+     * @return whether Pyris accepted the execution request
      */
-    public void executePipeline(String name, AiSelectionDecision aiSelection, String variant, String supportLevel, Optional<String> event, String runId,
+    public boolean executePipeline(String name, AiSelectionDecision aiSelection, String variant, String supportLevel, Optional<String> event, String runId,
             Function<PyrisPipelineExecutionDTO, Object> dtoMapper, PipelineStatusUpdater statusUpdater) {
         statusUpdater.accept(runId, PyrisRunState.RUNNING, null);
 
@@ -143,6 +143,7 @@ public class PyrisPipelineService {
                 long requestStart = System.nanoTime();
                 pyrisConnectorService.executePipeline(name, pipelineDto, event);
                 log.debug("Pyris {} pipeline run request accepted in {} ms", name, (System.nanoTime() - requestStart) / 1_000_000);
+                return true;
             }
             catch (PyrisConnectorException | IrisException e) {
                 log.error("Failed to execute {} pipeline", name, e);
@@ -153,35 +154,49 @@ public class PyrisPipelineService {
             log.error("Failed to prepare {} pipeline execution", name, e);
             statusUpdater.accept(runId, PyrisRunState.FAILED, new PyrisStatusErrorDTO("artemisApp.iris.error.internal", null));
         }
+        return false;
     }
 
     /**
      * Execute the chat pipeline for any chat session context.
      * The caller provides a DTO builder lambda that constructs the context-specific {@link PyrisChatPipelineExecutionDTO}.
      *
-     * @param variant      the variant of the pipeline
-     * @param supportLevel the instructional support level ("low" / "moderate" / "high")
-     * @param session      the chat session
-     * @param eventVariant the event variant to trigger, if any
-     * @param clientId     identifies the browser tab the run was started from, so a mid-pipeline command can be addressed back to it; null when there is no originating client
-     * @param dtoBuilder   a function that receives the base execution DTO, the persisted user and the feature-gated Pyris user DTO
+     * @param variant       the variant of the pipeline
+     * @param supportLevel  the instructional support level ("low" / "moderate" / "high")
+     * @param session       the chat session
+     * @param eventVariant  the event variant to trigger, if any
+     * @param clientId      identifies the browser tab the run was started from, so a mid-pipeline command can be addressed back to it; null when there is no originating client
+     * @param userMessageId the chat message anchoring this run, or null for a run no student message
+     *                          caused, such as an event-triggered one
+     * @param dtoBuilder    a function that receives the base execution DTO, the persisted user and the feature-gated Pyris user DTO
+     * @return whether Pyris accepted the execution request
      */
-    public void executeChatPipeline(String variant, String supportLevel, IrisChatSession session, Optional<String> eventVariant, String clientId,
+    public boolean executeChatPipeline(String variant, String supportLevel, IrisChatSession session, Optional<String> eventVariant, String clientId, @Nullable Long userMessageId,
             ChatPipelineDTOBuilder dtoBuilder) {
         var user = userRepository.findByIdElseThrow(session.getUserId());
         var pyrisUser = toPyrisUserDTO(user);
-        // The run's user message, whose client origin decides where the response notification goes. Event-triggered runs (e.g. build failure, stalled progress) are not
-        // caused by a user message, so they carry no user message id. The last row of a session can be a stored conversation summary, which is not a user message.
-        var userMessageId = eventVariant.isPresent() ? null
-                : session.getMessages().reversed().stream().filter(message -> message.getSender() != IrisMessageSender.SUMMARY).findFirst().map(IrisMessage::getId).orElse(null);
         var runId = pyrisJobService.addChatJob(session.getCourseId(), session.getId(), session.getEntityId(), userMessageId, clientId);
-        materialVersionService.capture(runId, session.getCourseId());
-        // @formatter:off
-        executePipeline("chat", userAiPreferenceService.findDecision(user.getId()), variant, supportLevel, eventVariant,
-            runId,
-            executionDto -> dtoBuilder.apply(executionDto, user, pyrisUser),
-            (statusRunId, runState, error) -> irisChatWebsocketService.sendStatusUpdate(session, statusRunId, runState, error));
-        // @formatter:on
+        try {
+            materialVersionService.capture(runId, session.getCourseId());
+            return executePipeline("chat", userAiPreferenceService.findDecision(user.getId()), variant, supportLevel, eventVariant, runId,
+                    executionDto -> dtoBuilder.apply(executionDto, user, pyrisUser), (statusRunId, runState, error) -> {
+                        if (runState == PyrisRunState.FAILED) {
+                            removeFailedChatJob(statusRunId);
+                        }
+                        irisChatWebsocketService.sendStatusUpdate(session, statusRunId, runState, error);
+                    });
+        }
+        catch (RuntimeException e) {
+            removeFailedChatJob(runId);
+            throw e;
+        }
+    }
+
+    private void removeFailedChatJob(String runId) {
+        var job = pyrisJobService.getJob(runId);
+        if (job instanceof ChatJob) {
+            pyrisJobService.removeJob(job);
+        }
     }
 
     @FunctionalInterface

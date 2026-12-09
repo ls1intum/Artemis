@@ -55,6 +55,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { ContextSelectionComponent } from 'app/iris/overview/context-selection/context-selection.component';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { COURSE_SUGGESTION_CHIPS } from 'app/iris/overview/base-chatbot/iris-chatbot-suggestion-chips';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { IrisChatWebsocketPayloadType } from 'app/iris/shared/entities/iris-chat-websocket-dto.model';
 
 // Must match the constants in the component
@@ -174,6 +175,136 @@ describe('IrisBaseChatbotComponent', () => {
 
     it('should create', () => {
         expect(component).toBeTruthy();
+    });
+
+    it('sends the choice and keeps the clicked button pressed', () => {
+        const choice = 'SHOW_SOLUTION';
+        const testId = `iris-choice-${choice}`;
+        const question = cloneWith(mockClientMessage, { id: 1, content: [new IrisTextMessageContent('Give me the solution.')] });
+        const offer = cloneWith(mockServerMessage, {
+            id: 10,
+            content: [
+                new IrisTextMessageContent('How would you like to continue?'),
+                new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['TRY_MYSELF', 'SHOW_SOLUTION'] }),
+            ],
+        });
+        chatService.messages.next([question, offer]);
+        fixture.detectChanges();
+        const choose = vi.spyOn(chatService, 'chooseSolution').mockReturnValue(of(undefined));
+        fixture.nativeElement.querySelector(`[data-testid="${testId}"]`).click();
+        expect(choose).toHaveBeenCalledExactlyOnceWith(10, choice);
+
+        const answeredOffer = cloneWith(offer, {
+            content: [
+                offer.content[0],
+                new IrisJsonMessageContent({ type: 'solution-offer', choices: ['TRY_MYSELF', 'SHOW_SOLUTION'], response: { via: 'CLICK', outcome: choice } }),
+            ],
+        });
+        chatService.messages.next([question, answeredOffer]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).not.toContain('Button label');
+        const selected = fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement;
+        expect(selected.getAttribute('aria-pressed')).toBe('true');
+        expect(selected.disabled).toBe(true);
+        expect(fixture.nativeElement.querySelectorAll('[data-testid="iris-solution-choice"] button')).toHaveLength(1);
+    });
+
+    it.each([[['TRY_MYSELF', 'SHOW_SOLUTION']], [undefined]])('sends a typed message normally whether an offer is open (%s)', (choices) => {
+        const latest = choices
+            ? cloneWith(mockServerMessage, {
+                  id: 10,
+                  content: [
+                      new IrisTextMessageContent('How would you like to continue?'),
+                      new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices }),
+                  ],
+              })
+            : cloneWith(mockServerMessage, { id: 10, content: [new IrisTextMessageContent('Anything else?')] });
+        loadChatSession();
+        chatService.messages.next([latest]);
+        const send = vi.spyOn(chatService, 'sendMessage').mockReturnValue(of(undefined));
+        component.newMessageTextContent.set('yes please');
+        component.onSend();
+        expect(send).toHaveBeenCalledExactlyOnceWith('yes please', {}, undefined);
+    });
+
+    it('keeps suggestions visible when a solution offer has no choices', () => {
+        chatService.messages.next([
+            cloneWith(mockServerMessage, {
+                id: 10,
+                content: [new IrisJsonMessageContent({ type: 'solution-offer', choices: [] })],
+            }),
+        ]);
+        chatService.suggestions.next(['Explain the loop']);
+        fixture.detectChanges();
+
+        expect(component.canShowSuggestions()).toBe(true);
+    });
+
+    it('reacts to the global toggle by hiding existing offers and restoring suggestions', () => {
+        const features = TestBed.inject(FeatureToggleService);
+        const offer = cloneWith(mockServerMessage, {
+            id: 10,
+            content: [
+                new IrisTextMessageContent('Here is the solution.'),
+                new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['SUMMARIZE', 'SKIP_SUMMARY'] }),
+            ],
+        });
+        chatService.messages.next([offer]);
+        chatService.suggestions.next(['Explain the loop']);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-choice"]')).not.toBeNull();
+        expect(component.canShowSuggestions()).toBe(false);
+
+        features.initializeFeatureToggles([]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-choice"]')).toBeNull();
+        expect(component.canShowSuggestions()).toBe(true);
+        const send = vi.spyOn(chatService, 'chooseSolution');
+        component['onSolutionChoice'](offer, 'SKIP_SUMMARY');
+        expect(send).not.toHaveBeenCalled();
+
+        // The control group has no offers either.
+        features.initializeFeatureToggles([FeatureToggle.IrisSolutionChoice]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-choice"]')).toBeNull();
+
+        features.initializeFeatureToggles([FeatureToggle.IrisSolutionChoice, FeatureToggle.IrisSolutionOfferGroup]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-choice"]')).not.toBeNull();
+        expect(component.canShowSuggestions()).toBe(false);
+    });
+
+    it('keeps the skip button available at the response limit', () => {
+        statusMock.currentRatelimitInfo.mockReturnValue(of({ currentMessageCount: 100, rateLimit: 100, rateLimitTimeframeHours: 1 }));
+        fixture = TestBed.createComponent(IrisBaseChatbotComponent);
+        fixture.nativeElement.querySelector('.chat-body').scrollTo = vi.fn();
+        const offer = cloneWith(mockServerMessage, {
+            id: 10,
+            content: [
+                new IrisTextMessageContent('Here is the solution.'),
+                new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['SUMMARIZE', 'SKIP_SUMMARY'] }),
+            ],
+        });
+        chatService.messages.next([offer, cloneWith(mockServerMessage, { id: 11, final: false })]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SUMMARIZE"]').disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SKIP_SUMMARY"]').disabled).toBe(false);
+    });
+
+    it.each([
+        [IrisSender.LLM, false],
+        [IrisSender.USER, true],
+    ])('keeps the offer answerable after a later message of %s only if Iris wrote it', (sender, disabled) => {
+        const offer = cloneWith(mockServerMessage, {
+            id: 10,
+            content: [
+                new IrisTextMessageContent('Trying it yourself is worth it here.'),
+                new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['TRY_MYSELF', 'SHOW_SOLUTION'] }),
+            ],
+        });
+        chatService.messages.next([offer, cloneWith(mockServerMessage, { id: 11, sender, content: [new IrisTextMessageContent('Your tests still fail.')] })]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SHOW_SOLUTION"]').disabled).toBe(disabled);
     });
 
     it('keeps modal focus when messages arrive while the chat is hidden, then resumes chat autofocus after dismissal', () => {
@@ -1379,6 +1510,21 @@ describe('IrisBaseChatbotComponent', () => {
             suggestionButtons.forEach((button, index) => {
                 expect(button.textContent).toBe(expectedSuggestions[index]);
             });
+        });
+
+        it('holds back suggestions while an offer waits for the choice', () => {
+            const offer = cloneWith(mockServerMessage, {
+                content: [
+                    new IrisTextMessageContent('Here is the solution.'),
+                    new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['SUMMARIZE', 'SKIP_SUMMARY'] }),
+                ],
+            });
+            vi.spyOn(chatService, 'currentMessages').mockReturnValue(of([mockClientMessage, offer]));
+            fixture = TestBed.createComponent(IrisBaseChatbotComponent);
+            fixture.nativeElement.querySelector('.chat-body').scrollTo = vi.fn();
+            fixture.detectChanges();
+
+            expect(fixture.nativeElement.querySelectorAll('.iris-chat__suggestion')).toHaveLength(0);
         });
 
         it('should disable suggestion buttons if isLoading is true', () => {

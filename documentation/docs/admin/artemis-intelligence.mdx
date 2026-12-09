@@ -35,6 +35,16 @@ Feature flags and properties control whether Artemis loads or invokes these capa
 
 Conversely, source-level implementation choices such as Artemis Global Search schemas, callback routes, job tracking, and feature gates are part of the integration contract. Consult the [developer AI pipeline catalog](/developer/ai-pipelines) before changing an Artemis-side boundary, and use the linked service documentation for service-owned implementation details.
 
+## Iris solution choice
+
+In **Administration → Features**, use **Iris Solution Choice** (`IrisSolutionChoice`) to enable or disable the solution workflow across all courses. It starts enabled and can be changed at runtime without restarting Artemis. Its state uses the same distributed store as the other runtime toggles: Redis and Valkey retain it across restarts; a restarted local provider loses it and seeds the enabled default again.
+
+When enabled, Iris can offer students a choice between working on an exercise with help and seeing its complete solution, followed by an optional summary in their own words. An offer stays open until the student writes their next message or switches the context; messages Iris sends in between, such as a proactive hint after a push, do not close it. In programming exercises, Iris offers the summary once the student applied the solution: after a push with a successful build, Iris checks whether the code contains the delivered solution and, if so, acknowledges it and invites the summary. In text exercises, the summary is offered right after the solution. When disabled, Iris uses regular tutoring: it does not classify solution requests or enter the solution workflow, Artemis does not attach instructor solutions, and existing solution buttons and summary invitations are hidden. Existing conversation text is retained.
+
+While it is enabled, **Iris Solution Choice: Offer Group** (`IrisSolutionOfferGroup`) chooses the study group for all courses. When on, which is the default, Iris answers a request for the complete solution under its usual rules, explains why trying it yourself is worthwhile and offers the solution. When off, Iris is in the control group: it gives the same explanation, refuses and offers nothing. Both groups detect solution requests the same way.
+
+Update both Artemis and Iris/Pyris to versions supporting the `solutionChoiceEnabled` and `solutionArm` request fields before using these switches. An older Iris/Pyris version ignores the fields and can still offer solutions.
+
 ## Lecture ingestion operations
 
 Artemis keeps the queue and the state of lecture-unit ingestion; Iris runs the ingestion pipelines. A few operational rules apply when both sides are updated or tuned.

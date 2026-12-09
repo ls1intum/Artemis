@@ -11,6 +11,7 @@ import static org.mockito.Mockito.withSettings;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +67,9 @@ class IrisChatResultValidationTest {
         websocket = mock(IrisChatWebsocketService.class);
         messageRepository = mock(de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository.class);
         jobs = mock(de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService.class);
+        // Intermediate results are stored under the job lock and only while the job is still active.
+        when(jobs.getJob("job")).thenReturn(job);
+        when(jobs.runWithJobLock(eq("job"), any())).thenAnswer(invocation -> invocation.<Supplier<?>>getArgument(1).get());
         usage = mock(de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService.class);
         service = mock(AbstractIrisChatSessionService.class,
                 withSettings().useConstructor(sessions, null, null, JsonObjectMapper.get(), messages, messageRepository, websocket, usage, jobs).defaultAnswer(CALLS_REAL_METHODS));

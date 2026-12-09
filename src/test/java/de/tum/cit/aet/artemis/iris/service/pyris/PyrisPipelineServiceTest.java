@@ -19,6 +19,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -28,8 +30,6 @@ import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.course.service.CourseLoadService;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.service.IrisLectureMaterialVersionService;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisPipelineExecutionSettingsDTO;
@@ -56,8 +56,9 @@ class PyrisPipelineServiceTest {
         assertThat(settings.streamResponse()).isTrue();
     }
 
-    @Test
-    void executeChatPipelineSendsInitialRunningFrameWithRunId() {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void executeChatPipelineReportsRunningAndInvalidatesFailedStarts(boolean connectorFails) {
         var pyrisConnectorService = mock(PyrisConnectorService.class);
         var pyrisJobService = mock(PyrisJobService.class);
         var userRepository = mock(UserRepository.class);
@@ -67,7 +68,11 @@ class PyrisPipelineServiceTest {
         user.setLogin("student");
         when(userRepository.findByIdElseThrow(7L)).thenReturn(user);
         when(pyrisJobService.addChatJob(1L, 2L, 3L, null, null)).thenReturn("run-1");
-        when(pyrisJobService.getJob("run-1")).thenReturn(new ChatJob("run-1", 1L, 2L, 3L, null, null, null));
+        var job = new ChatJob("run-1", 1L, 2L, 3L, null, null, null);
+        when(pyrisJobService.getJob("run-1")).thenReturn(job);
+        if (connectorFails) {
+            doThrow(new PyrisConnectorException("lost response")).when(pyrisConnectorService).executePipeline(eq("chat"), any(), any());
+        }
 
         var materialVersionService = mock(IrisLectureMaterialVersionService.class);
         var service = new PyrisPipelineService(pyrisConnectorService, pyrisJobService, PyrisCallbackTokenTestUtil.tokenService(), mock(PyrisDTOService.class),
@@ -81,83 +86,24 @@ class PyrisPipelineServiceTest {
         session.setEntityId(3L);
         session.setUserId(7L);
 
-        service.executeChatPipeline("default", "moderate", session, Optional.empty(), null, (executionDto, ignoredUser, ignoredPyrisUser) -> new PyrisChatPipelineExecutionDTO(null,
-                List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null, null, null, null, null, null, null, null));
+        boolean accepted = service.executeChatPipeline("default", "moderate", session, Optional.empty(), null, null,
+                (executionDto, ignoredUser, ignoredPyrisUser) -> new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null,
+                        null, null, null, null, null, null, null, null, null, false, true, null, null));
 
         verify(irisChatWebsocketService).sendStatusUpdate(eq(session), eq("run-1"), eq(PyrisRunState.RUNNING), isNull());
-        var order = inOrder(pyrisJobService, materialVersionService, pyrisConnectorService);
+        assertThat(accepted).isEqualTo(!connectorFails);
+        var order = inOrder(pyrisJobService, materialVersionService, pyrisConnectorService, irisChatWebsocketService);
         order.verify(pyrisJobService).addChatJob(1L, 2L, 3L, null, null);
         order.verify(materialVersionService).capture("run-1", 1L);
         order.verify(pyrisConnectorService).executePipeline(eq("chat"), any(), any());
-    }
-
-    @Test
-    void executeChatPipelineDoesNotBindATrailingConversationSummaryAsTheUserMessage() {
-        var pyrisJobService = mock(PyrisJobService.class);
-        var userRepository = mock(UserRepository.class);
-        var user = new User();
-        user.setId(7L);
-        user.setLogin("student");
-        when(userRepository.findByIdElseThrow(7L)).thenReturn(user);
-        when(pyrisJobService.addChatJob(1L, 2L, 3L, null, null)).thenReturn("run-1");
-        when(pyrisJobService.getJob("run-1")).thenReturn(new ChatJob("run-1", 1L, 2L, 3L, null, null, null));
-
-        var service = new PyrisPipelineService(mock(PyrisConnectorService.class), pyrisJobService, PyrisCallbackTokenTestUtil.tokenService(), mock(PyrisDTOService.class),
-                mock(IrisChatWebsocketService.class), mock(StudentParticipationRepository.class), userRepository, mock(CourseLoadService.class),
-                mock(UserAiPreferenceService.class), mock(IrisLectureMaterialVersionService.class));
-        ReflectionTestUtils.setField(service, "artemisBaseUrl", "https://artemis.example");
-
-        var session = new IrisChatSession();
-        session.setCourseId(1L);
-        session.setId(2L);
-        session.setEntityId(3L);
-        session.setUserId(7L);
-        // An event-triggered run starts without a new user message, after a turn whose compaction was stored last. It carries no user message id, so neither the summary
-        // nor an earlier message counts as the run's user message.
-        session.getMessages().add(message(10L, IrisMessageSender.USER));
-        session.getMessages().add(message(11L, IrisMessageSender.LLM));
-        session.getMessages().add(message(12L, IrisMessageSender.SUMMARY));
-
-        service.executeChatPipeline("default", "moderate", session, Optional.of("build_failed"), null,
-                (executionDto, ignoredUser, ignoredPyrisUser) -> new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null,
-                        null, null, null, null, null, null, null));
-
-        verify(pyrisJobService).addChatJob(1L, 2L, 3L, null, null);
-    }
-
-    private static IrisMessage message(long id, IrisMessageSender sender) {
-        var message = new IrisMessage();
-        message.setId(id);
-        message.setSender(sender);
-        return message;
-    }
-
-    @Test
-    void executePipelineReportsLiveErrorKeyWhenConnectorFails() {
-        var pyrisConnectorService = mock(PyrisConnectorService.class);
-        var pyrisJobService = mock(PyrisJobService.class);
-        var userRepository = mock(UserRepository.class);
-
-        var service = new PyrisPipelineService(pyrisConnectorService, pyrisJobService, PyrisCallbackTokenTestUtil.tokenService(), mock(PyrisDTOService.class),
-                mock(IrisChatWebsocketService.class), mock(StudentParticipationRepository.class), userRepository, mock(CourseLoadService.class),
-                mock(UserAiPreferenceService.class), mock(IrisLectureMaterialVersionService.class));
-        ReflectionTestUtils.setField(service, "artemisBaseUrl", "https://artemis.example");
-
-        doThrow(new PyrisConnectorException("boom")).when(pyrisConnectorService).executePipeline(eq("chat"), any(), any());
-        when(pyrisJobService.getJob("job-1")).thenReturn(new ChatJob("job-1", 1L, 2L, 3L, null, null, null));
-
-        var capturedError = new AtomicReference<PyrisStatusErrorDTO>();
-        PyrisPipelineService.PipelineStatusUpdater updater = (runId, runState, error) -> {
-            if (runState == PyrisRunState.FAILED) {
-                capturedError.set(error);
-            }
-        };
-
-        service.executePipeline("chat", AiSelectionDecision.CLOUD_AI, "default", "moderate", Optional.empty(), "job-1", dto -> dto, updater);
-
-        // The failed run-state callback must reference the translation key the client still ships, not the removed stage key.
-        assertThat(capturedError.get()).isNotNull();
-        assertThat(capturedError.get().message()).isEqualTo("artemisApp.iris.error.internal");
+        if (connectorFails) {
+            order.verify(pyrisJobService).removeJob(job);
+            order.verify(irisChatWebsocketService).sendStatusUpdate(eq(session), eq("run-1"), eq(PyrisRunState.FAILED),
+                    eq(new PyrisStatusErrorDTO("artemisApp.iris.error.internal", null)));
+        }
+        else {
+            verify(pyrisJobService, never()).removeJob(any());
+        }
     }
 
     @Test
@@ -262,9 +208,10 @@ class PyrisPipelineServiceTest {
         session.setUserId(7L);
 
         var capturedSettings = new AtomicReference<PyrisPipelineExecutionSettingsDTO>();
-        service.executeChatPipeline("default", "moderate", session, Optional.empty(), null, (executionDto, ignoredUser, ignoredPyrisUser) -> {
+        service.executeChatPipeline("default", "moderate", session, Optional.empty(), null, null, (executionDto, ignoredUser, ignoredPyrisUser) -> {
             capturedSettings.set(executionDto.settings());
-            return new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null, null, null, null, null, null, null, null);
+            return new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null, null, null, null, null, null, null, null, null,
+                    null, false, true, null, null);
         });
 
         return capturedSettings.get();
