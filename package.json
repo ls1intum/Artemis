@@ -42,7 +42,7 @@
         "dayjs": "catalog:",
         "diff-match-patch-typescript": "1.1.3",
         "dompurify": "3.5.0",
-        "fflate": "0.8.3",
+        "fflate": "0.8.4",
         "highlight.js": "11.12.0",
         "hls.js": "1.7.4",
         "html-diff-ts": "1.4.2",
