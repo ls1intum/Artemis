@@ -662,16 +662,16 @@
                         "description": "Registering and managing passkeys."
                     },
                     "GIT_CREDENTIALS": {
-                        "name": "SSH keys and access tokens",
-                        "description": "SSH keys and personal access tokens for Git."
+                        "name": "SSH keys and Git tokens",
+                        "description": "SSH keys, Git tokens and personal VCS tokens."
                     },
                     "PERSONAL_DATA_EXPORT": {
                         "name": "Personal data export",
                         "description": "Exporting one's own data."
                     },
                     "AGENT_ACCESS": {
-                        "name": "Agent access tokens",
-                        "description": "Creating and revoking personal access tokens that let coding agents act on one's behalf."
+                        "name": "Agent tokens",
+                        "description": "Creating and revoking agent tokens."
                     },
                     "LTI": {
                         "name": "LTI",
