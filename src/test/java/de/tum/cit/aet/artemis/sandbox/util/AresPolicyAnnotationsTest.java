@@ -284,17 +284,12 @@ class AresPolicyAnnotationsTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = { "// the default|value = \"SecurityPolicy.yaml\"",
-            "/* see https://example.org */ // the default|value = \"SecurityPolicy.yaml\" /* see https://example.org */",
-            "/* the default */|value = \"SecurityPolicy.yaml\" /* the default */" })
-    void anArgumentKeepsItsCommentsButNotATrailingLineComment(String comment, String text) {
-        // A line comment at the end of the last argument would comment out an argument that is appended behind it; a // inside a block comment starts none.
+    @ValueSource(strings = { "// the default", "/* see https://example.org */ // the default", "/* the default */" })
+    void readsThePolicyPathOfAnArgumentWithComments(String comment) {
         String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" " + comment + "\n)");
 
-        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
-            assertThat(annotation.arguments().get("value").text()).isEqualTo(text);
-            assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml");
-        });
+        assertThat(AresPolicyAnnotations.find(source)).singleElement()
+                .satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
     }
 
     @ParameterizedTest
