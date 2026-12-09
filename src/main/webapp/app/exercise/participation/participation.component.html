@@ -247,8 +247,8 @@
             [exerciseId]="exercise()!.id!"
             [repositoryViewLink]="['..', 'repository', RepositoryType.USER, cell.data.participationId]"
             [repositoryUri]="cell.data.repositoryUri"
-            [vcsAccessTokenSourceInfo]="{
-                returnedTokenType: 'repository-token',
+            [gitTokenSourceInfo]="{
+                tokenType: 'staff',
                 repositoryType: RepositoryType.USER,
                 participationId: cell.data.participationId,
             }"

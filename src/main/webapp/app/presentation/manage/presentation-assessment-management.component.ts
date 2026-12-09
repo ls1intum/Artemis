@@ -23,7 +23,7 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiTableSortEvent } from '@tumaet/ui-angular/table-directive';
-import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -131,6 +131,7 @@ function positiveRouteId(value: string | null): number | undefined {
         TumAetUiInputDirective,
         TumAetUiMessageComponent,
         TumAetUiPaginatorComponent,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         TumAetUiSelectComponent,
         TumAetUiTagComponent,

@@ -1,0 +1,38 @@
+<tumaet-ui-dialog [(visible)]="visible" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" size="medium">
+    <ng-template #header>
+        <span jhiTranslate="artemisApp.userSettings.personalVcsAccessTokenNudge.title"></span>
+    </ng-template>
+
+    <div class="flex flex-col gap-2">
+        <div class="flex items-center gap-3 px-1">
+            <div class="flex items-center justify-center w-11 h-11 bg-state-warning/25 text-state-warning rounded-2xl shrink-0 text-xl">
+                <fa-icon [icon]="faTriangleExclamation" />
+            </div>
+            <h2 class="!text-base m-0 tracking-tight" jhiTranslate="artemisApp.userSettings.personalVcsAccessTokenNudge.stillUsing"></h2>
+        </div>
+        <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.userSettings.personalVcsAccessTokenNudge.deprecation"></p>
+    </div>
+
+    <ng-template #footer>
+        <div class="flex w-full flex-wrap items-center justify-between gap-2">
+            <tumaet-ui-button severity="secondary" variant="outlined" size="small" [disabled]="revoking()" (clicked)="remindMeTomorrow()">
+                <span jhiTranslate="artemisApp.userSettings.personalVcsAccessTokenNudge.remindLater"></span>
+            </tumaet-ui-button>
+            <div class="ms-auto flex flex-wrap items-center gap-2">
+                <tumaet-ui-button severity="secondary" variant="text" size="small" [disabled]="revoking()" (clicked)="goToSettings()">
+                    <span jhiTranslate="artemisApp.userSettings.personalVcsAccessTokenNudge.goToSettings"></span>
+                </tumaet-ui-button>
+                <tumaet-ui-button
+                    severity="danger"
+                    size="small"
+                    [loading]="revoking()"
+                    (clicked)="revokeToken()"
+                    data-button-intent="destructive"
+                    data-button-intent-reason="Revoking the token is a destructive action, so it uses the danger palette."
+                >
+                    <span jhiTranslate="artemisApp.userSettings.personalVcsAccessTokenNudge.revokeToken"></span>
+                </tumaet-ui-button>
+            </div>
+        </div>
+    </ng-template>
+</tumaet-ui-dialog>

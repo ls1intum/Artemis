@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.config.AgentAccessEnabled;
 import de.tum.cit.aet.artemis.core.dto.agent.JsonRpcResponseDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.agent.AgentMcpAnswer;
 import de.tum.cit.aet.artemis.core.service.agent.AgentMcpHeaders;
@@ -32,7 +32,7 @@ import io.swagger.v3.oas.annotations.Hidden;
 /**
  * The Model Context Protocol endpoint of agent access, revision 2026-07-28. Present only when agent access is enabled.
  * <p>
- * It is reachable only with a personal access token. It needs no scope of its own: the token's scopes decide which tools it lists, and
+ * It is reachable only with an agent token. It needs no scope of its own: the token's scopes decide which tools it lists, and
  * the endpoint a tool calls decides whether the call is allowed. A GET or DELETE is answered with 405, as the protocol asks of a server
  * that does not stream and keeps no session.
  */
@@ -67,8 +67,8 @@ public class AgentMcpResource {
     public ResponseEntity<JsonRpcResponseDTO<?>> handleMessage(@RequestBody String message, @RequestHeader(value = HttpHeaders.ORIGIN, required = false) String origin,
             @RequestHeader(value = "MCP-Protocol-Version", required = false) String protocolVersion, @RequestHeader(value = "Mcp-Method", required = false) String method,
             @RequestHeader(value = "Mcp-Name", required = false) String name) {
-        if (!(SecurityContextHolder.getContext().getAuthentication() instanceof PersonalAccessTokenAuthentication token)) {
-            throw new AccessForbiddenException("The MCP endpoint accepts only personal access tokens.");
+        if (!(SecurityContextHolder.getContext().getAuthentication() instanceof AgentTokenAuthentication token)) {
+            throw new AccessForbiddenException("The MCP endpoint accepts only agent tokens.");
         }
         if (!agentMcpService.isAllowedOrigin(origin)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();

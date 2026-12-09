@@ -254,15 +254,25 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void editorsCannotChangeTheSandbox() throws Exception {
+    void editorsCanChangeTheSandbox() throws Exception {
         String headBefore = pushedHead();
 
-        change("deactivate", null, HttpStatus.FORBIDDEN);
-        change("activate", "2.2.1", HttpStatus.FORBIDDEN);
-        change("framework-version", "2.2.1", HttpStatus.FORBIDDEN);
-        change("add-missing-test-classes", null, HttpStatus.FORBIDDEN);
+        assertThat(change("deactivate", null, HttpStatus.OK).status()).isEqualTo(SandboxStatus.INACTIVE);
+        String deactivationCommit = pushedHead();
+        assertThat(parentOf(deactivationCommit)).isEqualTo(headBefore);
 
-        assertThat(pushedHead()).isEqualTo(headBefore);
+        assertThat(change("activate", "2.2.1", HttpStatus.OK).status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(parentOf(pushedHead())).isEqualTo(deactivationCommit);
+        assertThat(Files.readString(pulledTestsRepository().resolve("SecurityPolicy.yaml"))).isEqualTo(POLICY);
+
+        assertThat(change("framework-version", "2.2.1", HttpStatus.OK).frameworkVersion()).isEqualTo("2.2.1");
+
+        pushTestFiles(Map.of("test/de/example/NewTest.java", TEST_CLASS.replace("SortingTest", "NewTest")));
+        String beforeAdding = pushedHead();
+        SandboxConfigurationDTO added = change("add-missing-test-classes", null, HttpStatus.OK);
+        assertThat(added.policyFiles()).singleElement().satisfies(policyFile -> assertThat(policyFile.missingTestClasses()).isNullOrEmpty());
+        assertThat(parentOf(pushedHead())).isEqualTo(beforeAdding);
+        assertThat(Files.readString(pulledTestsRepository().resolve("SecurityPolicy.yaml"))).contains("de.example.NewTest");
     }
 
     @Test

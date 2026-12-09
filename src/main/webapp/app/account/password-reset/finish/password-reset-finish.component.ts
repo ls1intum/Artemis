@@ -84,8 +84,8 @@ export class PasswordResetFinishComponent implements OnInit, AfterViewInit {
     readonly revokePasskeys = signal(true);
     /** Whether all SSH keys should be deleted as part of the reset */
     readonly revokeSshKeys = signal(true);
-    /** Whether the personal, participation and repository VCS access tokens should be deleted as part of the reset */
-    readonly revokeVcsAccessTokens = signal(true);
+    /** Whether the deprecated personal VCS token and all student and staff git tokens should be deleted as part of the reset. */
+    readonly revokeGitTokens = signal(true);
 
     readonly passwordForm = new FormGroup<PasswordResetForm>({
         newPassword: new FormControl('', {
@@ -142,7 +142,7 @@ export class PasswordResetFinishComponent implements OnInit, AfterViewInit {
         const revocationChoice = {
             passkeys: this.revokePasskeys(),
             sshKeys: this.revokeSshKeys(),
-            vcsAccessTokens: this.revokeVcsAccessTokens(),
+            gitTokens: this.revokeGitTokens(),
         };
         // This page arrives with all three options selected, so completing the reset deletes every authenticator, key and
         // token unless the user deselected them. That is the easiest destructive action in the product to trigger by

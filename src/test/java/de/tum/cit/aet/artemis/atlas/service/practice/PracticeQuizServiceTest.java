@@ -1,6 +1,8 @@
 package de.tum.cit.aet.artemis.atlas.service.practice;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -35,9 +37,9 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionReviewDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionSummaryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSubmissionDTO;
-import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeLogRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionInput;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -62,12 +64,7 @@ class PracticeQuizServiceTest {
     private PracticeLogRepository practiceLogRepository;
 
     @Mock
-    private CourseCompetencyRepository courseCompetencyRepository;
-
-    @Mock
     private QuizQuestionPoolApi quizQuestionPoolApi;
-
-    private PracticeAllocationPolicy practiceAllocationPolicy;
 
     private JsonMapper jsonMapper;
 
@@ -81,10 +78,8 @@ class PracticeQuizServiceTest {
 
     @BeforeEach
     void setUp() {
-        practiceAllocationPolicy = new UniformBaselinePolicy();
         jsonMapper = new JsonMapper();
-        practiceQuizService = new PracticeQuizService(practiceSessionRepository, practiceLogRepository, courseCompetencyRepository, Optional.of(quizQuestionPoolApi),
-                practiceAllocationPolicy, jsonMapper);
+        practiceQuizService = new PracticeQuizService(practiceSessionRepository, practiceLogRepository, Optional.of(quizQuestionPoolApi), jsonMapper);
 
         student = new User();
         student.setId(10L);
@@ -117,7 +112,6 @@ class PracticeQuizServiceTest {
 
         when(quizQuestionPoolApi.getPracticeEligibleQuestionCandidates(course.getId())).thenReturn(candidates);
         when(quizQuestionPoolApi.findPracticeSessionItems(eq(course.getId()), anyCollection(), eq(false))).thenReturn(poolItems);
-        when(courseCompetencyRepository.findAllForCourse(course.getId())).thenReturn(Set.of());
         when(practiceSessionRepository.save(any(PracticeSession.class))).thenAnswer(invocation -> {
             PracticeSession ps = invocation.getArgument(0);
             ps.setId(100L);
@@ -137,6 +131,55 @@ class PracticeQuizServiceTest {
         verify(practiceSessionRepository).save(sessionCaptor.capture());
         assertThat(sessionCaptor.getValue().getUser()).isEqualTo(student);
         verify(practiceLogRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void testRequireValidSelectionAcceptsSelectionWithinContract() {
+        List<QuizQuestionPoolCandidateDTO> candidates = createCandidates(3);
+        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(candidates, 2);
+
+        assertThatNoException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, List.of(candidates.get(2), candidates.get(0))));
+        assertThatNoException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, List.of()));
+    }
+
+    @Test
+    void testRequireValidSelectionRejectsMissingSelection() {
+        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(createCandidates(3), 2);
+
+        assertThatIllegalStateException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, null)).withMessageContaining("no selection");
+    }
+
+    @Test
+    void testRequireValidSelectionRejectsMoreThanQuizSize() {
+        List<QuizQuestionPoolCandidateDTO> candidates = createCandidates(3);
+        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(candidates, 2);
+
+        assertThatIllegalStateException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, candidates)).withMessageContaining("quiz of size 2");
+    }
+
+    @Test
+    void testRequireValidSelectionRejectsDuplicates() {
+        List<QuizQuestionPoolCandidateDTO> candidates = createCandidates(3);
+        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(candidates, 2);
+
+        assertThatIllegalStateException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, List.of(candidates.getFirst(), candidates.getFirst())))
+                .withMessageContaining("twice");
+    }
+
+    @Test
+    void testRequireValidSelectionRejectsCandidateNotInInput() {
+        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(createCandidates(3), 2);
+        QuizQuestionPoolCandidateDTO foreign = new QuizQuestionPoolCandidateDTO(999L, 100L, QuizQuestionDifficulty.MEDIUM);
+
+        assertThatIllegalStateException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, List.of(foreign))).withMessageContaining("not a candidate");
+    }
+
+    private static List<QuizQuestionPoolCandidateDTO> createCandidates(int count) {
+        List<QuizQuestionPoolCandidateDTO> candidates = new ArrayList<>();
+        for (long i = 1; i <= count; i++) {
+            candidates.add(new QuizQuestionPoolCandidateDTO(i, 100L, QuizQuestionDifficulty.MEDIUM));
+        }
+        return candidates;
     }
 
     @Test
@@ -279,8 +322,7 @@ class PracticeQuizServiceTest {
 
     @Test
     void testSubmitKeepsSessionOpenWhenPoolIsUnavailable() {
-        PracticeQuizService serviceWithoutPool = new PracticeQuizService(practiceSessionRepository, practiceLogRepository, courseCompetencyRepository, Optional.empty(),
-                practiceAllocationPolicy, jsonMapper);
+        PracticeQuizService serviceWithoutPool = new PracticeQuizService(practiceSessionRepository, practiceLogRepository, Optional.empty(), jsonMapper);
 
         assertThatThrownBy(() -> serviceWithoutPool.submitPracticeSession(course.getId(), 100L, student, new PracticeSubmissionDTO(List.of())))
                 .isInstanceOf(AccessForbiddenException.class);
