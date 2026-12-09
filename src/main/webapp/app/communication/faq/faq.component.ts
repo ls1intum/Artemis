@@ -31,7 +31,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { FaqImportDialogComponent } from './import/faq-import-dialog.component';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiEmptyStateDocumentationDirective } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
@@ -53,7 +53,9 @@ import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
         TumAetUiTableSortableColumnComponent,
         CourseTitleBarActionsDirective,
         ArtemisTranslatePipe,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
+        TumAetUiEmptyStateDocumentationDirective,
         TumAetUiButtonComponent,
         TumAetUiCheckboxComponent,
         TumAetUiPopoverComponent,
