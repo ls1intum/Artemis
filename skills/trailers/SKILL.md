@@ -27,7 +27,9 @@ scene reference (`kind`, `cam`, `spots`).
 3. Every frame where the camera rests, and the last frame of a scene, shows whole rows, headings and controls. A
    crop through a line of text looks like a mistake. Highlights sit on the element the caption names.
 4. Render with the default output paths (`--module <module>`), commit the videos, and say in the PR description
-   what changed in them.
+   what changed in them. Videos matching `documentation/docs/**/trailer-*.mp4` are stored in Git LFS (see
+   `.gitattributes`): install Git LFS once (`brew install git-lfs`, then `git lfs install`) before you commit them. A
+   commit made without it stores the raw video and bloats the repository. Check with `git lfs ls-files`.
 
 The committed videos need the macOS fonts (Avenir Next, Menlo). Without them, ask a maintainer with macOS to
 render them for the same PR; do not commit videos rendered with other fonts.
@@ -45,7 +47,8 @@ render them for the same PR; do not commit videos rendered with other fonts.
    **server**.
 5. The scenes add up to exactly 60 seconds; they overlap by 0.6 s.
 6. Embed the video in the module's documentation page like the programming exercise pages do (import and
-   `<video>` below the introduction, under "Overview" where the page has one). Keep each video near 5 MB.
+   `<video>` below the introduction, under "Overview" where the page has one). Keep each video near 5 MB. A job that builds the documentation checks out with `lfs: true`; otherwise it sees
+   pointer files instead of videos.
 
 ## Pull request
 
