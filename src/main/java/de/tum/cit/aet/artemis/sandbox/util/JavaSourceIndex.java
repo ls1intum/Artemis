@@ -45,6 +45,19 @@ final class JavaSourceIndex {
         closing = new int[length];
         Arrays.fill(closing, -1);
         List<MatchResult> declarations = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).results().toList();
+        int[] enclosingBrace = matchBrackets(masked, declarations);
+        for (int declaration = 0; declaration < declarations.size(); declaration++) {
+            scopes.computeIfAbsent(declarations.get(declaration).group(2), _ -> new ArrayList<>()).add(scope(enclosingBrace[declaration]));
+        }
+    }
+
+    /**
+     * Fills {@link #closing} in one pass over the source.
+     *
+     * @param declarations the type declarations of the source, in their order
+     * @return for each declaration the offset of the innermost brace that is open where it starts, or -1 for a top-level declaration
+     */
+    private int[] matchBrackets(String masked, List<MatchResult> declarations) {
         int[] enclosingBrace = new int[declarations.size()];
         int[] openParentheses = new int[length];
         int parentheses = 0;
@@ -55,28 +68,33 @@ final class JavaSourceIndex {
             while (next < declarations.size() && declarations.get(next).start() == index) {
                 enclosingBrace[next++] = braces > 0 ? openBraces[braces - 1] : -1;
             }
-            switch (masked.charAt(index)) {
-                case '(' -> openParentheses[parentheses++] = index;
-                case ')' -> {
-                    if (parentheses > 0) {
-                        closing[openParentheses[--parentheses]] = index;
-                    }
-                }
-                case '{' -> openBraces[braces++] = index;
-                case '}' -> {
-                    if (braces > 0) {
-                        closing[openBraces[--braces]] = index;
-                    }
-                }
-                default -> {
-                }
+            char character = masked.charAt(index);
+            if (character == '(') {
+                openParentheses[parentheses++] = index;
+            }
+            else if (character == '{') {
+                openBraces[braces++] = index;
+            }
+            else if (character == ')' && parentheses > 0) {
+                closing[openParentheses[--parentheses]] = index;
+            }
+            else if (character == '}' && braces > 0) {
+                closing[openBraces[--braces]] = index;
             }
         }
-        for (int declaration = 0; declaration < declarations.size(); declaration++) {
-            int brace = enclosingBrace[declaration];
-            int[] scope = brace < 0 ? new int[] { 0, length } : new int[] { brace + 1, closing[brace] < 0 ? length : closing[brace] };
-            scopes.computeIfAbsent(declarations.get(declaration).group(2), _ -> new ArrayList<>()).add(scope);
+        return enclosingBrace;
+    }
+
+    /**
+     * @param brace the brace that opens the body a type is declared in, or -1 for a top-level type
+     * @return the scope of the type: that body up to its closing brace, or the whole source
+     */
+    private int[] scope(int brace) {
+        if (brace < 0) {
+            return new int[] { 0, length };
         }
+        int end = closing[brace] < 0 ? length : closing[brace];
+        return new int[] { brace + 1, end };
     }
 
     /**
@@ -99,6 +117,23 @@ final class JavaSourceIndex {
      */
     boolean importsOnDemand(String packageOrType) {
         return importedOnDemand.contains(packageOrType);
+    }
+
+    /**
+     * Java resolves a simple type name to a single-type import before a type of the own package, and to such a type before a type-import-on-demand
+     * (JLS 6.4.1, 7.5). A type that the source itself declares where the name is used comes first, see {@link #isShadowedAt}.
+     *
+     * @param qualifiedName     the fully qualified name of a type
+     * @param packageDeclaresIt whether the package of the source declares a type of the same simple name
+     * @return whether the simple name of the type refers to it in the source, as far as its imports and its package decide
+     */
+    boolean simpleNameRefersTo(String qualifiedName, boolean packageDeclaresIt) {
+        int dot = qualifiedName.lastIndexOf('.');
+        List<String> imported = importedTypes(qualifiedName.substring(dot + 1));
+        if (!imported.isEmpty()) {
+            return imported.contains(qualifiedName);
+        }
+        return !packageDeclaresIt && importsOnDemand(qualifiedName.substring(0, dot));
     }
 
     /**

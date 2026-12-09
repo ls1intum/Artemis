@@ -334,7 +334,8 @@ class AresPolicyAnnotationsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "(value = 1)", "(value = \"SecurityPolicy\" + YAML)", "(value = PolicyFiles.NAMES[0])", "(activated = (true) == (false))" })
+    @ValueSource(strings = { "(value = 1)", "(value = \"SecurityPolicy\" + YAML)", "(value = PolicyFiles.NAMES[0])", "(activated = (true) == (false))", "(activated = ( ))",
+            "(value = )" })
     void doesNotEvaluateNonLiteralExpressions(String arguments) {
         AresPolicyAnnotations.Annotation annotation = AresPolicyAnnotations.find(source("", "@de.tum.cit.ase.ares.api.Policy" + arguments)).getFirst();
 
@@ -409,5 +410,65 @@ class AresPolicyAnnotationsTest {
                 """;
 
         assertThat(AresPolicyAnnotations.find(original)).isEmpty();
+    }
+
+    @Test
+    void evaluatesArgumentsWithWhitespaceInsideTheirParentheses() {
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = ( \"SecurityPolicy.yaml\" ), activated = ( ( false ) ))");
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
+            assertThat(annotation.isEvaluable()).isTrue();
+            assertThat(annotation.isActivated()).isFalse();
+            assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml");
+        });
+    }
+
+    @Test
+    void aClosingParenthesisWithoutAnOpeningOneLeavesTheArgumentsUnevaluated() {
+        // The brackets of a source that does not compile may be mismatched, so that an argument starts with a closing parenthesis.
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(activated = ( ], value = ) [)");
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
+            assertThat(annotation.arguments()).containsOnlyKeys("activated", "value");
+            assertThat(annotation.isEvaluable()).isFalse();
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "// the default|value = \"SecurityPolicy.yaml\"",
+            "/* see https://example.org */ // the default|value = \"SecurityPolicy.yaml\" /* see https://example.org */",
+            "/* the default */|value = \"SecurityPolicy.yaml\" /* the default */" })
+    void anArgumentKeepsItsCommentsButNotATrailingLineComment(String comment, String text) {
+        // A line comment at the end of the last argument would comment out an argument that is appended behind it; a // inside a block comment starts none.
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\" " + comment + "\n)");
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
+            assertThat(annotation.arguments().get("value").text()).isEqualTo(text);
+            assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "@de.tum.cit.ase.ares.api.Policy", "@de.tum.cit.ase.ares.api.Policy(\"SecurityPolicy.yaml\")" })
+    void findsAnAnnotationThatEndsTheFile(String annotation) {
+        String original = "package de.example;\n\nclass SortingTest {\n}\n" + annotation;
+
+        assertThat(AresPolicyAnnotations.find(original)).singleElement().satisfies(found -> assertThat(found.end()).isEqualTo(original.length()));
+    }
+
+    @Test
+    void aStrayClosingBracketDoesNotUnbalanceTheBracketsAfterIt() {
+        String source = source("", ") }\n@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")");
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
+    }
+
+    @Test
+    void aDeclaredTypeShadowsItsNameOnlyWithinTheSource() {
+        String masked = AresPolicyAnnotations.mask("class Policy {\n}\n");
+        JavaSourceIndex index = JavaSourceIndex.of(masked);
+
+        assertThat(index.isShadowedAt("Policy", 0)).isTrue();
+        assertThat(index.isShadowedAt("Policy", masked.length())).isFalse();
     }
 }
