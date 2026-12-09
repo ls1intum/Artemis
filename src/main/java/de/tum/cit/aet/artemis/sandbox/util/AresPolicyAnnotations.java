@@ -14,12 +14,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Finds the Ares {@code @Policy} annotations of a Java source file.
+ * Finds and rewrites the Ares {@code @Policy} annotations of a Java source file.
  * <p>
  * The source is first masked: comments and the contents of string, character and text block literals are replaced by spaces, keeping every offset. All
- * searches run on the masked source, so an annotation or import that only appears in a comment or a string is never found, and the parentheses and commas
+ * searches run on the masked source, so an annotation or import that only appears in a comment or a string is never touched, and the parentheses and commas
  * of a literal never end an annotation or split its arguments. Argument names are read from the masked source as well, so a comment before a name is no
- * obstacle. The values that are evaluated, like the {@code activated} flag and the policy path, are read from the source without its comments.
+ * obstacle. The rewritten text is taken from the original source, so every argument keeps its comments; the values that are evaluated, like the
+ * {@code activated} flag and the policy path, are read from the source without its comments.
  * <p>
  * The fully qualified {@code @de.tum.cit.ase.ares.api.Policy} always refers to Ares. The simple {@code @Policy} refers to Ares if the file imports it, either
  * directly or with {@code import de.tum.cit.ase.ares.api.*;} while no other {@code Policy} type is imported by name.
@@ -78,19 +79,27 @@ final class AresPolicyAnnotations {
     /**
      * One argument of an annotation.
      *
+     * @param named      whether the argument is written with its name; a single unnamed argument is the {@code value}
+     * @param text       the argument as written, including its comments
      * @param expression the value expression without comments, for evaluating it
      */
-    record Argument(String expression) {
+    record Argument(boolean named, String text, String expression) {
+
+        private String render() {
+            return named ? text : VALUE_ARGUMENT + " = " + text;
+        }
     }
 
     /**
      * One Ares {@code @Policy} annotation in a source file.
      *
-     * @param start     offset of the {@code @}
-     * @param end       offset after the annotation, including its argument list
-     * @param arguments the arguments by name, in their order
+     * @param start           offset of the {@code @}
+     * @param end             offset after the annotation, including its argument list
+     * @param name            the annotation as written, e.g. {@code @Policy}
+     * @param beforeArguments the text between the name and the argument list as written, e.g. a comment; empty if there is no argument list
+     * @param arguments       the arguments by name, in their order
      */
-    record Annotation(int start, int end, Map<String, Argument> arguments) {
+    record Annotation(int start, int end, String name, String beforeArguments, Map<String, Argument> arguments) {
 
         /**
          * Whether the arguments that decide the enforcement are written in a form this class evaluates. Only then do {@link #isActivated()} and
@@ -217,6 +226,46 @@ final class AresPolicyAnnotations {
     }
 
     /**
+     * Switches every Ares {@code @Policy} annotation of the source on or off. Only the {@code activated} argument changes; the policy path and every other
+     * argument are kept, so switching an annotation off and on again restores its policy and its activation. Its spelling may change: an implicit
+     * {@code value} becomes a named one, e.g. {@code @Policy(value = "custom.yaml")} for {@code @Policy("custom.yaml")}, and an explicit
+     * {@code activated = true} is left out. An annotation that already has the requested state is not touched.
+     *
+     * @param source the content of a Java file
+     * @param active whether the annotations should enforce their policy
+     * @return the rewritten source
+     */
+    static String setActive(String source, boolean active) {
+        StringBuilder result = new StringBuilder(source);
+        List<Annotation> annotations = find(source);
+        // Replace from the end, so the offsets of the annotations before stay valid.
+        for (int i = annotations.size() - 1; i >= 0; i--) {
+            Annotation annotation = annotations.get(i);
+            if (annotation.isActivated() != active) {
+                result.replace(annotation.start(), annotation.end(), render(annotation, active));
+            }
+        }
+        return result.toString();
+    }
+
+    private static String render(Annotation annotation, boolean active) {
+        Map<String, Argument> arguments = new LinkedHashMap<>(annotation.arguments());
+        if (active) {
+            arguments.remove(ACTIVATED_ARGUMENT);
+        }
+        else {
+            arguments.put(ACTIVATED_ARGUMENT, new Argument(true, ACTIVATED_ARGUMENT + " = " + FALSE_LITERAL, FALSE_LITERAL));
+        }
+        if (arguments.isEmpty()) {
+            // A comment before the argument list stays, and so do its parentheses, because a line comment would otherwise swallow the code after them.
+            return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
+        }
+        StringJoiner rendered = new StringJoiner(", ", annotation.name() + annotation.beforeArguments() + "(", ")");
+        arguments.values().forEach(argument -> rendered.add(argument.render()));
+        return rendered.toString();
+    }
+
+    /**
      * @param source the content of a Java file
      * @return the Ares {@code @Policy} annotations of the source, in their order, as if its package declared no other type named {@code Policy}
      */
@@ -235,7 +284,7 @@ final class AresPolicyAnnotations {
         String withoutComments = maskComments(source);
         JavaSourceIndex index = JavaSourceIndex.of(masked);
         boolean simpleNameIsAres = index.simpleNameRefersTo(ARES_POLICY, packageDeclaresPolicy);
-        Sources sources = new Sources(withoutComments, masked, index);
+        Sources sources = new Sources(source, withoutComments, masked, index);
         List<Annotation> annotations = new ArrayList<>();
         Matcher names = POLICY_ANNOTATION_NAME.matcher(masked);
         int from = 0;
@@ -264,15 +313,17 @@ final class AresPolicyAnnotations {
         int end = nameEnd;
         int open = skipWhitespace(masked, end);
         Map<String, Argument> arguments = new LinkedHashMap<>();
+        String beforeArguments = "";
         if (open < masked.length() && masked.charAt(open) == '(') {
             int close = sources.index().closingBracket(open);
             if (close < 0) {
                 return Optional.empty();
             }
             arguments = parseArguments(sources, open + 1, close);
+            beforeArguments = sources.original().substring(nameEnd, open);
             end = close + 1;
         }
-        return Optional.of(new Annotation(nameStart, end, arguments));
+        return Optional.of(new Annotation(nameStart, end, sources.original().substring(nameStart, nameEnd), beforeArguments, arguments));
     }
 
     /**
@@ -315,9 +366,9 @@ final class AresPolicyAnnotations {
     }
 
     /**
-     * The same source twice, with equal offsets: without comments, and with comments and literal contents masked.
+     * The same source three times, with equal offsets: as written, without comments, and with comments and literal contents masked.
      */
-    private record Sources(String withoutComments, String masked, JavaSourceIndex index) {
+    private record Sources(String original, String withoutComments, String masked, JavaSourceIndex index) {
     }
 
     /**
@@ -346,21 +397,55 @@ final class AresPolicyAnnotations {
     }
 
     /**
-     * Adds the argument between {@code from} and {@code to}. Its name is read from the masked source, so a comment before it does not hide it.
+     * Adds the argument between {@code from} and {@code to}. Its name is read from the masked source, so a comment before it does not hide it. Its text
+     * keeps every comment, except a line comment at its end and what follows it, which would comment out an argument that is appended behind it.
      */
     private static void addArgument(Map<String, Argument> arguments, Sources sources, int from, int to) {
+        String original = sources.original();
         String withoutComments = sources.withoutComments();
-        if (lastNonWhitespace(withoutComments, from, to) == from) {
+        int codeEnd = lastNonWhitespace(withoutComments, from, to);
+        if (codeEnd == from) {
             // Only whitespace and comments, e.g. after a trailing comma.
             return;
         }
+        int textEnd = lastNonWhitespace(original, from, to);
+        int lineComment = lineCommentStart(original.substring(codeEnd, textEnd));
+        if (lineComment >= 0) {
+            textEnd = lastNonWhitespace(original, from, codeEnd + lineComment);
+        }
+        String text = original.substring(skipWhitespace(original, from), textEnd);
         Matcher named = NAMED_ARGUMENT.matcher(sources.masked().substring(from, to));
         if (named.matches()) {
-            arguments.put(named.group(1), new Argument(withoutComments.substring(from + named.start(2), from + named.end(2)).strip()));
+            String expression = withoutComments.substring(from + named.start(2), from + named.end(2)).strip();
+            arguments.put(named.group(1), new Argument(true, text, expression));
         }
         else {
-            arguments.put(VALUE_ARGUMENT, new Argument(withoutComments.substring(from, to).strip()));
+            arguments.put(VALUE_ARGUMENT, new Argument(false, text, withoutComments.substring(from, to).strip()));
         }
+    }
+
+    /**
+     * @param commentsOnly text that consists of whitespace and comments only, e.g. the end of an argument after its code
+     * @return the offset of its first line comment, or -1 if it has none; a {@code //} inside a block comment, e.g. in a URL, starts no line comment
+     */
+    private static int lineCommentStart(String commentsOnly) {
+        int index = 0;
+        while (index < commentsOnly.length() - 1) {
+            if (commentsOnly.startsWith("//", index)) {
+                return index;
+            }
+            if (commentsOnly.startsWith("/*", index)) {
+                int end = commentsOnly.indexOf("*/", index + 2);
+                if (end < 0) {
+                    return -1;
+                }
+                index = end + 2;
+            }
+            else {
+                index++;
+            }
+        }
+        return -1;
     }
 
     /**
