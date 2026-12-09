@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.regex.MatchResult;
@@ -56,6 +57,8 @@ final class BuildFileSyntax {
 
     private static final String TRIPLE_DOUBLE_QUOTE = "\"\"\"";
 
+    private static final String TRIPLE_SINGLE_QUOTE = "'''";
+
     /**
      * The start of a block that declares dependencies, e.g. {@code dependencies {} also in {@code subprojects}, or {@code dependencies({}, or of a call
      * {@code dependencies.add(...)}.
@@ -80,6 +83,20 @@ final class BuildFileSyntax {
 
     /** A single name of a reference, so that the names read from one are told apart from the dots and whitespace between them. */
     private static final Pattern GRADLE_NAME = Pattern.compile("[A-Za-z_]\\w*+");
+
+    /**
+     * The delimiter that closes a string of a Gradle build, by the delimiter that opens it; the dollar slashy string is the only one whose delimiters
+     * differ. A notation must reach the closing one, so the slash of {@code $/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/helper.jar/$} ends no
+     * coordinate.
+     */
+    private static final Map<String, String> STRING_DELIMITERS = Map.of("'", "'", TRIPLE_SINGLE_QUOTE, TRIPLE_SINGLE_QUOTE, "\"", "\"", TRIPLE_DOUBLE_QUOTE, TRIPLE_DOUBLE_QUOTE,
+            "/", "/", "$/", "/$");
+
+    /** The names a value may be read through that name no value of their own, e.g. the {@code project.ext} of {@code project.ext.ares1}. */
+    private static final Set<String> GRADLE_PROPERTY_ALIASES = Set.of("project", "rootProject", "ext");
+
+    /** How many leading project property aliases of a reference are dropped at most, which is more than a build writes in practice. */
+    private static final int MAX_PROPERTY_ALIASES = 3;
 
     /** A string in double quotes, which interpolates and ends at the end of its line. */
     private static final int DOUBLE_QUOTED = 0;
@@ -210,8 +227,8 @@ final class BuildFileSyntax {
         boolean[] interpolated = strings.interpolated();
         // The coordinate starts at the delimiter of its string, the name entry at the name, whose own group holds the delimiter.
         List<Notation> notations = Stream
-                .concat(coordinates.stream().map(coordinate -> new Notation(coordinate.start(), stringStart(withoutComments, strings, coordinate.start()), true)),
-                        nameEntries.stream().map(nameEntry -> new Notation(nameEntry.start(), stringStart(withoutComments, strings, nameEntry.start(1)), false)))
+                .concat(coordinates.stream().map(coordinate -> new Notation(coordinate.start(), stringStart(withoutComments, strings, coordinate.start(), coordinate.end()), true)),
+                        nameEntries.stream().map(nameEntry -> new Notation(nameEntry.start(), stringStart(withoutComments, strings, nameEntry.start(1), nameEntry.end()), false)))
                 .filter(notation -> notation.delimiter() >= 0).toList();
         List<int[]> declarations = dependencyDeclarations(withoutMarked(gradleBuild, noCode));
         // Read once, so that many notations do not read the declarations again each.
@@ -221,37 +238,51 @@ final class BuildFileSyntax {
             Arrays.fill(declared, declaration[0], declaration[1], true);
             // A name in the code or interpolated in a string refers to a variable, e.g. ares1 in "${ares1}", but not the text of a string, e.g. 'org.example:hint'.
             GRADLE_NAME_REFERENCE.matcher(withoutComments).region(declaration[0], declaration[1]).results()
-                    .filter(reference -> !noCode[reference.start(1)] || interpolated[reference.start(1)]).forEach(reference -> addUsedNames(usedNames, reference));
+                    .filter(reference -> !noCode[reference.start(1)] || interpolated[reference.start(1)])
+                    .forEach(reference -> addUsedNames(withoutComments, noCode, usedNames, reference));
         }
         return notations.stream().anyMatch(notation -> declared[notation.start()] || !Collections.disjoint(valueNames(withoutComments, noCode, notation), usedNames));
     }
 
     /**
-     * Adds the names a declaration of dependencies uses through a reference: the whole reference and every name within it from one on, e.g.
-     * {@code deps.current.core}, {@code current.core} and {@code core} for {@code testImplementation deps.current.core}. The name a reference starts at is
-     * none of them, because a map entry is only used through its map, so {@code deps.current.core} uses no entry of {@code deps.legacy}, while
-     * {@code testImplementation deps} uses every entry of {@code deps}, see {@link #valueNames}. Dropping leading names keeps a reference through a
-     * property, e.g. {@code ares1} of {@code testImplementation ext.ares1}.
+     * Adds the names a declaration of dependencies uses through a reference: the whole path, e.g. {@code deps.current.core} of
+     * {@code testImplementation deps.current.core}, which names no entry of {@code deps.legacy} and not the whole {@code deps}, see {@link #valueNames}.
+     * The path is also added without its leading project property aliases, e.g. {@code ares1} of {@code project.ext.ares1}, because those name no value of
+     * their own; at most {@link #MAX_PROPERTY_ALIASES} of them are dropped, so that a reference costs a fixed number of steps whatever its length.
      */
-    private static void addUsedNames(Set<String> usedNames, MatchResult reference) {
+    private static void addUsedNames(String code, boolean[] noCode, Set<String> usedNames, MatchResult reference) {
         List<String> names = new ArrayList<>();
         names.add(reference.group(1));
-        GRADLE_NAME.matcher(reference.group(2)).results().forEach(read -> names.add(read.group()));
-        for (int first = 0; first < names.size(); first++) {
-            usedNames.add(String.join(".", names.subList(first, names.size())));
+        int read = reference.end(1);
+        Matcher parts = GRADLE_NAME.matcher(code).region(reference.start(2), reference.end());
+        while (parts.find()) {
+            // Within a string only a $name.name reads a name, with nothing between the two: the " . note" of "$legacy . note" is text.
+            if (noCode[read] && parts.start() > read + 1) {
+                break;
+            }
+            names.add(parts.group());
+            read = parts.end();
+        }
+        usedNames.add(String.join(".", names));
+        for (int alias = 0; alias < Math.min(MAX_PROPERTY_ALIASES, names.size() - 1) && GRADLE_PROPERTY_ALIASES.contains(names.get(alias)); alias++) {
+            usedNames.add(String.join(".", names.subList(alias + 1, names.size())));
         }
     }
 
     /**
-     * @param delimiter the offset of the delimiter that a notation starts its string with
-     * @return the offset where that string starts, which is the {@code $} of a {@code $/.../$}, or -1 if no string of the build starts there, e.g. because
-     *         the delimiter is text within another string
+     * @param delimiter the offset of the last character of the delimiter that a notation starts its string with
+     * @param end       the offset after the notation, whose last character is the first of the delimiter that closes the string
+     * @return the offset where that string starts, e.g. the first quote of a {@code '''} or the {@code $} of a {@code $/.../$}, or -1 if the notation does
+     *         not fill a string of the build, e.g. because its delimiter is text within another string, or because the string goes on after it
      */
-    private static int stringStart(String code, StringMarks strings, int delimiter) {
-        if (strings.starts()[delimiter]) {
-            return delimiter;
+    private static int stringStart(String code, StringMarks strings, int delimiter, int end) {
+        for (int start = delimiter; start >= Math.max(0, delimiter - 2); start--) {
+            String closing = STRING_DELIMITERS.get(code.substring(start, delimiter + 1));
+            if (closing != null && strings.starts()[start] && code.startsWith(closing, end - 1)) {
+                return start;
+            }
         }
-        return delimiter > 0 && code.charAt(delimiter - 1) == '$' && strings.starts()[delimiter - 1] ? delimiter - 1 : -1;
+        return -1;
     }
 
     /**
