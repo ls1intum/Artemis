@@ -106,19 +106,24 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
     Set<Long> findUserIdsByExamId(@Param("examId") long examId);
 
     /**
-     * Gets the planned and actual room and seat of every student registered for an exam, without loading the students themselves.
+     * Gets the identifiers and the planned and actual room and seat of every student registered for an exam, without loading the entities.
      *
      * @param examId the exam to query for
      * @return one location per registered student
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO(
+                u.login,
+                u.firstName,
+                u.lastName,
+                u.registrationNumber,
                 eu.plannedRoom,
                 eu.plannedSeat,
                 eu.actualRoom,
                 eu.actualSeat
             )
             FROM ExamUser eu
+                JOIN eu.user u
             WHERE eu.exam.id = :examId
             """)
     List<ExamSupervisionStudentLocationDTO> findSupervisionLocationsByExamId(@Param("examId") long examId);
