@@ -65,6 +65,36 @@ class AresTestSourcesTest {
     }
 
     @Test
+    void aBraceInAnAnnotationOfTheHeaderOpensNoBody() {
+        AresTestSources.Summary summary = analyze("""
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy("SecurityPolicy.yaml")
+                class SortingTest<T extends java.util.Date> extends @Marker({ 1 }) BaseTest {
+
+                    @Test
+                    void sorts(T date) {
+                    }
+                }
+
+                record Sizes(@Marker({ 1 }) int size) {
+                }
+                """);
+
+        // The body starts after the header, so the test is a method of the class itself, and the type variable of the class is in scope in it.
+        assertThat(summary.problems()).isEmpty();
+        assertThat(summary.topLevelTypes()).extracting(AresTestSources.TypeDeclaration::simpleName).containsExactly("SortingTest", "Sizes");
+        assertThat(AresTestSources.relevantType(summary)).hasValueSatisfying(type -> {
+            assertThat(type.superclass()).containsExactly("de.example.BaseTest");
+            assertThat(type.containsTests()).isTrue();
+            assertThat(type.testSignatures()).extracting(AresTestCases.TestSignature::text).containsExactly("sorts(java.util.Date)");
+        });
+    }
+
+    @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsAFileWithVeryManyTestsQuickly() {
         // The imports and declarations are read once for the file, not again for every simple @Test.
