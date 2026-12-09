@@ -195,7 +195,7 @@ overrides:
   fast-uri: 4.2.3
   follow-redirects: 1.16.3
   http-proxy-middleware: 4.2.2
-  image-size: 2.1.0
+  image-size: 2.3.0
   joi: 18.3.2
   js-yaml: 5.5.0
   launch-editor: 2.14.2
@@ -3860,9 +3860,9 @@ packages:
     resolution: {integrity: sha512-/8UvqAPU9DGTI9k4mxtf49U37Isfwr8Uts96+SBHIkFxPJnHS0Ew4f00sM4Scd8V8EjM0jUNtVDdv1kPdt35lg==}
     engines: {node: '>= 4'}
 
-  image-size@2.1.0:
-    resolution: {integrity: sha512-6Dbisa46RsgeAh3TMSFL2i8+uIFG+/LRmz6Q2oscSJJvXo1sOw3EgNO4M8jPl1P+gR1atJLDPrpclX4IHz63sA==}
-    engines: {node: '>=18'}
+  image-size@2.3.0:
+    resolution: {integrity: sha512-OirTT5/ya5cES3zMK1MHMIZMI+ibRSbLLoggn6dKJxdGI257GjXjmTz2+a5DzCSXrItGJuJb9H4pWYVMtUQ5JQ==}
+    engines: {node: '>=22'}
     hasBin: true
 
   immediate@3.3.0:
@@ -7629,7 +7629,7 @@ snapshots:
       estree-util-value-to-estree: 3.5.0
       file-loader: 6.2.0(webpack@5.112.2(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(svgo@4.1.0))
       fs-extra: 11.4.1
-      image-size: 2.1.0
+      image-size: 2.3.0
       mdast-util-mdx: 3.0.0(supports-color@8.1.1)
       mdast-util-to-string: 4.0.0
       react: 19.3.1
@@ -11143,7 +11143,7 @@ snapshots:
 
   ignore@7.0.12: {}
 
-  image-size@2.1.0: {}
+  image-size@2.3.0: {}
 
   immediate@3.3.0: {}
 
