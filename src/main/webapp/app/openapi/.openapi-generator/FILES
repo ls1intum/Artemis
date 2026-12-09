@@ -9,6 +9,7 @@ api/bonus-api.ts
 api/calendar-api.ts
 api/complaint-api.ts
 api/complaint-response-api.ts
+api/exam-supervision-api.ts
 api/example-submission-api.ts
 api/exercise-unit-api.ts
 api/global-search-api.ts
@@ -141,6 +142,10 @@ model/drop-location.ts
 model/entity-id-ref.ts
 model/exam-for-bonus.ts
 model/exam-seat.ts
+model/exam-supervision-context.ts
+model/exam-supervision-room.ts
+model/exam-supervision-seating-plan-entry.ts
+model/exam-supervision-seating-plan.ts
 model/exam-with-id-and-course.ts
 model/example-submission-detail.ts
 model/example-submission-request.ts
