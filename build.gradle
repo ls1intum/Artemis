@@ -112,7 +112,7 @@ plugins {
     // difference is `{ [key: string]: any }` becoming `{ [key: string]: any | null }` for free-form maps, which is
     // the same type in TypeScript. 7.25.0 -> 7.27.0 was checked the same way and produced an identical client apart
     // from .openapi-generator/VERSION.
-    id "org.openapi.generator" version "7.27.0"
+    id "org.openapi.generator" version "7.28.0"
     id "com.google.osdetector" version "1.7.3"
     id "org.cyclonedx.bom" version "3.6.1"
 }
