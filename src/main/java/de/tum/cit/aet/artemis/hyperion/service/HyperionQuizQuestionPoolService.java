@@ -528,7 +528,9 @@ public class HyperionQuizQuestionPoolService {
         Boolean onlyReviewedQuestions = settings.onlyReviewedQuestions();
         if (onlyReviewedQuestions != null && onlyReviewedQuestions != settingsService.usesOnlyReviewedQuestions(courseId)) {
             settingsService.setOnlyReviewedQuestions(courseId, onlyReviewedQuestions);
-            log.info("Quiz question pool of course [{}]: {} set using only reviewed questions to {}", courseId, currentUser(), onlyReviewedQuestions);
+            if (log.isInfoEnabled()) {
+                log.info("Quiz question pool of course [{}]: {} set using only reviewed questions to {}", courseId, currentUser(), onlyReviewedQuestions);
+            }
         }
         HyperionCourseSettings previous = settingsService.getSettings(courseId);
         HyperionCourseSettingsDTO updated = settingsService.updateSettings(courseId, settings::toSettings);
@@ -632,7 +634,7 @@ public class HyperionQuizQuestionPoolService {
      */
     public QuizQuestionPoolItemDTO updateReviewed(long courseId, long questionId, boolean reviewed, long version, long reviewerId) {
         QuizQuestionPoolItem item = findAcceptedItemOfCourse(courseId, questionId, "Only questions the filter accepted can be marked as reviewed");
-        ZonedDateTime now = ZonedDateTime.now();
+        ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
         if (reviewed) {
             if (item.getReviewState() == QuizQuestionReviewState.EXCLUDED) {
                 throw new BadRequestAlertException("An excluded question cannot be marked as reviewed", "QuizQuestionPool", "excluded");
@@ -649,7 +651,9 @@ public class HyperionQuizQuestionPoolService {
             item.setReviewedAt(null);
         }
         item.setUpdatedAt(now);
-        log.info("Quiz question pool of course [{}]: {} {} question [{}]", courseId, currentUser(), reviewed ? "marked as reviewed" : "removed the review mark of", questionId);
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} {} question [{}]", courseId, currentUser(), reviewed ? "marked as reviewed" : "removed the review mark of", questionId);
+        }
         return toDTO(courseId, item);
     }
 
@@ -698,10 +702,12 @@ public class HyperionQuizQuestionPoolService {
         GeneratedQuizQuestionDTO original = item.getOriginalQuestion() != null ? item.getOriginalQuestion() : current;
         // the edit clears the mark of earlier material, so the lines a question of earlier material named, which number that material, go with it
         List<String> testedLines = item.isMaterialChanged() ? null : item.getTestedLines();
-        if (itemRepository.updateEditedQuestion(questionId, edit.version(), edited, original, testedLines, editorId, ZonedDateTime.now()) == 0) {
+        if (itemRepository.updateEditedQuestion(questionId, edit.version(), edited, original, testedLines, editorId, ZonedDateTime.now(ZoneId.systemDefault())) == 0) {
             throw new ConflictException("The question changed while it was edited", "QuizQuestionPool", "questionChanged");
         }
-        log.info("Quiz question pool of course [{}]: {} edited question [{}]", courseId, currentUser(), questionId);
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} edited question [{}]", courseId, currentUser(), questionId);
+        }
         return toDTO(courseId, itemRepository.findByIdElseThrow(questionId));
     }
 
@@ -728,10 +734,12 @@ public class HyperionQuizQuestionPoolService {
         if (item.getEditedAt() == null || original == null) {
             throw new BadRequestAlertException("The question is not edited", "QuizQuestionPool", "notEdited");
         }
-        if (itemRepository.revertEditedQuestion(questionId, version, original, ZonedDateTime.now()) == 0) {
+        if (itemRepository.revertEditedQuestion(questionId, version, original, ZonedDateTime.now(ZoneId.systemDefault())) == 0) {
             throw new ConflictException("The question changed while it was reverted", "QuizQuestionPool", "questionChanged");
         }
-        log.info("Quiz question pool of course [{}]: {} reverted question [{}] to the generated one", courseId, currentUser(), questionId);
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} reverted question [{}] to the generated one", courseId, currentUser(), questionId);
+        }
         return toDTO(courseId, itemRepository.findByIdElseThrow(questionId));
     }
 
