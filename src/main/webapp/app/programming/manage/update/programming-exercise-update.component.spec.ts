@@ -40,7 +40,8 @@ import * as Utils from 'app/exercise/course-exercises/course-utils';
 import { AuxiliaryRepository } from 'app/programming/shared/entities/programming-exercise-auxiliary-repository-model';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { MODULE_FEATURE_HYPERION, MODULE_FEATURE_SANDBOX, MODULE_FEATURE_THEIA } from 'app/app.constants';
+import { AccountService } from 'app/core/auth/account.service';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import {
     APP_NAME_PATTERN_FOR_SWIFT,
@@ -69,6 +70,7 @@ import { ExerciseMetadataSyncService } from 'app/exercise/synchronization/servic
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { ProblemStatementSyncService } from 'app/exercise/synchronization/services/problem-statement-sync.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
 vi.mock('y-monaco', () => ({
     // Use a real `function` (not an arrow) so the production code can invoke it with `new`.
@@ -546,6 +548,89 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 state.set(false);
             }
             expect(find).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('sandbox card', () => {
+        let accountService: AccountService;
+
+        beforeEach(() => {
+            accountService = TestBed.inject(AccountService);
+            comp.programmingExercise = new ProgrammingExercise(course, undefined);
+            comp.programmingExercise.id = 42;
+            comp.isEdit = true;
+            comp.isImportFromExistingExercise = false;
+            comp.isImportFromFile = false;
+            comp['externalImport'].set(undefined);
+        });
+
+        it('is available when an editor or instructor edits an existing exercise and the sandbox module is enabled', () => {
+            const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_SANDBOX);
+            const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
+
+            comp['updateSandboxCardAvailability']();
+
+            expect(editor).toHaveBeenCalledWith(comp.programmingExercise);
+
+            expect(moduleFeature).toHaveBeenCalledWith(MODULE_FEATURE_SANDBOX);
+            expect(comp.sandboxCardAvailable()).toBe(true);
+        });
+
+        const sandboxCard = (): SandboxConfigurationCardComponent =>
+            fixture.debugElement.query(By.directive(SandboxConfigurationCardComponent)).componentInstance as SandboxConfigurationCardComponent;
+
+        it('only hides the card in the simple mode, so a change that is still running settles in the card the advanced mode shows again', () => {
+            fixture.detectChanges();
+            comp.programmingExercise = new ProgrammingExercise(course, undefined);
+            comp.sandboxCardAvailable.set(true);
+            comp.preferredSimpleMode.set(false);
+            fixture.detectChanges();
+            const card = fixture.debugElement.query(By.css('jhi-sandbox-configuration-card'))?.nativeElement as HTMLElement;
+            const container = fixture.debugElement.query(By.css('[data-testid="sandbox-card-container"]')).nativeElement as HTMLElement;
+            expect(card).toBeDefined();
+            expect(container.hidden).toBe(false);
+
+            comp.preferredSimpleMode.set(true);
+            fixture.detectChanges();
+
+            expect(container.hidden).toBe(true);
+            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+            expect(sandboxCard().visible()).toBe(false);
+
+            comp.preferredSimpleMode.set(false);
+            fixture.detectChanges();
+
+            expect(container.hidden).toBe(false);
+            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+            // The card reloads its configuration when it is shown again, because the tests repository may have changed meanwhile.
+            expect(sandboxCard().visible()).toBe(true);
+        });
+
+        it('is not available without the sandbox module, for a tutor or student, or while creating or importing an exercise', () => {
+            const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
+            const editor = vi.spyOn(accountService, 'isAtLeastEditorForExercise').mockReturnValue(true);
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            moduleFeature.mockReturnValue(true);
+            editor.mockReturnValue(false);
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            editor.mockReturnValue(true);
+            comp.isImportFromExistingExercise = true;
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            comp.isImportFromExistingExercise = false;
+            comp['externalImport'].set({ exercise: comp.programmingExercise, save: vi.fn() });
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            comp['externalImport'].set(undefined);
+            comp.programmingExercise.id = undefined;
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
         });
     });
 
