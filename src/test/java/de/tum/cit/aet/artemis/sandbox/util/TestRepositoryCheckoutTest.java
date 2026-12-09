@@ -552,7 +552,8 @@ class TestRepositoryCheckoutTest {
         assertThat(TestRepositoryCheckout.writeAresVersion(root, "2.4.0")).isTrue();
 
         assertThat(Files.readString(root.resolve("pom.xml"))).isEqualTo(pom.replace("<ares.version>2.2.1</ares.version>", "<ares.version>2.4.0</ares.version>"));
-        assertThat(TestRepositoryFiles.parseAresVersion(null, "<profiles><profile><properties><ares.version>2.3.0</ares.version></properties></profile></profiles>")).isEmpty();
+        assertThat(TestRepositoryFiles.parseAresVersion(null,
+                "<project><profiles><profile><properties><ares.version>2.3.0</ares.version></properties></profile></profiles></project>")).isEmpty();
     }
 
     @ParameterizedTest
@@ -606,10 +607,10 @@ class TestRepositoryCheckoutTest {
 
         assertThat(TestRepositoryCheckout.writeAresVersion(root, "2.4.0")).isFalse();
         assertThat(Files.readString(root.resolve("build.gradle"))).isEqualTo(gradleBuild);
-        assertThat(TestRepositoryFiles.parseAresVersion(null, "<properties><ares.version>${base.version}</ares.version></properties>")).isEmpty();
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><properties><ares.version>${base.version}</ares.version></properties></project>")).isEmpty();
         // Next to a literal pin, an assignment without a readable value leaves the version the build uses unknown.
         assertThat(TestRepositoryFiles.parseAresVersion(null,
-                "<properties><ares.version>2.2.1</ares.version></properties><properties><ares.version>${base.version}</ares.version></properties>")).isEmpty();
+                "<project><properties><ares.version>2.2.1</ares.version></properties><properties><ares.version>${base.version}</ares.version></properties></project>")).isEmpty();
         assertThat(TestRepositoryFiles.parseAresVersion("ext { aresVersion = '2.2.1' }\nif (aresVersion == '2.2.1') { println 'Ares 2' }\n", null)).contains("2.2.1");
     }
 
@@ -623,7 +624,7 @@ class TestRepositoryCheckoutTest {
 
         // Pins of the same version leave no doubt, and a spaced Maven tag is a pin that is replaced as written.
         assertThat(TestRepositoryFiles.parseAresVersion("project.ext.aresVersion = '2.2.1'\nproject.ext.aresVersion = '2.2.1'\n", null)).contains("2.2.1");
-        String pom = "<properties><ares.version >2.2.1</ares.version\n></properties>";
+        String pom = "<project><properties><ares.version >2.2.1</ares.version\n></properties></project>";
         assertThat(TestRepositoryFiles.parseAresVersion(null, pom)).contains("2.2.1");
         FileUtils.writeStringToFile(root.resolve("pom.xml").toFile(), pom, StandardCharsets.UTF_8);
         Files.delete(root.resolve("build.gradle"));
@@ -635,12 +636,12 @@ class TestRepositoryCheckoutTest {
     void aGradleBuildThatAssignsTheAresVersionDecidesItEvenNextToAPom() throws IOException {
         Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
         String gradleBuild = "project.ext.aresVersion = '2.3.0'\nproject.ext.aresVersion = '2.2.1'\n";
-        String pom = "<properties><ares.version>2.2.1</ares.version></properties>";
+        String pom = "<project><properties><ares.version>2.2.1</ares.version></properties></project>";
         // The Gradle build uses one of its own pins, so the pin of the POM next to it neither tells nor changes the version of the exercise.
         assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, pom)).isEmpty();
         var reason = new UnsupportedReason("build.gradle", UnsupportedReasonType.NO_ARES_VERSION_PINNED);
         assertThat(evaluate(sources, new BuildFiles(gradleBuild, pom)).unsupportedReasons()).containsExactly(reason);
-        String profilePom = "<profiles><profile><properties><ares.version>2.3.0</ares.version></properties></profile></profiles>";
+        String profilePom = "<project><profiles><profile><properties><ares.version>2.3.0</ares.version></properties></profile></profiles></project>";
         assertThat(evaluate(sources, new BuildFiles(gradleBuild, profilePom)).unsupportedReasons()).containsExactly(reason);
         FileUtils.writeStringToFile(root.resolve("build.gradle").toFile(), gradleBuild, StandardCharsets.UTF_8);
         FileUtils.writeStringToFile(root.resolve("pom.xml").toFile(), pom, StandardCharsets.UTF_8);
@@ -730,7 +731,7 @@ class TestRepositoryCheckoutTest {
 
     @Test
     void pinsTheVersionInAMavenBuildOutsideAnUnclosedComment() throws IOException {
-        String pom = "<ares.version>2.2.1</ares.version>\n<!-- <ares.version>9.9.9</ares.version>";
+        String pom = "<project><properties><ares.version>2.2.1</ares.version>\n<!-- <ares.version>9.9.9</ares.version>";
         assertThat(TestRepositoryFiles.parseAresVersion(null, pom)).contains("2.2.1");
         FileUtils.writeStringToFile(root.resolve("pom.xml").toFile(), pom, StandardCharsets.UTF_8);
 
