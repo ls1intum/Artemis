@@ -492,6 +492,9 @@
                     "processingFailed": "Gespeichert, aber die Builds wurden nicht gestartet",
                     "processingFailedText": "Gespeichert und die Richtlinien zeigen die Änderung, aber Artemis konnte die Builds der Vorlage und der Lösung nicht starten. Versuche es erneut, um sie zu starten.",
                     "savedButNotRead": "Gespeichert, aber die gespeicherten Richtlinien konnten nicht zurückgelesen werden, daher lädt der Editor sie erneut.",
+                    "readFailed": "Gespeichert, aber die gespeicherten Richtlinien konnten nicht gelesen werden",
+                    "readFailedText": "Deine Änderung ist gespeichert und deine ungespeicherten Änderungen bleiben erhalten. Bearbeiten ist erst wieder möglich, wenn der Editor die gespeicherten Richtlinien gelesen hat, lade sie daher neu.",
+                    "savedRead": "Die gespeicherten Richtlinien sind geladen; deine ungespeicherten Änderungen bleiben erhalten.",
                     "retry": "Erneut versuchen",
                     "readOnly": "Schreibgeschützt angezeigt",
                     "openRepository": "Repository öffnen",
@@ -614,6 +617,42 @@
                     "renderFailed": "Die Richtlinie mit deinen ungespeicherten Änderungen kann noch nicht erzeugt werden. Behebe die unter den Richtlinien genannten Probleme und öffne das YAML dann erneut.",
                     "rendering": "Die Richtlinie wird erzeugt…",
                     "source": "YAML-Quelltext"
+                },
+                "scan": {
+                    "label": "Von Studierenden genutzte Bibliotheken prüfen",
+                    "help": "Ares2 prüft dann auch die Bibliotheken, die der Code der Studierenden aufruft, z. B. eine JSON- oder HTTP-Bibliothek, sodass auch ein verbotener Zugriff über eine Bibliothek erkannt wird. Testfälle laufen deutlich langsamer.",
+                    "unavailable": "Der Build dieser Aufgabe bindet den Ares2-Agenten nicht ein, den die Prüfung der Bibliotheken braucht.",
+                    "readOnly": "Eine Richtlinie wird schreibgeschützt angezeigt, und das Aktivieren oder Deaktivieren der Prüfung betrifft jede Richtlinie: Behebe sie zuerst im Test-Repository.",
+                    "partial": "Nur einige Richtlinien prüfen die Bibliotheken. Ausschalten beendet die Prüfung für alle.",
+                    "all": "Mit jeder Richtlinie prüfen"
+                },
+                "scanOn": {
+                    "title": "Prüfung der Bibliotheken aktivieren",
+                    "description": "Ares2 prüft auch die Bibliotheken, die der Code der Studierenden verwendet. Mit der Bestätigung wird nur diese Änderung sofort in einem Commit gespeichert; deine ungespeicherten Änderungen bleiben ungespeichert.",
+                    "beforeTitle": "Bevor die Tests laufen,",
+                    "before": "analysiert Ares2 auch die Bibliotheken des Codes der Studierenden.",
+                    "whileTitle": "Während die Tests laufen,",
+                    "while": "prüft Ares2 auch jeden Aufruf in eine Bibliothek.",
+                    "warningTitle": "Jeder Testfall läuft erheblich langsamer.",
+                    "warning": "Aktiviere die Prüfung nur, wenn die Aufgabe sie braucht, und prüfe, ob die strikten Timeouts deiner Tests noch lang genug sind.",
+                    "confirm": "Prüfung aktivieren",
+                    "commitMessage": "Scan the libraries that student code uses",
+                    "savedTitle": "Prüfung der Bibliotheken aktiviert",
+                    "savedText": "Als Commit {{ hash }} gespeichert: Ares2 prüft jetzt auch die Bibliotheken des Codes der Studierenden. Der gestartete Build zeigt, ob Ares2 die Richtlinien akzeptiert."
+                },
+                "scanOff": {
+                    "title": "Prüfung der Bibliotheken deaktivieren",
+                    "description": "Ares2 prüft nur noch den Code der Studierenden selbst. Mit der Bestätigung wird nur diese Änderung sofort in einem Commit gespeichert; deine ungespeicherten Änderungen bleiben ungespeichert.",
+                    "beforeTitle": "Bevor die Tests laufen,",
+                    "before": "analysiert Ares2 nur den Code der Studierenden selbst.",
+                    "whileTitle": "Während die Tests laufen,",
+                    "while": "werden Aufrufe in Bibliotheken nicht mehr geprüft.",
+                    "warningTitle": "Verbotene Zugriffe über eine Bibliothek werden nicht mehr erkannt.",
+                    "warning": "Zum Beispiel kann der Code der Studierenden unbemerkt über eine Hilfsbibliothek eine Datei lesen.",
+                    "confirm": "Prüfung deaktivieren",
+                    "commitMessage": "Stop scanning the libraries that student code uses",
+                    "savedTitle": "Prüfung der Bibliotheken deaktiviert",
+                    "savedText": "Als Commit {{ hash }} gespeichert: Ares2 prüft jetzt nur noch den Code der Studierenden selbst. Der gestartete Build zeigt, ob Ares2 die Richtlinien akzeptiert."
                 }
             }
         }

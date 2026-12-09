@@ -360,6 +360,11 @@ class SandboxPolicyServiceTest {
                 files, document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
     }
 
+    private static SandboxPolicyDocumentDTO withLanguageConfiguration(SandboxPolicyDocumentDTO document, String languageConfiguration) {
+        return new SandboxPolicyDocumentDTO(document.policyPath(), languageConfiguration, document.supervisedPackage(), document.mainClass(), document.testClasses(),
+                document.files(), document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
+    }
+
     private static SandboxPolicyDocumentDTO withTestClasses(SandboxPolicyDocumentDTO document, String policyPath, List<String> testClasses) {
         return new SandboxPolicyDocumentDTO(policyPath, document.languageConfiguration(), document.supervisedPackage(), document.mainClass(), testClasses, document.files(),
                 document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
@@ -375,6 +380,72 @@ class SandboxPolicyServiceTest {
 
     private static SandboxPolicyChangeDTO change(SandboxPoliciesDTO loaded, SandboxPolicyChangeDTO.PolicyChangeDTO... policies) {
         return new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null, List.of(policies), List.of());
+    }
+
+    private static final String SCANNING = "JAVA_USING_GRADLE_ARCHUNIT_AND_INSTRUMENTATION";
+
+    /** A Gradle build that attaches the Ares agent to the JVM of the tests, like the build of the Java template. */
+    private static final String BUILD_WITH_AGENT = """
+            ext {
+                aresVersion = '2.2.1'
+            }
+            dependencies {
+                aresAgent "de.tum.cit.ase:ares:${aresVersion}:agent"
+            }
+            test {
+                jvmArgs '-javaagent:/opt/ares/ares-agent.jar'
+            }
+            """;
+
+    @ParameterizedTest
+    @ValueSource(strings = { "'-javaagent:${agentJar.singleFile.absolutePath}'.toString()", "\"-javaagent:\\${agentJar.singleFile.absolutePath}\"" })
+    void doesNotStartScanningIfGroovyPassesThePlaceholderOfTheAgentAsItIs(String agent) throws Exception {
+        String build = BUILD_WITH_AGENT.replace("test {", "def agentJar = configurations.aresAgent\ntest {");
+        pushToTests("build.gradle", build.replace("'-javaagent:/opt/ares/ares-agent.jar'", "\"-javaagent:${agentJar.singleFile.absolutePath}\""));
+        assertThat(policyService.getPolicies(exercise()).scanAvailable()).isTrue();
+
+        pushToTests("build.gradle", build.replace("'-javaagent:/opt/ares/ares-agent.jar'", agent));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.scanAvailable()).isFalse();
+        SandboxPolicyDocumentDTO scanning = withLanguageConfiguration(loadedPolicy(loaded), SCANNING);
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(scanning, loaded.policies().getFirst().assignedTests())), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyAgentMissing"));
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+    }
+
+    @Test
+    void startsScanningTheLibrariesOnlyIfTheBuildAttachesTheAresAgent() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.scanAvailable()).isFalse();
+        SandboxPolicyDocumentDTO scanning = withLanguageConfiguration(loadedPolicy(loaded), SCANNING);
+        List<String> tests = loaded.policies().getFirst().assignedTests();
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(scanning, tests)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyAgentMissing"));
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+
+        pushToTests("build.gradle", BUILD_WITH_AGENT);
+        SandboxPoliciesDTO withAgent = policyService.getPolicies(exercise());
+        assertThat(withAgent.scanAvailable()).isTrue();
+
+        policyService.save(exercise(), change(withAgent, edited(withLanguageConfiguration(loadedPolicy(withAgent), SCANNING), tests)), user);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).hasValueSatisfying(content -> assertThat(content).contains(SCANNING));
+    }
+
+    @Test
+    void keepsAPolicyThatScansTheLibrariesEditableWithoutTheAresAgent() throws Exception {
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY.replace("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ", SCANNING));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO policy = loadedPolicy(loaded);
+        assertThat(policy.languageConfiguration()).isEqualTo(SCANNING);
+        List<SandboxPolicyDocumentDTO.FilePermissionDTO> files = List.of(new SandboxPolicyDocumentDTO.FilePermissionDTO("logs/", true, false, false, false, false));
+
+        policyService.save(exercise(), change(loaded, edited(withFiles(policy, files), loaded.policies().getFirst().assignedTests())), user);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).hasValueSatisfying(content -> assertThat(content).contains(SCANNING).contains("logs/"));
     }
 
     @Test

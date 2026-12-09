@@ -124,7 +124,11 @@ public final class TestRepositoryCheckout {
         return javaSources;
     }
 
-    private static BuildFiles buildFiles(Path repositoryRoot) {
+    /**
+     * @param repositoryRoot root of the checked-out exercise-tests repository
+     * @return the build files at its root; a missing or too large one is absent
+     */
+    public static BuildFiles buildFiles(Path repositoryRoot) {
         return new BuildFiles(readBuildFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.GRADLE_BUILD_FILE)).orElse(null),
                 readBuildFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.MAVEN_BUILD_FILE)).orElse(null));
     }
