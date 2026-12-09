@@ -885,14 +885,20 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             """)
     Set<NonQuizExerciseCalendarEventDTO> getNonQuizExerciseCalendarEventsDTOsForCourseId(@Param("courseId") long courseId);
 
+    default Set<ExerciseCourseScoreDTO> findCourseExerciseScoreInformationByCourseId(long courseId) {
+        return findCourseExerciseScoreInformationByCourseId(courseId, true, ZonedDateTime.now());
+    }
+
     @Query("""
             SELECT DISTINCT NEW de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO(e.id, TYPE(e), e.includedInOverallScore, e.assessmentType, e.dueDate, e.assessmentDueDate, p.buildAndTestStudentSubmissionsAfterDueDate, e.maxPoints, e.bonusPoints, e.course.id, evg.id, evg.maxPoints)
             FROM Exercise e
                 LEFT JOIN ProgrammingExercise p ON e.id = p.id
                 LEFT JOIN e.exerciseVariantGroup evg
             WHERE e.course.id = :courseId
+                AND (:includeUnreleased = TRUE OR e.releaseDate IS NULL OR e.releaseDate <= :now)
             """)
-    Set<ExerciseCourseScoreDTO> findCourseExerciseScoreInformationByCourseId(@Param("courseId") long courseId);
+    Set<ExerciseCourseScoreDTO> findCourseExerciseScoreInformationByCourseId(@Param("courseId") long courseId, @Param("includeUnreleased") boolean includeUnreleased,
+            @Param("now") ZonedDateTime now);
 
     /**
      * Fetches minimal exercise information needed for deletion/reset progress tracking.
