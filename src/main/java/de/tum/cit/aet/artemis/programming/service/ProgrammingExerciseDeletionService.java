@@ -19,7 +19,7 @@ import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;
 import de.tum.cit.aet.artemis.localci.service.SharedQueueManagementService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTask;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
@@ -53,7 +53,7 @@ public class ProgrammingExerciseDeletionService {
 
     private final ProgrammingExerciseTaskRepository programmingExerciseTaskRepository;
 
-    private final RepositoryVcsAccessTokenService repositoryVcsAccessTokenService;
+    private final StaffGitTokenService staffGitTokenService;
 
     private final Optional<SharedQueueManagementService> sharedQueueManagementService;
 
@@ -64,7 +64,7 @@ public class ProgrammingExerciseDeletionService {
     public ProgrammingExerciseDeletionService(ProgrammingExerciseRepositoryService programmingExerciseRepositoryService,
             ProgrammingExerciseRepository programmingExerciseRepository, ParticipationDeletionService participationDeletionService,
             Optional<ContinuousIntegrationService> continuousIntegrationService, InstanceMessageSendService instanceMessageSendService,
-            ProgrammingExerciseTaskRepository programmingExerciseTaskRepository, RepositoryVcsAccessTokenService repositoryVcsAccessTokenService,
+            ProgrammingExerciseTaskRepository programmingExerciseTaskRepository, StaffGitTokenService staffGitTokenService,
             Optional<SharedQueueManagementService> sharedQueueManagementService, DistributedDataProvider distributedDataProvider) {
         this.programmingExerciseRepositoryService = programmingExerciseRepositoryService;
         this.programmingExerciseRepository = programmingExerciseRepository;
@@ -72,7 +72,7 @@ public class ProgrammingExerciseDeletionService {
         this.continuousIntegrationService = continuousIntegrationService;
         this.instanceMessageSendService = instanceMessageSendService;
         this.programmingExerciseTaskRepository = programmingExerciseTaskRepository;
-        this.repositoryVcsAccessTokenService = repositoryVcsAccessTokenService;
+        this.staffGitTokenService = staffGitTokenService;
         this.sharedQueueManagementService = sharedQueueManagementService;
         this.resultProcessingGate = new ProgrammingExerciseResultProcessingGate(distributedDataProvider);
         this.deletionsInProgress = distributedDataProvider.getExpiringMap(DELETIONS_IN_PROGRESS, DELETION_MARKER_TIME_TO_LIVE);
@@ -197,7 +197,7 @@ public class ProgrammingExerciseDeletionService {
         var programmingExerciseWithStudentParticipations = programmingExerciseRepository.findByIdWithStudentParticipationsAndSubmissionsElseThrow(programmingExerciseId);
         log.debug("Delete programming exercises with student participations: {}", programmingExerciseWithStudentParticipations.getStudentParticipations());
         // Remove the repository-scoped VCS access tokens before deleting the exercise (the exercise_id foreign key uses ON DELETE RESTRICT).
-        repositoryVcsAccessTokenService.deleteByExerciseId(programmingExerciseId);
+        staffGitTokenService.deleteByExerciseId(programmingExerciseId);
 
         // Deleted as late as possible: a build that was already running or whose result was already queued when the deletion started can still write a result for the
         // template or solution participation until here, and a result that remains would make the deletion of the exercise fail with a foreign key violation.

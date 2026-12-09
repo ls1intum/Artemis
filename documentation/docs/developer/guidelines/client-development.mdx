@@ -932,6 +932,25 @@ one in percentages or with its own pixel value.
 - A `tumaet-ui-splitter` sets `[gutterSize]="6"` and draws the grip from two 2px bars with a 1px gap, as
   `resizable-panels.component.css` does.
 
+### Pages with a bar at the bottom
+
+A page with a bar that must always be visible, such as the save bar of an exercise, owns its scrolling instead of sticking the bar to the bottom of a region that scrolls as a whole. A sticky bar lets the text scroll beneath it and runs the scrollbar behind it.
+
+The page is a column of two elements, defined in `layout.css`:
+
+```html
+<form class="page-scroll-layout">
+    <div class="page-scroll-layout__content" cdkScrollable>…</div>
+    <jhi-form-footer />
+    <!-- or any element with the class `page-bottom-bar` -->
+</form>
+```
+
+- `page-scroll-layout__content` scrolls and keeps the padding of the card, so a sticky headline bar inside it behaves as before. Give it `cdkScrollable`, so overlays and drag and drop follow its scrolling.
+- Inside a `scrollable-content` card (the course shell, the content of an exam) the layout fills the card and the card stops scrolling itself. The bar then sits at the bottom edge of the card and the dividers around the card stay visible. The card is the reference of the layout, so it does not matter how many elements are between the two.
+- Scroll code must target the scroll area of the page, not `#course-body-container`: `element.closest('.page-scroll-layout__content')`.
+- `page-bottom-bar` is `--title-bar-height` high and always stays on one line. Its container queries collapse labels (`page-bottom-bar-label`) below 48rem and hide information that is only nice to have (`page-bottom-bar-optional`) below 40rem. Mark a control with `page-bottom-bar-optional` only if the user does not need it: a hidden control that is part of a form still takes part in its validation.
+
 ### Data tables
 
 Every table that is the main content of a page or of a large dialog uses the same frame, so tables look and behave
