@@ -839,6 +839,16 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void readsAnEntryOfAMapHoweverLongItsOtherEntriesAre() {
+        // The entries of a map are reached in one pass over its brackets, so an unrelated entry of 1,100 characters does not hide the one after it.
+        String deps = "def deps = [current: '%s', legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']".formatted("x".repeat(1_100));
+        String gradleBuild = "ext { aresVersion = '2.2.1' }\n%s\ndependencies { testImplementation deps.legacy }\n".formatted(deps);
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+
+        assertThat(evaluate(sources, new BuildFiles(gradleBuild, null)).unsupportedReasons()).contains(new UnsupportedReason("build.gradle", UnsupportedReasonType.ARES_1));
+    }
+
+    @Test
     @Timeout(20)
     void readsAReferenceOfVeryManyNamesInTheSameStepsAsAShortOne() {
         // Keeping every name of a reference from one on would need the square of its length in characters, which a build file of 80 KB is enough for.
