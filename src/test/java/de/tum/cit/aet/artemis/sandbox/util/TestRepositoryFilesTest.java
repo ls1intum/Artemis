@@ -1031,6 +1031,26 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void readsAPomWhoseRootIsAPropertiesElement() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        // The properties of a POM are the children of its project or of a profile, so an element without a parent defines none, and reading it throws nothing.
+        String rootProperties = "<properties><ares.version>2.2.1</ares.version></properties>";
+
+        assertThat(TestRepositoryFiles.parseAresVersion(null, rootProperties)).isEmpty();
+        assertThat(evaluate(sources, new BuildFiles(null, rootProperties)).unsupportedReasons())
+                .contains(new UnsupportedReason("pom.xml", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
+    }
+
+    @Test
+    @Timeout(30)
+    void readsAPomOfVeryManyCommentsInTheSameStepsAsOneOfAFew() {
+        // The next opening of each kind is searched again only once it lies behind, so the POM is read once however many comments it holds.
+        String commented = "<project>" + "<!--x-->".repeat(120_000) + "<properties><ares.version>2.2.1</ares.version></properties></project>";
+
+        assertThat(TestRepositoryFiles.parseAresVersion(null, commented)).contains("2.2.1");
+    }
+
+    @Test
     @Timeout(30)
     void readsAPomOfVeryManyNestedElementsInTheSameStepsAsAShallowOne() {
         // The context of an element is kept while the elements are read, so no tag reads the ones above it again, which would be quadratic.

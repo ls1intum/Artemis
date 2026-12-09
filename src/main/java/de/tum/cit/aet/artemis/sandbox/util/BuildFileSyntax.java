@@ -478,7 +478,8 @@ final class BuildFileSyntax {
             }
             else if (tags.group(2).isEmpty()) {
                 String name = code.substring(tags.start() + 1, tags.end() - 1).split("[\\s/]", 2)[0];
-                boolean opener = element.equals(name) && parents.contains(elements.peekFirst());
+                String parent = elements.peekFirst();
+                boolean opener = element.equals(name) && parent != null && parents.contains(parent);
                 elements.addFirst(name);
                 opens.addFirst(opener);
                 open += opener ? 1 : 0;
@@ -658,13 +659,11 @@ final class BuildFileSyntax {
      */
     static boolean[] mavenCommentsAndCdata(String content) {
         boolean[] masked = new boolean[content.length()];
+        // The next opening of each kind, searched again only once it lies behind, so that the content is read once however many sections it holds.
+        int comment = content.indexOf(MAVEN_COMMENT_START);
+        int cdata = content.indexOf(MAVEN_CDATA_START);
         int index = 0;
-        while (index < content.length()) {
-            int comment = content.indexOf(MAVEN_COMMENT_START, index);
-            int cdata = content.indexOf(MAVEN_CDATA_START, index);
-            if (comment < 0 && cdata < 0) {
-                break;
-            }
+        while (comment >= 0 || cdata >= 0) {
             // Whichever starts first: the delimiter of the other kind within a section is part of its text, e.g. the <![CDATA[ of a comment.
             boolean isComment = cdata < 0 || (comment >= 0 && comment < cdata);
             String opening = isComment ? MAVEN_COMMENT_START : MAVEN_CDATA_START;
@@ -673,6 +672,12 @@ final class BuildFileSyntax {
             int close = content.indexOf(closing, start + opening.length());
             index = close < 0 ? content.length() : close + closing.length();
             Arrays.fill(masked, start, index, true);
+            if (comment >= 0 && comment < index) {
+                comment = content.indexOf(MAVEN_COMMENT_START, index);
+            }
+            if (cdata >= 0 && cdata < index) {
+                cdata = content.indexOf(MAVEN_CDATA_START, index);
+            }
         }
         return masked;
     }
