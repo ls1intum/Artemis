@@ -239,7 +239,7 @@ final class AresPolicyAnnotations {
         String masked = mask(source);
         String withoutComments = maskComments(source);
         JavaSourceIndex index = JavaSourceIndex.of(masked);
-        boolean simpleNameIsAres = simpleNameRefersToAres(index, packageDeclaresPolicy);
+        boolean simpleNameIsAres = index.simpleNameRefersTo(ARES_POLICY, packageDeclaresPolicy);
         Sources sources = new Sources(source, withoutComments, masked, index);
         List<Annotation> annotations = new ArrayList<>();
         Matcher names = POLICY_ANNOTATION_NAME.matcher(masked);
@@ -294,13 +294,6 @@ final class AresPolicyAnnotations {
             before--;
         }
         return before >= 0 && masked.charAt(before) == '.';
-    }
-
-    private static boolean simpleNameRefersToAres(JavaSourceIndex index, boolean packageDeclaresPolicy) {
-        List<String> imported = index.importedTypes("Policy");
-        boolean importsAresPolicy = imported.contains(ARES_POLICY);
-        boolean importsOtherPolicy = imported.stream().anyMatch(type -> !ARES_POLICY.equals(type));
-        return importsAresPolicy || (!importsOtherPolicy && !packageDeclaresPolicy && index.importsOnDemand(ARES_POLICY.substring(0, ARES_POLICY.lastIndexOf('.'))));
     }
 
     /**

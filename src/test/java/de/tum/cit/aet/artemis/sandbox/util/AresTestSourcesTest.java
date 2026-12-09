@@ -77,6 +77,32 @@ class AresTestSourcesTest {
     }
 
     @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAPackageDeclarationWithVeryManyDotsQuickly() {
+        // The name is read possessively and only from the start of a line, so neither a long name nor many lines that start like one are read again.
+        String longName = "package a" + " . a".repeat(100_000) + " .\nclass SortingTest {\n}\n";
+        String manyStarts = "package x\n".repeat(50_000) + "class SortingTest {\n}\n";
+
+        assertThat(analyze(longName).topLevelTypes()).singleElement().satisfies(type -> assertThat(type.qualifiedName()).isEqualTo("SortingTest"));
+        assertThat(analyze(manyStarts).topLevelTypes()).singleElement().satisfies(type -> assertThat(type.qualifiedName()).isEqualTo("SortingTest"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "package de.example;", "package de /* note */ . example;", "package de\n    . example\n;", "package/* a */de// b\n.example;" })
+    void aPackageNameMayHaveWhitespaceAndCommentsAroundItsDots(String packageDeclaration) {
+        AresTestSources.Summary summary = analyze(packageDeclaration + "\n\nclass SortingTest {\n}\n");
+
+        assertThat(summary.topLevelTypes()).singleElement().satisfies(type -> assertThat(type.qualifiedName()).isEqualTo("de.example.SortingTest"));
+        assertThat(AresTestSources.aresNamedTopLevelTypes(packageDeclaration + "\n\npublic @interface Policy {\n}\n")).containsExactly("de.example.Policy");
+    }
+
+    @Test
+    void aPackageNameWithAnEmptyPartIsNoPackageName() {
+        assertThat(analyze("package de..example;\n\nclass SortingTest {\n}\n").topLevelTypes()).singleElement()
+                .satisfies(type -> assertThat(type.qualifiedName()).isEqualTo("SortingTest"));
+    }
+
+    @Test
     void aFileWithoutPackageNamesItsTypesWithoutOne() {
         AresTestSources.Summary summary = analyze("class SortingTest extends de.example.BaseTest {\n\n    @org.junit.jupiter.api.Test\n    void sorts() {\n    }\n}\n");
 
@@ -128,6 +154,18 @@ class AresTestSourcesTest {
             assertThat(type.qualifiedName()).isEqualTo("de.example.SortingTest");
             assertThat(type.containsTests()).isTrue();
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "class SortingTest<T extends @A({1}) Object> extends BaseTest {", "class SortingTest<@A({1}) T> extends BaseTest {",
+            "class SortingTest extends @A BaseTest {", "class SortingTest extends @A({1}) BaseTest {", "class SortingTest extends de.example.@A BaseTest {",
+            "class SortingTest<T extends @A(x = 1 > 0) Object> extends BaseTest {", "class SortingTest<T extends de.example.@A Object> extends BaseTest {",
+            "class SortingTest<@A(@B({1})) T> extends BaseTest {", "class SortingTest extends de.example. @A(x = \"(\") BaseTest {" })
+    void anAnnotatedHeaderStillNamesItsSuperclass(String header) {
+        // Type annotations may stand in the type parameters and before the superclass or its simple name (JLS 9.7.4), with arguments that contain braces.
+        AresTestSources.Summary summary = analyze("package de.example;\n\n" + header + "\n}\n");
+
+        assertThat(summary.topLevelTypes()).singleElement().satisfies(type -> assertThat(type.superclass()).containsExactly("de.example.BaseTest"));
     }
 
     @Test

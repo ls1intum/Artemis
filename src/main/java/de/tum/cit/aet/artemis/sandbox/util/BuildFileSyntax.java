@@ -13,6 +13,7 @@ import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
@@ -31,13 +32,19 @@ final class BuildFileSyntax {
 
     private static final String ARES_1_ARTIFACT = "artemis-java-test-sandbox";
 
+    /** The Ares 1 artifact up to the end of the string that names it, with an optional version, e.g. {@code artemis-java-test-sandbox:1.13.0'}. */
+    private static final String ARES_1_ARTIFACT_TO_STRING_END = ARES_1_ARTIFACT + "\\s*+(?::[^'\"\\s]*+)?['\"]";
+
     /**
-     * The Ares 1 library in the notation of a Gradle dependency: the artifact of a coordinate, e.g. {@code 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'},
-     * whose opening quote is the group {@code coordinate}, or a {@code name} entry, also with a quoted key, e.g. {@code name: 'artemis-java-test-sandbox'} or
-     * {@code 'name': 'artemis-java-test-sandbox'}. The bare name in another string, e.g. in {@code println 'artemis-java-test-sandbox'}, is none.
+     * The Ares 1 library in the coordinate of a Gradle dependency, e.g. {@code 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'}. The bare name in another
+     * string, e.g. in {@code println 'artemis-java-test-sandbox'}, is none.
      */
-    private static final Pattern GRADLE_ARES_1_NOTATION = Pattern.compile(
-            "(?:(?<coordinate>['\"])[^'\"\\s:]++\\s*+:\\s*+|(?<![\\w$'\"])(?:name|'name'|\"name\")\\s*+:\\s*+['\"]\\s*+)" + ARES_1_ARTIFACT + "\\s*+(?::[^'\"\\s]*+)?['\"]");
+    private static final Pattern GRADLE_ARES_1_COORDINATE = Pattern.compile("['\"][^'\"\\s:]++\\s*+:\\s*+" + ARES_1_ARTIFACT_TO_STRING_END);
+
+    /** The Ares 1 library in the {@code name} entry of a Gradle dependency, also with a quoted key, e.g. {@code name: 'artemis-java-test-sandbox'}. */
+    private static final Pattern GRADLE_ARES_1_NAME_ENTRY = Pattern.compile("(?<![\\w$'\"])(?:name|'name'|\"name\")\\s*+:\\s*+['\"]\\s*+" + ARES_1_ARTIFACT_TO_STRING_END);
+
+    private static final String TRIPLE_DOUBLE_QUOTE = "\"\"\"";
 
     /**
      * The start of a block that declares dependencies, e.g. {@code dependencies {} also in {@code subprojects}, or {@code dependencies({}, or of a call
@@ -67,10 +74,10 @@ final class BuildFileSyntax {
     private static final int INTERPOLATION = 4;
 
     /** The delimiter that opens a string that interpolates, by its kind. */
-    private static final List<String> OPENING_DELIMITERS = List.of("\"", "\"\"\"", "/", "$/");
+    private static final List<String> OPENING_DELIMITERS = List.of("\"", TRIPLE_DOUBLE_QUOTE, "/", "$/");
 
     /** The delimiter that closes a string that interpolates, by its kind. */
-    private static final List<String> CLOSING_DELIMITERS = List.of("\"", "\"\"\"", "/", "/$");
+    private static final List<String> CLOSING_DELIMITERS = List.of("\"", TRIPLE_DOUBLE_QUOTE, "/", "/$");
 
     /** How far before a value Artemis looks for the name it is assigned to, or for the map or arguments a {@code name} entry is in. */
     private static final int MAX_VALUE_DISTANCE = 1_000;
@@ -119,6 +126,15 @@ final class BuildFileSyntax {
 
     private static final Pattern MAVEN_PROFILES_END = Pattern.compile("</profiles\\s*+>");
 
+    /**
+     * A notation of the Ares 1 library in a Gradle build.
+     *
+     * @param start      the offset of its match
+     * @param coordinate whether it is a coordinate rather than a {@code name} entry
+     */
+    private record Notation(int start, boolean coordinate) {
+    }
+
     private BuildFileSyntax() {
         throw new UnsupportedOperationException("Utility class");
     }
@@ -136,15 +152,17 @@ final class BuildFileSyntax {
     }
 
     /**
-     * Whether the Gradle build declares a dependency on Ares 1: its notation, see {@link #GRADLE_ARES_1_NOTATION}, lies in a declaration of dependencies,
-     * see {@link #GRADLE_DEPENDENCY_DECLARATIONS}, or is the value of a name such a declaration uses, e.g. {@code def ares1 = '...'} with
-     * {@code testImplementation ares1}. A notation elsewhere, e.g. in {@code println 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'} of a task, declares
-     * none.
+     * Whether the Gradle build declares a dependency on Ares 1: its notation, see {@link #GRADLE_ARES_1_COORDINATE} and {@link #GRADLE_ARES_1_NAME_ENTRY},
+     * lies in a declaration of dependencies, see {@link #GRADLE_DEPENDENCY_DECLARATIONS}, or is the value of a name such a declaration uses, e.g.
+     * {@code def ares1 = '...'} with {@code testImplementation ares1}. A notation elsewhere, e.g. in
+     * {@code println 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'} of a task, declares none.
      */
     private static boolean gradleDeclaresAres1Dependency(String gradleBuild) {
         boolean[] comments = gradleComments(gradleBuild);
         String withoutComments = withoutMarked(gradleBuild, comments);
-        List<MatchResult> notations = GRADLE_ARES_1_NOTATION.matcher(withoutComments).results().toList();
+        // Each notation is judged on its own, so finding the two forms separately only finds each of them.
+        List<Notation> notations = Stream.concat(GRADLE_ARES_1_COORDINATE.matcher(withoutComments).results().map(coordinate -> new Notation(coordinate.start(), true)),
+                GRADLE_ARES_1_NAME_ENTRY.matcher(withoutComments).results().map(nameEntry -> new Notation(nameEntry.start(), false))).toList();
         if (notations.isEmpty()) {
             return false;
         }
@@ -195,12 +213,11 @@ final class BuildFileSyntax {
     }
 
     /**
-     * @param notation a match of {@link #GRADLE_ARES_1_NOTATION}
      * @return the name the notation is the value of: for a coordinate the name right before it, e.g. {@code ares1} of {@code def ares1 = '...'}, and for a
      *         {@code name} entry the name of the map or arguments it is in, e.g. {@code ares1} of {@code def ares1 = [name: '...']}; empty if there is none
      */
-    private static Optional<String> valueName(String withoutComments, boolean[] noCode, MatchResult notation) {
-        int bracket = notation.group("coordinate") != null ? notation.start() : openingBracketBefore(withoutComments, noCode, notation.start());
+    private static Optional<String> valueName(String withoutComments, boolean[] noCode, Notation notation) {
+        int bracket = notation.coordinate() ? notation.start() : openingBracketBefore(withoutComments, noCode, notation.start());
         if (bracket < 0) {
             return Optional.empty();
         }
@@ -211,7 +228,10 @@ final class BuildFileSyntax {
             value--;
         }
         Matcher name = GRADLE_VALUE_NAME.matcher(withoutComments).useTransparentBounds(true).region(Math.max(0, value - MAX_VALUE_DISTANCE), value);
-        return name.find() ? Optional.of(name.group(1) != null ? name.group(1) : name.group(2)) : Optional.empty();
+        if (!name.find()) {
+            return Optional.empty();
+        }
+        return Optional.of(name.group(name.group(1) != null ? 1 : 2));
     }
 
     /** @return the offset of the bracket of the map or arguments that the code at the offset is in, or -1 if there is none close before it */
@@ -394,7 +414,8 @@ final class BuildFileSyntax {
     }
 
     /**
-     * @return for each character of a Gradle build file whether it belongs to a {@code //} or {@code /* *}{@code /} comment; strings are code here
+     * @return for each character of a Gradle build file whether it belongs to a {@code //} or {@code /* *}{@code /} comment; strings are code here, but
+     *         not the comments in their interpolations, e.g. in {@code "${ /* note *}{@code / ares1 }"}
      */
     static boolean[] gradleComments(String content) {
         return gradleNonCode(content, false, null);
@@ -416,18 +437,19 @@ final class BuildFileSyntax {
             int end = endOfComment(content, index);
             boolean marked = true;
             if (end < 0) {
-                end = endOfStringLiteral(content, index, previous, unclosedSlashy, interpolated);
+                // Where strings are code, the comments in their interpolations are marked as they are read.
+                end = endOfStringLiteral(content, index, previous, unclosedSlashy, interpolated, strings ? null : comment);
                 if (end >= 0) {
                     previous = "\"";
                     marked = strings;
                 }
             }
-            if (end >= 0) {
-                Arrays.fill(comment, index, end, marked);
-            }
-            else {
+            if (end < 0) {
                 end = endOfCodeToken(content, index);
                 previous = tokenAfter(previous, content.substring(index, end));
+            }
+            else if (marked) {
+                Arrays.fill(comment, index, end, true);
             }
             index = end;
         }
@@ -452,20 +474,21 @@ final class BuildFileSyntax {
      * @param previous       the last token of code before {@code index}, which decides whether a {@code /} opens a slashy string
      * @param unclosedSlashy whether a slashy string ({@code /.../}) or a dollar slashy string ({@code $/.../$}) before {@code index} was not closed; set here
      * @param interpolated   if not null, marked for each character of code in an interpolation of the string, see {@link #endOfInterpolatingString}
+     * @param comments       if not null, marked for each character of a comment in an interpolation of the string
      * @return the offset after a quoted or slashy string that starts at {@code index}, or -1 if none starts there
      */
-    private static int endOfStringLiteral(String content, int index, String previous, boolean[] unclosedSlashy, boolean[] interpolated) {
+    private static int endOfStringLiteral(String content, int index, String previous, boolean[] unclosedSlashy, boolean[] interpolated, boolean[] comments) {
         if (content.charAt(index) == '\'') {
             String delimiter = content.startsWith("'''", index) ? "'''" : "'";
             return endOfString(content, index + delimiter.length(), delimiter);
         }
         int kind = interpolatingStringAt(content, index, previous);
         if (kind == DOUBLE_QUOTED || kind == TRIPLE_DOUBLE_QUOTED) {
-            return endOfInterpolatingString(content, index, kind, interpolated);
+            return endOfInterpolatingString(content, index, kind, interpolated, comments);
         }
         if (kind >= 0) {
             int slashy = kind - SLASHY;
-            int end = unclosedSlashy[slashy] ? -1 : endOfInterpolatingString(content, index, kind, interpolated);
+            int end = unclosedSlashy[slashy] ? -1 : endOfInterpolatingString(content, index, kind, interpolated, comments);
             unclosedSlashy[slashy] = end < 0;
             return end;
         }
@@ -477,7 +500,7 @@ final class BuildFileSyntax {
      * @return the kind of the string that interpolates and starts at {@code index}, e.g. {@link #DOUBLE_QUOTED}, or -1 if none starts there
      */
     private static int interpolatingStringAt(String content, int index, String previous) {
-        if (content.startsWith("\"\"\"", index)) {
+        if (content.startsWith(TRIPLE_DOUBLE_QUOTE, index)) {
             return TRIPLE_DOUBLE_QUOTED;
         }
         if (content.charAt(index) == '"') {
@@ -536,26 +559,27 @@ final class BuildFileSyntax {
     /**
      * Finds the end of a string that interpolates and reads its interpolations as code, so that a string, a comment or a brace within an interpolation
      * does not end it, e.g. in {@code "${"note" ? ares1 : ''}"} or {@code "${({ -> '' })() + ares1}"}. Strings within interpolations are kept on a stack
-     * instead of being read recursively, so deep nesting neither overflows nor reads a character twice. Each kind escapes as Groovy does: in quotes a
-     * backslash escapes the next character, in a slashy string only {@code \/} is an escape, and in a dollar slashy string {@code $/$}, {@code $/} and a run
-     * of dollar signs are, of which a run never starts an interpolation, e.g. {@code $$hint}. A slashy string that is not closed, which Groovy rejects,
+     * instead of being read recursively, so deep nesting neither overflows nor reads a character twice. Each kind escapes as Groovy does, see
+     * {@link #endOfEscape} and {@link #endOfDollarSlashyEscape}. A slashy string that is not closed, which Groovy rejects,
      * leaves later ones of its kind to be read as code, see {@link #gradleNonCode}, so the rest of the file is read at most once for each kind.
      *
      * @param from         the offset of the opening delimiter
      * @param kind         the kind of the string, e.g. {@link #DOUBLE_QUOTED}
      * @param interpolated if not null, marked for each character of code in an interpolation, e.g. {@code ares1} in {@code "${ares1}"} or
      *                         {@code "$ares1"}, but not in a string or comment within it; an interpolation that is not closed marks nothing
+     * @param comments     if not null, marked for each character of a comment in an interpolation; an interpolation that is not closed marks nothing
      * @return the offset after the closing delimiter; the end of the content for a quoted string that is not closed, and -1 for a slashy string that is
      *         not closed, whose {@code /} is then read as code
      */
-    private static int endOfInterpolatingString(String content, int from, int kind, boolean[] interpolated) {
+    private static int endOfInterpolatingString(String content, int from, int kind, boolean[] interpolated, boolean[] comments) {
         Deque<Frame> frames = new ArrayDeque<>();
         frames.push(new Frame(kind));
         int index = from + OPENING_DELIMITERS.get(kind).length();
         // The offset of the outermost interpolation that is open, whose marks are cleared if the string is not closed.
         int openInterpolation = -1;
         while (index < content.length()) {
-            int next = frames.element().kind == INTERPOLATION ? stepInInterpolation(content, index, frames, interpolated) : stepInString(content, index, frames, interpolated);
+            int next = frames.element().kind == INTERPOLATION ? stepInInterpolation(content, index, frames, interpolated, comments)
+                    : stepInString(content, index, frames, interpolated);
             if (frames.isEmpty()) {
                 return next;
             }
@@ -568,12 +592,14 @@ final class BuildFileSyntax {
             index = next;
         }
         if (kind == SLASHY || kind == DOLLAR_SLASHY) {
-            // The string is read as code instead.
+            // The string is read as code instead, which finds its comments again.
             fill(interpolated, from, content.length(), false);
+            fill(comments, from, content.length(), false);
             return -1;
         }
         if (openInterpolation >= 0) {
             fill(interpolated, openInterpolation, content.length(), false);
+            fill(comments, openInterpolation, content.length(), false);
         }
         return content.length();
     }
@@ -585,57 +611,87 @@ final class BuildFileSyntax {
      * @return the offset after what was read
      */
     private static int stepInString(String content, int index, Deque<Frame> frames, boolean[] interpolated) {
-        int kind = frames.element().kind;
-        char character = content.charAt(index);
-        if ((kind == DOUBLE_QUOTED || kind == TRIPLE_DOUBLE_QUOTED) && character == '\\') {
-            return index + 2;
+        Frame string = frames.element();
+        int escape = endOfEscape(content, index, string);
+        if (escape >= 0) {
+            return escape;
         }
-        if (kind == SLASHY && content.startsWith("\\/", index)) {
-            return index + 2;
-        }
-        if (kind == DOLLAR_SLASHY && content.startsWith("$/", index)) {
-            return index + (content.startsWith("$/$", index) ? 3 : 2);
-        }
-        if (kind == DOLLAR_SLASHY && content.startsWith("$$", index)) {
-            int end = index;
-            while (end < content.length() && content.charAt(end) == '$') {
-                end++;
-            }
-            return end;
-        }
-        String closing = CLOSING_DELIMITERS.get(kind);
+        String closing = CLOSING_DELIMITERS.get(string.kind);
         if (content.startsWith(closing, index)) {
             frames.pop();
             return index + closing.length();
         }
-        if (kind == DOUBLE_QUOTED && character == '\n') {
+        if (string.kind == DOUBLE_QUOTED && content.charAt(index) == '\n') {
             frames.pop();
             return index + 1;
         }
         if (content.startsWith("${", index)) {
+            string.interpolating = true;
             frames.push(new Frame(INTERPOLATION));
             return index + 2;
         }
         int end = index + 1;
-        if (character == '$' && end < content.length() && content.charAt(end) != '$' && Character.isJavaIdentifierStart(content.charAt(end))) {
+        if (content.charAt(index) == '$' && end < content.length() && content.charAt(end) != '$' && Character.isJavaIdentifierStart(content.charAt(end))) {
             while (end < content.length() && (Character.isLetterOrDigit(content.charAt(end)) || content.charAt(end) == '_' || content.charAt(end) == '.')) {
                 end++;
             }
             fill(interpolated, index + 1, end, true);
+            string.interpolating = true;
         }
         return end;
     }
 
     /**
-     * Reads the code of the interpolation on top of the frames at {@code index}: a comment or a single-quoted string, which are skipped, a string that
-     * interpolates, which pushes its frame, the brace that closes the interpolation, which pops it, or a token of code, which is marked.
+     * @param string the string the escape would be in
+     * @return the offset after the escape that starts at {@code index}, or -1 if none does: in quotes a backslash escapes the next character, and in a
+     *         slashy string only {@code \/} is an escape
+     */
+    private static int endOfEscape(String content, int index, Frame string) {
+        if (string.kind == SLASHY) {
+            return content.startsWith("\\/", index) ? index + 2 : -1;
+        }
+        if (string.kind == DOLLAR_SLASHY) {
+            return endOfDollarSlashyEscape(content, index, string.interpolating);
+        }
+        return content.charAt(index) == '\\' ? index + 2 : -1;
+    }
+
+    /**
+     * In a dollar slashy string {@code $/$}, {@code $/} and a run of dollar signs are escapes. Groovy reads such a run as text as long as the string has
+     * not interpolated, e.g. in {@code $/$$${ares1}/$}. Once it has, Groovy pairs the dollar signs of a run from the left, so the last one of an odd run
+     * starts an interpolation, e.g. in {@code $/${''}$$${ares1}/$}.
+     *
+     * @param interpolating whether the string has interpolated before {@code index}
+     * @return the offset after the escape that starts at {@code index}, or -1 if none does
+     */
+    private static int endOfDollarSlashyEscape(String content, int index, boolean interpolating) {
+        if (content.startsWith("$/", index)) {
+            return index + (content.startsWith("$/$", index) ? 3 : 2);
+        }
+        if (!content.startsWith("$$", index)) {
+            return -1;
+        }
+        int end = index;
+        while (end < content.length() && content.charAt(end) == '$') {
+            end++;
+        }
+        boolean lastStartsInterpolation = interpolating && (end - index) % 2 == 1 && end < content.length()
+                && (content.charAt(end) == '{' || Character.isJavaIdentifierStart(content.charAt(end)));
+        return lastStartsInterpolation ? end - 1 : end;
+    }
+
+    /**
+     * Reads the code of the interpolation on top of the frames at {@code index}: a comment, which is marked in {@code comments}, a single-quoted string,
+     * which is skipped, a string that interpolates, which pushes its frame, the brace that closes the interpolation, which pops it, or a token of code,
+     * which is marked in {@code interpolated}.
      *
      * @return the offset after what was read
      */
-    private static int stepInInterpolation(String content, int index, Deque<Frame> frames, boolean[] interpolated) {
+    private static int stepInInterpolation(String content, int index, Deque<Frame> frames, boolean[] interpolated, boolean[] comments) {
         Frame interpolation = frames.element();
         int end = endOfComment(content, index);
         if (end >= 0) {
+            fill(comments, index, end, true);
             return end;
         }
         char character = content.charAt(index);
@@ -727,6 +783,9 @@ final class BuildFileSyntax {
 
         /** For an interpolation, the last token of its code, which decides whether a {@code /} opens a slashy string; an expression follows its start. */
         private String previous = "{";
+
+        /** For a string, whether it has interpolated, which changes how a dollar slashy string reads a run of dollar signs. */
+        private boolean interpolating;
 
         private Frame(int kind) {
             this.kind = kind;
