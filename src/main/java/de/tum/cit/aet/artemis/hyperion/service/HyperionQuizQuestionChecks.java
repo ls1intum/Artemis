@@ -121,10 +121,11 @@ final class HyperionQuizQuestionChecks {
     /**
      * A reference to an answer option by its position, letter or number, which the shuffled order of the options makes wrong: "die erste Option",
      * "der letzten Antwort", "die vorherige Antwortmöglichkeit", "Option B", "Antwort 3", "the second option", "answer C". A letter counts only in
-     * capitals, and a number only after "Option", so that "die Antwort 4" naming a value is no reference.
+     * capitals, and a number only after "Option", so that "die Antwort 4" naming a value is no reference. An umlaut matches both as one character and
+     * as a letter followed by a combining mark.
      */
     private static final Pattern POSITION_REFERENCE = Pattern.compile(GERMAN_POSITION + GERMAN_OPTION + "|" + ENGLISH_POSITION + "|" + OPTION_NUMBER + "|" + OPTION_LETTER,
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.CANON_EQ);
 
     /** A German ordinal of one of the first four or the last position with its ending, such as "erste" or "letzten", and the whitespace after it. */
     private static final String GERMAN_STEM_POSITION = "\\b(?:erst|zweit|dritt|viert|letzt)(?:e|en|er|es|em)\\s+";
@@ -138,11 +139,12 @@ final class HyperionQuizQuestionChecks {
     /**
      * A reference of the question text to an answer option by its position, which the shuffled order of the options makes wrong: "the second
      * answer", "die erste Antwort". Only ordinals before "option" or "answer" count, and not when a complement follows, as in "the first option of
-     * the form", since the text may name the options of what it asks about.
+     * the form", since the text may name the options of what it asks about. An umlaut matches both as one character and as a letter
+     * followed by a combining mark.
      */
     private static final Pattern STEM_POSITION_REFERENCE = Pattern.compile(
             GERMAN_STEM_POSITION + "(?:option|antwort(?:option|möglichkeit)?)\\b" + GERMAN_COMPLEMENT + "|" + ENGLISH_STEM_POSITION,
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.CANON_EQ);
 
     /** A LaTeX command such as {@code \leq} or {@code \frac}. */
     private static final Pattern LATEX_COMMAND = Pattern.compile("\\\\[A-Za-z]{2,}");
