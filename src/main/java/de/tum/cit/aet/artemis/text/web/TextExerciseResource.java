@@ -166,7 +166,7 @@ public class TextExerciseResource {
     @GetMapping("text-exercises/{exerciseId}")
     @EnforceAtLeastTutorInExercise
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
-    @Operation(summary = "Get a text exercise", description = "Returns all fields of a text exercise. Exercises of exams cannot be read with a personal access token.")
+    @Operation(summary = "Get a text exercise", description = "Returns all fields of a text exercise. Exercises of exams cannot be read with an agent token.")
     public ResponseEntity<TextExerciseResponseDTO> getTextExercise(@PathVariable Long exerciseId, @RequestParam(defaultValue = "false") boolean withPlagiarismDetectionConfig) {
         return loadTextExerciseDetails(exerciseId, withPlagiarismDetectionConfig, false);
     }
