@@ -95,7 +95,7 @@
         "parse5": "8.1.1",
         "postcss": "catalog:",
         "postcss-html": "2.0.1",
-        "prettier": "3.10.1",
+        "prettier": "3.10.2",
         "semver": "catalog:",
         "stylelint": "catalog:",
         "stylelint-config-html": "2.0.0",
