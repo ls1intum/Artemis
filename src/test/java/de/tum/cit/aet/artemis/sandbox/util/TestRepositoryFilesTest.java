@@ -799,6 +799,14 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\next.ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'" + "\\ndependencies { testImplementation project.ext.ares1 }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef legacy = [a: [b: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']]\\ndef other = [legacy: [a: [b: 'x:y:1']]]"
                     + "\\ndependencies { testImplementation other.legacy.a.b }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(/${ deps . current }/) }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(/${ deps . legacy }/) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [:]\\ndeps.legacy = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'"
+                    + "\\ndependencies { testImplementation deps.legacy }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [:]\\ndeps.legacy = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'"
+                    + "\\ndependencies { testImplementation deps.current }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndependencies { def note = 'a name: /artemis-java-test-sandbox/ b' }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef legacy = $/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/$\\ndependencies { testImplementation legacy }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
