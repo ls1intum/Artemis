@@ -313,7 +313,7 @@ public class SandboxActivationService {
      *
      * @return the state, if it is supported
      */
-    private static SandboxState requireSupported(SandboxState state) {
+    static SandboxState requireSupported(SandboxState state) {
         if (state.status() == SandboxStatus.UNSUPPORTED) {
             String reasons = state.unsupportedReasons().stream().map(reason -> reason.type() + " (" + reason.location() + ")").distinct().reduce((a, b) -> a + ", " + b).orElse("");
             throw new BadRequestAlertException("The sandbox cannot be managed automatically for this tests repository: " + reasons, ENTITY_NAME, "sandboxUnsupportedRepository");
@@ -332,7 +332,7 @@ public class SandboxActivationService {
     static TestRepositoryFiles.AnnotationDecision annotationStatesBeforeLastDeactivation(Repository repository) {
         try (Git git = new Git(repository)) {
             for (RevCommit commit : git.log().call()) {
-                if (commit.getParentCount() > 0 && commit.getFullMessage().contains(SandboxTestRepositoryService.ACTION_TRAILER + DEACTIVATE_ACTION)) {
+                if (commit.getParentCount() > 0 && commit.getFooterLines(SandboxTestRepositoryService.ACTION_TRAILER_KEY).contains(DEACTIVATE_ACTION)) {
                     Map<String, Boolean> states = annotationStatesBefore(repository, commit);
                     if (states.containsValue(true)) {
                         return decision(states);

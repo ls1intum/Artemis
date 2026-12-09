@@ -1,0 +1,143 @@
+package de.tum.cit.aet.artemis.sandbox.util;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Keeps the comments of a policy file when the policy editor writes the file again ({@link PolicyDocuments#render}).
+ * <p>
+ * The comments at the top of the file stay at the top, and those at its end stay at its end. Every other block of comment lines stays above the line it was
+ * written above, as long as the written file still contains that line: a key, found by the keys it is nested in, or a list entry with the same values. A
+ * comment above an entry that the change removes or edits describes the old entry, so it is dropped with it. A comment behind a value on the same line is
+ * not kept, because the values are written anew.
+ */
+final class PolicyFileComments {
+
+    /** The quotes YAML puts around a string, which do not change the value the comment describes. */
+    private static final Pattern QUOTES = Pattern.compile("[\"']");
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
+    /** A key or list entry that encloses the lines below it, by the indentation of its line. */
+    private record Level(int indent, String label) {
+    }
+
+    private PolicyFileComments() {
+        throw new UnsupportedOperationException("Utility class");
+    }
+
+    /**
+     * @param previous the current content of the file; null for a new file
+     * @param written  the content the editor writes, without comments
+     * @return the written content with the comments of the current content
+     */
+    static String keep(@Nullable String previous, String written) {
+        if (previous == null) {
+            return written;
+        }
+        List<String> previousLines = previous.lines().toList();
+        StringBuilder result = new StringBuilder();
+        int firstContent = 0;
+        while (firstContent < previousLines.size() && isCommentOrBlank(previousLines.get(firstContent))) {
+            result.append(previousLines.get(firstContent).stripTrailing()).append('\n');
+            firstContent++;
+        }
+        List<String> previousContent = previousLines.subList(firstContent, previousLines.size());
+        Map<List<String>, List<String>> commentsAbove = new HashMap<>();
+        List<String> pending = new ArrayList<>();
+        List<List<String>> previousPaths = paths(previousContent);
+        for (int index = 0; index < previousContent.size(); index++) {
+            String trimmed = previousContent.get(index).strip();
+            if (trimmed.startsWith("#")) {
+                pending.add(trimmed);
+            }
+            else if (!trimmed.isEmpty() && !pending.isEmpty()) {
+                commentsAbove.computeIfAbsent(previousPaths.get(index), _ -> new ArrayList<>()).addAll(pending);
+                pending.clear();
+            }
+        }
+        List<String> writtenLines = written.lines().toList();
+        List<List<String>> writtenPaths = paths(writtenLines);
+        for (int index = 0; index < writtenLines.size(); index++) {
+            String line = writtenLines.get(index);
+            List<String> comments = commentsAbove.remove(writtenPaths.get(index));
+            if (comments != null) {
+                String indent = line.substring(0, indentOf(line));
+                comments.forEach(comment -> result.append(indent).append(comment).append('\n'));
+            }
+            result.append(line).append('\n');
+        }
+        pending.forEach(comment -> result.append(comment).append('\n'));
+        return result.toString();
+    }
+
+    /**
+     * @return for each line, the labels of the keys and list entries that enclose it, ending with its own; empty for a blank line or a comment
+     */
+    private static List<List<String>> paths(List<String> lines) {
+        List<List<String>> paths = new ArrayList<>();
+        Deque<Level> enclosing = new ArrayDeque<>();
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
+            if (isCommentOrBlank(line)) {
+                paths.add(List.of());
+                continue;
+            }
+            int indent = indentOf(line);
+            while (!enclosing.isEmpty() && enclosing.peekLast().indent() >= indent) {
+                enclosing.removeLast();
+            }
+            String content = line.strip();
+            String label = content.startsWith("-") ? entryLabel(lines, index, indent) : key(content);
+            enclosing.addLast(new Level(indent, label));
+            paths.add(enclosing.stream().map(Level::label).toList());
+        }
+        return paths;
+    }
+
+    /**
+     * @return the values of the list entry that starts at the line: its lines and the more indented lines below it, without quotes and comment lines
+     */
+    private static String entryLabel(List<String> lines, int start, int indent) {
+        StringBuilder entry = new StringBuilder(lines.get(start).strip());
+        for (int index = start + 1; index < lines.size(); index++) {
+            String line = lines.get(index);
+            if (isCommentOrBlank(line)) {
+                continue;
+            }
+            if (indentOf(line) <= indent) {
+                break;
+            }
+            entry.append(' ').append(line.strip());
+        }
+        return WHITESPACE.matcher(QUOTES.matcher(entry).replaceAll("")).replaceAll(" ");
+    }
+
+    /**
+     * @return the key of a line of a mapping, e.g. {@code regardingThreadCreations} for {@code regardingThreadCreations: [ ]}; the whole line if it has no key
+     */
+    private static String key(String content) {
+        int colon = content.indexOf(':');
+        return colon < 0 ? content : content.substring(0, colon).strip();
+    }
+
+    private static boolean isCommentOrBlank(String line) {
+        String trimmed = line.strip();
+        return trimmed.isEmpty() || trimmed.startsWith("#");
+    }
+
+    private static int indentOf(String line) {
+        int indent = 0;
+        while (indent < line.length() && Character.isWhitespace(line.charAt(indent))) {
+            indent++;
+        }
+        return indent;
+    }
+}

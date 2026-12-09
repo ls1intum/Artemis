@@ -61,13 +61,20 @@ public class SandboxTestRepositoryService {
 
     private static final Logger log = LoggerFactory.getLogger(SandboxTestRepositoryService.class);
 
+    private static final String COMMIT_TRAILER_KEY = "Changed-by";
+
+    private static final String COMMIT_TRAILER_VALUE = "Artemis Sandbox";
+
     /** Marks the commits of this service whose push processing it runs itself, so a retry can tell an unprocessed change of its own from any other commit. */
-    private static final String COMMIT_TRAILER = "Changed-by: Artemis Sandbox";
+    private static final String COMMIT_TRAILER = COMMIT_TRAILER_KEY + ": " + COMMIT_TRAILER_VALUE;
 
     /**
-     * Records what a commit of this service did. Activating looks up the last deactivation by it, to restore the annotations as they were before.
+     * Records what a commit of this service did. Activating looks up the last deactivation by it, to restore the annotations as they were before. It is read
+     * from the trailers of a commit only, because the message above them may be written by an instructor and say anything.
      */
-    public static final String ACTION_TRAILER = "Sandbox-Action: ";
+    public static final String ACTION_TRAILER_KEY = "Sandbox-Action";
+
+    private static final String ACTION_TRAILER = ACTION_TRAILER_KEY + ": ";
 
     /**
      * The sandbox commits whose push processing has not completed, by exercise id and commit hash. An entry is added before the commit is pushed and removed only
@@ -122,6 +129,22 @@ public class SandboxTestRepositoryService {
      * @return the configuration after the change
      */
     public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change) {
+        return changeTestRepository(exercise, user, commitMessage, action, "", change);
+    }
+
+    /**
+     * Like {@link #changeTestRepository(ProgrammingExercise, User, String, String, Consumer)}, with further trailers for the commit.
+     *
+     * @param exercise      the programming exercise
+     * @param user          the acting user, who authors the commit
+     * @param commitMessage the message of the commit
+     * @param action        what the change does, recorded in the commit
+     * @param trailers      further trailer lines of the commit, each ending with a line break; empty for none
+     * @param change        changes the files of the checkout
+     * @return the configuration after the change
+     */
+    public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers,
+            Consumer<Repository> change) {
         LocalVCRepositoryUri testRepositoryUri = configurationService.testRepositoryUri(exercise);
         String branch = configurationService.repositoryBranch(exercise);
         Repository repository = null;
@@ -135,8 +158,8 @@ public class SandboxTestRepositoryService {
             boolean changed = gitService.stageAllChanges(repository);
             requireStagedPolicyFiles(repository);
             if (changed) {
-                String trailers = "\n\n" + ACTION_TRAILER + action + "\n" + COMMIT_TRAILER;
-                String commitHash = gitService.commitStagedChanges(repository, commitMessage + trailers, user);
+                String allTrailers = "\n\n" + trailers + ACTION_TRAILER + action + "\n" + COMMIT_TRAILER;
+                String commitHash = gitService.commitStagedChanges(repository, commitMessage + allTrailers, user);
                 pushAndProcess(exercise, user, repository, branch, commitHash, checkedOutHead);
             }
             else if (checkedOutHead != null) {
@@ -247,7 +270,7 @@ public class SandboxTestRepositoryService {
         try (RevWalk revWalk = new RevWalk(repository)) {
             revWalk.markStart(revWalk.parseCommit(repository.resolve(head)));
             for (RevCommit commit : revWalk) {
-                if (commit.getFullMessage().contains(COMMIT_TRAILER)) {
+                if (commit.getFooterLines(COMMIT_TRAILER_KEY).contains(COMMIT_TRAILER_VALUE)) {
                     boolean isHead = commit.name().equals(head);
                     boolean pending = pendingProcessing().get(pendingProcessingKey(exercise, commit.name())) != null;
                     return pending || (isHead && !headProcessed) ? Optional.of(commit.name()) : Optional.empty();
