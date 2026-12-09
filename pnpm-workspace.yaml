@@ -202,7 +202,7 @@ overrides:
   # Reached dev-side via postcss. 6.x is outside postcss's declared range, but the production build and the client tests pass with it
   # (checked 2026-11-14). It must stay on a patched release (GHSA: custom generators can loop indefinitely when size is zero).
   nanoid: '6.0.2'
-  piscina: '5.3.2'
+  piscina: '5.4.0'
   postcss: '8.5.34'
   punycode: '2.3.1'
   # React and react-dom must resolve to one version each, and to the same one: react-dom asserts this at import time
