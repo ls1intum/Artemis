@@ -69,8 +69,10 @@ final class BuildFileSyntax {
      * The name of a variable, property or map entry that a value right after it is assigned to, e.g. {@code ares1} of {@code def ares1 =} or
      * {@code [ares1:}, with the separator as its third group, which tells the assignment from the map entry.
      */
-    private static final Pattern GRADLE_VALUE_NAME = Pattern
-            .compile("(?:(?<![\\w$.])([A-Za-z_]\\w*+(?:\\s*+\\.\\s*+[A-Za-z_]\\w*+)*+)|['\"]([A-Za-z_][\\w$]*+)['\"])\\s*+([=:])\\s*+$");
+    private static final Pattern GRADLE_VALUE_NAME = Pattern.compile("(?:(?<![\\w$.])([A-Za-z_]\\w*+(?:\\s*+\\.\\s*+[A-Za-z_]\\w*+)*+)|['\"]([^'\"\r\n]*+)['\"])\\s*+([=:])\\s*+$");
+
+    /** A quoted map key that a dotted name can hold, e.g. {@code 'ares1'}; any other key, e.g. {@code 'legacy.core'}, is read through its map alone. */
+    private static final Pattern GRADLE_KEY_AS_A_NAME = Pattern.compile("[A-Za-z_]\\w*+");
 
     /** How many maps a dependency notation is read through at most, so that reading its names costs no more than a fixed number of steps. */
     private static final int MAX_MAP_NESTING = 8;
@@ -259,8 +261,9 @@ final class BuildFileSyntax {
         Matcher parts = GRADLE_NAME.matcher(code).region(reference.start(2), reference.end());
         while (parts.find()) {
             // A $name.name of a string reads a name only where the names are contiguous: the " . note" of "$legacy . note" is text, while the code of a
-            // ${...}, which is marked as interpolated, may space its dots like any other code.
-            if (parts.start() > read + 1 && noCode[read] && !interpolated[read]) {
+            // ${...} may space its dots like any other code. The name that follows the gap tells the two apart, because only code in a ${...} is
+            // interpolated; the gap itself may be a comment, which is marked as neither.
+            if (parts.start() > read + 1 && noCode[parts.start()] && !interpolated[parts.start()]) {
                 break;
             }
             names.add(parts.group());
@@ -339,13 +342,15 @@ final class BuildFileSyntax {
      */
     private static Set<String> valueNames(String code, boolean[] noCode, Notation notation) {
         int value = notation.coordinate() ? notation.delimiter() : openingBracketBefore(code, noCode, notation.start());
-        Deque<String> names = new ArrayDeque<>();
+        Deque<List<String>> names = new ArrayDeque<>();
         for (int level = 0; level < MAX_MAP_NESTING && value >= 0; level++) {
             Matcher assigned = valueNameBefore(code, noCode, value);
             if (assigned == null) {
                 break;
             }
-            names.addFirst(assigned.group(assigned.group(1) != null ? 1 : 2));
+            // A written path is split into its names, a quoted key stays one name, and a key no dotted name can hold leaves the path to its map alone.
+            names.addFirst(assigned.group(1) != null ? GRADLE_NAME.matcher(assigned.group(1)).results().map(MatchResult::group).toList()
+                    : GRADLE_KEY_AS_A_NAME.matcher(assigned.group(2)).matches() ? List.of(assigned.group(2)) : List.of());
             if ("=".equals(assigned.group(3))) {
                 // An assignment names the value itself, while a map entry is named by the map it is in, whose own name is read next.
                 break;
@@ -355,8 +360,12 @@ final class BuildFileSyntax {
         // Every name from the outermost on, e.g. legacy and legacy.core, because a declaration may use the whole map or the entry.
         Set<String> valueNames = new HashSet<>();
         List<String> path = new ArrayList<>();
-        for (String part : names) {
-            GRADLE_NAME.matcher(part).results().forEach(name -> path.add(name.group()));
+        for (List<String> part : names) {
+            if (part.isEmpty()) {
+                // The names of the maps around it are all that reach the value.
+                break;
+            }
+            path.addAll(part);
             addPath(valueNames, path);
         }
         return valueNames;
