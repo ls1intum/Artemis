@@ -96,9 +96,8 @@ final class AresTestSources {
      * The simple names this class reads, both of Ares and of JUnit: a type of the same name that the package of a source declares shadows the one a
      * wildcard import provides, so the names of the types of the repository are collected for all of them, see {@link #shadowingTopLevelTypes(String)}.
      */
-    private static final Set<String> SHADOWABLE_SIMPLE_NAMES = Stream
-            .of(ARES_SIMPLE_NAMES.stream(), JUNIT_TEST_MARKERS.keySet().stream(), Stream.of(EXTEND_WITH_NAME)).flatMap(Function.identity())
-            .collect(Collectors.toUnmodifiableSet());
+    private static final Set<String> SHADOWABLE_SIMPLE_NAMES = Stream.of(ARES_SIMPLE_NAMES.stream(), JUNIT_TEST_MARKERS.keySet().stream(), Stream.of(EXTEND_WITH_NAME))
+            .flatMap(Function.identity()).collect(Collectors.toUnmodifiableSet());
 
     /** The {@code .class} after a type name. */
     private static final String CLASS_LITERAL = "\\s*\\.\\s*class" + END_OF_IDENTIFIER;
@@ -605,8 +604,8 @@ final class AresTestSources {
         int[] change = new int[masked.length() + 1];
         Matcher extendWith = EXTEND_WITH.matcher(masked);
         while (extendWith.find()) {
-            if (extendWith.group(1) == null && !simpleNameMayReferTo(index, EXTEND_WITH_NAME, JUNIT_EXTENSION_PACKAGE + "." + EXTEND_WITH_NAME,
-                    packageDeclaresExtendWith, extendWith.start())) {
+            if (extendWith.group(1) == null
+                    && !simpleNameMayReferTo(index, EXTEND_WITH_NAME, JUNIT_EXTENSION_PACKAGE + "." + EXTEND_WITH_NAME, packageDeclaresExtendWith, extendWith.start())) {
                 continue;
             }
             int open = extendWith.end();
