@@ -313,7 +313,11 @@ test.describe('Retention-aware user deletion', { tag: '@fast' }, () => {
         await requestOk(page, 'get', 'api/calendar/subscription-token');
         await requestOk(page, 'post', 'api/core/data-exports');
         await requestOk(page, 'post', 'api/programming/ssh-settings/public-keys', {
-            data: { label: 'Key', publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJmVQGKLYtBLBS1ZKMTCPeF2Nd9wJXJ1UkVOgHUYdNhU deletion@example.com' },
+            data: {
+                label: 'Key',
+                publicKey:
+                    'ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAFBHtxV6jkLysEj/ZF6wVOJTCcAOZfz1xrYmkcuAjSrSm9rmsCpFUZESdMxsZ9DQN4xkqVy2mzR0J4KSAt7sRkWMADH1PpLd49kzI0jmXnpGIh/Ao5F8HG25Xp56/sKviVcYBcMTxOtfNnOfuG6fS45RDYtv5ZYnAmEBKE6ZDbp9LhFcA== deletion@example.com',
+            },
         });
         await requestOk(page, 'put', 'api/programming/ide-settings?programmingLanguage=JAVA', {
             data: { name: 'IntelliJ', deepLink: 'jetbrains://idea/checkout/git?idea.required.plugins.id=Pythia&checkout.repo={cloneUrl}' },

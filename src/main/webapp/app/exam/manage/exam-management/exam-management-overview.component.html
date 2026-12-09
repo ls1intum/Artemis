@@ -73,7 +73,7 @@
         [title]="'artemisApp.examManagement.empty.title' | artemisTranslate"
         [description]="'artemisApp.examManagement.empty.description' | artemisTranslate"
     >
-        <ng-container tumAetUiEmptyStateActions>
+        <ng-template tumAetUiEmptyStateActions>
             @if (course()?.isAtLeastInstructor) {
                 <tumaet-ui-button severity="secondary" size="small" (clicked)="openImportModal()">
                     <fa-icon [icon]="faFileImport" />
@@ -84,10 +84,12 @@
                     <span jhiTranslate="artemisApp.examManagement.createExam"></span>
                 </a>
             }
-        </ng-container>
-        <a tumAetUiEmptyStateDocumentation href="https://docs.artemis.tum.de/instructor/exams/intro" target="_blank" rel="noopener noreferrer">
-            <span jhiTranslate="artemisApp.examManagement.empty.documentation"></span>
-        </a>
+        </ng-template>
+        <ng-template tumAetUiEmptyStateDocumentation>
+            <a href="https://docs.artemis.tum.de/instructor/exams/intro" target="_blank" rel="noopener noreferrer">
+                <span jhiTranslate="artemisApp.examManagement.empty.documentation"></span>
+            </a>
+        </ng-template>
     </tumaet-ui-empty-state>
 }
 

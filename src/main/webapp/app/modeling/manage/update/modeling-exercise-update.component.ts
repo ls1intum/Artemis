@@ -1,3 +1,4 @@
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -67,6 +68,7 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
     templateUrl: './modeling-exercise-update.component.html',
     styleUrls: ['./modeling-exercise-update.component.css'],
     imports: [
+        CdkScrollable,
         FormsModule,
         TranslateDirective,
         DocumentationButtonComponent,

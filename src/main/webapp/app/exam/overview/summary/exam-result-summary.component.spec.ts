@@ -14,6 +14,7 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
@@ -50,7 +51,8 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { RouterLink } from '@angular/router';
 import dayjs from 'dayjs/esm';
 import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
-import { Subject, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
+import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
 import { MockExamParticipationService } from 'test/helpers/mocks/service/mock-exam-participation.service';
 import { MockArtemisServerDateService } from 'test/helpers/mocks/service/mock-server-date.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -69,6 +71,8 @@ let fixture: ComponentFixture<ExamResultSummaryComponent>;
 let component: ExamResultSummaryComponent;
 let artemisServerDateService: ArtemisServerDateService;
 let examParticipationService: ExamParticipationService;
+/** The live result streams the component asked the participation websocket service for, by participation id. */
+let liveResultStreams: Map<number, BehaviorSubject<Result | undefined>>;
 
 const user = { id: 1, name: 'Test User' } as User;
 
@@ -179,6 +183,7 @@ const gradeInfo: StudentExamWithGradeDTO = {
 
 function sharedSetup(url: string[], renderScoreHeaders = false) {
     beforeEach(async () => {
+        liveResultStreams = new Map();
         await TestBed.configureTestingModule({
             imports: [ExamResultSummaryComponent],
             // The modeling summary sits in a deferred block (it brings the diagram editor), which a test renders explicitly.
@@ -204,6 +209,17 @@ function sharedSetup(url: string[], renderScoreHeaders = false) {
 
                 { provide: ArtemisServerDateService, useClass: MockArtemisServerDateService },
                 { provide: ExamParticipationService, useClass: MockExamParticipationService },
+                {
+                    provide: ParticipationWebsocketService,
+                    useValue: {
+                        subscribeForLatestResultOfParticipation: (participationId: number) => {
+                            if (!liveResultStreams.has(participationId)) {
+                                liveResultStreams.set(participationId, new BehaviorSubject<Result | undefined>(undefined));
+                            }
+                            return liveResultStreams.get(participationId)!;
+                        },
+                    },
+                },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 {
@@ -1463,6 +1479,220 @@ describe('ExamResultSummaryComponent', () => {
             const editor = fixture.debugElement.query(By.directive(editorType)).componentInstance;
             expect(editor.viewingPurpose()).toBe(purpose);
         }
+    });
+
+    describe('a programming result that arrives while the page is open', () => {
+        // The task indicators of the problem statement follow the websocket on their own. The points, the percentage, the icon and the total of the page come from the
+        // grade information and from the participation, and have to follow the same result.
+        const gradeBeforeGrading: StudentExamWithGradeDTO = {
+            ...gradeInfo,
+            studentResult: {
+                overallPointsAchieved: 30,
+                overallScoreAchieved: 37.5,
+                exerciseGroupIdToExerciseResult: { 1: { exerciseId: programmingExercise.id!, achievedScore: 0, achievedPoints: 0, maxScore: 50 } as ExerciseResult },
+            } as unknown as StudentResult,
+            achievedPointsPerExercise: { [programmingExercise.id!]: 0 },
+        };
+        const gradeAfterGrading: StudentExamWithGradeDTO = {
+            ...gradeInfo,
+            studentResult: {
+                overallPointsAchieved: 33.85,
+                overallScoreAchieved: 42.31,
+                exerciseGroupIdToExerciseResult: { 1: { exerciseId: programmingExercise.id!, achievedScore: 7.69, achievedPoints: 3.85, maxScore: 50 } as ExerciseResult },
+            } as unknown as StudentResult,
+            achievedPointsPerExercise: { [programmingExercise.id!]: 3.85 },
+        };
+        const gradedResult = { id: 77, rated: true, score: 7.69, successful: false, completionDate: dayjs() } as Result;
+
+        beforeEach(() => {
+            // an exam of its own: another spec moves the publication date of the shared one into the future
+            fixture.componentRef.setInput('studentExam', { ...studentExam, exam: { ...exam, publishResultsDate: dayjs().subtract(1, 'hours') } as Exam });
+        });
+
+        function emitLiveResult(result: Result | undefined) {
+            liveResultStreams.get(programmingParticipation.id!)!.next(result);
+        }
+
+        it('updates the points, the percentage, the icon, the participation and the total together', () => {
+            const load = vi
+                .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
+                .mockReturnValueOnce(of(structuredClone(gradeBeforeGrading)))
+                .mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+            expect(component.exerciseInfos()[programmingExercise.id!]).toMatchObject({ achievedPoints: 0, achievedPercentage: 0 });
+            const iconBefore = component.exerciseInfos()[programmingExercise.id!].resultIconClass;
+
+            emitLiveResult(gradedResult);
+
+            const info = component.exerciseInfos()[programmingExercise.id!];
+            expect(load).toHaveBeenCalledTimes(2);
+            expect(info.achievedPoints).toBe(3.85);
+            expect(info.achievedPercentage).toBeCloseTo(7.69, 2);
+            expect(info.resultIconClass).not.toEqual(iconBefore);
+            expect(info.participation?.submissions?.[0]?.results?.map((result) => result.id)).toContain(gradedResult.id);
+            expect(component.studentExamGradeInfoDTO()?.studentResult.overallPointsAchieved).toBe(33.85);
+        });
+
+        it('keeps what the student collapsed or opened', () => {
+            vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
+                .mockReturnValueOnce(of(structuredClone(gradeBeforeGrading)))
+                .mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+            component.exerciseInfos()[textExercise.id!].isCollapsed = true;
+            component.toggleShowSampleSolution(programmingExercise.id!);
+
+            emitLiveResult(gradedResult);
+
+            expect(component.exerciseInfos()[textExercise.id!].isCollapsed).toBe(true);
+            expect(component.exerciseInfos()[programmingExercise.id!].displayExampleSolution).toBe(true);
+        });
+
+        it('does not let a grade response that was requested earlier replace one that was requested later', () => {
+            const initialResponse = new Subject<StudentExamWithGradeDTO>();
+            const load = vi
+                .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
+                .mockReturnValueOnce(initialResponse)
+                .mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+
+            // the result arrives while the first request is pending, and the reload is answered first
+            emitLiveResult(gradedResult);
+            expect(component.exerciseInfos()[programmingExercise.id!].achievedPoints).toBe(3.85);
+            initialResponse.next(structuredClone(gradeBeforeGrading));
+
+            expect(load).toHaveBeenCalledTimes(2);
+            expect(component.exerciseInfos()[programmingExercise.id!].achievedPoints).toBe(3.85);
+            expect(component.studentExamGradeInfoDTO()?.studentResult.overallPointsAchieved).toBe(33.85);
+        });
+
+        it('reconciles a result that the stream replays when the page opens', () => {
+            liveResultStreams.set(programmingParticipation.id!, new BehaviorSubject<Result | undefined>(gradedResult));
+            const load = vi
+                .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
+                .mockReturnValueOnce(of(structuredClone(gradeBeforeGrading)))
+                .mockReturnValue(of(structuredClone(gradeAfterGrading)));
+
+            fixture.detectChanges();
+
+            expect(load).toHaveBeenCalledTimes(2);
+            expect(component.exerciseInfos()[programmingExercise.id!].achievedPoints).toBe(3.85);
+            expect(component.studentExamGradeInfoDTO()?.studentResult.overallPointsAchieved).toBe(33.85);
+        });
+
+        it('shows the result of a rebuilt submission on that submission and not on the one the page was loaded with', () => {
+            vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+            const loadedSubmissionId = component.exerciseInfos()[programmingExercise.id!].participation?.submissions?.[0]?.id;
+
+            emitLiveResult({ ...gradedResult, submission: { id: 9999, commitHash: 'newcommit' } as ProgrammingSubmission } as Result);
+
+            const submissions = component.exerciseInfos()[programmingExercise.id!].participation?.submissions;
+            expect(submissions?.[0]?.id).toBe(9999);
+            expect(submissions?.[0]?.results?.map((result) => result.id)).toEqual([gradedResult.id]);
+            expect(submissions?.[1]?.id).toBe(loadedSubmissionId);
+            expect((submissions?.[1]?.results ?? []).map((result) => result.id)).not.toContain(gradedResult.id);
+        });
+
+        it('ignores a pending or failed Athena result when choosing the latest completed result', () => {
+            const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeBeforeGrading)));
+            fixture.detectChanges();
+            emitLiveResult({ ...gradedResult, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: false });
+
+            expect(load).toHaveBeenCalledTimes(1);
+            expect(component.exerciseInfos()[programmingExercise.id!].submission?.results ?? []).toHaveLength(0);
+        });
+
+        it('orders results for the same submission by completion time and breaks ties by id', () => {
+            const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+            emitLiveResult(gradedResult);
+            const loadsAfterLatestBuild = load.mock.calls.length;
+
+            emitLiveResult({ ...gradedResult, id: 80, completionDate: dayjs(gradedResult.completionDate).subtract(1, 'minute') });
+            expect(load).toHaveBeenCalledTimes(loadsAfterLatestBuild);
+
+            emitLiveResult({ ...gradedResult, id: 76, completionDate: dayjs(gradedResult.completionDate).add(1, 'minute') });
+            emitLiveResult({ ...gradedResult, id: 75, completionDate: dayjs(gradedResult.completionDate).add(1, 'minute') });
+            expect(component.exerciseInfos()[programmingExercise.id!].submission?.results?.map((result) => result.id)).toEqual([76]);
+            expect(load).toHaveBeenCalledTimes(loadsAfterLatestBuild + 1);
+        });
+
+        it('keeps the refreshed submission when a delayed build for the earlier commit finishes', () => {
+            const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+            emitLiveResult({ ...gradedResult, submission: { id: 10 } });
+            const updatedSubmission = { id: 11, results: [{ ...gradedResult, id: 78 }] };
+            const exercise = { ...programmingExercise, studentParticipations: [{ ...programmingParticipation, submissions: [updatedSubmission] }] };
+            fixture.componentRef.setInput('studentExam', { ...component.studentExam(), exercises: [exercise] });
+            fixture.detectChanges();
+            const loadsAfterRefresh = load.mock.calls.length;
+
+            emitLiveResult({ ...gradedResult, id: 79, completionDate: dayjs().add(1, 'minute'), submission: { id: 10 } });
+
+            expect(component.exerciseInfos()[programmingExercise.id!].submission?.id).toBe(11);
+            expect(component.exerciseInfos()[programmingExercise.id!].submission?.results?.[0]?.id).toBe(78);
+            expect(load).toHaveBeenCalledTimes(loadsAfterRefresh);
+        });
+
+        it('does not reload anything for the result the page already shows', () => {
+            const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeBeforeGrading)));
+            fixture.detectChanges();
+
+            // the stream replays what it holds, and an undefined value is its initial state
+            emitLiveResult(undefined);
+            emitLiveResult({ id: 5, rated: true, score: 0, completionDate: dayjs() } as Result);
+            const loadsForTheKnownResult = load.mock.calls.length;
+            emitLiveResult({ id: 5, rated: true, score: 0, completionDate: dayjs() } as Result);
+
+            expect(load).toHaveBeenCalledTimes(loadsForTheKnownResult);
+        });
+
+        it('asks again until the grade information contains the result', async () => {
+            vi.useFakeTimers();
+            try {
+                const load = vi
+                    .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
+                    .mockReturnValueOnce(of(structuredClone(gradeBeforeGrading)))
+                    // the websocket message can overtake the commit the grade information is read from
+                    .mockReturnValueOnce(of(structuredClone(gradeBeforeGrading)))
+                    .mockReturnValue(of(structuredClone(gradeAfterGrading)));
+                fixture.detectChanges();
+
+                emitLiveResult(gradedResult);
+                expect(component.exerciseInfos()[programmingExercise.id!].achievedPoints).toBe(0);
+                await vi.advanceTimersByTimeAsync(1000);
+
+                expect(component.exerciseInfos()[programmingExercise.id!].achievedPoints).toBe(3.85);
+                await vi.advanceTimersByTimeAsync(30000);
+                expect(load).toHaveBeenCalledTimes(3);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('gives up after a bounded number of attempts', async () => {
+            vi.useFakeTimers();
+            try {
+                const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeBeforeGrading)));
+                fixture.detectChanges();
+
+                emitLiveResult(gradedResult);
+                await vi.advanceTimersByTimeAsync(120000);
+
+                expect(load.mock.calls.length).toBeGreaterThan(2);
+                expect(load.mock.calls.length).toBeLessThanOrEqual(6);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('does not listen for results when an instructor looks at the summary', () => {
+            fixture.componentRef.setInput('instructorView', true);
+            fixture.componentRef.setInput('managementGradeInfo', structuredClone(gradeBeforeGrading));
+            fixture.detectChanges();
+
+            expect(liveResultStreams.size).toBe(0);
+        });
     });
 });
 
