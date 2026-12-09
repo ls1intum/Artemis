@@ -25,7 +25,9 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.domain.supervision.SeatingPlanIdentifier;
 import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionContextDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionSeatingPlanDTO;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomDistributionService;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamRoomTestRepository;
@@ -66,6 +68,8 @@ class ExamSupervisionDtoWireContractTest extends AbstractSpringIntegrationIndepe
 
     private Exam exam;
 
+    private long seatedRoomId;
+
     @BeforeEach
     void setup() {
         userUtilService.addUsers(TEST_PREFIX, 3, 1, 1, 1);
@@ -75,6 +79,8 @@ class ExamSupervisionDtoWireContractTest extends AbstractSpringIntegrationIndepe
         examRoomService.parseAndStoreExamRoomDataFromZipFile(ExamRoomZipFiles.zipFileFourExamRooms);
         List<Long> roomIds = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("0101.02.179", "5602.EG.001")).stream().sorted().toList();
         examRoomDistributionService.distributeRegisteredStudents(exam.getId(), roomIds, true, 0.0);
+        // the distribution fills the rooms in the given order, so all students sit in the first one
+        seatedRoomId = roomIds.getFirst();
         featureToggleService.enableFeature(Feature.ExamSupervision);
     }
 
@@ -92,6 +98,16 @@ class ExamSupervisionDtoWireContractTest extends AbstractSpringIntegrationIndepe
 
         assertThat(shapeOf(response)).isEqualTo(shapeOf(sample));
         assertThat(jsonMapper.treeToValue(sample, ExamSupervisionContextDTO.class).rooms()).hasSize(2);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldMatchSampleWhenSeatingPlanIsRequested() throws Exception {
+        JsonNode response = getJson("/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/supervision/rooms/" + seatedRoomId + "/seating-plan?identifier=NAME");
+        JsonNode sample = readSample("seating-plan.json");
+
+        assertThat(shapeOf(response)).isEqualTo(shapeOf(sample));
+        assertThat(jsonMapper.treeToValue(sample, ExamSupervisionSeatingPlanDTO.class).identifier()).isEqualTo(SeatingPlanIdentifier.NAME);
     }
 
     private JsonNode getJson(String url) throws Exception {
