@@ -4,16 +4,34 @@
     </div>
 }
 
-<h2 class="tumaet-ui-empty-state-title">{{ title() }}</h2>
+@if (title() || description()) {
+    <div class="tumaet-ui-empty-state-content tumaet:flex tumaet:flex-col tumaet:gap-2">
+        @if (title(); as titleText) {
+            <h2 class="tumaet-ui-empty-state-title">{{ titleText }}</h2>
+        }
 
-@if (description(); as descriptionText) {
-    <p class="tumaet-ui-empty-state-description">{{ descriptionText }}</p>
+        @if (description(); as descriptionText) {
+            <p class="tumaet-ui-empty-state-description">{{ descriptionText }}</p>
+        }
+    </div>
 }
 
-<div class="tumaet-ui-empty-state-actions tumaet:flex tumaet:flex-wrap tumaet:items-center tumaet:justify-center">
-    <ng-content select="[tumAetUiEmptyStateActions]" />
-</div>
+@if (actions(); as actionTemplates) {
+    @if (actionTemplates.length > 0) {
+        <div class="tumaet-ui-empty-state-actions tumaet:flex tumaet:flex-wrap tumaet:items-center tumaet:justify-center tumaet:gap-4">
+            @for (action of actionTemplates; track action) {
+                <ng-container [ngTemplateOutlet]="action.template" />
+            }
+        </div>
+    }
+}
 
-<div class="tumaet-ui-empty-state-documentation">
-    <ng-content select="[tumAetUiEmptyStateDocumentation]" />
-</div>
+@if (documentation(); as documentationTemplates) {
+    @if (documentationTemplates.length > 0) {
+        <div class="tumaet-ui-empty-state-documentation">
+            @for (documentationTemplate of documentationTemplates; track documentationTemplate) {
+                <ng-container [ngTemplateOutlet]="documentationTemplate.template" />
+            }
+        </div>
+    }
+}
