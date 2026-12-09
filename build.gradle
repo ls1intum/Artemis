@@ -719,7 +719,7 @@ dependencies {
     implementation "org.springframework.security:spring-security-messaging"
     implementation "org.springframework.security:spring-security-ldap"
     // use newest version of nimbus-jose-jwt to avoid security issues through outdated dependencies
-    implementation "com.nimbusds:nimbus-jose-jwt:10.10"
+    implementation "com.nimbusds:nimbus-jose-jwt:10.11"
 
     // Nullable annotations for improved static analysis
     implementation "org.jspecify:jspecify:1.0.1"
