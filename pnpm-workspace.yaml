@@ -176,7 +176,7 @@ overrides:
   http-proxy-middleware: '4.2.1'
   immutable: '5.2.1'
   # Moved to 5.x on 2026-11-14 although cosmiconfig asks for ^4: it is only used by stylelint and other lint tooling, which pass.
-  js-yaml: '5.5.0'
+  js-yaml: '5.6.0'
   # Since 30.1 jsdom checks that the accessors and methods of a style object run on its own wrapper, so a Proxy around a style
   # object has to read through its target and bind methods to it, as the getComputedStyle wrapper in
   # src/test/javascript/spec/vitest-test-setup.ts does. 31 also serializes and resolves CSS values like a browser (`inset(0px ...)`,
