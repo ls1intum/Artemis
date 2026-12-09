@@ -35,7 +35,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.14'
+          python-version: '3.15'
       - name: List the stale pages
         run: python supporting_scripts/check_docs_freshness.py --stale "${{ env.stale_after_days }}" > "${RUNNER_TEMP}/stale.md"
       - name: Open, update or close the issue
@@ -83,7 +83,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.14'
+          python-version: '3.15'
       - name: List the stale screenshots
         run: python supporting_scripts/check_docs_screenshots.py --stale > "${RUNNER_TEMP}/stale-screenshots.md"
       - name: Open, update or close the issue
