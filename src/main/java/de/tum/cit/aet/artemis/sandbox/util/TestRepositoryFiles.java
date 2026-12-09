@@ -141,8 +141,17 @@ public final class TestRepositoryFiles {
      */
     private static List<UnsupportedReason> unsupportedReasons(List<AresTestSources.Summary> summaries, List<AresTestSources.TypeDeclaration> testClasses, BuildFiles buildFiles) {
         List<UnsupportedReason> reasons = new ArrayList<>();
-        boolean usesAres1 = BuildFileSyntax.declaresAres1Dependency(buildFiles) || summaries.stream().anyMatch(AresTestSources.Summary::usesAres1);
-        if (usesAres1) {
+        // Each build file that declares Ares 1 is named, so that the reason points at the file to change.
+        BuildFileSyntax.Ares1Dependencies ares1 = BuildFileSyntax.ares1Dependencies(buildFiles);
+        boolean usesAres1 = ares1.any() || summaries.stream().anyMatch(AresTestSources.Summary::usesAres1);
+        if (ares1.gradleBuild()) {
+            reasons.add(new UnsupportedReason(GRADLE_BUILD_FILE, UnsupportedReasonType.ARES_1));
+        }
+        if (ares1.mavenPom()) {
+            reasons.add(new UnsupportedReason(MAVEN_BUILD_FILE, UnsupportedReasonType.ARES_1));
+        }
+        if (!ares1.any() && usesAres1) {
+            // A source file uses the Ares 1 API, which no build file points at, so the reason names the build file of the repository.
             reasons.add(new UnsupportedReason(buildFiles.gradleBuild() != null ? GRADLE_BUILD_FILE : MAVEN_BUILD_FILE, UnsupportedReasonType.ARES_1));
         }
         Optional<BuildTool> buildTool = detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom());
