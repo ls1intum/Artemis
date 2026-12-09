@@ -38,7 +38,11 @@ public interface ManualResultCreationRepository extends ArtemisJpaRepository<Res
      * @return the id of the locked submission, empty if it does not exist
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT s.id FROM Submission s WHERE s.id = :submissionId")
+    @Query("""
+            SELECT s.id
+            FROM Submission s
+            WHERE s.id = :submissionId
+            """)
     Optional<Long> lockSubmissionForManualResultCreation(@Param("submissionId") long submissionId);
 
     /**
@@ -83,10 +87,12 @@ public interface ManualResultCreationRepository extends ArtemisJpaRepository<Res
     }
 
     @Query("""
-            SELECT r FROM Result r
-            LEFT JOIN FETCH r.assessor
-            LEFT JOIN FETCH r.assessmentNote
-            WHERE r.id = :resultId AND r.submission.id = :submissionId
+            SELECT r
+            FROM Result r
+                LEFT JOIN FETCH r.assessor
+                LEFT JOIN FETCH r.assessmentNote
+            WHERE r.id = :resultId
+                AND r.submission.id = :submissionId
             """)
     Optional<Result> findResultForAssessmentClaim(@Param("submissionId") long submissionId, @Param("resultId") long resultId);
 
@@ -141,6 +147,11 @@ public interface ManualResultCreationRepository extends ArtemisJpaRepository<Res
      * @param submissionId the id of the submission to mark as submitted
      */
     @Modifying
-    @Query("UPDATE Submission s SET s.submitted = TRUE WHERE s.id = :submissionId AND (s.submitted = FALSE OR s.submitted IS NULL)")
+    @Query("""
+            UPDATE Submission s
+            SET s.submitted = TRUE
+            WHERE s.id = :submissionId
+                AND (s.submitted = FALSE OR s.submitted IS NULL)
+            """)
     void markExamSubmissionSubmitted(@Param("submissionId") long submissionId);
 }
