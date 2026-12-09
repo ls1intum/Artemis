@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAccess;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
@@ -80,13 +81,26 @@ public final class PolicySuggestionResults {
             addIf(endpoint.receive(), "receive", actions);
             accesses.add(new AccessDTO(SecurityViolationCategory.NETWORK, endpoint.host() + ":" + endpoint.port(), actions, null, endpoint.reason()));
         }
-        test.commands().forEach(command -> accesses.add(new AccessDTO(SecurityViolationCategory.COMMAND,
-                String.join(" ", Stream.concat(Stream.of(command.command()), command.arguments().stream()).toList()), List.of("execute"), null, command.reason())));
+        test.commands().forEach(command -> accesses.add(new AccessDTO(SecurityViolationCategory.COMMAND, commandLine(command), List.of("execute"), null, command.reason())));
         test.threads()
                 .forEach(thread -> accesses.add(new AccessDTO(SecurityViolationCategory.THREAD, thread.threadClass(), List.of("create"), thread.maxThreads(), thread.reason())));
         test.packages()
                 .forEach(permission -> accesses.add(new AccessDTO(SecurityViolationCategory.PACKAGE, permission.packageName(), List.of("import"), null, permission.reason())));
         return List.copyOf(accesses);
+    }
+
+    /**
+     * @param command a command a test runs
+     * @return the command and its arguments in one line, with every argument that is empty, holds a space or holds a quote in single quotes, so that two
+     *         commands which differ only in where their arguments end do not read alike
+     */
+    private static String commandLine(CommandAccess command) {
+        return String.join(" ", Stream.concat(Stream.of(command.command()), command.arguments().stream().map(PolicySuggestionResults::quotedIfNeeded)).toList());
+    }
+
+    private static String quotedIfNeeded(String argument) {
+        boolean plain = !argument.isEmpty() && argument.chars().noneMatch(Character::isWhitespace) && argument.indexOf('\'') < 0;
+        return plain ? argument : "'" + argument.replace("'", "\\'") + "'";
     }
 
     private static void addIf(boolean permitted, String action, List<String> actions) {
