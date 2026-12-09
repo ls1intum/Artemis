@@ -47,7 +47,8 @@ class PolicySuggestionResultsTest {
                 List.of(new FileAccess("data", true, true, true, true, true, "all of it"), new FileAccess("in.txt", true, false, false, false, false, null)),
                 List.of(new NetworkAccess("localhost", 8080, true, true, true, "the client"), new NetworkAccess("::1", 80, false, false, true, null)),
                 List.of(new CommandAccess("python3", List.of("check.py", "--fast"), "the checker"), new CommandAccess("ls", List.of(), null),
-                        new CommandAccess("echo", List.of("hello world"), null), new CommandAccess("echo", List.of("hello", "world"), null)),
+                        new CommandAccess("echo", List.of("hello world"), null), new CommandAccess("echo", List.of("hello", "world"), null),
+                        new CommandAccess("echo hello", List.of(), null)),
                 List.of(new ThreadAccess("java.lang.Thread", 3, "the workers")), List.of(new PackageAccess("java.io", "the streams")));
 
         List<TestDTO> tests = PolicySuggestionResults.tests(List.of(test, new TestPermissions("de.example.Other", List.of(), List.of(), List.of(), List.of(), List.of())),
@@ -66,6 +67,8 @@ class PolicySuggestionResultsTest {
                 // Two commands that differ only in where their arguments end read differently, so each of them is shown and told apart.
                 new AccessDTO(SecurityViolationCategory.COMMAND, "echo 'hello world'", List.of("execute"), null, null),
                 new AccessDTO(SecurityViolationCategory.COMMAND, "echo hello world", List.of("execute"), null, null),
+                // The name of a command may hold a space as well, which the same quotes tell from an argument.
+                new AccessDTO(SecurityViolationCategory.COMMAND, "'echo hello'", List.of("execute"), null, null),
                 new AccessDTO(SecurityViolationCategory.THREAD, "java.lang.Thread", List.of("create"), 3, "the workers"),
                 new AccessDTO(SecurityViolationCategory.PACKAGE, "java.io", List.of("import"), null, "the streams"));
         assertThat(tests.getLast().policyPaths()).isEmpty();
