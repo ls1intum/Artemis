@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ChangeDetectorRef, Signal } from '@angular/core';
+import { Signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { of } from 'rxjs';
 import { NgModel } from '@angular/forms';
@@ -21,7 +21,6 @@ import { MAX_PACKAGE_NAME_LENGTH } from 'app/foundation/constants/input.constant
  */
 type LanguageInternals = ProgrammingExerciseLanguageComponent & {
     packageNameField: Signal<NgModel | undefined>;
-    changeDetectorRef: ChangeDetectorRef;
 };
 const internals = (c: ProgrammingExerciseLanguageComponent): LanguageInternals => c as LanguageInternals;
 
@@ -145,7 +144,7 @@ describe('ProgrammingExerciseLanguageComponent', () => {
     });
 
     it('should refresh the section when a package name was generated outside it', () => {
-        const markForCheck = vi.spyOn(internals(comp).changeDetectorRef, 'markForCheck');
+        const markForCheck = vi.spyOn(comp['changeDetectorRef'], 'markForCheck');
 
         comp.showGeneratedPackageName();
 
