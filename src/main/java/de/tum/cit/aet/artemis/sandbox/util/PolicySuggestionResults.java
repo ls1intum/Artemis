@@ -91,11 +91,11 @@ public final class PolicySuggestionResults {
 
     /**
      * @param command a command a test runs
-     * @return the command and its arguments in one line, with every argument that is empty, holds a space or holds a quote in single quotes, so that two
-     *         commands which differ only in where their arguments end do not read alike
+     * @return the command and its arguments in one line, with every part that is empty, holds a space or holds a quote in single quotes, so that two
+     *         commands which differ only in where the command and its arguments end do not read alike
      */
     private static String commandLine(CommandAccess command) {
-        return String.join(" ", Stream.concat(Stream.of(command.command()), command.arguments().stream().map(PolicySuggestionResults::quotedIfNeeded)).toList());
+        return String.join(" ", Stream.concat(Stream.of(command.command()), command.arguments().stream()).map(PolicySuggestionResults::quotedIfNeeded).toList());
     }
 
     private static String quotedIfNeeded(String argument) {
