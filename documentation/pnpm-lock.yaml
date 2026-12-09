@@ -199,7 +199,7 @@ overrides:
   joi: 18.3.2
   js-yaml: 5.5.0
   launch-editor: 2.14.2
-  minimatch: 11.0.10
+  minimatch: 11.0.12
   nanoid: 6.0.2
   parse5: 8.1.1
   postcss: 8.5.34
@@ -4525,8 +4525,8 @@ packages:
     peerDependencies:
       webpack: 5.112.2
 
-  minimatch@11.0.10:
-    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
+  minimatch@11.0.12:
+    resolution: {integrity: sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==}
     engines: {node: 20 || >=22}
 
   minimist@1.2.8:
@@ -8556,7 +8556,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.10
+      minimatch: 11.0.12
     transitivePeerDependencies:
       - supports-color
 
@@ -9562,7 +9562,7 @@ snapshots:
       '@typescript-eslint/types': 8.74.0
       '@typescript-eslint/visitor-keys': 8.74.0
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.10
+      minimatch: 11.0.12
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -10580,7 +10580,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.10
+      minimatch: 11.0.12
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -12019,7 +12019,7 @@ snapshots:
       tapable: 2.3.3
       webpack: 5.112.2(@swc/core@1.16.22)(@swc/html@1.16.22)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.34))(csso@5.0.5)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(svgo@4.1.0)
 
-  minimatch@11.0.10:
+  minimatch@11.0.12:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.13
@@ -13141,7 +13141,7 @@ snapshots:
       bytes: 3.0.0
       content-disposition: 0.5.2
       mime-types: 2.1.18
-      minimatch: 11.0.10
+      minimatch: 11.0.12
       path-is-inside: 1.0.2
       path-to-regexp: 3.3.0
       range-parser: 1.2.0

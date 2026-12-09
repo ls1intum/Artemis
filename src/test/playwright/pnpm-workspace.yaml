@@ -19,7 +19,7 @@ overrides:
   lodash: '4.18.1'
   # Must stay >= 11.0.1, which fixed GHSA-g3hv-75wg-m249 (denial of service through globparts amplification).
   # The 10.x line never got the fix, and eslint and typescript-estree ask for a range that does not reach 11.
-  minimatch: '11.0.10'
+  minimatch: '11.0.12'
   shell-quote: '1.12.0'
   # Must stay >= 8.23.0, which fixed GHSA-37g9-w4hg-h9qr. Reached through monocart-coverage-reports.
   'ws@>=8.0.0 <8.23.0': '8.23.0'
