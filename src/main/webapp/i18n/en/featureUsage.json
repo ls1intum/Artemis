@@ -429,6 +429,10 @@
                         "name": "Exam archive, reset and deletion",
                         "description": "Archiving, resetting, cleaning up and deleting an exam."
                     },
+                    "EXAM_SUPERVISION": {
+                        "name": "Exam supervision",
+                        "description": "Supervising an exam on site: its rooms and the seating plans on the projectors."
+                    },
                     "LECTURE_PAGES": {
                         "name": "Lecture pages",
                         "description": "The list of lectures and the lecture detail page."

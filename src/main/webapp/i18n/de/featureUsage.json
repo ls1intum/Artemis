@@ -429,6 +429,10 @@
                         "name": "Klausurarchiv, Zurücksetzen und Löschen",
                         "description": "Archivieren, Zurücksetzen, Bereinigen und Löschen einer Klausur."
                     },
+                    "EXAM_SUPERVISION": {
+                        "name": "Klausuraufsicht",
+                        "description": "Die Aufsicht einer Klausur vor Ort: ihre Räume und die Sitzpläne auf den Beamern."
+                    },
                     "LECTURE_PAGES": {
                         "name": "Vorlesungsseiten",
                         "description": "Die Liste der Vorlesungen und die Detailseite einer Vorlesung."
