@@ -391,7 +391,7 @@ public class ArtemisConfigHelper {
     }
 
     /**
-     * Check if agent access (personal access tokens and the endpoints built on them) is enabled. Off unless explicitly configured.
+     * Check if agent access (agent tokens and the endpoints built on them) is enabled. Off unless explicitly configured.
      *
      * @param environment the Spring environment
      * @return true if {@code artemis.agent-access.enabled} is true on a node that serves the core application

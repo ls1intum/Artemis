@@ -51,14 +51,14 @@ import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCRepositoryTestService;
 import de.tum.cit.aet.artemis.localvc.util.LocalVCTestRepository;
-import de.tum.cit.aet.artemis.programming.domain.ParticipationVCSAccessToken;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
@@ -84,7 +84,7 @@ public class LocalVCLocalCITestService {
     private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseStudentParticipationRepository;
 
     @Autowired
-    private ParticipationVcsAccessTokenService participationVcsAccessTokenService;
+    private StudentGitTokenService studentGitTokenService;
 
     @Autowired
     private ParticipantScoreScheduleService participantScoreScheduleService;
@@ -577,34 +577,34 @@ public class LocalVCLocalCITestService {
     }
 
     /**
-     * Gets the participationVcsAccessToken belonging to a user and a participation
+     * Gets the studentGitToken belonging to a user and a participation
      *
      * @param user                       The user
      * @param programmingParticipationId The participation's id
      *
-     * @return the participationVcsAccessToken of the user for the given participationId
+     * @return the studentGitToken of the user for the given participationId
      */
-    public ParticipationVCSAccessToken getParticipationVcsAccessToken(User user, Long programmingParticipationId) {
-        return participationVcsAccessTokenService.findByUserAndParticipationIdOrElseThrow(user, programmingParticipationId);
+    public StudentGitToken getStudentGitToken(User user, Long programmingParticipationId) {
+        return studentGitTokenService.findByUserAndParticipationIdOrElseThrow(user, programmingParticipationId);
     }
 
     /**
-     * Deletes the participationVcsAccessToken for a participation
+     * Deletes the studentGitToken for a participation
      *
-     * @param participationId The participationVcsAccessToken's participationId
+     * @param participationId The studentGitToken's participationId
      */
-    public void deleteParticipationVcsAccessToken(long participationId) {
-        participationVcsAccessTokenService.deleteByParticipationId(participationId);
+    public void deleteStudentGitToken(long participationId) {
+        studentGitTokenService.deleteByParticipationId(participationId);
     }
 
     /**
-     * Creates the participationVcsAccessToken for a user and a participation
+     * Creates the studentGitToken for a user and a participation
      *
      * @param user            The user for which the token should get created
-     * @param participationId The participationVcsAccessToken's participationId
+     * @param participationId The studentGitToken's participationId
      */
-    public void createParticipationVcsAccessToken(User user, long participationId) {
-        participationVcsAccessTokenService.createVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId);
+    public void createStudentGitToken(User user, long participationId) {
+        studentGitTokenService.createStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId);
     }
 
     /**

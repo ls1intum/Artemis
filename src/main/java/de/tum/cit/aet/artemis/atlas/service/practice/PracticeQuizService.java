@@ -21,7 +21,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.config.AtlasEnabled;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.domain.practice.PracticeLog;
 import de.tum.cit.aet.artemis.atlas.domain.practice.PracticeSession;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeAnswerOptionDTO;
@@ -31,9 +30,11 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionReviewDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionSummaryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSubmissionDTO;
-import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeLogRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionInput;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionStrategy;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.UniformBaselineSelectionStrategy;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -62,26 +63,24 @@ public class PracticeQuizService {
 
     public static final int DEFAULT_PRACTICE_QUIZ_SIZE = 10;
 
+    /**
+     * The one place that decides which strategy selects the questions of a new practice quiz.
+     */
+    private static final PracticeQuestionSelectionStrategy SELECTION_STRATEGY = new UniformBaselineSelectionStrategy();
+
     private final PracticeSessionRepository practiceSessionRepository;
 
     private final PracticeLogRepository practiceLogRepository;
 
-    private final CourseCompetencyRepository courseCompetencyRepository;
-
     private final Optional<QuizQuestionPoolApi> quizQuestionPoolApi;
-
-    private final PracticeAllocationPolicy practiceAllocationPolicy;
 
     private final JsonMapper jsonMapper;
 
-    public PracticeQuizService(PracticeSessionRepository practiceSessionRepository, PracticeLogRepository practiceLogRepository,
-            CourseCompetencyRepository courseCompetencyRepository, Optional<QuizQuestionPoolApi> quizQuestionPoolApi, PracticeAllocationPolicy practiceAllocationPolicy,
+    public PracticeQuizService(PracticeSessionRepository practiceSessionRepository, PracticeLogRepository practiceLogRepository, Optional<QuizQuestionPoolApi> quizQuestionPoolApi,
             JsonMapper jsonMapper) {
         this.practiceSessionRepository = practiceSessionRepository;
         this.practiceLogRepository = practiceLogRepository;
-        this.courseCompetencyRepository = courseCompetencyRepository;
         this.quizQuestionPoolApi = quizQuestionPoolApi;
-        this.practiceAllocationPolicy = practiceAllocationPolicy;
         this.jsonMapper = jsonMapper;
     }
 
@@ -113,10 +112,9 @@ public class PracticeQuizService {
             throw new BadRequestAlertException("No quiz questions available in the question pool for this course", "practiceQuiz", "noQuestionsAvailable", true);
         }
 
-        int totalCount = Math.min(DEFAULT_PRACTICE_QUIZ_SIZE, availableCandidates.size());
-        Set<CourseCompetency> competencies = courseCompetencyRepository.findAllForCourse(course.getId());
-
-        List<QuizQuestionPoolCandidateDTO> allocatedCandidates = practiceAllocationPolicy.allocateQuestions(user, competencies, totalCount, availableCandidates);
+        PracticeQuestionSelectionInput selectionInput = new PracticeQuestionSelectionInput(availableCandidates, Math.min(DEFAULT_PRACTICE_QUIZ_SIZE, availableCandidates.size()));
+        List<QuizQuestionPoolCandidateDTO> allocatedCandidates = SELECTION_STRATEGY.select(selectionInput);
+        requireValidSelection(selectionInput, allocatedCandidates);
 
         PracticeSession session = new PracticeSession();
         session.setUser(user);
@@ -138,6 +136,32 @@ public class PracticeQuizService {
         PracticeSession savedSession = practiceSessionRepository.save(session);
 
         return toActiveSessionDTO(savedSession, logs);
+    }
+
+    /**
+     * Checks that a strategy kept its contract, so that a faulty strategy can never store an unexpected quiz.
+     *
+     * @param input    the input the strategy received
+     * @param selected the candidates the strategy selected
+     * @throws IllegalStateException if the selection is missing, larger than the quiz size, contains a duplicate or a candidate that is not part of the input
+     */
+    static void requireValidSelection(PracticeQuestionSelectionInput input, List<QuizQuestionPoolCandidateDTO> selected) {
+        if (selected == null) {
+            throw new IllegalStateException("The practice question selection strategy returned no selection");
+        }
+        if (selected.size() > input.quizSize()) {
+            throw new IllegalStateException("The practice question selection strategy selected " + selected.size() + " questions for a quiz of size " + input.quizSize());
+        }
+        Set<QuizQuestionPoolCandidateDTO> candidates = new HashSet<>(input.candidates());
+        Set<QuizQuestionPoolCandidateDTO> seen = new HashSet<>();
+        for (QuizQuestionPoolCandidateDTO candidate : selected) {
+            if (!candidates.contains(candidate)) {
+                throw new IllegalStateException("The practice question selection strategy selected a question that is not a candidate: " + candidate);
+            }
+            if (!seen.add(candidate)) {
+                throw new IllegalStateException("The practice question selection strategy selected a question twice: " + candidate);
+            }
+        }
     }
 
     /**

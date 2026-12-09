@@ -27,7 +27,7 @@
     }
 
     .tumaet-ui-empty-state-title {
-        margin: calc(var(--tumaet-ui-spacing) * 4) 0 0;
+        margin: 0;
         color: var(--tumaet-ui-text-color);
         font-size: var(--tumaet-ui-font-size-xl);
         font-weight: 600;
@@ -35,28 +35,19 @@
     }
 
     .tumaet-ui-empty-state-description {
-        max-width: 40rem;
-        margin: calc(var(--tumaet-ui-spacing) * 2) 0 0;
-        color: var(--tumaet-ui-text-color);
+        margin: 0;
+        color: var(--tumaet-ui-muted-color);
         font-size: var(--tumaet-ui-font-size-base);
         line-height: var(--tumaet-ui-line-height-base);
     }
 
     .tumaet-ui-empty-state-actions {
         max-width: 100%;
-        gap: calc(var(--tumaet-ui-spacing) * 4);
-        margin-block-start: calc(var(--tumaet-ui-spacing) * 4);
     }
 
     .tumaet-ui-empty-state-documentation {
-        margin-block-start: calc(var(--tumaet-ui-spacing) * 4);
         color: var(--tumaet-ui-muted-color);
         font-size: var(--tumaet-ui-font-size-sm);
         line-height: var(--tumaet-ui-line-height-sm);
-    }
-
-    .tumaet-ui-empty-state-actions:empty,
-    .tumaet-ui-empty-state-documentation:empty {
-        display: none;
     }
 }
