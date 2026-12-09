@@ -346,8 +346,10 @@ missing.
 
 The suggestion runs on the server and can take a few minutes. You can close the dialog meanwhile: opening it again
 shows the running or the latest suggestion of the exercise, also if another instructor started it. Only one
-suggestion runs for an exercise at a time. Artemis keeps a suggestion for two hours after its start; after that, the
-dialog starts with the explanation again and you ask for a new suggestion.
+suggestion runs for an exercise at a time, and one that has not finished within 30 minutes counts as interrupted:
+the dialog says so and offers **Try Again**, which starts a new suggestion in its place. The call to the model that
+was still under way is not stopped, but its answer is no longer shown. Artemis keeps a suggestion for two hours
+after its start; after that, the dialog starts with the explanation again and you ask for a new suggestion.
 
 A finished suggestion has three lists:
 
