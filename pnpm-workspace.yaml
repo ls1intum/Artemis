@@ -152,9 +152,9 @@ overrides:
   # `pnpm why @angular/animations`.
   '@angular/platform-browser>@angular/animations': '-'
   'babel-plugin-istanbul>test-exclude': '8.0.0'
-  '@babel/core': '7.29.7'
-  '@babel/runtime': '7.29.10'
-  '@babel/plugin-transform-modules-systemjs': '7.29.8'
+  '@babel/core': '7.29.17'
+  '@babel/runtime': '7.29.17'
+  '@babel/plugin-transform-modules-systemjs': '7.29.18'
   '@sinonjs/fake-timers': '15.4.0'
   # ESLint validates draft-04 rule options with Ajv 6. Angular tooling uses Ajv 8.
   'ajv@6': '6.15.0'
