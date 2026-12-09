@@ -247,7 +247,7 @@ class LocalVCPrePushHookTest {
         assertThat(forcePush.getResult()).as("an instructor who may force push is let through").isEqualTo(ReceiveCommand.Result.NOT_ATTEMPTED);
     }
 
-    private void useHookOfPersonalAccessToken() {
+    private void useHookOfAgentToken() {
         User owner = new User();
         owner.setId(1L);
         owner.setLogin("ge12abc");
@@ -255,25 +255,25 @@ class LocalVCPrePushHookTest {
     }
 
     @Test
-    void onPreReceive_aPersonalAccessTokenCannotForcePushEvenWhenItsOwnerCan() throws Exception {
+    void onPreReceive_aAgentTokenCannotForcePushEvenWhenItsOwnerCan() throws Exception {
         // A bare repository keeps nothing from which a rewritten history could be restored, so a token never gets this permission, whatever its owner may do.
         ObjectId firstCommit = commitWithRegularFile("Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8));
         ObjectId rewrittenCommit = commitWithRegularFile("Main.java", "class Main { int rewritten; }".getBytes(StandardCharsets.UTF_8));
         pointDefaultBranchAt(firstCommit);
-        useHookOfPersonalAccessToken();
+        useHookOfAgentToken();
         ReceiveCommand forcePush = new ReceiveCommand(firstCommit, rewrittenCommit, DEFAULT_REF, ReceiveCommand.Type.UPDATE_NONFASTFORWARD);
 
         run(forcePush);
 
         assertThat(forcePush.getResult()).isEqualTo(ReceiveCommand.Result.REJECTED_OTHER_REASON);
-        assertThat(forcePush.getMessage()).isEqualTo("A personal access token cannot force push.");
+        assertThat(forcePush.getMessage()).isEqualTo("An agent token cannot force push.");
         verify(localVCServletService, never()).isUserAllowedToForcePush(any(), any());
         verify(localVCServletService, never()).examineAgentPush(any(), any(), any());
     }
 
     @Test
-    void onPreReceive_aPersonalAccessTokenPushIsRefusedWhenTheExerciseWasReleasedMeanwhile() throws Exception {
-        useHookOfPersonalAccessToken();
+    void onPreReceive_aAgentTokenPushIsRefusedWhenTheExerciseWasReleasedMeanwhile() throws Exception {
+        useHookOfAgentToken();
         when(localVCServletService.examineAgentPush(any(), any(), any())).thenReturn(Optional.of("It is visible to students."));
         ReceiveCommand command = receive(commitWithRegularFile("Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8)), DEFAULT_REF);
 
@@ -284,8 +284,8 @@ class LocalVCPrePushHookTest {
     }
 
     @Test
-    void onPreReceive_aPersonalAccessTokenPushOfADraftIsLetThrough() throws Exception {
-        useHookOfPersonalAccessToken();
+    void onPreReceive_aAgentTokenPushOfADraftIsLetThrough() throws Exception {
+        useHookOfAgentToken();
         when(localVCServletService.examineAgentPush(any(), any(), any())).thenReturn(Optional.empty());
         ReceiveCommand command = receive(commitWithRegularFile("Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8)), DEFAULT_REF);
 
@@ -296,8 +296,8 @@ class LocalVCPrePushHookTest {
     }
 
     @Test
-    void onPreReceive_aPersonalAccessTokenPushIsRefusedWhenTheExerciseCannotBeExamined() throws Exception {
-        useHookOfPersonalAccessToken();
+    void onPreReceive_aAgentTokenPushIsRefusedWhenTheExerciseCannotBeExamined() throws Exception {
+        useHookOfAgentToken();
         when(localVCServletService.examineAgentPush(any(), any(), any())).thenThrow(new IllegalStateException("exercise vanished"));
         ReceiveCommand command = receive(commitWithRegularFile("Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8)), DEFAULT_REF);
 

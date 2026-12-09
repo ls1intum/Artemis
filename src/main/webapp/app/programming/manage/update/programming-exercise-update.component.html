@@ -1,34 +1,34 @@
-<div>
-    <div class="flex items-center gap-2">
-        @if (!importing() && !programmingExercise.id) {
-            <h2 id="jhi-programming-exercise-heading-create" jhiTranslate="artemisApp.programmingExercise.home.createLabel"></h2>
-        } @else if (!isImportFromExistingExercise && programmingExercise.id) {
-            <h2 id="jhi-programming-exercise-heading-edit" jhiTranslate="artemisApp.programmingExercise.home.editLabel"></h2>
-        } @else if (importing()) {
-            <h2 id="jhi-programming-exercise-heading-import" jhiTranslate="artemisApp.programmingExercise.home.importLabel"></h2>
-        }
-        <jhi-documentation-button [type]="documentationType" />
-    </div>
-    <tumaet-ui-confirm-dialog key="hyperionSettingsReloadConfirmation" />
-    @if (generationSaveBlocked()) {
-        <div role="status" class="my-4 flex flex-wrap items-center gap-2" data-testid="hyperion-settings-save-blocked">
-            @if (generationActivity.statusLoadFailed()) {
-                <span jhiTranslate="artemisApp.hyperion.generation.run.statusUnavailable"></span>
-                <button type="button" tumAetUiButton variant="outlined" (click)="generationActivity.retryStatus()" data-testid="hyperion-settings-retry-status">
-                    <span jhiTranslate="artemisApp.hyperion.generationActivity.retryStatus"></span>
-                </button>
-            } @else if (generationRefreshRequired()) {
-                <span jhiTranslate="artemisApp.hyperion.generationActivity.settingsContentNotValidated"></span>
-                <button type="button" tumAetUiButton variant="outlined" (click)="reloadSavedSettings()" data-testid="hyperion-settings-reload-saved">
-                    <span jhiTranslate="artemisApp.hyperion.generationActivity.reloadSavedExercise"></span>
-                </button>
-            } @else {
-                <span jhiTranslate="artemisApp.hyperion.generationActivity.checkingStatus"></span>
+<form class="page-scroll-layout" name="editForm" role="form" novalidate #editForm="ngForm" (keydown.enter)="allowEnter($event)">
+    <div class="page-scroll-layout__content" cdkScrollable>
+        <div class="flex items-center gap-2">
+            @if (!importing() && !programmingExercise.id) {
+                <h2 id="jhi-programming-exercise-heading-create" jhiTranslate="artemisApp.programmingExercise.home.createLabel"></h2>
+            } @else if (!isImportFromExistingExercise && programmingExercise.id) {
+                <h2 id="jhi-programming-exercise-heading-edit" jhiTranslate="artemisApp.programmingExercise.home.editLabel"></h2>
+            } @else if (importing()) {
+                <h2 id="jhi-programming-exercise-heading-import" jhiTranslate="artemisApp.programmingExercise.home.importLabel"></h2>
             }
+            <jhi-documentation-button [type]="documentationType" />
         </div>
-    }
-    <jhi-form-status-bar [formStatusSections]="formStatusSections()" />
-    <form name="editForm" role="form" novalidate #editForm="ngForm" (keydown.enter)="isEventInsideTextArea($event)">
+        <tumaet-ui-confirm-dialog key="hyperionSettingsReloadConfirmation" />
+        @if (generationSaveBlocked()) {
+            <div role="status" class="my-4 flex flex-wrap items-center gap-2" data-testid="hyperion-settings-save-blocked">
+                @if (generationActivity.statusLoadFailed()) {
+                    <span jhiTranslate="artemisApp.hyperion.generation.run.statusUnavailable"></span>
+                    <button type="button" tumAetUiButton variant="outlined" (click)="generationActivity.retryStatus()" data-testid="hyperion-settings-retry-status">
+                        <span jhiTranslate="artemisApp.hyperion.generationActivity.retryStatus"></span>
+                    </button>
+                } @else if (generationRefreshRequired()) {
+                    <span jhiTranslate="artemisApp.hyperion.generationActivity.settingsContentNotValidated"></span>
+                    <button type="button" tumAetUiButton variant="outlined" (click)="reloadSavedSettings()" data-testid="hyperion-settings-reload-saved">
+                        <span jhiTranslate="artemisApp.hyperion.generationActivity.reloadSavedExercise"></span>
+                    </button>
+                } @else {
+                    <span jhiTranslate="artemisApp.hyperion.generationActivity.checkingStatus"></span>
+                }
+            </div>
+        }
+        <jhi-form-status-bar [formStatusSections]="formStatusSections()" />
         <jhi-exercise-group-timeline-lock #variantLock [exercise]="programmingExercise" [courseId]="courseId()" (exerciseChange)="programmingExercise = $event" />
         <div class="update-programming-exercise">
             <jhi-programming-exercise-info
@@ -113,20 +113,20 @@
                     />
                 </div>
             }
-            <jhi-form-footer
-                [isCreation]="!programmingExercise.id"
-                [isImport]="importing()"
-                [isSaving]="isSaving()"
-                [isDisabled]="generationFullSaveBlocked()"
-                [(notificationText)]="notificationText"
-                [isSimpleMode]="isSimpleMode()"
-                [switchEditMode]="importing() ? undefined : switchEditMode"
-                [areAuxiliaryRepositoriesValid]="isAuxiliaryRepositoryInputValid()"
-                [invalidReasons]="getInvalidReasons()"
-                [revalidate]="revalidate"
-                (save)="save()"
-                (onCancel)="previousState()"
-            />
         </div>
-    </form>
-</div>
+    </div>
+    <jhi-form-footer
+        [isCreation]="!programmingExercise.id"
+        [isImport]="importing()"
+        [isSaving]="isSaving()"
+        [isDisabled]="generationFullSaveBlocked()"
+        [(notificationText)]="notificationText"
+        [isSimpleMode]="isSimpleMode()"
+        [switchEditMode]="importing() ? undefined : switchEditMode"
+        [areAuxiliaryRepositoriesValid]="isAuxiliaryRepositoryInputValid()"
+        [invalidReasons]="getInvalidReasons()"
+        [revalidate]="revalidate"
+        (save)="save()"
+        (onCancel)="previousState()"
+    />
+</form>

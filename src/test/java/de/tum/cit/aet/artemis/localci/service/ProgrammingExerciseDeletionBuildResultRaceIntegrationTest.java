@@ -35,7 +35,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.ResultQueueItem;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTestBase;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
@@ -48,7 +48,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDeletionSer
  * deleted and before the exercise row is removed. The result then references the exercise and the deletion fails with a foreign key violation (E2E "Exam test run" failed
  * on this with {@code fk_result_exercise_id} when its exam was deleted while the template and solution builds of the exercise were still being processed).
  * <p>
- * The interleaving is forced with {@link RepositoryVcsAccessTokenService#deleteByExerciseId}, which the deletion calls after it has started and before it removes the
+ * The interleaving is forced with {@link StaffGitTokenService#deleteByExerciseId}, which the deletion calls after it has started and before it removes the
  * exercise row.
  */
 class ProgrammingExerciseDeletionBuildResultRaceIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTestBase {
@@ -111,7 +111,7 @@ class ProgrammingExerciseDeletionBuildResultRaceIntegrationTest extends Abstract
             assertThat(programmingExerciseGradingService.processNewProgrammingExerciseResult(templateParticipation, buildResult())).isNotNull();
             resultWritten.set(resultRepository.existsByExerciseId(exerciseId));
             return invocation.callRealMethod();
-        }).when(repositoryVcsAccessTokenService).deleteByExerciseId(exerciseId);
+        }).when(staffGitTokenService).deleteByExerciseId(exerciseId);
 
         exerciseDeletionService.delete(exerciseId, false);
 
@@ -137,7 +137,7 @@ class ProgrammingExerciseDeletionBuildResultRaceIntegrationTest extends Abstract
             await().atMost(Duration.ofSeconds(30)).until(() -> distributedDataAccessService.getDistributedDeferredBuildResultQueue().getAll().stream()
                     .anyMatch(item -> item.buildJobQueueItem().id().equals(buildJobId)));
             return invocation.callRealMethod();
-        }).when(repositoryVcsAccessTokenService).deleteByExerciseId(exerciseId);
+        }).when(staffGitTokenService).deleteByExerciseId(exerciseId);
 
         exerciseDeletionService.delete(exerciseId, false);
 
@@ -187,7 +187,7 @@ class ProgrammingExerciseDeletionBuildResultRaceIntegrationTest extends Abstract
                 deletionLockSeen.set(!acquired);
                 assertThat(acquired).as("final cleanup must exclude result persistence").isFalse();
                 return invocation.callRealMethod();
-            }).when(repositoryVcsAccessTokenService).deleteByExerciseId(exerciseId);
+            }).when(staffGitTokenService).deleteByExerciseId(exerciseId);
 
             try {
                 distributedDataAccessService.getDistributedBuildResultQueue().add(new ResultQueueItem(buildResult(), templateBuildJob(buildJobId), List.of(), null));
@@ -199,7 +199,7 @@ class ProgrammingExerciseDeletionBuildResultRaceIntegrationTest extends Abstract
                 });
                 var deletion = workers.submit(() -> SecurityUtils.runAsSystem(() -> exerciseDeletionService.delete(exerciseId, false)));
                 await().atMost(Duration.ofSeconds(10)).until(() -> programmingExerciseDeletionService.isBeingDeleted(exerciseId));
-                verify(repositoryVcsAccessTokenService, never()).deleteByExerciseId(exerciseId);
+                verify(staffGitTokenService, never()).deleteByExerciseId(exerciseId);
                 allowPersistence.countDown();
                 deletion.get(30, TimeUnit.SECONDS);
                 assertThat(deletionLockSeen).isTrue();
@@ -232,7 +232,7 @@ class ProgrammingExerciseDeletionBuildResultRaceIntegrationTest extends Abstract
         long exerciseId = programmingExercise.getId();
         doAnswer(invocation -> {
             throw new IllegalStateException("the deletion fails after it has started");
-        }).when(repositoryVcsAccessTokenService).deleteByExerciseId(exerciseId);
+        }).when(staffGitTokenService).deleteByExerciseId(exerciseId);
 
         assertThatThrownBy(() -> exerciseDeletionService.delete(exerciseId, false)).isInstanceOf(IllegalStateException.class);
 

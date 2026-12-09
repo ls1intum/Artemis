@@ -546,6 +546,26 @@ class ProgrammingExerciseBuildConfigResourceIntegrationTest extends AbstractProg
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void testRejectsARepositorySelectedByNameInARawJsonRequest() throws Exception {
+        var before = programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(programmingExercise.getId()).orElseThrow();
+        String originalBuildPlanConfiguration = before.getBuildPlanConfiguration();
+        var container = new BuildContainerDTO("student_tests", DOCKER_IMAGE, List.of(new BuildContainerRepositoryDTO(RepositoryType.AUXILIARY)), List.of(phase("test")));
+        String typeOnly = request.getObjectMapper().writeValueAsString(configurationWith(List.of(container)));
+        // the request is written as raw JSON, as a client that names one auxiliary repository would send it
+        String namedSelection = typeOnly.replace("{\"type\":\"AUXILIARY\"}", "{\"type\":\"AUXILIARY\",\"name\":\"helpers\"}");
+        assertThat(namedSelection).contains("\"name\":\"helpers\"");
+
+        request.performMvcRequest(MockMvcRequestBuilders.put(new URI(buildConfigEndpoint())).contentType(MediaType.APPLICATION_JSON).content(namedSelection))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("namedBuildContainerRepository"))
+                .andExpect(jsonPath("$.params.container").value("student_tests")).andExpect(jsonPath("$.params.repository").value("helpers"));
+
+        // the plan is not stored with a selection that would provide every auxiliary repository
+        var after = programmingExerciseBuildConfigRepository.findByProgrammingExerciseId(programmingExercise.getId()).orElseThrow();
+        assertThat(after.getBuildPlanConfiguration()).isEqualTo(originalBuildPlanConfiguration);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testRejectsContainerWithoutPhases() throws Exception {
         // the endpoint returns the error of the shared validator that names the container, as the exercise update does
         var body = request.getObjectMapper().writeValueAsString(configurationWith(List.of(new BuildContainerDTO("student_tests", DOCKER_IMAGE, List.of()))));

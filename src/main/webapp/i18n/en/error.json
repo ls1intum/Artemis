@@ -1,5 +1,9 @@
 {
     "error": {
+        "invalidKeyFormat": "Failed to save SSH key. Make sure the key is in a valid and supported format.",
+        "keyNotAccepted": "Failed to save SSH key. The provided key cannot be added. Check that you have not added it before, or use a different key.",
+        "keyLabelTooLong": "Failed to save SSH key. The key label is limited to 50 characters.",
+        "tooManyKeys": "Failed to save SSH key. You reached the maximum number of keys. Delete a key you no longer use first.",
         "branchRegexNotSupported": "The branch regex uses syntax that is not supported. Use literal characters, classes such as [a-z0-9-], groups with alternatives, the anchors ^ and $, and the quantifiers * + ? and counted repetitions with counts up to 1000. A repeated group may not contain alternatives, quantifiers or anchors. Every alternative inside a group must require at least one character.",
         "stagedContentNotAllowed": {
             "unreadable": "The staged repository content could not be checked. Try again.",
@@ -420,6 +424,7 @@
         "invalidBuildContainerTimeout": "The timeout of the build container {{ container }} must be a positive number of seconds.",
         "buildContainerTimeoutExceedsExerciseTimeout": "The timeout of the build container {{ container }} must not exceed the timeout of the exercise ({{ timeout }} seconds).",
         "invalidBuildContainerRepository": "The repository selection of the build container {{ container }} contains an entry without a repository type.",
+        "namedBuildContainerRepository": "The build container {{ container }} selects the repository {{ repository }} by name. A build container selects repositories by type only, and the type Auxiliary provides every auxiliary repository.",
         "buildContainerMemorySwapBelowMemory": "The build container {{ container }} would run with a memory swap limit of {{ memorySwap }} MB below its memory limit of {{ memory }} MB. Set its memory swap limit as well, or leave the memory limit to the exercise.",
         "sharingInfoMissing": "The sharing platform information is missing.",
         "problemStatementTooLong": "The problem statement must not exceed 100,000 characters.",
