@@ -52,16 +52,37 @@ describe('SearchableMultiSelectComponent', () => {
         await fixture.whenStable();
     }
 
-    function trigger(): HTMLElement {
+    function trigger(): HTMLButtonElement {
         return fixture.nativeElement.querySelector('#units');
+    }
+
+    /** The accessible name of the field: the texts of the elements its `aria-labelledby` lists. */
+    function triggerName(): string {
+        return (trigger().getAttribute('aria-labelledby') ?? '')
+            .split(' ')
+            .map((id) => document.getElementById(id)?.textContent?.trim())
+            .join(' ');
+    }
+
+    function panel(): HTMLDialogElement | null {
+        return document.querySelector('[data-testid="searchable-multi-select-panel"]');
     }
 
     function search(): HTMLInputElement {
         return document.querySelector('[data-testid="searchable-multi-select-search"]') as HTMLInputElement;
     }
 
-    function options(): HTMLElement[] {
-        return Array.from(document.querySelectorAll('[role="option"]'));
+    function options(): HTMLLabelElement[] {
+        return Array.from(document.querySelectorAll('[data-testid="searchable-multi-select-option"]'));
+    }
+
+    /** The checkboxes of the options, which lie over their rows and take their clicks. */
+    function checkboxes(): HTMLInputElement[] {
+        return options().map((option) => option.querySelector('input[type="checkbox"]') as HTMLInputElement);
+    }
+
+    function checked(): boolean[] {
+        return checkboxes().map((checkbox) => checkbox.checked);
     }
 
     function labels(): string[] {
@@ -92,23 +113,34 @@ describe('SearchableMultiSelectComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should show the placeholder, open with focus in the labelled search field and list every option as a multi-select listbox', async () => {
+    it('should show the placeholder in a button named by the field and its value, and open a dialog with focus in the search field above a checkbox per option', async () => {
         await setup();
 
-        expect(trigger().getAttribute('role')).toBe('combobox');
+        expect(trigger().tagName).toBe('BUTTON');
+        expect(trigger().type).toBe('button');
+        expect(trigger().getAttribute('aria-haspopup')).toBe('dialog');
         expect(trigger().getAttribute('aria-expanded')).toBe('false');
+        expect(trigger().hasAttribute('aria-controls')).toBe(false);
         expect(trigger().textContent?.trim()).toBe('All units');
+        expect(triggerName()).toBe('Lecture units All units');
 
         await open();
 
         expect(trigger().getAttribute('aria-expanded')).toBe('true');
+        expect(panel()?.tagName).toBe('DIALOG');
+        expect(panel()?.open).toBe(true);
+        expect(panel()?.getAttribute('aria-label')).toBe('Lecture units');
+        expect(trigger().getAttribute('aria-controls')).toBe(panel()?.id);
         expect(document.activeElement).toBe(search());
         expect(search().getAttribute('aria-label')).toBe('artemisApp.hyperion.quizQuestionPool.searchableMultiSelect.search');
-        const listbox = document.querySelector('[role="listbox"]')!;
-        expect(listbox.getAttribute('aria-multiselectable')).toBe('true');
-        expect(trigger().getAttribute('aria-controls')).toBe(listbox.id);
+        expect(search().hasAttribute('role')).toBe(false);
+        const list = panel()!.querySelector('ul')!;
+        expect(search().getAttribute('aria-controls')).toBe(list.id);
         expect(labels()).toEqual(['Arrays', 'Équations', 'Loops', 'Lambdas']);
-        expect(options().map((option) => option.getAttribute('aria-selected'))).toEqual(['false', 'false', 'false', 'false']);
+        expect(checked()).toEqual([false, false, false, false]);
+        expect(checkboxes().map((checkbox) => checkbox.tabIndex)).toEqual([-1, -1, -1, -1]);
+        // no element of the panel claims a role that a native element has
+        expect(panel()!.querySelectorAll('[role]')).toHaveLength(0);
     });
 
     it('should filter by label ignoring case and accents, keep chosen options that match and clear the search', async () => {
@@ -119,7 +151,7 @@ describe('SearchableMultiSelectComponent', () => {
 
         type('L');
         expect(labels()).toEqual(['Loops', 'Lambdas']);
-        expect(options()[0].getAttribute('aria-selected')).toBe('true');
+        expect(checked()).toEqual([true, false]);
 
         type('equa');
         expect(labels()).toEqual(['Équations']);
@@ -141,22 +173,41 @@ describe('SearchableMultiSelectComponent', () => {
         await setup();
         await open();
 
-        options()[0].click();
+        checkboxes()[0].click();
         fixture.detectChanges();
-        options()[2].click();
+        checkboxes()[2].click();
         fixture.detectChanges();
 
         expect(fixture.componentInstance.selected()).toEqual([1, 3]);
-        expect(options().map((option) => option.getAttribute('aria-selected'))).toEqual(['true', 'false', 'true', 'false']);
+        expect(checked()).toEqual([true, false, true, false]);
+        expect(options().map((option) => option.querySelector('.jhi-sms-box-checked') !== null)).toEqual([true, false, true, false]);
         expect(trigger().textContent?.trim()).toBe('Arrays, Loops');
+        expect(triggerName()).toBe('Lecture units Arrays, Loops');
 
-        options()[3].click();
+        checkboxes()[3].click();
         fixture.detectChanges();
         expect(trigger().textContent?.trim()).toBe('3 selected');
+        expect(triggerName()).toBe('Lecture units 3 selected');
 
+        // a click on the label of a row toggles its checkbox as well
         options()[0].click();
         fixture.detectChanges();
         expect(fixture.componentInstance.selected()).toEqual([3, 4]);
+    });
+
+    it('should keep focus in the search field when an option is pressed and make the option under the pointer the active one', async () => {
+        await setup();
+        await open();
+
+        const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        checkboxes()[1].dispatchEvent(mousedown);
+        expect(mousedown.defaultPrevented).toBe(true);
+
+        checkboxes()[2].dispatchEvent(new MouseEvent('mouseenter'));
+        fixture.detectChanges();
+        expect(search().getAttribute('aria-activedescendant')).toBe(checkboxes()[2].id);
+        expect(options()[2].classList).toContain('jhi-sms-option-active');
+        expect(options()[0].classList).not.toContain('jhi-sms-option-active');
     });
 
     it('should move with the arrow keys, toggle with Enter and with Space while the search is empty, and type a space into a search', async () => {
@@ -164,12 +215,12 @@ describe('SearchableMultiSelectComponent', () => {
         await open();
         const active = () => search().getAttribute('aria-activedescendant');
 
-        expect(active()).toBe(options()[0].id);
+        expect(active()).toBe(checkboxes()[0].id);
         press('ArrowDown');
         press('ArrowDown');
-        expect(active()).toBe(options()[2].id);
+        expect(active()).toBe(checkboxes()[2].id);
         press('ArrowUp');
-        expect(active()).toBe(options()[1].id);
+        expect(active()).toBe(checkboxes()[1].id);
 
         press('Enter');
         expect(fixture.componentInstance.selected()).toEqual([2]);
@@ -180,7 +231,25 @@ describe('SearchableMultiSelectComponent', () => {
         const space = press(' ');
         expect(space.defaultPrevented).toBe(false);
         expect(fixture.componentInstance.selected()).toEqual([]);
-        expect(active()).toBe(options()[0].id);
+        expect(active()).toBe(checkboxes()[0].id);
+    });
+
+    it('should move to the first and the last option with Home and End while the search is empty and leave them to a search text', async () => {
+        await setup();
+        await open();
+        const active = () => search().getAttribute('aria-activedescendant');
+
+        expect(press('End').defaultPrevented).toBe(true);
+        expect(active()).toBe(checkboxes()[3].id);
+        expect(press('Home').defaultPrevented).toBe(true);
+        expect(active()).toBe(checkboxes()[0].id);
+
+        type('l');
+        press('ArrowDown');
+        expect(active()).toBe(checkboxes()[1].id);
+        expect(press('Home').defaultPrevented).toBe(false);
+        expect(press('End').defaultPrevented).toBe(false);
+        expect(active()).toBe(checkboxes()[1].id);
     });
 
     it('should close on Escape and return focus to the field, and close on Tab so that focus moves on from the field', async () => {
@@ -189,7 +258,7 @@ describe('SearchableMultiSelectComponent', () => {
 
         press('Escape');
         expect(trigger().getAttribute('aria-expanded')).toBe('false');
-        expect(document.querySelector('[role="listbox"]')).toBeNull();
+        expect(panel()).toBeNull();
         expect(document.activeElement).toBe(trigger());
 
         press('ArrowDown', trigger());
@@ -215,7 +284,42 @@ describe('SearchableMultiSelectComponent', () => {
         fixture.detectChanges();
         await open();
 
-        expect(trigger().getAttribute('aria-disabled')).toBe('true');
+        expect(trigger().disabled).toBe(true);
         expect(trigger().getAttribute('aria-expanded')).toBe('false');
+        press('ArrowDown', trigger());
+        expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('should open with the arrow keys from the field and leave Enter and Space to the button, which clicks itself', async () => {
+        await setup();
+
+        expect(press('Enter', trigger()).defaultPrevented).toBe(false);
+        expect(press(' ', trigger()).defaultPrevented).toBe(false);
+        expect(trigger().getAttribute('aria-expanded')).toBe('false');
+
+        expect(press('ArrowUp', trigger()).defaultPrevented).toBe(true);
+        await fixture.whenStable();
+        expect(trigger().getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement).toBe(search());
+    });
+
+    it('should move focus along the checkboxes when assistive technology focused one, and leave Space on it to the checkbox', async () => {
+        await setup();
+        await open();
+
+        checkboxes()[1].focus();
+        fixture.detectChanges();
+        expect(search().getAttribute('aria-activedescendant')).toBe(checkboxes()[1].id);
+
+        press('ArrowDown', checkboxes()[1]);
+        expect(document.activeElement).toBe(checkboxes()[2]);
+        expect(search().getAttribute('aria-activedescendant')).toBe(checkboxes()[2].id);
+
+        press('Enter', checkboxes()[2]);
+        expect(fixture.componentInstance.selected()).toEqual([3]);
+
+        const space = press(' ', checkboxes()[2]);
+        expect(space.defaultPrevented).toBe(false);
+        expect(fixture.componentInstance.selected()).toEqual([3]);
     });
 });

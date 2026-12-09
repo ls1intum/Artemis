@@ -2671,9 +2671,14 @@ describe('QuizQuestionPoolComponent', () => {
             fixture.detectChanges();
         }
 
-        /** The labels of the open select panel's options, which the overlay renders outside the fixture. */
+        /** The rows of the open select panel's options, which the overlay renders outside the fixture. */
+        function optionRows(): HTMLElement[] {
+            return Array.from(document.querySelectorAll('[data-testid="searchable-multi-select-option"]'));
+        }
+
+        /** The labels of the open select panel's options. */
         function optionLabels(): string[] {
-            return Array.from(document.querySelectorAll('[role="option"]')).map((option) => option.textContent?.trim() ?? '');
+            return optionRows().map((option) => option.textContent?.trim() ?? '');
         }
 
         it('should keep a selected lecture unit that a superseded read of the lecture units does not have', () => {
@@ -2692,12 +2697,15 @@ describe('QuizQuestionPoolComponent', () => {
             expect(component.selectedLectureUnitIds()).toEqual([120]);
         });
 
-        it('should name both filter comboboxes for screen readers by their filter', () => {
+        it('should name both filter fields for screen readers by their filter', () => {
             setupWithUnits();
 
-            const comboboxes = Array.from(byTestId('pool-list-toolbar').querySelectorAll('[role="combobox"]')).map((combobox) => combobox.getAttribute('aria-label'));
+            const names = ['#pool-competency-filter', '#pool-lecture-unit-filter'].map((selector) => {
+                const nameId = element(selector).getAttribute('aria-labelledby')?.split(' ')[0] ?? '';
+                return document.getElementById(nameId)?.textContent?.trim();
+            });
 
-            expect(comboboxes).toEqual(['artemisApp.hyperion.quizQuestionPool.filter.competency', 'artemisApp.hyperion.quizQuestionPool.filter.lectureUnit']);
+            expect(names).toEqual(['artemisApp.hyperion.quizQuestionPool.filter.competency', 'artemisApp.hyperion.quizQuestionPool.filter.lectureUnit']);
         });
 
         it('should offer every lecture unit with questions once, named with its lecture, and load the questions of the selected one', () => {
@@ -2813,20 +2821,19 @@ describe('QuizQuestionPoolComponent', () => {
             setupWithUnits();
             const selectSpy = vi.spyOn(component, method);
             const trigger = element(`#${filterId}`);
-            expect(trigger.getAttribute('role')).toBe('combobox');
+            expect(trigger.tagName).toBe('BUTTON');
 
             trigger.click();
             fixture.detectChanges();
             expect(optionLabels()).toEqual(labels);
-            const options = () => Array.from(document.querySelectorAll('[role="option"]')) as HTMLElement[];
-            expect(document.querySelector('[role="listbox"]')?.getAttribute('aria-multiselectable')).toBe('true');
-            options()[0].click();
+            const checkboxes = () => optionRows().map((option) => option.querySelector('input[type="checkbox"]') as HTMLInputElement);
+            checkboxes()[0].click();
             fixture.detectChanges();
-            options()[1].click();
+            checkboxes()[1].click();
             fixture.detectChanges();
 
             expect(selectSpy).toHaveBeenLastCalledWith([...ids]);
-            expect(options().map((option) => option.getAttribute('aria-selected'))).toEqual(['true', 'true']);
+            expect(checkboxes().map((checkbox) => checkbox.checked)).toEqual([true, true]);
         });
 
         it('should let the instructor search the lecture unit filter by name', () => {

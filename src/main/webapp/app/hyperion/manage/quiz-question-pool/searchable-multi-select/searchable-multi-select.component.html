@@ -1,29 +1,30 @@
 <div class="jhi-sms-field" cdkOverlayOrigin #origin="cdkOverlayOrigin">
-    <div
+    <!-- The field is a button that opens the panel; its name joins the hidden name of the field with the value it shows. -->
+    <button
         #trigger
+        type="button"
         [id]="fieldId()"
         class="jhi-sms-trigger"
         [class.jhi-sms-trigger-open]="isOpen()"
         [class.jhi-sms-trigger-disabled]="isDisabled()"
-        role="combobox"
-        aria-haspopup="listbox"
+        aria-haspopup="dialog"
         [attr.aria-expanded]="isOpen() ? 'true' : 'false'"
-        [attr.aria-controls]="isOpen() ? listboxId : null"
-        [attr.aria-label]="ariaLabel()"
-        [attr.aria-disabled]="isDisabled() ? 'true' : null"
-        [attr.tabindex]="isDisabled() ? -1 : 0"
+        [attr.aria-controls]="isOpen() ? panelId : null"
+        [attr.aria-labelledby]="nameId + ' ' + valueId"
+        [disabled]="isDisabled()"
         (click)="toggleOpen()"
         (keydown)="onTriggerKeydown($event)"
     >
         @if (selectedCount() === 0) {
-            <span class="jhi-sms-placeholder">{{ placeholder() }}</span>
+            <span [id]="valueId" class="jhi-sms-placeholder">{{ placeholder() }}</span>
         } @else if (showCount()) {
-            <span class="jhi-sms-summary">{{ keyPrefix + 'selected' | artemisTranslate: { count: selectedCount() } }}</span>
+            <span [id]="valueId" class="jhi-sms-summary">{{ keyPrefix + 'selected' | artemisTranslate: { count: selectedCount() } }}</span>
         } @else {
-            <span class="jhi-sms-summary">{{ summary() }}</span>
+            <span [id]="valueId" class="jhi-sms-summary">{{ summary() }}</span>
         }
-    </div>
+    </button>
     <span class="jhi-sms-chevron" aria-hidden="true"><fa-icon [icon]="faChevronDown" /></span>
+    <span [id]="nameId" hidden>{{ ariaLabel() }}</span>
 </div>
 
 <ng-template
@@ -40,17 +41,15 @@
     (detach)="close(false)"
     (attach)="focusSearch()"
 >
-    <div class="jhi-sms-panel" tabindex="-1" (keydown)="onPanelKeydown($event)">
+    <!-- A non-modal dialog: focus stays in the search field, which names the active checkbox, while the arrow keys move through the list. -->
+    <dialog open [id]="panelId" class="jhi-sms-panel" tabindex="-1" [attr.aria-label]="ariaLabel()" (keydown)="onPanelKeydown($event)" data-testid="searchable-multi-select-panel">
         <div class="jhi-sms-search">
             <input
                 #searchInput
                 [id]="searchId"
                 type="text"
                 class="jhi-sms-search-input"
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded="true"
-                [attr.aria-controls]="listboxId"
+                [attr.aria-controls]="listId"
                 [attr.aria-activedescendant]="activeOptionId() ?? null"
                 [attr.aria-label]="keyPrefix + 'search' | artemisTranslate"
                 [placeholder]="keyPrefix + 'search' | artemisTranslate"
@@ -71,30 +70,32 @@
                 </button>
             }
         </div>
-        <ul [id]="listboxId" class="jhi-sms-list" role="listbox" aria-multiselectable="true" [attr.aria-label]="ariaLabel()">
+        <ul [id]="listId" class="jhi-sms-list">
             @for (row of optionRows(); track $index; let index = $index) {
-                <li
-                    [id]="row.id"
-                    class="jhi-sms-option"
-                    [class.jhi-sms-option-active]="activeIndex() === index"
-                    role="option"
-                    [attr.aria-selected]="row.selected ? 'true' : 'false'"
-                    tabindex="-1"
-                    (mousedown)="$event.preventDefault()"
-                    (mouseenter)="activeIndex.set(index)"
-                    (click)="toggleOption(row.option)"
-                    (keydown.enter)="toggleOption(row.option)"
-                    (keydown.space)="$event.preventDefault(); toggleOption(row.option)"
-                >
-                    <span class="jhi-sms-box" [class.jhi-sms-box-checked]="row.selected" aria-hidden="true">
-                        @if (row.selected) {
-                            <fa-icon [icon]="faCheck" />
-                        }
-                    </span>
-                    <span class="jhi-sms-label">{{ row.label }}</span>
+                <li>
+                    <!-- The checkbox lies invisibly over the whole row, so that a click anywhere toggles it, and keeps focus in the search field. -->
+                    <label class="jhi-sms-option" [class.jhi-sms-option-active]="activeIndex() === index" data-testid="searchable-multi-select-option">
+                        <input
+                            [id]="row.id"
+                            type="checkbox"
+                            class="jhi-sms-checkbox"
+                            tabindex="-1"
+                            [checked]="row.selected"
+                            (mousedown)="$event.preventDefault()"
+                            (mouseenter)="activeIndex.set(index)"
+                            (focus)="activeIndex.set(index)"
+                            (change)="toggleOption(row.option)"
+                        />
+                        <span class="jhi-sms-box" [class.jhi-sms-box-checked]="row.selected" aria-hidden="true">
+                            @if (row.selected) {
+                                <fa-icon [icon]="faCheck" />
+                            }
+                        </span>
+                        <span class="jhi-sms-label">{{ row.label }}</span>
+                    </label>
                 </li>
             } @empty {
-                <li class="jhi-sms-empty" role="presentation" data-testid="searchable-multi-select-empty">
+                <li class="jhi-sms-empty" data-testid="searchable-multi-select-empty">
                     @if (options().length === 0) {
                         {{ emptyMessage() ?? (keyPrefix + 'empty' | artemisTranslate) }}
                     } @else {
@@ -103,5 +104,5 @@
                 </li>
             }
         </ul>
-    </div>
+    </dialog>
 </ng-template>

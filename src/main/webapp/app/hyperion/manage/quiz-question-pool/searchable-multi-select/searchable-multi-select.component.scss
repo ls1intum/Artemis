@@ -10,7 +10,16 @@
     width: 100%;
 }
 
+/* The field is a button: its margin, font, text and appearance undo what browsers give a button, so that it renders as a plain element. */
 .jhi-sms-trigger {
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    word-spacing: inherit;
+    text-indent: inherit;
+    text-shadow: inherit;
+    text-transform: inherit;
+    appearance: none;
     box-sizing: border-box;
     display: flex;
     width: 100%;
@@ -70,7 +79,12 @@
     color: var(--tumaet-ui-muted-color);
 }
 
+/* The panel is a non-modal dialog: its position, height, margin and padding undo what browsers give a dialog. */
 .jhi-sms-panel {
+    position: static;
+    height: auto;
+    margin: 0;
+    padding: 0;
     box-sizing: border-box;
     width: 100%;
     border: 1px solid var(--tumaet-ui-border-color);
@@ -126,7 +140,10 @@
     list-style: none;
 }
 
+/* The row is the label of its checkbox and fills its list item. */
 .jhi-sms-option {
+    position: relative;
+    margin: 0;
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -137,6 +154,20 @@
     &:hover {
         background: var(--tumaet-ui-hover-background);
     }
+}
+
+/* The native checkbox lies invisibly over the whole row, so that it takes every click on the row; the box beside the label draws it. */
+.jhi-sms-checkbox {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    appearance: none;
+    cursor: pointer;
 }
 
 .jhi-sms-option-active {

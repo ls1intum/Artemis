@@ -30,10 +30,13 @@ let nextId = 0;
  * shows the chosen labels, or their number beyond {@link maxSelectedLabels}, and the open panel holds the search field above a checkbox
  * per option. Typing filters the options by their label, ignoring case and accents; chosen options stay listed while they match.
  *
- * Keyboard: Enter, Space and the arrow keys open the panel from the field. In the panel, the arrow keys move between the options, Enter
- * toggles the active one, and so does Space while the search field is empty; Escape closes the panel and returns focus to the field, and
- * Tab closes it and moves on from the field. The value is the array of the chosen options, or of their `optionValue` property, for
- * `ngModel` and reactive forms.
+ * The field is a button that opens the panel, a non-modal dialog, and the options are native checkboxes. Screen readers name the field by
+ * {@link ariaLabel} and the value it shows.
+ *
+ * Keyboard: Enter and Space activate the field and the arrow keys open the panel from it. In the panel, focus stays in the search field,
+ * which names the active checkbox: the arrow keys move between the options, Enter toggles the active one, and so does Space while the
+ * search field is empty; Escape closes the panel and returns focus to the field, and Tab closes it and moves on from the field. The value
+ * is the array of the chosen options, or of their `optionValue` property, for `ngModel` and reactive forms.
  */
 @Component({
     selector: 'jhi-searchable-multi-select',
@@ -50,6 +53,7 @@ export class SearchableMultiSelectComponent implements ControlValueAccessor {
     /** Property name written to the value; omit it to write the option itself. */
     readonly optionValue = input<string>();
     readonly placeholder = input<string>();
+    /** The name of the field and of its panel for screen readers. */
     readonly ariaLabel = input<string>();
     /** `id` of the field, so that an external `<label for>` names it. */
     readonly inputId = input<string>();
@@ -70,10 +74,15 @@ export class SearchableMultiSelectComponent implements ControlValueAccessor {
 
     private readonly instance = nextId++;
     protected readonly fieldId = computed(() => this.inputId() ?? `jhi-searchable-multi-select-${this.instance}`);
-    protected readonly listboxId = `jhi-searchable-multi-select-${this.instance}-listbox`;
+    protected readonly panelId = `jhi-searchable-multi-select-${this.instance}-panel`;
+    protected readonly listId = `jhi-searchable-multi-select-${this.instance}-list`;
     protected readonly searchId = `jhi-searchable-multi-select-${this.instance}-search`;
+    /** `id` of the hidden name of the field, which precedes the value it shows in its accessible name. */
+    protected readonly nameId = `jhi-searchable-multi-select-${this.instance}-name`;
+    /** `id` of the value the field shows: the placeholder, the chosen labels or their number. */
+    protected readonly valueId = `jhi-searchable-multi-select-${this.instance}-value`;
 
-    private readonly trigger = viewChild.required<ElementRef<HTMLElement>>('trigger');
+    private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
     private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
     readonly isOpen = signal(false);
@@ -155,7 +164,7 @@ export class SearchableMultiSelectComponent implements ControlValueAccessor {
     }
 
     protected optionId(index: number): string {
-        return `${this.listboxId}-option-${index}`;
+        return `${this.listId}-option-${index}`;
     }
 
     /** Opens or closes the panel from the field. */
@@ -222,8 +231,9 @@ export class SearchableMultiSelectComponent implements ControlValueAccessor {
         this.focusSearch();
     }
 
+    /** Opens the panel with the arrow keys; Enter and Space click the field as they click every button. */
     protected onTriggerKeydown(event: KeyboardEvent): void {
-        if (!this.isOpen() && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+        if (!this.isOpen() && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
             event.preventDefault();
             this.open();
         }
@@ -231,33 +241,20 @@ export class SearchableMultiSelectComponent implements ControlValueAccessor {
 
     /** Handles the keys pressed while focus is in the panel, which lies outside the field in the overlay. */
     protected onPanelKeydown(event: KeyboardEvent): void {
-        const options = this.filteredOptions();
         switch (event.key) {
             case 'ArrowDown':
-                event.preventDefault();
-                this.activeIndex.update((index) => Math.min(index + 1, options.length - 1));
-                this.scrollActiveIntoView();
-                break;
             case 'ArrowUp':
-                event.preventDefault();
-                this.activeIndex.update((index) => Math.max(index - 1, 0));
-                this.scrollActiveIntoView();
-                break;
             case 'Home':
             case 'End':
-                if (options.length && !this.search()) {
-                    event.preventDefault();
-                    this.activeIndex.set(event.key === 'Home' ? 0 : options.length - 1);
-                    this.scrollActiveIntoView();
-                }
+                this.moveActive(event);
                 break;
             case 'Enter':
                 event.preventDefault();
                 this.toggleActive();
                 break;
             case ' ':
-                // Space types into a search that has text, which may hold several words.
-                if (!this.search()) {
+                // Space types into a search that has text, which may hold several words, and a focused checkbox toggles itself.
+                if (!this.search() && !isCheckbox(event.target)) {
                     event.preventDefault();
                     this.toggleActive();
                 }
@@ -274,6 +271,33 @@ export class SearchableMultiSelectComponent implements ControlValueAccessor {
         }
     }
 
+    /**
+     * Moves the active option with the arrow keys, and to the first or the last option with Home and End while the search is empty, as
+     * they move the cursor in a search text. A checkbox has focus only when assistive technology moved it there; focus then moves along.
+     *
+     * @param event the key pressed in the panel
+     */
+    private moveActive(event: KeyboardEvent): void {
+        const count = this.filteredOptions().length;
+        const index = this.activeIndex();
+        let next: number;
+        if (event.key === 'ArrowDown') {
+            next = Math.min(index + 1, count - 1);
+        } else if (event.key === 'ArrowUp') {
+            next = Math.max(index - 1, 0);
+        } else if (count && !this.search()) {
+            next = event.key === 'Home' ? 0 : count - 1;
+        } else {
+            return;
+        }
+        event.preventDefault();
+        this.activeIndex.set(next);
+        this.scrollActiveIntoView();
+        if (isCheckbox(event.target)) {
+            this.activeOption()?.focus();
+        }
+    }
+
     private toggleActive(): void {
         const option = this.filteredOptions()[this.activeIndex()];
         if (option !== undefined) {
@@ -282,15 +306,23 @@ export class SearchableMultiSelectComponent implements ControlValueAccessor {
     }
 
     private scrollActiveIntoView(): void {
+        this.activeOption()?.scrollIntoView?.({ block: 'nearest' });
+    }
+
+    /** The checkbox of the active option, which covers its row. */
+    private activeOption(): HTMLElement | null {
         const id = this.activeOptionId();
-        if (id) {
-            this.trigger().nativeElement.ownerDocument.getElementById(id)?.scrollIntoView?.({ block: 'nearest' });
-        }
+        return id ? this.trigger().nativeElement.ownerDocument.getElementById(id) : null;
     }
 
     private property(option: unknown, key: string | undefined): unknown {
         return key && option !== null && typeof option === 'object' ? (option as Record<string, unknown>)[key] : option;
     }
+}
+
+/** Whether the target of an event is a checkbox, that is the checkbox of an option. */
+function isCheckbox(target: EventTarget | null): boolean {
+    return target instanceof HTMLInputElement && target.type === 'checkbox';
 }
 
 /** The text in lower case without accents, so that "e" finds "é". */
