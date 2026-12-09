@@ -118,7 +118,8 @@ final class JavaSourceIndex {
 
     /**
      * A type that the source declares itself shadows a type of the same name that an import provides (JLS 6.4.1): a top-level type in the whole source, a
-     * member or local type only within the body that declares it.
+     * member or local type only within the body that declares it. A member type that a class inherits from a supertype is not considered, as the
+     * supertypes are not part of the source.
      *
      * @param simpleName the simple name of a type
      * @param offset     where the simple name is used
