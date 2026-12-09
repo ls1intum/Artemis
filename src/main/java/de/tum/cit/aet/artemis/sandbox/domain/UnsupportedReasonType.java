@@ -19,7 +19,10 @@ public enum UnsupportedReasonType {
     TESTS_IN_NESTED_TYPE,
     /** A test class registers the Ares sandbox but has no {@code @Policy} of its own, so it inherits one or uses the strict default. */
     TEST_CLASS_WITHOUT_POLICY,
-    /** A test class does not register the Ares sandbox through {@code @Public}, {@code @Hidden}, {@code @PublicTest} or {@code @HiddenTest}. */
+    /**
+     * A test class does not register the Ares sandbox through {@code @Public}, {@code @Hidden}, {@code @PublicTest} or {@code @HiddenTest}. In a class with
+     * a supertype, {@code @PublicTest} and {@code @HiddenTest} only count with their package, as an inherited annotation type may shadow their simple name.
+     */
     TEST_CLASS_WITHOUT_ARES,
     /** The tests use Ares 1, whose own sandbox the Security Framework does not control. */
     ARES_1,

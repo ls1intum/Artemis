@@ -323,7 +323,7 @@ final class AresTestCases {
         for (int type = 0; type < types.size(); type++) {
             // The body opens before the next declaration, which a header never contains, so the source is searched once for all bodies.
             int next = type + 1 < types.size() ? types.get(type + 1).start() : masked.length();
-            int body = AresTestSources.typeBodyStart(masked, types.get(type).end(), next);
+            int body = index.typeBodyBrace(masked, types.get(type).end(), next);
             String typeParameters = body < 0 ? "" : typeParameterList(masked.substring(types.get(type).end(), body));
             Set<String> names = typeVariables(typeParameters);
             if (!names.isEmpty()) {

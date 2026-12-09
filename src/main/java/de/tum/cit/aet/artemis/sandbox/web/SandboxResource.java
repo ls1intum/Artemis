@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -35,7 +34,7 @@ import de.tum.cit.aet.artemis.sandbox.service.SandboxConfigurationService;
 /**
  * REST controller for the sandbox of a Java programming exercise, i.e. the Ares security policy that restricts what student code may do while the tests run.
  * <p>
- * Reads are open to editors of the exercise's course; every change requires an instructor of it. Each change commits to the exercise-tests repository and
+ * Reads and changes are open to editors and instructors of the exercise's course. Each change commits to the exercise-tests repository and
  * returns the configuration once the commit has been pushed.
  */
 @Conditional(SandboxEnabled.class)
@@ -107,7 +106,7 @@ public class SandboxResource {
      * @return 200 (OK) with the resulting configuration
      */
     @PostMapping("programming-exercises/{exerciseId}/configuration/activate")
-    @EnforceAtLeastInstructorInExercise
+    @EnforceAtLeastEditorInExercise
     public ResponseEntity<SandboxConfigurationDTO> activate(@PathVariable long exerciseId, @Valid @RequestBody SandboxFrameworkVersionDTO request) {
         log.debug("REST request to activate the sandbox of programming exercise {} with Ares {}", exerciseId, request.frameworkVersion());
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
@@ -125,7 +124,7 @@ public class SandboxResource {
      * @return 200 (OK) with the resulting configuration
      */
     @PostMapping("programming-exercises/{exerciseId}/configuration/deactivate")
-    @EnforceAtLeastInstructorInExercise
+    @EnforceAtLeastEditorInExercise
     public ResponseEntity<SandboxConfigurationDTO> deactivate(@PathVariable long exerciseId) {
         log.debug("REST request to deactivate the sandbox of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
@@ -144,7 +143,7 @@ public class SandboxResource {
      * @return 200 (OK) with the resulting configuration
      */
     @PutMapping("programming-exercises/{exerciseId}/configuration/framework-version")
-    @EnforceAtLeastInstructorInExercise
+    @EnforceAtLeastEditorInExercise
     public ResponseEntity<SandboxConfigurationDTO> updateFrameworkVersion(@PathVariable long exerciseId, @Valid @RequestBody SandboxFrameworkVersionDTO request) {
         log.debug("REST request to pin Ares {} for the sandbox of programming exercise {}", request.frameworkVersion(), exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
@@ -162,7 +161,7 @@ public class SandboxResource {
      * @return 200 (OK) with the resulting configuration
      */
     @PostMapping("programming-exercises/{exerciseId}/configuration/add-missing-test-classes")
-    @EnforceAtLeastInstructorInExercise
+    @EnforceAtLeastEditorInExercise
     public ResponseEntity<SandboxConfigurationDTO> addMissingTestClasses(@PathVariable long exerciseId) {
         log.debug("REST request to add the missing test classes to the security policy of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
