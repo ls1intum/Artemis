@@ -1,5 +1,4 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
@@ -17,9 +16,6 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
-import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
-import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 
 /** A criterion prepared for display in instructor order, together with its live "applied" counter. */
 export interface SortedGradingCriterion {
@@ -38,7 +34,6 @@ export interface SortedGradingCriterion {
         TumAetUiTooltipDirective,
         HelpIconComponent,
         MarkdownDirective,
-        TumAetUiCheckboxComponent,
         TumAetUiTagComponent,
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
@@ -48,7 +43,6 @@ export interface SortedGradingCriterion {
 })
 export class StructuredGradingInstructionsAssessmentLayoutComponent implements OnInit {
     private readonly selectionService = inject(GradingInstructionSelectionService);
-    private readonly deleteDialogService = inject(DeleteDialogService);
 
     public readonly criteria = input.required<GradingCriterion[]>();
     readonly readonly = input<boolean>();
@@ -104,18 +98,6 @@ export class StructuredGradingInstructionsAssessmentLayoutComponent implements O
         });
     }
 
-    isApplied(instruction: GradingInstruction): boolean {
-        return this.selectionService.isApplied(instruction);
-    }
-
-    /**
-     * Whether the instruction is applied to a referenced element (a line of code, a diagram element, a text block)
-     * only. Its feedback belongs to that element, so it can be removed there but not from the feedback list.
-     */
-    isLockedByReferencedFeedback(instruction: GradingInstruction): boolean {
-        return this.isApplied(instruction) && !this.selectionService.isRemovable(instruction);
-    }
-
     /**
      * Drag stays enabled until a finite {@link GradingInstruction.usageCount} is exhausted. Zero or an unset limit
      * means unlimited, so the instruction can be dropped onto further targets even after it was checked.
@@ -129,29 +111,6 @@ export class StructuredGradingInstructionsAssessmentLayoutComponent implements O
             return true;
         }
         return this.selectionService.applicationCount(instruction) < usageLimit;
-    }
-
-    /**
-     * Applying an instruction via its checkbox is equivalent to dropping it onto the feedback list. Un-applying it
-     * deletes every feedback card that instruction produced.
-     */
-    toggleApplied(event: Event, instruction: GradingInstruction): void {
-        event.preventDefault();
-        if (this.isLockedByReferencedFeedback(instruction)) {
-            return;
-        }
-        if (!this.isApplied(instruction)) {
-            this.selectionService.setApplied(instruction, true);
-            return;
-        }
-        this.deleteDialogService.openDeleteDialog({
-            deleteQuestion: 'artemisApp.feedback.delete.question',
-            translateValues: { text: '' },
-            actionType: ActionType.Delete,
-            buttonType: ButtonType.ERROR,
-            requireConfirmationOnlyForAdditionalChecks: false,
-            delete: () => this.selectionService.setApplied(instruction, false),
-        });
     }
 
     /**

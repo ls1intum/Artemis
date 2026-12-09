@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { computed, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { GradingInstructionSelectionHost, GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
-import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { StructuredGradingInstructionsAssessmentLayoutComponent } from 'app/assessment/manage/structured-grading-instructions-assessment-layout/structured-grading-instructions-assessment-layout.component';
@@ -18,8 +17,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { MockDialogService } from 'test/helpers/mocks/service/mock-dialog.service';
-import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
-import { DeleteDialogData, triggerDeleteDialogDelete } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { provideHttpClient } from '@angular/common/http';
 
 describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
@@ -139,19 +136,16 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
         let host: GradingInstructionSelectionHost;
         let appliedIds: ReturnType<typeof signal<ReadonlySet<number>>>;
         let appliedCounts: ReturnType<typeof signal<ReadonlyMap<number, number>>>;
-        /** Set by the tests in which the instruction is applied to a referenced element the feedback list does not own. */
-        let notRemovableIds: ReturnType<typeof signal<ReadonlySet<number>>>;
 
         beforeEach(() => {
             appliedIds = signal<ReadonlySet<number>>(new Set());
             appliedCounts = signal<ReadonlyMap<number, number>>(new Map());
-            notRemovableIds = signal<ReadonlySet<number>>(new Set());
             // Tests mutate usageCount; reset so they cannot leak into each other.
             delete instruction.usageCount;
             host = {
                 appliedInstructionIds: appliedIds,
                 appliedInstructionCounts: appliedCounts,
-                removableInstructionIds: computed(() => new Set([...appliedIds()].filter((id) => !notRemovableIds().has(id)))),
+                removableInstructionIds: appliedIds,
                 applyInstruction: vi.fn(),
                 unapplyInstruction: vi.fn(),
             };
@@ -174,18 +168,8 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
             fixture.detectChanges();
         }
 
-        /** The kit checkbox renders a real, visually hidden input that covers it, so a click always lands there. */
-        function checkboxInput(): HTMLInputElement {
-            return fixture.debugElement.query(By.directive(TumAetUiCheckboxComponent)).query(By.css('input[type="checkbox"]')).nativeElement;
-        }
-
-        function clickCheckbox(): void {
-            checkboxInput().click();
-            fixture.detectChanges();
-        }
-
-        it('should render a checkbox instead of the usage count', () => {
-            expect(fixture.debugElement.query(By.directive(TumAetUiCheckboxComponent))).not.toBeNull();
+        it('should render neither a checkbox nor the usage count', () => {
+            expect(fixture.debugElement.query(By.css('tumaet-ui-checkbox'))).toBeNull();
             expect(fixture.debugElement.query(By.css('jhi-help-icon'))).toBeNull();
         });
 
@@ -194,69 +178,6 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
 
             appliedIds.set(new Set([instruction.id!]));
             expect(comp.appliedCountPerCriterion()).toEqual([1]);
-            expect(comp.isApplied(instruction)).toBe(true);
-        });
-
-        it('should apply the instruction immediately when the checkbox is ticked', () => {
-            clickCheckbox();
-
-            expect(host.applyInstruction).toHaveBeenCalledWith(instruction);
-            // The box follows the applied instructions rather than ticking itself.
-            appliedIds.set(new Set([instruction.id!]));
-            fixture.detectChanges();
-            expect(checkboxInput().checked).toBe(true);
-        });
-
-        it('should ask for confirmation before un-applying, and not un-apply until confirmed', () => {
-            const openDeleteDialogSpy = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog').mockImplementation(() => {});
-            appliedIds.set(new Set([instruction.id!]));
-            fixture.detectChanges();
-
-            clickCheckbox();
-
-            // Unticking must not remove the feedback before the tutor confirms — same as the trash icon.
-            expect(host.unapplyInstruction).not.toHaveBeenCalled();
-            expect(openDeleteDialogSpy).toHaveBeenCalledOnce();
-            const dialogData: DeleteDialogData = openDeleteDialogSpy.mock.calls[0][0];
-            expect(dialogData.deleteQuestion).toBe('artemisApp.feedback.delete.question');
-
-            // Simulate the tutor confirming in the dialog.
-            triggerDeleteDialogDelete(dialogData.delete, {});
-            expect(host.unapplyInstruction).toHaveBeenCalledWith(instruction);
-        });
-
-        it('should keep the checkbox ticked while the confirmation is open and when the tutor cancels', () => {
-            const openDeleteDialogSpy = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog').mockImplementation(() => {});
-            appliedIds.set(new Set([instruction.id!]));
-            fixture.detectChanges();
-            expect(checkboxInput().checked).toBe(true);
-
-            // Cancelling means the dialog closes without ever invoking its `delete` callback.
-            clickCheckbox();
-
-            expect(host.unapplyInstruction).not.toHaveBeenCalled();
-            expect(checkboxInput().checked).toBe(true);
-            expect(fixture.debugElement.query(By.css('.tumaet-ui-checkbox-icon'))).not.toBeNull();
-
-            // Clicking again must ask to un-apply once more instead of applying a duplicate feedback.
-            clickCheckbox();
-
-            expect(host.applyInstruction).not.toHaveBeenCalled();
-            expect(openDeleteDialogSpy).toHaveBeenCalledTimes(2);
-        });
-
-        it('should untick the checkbox once the un-apply is confirmed', () => {
-            const openDeleteDialogSpy = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog').mockImplementation(() => {});
-            appliedIds.set(new Set([instruction.id!]));
-            fixture.detectChanges();
-
-            clickCheckbox();
-            triggerDeleteDialogDelete(openDeleteDialogSpy.mock.calls[0][0].delete, {});
-            appliedIds.set(new Set());
-            fixture.detectChanges();
-
-            expect(checkboxInput().checked).toBe(false);
-            expect(fixture.debugElement.query(By.css('.tumaet-ui-checkbox-icon'))).toBeNull();
         });
 
         /** The draggable attribute of the row that carries the instruction. */
@@ -299,24 +220,6 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
             expect(dataTransfer.setData).not.toHaveBeenCalled();
             expect(dragEvent.preventDefault).toHaveBeenCalledOnce();
         });
-
-        it('should show an instruction applied to a referenced element as ticked but locked', () => {
-            const openDeleteDialogSpy = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog').mockImplementation(() => {});
-            setApplicationCount(1);
-            notRemovableIds.set(new Set([instruction.id!]));
-            fixture.detectChanges();
-
-            expect(comp.isLockedByReferencedFeedback(instruction)).toBe(true);
-            expect(checkboxInput().checked).toBe(true);
-            expect(checkboxInput().disabled).toBe(true);
-
-            // Even a click that reaches the host element must not offer to delete feedback this list does not own.
-            comp.toggleApplied(new Event('click'), instruction);
-
-            expect(openDeleteDialogSpy).not.toHaveBeenCalled();
-            expect(host.unapplyInstruction).not.toHaveBeenCalled();
-            expect(host.applyInstruction).not.toHaveBeenCalled();
-        });
     });
 
     it('should keep the usage count when no editable feedback list is mounted', () => {
@@ -332,7 +235,6 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
         fixture.detectChanges();
 
         expect(comp.selectable()).toBe(false);
-        expect(fixture.debugElement.query(By.directive(TumAetUiCheckboxComponent))).toBeNull();
         expect(fixture.debugElement.query(By.css('jhi-help-icon'))).not.toBeNull();
     });
 });
