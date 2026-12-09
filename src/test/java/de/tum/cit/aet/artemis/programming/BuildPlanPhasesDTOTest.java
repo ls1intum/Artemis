@@ -115,11 +115,14 @@ class BuildPlanPhasesDTOTest {
     }
 
     @Test
-    void testRejectsARepositorySelectionByName() {
-        // repositories are selected by type only; a selection that names one auxiliary repository is not a supported format
+    void testKeepsTheNameOfARepositorySelectionForTheValidator() throws Exception {
+        // repositories are selected by type only; the parser keeps a name so that BuildPlanConfigurationValidator can reject it
         var json = "{\"containers\":[{\"name\":\"tests\",\"repositories\":[{\"type\":\"AUXILIARY\",\"name\":\"grading-utils\"}],\"phases\":[{\"name\":\"test\",\"script\":\"echo\"}]}]}";
 
-        assertThatThrownBy(() -> BuildPlanPhasesDTO.fromBuildPlanConfiguration(json)).isInstanceOf(JacksonException.class);
+        var repository = BuildPlanPhasesDTO.fromBuildPlanConfiguration(json).containers().getFirst().repositories().getFirst();
+
+        assertThat(repository.type()).isEqualTo(RepositoryType.AUXILIARY);
+        assertThat(repository.name()).isEqualTo("grading-utils");
     }
 
     @Test
