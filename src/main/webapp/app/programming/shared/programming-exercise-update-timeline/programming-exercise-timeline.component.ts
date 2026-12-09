@@ -41,6 +41,7 @@ export class ProgrammingExerciseTimelineComponent implements OnInit {
     isImport = this.getIsImportSignal();
 
     isExamMode = input.required<boolean>();
+    readonly canChangeTestCaseVisibility = input(false);
     complaintsInCourseEnabled = input(false);
     exampleSolutionPublicationDateSet = input(true);
     isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord = input<Record<ProgrammingExerciseInputField, boolean>>();

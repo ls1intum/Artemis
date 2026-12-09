@@ -79,6 +79,38 @@ describe('ProgrammingExerciseInformationComponent', () => {
         expect(comp).not.toBeNull();
     });
 
+    it.each(['file', 'sharing', 'create', 'edit'])('preserves the allowed auxiliary repository edits during %s', async (operation) => {
+        const importing = operation === 'file' || operation === 'sharing';
+        const repo = { id: 12, name: 'fixtures', checkoutDirectory: 'data', description: 'Inputs' };
+        comp.programmingExercise().shortName = 'Sample';
+        comp.programmingExercise().auxiliaryRepositories = [repo];
+        fixture.componentRef.setInput('isImport', importing);
+        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { shortName: true, addAuxiliaryRepository: true });
+        fixture.componentRef.setInput('programmingExerciseCreationConfig', {
+            ...programmingExerciseCreationConfigMock,
+            auxiliaryRepositoriesSupported: true,
+            shortNamePattern: /^[A-Za-z]+$/,
+            isEdit: operation === 'edit',
+            isImportFromFile: operation === 'file',
+            isExternalImport: operation === 'sharing',
+        });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const shortName = fixture.nativeElement.querySelector('#field_shortName') as HTMLInputElement;
+        shortName.value = 'Target';
+        shortName.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+
+        const table = fixture.nativeElement.querySelector('#auxiliaryRepositoryTable');
+        expect(table.querySelector('[data-column="checkoutDirectory"] input').value).toBe('data');
+        expect(table.querySelector('textarea').value).toBe('Inputs');
+        expect(!!table.querySelector('[data-column="name"] input')).toBe(!importing);
+        expect(!!fixture.nativeElement.querySelector('jhi-add-auxiliary-repository-button')).toBe(!importing);
+        if (importing) {
+            expect(table.textContent).toContain('fixtures');
+        }
+    });
+
     it('should should calculate Form Sections correctly', () => {
         const calculateFormValidSpy = vi.spyOn(comp, 'calculateFormValid');
         const editableField = {

@@ -114,8 +114,8 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseParticipationUtilService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseTestService;
@@ -168,7 +168,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
     private ParticipationService participationService;
 
     @Autowired
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Autowired
     private ParticipationDeletionService participationDeletionService;
@@ -692,9 +692,8 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         assertTeamParticipationUnchanged(teamParticipation.getId(), teamParticipationState);
 
         // the student pushes to the practice repository with a token of the practice participation, and the practice participation is the only one with a token of the student
-        assertThat(participationVCSAccessTokenRepository.findByUserIdAndParticipationId(user.getId(), participation.id())).as("a token is created for the practice participation")
-                .isPresent();
-        assertThat(participationVCSAccessTokenRepository.findByUserIdAndParticipationId(user.getId(), teamParticipation.getId()))
+        assertThat(studentGitTokenRepository.findByUserIdAndParticipationId(user.getId(), participation.id())).as("a token is created for the practice participation").isPresent();
+        assertThat(studentGitTokenRepository.findByUserIdAndParticipationId(user.getId(), teamParticipation.getId()))
                 .as("practice does not create a token for the team's participation").isEmpty();
         assertThat(participation.repositoryUri()).as("the practice repository is not the team's repository").isNotEqualTo(teamParticipation.getRepositoryUri());
     }
@@ -2971,17 +2970,17 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1")
-    void participateInTestExamTextExerciseOnlyWithAnAttemptThatWasNotHandedIn() throws Exception {
+    void participateInPracticeExamTextExerciseOnlyWithAnAttemptThatWasNotHandedIn() throws Exception {
         TextExercise examTextExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
-        Exam testExam = examTextExercise.getExam();
-        testExam.setExamMode(ExamMode.TEST);
-        testExam.setStartDate(ZonedDateTime.now().minusHours(2));
-        testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-        testExam.setWorkingTime(60 * 60);
-        examTestRepository.save(testExam);
+        Exam practiceExam = examTextExercise.getExam();
+        practiceExam.setExamMode(ExamMode.PRACTICE);
+        practiceExam.setStartDate(ZonedDateTime.now().minusHours(2));
+        practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+        practiceExam.setWorkingTime(60 * 60);
+        examTestRepository.save(practiceExam);
         String url = "/api/exercise/exercises/" + examTextExercise.getId() + "/participations";
 
-        StudentExam firstAttempt = examUtilService.addStudentExamForTestExam(testExam, TEST_PREFIX + "student1");
+        StudentExam firstAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, TEST_PREFIX + "student1");
         firstAttempt.setExercises(new ArrayList<>(List.of(examTextExercise)));
         firstAttempt.setStartedAndStartDate(ZonedDateTime.now().minusHours(1));
         firstAttempt.setSubmitted(true);
@@ -2991,7 +2990,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         // the only attempt was handed in already
         request.postWithResponseBody(url, null, StudentParticipation.class, HttpStatus.FORBIDDEN);
 
-        StudentExam secondAttempt = examUtilService.addStudentExamForTestExam(testExam, TEST_PREFIX + "student1");
+        StudentExam secondAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, TEST_PREFIX + "student1");
         secondAttempt.setExercises(new ArrayList<>(List.of(examTextExercise)));
         secondAttempt.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(5));
         studentExamRepository.save(secondAttempt);

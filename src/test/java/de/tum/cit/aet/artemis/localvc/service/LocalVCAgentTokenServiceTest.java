@@ -17,9 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.service.PersonalAccessTokenService;
+import de.tum.cit.aet.artemis.account.service.AgentTokenService;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
@@ -31,7 +31,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDraftGuardS
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
- * The rules that narrow a personal access token on git, in isolation from the repositories and the database.
+ * The rules that narrow an agent token on git, in isolation from the repositories and the database.
  */
 class LocalVCAgentTokenServiceTest {
 
@@ -47,7 +47,7 @@ class LocalVCAgentTokenServiceTest {
 
     private LocalVCAgentTokenService service;
 
-    private final PersonalAccessTokenAuthentication token = new PersonalAccessTokenAuthentication("editor", List.of(new SimpleGrantedAuthority("ROLE_USER")), 1L,
+    private final AgentTokenAuthentication token = new AgentTokenAuthentication("editor", List.of(new SimpleGrantedAuthority("ROLE_USER")), 1L,
             Set.of(AgentScope.PROGRAMMING_REPOSITORIES));
 
     @BeforeEach
@@ -56,7 +56,7 @@ class LocalVCAgentTokenServiceTest {
         draftGuard = mock(ProgrammingExerciseDraftGuardService.class);
         authorizationCheckService = mock(AuthorizationCheckService.class);
         when(authorizationCheckService.isAtLeastEditorInCourse(3L, owner)).thenReturn(true);
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.empty());
+        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null, null)).thenReturn(Optional.empty());
         service = new LocalVCAgentTokenService(Optional.empty(), auxiliaryRepositoryService, draftGuard, authorizationCheckService);
     }
 
@@ -65,7 +65,7 @@ class LocalVCAgentTokenServiceTest {
     }
 
     private static GitRepositoryAccessDTO exercise(Long examId) {
-        return new GitRepositoryAccessDTO(EXERCISE_ID, 3L, ExerciseMode.INDIVIDUAL, true, null, null, null, null, examId, null, null);
+        return new GitRepositoryAccessDTO(EXERCISE_ID, 3L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, examId, null, null);
     }
 
     @Test
@@ -85,7 +85,7 @@ class LocalVCAgentTokenServiceTest {
 
     @Test
     void aBlockedPushIsRefusedWithTheReasonAndAReadIsNot() {
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.of("It is visible to students."));
+        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null, null)).thenReturn(Optional.of("It is visible to students."));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> service.authorize(token, owner, exercise(null), uri("proj-tests"), RepositoryActionType.WRITE))
                 .withMessage("It is visible to students.");
@@ -113,7 +113,7 @@ class LocalVCAgentTokenServiceTest {
 
     @Test
     void aTokenIsRefusedWithTheSameMessageWhetherItIsUnknownOrBelongsToAnotherUser() throws Exception {
-        PersonalAccessTokenService tokens = mock(PersonalAccessTokenService.class);
+        AgentTokenService tokens = mock(AgentTokenService.class);
         LocalVCAgentTokenService withAgentAccess = new LocalVCAgentTokenService(Optional.of(tokens), auxiliaryRepositoryService, draftGuard, authorizationCheckService);
         when(tokens.authenticate("art_pat_unknown")).thenReturn(Optional.empty());
         when(tokens.authenticate("art_pat_known")).thenReturn(Optional.of(token));
@@ -133,7 +133,7 @@ class LocalVCAgentTokenServiceTest {
     void thePushIsExaminedAgainAgainstTheStoredExercise() {
         ProgrammingExercise stored = new ProgrammingExercise();
         stored.setId(EXERCISE_ID);
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.of("Released in the meantime."));
+        when(draftGuard.repositoryPushBlockedReason(stored)).thenReturn(Optional.of("Released in the meantime."));
 
         assertThat(service.pushBlockedReason(stored)).contains("Released in the meantime.");
     }

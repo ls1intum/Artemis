@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
@@ -29,9 +30,9 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-import de.tum.cit.aet.artemis.account.repository.PersonalAccessTokenRepository;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil.SavedToken;
+import de.tum.cit.aet.artemis.account.repository.AgentTokenRepository;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil.SavedToken;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
@@ -42,14 +43,14 @@ import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTes
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 
 /**
- * Programming exercises are created and changed with a personal access token only while they are a draft that no student has started.
+ * Programming exercises are created and changed with an agent token only while they are a draft that no student has started.
  */
 class AgentAccessProgrammingExerciseIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
 
     private static final String TEST_PREFIX = "agentprog";
 
     @Autowired
-    private PersonalAccessTokenRepository personalAccessTokenRepository;
+    private AgentTokenRepository agentTokenRepository;
 
     @Autowired
     private ProgrammingExerciseUtilService programmingExerciseUtilService;
@@ -75,7 +76,7 @@ class AgentAccessProgrammingExerciseIntegrationTest extends AbstractProgrammingI
 
     @AfterEach
     void tearDown() {
-        personalAccessTokenRepository.deleteAll();
+        agentTokenRepository.deleteAll();
     }
 
     private void releaseAt(ZonedDateTime releaseDate) {
@@ -138,6 +139,23 @@ class AgentAccessProgrammingExerciseIntegrationTest extends AbstractProgrammingI
             assertThat(repository.path("cloneUrl").asString()).contains("/git/").doesNotContain("@");
         });
         assertThat(types).contains("template", "solution", "tests");
+    }
+
+    @Test
+    void draftRepositoriesAreAdvertisedAsReadOnlyUntilTheCourseReopens() throws Exception {
+        var now = ZonedDateTime.now();
+        releaseAt(now.plusDays(7));
+        SavedToken token = tokenOf("editor1", AgentScope.PROGRAMMING_REPOSITORIES);
+        String url = "/api/programming/programming-exercises/" + exercise.getId() + "/repositories";
+
+        course.setEndDate(now.minusHours(1));
+        courseRepository.save(course);
+        perform(get(url), token).andExpect(status().isOk()).andExpect(jsonPath("$.writable").value(false)).andExpect(jsonPath("$.readOnlyReason").isNotEmpty())
+                .andExpect(jsonPath("$.repositories[0].cloneUrl").isNotEmpty());
+
+        course.setEndDate(now.plusDays(14));
+        courseRepository.save(course);
+        perform(get(url), token).andExpect(status().isOk()).andExpect(jsonPath("$.writable").value(true)).andExpect(jsonPath("$.readOnlyReason").doesNotExist());
     }
 
     @Test
@@ -313,12 +331,12 @@ class AgentAccessProgrammingExerciseIntegrationTest extends AbstractProgrammingI
 
     private SavedToken tokenOf(String loginWithoutPrefix, AgentScope... scopes) {
         long userId = userUtilService.getUserByLogin(TEST_PREFIX + loginWithoutPrefix).getId();
-        return PersonalAccessTokenTestUtil.saveToken(personalAccessTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
+        return AgentTokenTestUtil.saveToken(agentTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
     }
 
     private JsonNode callTool(SavedToken token, String name, Map<String, Object> arguments) throws Exception {
-        String body = perform(PersonalAccessTokenTestUtil.mcpRequest("tools/call", Map.of("name", name, "arguments", arguments)), token).andExpect(status().isOk()).andReturn()
-                .getResponse().getContentAsString();
+        String body = perform(AgentTokenTestUtil.mcpRequest("tools/call", Map.of("name", name, "arguments", arguments)), token).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString();
         return JsonObjectMapper.get().readTree(body);
     }
 

@@ -66,7 +66,7 @@ describe('Component Tests', () => {
 
             await comp.finishReset();
 
-            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: true, vcsAccessTokens: true });
+            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: true, gitTokens: true });
 
             expect(finishSpy).not.toHaveBeenCalled();
 
@@ -86,13 +86,13 @@ describe('Component Tests', () => {
 
             comp.revokeSshKeys.set(false);
 
-            comp.revokeVcsAccessTokens.set(false);
+            comp.revokeGitTokens.set(false);
 
             comp.passwordForm.patchValue({ newPassword: 'new-Password-1', confirmPassword: 'new-Password-1' });
 
             await comp.finishReset();
 
-            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: false, sshKeys: false, vcsAccessTokens: false });
+            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: false, sshKeys: false, gitTokens: false });
 
             expect(comp.success()).toBe(true);
         });
@@ -138,7 +138,7 @@ describe('Component Tests', () => {
             expect(passwordResetFinishService.completePasswordReset).toHaveBeenCalledWith('XYZPDQ', 'XYZSecret', 'password', {
                 passkeys: true,
                 sshKeys: true,
-                vcsAccessTokens: true,
+                gitTokens: true,
             });
             expect(comp.success()).toBe(true);
         });
@@ -148,7 +148,7 @@ describe('Component Tests', () => {
             // credential has to be the deliberate act rather than the default.
             expect(comp.revokePasskeys()).toBe(true);
             expect(comp.revokeSshKeys()).toBe(true);
-            expect(comp.revokeVcsAccessTokens()).toBe(true);
+            expect(comp.revokeGitTokens()).toBe(true);
         });
 
         it('should send the credentials the user chose to keep', async () => {
@@ -157,14 +157,14 @@ describe('Component Tests', () => {
             vi.spyOn(passwordResetFinishService, 'completePasswordReset').mockReturnValue(of({}));
             comp.passwordForm.patchValue({ newPassword: 'password', confirmPassword: 'password' });
             comp.revokeSshKeys.set(false);
-            comp.revokeVcsAccessTokens.set(false);
+            comp.revokeGitTokens.set(false);
 
             await comp.finishReset();
 
             expect(passwordResetFinishService.completePasswordReset).toHaveBeenCalledWith('XYZPDQ', 'XYZSecret', 'password', {
                 passkeys: true,
                 sshKeys: false,
-                vcsAccessTokens: false,
+                gitTokens: false,
             });
             expect(comp.success()).toBe(true);
         });
@@ -208,7 +208,7 @@ describe('Component Tests', () => {
             expect(passwordResetFinishService.completePasswordReset).toHaveBeenCalledWith('XYZPDQ', 'XYZSecret', 'password', {
                 passkeys: true,
                 sshKeys: true,
-                vcsAccessTokens: true,
+                gitTokens: true,
             });
             expect(comp.success()).toBe(false);
             expect(comp.error()).toBe(true);

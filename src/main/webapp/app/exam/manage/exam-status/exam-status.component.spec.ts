@@ -34,23 +34,23 @@ describe('ExamStatusComponent', () => {
 
     let exam: Exam;
 
-    let testExam: Exam;
+    let practiceExam: Exam;
 
     const prepareForExamConductionStateTest = (startDate: dayjs.Dayjs, endDateOffset: number, offsetType: DateOffsetType) => {
         exam.startDate = startDate;
         exam.endDate = dayjs().add(endDateOffset, offsetType);
-        testExam.examMaxPoints = 0;
+        practiceExam.examMaxPoints = 0;
 
         fixture.componentRef.setInput('exam', exam);
         fixture.componentRef.setInput('course', {} as Course);
     };
 
-    const prepareForTestExamConductionStateTest = (startDate: dayjs.Dayjs, endDateOffset: number, offsetType: DateOffsetType) => {
-        testExam.startDate = startDate;
-        testExam.endDate = dayjs().add(endDateOffset, offsetType);
-        testExam.examMaxPoints = 10;
-        testExam.examMode = ExamMode.TEST;
-        fixture.componentRef.setInput('exam', testExam);
+    const prepareForPracticeExamConductionStateTest = (startDate: dayjs.Dayjs, endDateOffset: number, offsetType: DateOffsetType) => {
+        practiceExam.startDate = startDate;
+        practiceExam.endDate = dayjs().add(endDateOffset, offsetType);
+        practiceExam.examMaxPoints = 10;
+        practiceExam.examMode = ExamMode.PRACTICE;
+        fixture.componentRef.setInput('exam', practiceExam);
         fixture.componentRef.setInput('course', {} as Course);
     };
 
@@ -75,7 +75,7 @@ describe('ExamStatusComponent', () => {
         examChecklistService = TestBed.inject(ExamChecklistService);
 
         exam = new Exam();
-        testExam = new Exam();
+        practiceExam = new Exam();
     });
 
     afterEach(() => {
@@ -187,8 +187,8 @@ describe('ExamStatusComponent', () => {
         vi.spyOn(examChecklistService, 'getExamConductionCounts').mockReturnValue(
             of({ numberOfGeneratedStudentExams: generatedAfterStart, numberOfExamsStarted: 1, numberOfExamsSubmitted: 0 }),
         );
-        prepareForTestExamConductionStateTest(dayjs().add(-1, DateOffsetType.HOURS), 1, DateOffsetType.DAYS);
-        testExam.id = 7;
+        prepareForPracticeExamConductionStateTest(dayjs().add(-1, DateOffsetType.HOURS), 1, DateOffsetType.DAYS);
+        practiceExam.id = 7;
         fixture.detectChanges();
         const websocketService = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
         expect(component.numberOfGeneratedStudentExams()).toBe(initialGenerated);
@@ -205,8 +205,8 @@ describe('ExamStatusComponent', () => {
         const refreshedCounts = new Subject<ExamConductionCounts>();
         const fetchCounts = vi.spyOn(examChecklistService, 'getExamConductionCounts').mockReturnValue(refreshedCounts);
         vi.spyOn(examChecklistService, 'getExamStatistics').mockReturnValueOnce(initial).mockReturnValue(of(new ExamChecklist()));
-        prepareForTestExamConductionStateTest(dayjs().add(-1, DateOffsetType.HOURS), 1, DateOffsetType.DAYS);
-        testExam.id = 7;
+        prepareForPracticeExamConductionStateTest(dayjs().add(-1, DateOffsetType.HOURS), 1, DateOffsetType.DAYS);
+        practiceExam.id = 7;
         fixture.detectChanges();
         const websocketService = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
 
@@ -232,14 +232,14 @@ describe('ExamStatusComponent', () => {
         const previous = new Subject<ExamConductionCounts>();
         const current = new Subject<ExamConductionCounts>();
         vi.spyOn(examChecklistService, 'getExamConductionCounts').mockReturnValueOnce(previous).mockReturnValue(current);
-        prepareForTestExamConductionStateTest(dayjs().subtract(1, 'hour'), 1, DateOffsetType.DAYS);
-        testExam.id = 7;
+        prepareForPracticeExamConductionStateTest(dayjs().subtract(1, 'hour'), 1, DateOffsetType.DAYS);
+        practiceExam.id = 7;
         fixture.detectChanges();
         const websocketService = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
         websocketService.emit('/topic/exam/7/started', undefined);
         expect(previous.observed).toBe(true);
 
-        fixture.componentRef.setInput(changedInput, changedInput === 'exam' ? { ...testExam, id: 8 } : { id: 2 });
+        fixture.componentRef.setInput(changedInput, changedInput === 'exam' ? { ...practiceExam, id: 8 } : { id: 2 });
         fixture.detectChanges();
         expect(previous.observed).toBe(false);
         previous.next({ numberOfGeneratedStudentExams: 100, numberOfExamsStarted: 100, numberOfExamsSubmitted: 100 });
@@ -259,8 +259,8 @@ describe('ExamStatusComponent', () => {
     it('should coalesce overlapping starts without repeating the full checklist', () => {
         vi.useFakeTimers();
         try {
-            prepareForTestExamConductionStateTest(dayjs().subtract(1, 'hour'), 1, DateOffsetType.DAYS);
-            testExam.id = 7;
+            prepareForPracticeExamConductionStateTest(dayjs().subtract(1, 'hour'), 1, DateOffsetType.DAYS);
+            practiceExam.id = 7;
             const baseline = Object.assign(new ExamChecklist(), { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0, numberOfExamsSubmitted: 0 });
             vi.spyOn(examChecklistService, 'getExamStatistics').mockReturnValue(of(baseline));
             const first = new Subject<ExamConductionCounts>();
@@ -305,37 +305,37 @@ describe('ExamStatusComponent', () => {
         expect(examChecklistService.getExamStatistics).toHaveBeenCalledExactlyOnceWith(exam);
     });
 
-    it('should set examConductionState correctly if TestExam is started but not finished yet', () => {
-        prepareForTestExamConductionStateTest(dayjs().add(-1, DateOffsetType.HOURS), 1, DateOffsetType.DAYS);
+    it('should set examConductionState correctly if PracticeExam is started but not finished yet', () => {
+        prepareForPracticeExamConductionStateTest(dayjs().add(-1, DateOffsetType.HOURS), 1, DateOffsetType.DAYS);
         component.mandatoryPreparationFinished.set(true);
         fixture.detectChanges();
 
         expect(component.examConductionState()).toBe(ExamConductionState.RUNNING);
     });
 
-    it('should set examConductionState correctly if TestExam is started but not finished yet AND preparation is not finished AND user is editor', () => {
-        prepareForTestExamConductionStateTest(dayjs().add(-1, DateOffsetType.HOURS), 1, DateOffsetType.DAYS);
+    it('should set examConductionState correctly if PracticeExam is started but not finished yet AND preparation is not finished AND user is editor', () => {
+        prepareForPracticeExamConductionStateTest(dayjs().add(-1, DateOffsetType.HOURS), 1, DateOffsetType.DAYS);
         component.mandatoryPreparationFinished.set(false);
         fixture.detectChanges();
         // Editors and TAs have no access to the required data to determine, if the preparation is not yet finished -> use RUNNING in this case
         expect(component.examConductionState()).toBe(ExamConductionState.RUNNING);
     });
 
-    it('should set examConductionState correctly if TestExam not started yet', () => {
-        prepareForTestExamConductionStateTest(dayjs().add(1, DateOffsetType.DAYS), 2, DateOffsetType.DAYS);
+    it('should set examConductionState correctly if PracticeExam not started yet', () => {
+        prepareForPracticeExamConductionStateTest(dayjs().add(1, DateOffsetType.DAYS), 2, DateOffsetType.DAYS);
 
         fixture.detectChanges();
 
         expect(component.examConductionState()).toBe(ExamConductionState.PLANNED);
     });
 
-    it('should set flags for TestExam preparation steps correctly', () => {
+    it('should set flags for PracticeExam preparation steps correctly', () => {
         const examChecklist = new ExamChecklist();
         examChecklist.allExamExercisesAllStudentsPrepared = undefined;
         examChecklist.numberOfGeneratedStudentExams = undefined;
         getExamStatisticsStub = vi.spyOn(examChecklistService, 'getExamStatistics').mockReturnValue(of(examChecklist));
         calculateExercisePointsStub = vi.spyOn(examChecklistService, 'calculateExercisePoints').mockReturnValue(10);
-        prepareForTestExamConductionStateTest(dayjs().add(1, DateOffsetType.DAYS), 2, DateOffsetType.DAYS);
+        prepareForPracticeExamConductionStateTest(dayjs().add(1, DateOffsetType.DAYS), 2, DateOffsetType.DAYS);
         const course = { isAtLeastInstructor: true } as Course;
         fixture.componentRef.setInput('course', course);
 
@@ -348,7 +348,7 @@ describe('ExamStatusComponent', () => {
         expect(component.numberOfGeneratedStudentExams()).toBe(0);
         expect(component.examPreparationFinished()).toBe(true);
         expect(component.mandatoryPreparationFinished()).toBe(true);
-        expect(getExamStatisticsStub).toHaveBeenCalledWith(testExam);
-        expect(calculateExercisePointsStub).toHaveBeenCalledWith(true, testExam);
+        expect(getExamStatisticsStub).toHaveBeenCalledWith(practiceExam);
+        expect(calculateExercisePointsStub).toHaveBeenCalledWith(true, practiceExam);
     });
 });

@@ -24,7 +24,7 @@ artemis:
   data-export-path: ./data-exports                # a folder in which data exports are stored. In a multi node setup, this folder should be in a shared file system area (e.g. based on NFS), because the node that serves a download is rarely the one that created the export
   build-logs-path: ./build-logs                   # a folder in which the complete log of every build job is stored, keyed by build job id, for download
   failed-build-logs-path: ./failed-build-logs     # a folder in which the build logs of failed builds are stored, keyed by submission id, to serve the build output panel, Iris and Hyperion. In a multi node setup, this folder should be in a shared file system area (e.g. based on NFS)
-  # Lets users create personal access tokens with which coding agents call a limited set of REST endpoints on their behalf.
+  # Lets users create agent tokens with which coding agents call a limited set of REST endpoints on their behalf.
   # Disabled by default: while false, the token endpoints do not exist and a request with a token is rejected with 401.
   # Administrators can never use tokens, whatever this is set to.
   agent-access:
@@ -184,6 +184,9 @@ artemis:
       shutdown-drain-timeout: PT11M
       test-case-sync-timeout: PT10M
     quiz-pool:
+      # Set true or false to apply the Smart Quizzes toggle whenever a core node starts.
+      # Omit to use the value in the distributed store. An empty store starts with the feature off.
+      # enabled-on-startup: true
       # The pool sends lecture material to the presets below. Set both or neither; without them the pool is off.
       # generator-llm-preset: selfhosted   # Preset that generates pool questions.
       # judge-llm-preset: selfhosted       # Preset that judges generated questions.
@@ -227,10 +230,11 @@ artemis:
   #       api: responses
   #       max-retries: 0                           # exercise generation retries on its own
   atlas:
+    # Apply the Atlas Agent toggle whenever a core node starts. Omit to keep the stored value (off in an empty store).
+    # agent:
+    #   enabled-on-startup: true
     orchestrator:
-      # Automatic competency orchestration (Feature.AtlasAgent). Disabled by default;
-      # admins flip the toggle to opt the instance in. The scheduler ticks at scheduler-rate-ms and only
-      # claims a course's bucket once debounce-window-seconds have elapsed since the last content edit.
+      # For opted-in courses, the scheduler waits for debounce-window-seconds after the last content edit.
       debounce-window-seconds: 1800
       max-daily-orchestrations: 10
       scheduler-rate-ms: 30000

@@ -54,7 +54,7 @@
     @if (selectedCount() > 0 && course()?.isAtLeastEditor) {
         <ng-template titleBarToolbar>
             <div class="selection-bar" animate.enter="selection-entering" animate.leave="selection-leaving">
-                <div class="flex items-center flex-wrap gap-4 mt-2 pt-2 border-x-0 border-b-0 border-t border-solid border-border">
+                <div class="flex items-center flex-wrap gap-4">
                     <div class="flex items-center gap-2">
                         <span
                             class="text-muted-color text-[0.875em]"
@@ -142,7 +142,7 @@
             "
             [description]="search() ? undefined : ('artemisApp.exerciseManagement.empty.description' | artemisTranslate)"
         >
-            <ng-container tumAetUiEmptyStateActions>
+            <ng-template tumAetUiEmptyStateActions>
                 @if (!search() && course()?.isAtLeastEditor) {
                     <tumaet-ui-button severity="secondary" [icon]="faFileImport" variant="outlined" (clicked)="openImportModal()">
                         <span jhiTranslate="artemisApp.exerciseManagement.empty.import"></span>
@@ -151,8 +151,8 @@
                         <span jhiTranslate="artemisApp.exerciseManagement.empty.create"></span>
                     </tumaet-ui-button>
                 }
-            </ng-container>
-            <ng-container tumAetUiEmptyStateDocumentation>
+            </ng-template>
+            <ng-template tumAetUiEmptyStateDocumentation>
                 @if (!search()) {
                     <a
                         href="https://docs.artemis.tum.de/instructor/exercises/intro"
@@ -161,7 +161,7 @@
                         jhiTranslate="artemisApp.exerciseManagement.empty.documentation"
                     ></a>
                 }
-            </ng-container>
+            </ng-template>
         </tumaet-ui-empty-state>
     }
     @if (loadingBuildResults()) {

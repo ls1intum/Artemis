@@ -249,8 +249,8 @@ public class ComplaintResource {
     @GetMapping(value = "complaints", params = { "courseId", "complaintType", "!exerciseId", "!examId", "!submissionId" })
     @EnforceAtLeastInstructorInCourse
     public ResponseEntity<List<ComplaintDTO>> getComplaintsByCourseId(@RequestParam Long courseId, @RequestParam ComplaintType complaintType,
-            @RequestParam(required = false) Long tutorId, @RequestParam(required = false) boolean allComplaintsForTutor) {
-        return courseComplaintResponse(courseId, complaintType, tutorId, allComplaintsForTutor, false);
+            @RequestParam(required = false) Long tutorId, @RequestParam(required = false) Boolean allComplaintsForTutor) {
+        return courseComplaintResponse(courseId, complaintType, tutorId, Boolean.TRUE.equals(allComplaintsForTutor), false);
     }
 
     /**
@@ -265,8 +265,8 @@ public class ComplaintResource {
     @GetMapping(value = "complaints", params = { "exerciseId", "complaintType", "!courseId", "!submissionId" })
     @EnforceAtLeastInstructorInExercise
     public ResponseEntity<List<ComplaintDTO>> getComplaintsByExerciseId(@RequestParam Long exerciseId, @RequestParam ComplaintType complaintType,
-            @RequestParam(required = false) Long tutorId, @RequestParam(required = false) boolean allComplaintsForTutor) {
-        return exerciseComplaintResponse(exerciseId, complaintType, tutorId, allComplaintsForTutor, false);
+            @RequestParam(required = false) Long tutorId, @RequestParam(required = false) Boolean allComplaintsForTutor) {
+        return exerciseComplaintResponse(exerciseId, complaintType, tutorId, Boolean.TRUE.equals(allComplaintsForTutor), false);
     }
 
     /**
@@ -280,8 +280,8 @@ public class ComplaintResource {
     @GetMapping(value = "complaints/for-tutor", params = { "courseId", "complaintType", "!exerciseId", "!examId", "!submissionId" })
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<ComplaintDTO>> getComplaintsForTutorByCourseId(@RequestParam Long courseId, @RequestParam ComplaintType complaintType,
-            @RequestParam(required = false) boolean allComplaintsForTutor) {
-        return courseComplaintResponse(courseId, complaintType, userRepository.getUser().getId(), allComplaintsForTutor, true);
+            @RequestParam(required = false) Boolean allComplaintsForTutor) {
+        return courseComplaintResponse(courseId, complaintType, userRepository.getUser().getId(), Boolean.TRUE.equals(allComplaintsForTutor), true);
     }
 
     /**
@@ -295,8 +295,8 @@ public class ComplaintResource {
     @GetMapping(value = "complaints/for-tutor", params = { "exerciseId", "complaintType", "!courseId", "!examId", "!submissionId" })
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<List<ComplaintDTO>> getComplaintsForTutorByExerciseId(@RequestParam Long exerciseId, @RequestParam ComplaintType complaintType,
-            @RequestParam(required = false) boolean allComplaintsForTutor) {
-        return exerciseComplaintResponse(exerciseId, complaintType, userRepository.getUser().getId(), allComplaintsForTutor, true);
+            @RequestParam(required = false) Boolean allComplaintsForTutor) {
+        return exerciseComplaintResponse(exerciseId, complaintType, userRepository.getUser().getId(), Boolean.TRUE.equals(allComplaintsForTutor), true);
     }
 
     private ResponseEntity<List<ComplaintDTO>> courseComplaintResponse(Long courseId, ComplaintType complaintType, Long tutorId, boolean allComplaintsForTutor,
