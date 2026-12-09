@@ -30,6 +30,7 @@ export enum FeatureToggle {
     GlobalSearchReconcileOrphan = 'GlobalSearchReconcileOrphan',
     SmartQuizzes = 'SmartQuizzes',
     SshLegacyUserKeys = 'SshLegacyUserKeys',
+    ExamSupervision = 'ExamSupervision',
 }
 export type ActiveFeatureToggles = Array<FeatureToggle>;
 
