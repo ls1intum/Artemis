@@ -232,14 +232,14 @@ public record LocalVCPrePushHook(LocalVCServletService localVCServletService, Us
     }
 
     /**
-     * The rules that a personal access token has on top of those of its owner: it never rewrites history, because a bare repository keeps nothing from which that could be
+     * The rules that an agent token has on top of those of its owner: it never rewrites history, because a bare repository keeps nothing from which that could be
      * undone, and it pushes only while the exercise is still a draft, which is judged again here because a push can take long to arrive.
      *
      * @return true if the push may go on, false if the command was rejected
      */
     private boolean examineAgentPush(ReceiveCommand command, Repository repository) {
         if (command.getType() == ReceiveCommand.Type.UPDATE_NONFASTFORWARD) {
-            command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "A personal access token cannot force push.");
+            command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "An agent token cannot force push.");
             return false;
         }
         try {
@@ -250,7 +250,7 @@ public record LocalVCPrePushHook(LocalVCServletService localVCServletService, Us
             }
         }
         catch (Exception e) {
-            log.warn("Could not examine the push of a personal access token to {}: {}", repository.getDirectory(), e.getMessage());
+            log.warn("Could not examine the push of an agent token to {}: {}", repository.getDirectory(), e.getMessage());
             command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "An error occurred while checking the permissions of the token.");
             return false;
         }
