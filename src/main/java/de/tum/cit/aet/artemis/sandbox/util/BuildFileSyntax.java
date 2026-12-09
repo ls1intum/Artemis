@@ -753,9 +753,15 @@ final class BuildFileSyntax {
         return content.length();
     }
 
+    /**
+     * @return the offset of the line terminator after {@code from}, which for Groovy is also a lone carriage return, or the length of the content
+     */
     private static int endOfLine(String content, int from) {
-        int lineEnd = content.indexOf('\n', from);
-        return lineEnd < 0 ? content.length() : lineEnd;
+        int index = from;
+        while (index < content.length() && content.charAt(index) != '\n' && content.charAt(index) != '\r') {
+            index++;
+        }
+        return index;
     }
 
     /**

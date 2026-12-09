@@ -685,11 +685,12 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = /a$$ares1/ }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = /ares1$/ }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$$$ ares1/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\n// ends at a lone carriage return\\rdependencies { testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\\n||true",
             "|<!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties>|false",
             "|<properties><ares.version>2.2.1</ares.version></properties><dependency><artifactId> artemis-java-test-sandbox </artifactId></dependency>|true" })
     void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
         Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
-        String gradle = gradleBuild == null ? null : gradleBuild.replace("\\n", "\n");
+        String gradle = gradleBuild == null ? null : gradleBuild.replace("\\n", "\n").replace("\\r", "\r");
         UnsupportedReason reason = new UnsupportedReason(gradle != null ? "build.gradle" : "pom.xml", UnsupportedReasonType.ARES_1);
 
         // A comment that mentions the library, e.g. after the migration to Ares 2, declares no dependency on it.
