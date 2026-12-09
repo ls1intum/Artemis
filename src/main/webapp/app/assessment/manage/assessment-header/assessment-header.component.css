@@ -14,10 +14,10 @@
     flex-wrap: wrap;
 }
 
-.assessment-submit-control {
+.assessment-disabled-tooltip-control {
     display: inline-flex;
 }
 
-.assessment-submit-control button:disabled {
+.assessment-disabled-tooltip-control button:disabled {
     pointer-events: none;
 }

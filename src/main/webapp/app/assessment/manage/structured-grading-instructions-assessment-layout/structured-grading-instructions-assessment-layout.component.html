@@ -47,23 +47,26 @@
                             </div>
                             <div class="flex items-center gap-2">
                                 @if (allowArming() && !readonly()) {
-                                    <button
-                                        type="button"
-                                        tumAetUiButton
-                                        size="small"
-                                        severity="secondary"
-                                        [variant]="selectionService.isArmed(instruction) ? 'solid' : 'outlined'"
-                                        data-testid="arm-instruction"
-                                        [disabled]="!isDraggable(instruction)"
-                                        [attr.aria-pressed]="selectionService.isArmed(instruction)"
-                                        [attr.aria-label]="
-                                            (selectionService.isArmed(instruction) ? 'artemisApp.exercise.unarmInstruction' : 'artemisApp.exercise.armInstruction')
-                                                | artemisTranslate
-                                        "
-                                        (click)="selectionService.toggleArmedInstruction(instruction)"
-                                    >
-                                        <fa-icon [icon]="faCrosshairs" />
-                                    </button>
+                                    <!-- The wrapper keeps the tooltip on a disabled button. -->
+                                    <span [tumAetUiTooltip]="'artemisApp.exercise.armInstructionTooltip' | artemisTranslate">
+                                        <button
+                                            type="button"
+                                            tumAetUiButton
+                                            size="small"
+                                            severity="secondary"
+                                            [variant]="selectionService.isArmed(instruction) ? 'solid' : 'outlined'"
+                                            data-testid="arm-instruction"
+                                            [disabled]="!isDraggable(instruction)"
+                                            [attr.aria-pressed]="selectionService.isArmed(instruction)"
+                                            [attr.aria-label]="
+                                                (selectionService.isArmed(instruction) ? 'artemisApp.exercise.unarmInstruction' : 'artemisApp.exercise.armInstruction')
+                                                    | artemisTranslate
+                                            "
+                                            (click)="selectionService.toggleArmedInstruction(instruction)"
+                                        >
+                                            <fa-icon [icon]="faCrosshairs" />
+                                        </button>
+                                    </span>
                                 }
                                 @if (selectable()) {
                                     @if (isMultiUse(instruction)) {

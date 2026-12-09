@@ -81,6 +81,7 @@
                 "updateAfterComplaintSuccessful": "Die Bewertung wurde erfolgreich aktualisiert.",
                 "updateAfterComplaintFailed": "Das Aktualisieren der Bewertung ist fehlgeschlagen.",
                 "removeAssessmentInstructionLink": "Möchtest du den Link zum Bewertungsanweisung entfernen?",
+                "incompleteFeedbackSave": "Vervollständige Feedback-Text und Punkte vor dem Speichern.",
                 "incompleteFeedback": "Vervollständige Feedbacktexte und Punkte vor der Abgabe."
             },
             "dashboard": {

@@ -81,6 +81,7 @@
                 "updateAfterComplaintSuccessful": "The assessment was updated successfully.",
                 "updateAfterComplaintFailed": "Updating the assessment failed.",
                 "removeAssessmentInstructionLink": "Do you want to remove the link to the assessment instruction?",
+                "incompleteFeedbackSave": "Complete feedback text and points before saving.",
                 "incompleteFeedback": "Complete feedback text and points before submitting."
             },
             "dashboard": {
