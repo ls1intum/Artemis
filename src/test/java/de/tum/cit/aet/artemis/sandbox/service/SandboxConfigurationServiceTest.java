@@ -389,6 +389,59 @@ class SandboxConfigurationServiceTest {
     }
 
     @Test
+    void aBlankBranchOfTheBuildConfigurationFallsBackToTheDefaultBranch() throws Exception {
+        SandboxConfigurationService service = createServiceForBranch("  ", "2.2.1");
+
+        assertThat(service.getConfiguration(exercise(ProgrammingLanguage.JAVA)).status()).isEqualTo(SandboxStatus.CONFIGURED);
+        verify(bareGitRepositoryService).getBareRepository(any(LocalVCRepositoryUri.class), eq("main"), eq(false));
+    }
+
+    @Test
+    void aPolicyPathOutsideTheRepositoryIsNeverReadAndLeavesTheVersionsUnverified() throws Exception {
+        pushPolicyAndVersion(CUSTOM_POLICY, "2.2.1");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/NewTest.java").toFile(),
+                NEW_TEST_CLASS.replace("\"SecurityPolicy.yaml\"", "\"../SecurityPolicy.yaml\""), StandardCharsets.UTF_8));
+
+        SandboxConfigurationDTO config = configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA));
+
+        assertThat(config.status()).isEqualTo(SandboxStatus.MISCONFIGURED);
+        assertThat(config.policyFiles()).anySatisfy(policyFile -> {
+            assertThat(policyFile.policyPath()).isEqualTo("../SecurityPolicy.yaml");
+            assertThat(policyFile.problem()).isEqualTo(PolicyFileProblem.INVALID_PATH);
+        });
+        // The file inside the repository is accepted by 2.2.1, but the one outside it is never read, so the version cannot be verified.
+        assertThat(config.versionCompatibilities()).contains(new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.1", CompatibilityVerdict.UNVERIFIED, List.of()));
+    }
+
+    @Test
+    void aPolicyWithAnUnknownFieldNamesOnlyTheFieldAsIncompatible() throws Exception {
+        // Ares 2.3.0 is not checked against the schema, so the policy stays configured while 2.2.1 refuses the field.
+        pushPolicyAndVersion(CUSTOM_POLICY + "basedOnTheFollowingPreset: SMOKE_TEST\n", "2.3.0");
+
+        SandboxConfigurationDTO config = configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA));
+
+        assertThat(config.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(config.versionCompatibilities()).contains(new SandboxConfigurationDTO.SandboxVersionCompatibilityDTO("2.2.1", CompatibilityVerdict.INCOMPATIBLE,
+                List.of(TestRepositoryFiles.POLICY_FILE_NAME + ": basedOnTheFollowingPreset")));
+    }
+
+    @Test
+    void aPolicyWhoseTestClassListCannotBeLocatedIsReportedWithoutBreakingTheSandbox() throws Exception {
+        // Ares 2.3.0 is not checked against the schema, so the file is valid, but its test classes are no list and cannot be checked or updated.
+        pushPolicyAndVersion("regardingTheSupervisedCode:\n  theFollowingClassesAreTestClasses: \"de.example.SortingTest\"\n", "2.3.0");
+
+        SandboxConfigurationDTO config = configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA));
+
+        assertThat(config.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(config.policyFiles()).singleElement().satisfies(policyFile -> {
+            assertThat(policyFile.problem()).isEqualTo(PolicyFileProblem.TEST_CLASS_LIST_NOT_FOUND);
+            assertThat(policyFile.missingTestClasses()).isEmpty();
+        });
+        assertThat(PolicyFileProblem.TEST_CLASS_LIST_NOT_FOUND.breaksTheSandbox()).isFalse();
+        assertThat(PolicyFileProblem.UNPARSEABLE.breaksTheSandbox()).isTrue();
+    }
+
+    @Test
     void versionsOlderThanTheMinimumOrUnparseableAreNeverSelectableAndTheNewestComesFirst() {
         SandboxConfigurationService service = createService("2.1.0", " ", "2.2.10", "not-a-version", "2.3.0", "2.3.0");
 

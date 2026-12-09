@@ -15,7 +15,7 @@ describe('CredentialRevocationService', () => {
     });
 
     it('should post the choice to the revocation endpoint', () => {
-        const choice = { passkeys: true, sshKeys: false, vcsAccessTokens: true };
+        const choice = { passkeys: true, sshKeys: false, gitTokens: true };
         let completed = false;
 
         service.revokeCredentials(choice).subscribe(() => (completed = true));
@@ -35,7 +35,7 @@ describe('CredentialRevocationService', () => {
         // The server answers 400 when a request selects nothing, and the page relies on that reaching its error handler.
         let status: number | undefined;
 
-        service.revokeCredentials({ passkeys: false, sshKeys: false, vcsAccessTokens: false }).subscribe({
+        service.revokeCredentials({ passkeys: false, sshKeys: false, gitTokens: false }).subscribe({
             error: (error) => (status = error.status),
         });
 

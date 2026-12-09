@@ -22,7 +22,8 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.localvc.service.ssh.HashUtils;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.dto.UserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.CreateUserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 
 @Profile(PROFILE_CORE)
@@ -56,7 +57,7 @@ public class UserSshPublicKeyService {
      * @param sshPublicKey the key line as in a .pub file, with the label and the expiry date that the user chose
      * @throws BadRequestAlertException if the key cannot be added, with an error key that says why
      */
-    public void createSshKeyForUser(User user, UserSshPublicKeyDTO sshPublicKey) {
+    public void createSshKeyForUser(User user, CreateUserSshPublicKeyDTO sshPublicKey) {
         // The line as it is stored: without the blank space and the line break that a pasted file has around it.
         String keyLine = sshPublicKey.publicKey() == null ? "" : sshPublicKey.publicKey().strip();
         // Checked before anything reads the line, so that an oversized one costs nothing.
@@ -82,11 +83,8 @@ public class UserSshPublicKeyService {
         }
         String keyHash = HashUtils.getSha512Fingerprint(publicKey);
 
-        if (sshPublicKey.expiryDate() != null && sshPublicKey.expiryDate().isBefore(ZonedDateTime.now())) {
-            throw new BadRequestAlertException("The expiry date of the key must not lie in the past", "SSH key", "keyExpiryDateInPast", true);
-        }
         if (userSshPublicKeyRepository.findByKeyHash(keyHash).isPresent()) {
-            throw new BadRequestAlertException("The key cannot be added", "SSH key", "keyNotAccepted", true);
+            throw new BadRequestAlertException("The key cannot be added", "SSH key", "keyNotAccepted");
         }
 
         UserSshPublicKey newUserSshPublicKey = new UserSshPublicKey();
@@ -161,19 +159,17 @@ public class UserSshPublicKeyService {
      * @param newSshPublicKey the {@link UserSshPublicKey} for which the label is being set.
      * @param label           the label to assign to the SSH key, or null/empty to use the default logic.
      * @param comment         the comment that follows the key in its line, or null if it has none
-     * @throws BadRequestAlertException if the key label is longer than 50 characters
+     * @throws BadRequestAlertException if the label extracted from the key comment is longer than 50 characters
      */
     private void setLabelForKey(UserSshPublicKey newSshPublicKey, String label, String comment) {
         if (StringUtils.isBlank(label)) {
             // The comment as the parser reports it, because a line can start with options, so the comment is not always what follows the second word.
             label = StringUtils.isNotBlank(comment) ? comment : "Key " + (userSshPublicKeyRepository.countByUserId(newSshPublicKey.getUserId()) + 1);
+            if (label.length() > 50) {
+                throw new BadRequestAlertException("Key label is too long", "SSH key", "keyLabelTooLong");
+            }
         }
-        if (label.length() <= 50) {
-            newSshPublicKey.setLabel(label);
-        }
-        else {
-            throw new BadRequestAlertException("Key label is too long", "SSH key", "keyLabelTooLong", true);
-        }
+        newSshPublicKey.setLabel(label);
     }
 
     /**
@@ -195,7 +191,7 @@ public class UserSshPublicKeyService {
      * @param user the {@link User} whose SSH keys are to be retrieved.
      * @return a list of {@link UserSshPublicKey} objects for the user.
      */
-    public List<UserSshPublicKeyDTO> getAllSshKeysForUser(User user) {
+    public List<GetUserSshPublicKeyDTO> getAllSshKeysForUser(User user) {
         return getAllSshKeysForUser(user.getId());
     }
 
@@ -205,8 +201,8 @@ public class UserSshPublicKeyService {
      * @param userId the id of the user
      * @return the user's SSH public keys
      */
-    public List<UserSshPublicKeyDTO> getAllSshKeysForUser(long userId) {
-        return userSshPublicKeyRepository.findAllByUserId(userId).stream().map(UserSshPublicKeyDTO::of).toList();
+    public List<GetUserSshPublicKeyDTO> getAllSshKeysForUser(long userId) {
+        return userSshPublicKeyRepository.findAllByUserId(userId).stream().map(GetUserSshPublicKeyDTO::of).toList();
     }
 
     /**

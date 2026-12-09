@@ -1933,15 +1933,18 @@
         {
             "id": "ssh-add-key",
             "image": "student/assets/integrated-code-lifecycle/ssh-add-key.png",
-            "pages": ["student/tools-reference/integrated-code-lifecycle.mdx"],
+            "pages": ["student/tools-reference/integrated-code-lifecycle.mdx", "instructor/integrations/integrated-code-lifecycle.mdx"],
             "user": "student",
-            "route": "/user-settings/credentials/ssh/add",
+            "route": "/user-settings/credentials",
             "steps": [
                 {
-                    "waitFor": "[data-testid=sshKeyTypeAdvice]"
+                    "click": "[data-testid=addNewSshKeyButton]"
+                },
+                {
+                    "waitFor": "[role=dialog] [data-testid=sshKeyField]"
                 }
             ],
-            "selector": "text=\"Add new SSH key\" >> xpath=..",
+            "selector": "[role=dialog]:has([data-testid=sshKeyField])",
             "source": ["src/main/webapp/app/account/user/settings/credentials/ssh-settings", "src/main/webapp/i18n/en/userSettings.json"]
         },
         {
