@@ -74,6 +74,8 @@ export const MODULE_FEATURE_DEIMOS = 'deimos';
 
 export const MODULE_FEATURE_SANDBOX = 'sandbox';
 
+export const MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION = 'sandbox-policy-suggestion';
+
 export const MODULE_FEATURE_IRIS = 'iris';
 
 export const MODULE_FEATURE_EXAM = 'exam';
@@ -118,6 +120,7 @@ export type ModuleFeature =
     | typeof MODULE_FEATURE_AIWORKER
     | typeof MODULE_FEATURE_DEIMOS
     | typeof MODULE_FEATURE_SANDBOX
+    | typeof MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION
     | typeof MODULE_FEATURE_IRIS
     | typeof MODULE_FEATURE_EXAM
     | typeof MODULE_FEATURE_PLAGIARISM

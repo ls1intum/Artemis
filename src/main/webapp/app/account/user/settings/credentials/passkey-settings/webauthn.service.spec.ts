@@ -12,6 +12,7 @@ import * as credentialUtil from './util/credential.util';
 import * as credentialOptionUtil from './util/credential-option.util';
 import { encodeAsBase64Url } from 'app/foundation/util/base64.util';
 import { AccountService } from 'app/core/auth/account.service';
+import { LoginService } from 'app/core/login/login.service';
 import { signal } from '@angular/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 
@@ -43,6 +44,8 @@ describe('WebauthnService', () => {
     let webauthnApiService: MockedWebauthnApiService;
     let alertService: MockedAlertService;
     let accountService: MockedAccountService;
+    /** What a sign-in with a passkey tells the login service, which only learns of it this way. */
+    const loginServiceMock = { signedIn: vi.fn() };
 
     const mockUser: User = {
         id: 1,
@@ -82,6 +85,7 @@ describe('WebauthnService', () => {
                 { provide: WebauthnApiService, useValue: webauthnApiServiceMock },
                 { provide: AlertService, useValue: alertServiceMock },
                 { provide: AccountService, useValue: accountServiceMock },
+                { provide: LoginService, useValue: loginServiceMock },
             ],
         });
 
@@ -89,6 +93,7 @@ describe('WebauthnService', () => {
         webauthnApiService = TestBed.inject(WebauthnApiService) as unknown as MockedWebauthnApiService;
         alertService = TestBed.inject(AlertService) as unknown as MockedAlertService;
         accountService = TestBed.inject(AccountService) as unknown as MockedAccountService;
+        loginServiceMock.signedIn.mockClear();
 
         // Mock navigator.credentials
         Object.defineProperty(navigator, 'credentials', {
@@ -142,7 +147,12 @@ describe('WebauthnService', () => {
             vi.spyOn(navigator.credentials, 'get').mockResolvedValue(mockPublicKeyCredential);
             vi.spyOn(credentialUtil, 'getLoginCredentialWithGracefullyHandlingAuthenticatorIssues').mockReturnValue(mockPublicKeyCredential as any);
             webauthnApiService.loginWithPasskey.mockResolvedValue({ success: true } as any);
-            accountService.identity.mockResolvedValue({} as any);
+            // Whether the session had begun by the time the identity is read again: a sign-out that is still under way ends a session that began before it.
+            let signedInBeforeIdentity: boolean | undefined;
+            accountService.identity.mockImplementation(() => {
+                signedInBeforeIdentity = loginServiceMock.signedIn.mock.calls.length > 0;
+                return Promise.resolve({} as any);
+            });
 
             await service.loginWithPasskey();
 
@@ -161,6 +171,9 @@ describe('WebauthnService', () => {
             expect(credentialUtil.getLoginCredentialWithGracefullyHandlingAuthenticatorIssues).toHaveBeenCalledWith(mockPublicKeyCredential);
             expect(webauthnApiService.loginWithPasskey).toHaveBeenCalledWith(mockPublicKeyCredential);
             expect(accountService.identity).toHaveBeenCalledWith(true);
+            // The session of the account that signed in begins before the identity is read, which a sign-out that is still under way must not end.
+            expect(loginServiceMock.signedIn).toHaveBeenCalledOnce();
+            expect(signedInBeforeIdentity).toBe(true);
             expect(alertService.addErrorAlert).not.toHaveBeenCalled();
         });
 
@@ -170,6 +183,8 @@ describe('WebauthnService', () => {
 
             await expect(service.loginWithPasskey()).rejects.toThrow(InvalidCredentialError);
             expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.userSettings.passkeySettingsPage.error.invalidCredential');
+            // No session began, so a sign-out that is still under way still ends the one from before.
+            expect(loginServiceMock.signedIn).not.toHaveBeenCalled();
         });
 
         it('should throw InvalidCredentialError when credential is undefined', async () => {
@@ -259,6 +274,8 @@ describe('WebauthnService', () => {
             await expect(service.loginWithPasskey()).rejects.toThrow(apiError);
             expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.userSettings.passkeySettingsPage.error.login');
             expect(vi.mocked(captureException)).toHaveBeenCalledWith(apiError);
+            // The server did not sign the account in, so no session began and a sign-out that is still under way still ends the one from before.
+            expect(loginServiceMock.signedIn).not.toHaveBeenCalled();
         });
 
         it('should call accountService.identity after successful login', async () => {

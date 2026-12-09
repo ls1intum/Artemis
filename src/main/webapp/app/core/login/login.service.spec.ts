@@ -11,7 +11,7 @@ import { TestBed } from '@angular/core/testing';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
 import { MockProvider } from 'ng-mocks';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 
 describe('LoginService', () => {
@@ -109,6 +109,278 @@ describe('LoginService', () => {
         commonExpects();
         expect(loginService.lastLogoutWasForceful()).toBe(true);
         expect(sessionStorageService.retrieve<string>('previousUrl')).toBe('/courses');
+    });
+
+    describe('lastLogout', () => {
+        /**
+         * An account signs in again after the session before it ended. Which way it signed in does not matter: with a passkey, for instance, this service
+         * is not called at all, and only the identity of the account tells it that a session started.
+         */
+        function signInAgain(login = 'testuser'): void {
+            accountService.userIdentity.set({ id: 1, login } as any);
+        }
+
+        /** What ending a session does to the identity of the account; the account service of these specs keeps it, the real one clears it. */
+        function noAccountSignedIn(): void {
+            accountService.userIdentity.set(undefined);
+        }
+
+        it('should be undefined before any logout', () => {
+            expect(loginService.lastLogout()).toBeUndefined();
+        });
+
+        it('should report every logout with whether it was forceful, once the caches are cleared', () => {
+            const reportedWhenClearing: unknown[] = [];
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            authServerProviderLogoutStub.mockReturnValue(of({}));
+            authServerProviderClearStub.mockImplementation(() => {
+                reportedWhenClearing.push(loginService.lastLogout());
+                return of(undefined);
+            });
+
+            loginService.logout(false);
+            const forceful = loginService.lastLogout();
+            loginService.logout(true);
+            const initiatedByUser = loginService.lastLogout();
+            loginService.logout(true);
+
+            expect(forceful).toEqual({ forceful: true });
+            expect(initiatedByUser).toEqual({ forceful: false });
+            // Two logouts of the same kind are two changes of the signal.
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+            expect(loginService.lastLogout()).not.toBe(initiatedByUser);
+            expect(reportedWhenClearing).toEqual([undefined, forceful, initiatedByUser]);
+        });
+
+        it('should report a logout the user asked for as such although a forced one happens while it waits for the server', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const serverLogout = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(serverLogout);
+
+            loginService.logout(true);
+            // Another request is answered with 401 meanwhile, so the interceptor signs the user out.
+            loginService.logout(false);
+            const duringTheOwnLogout = loginService.lastLogout();
+            serverLogout.complete();
+
+            expect(duringTheOwnLogout).toEqual({ forceful: false });
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+            // The forced logout that follows a finished one is reported as forced again.
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should report a forced logout as forced while another forced one waits for the server', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const serverLogout = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(serverLogout);
+
+            loginService.logoutWithServerSession('/courses');
+            loginService.logout(false);
+
+            // The forced sign-out reports itself as forced right away, and not only once the answer to the one before it arrives.
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+            serverLogout.complete();
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should leave a new session alone when the answer to a sign-out of the session before arrives', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+
+            loginService.logout(true);
+            loginService.logout(false);
+            noAccountSignedIn();
+            signInAgain();
+            authenticateStub.mockClear();
+            navigateByUrlStub.mockClear();
+            authServerProviderClearStub.mockClear();
+            const reportedBefore = loginService.lastLogout();
+
+            beforeTheSignIn.complete();
+
+            // The new session is neither signed out nor reported as ended.
+            expect(authenticateStub).not.toHaveBeenCalled();
+            expect(navigateByUrlStub).not.toHaveBeenCalled();
+            expect(authServerProviderClearStub).not.toHaveBeenCalled();
+            expect(loginService.lastLogout()).toBe(reportedBefore);
+            // A forced sign-out of the new session is reported as forced, because that session asked for nothing.
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should keep the previous url of a new session when the answer to a sign-out of the session before arrives', () => {
+            const sessionStorageService = TestBed.inject(SessionStorageService);
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+
+            loginService.logoutWithServerSession('/courses');
+            // Another request learns that the session ended before the server answers the first sign-out, and an account signs in again.
+            loginService.logout(false);
+            noAccountSignedIn();
+            signInAgain();
+            sessionStorageService.store('previousUrl', '/lectures');
+            beforeTheSignIn.complete();
+
+            expect(sessionStorageService.retrieve<string>('previousUrl')).toBe('/lectures');
+        });
+
+        it('should report a logout the new session asked for as such although a logout of the session before arrives meanwhile', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            const ofTheNewSession = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+
+            loginService.logout(true);
+            // A forced sign-out ends that session before the server answers it, and an account signs in again and asks to leave as well.
+            loginService.logout(false);
+            noAccountSignedIn();
+            signInAgain();
+            authServerProviderLogoutStub.mockReturnValue(ofTheNewSession);
+            loginService.logout(true);
+            // The answer of the sign-out from before the sign-in arrives while the new session waits for its own.
+            beforeTheSignIn.complete();
+            loginService.logout(false);
+            const forcedWhileTheNewOneWaits = loginService.lastLogout();
+            noAccountSignedIn();
+            ofTheNewSession.complete();
+
+            expect(forcedWhileTheNewOneWaits).toEqual({ forceful: false });
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should start a new session whichever way an account signs in, e.g. with a passkey', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+
+            loginService.logout(true);
+            loginService.logout(false);
+            noAccountSignedIn();
+            // A passkey signs the account in without this service: only the identity of the account says that a session started, and it says so at once.
+            signInAgain('instructor2');
+            loginService.logout(false);
+            const ofTheNewSession = loginService.lastLogout();
+            authenticateStub.mockClear();
+            beforeTheSignIn.complete();
+
+            expect(ofTheNewSession).toEqual({ forceful: true });
+            expect(authenticateStub).not.toHaveBeenCalled();
+        });
+
+        it('should start a new session when an account signs in before the sign-out from before has finished', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+            vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            vi.spyOn(accountService, 'identity').mockImplementation(async () => {
+                signInAgain();
+                return undefined;
+            });
+            signInAgain();
+
+            // The account asks to leave and signs in again before the server answers that, without a sign-out in between.
+            loginService.logout(true);
+            await loginService.login(new Credentials('testuser', 'password', true));
+            authenticateStub.mockClear();
+            navigateByUrlStub.mockClear();
+            const reportedBefore = loginService.lastLogout();
+            beforeTheSignIn.complete();
+
+            // The new session is neither signed out nor reported as ended, and the sign-out from before does not count for it.
+            expect(authenticateStub).not.toHaveBeenCalled();
+            expect(navigateByUrlStub).not.toHaveBeenCalled();
+            expect(loginService.lastLogout()).toBe(reportedBefore);
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should start a new session when another account is signed in before the sign-out from before has finished', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+            signInAgain('instructor1');
+
+            loginService.logout(true);
+            // Another account is signed in, e.g. with a passkey, which does not go through this service.
+            signInAgain('instructor2');
+            authenticateStub.mockClear();
+            beforeTheSignIn.complete();
+
+            expect(authenticateStub).not.toHaveBeenCalled();
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should start a new session when the same account signs in without this service, e.g. with a passkey', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const beforeTheSignIn = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
+            signInAgain();
+
+            loginService.logout(true);
+            // A passkey signs the same account in and says so; only the identity of the account would not tell this service of it.
+            loginService.signedIn();
+            signInAgain();
+            authenticateStub.mockClear();
+            beforeTheSignIn.complete();
+
+            expect(authenticateStub).not.toHaveBeenCalled();
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should keep the session while the client only reads the identity of the account again', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const ownLogout = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(ownLogout);
+            signInAgain();
+
+            loginService.logout(true);
+            // The client reads the identity again, which clears it and sets it anew, while the sign-out waits for the server.
+            accountService.userIdentity.set(undefined);
+            signInAgain();
+            ownLogout.complete();
+
+            // The sign-out still ends the session it was asked to end.
+            expect(authenticateStub).toHaveBeenCalledWith(undefined);
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+        });
+
+        it('should end the session of a sign-out whose answer arrives while the client reads no account', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const ownLogout = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(ownLogout);
+            signInAgain();
+
+            loginService.logout(true);
+            // The client is reading the identity again, so it has no account when the answer to the sign-out arrives.
+            accountService.userIdentity.set(undefined);
+            ownLogout.complete();
+
+            // The session the sign-out was asked to end is ended, and not taken for another one that began meanwhile.
+            expect(authenticateStub).toHaveBeenCalledWith(undefined);
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+            // The account that is read afterwards is in the session the sign-out ended, so a sign-out of its own is its own again.
+            signInAgain();
+            authServerProviderLogoutStub.mockReturnValue(of({}));
+            loginService.logout(true);
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+        });
+
+        it('should report the logout after a failed login as forceful, although the forceful flag is reset afterwards', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            vi.spyOn(authServerProvider, 'login').mockReturnValue(throwError(() => new Error('bad credentials')));
+
+            await expect(loginService.login(new Credentials('testuser', 'wrong', true))).rejects.toBeDefined();
+
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+            expect(loginService.lastLogoutWasForceful()).toBe(false);
+        });
     });
 
     describe('test login', () => {

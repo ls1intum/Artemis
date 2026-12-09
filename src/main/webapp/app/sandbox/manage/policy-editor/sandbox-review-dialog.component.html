@@ -7,7 +7,7 @@
         </div>
     </ng-template>
     <div class="sp-stack-3">
-        <p class="sp-mut m-0 text-sm" [jhiTranslate]="prefix + 'explanation'"></p>
+        <p class="sp-mut m-0 text-sm" [jhiTranslate]="explanationKey()" data-testid="sandbox-review-explanation"></p>
         @if (!preview()) {
             <div class="sp-row" data-testid="sandbox-review-loading">
                 <tumaet-ui-progress-spinner />
@@ -31,7 +31,7 @@
                                 <span></span>
                                 <span>{{ prefix + 'before' | artemisTranslate: { commit: baseCommit() ?? '' } }}</span>
                                 <span></span>
-                                <span [jhiTranslate]="prefix + 'after'"></span>
+                                <span [jhiTranslate]="afterKey()"></span>
                             </div>
                             @for (row of diff.rows; track $index) {
                                 @switch (row.kind) {
@@ -207,7 +207,15 @@
         }
     </div>
     <ng-template #footer>
-        <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" [jhiTranslate]="prefix + 'back'"></button>
+        <button
+            type="button"
+            tumAetUiButton
+            severity="secondary"
+            variant="outlined"
+            (click)="visible.set(false)"
+            [jhiTranslate]="backKey()"
+            data-testid="sandbox-review-back"
+        ></button>
         <button type="button" tumAetUiButton [disabled]="!canSave()" (click)="save()" data-testid="sandbox-review-save">
             {{ prefix + 'save' | artemisTranslate }}
         </button>

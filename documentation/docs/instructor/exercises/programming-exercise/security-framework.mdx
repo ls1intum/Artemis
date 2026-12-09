@@ -2,7 +2,7 @@
 id: security-framework
 title: Security Framework (Ares 2 Sandbox)
 sidebar_label: Security Framework
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-08
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -324,6 +324,80 @@ the build passes the agent and the switch stays locked, pass it as the templates
 `AresJvmArguments` provider in `tasks.withType(Test).configureEach`; in Maven, put the `-javaagent` option in the
 `argLine` of the Surefire configuration. While a policy is shown read-only, the switch is locked, because it would have to
 change that file as well; fix the file in the tests repository first.
+
+## Let a Language Model Suggest the Policies
+
+Working out which files, network connections, commands, threads and packages each test needs takes time, above all
+after Ares 2 blocked the solution. **Update Security Policy** in the **More actions** menu of the exercise page asks a
+language model for them instead. The entry is shown to instructors of a Java exercise whose sandbox is
+**Configured**, and only if an administrator offers the suggestion with
+`artemis.sandbox.policy-suggestion.enabled: true`. The suggestion also needs a language model assigned to it, see
+[LLM Configuration](/admin/llm-configuration#assignments): with the suggestion enabled and no preset assigned to
+`artemis.sandbox.policy-suggestion.llm-preset`, the server does not start at all and says which assignment is
+missing.
+
+<Callout variant={CalloutVariant.warning}>
+
+  The suggestion sends the problem statement, the Java sources and build files of the template, solution and tests
+  repositories, the security policies and the latest build results of the template and solution to that language
+  model. The dialog says so first, and nothing is sent before you click **Suggest Policies**.
+
+</Callout>
+
+The suggestion runs on the server and can take a few minutes. You can close the dialog meanwhile: opening it again
+shows the running or the latest suggestion of the exercise, also if another instructor started it. Only one
+suggestion runs for an exercise at a time, and one that has not finished within 30 minutes counts as interrupted:
+the dialog says so and offers **Try Again**, which starts a new suggestion in its place. The call to the model that
+was still under way is not stopped, but its answer is no longer shown. Artemis keeps a suggestion for two hours
+after its start; after that, the dialog starts with the explanation again and you ask for a new suggestion.
+
+A finished suggestion has three lists:
+
+- **Accesses the tests need** names, for each test, every access with the reason the model gives, and the policy
+  file the test uses after the change. A test for which the model names no access is not listed and keeps the policy
+  it has; if it has none, that is the restrictive default policy of Ares 2.
+- **Blocked accesses that stay blocked** names accesses that Ares 2 blocked and that the suggestion does not allow:
+  either the model finds that the test should not need them, or no policy can allow them. A test that makes such an
+  access keeps failing until you change the solution or the test.
+- **Build results that were read** names, for the latest build of the template and of the solution, the commit it ran
+  for, how many test cases failed, and the accesses Ares 2 blocked. Of a build with very many of them, it names the
+  first hundred; the number above the builds counts them all. A build that failed before the tests ran is named as
+  such.
+
+The model only names accesses; Artemis builds the policy files from them. It adds the accesses to the policy of each
+test and never removes an access you allowed. Test cases of one policy that need different accesses move to new
+policy files, so that no test is allowed what only another one needs of the accesses the suggestion adds; what the
+policy allowed before stays with every test of it. The exception are the test cases that can
+only use the policy of their class, which are the inherited and the overloaded ones: they share one policy, and it
+allows what any of them needs. Artemis refuses an answer that names a test the repository does not have, contains a
+wildcard, allows the whole project directory or the root of the file system, or that the pinned Ares version does
+not accept. It then asks the model once more with these problems, and the suggestion fails without changing
+anything if the second answer is refused as well.
+
+Nothing is saved by a suggestion. **Review and Save** opens the review of the
+[policy editor](#edit-the-policies-in-the-policy-editor): the changes of every file side by side, the test case
+assignments that change and the check against the pinned Ares version. **Save Changes** then creates one commit in
+the tests repository, and the template and solution builds run again. Once they have finished, **Suggest Again**
+shows whether Ares 2 still blocks an access; like the first suggestion, it sends the exercise to the language model.
+A suggestion can no longer be reviewed or saved once the tests repository has changed after it was made, whatever
+changed, because the suggestion was made for the tests as they were; suggest again in that case.
+
+If the change is saved but Artemis could not start the builds, or if the server did not confirm the save at all, for
+example because the connection was lost, the dialog says so and offers **Retry**. **Retry** sends the same change
+again: Artemis recognizes a change it already saved, saves nothing twice and starts the builds. It is refused if a
+policy, a test case assignment or the pinned Ares version changed in the tests repository since, as it is refused
+when the repository changed before the save; suggest the policies again in that case. The dialog keeps this offer
+for you while you close it and when you load the page again in the same browser tab, until you sign out, and it
+starts no other suggestion before the save is settled. If Artemis signs you out because your session ended, the
+offer is still there after you signed in again in that tab, for your account only. A save names the account that
+reviewed the change, and Artemis refuses a save that another account sends. Signing another account in in this tab
+drops the offer: only the request Artemis kept can be sent again, and it is not kept for anyone else.
+
+A language model can be wrong. Before you save, check that each access is really needed, because the student code
+may use every access a policy allows in these tests. The dialog warns you if the exercise is larger than what
+Artemis sends, so that the model saw only a part of it. It also warns you if the solution has no build result yet
+or its latest build failed before the tests ran: the solution then shows no access that Ares 2 blocked, which is what
+the model learns most from.
 
 ## Edit the Policy by Hand
 

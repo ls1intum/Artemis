@@ -61,13 +61,13 @@ import { ConsistencyCheckComponent } from 'app/programming/manage/consistency-ch
 import { MockProgrammingExerciseGradingService } from 'test/helpers/mocks/service/mock-programming-exercise-grading.service';
 import { TemplateProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/template-programming-exercise-participation.model';
 import { SolutionProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/solution-programming-exercise-participation.model';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ProfileInfo, ProgrammingLanguageFeature } from 'app/core/layouts/profiles/profile-info.model';
-import { MODULE_FEATURE_PLAGIARISM } from 'app/app.constants';
+import { MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION } from 'app/app.constants';
 import { RepositoryDiffInformation } from 'app/programming/shared/utils/diff.utils';
 import { MockResizeObserver } from 'test/helpers/mocks/service/mock-resize-observer';
 import { HttpHeaders } from '@angular/common/http';
@@ -81,6 +81,10 @@ import * as downloadUtil from 'app/foundation/util/download.util';
 import { EntityDeletionProgress, EntityDeletionStatus, EntityDeletionType } from 'app/shared-ui/delete-dialog/entity-deletion-progress.model';
 import { EntityDeletionService } from 'app/shared-ui/delete-dialog/service/entity-deletion.service';
 import { MockEntityDeletionService } from 'test/helpers/mocks/service/mock-entity-deletion.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { SandboxApi } from 'app/openapi/api/sandbox-api';
+import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
+import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 
 describe('ProgrammingExerciseDetailComponent', () => {
     let comp: ProgrammingExerciseDetailComponent;
@@ -725,6 +729,86 @@ describe('ProgrammingExerciseDetailComponent', () => {
         failed$.error(new HttpErrorResponse({ status: 409, statusText: 'Conflict', url: '/api/programming/delete' }));
 
         expect(dialogErrorNextSpy).not.toHaveBeenCalled();
+    });
+
+    describe('suggestion of the security policies', () => {
+        /** The protected members the template uses. */
+        type Suggestion = { policySuggestionAvailable(): boolean; policySuggestionOpen(): boolean; policySuggestionRequested(): boolean; openPolicySuggestion(): void };
+
+        let getConfiguration: ReturnType<typeof vi.spyOn>;
+        let exercise: ProgrammingExercise;
+
+        beforeEach(() => {
+            exercise = new ProgrammingExercise(new Course(), undefined);
+            exercise.id = 123;
+            exercise.programmingLanguage = ProgrammingLanguage.JAVA;
+            exercise.isAtLeastEditor = true;
+            exercise.isAtLeastInstructor = true;
+            TestBed.inject(ActivatedRoute).snapshot.data = { programmingExercise: exercise };
+            getConfiguration = vi.spyOn(TestBed.inject(SandboxApi), 'getConfiguration').mockReturnValue(of<SandboxConfiguration>({ status: 'CONFIGURED' }));
+            vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({
+                ...profileInfo,
+                activeModuleFeatures: [MODULE_FEATURE_PLAGIARISM, MODULE_FEATURE_SANDBOX_POLICY_SUGGESTION],
+            } as ProfileInfo);
+        });
+
+        function suggestion(): Suggestion {
+            return comp as unknown as Suggestion;
+        }
+
+        it('is offered to an instructor of a Java exercise whose sandbox is active and configured', () => {
+            comp.ngOnInit();
+
+            expect(getConfiguration).toHaveBeenCalledExactlyOnceWith(123, expect.objectContaining({ context: expect.any(HttpContext) }));
+            // The page shows no error alert if the configuration cannot be read; the action is then just not offered.
+            expect((getConfiguration.mock.calls[0][1] as { context: HttpContext }).context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+            expect(suggestion().policySuggestionAvailable()).toBe(true);
+        });
+
+        it.each<[string, () => void]>([
+            ['an editor', () => (exercise.isAtLeastInstructor = false)],
+            ['an exercise in another language', () => (exercise.programmingLanguage = ProgrammingLanguage.PYTHON)],
+            ['a server that does not offer it', () => vi.spyOn(profileService, 'getProfileInfo').mockReturnValue(profileInfo)],
+        ])('is not offered to %s, and the sandbox is not asked for then', (_case, arrange) => {
+            arrange();
+
+            comp.ngOnInit();
+
+            expect(getConfiguration).not.toHaveBeenCalled();
+            expect(suggestion().policySuggestionAvailable()).toBe(false);
+        });
+
+        it.each<[string, () => void]>([
+            ['is not active', () => getConfiguration.mockReturnValue(of<SandboxConfiguration>({ status: 'INACTIVE' }))],
+            ['is misconfigured', () => getConfiguration.mockReturnValue(of<SandboxConfiguration>({ status: 'MISCONFIGURED' }))],
+            ['cannot be read', () => getConfiguration.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })))],
+        ])('is not offered while the sandbox %s', (_case, arrange) => {
+            arrange();
+
+            comp.ngOnInit();
+
+            expect(getConfiguration).toHaveBeenCalledOnce();
+            expect(suggestion().policySuggestionAvailable()).toBe(false);
+        });
+
+        it('loads its dialog only when it is opened', async () => {
+            const getPolicySuggestion = vi.spyOn(TestBed.inject(SandboxPolicySuggestionApi), 'getPolicySuggestion').mockReturnValue(of({}));
+            comp.ngOnInit();
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(fixture.nativeElement.querySelector('jhi-sandbox-policy-suggestion-dialog')).toBeNull();
+            expect(getPolicySuggestion).not.toHaveBeenCalled();
+
+            suggestion().openPolicySuggestion();
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+
+            expect(suggestion().policySuggestionRequested()).toBe(true);
+            expect(suggestion().policySuggestionOpen()).toBe(true);
+            expect(fixture.nativeElement.querySelector('jhi-sandbox-policy-suggestion-dialog')).not.toBeNull();
+            expect(getPolicySuggestion).toHaveBeenCalledExactlyOnceWith(123, expect.anything());
+        });
     });
 
     it('should generate structure oracle', async () => {

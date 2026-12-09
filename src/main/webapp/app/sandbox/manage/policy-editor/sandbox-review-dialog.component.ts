@@ -18,6 +18,8 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { SandboxPolicyPreview, SandboxPolicyPreviewVerdictEnum } from 'app/openapi/model/sandbox-policy-preview';
 import { DiffRow, countKey, diffLines, diffStats } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
+const PREFIX = 'artemisApp.sandbox.editor.review.';
+
 /** The diff of one changed file. */
 interface FileDiff {
     path: string;
@@ -97,6 +99,13 @@ export class SandboxReviewDialogComponent {
      * based on, so the save waits for it and a failed load offers Retry.
      */
     readonly assignmentsState = input<ReviewAssignmentsState>('ready');
+    /**
+     * The translation keys of the texts that say where the change comes from: the explanation above the files, the heading of the new state and the button
+     * that closes the review. They are those of the policy editor unless the review shows another change, e.g. a suggested one.
+     */
+    readonly explanationKey = input(PREFIX + 'explanation');
+    readonly afterKey = input(PREFIX + 'after');
+    readonly backKey = input(PREFIX + 'back');
 
     /** Emits the commit message the instructor confirmed. */
     readonly saveRequested = output<string>();
