@@ -553,7 +553,7 @@ dependencies {
     implementation "org.apache.logging.log4j:log4j-api:2.26.1"
 
     // Used for LTI (e.g. Moodle --> Artemis)
-    implementation("uk.ac.ox.ctl:spring-security-lti13:0.3.7") {
+    implementation("uk.ac.ox.ctl:spring-security-lti13:0.4.0") {
         // Exclude jakartaee-api:10 which contains old jakarta.persistence 3.1 classes that conflict with 3.2 required by Hibernate 7
         exclude group: "jakarta.platform", module: "jakarta.jakartaee-api"
     }
