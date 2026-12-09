@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.service.SavedSubmission;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionVersionService;
+import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.text.config.TextEnabled;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
@@ -58,9 +59,9 @@ public class TextSubmissionService extends SubmissionService {
             StudentParticipationRepository studentParticipationRepository, ParticipationService participationService, ResultRepository resultRepository,
             UserRepository userRepository, AuthorizationCheckService authCheckService, SubmissionVersionService submissionVersionService, FeedbackRepository feedbackRepository,
             ExerciseDateService exerciseDateService, ParticipationRepository participationRepository, ComplaintRepository complaintRepository, FeedbackService feedbackService,
-            Optional<AthenaApi> athenaApi, ManualResultCreationRepository manualResultCreationRepository) {
+            Optional<AthenaApi> athenaApi, ManualResultCreationRepository manualResultCreationRepository, TeamAssessmentService teamAssessmentService) {
         super(submissionRepository, userRepository, authCheckService, resultRepository, studentParticipationRepository, participationService, feedbackRepository,
-                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, manualResultCreationRepository);
+                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, manualResultCreationRepository, teamAssessmentService);
         this.textSubmissionRepository = textSubmissionRepository;
         this.submissionVersionService = submissionVersionService;
         this.exerciseDateService = exerciseDateService;
@@ -207,9 +208,12 @@ public class TextSubmissionService extends SubmissionService {
     public void lockTextSubmissionToBeAssessed(TextSubmission textSubmission, int correctionRound) {
         var existingResult = textSubmission.getResultForCorrectionRound(correctionRound);
         if (existingResult != null) {
+            teamAssessmentService.checkCanAssessElseThrow(textSubmission, existingResult.getAssessmentType() == null);
+            var exercise = textSubmission.getParticipation().getExercise();
             User requester = userRepository.getUserWithAuthorities();
-            boolean mayOpenOtherDrafts = authCheckService.isAtLeastInstructorForExercise(textSubmission.getParticipation().getExercise(), requester);
-            var claimedResult = manualResultCreationRepository.claimExistingManualResult(textSubmission.getId(), existingResult.getId(), requester, mayOpenOtherDrafts);
+            boolean mayOpenOtherDrafts = authCheckService.isAtLeastInstructorForExercise(exercise, requester);
+            var claimedResult = manualResultCreationRepository.claimExistingManualResult(textSubmission.getId(), existingResult.getId(), requester, mayOpenOtherDrafts,
+                    exercise.isTeamMode());
             textSubmission.getResults().remove(existingResult);
             if (claimedResult.isPresent()) {
                 textSubmission.addResult(claimedResult.get());

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261129194836-01-rename-student-git-token" author="marlonnienaber">
+        <renameTable oldTableName="participation_vcs_access_token" newTableName="student_git_token"/>
+        <renameColumn tableName="student_git_token" oldColumnName="vcs_access_token" newColumnName="token" columnDataType="varchar(50)"/>
+        <rollback>
+            <renameColumn tableName="student_git_token" oldColumnName="token" newColumnName="vcs_access_token" columnDataType="varchar(50)"/>
+            <renameTable oldTableName="student_git_token" newTableName="participation_vcs_access_token"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261129194836-02-rename-staff-git-token" author="marlonnienaber">
+        <renameTable oldTableName="repository_vcs_access_token" newTableName="staff_git_token"/>
+        <renameColumn tableName="staff_git_token" oldColumnName="vcs_access_token" newColumnName="token" columnDataType="varchar(50)"/>
+        <rollback>
+            <renameColumn tableName="staff_git_token" oldColumnName="token" newColumnName="vcs_access_token" columnDataType="varchar(50)"/>
+            <renameTable oldTableName="staff_git_token" newTableName="repository_vcs_access_token"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261129194836-03-rename-agent-token" author="marlonnienaber">
+        <renameTable oldTableName="personal_access_token" newTableName="agent_token"/>
+        <rollback>
+            <renameTable oldTableName="agent_token" newTableName="personal_access_token"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

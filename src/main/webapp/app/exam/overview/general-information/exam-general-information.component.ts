@@ -3,7 +3,7 @@ import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { endTime, examWorkingTime, getAdditionalWorkingTime, isExamOverMultipleDays, isRealExam } from 'app/exam/overview/exam.utils';
 import { StudentExamWorkingTimeComponent } from 'app/exam/overview/student-exam-working-time/student-exam-working-time.component';
-import { TestExamWorkingTimeComponent } from 'app/exam/overview/test-exam-working-time/test-exam-working-time.component';
+import { PracticeExamWorkingTimeComponent } from 'app/exam/overview/practice-exam-working-time/practice-exam-working-time.component';
 import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
@@ -19,7 +19,7 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
     imports: [
         TranslateDirective,
         StudentExamWorkingTimeComponent,
-        TestExamWorkingTimeComponent,
+        PracticeExamWorkingTimeComponent,
         ArtemisDatePipe,
         ArtemisTranslatePipe,
         ArtemisDurationFromSecondsPipe,
@@ -36,7 +36,7 @@ export class ExamGeneralInformationComponent {
     normalWorkingTime?: number;
     additionalWorkingTime?: number;
     readonly isExamOverMultipleDays = signal<boolean>(undefined!);
-    readonly isTestExam = signal<boolean | undefined>(undefined);
+    readonly isPracticeExam = signal<boolean | undefined>(undefined);
     readonly currentDate = signal<dayjs.Dayjs | undefined>(undefined);
 
     constructor() {
@@ -47,8 +47,8 @@ export class ExamGeneralInformationComponent {
             this.normalWorkingTime = examWorkingTime(exam);
             this.additionalWorkingTime = getAdditionalWorkingTime(exam, studentExam);
             this.isExamOverMultipleDays.set(isExamOverMultipleDays(exam, studentExam));
-            this.isTestExam.set(!isRealExam(exam));
-            if (this.isTestExam()) {
+            this.isPracticeExam.set(!isRealExam(exam));
+            if (this.isPracticeExam()) {
                 this.currentDate.set(dayjs());
             }
         });

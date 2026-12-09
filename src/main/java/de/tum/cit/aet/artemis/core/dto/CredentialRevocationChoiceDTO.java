@@ -10,13 +10,12 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * enrolled on their devices, whereas a suspected leak or theft does - a password change alone would not end an intrusion,
  * because each of these credentials is enough on its own to keep using the account.
  *
- * @param passkeys        delete all registered passkeys, so any authenticator enrolled by someone else stops working
- * @param sshKeys         delete all SSH keys, so repository access over SSH stops working
- * @param vcsAccessTokens clear the personal VCS access token and delete the participation and repository tokens, so
- *                            repository access over HTTPS stops working
+ * @param passkeys  delete all registered passkeys, so any authenticator enrolled by someone else stops working
+ * @param sshKeys   delete all SSH keys, so repository access over SSH stops working
+ * @param gitTokens clear the personal VCS access token and delete the student and staff git tokens, so repository access over HTTPS stops working
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record CredentialRevocationChoiceDTO(boolean passkeys, boolean sshKeys, boolean vcsAccessTokens) {
+public record CredentialRevocationChoiceDTO(boolean passkeys, boolean sshKeys, boolean gitTokens) {
 
     /**
      * @return a choice that revokes nothing, used when a request does not express one
@@ -29,6 +28,6 @@ public record CredentialRevocationChoiceDTO(boolean passkeys, boolean sshKeys, b
      * @return {@code true} if at least one credential type is selected
      */
     public boolean revokesAnything() {
-        return passkeys || sshKeys || vcsAccessTokens;
+        return passkeys || sshKeys || gitTokens;
     }
 }

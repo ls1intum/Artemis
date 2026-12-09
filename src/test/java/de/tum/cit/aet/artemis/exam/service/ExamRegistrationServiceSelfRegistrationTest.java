@@ -95,7 +95,7 @@ class ExamRegistrationServiceSelfRegistrationTest {
 
         course = new Course();
         course.setId(1L);
-        practiceExam = ExamFactory.generateTestExam(course);
+        practiceExam = ExamFactory.generatePracticeExam(course);
         practiceExam.setId(2L);
         student = new User();
         student.setId(3L);
@@ -110,7 +110,7 @@ class ExamRegistrationServiceSelfRegistrationTest {
         // The first lookup finds nothing, the second one, after the failed insert, finds the registration of the other request
         when(examUserRepository.findByExamIdAndUserId(practiceExam.getId(), student.getId())).thenReturn(Optional.empty(), Optional.of(new ExamUser()));
 
-        service.checkRegistrationOrRegisterStudentToTestExam(course, practiceExam.getId(), student);
+        service.checkRegistrationOrRegisterStudentToPracticeExam(course, practiceExam.getId(), student);
 
         verify(authorizationCheckService).checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, student);
         verify(examRepository, never()).save(any(Exam.class));
@@ -120,7 +120,8 @@ class ExamRegistrationServiceSelfRegistrationTest {
     void failedInsertWithoutRegistrationIsAnError() {
         when(examUserRepository.findByExamIdAndUserId(practiceExam.getId(), student.getId())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.checkRegistrationOrRegisterStudentToTestExam(course, practiceExam.getId(), student)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> service.checkRegistrationOrRegisterStudentToPracticeExam(course, practiceExam.getId(), student))
+                .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(practiceExam.getExamUsers()).isEmpty();
         verify(examRepository, never()).save(any(Exam.class));

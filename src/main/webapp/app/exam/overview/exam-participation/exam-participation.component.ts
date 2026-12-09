@@ -6,7 +6,7 @@ import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { isRealExam, testExamSupervisedSessionEndDate } from 'app/exam/overview/exam.utils';
+import { isRealExam, practiceExamSupervisedSessionEndDate } from 'app/exam/overview/exam.utils';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { BehaviorSubject, EMPTY, Observable, Subject, Subscription, combineLatest, of, throwError } from 'rxjs';
@@ -147,7 +147,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
     readonly courseId = signal<number>(undefined!);
     readonly examId = signal<number>(undefined!);
     readonly testRunId = signal<number>(undefined!);
-    readonly testExam = signal(false);
+    readonly practiceExam = signal(false);
     readonly studentExamId = signal<number>(undefined!);
     readonly testStartTime = signal<dayjs.Dayjs | undefined>(undefined);
 
@@ -191,7 +191,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
     workingTimeUpdateEventsSubscription?: Subscription;
     problemStatementUpdateEventsSubscription?: Subscription;
     /**
-     * The exam load belonging to the current route (test run, test exam summary, or own student exam). It is cancelled
+     * The exam load belonging to the current route (test run, practice exam summary, or own student exam). It is cancelled
      * whenever the route changes, see {@link cancelPendingExamLoad}.
      */
     examLoadSubscription?: Subscription;
@@ -252,9 +252,9 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
             this.resetForNewRoute();
             this.examId.set(parseInt(params['examId'], 10));
             this.testRunId.set(parseInt(params['testRunId'], 10));
-            // As a student can have multiple test exams, the studentExamId is passed as a parameter.
+            // As a student can have multiple practice exams, the studentExamId is passed as a parameter.
             const studentExamId = this.route.firstChild?.snapshot.params['studentExamId'];
-            this.testExam.set(!!studentExamId);
+            this.practiceExam.set(!!studentExamId);
             this.studentExamId.set(studentExamId ? parseInt(studentExamId, 10) : undefined!);
             this.loadingExam.set(true);
             if (this.testRunId()) {
@@ -264,15 +264,15 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                         studentExam.exam!.course = new Course();
                         studentExam.exam!.course.id = this.courseId();
                         this.exam.set(studentExam.exam!);
-                        this.testExam.set(!isRealExam(this.exam()));
+                        this.practiceExam.set(!isRealExam(this.exam()));
                         this.loadingExam.set(false);
                     },
                     error: () => {
                         this.loadingExam.set(false);
                     },
                 });
-            } else if (this.testExam() && this.studentExamId()) {
-                this.loadTestExamStudentExamForSummary();
+            } else if (this.practiceExam() && this.studentExamId()) {
+                this.loadPracticeExamStudentExamForSummary();
             } else {
                 this.examLoadSubscription = this.courseOverviewTabDataService
                     // The parent exams tab loaded this list before navigating to the selected exam child route. Reuse
@@ -282,7 +282,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                         catchError(() => of(undefined)),
                         switchMap((exams) => {
                             const exam = exams?.find((e) => e.id === this.examId());
-                            if (this.shouldSkipTestExamAttemptRequest(exam)) {
+                            if (this.shouldSkipPracticeExamAttemptRequest(exam)) {
                                 this.loadingExam.set(false);
                                 return EMPTY;
                             }
@@ -302,26 +302,26 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         });
     }
 
-    private shouldSkipTestExamAttemptRequest(exam?: ExamForOverview): boolean {
+    private shouldSkipPracticeExamAttemptRequest(exam?: ExamForOverview): boolean {
         if (isRealExam(exam)) {
             return false;
         }
 
-        this.testExam.set(true);
+        this.practiceExam.set(true);
         const now = this.serverDateService.now();
         if (exam?.endDate && dayjs(exam.endDate).isBefore(now)) {
-            this.noStudentExamMessageKey.set('artemisApp.examParticipation.testExamConcluded');
+            this.noStudentExamMessageKey.set('artemisApp.examParticipation.practiceExamConcluded');
             return true;
         }
 
-        const supervisedSessionEndDate = testExamSupervisedSessionEndDate(exam);
+        const supervisedSessionEndDate = practiceExamSupervisedSessionEndDate(exam);
         if (exam?.examMode !== ExamMode.PRACTICE_WITH_SUPERVISED_SESSION || !supervisedSessionEndDate || !now.isBefore(supervisedSessionEndDate)) {
             return false;
         }
 
         const hasSubmittedAttempt = this.examParticipationService.testStudentExams().some((studentExam) => studentExam.exam?.id === exam.id && studentExam.submitted);
         if (hasSubmittedAttempt) {
-            this.noStudentExamMessageKey.set('artemisApp.examParticipation.testExamAttemptUsedPracticeOpens');
+            this.noStudentExamMessageKey.set('artemisApp.examParticipation.practiceExamAttemptUsedPracticeOpens');
             return true;
         }
 
@@ -355,23 +355,23 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                 this.handleFailedSummaryLoad(() => this.loadAndDisplaySummary());
             },
         });
-        if (!this.testExam()) {
+        if (!this.practiceExam()) {
             this.examParticipationService.resetExamLayout();
         }
     }
 
     /**
-     * Loads the student exam of a test exam via the summary endpoint. Unlike {@link loadAndDisplaySummary} this is the
+     * Loads the student exam of a practice exam via the summary endpoint. Unlike {@link loadAndDisplaySummary} this is the
      * initial load, so it also has to set up the exam itself; the summary is then displayed by {@link handleStudentExam}.
      */
-    private loadTestExamStudentExamForSummary(): void {
+    private loadPracticeExamStudentExamForSummary(): void {
         this.resetForNewLoad();
         this.examLoadSubscription = this.examParticipationService.loadStudentExamWithExercisesForSummary(this.courseId(), this.examId(), this.studentExamId()).subscribe({
             next: (studentExam) => {
                 this.handleStudentExam(studentExam, true);
             },
             error: () => {
-                this.handleFailedSummaryLoad(() => this.loadTestExamStudentExamForSummary());
+                this.handleFailedSummaryLoad(() => this.loadPracticeExamStudentExamForSummary());
             },
         });
     }
@@ -515,7 +515,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
             return;
         }
         const { startDate, endDate } = snapshot.exam;
-        const sessionEnd = testExamSupervisedSessionEndDate(snapshot.exam);
+        const sessionEnd = practiceExamSupervisedSessionEndDate(snapshot.exam);
         const sharedStart = isRealExam(snapshot.exam) || (sessionEnd && snapshot.startedDate?.isBefore(sessionEnd));
         const individualStart = sharedStart ? startDate : snapshot.startedDate;
         const apply = (event?: WorkingTimeUpdateEvent) => {
@@ -574,7 +574,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                 this.examParticipationService.setExamLayout();
             }
             // set endDate with workingTime
-            if (!!this.testRunId() || this.testExam()) {
+            if (!!this.testRunId() || this.practiceExam()) {
                 const testStartTime = studentExam.startedDate ? dayjs(studentExam.startedDate) : dayjs();
                 this.testStartTime.set(testStartTime);
                 const adjustedTestStartTime = this.isSupervisedSessionAttempt(testStartTime) ? this.exam().startDate! : testStartTime;
@@ -730,9 +730,9 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
                         void this.router.navigate(['course-management', this.courseId(), 'exams', this.examId(), 'test-runs', this.testRunId(), 'summary']);
                     }
 
-                    if (this.testExam()) {
+                    if (this.practiceExam()) {
                         this.examParticipationService.resetExamLayout();
-                        void this.router.navigate(['courses', this.courseId(), 'exams', this.examId(), 'test-exam', this.studentExam().id]);
+                        void this.router.navigate(['courses', this.courseId(), 'exams', this.examId(), 'practice-exam', this.studentExam().id]);
                     }
 
                     this.examSummaryButtonTimer = setInterval(() => {
@@ -803,7 +803,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
      * Called when a user wants to hand in early or decides to continue.
      */
     toggleHandInEarly() {
-        // no need to fetch attendance check status from the server if it is a test exam or an exam without attendance check or when clicking continue
+        // no need to fetch attendance check status from the server if it is a practice exam or an exam without attendance check or when clicking continue
         if (!isRealExam(this.exam()) || !this.exam().examWithAttendanceCheck || this.handInEarly()) {
             this.handleHandInEarly();
         } else {
@@ -953,7 +953,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         }
         this.studentExam.set(studentExam);
         this.exam.set(studentExam.exam!);
-        this.testExam.set(!isRealExam(this.exam()));
+        this.practiceExam.set(!isRealExam(this.exam()));
         if (isRealExam(this.exam())) {
             this.initIndividualEndDates(this.exam().startDate!);
         }
@@ -1420,7 +1420,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         if (!startedDate) {
             return false;
         }
-        const supervisedSessionEndDate = testExamSupervisedSessionEndDate(actualExam);
+        const supervisedSessionEndDate = practiceExamSupervisedSessionEndDate(actualExam);
         return !!supervisedSessionEndDate && startedDate.isBefore(supervisedSessionEndDate);
     }
 

@@ -452,6 +452,10 @@ public class TextAssessmentResource extends AssessmentResource {
                         .build();
             }
 
+            if (result == null && exercise.isTeamMode()) {
+                // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
+                textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
+            }
             // A claim or creation that races with this snapshot is checked under the submission lock.
             textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission, correctionRound);
             result = textSubmission.getResultForCorrectionRound(correctionRound);

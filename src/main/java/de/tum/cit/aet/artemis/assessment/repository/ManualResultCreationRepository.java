@@ -93,17 +93,21 @@ public interface ManualResultCreationRepository extends ArtemisJpaRepository<Res
     /**
      * Reloads an existing result under the submission lock and assigns the requester if the result is unassigned.
      *
-     * @param submissionId       the submission to lock
-     * @param resultId           the result selected for the requested round
-     * @param requester          the user opening the assessment
-     * @param mayOpenOtherDrafts whether the requester may open another assessor's draft
+     * @param submissionId            the submission to lock
+     * @param resultId                the result selected for the requested round
+     * @param requester               the user opening the assessment
+     * @param mayOpenOtherDrafts      whether the requester may open another assessor's draft
+     * @param preserveCompletedResult whether a completed result must be returned without modifications
      * @return the result, or empty if it has been deleted in the meantime
      * @throws LockedAlertException if the result is an unfinished draft of another assessor and the requester may not open it
      */
     @Transactional
-    default Optional<Result> claimExistingManualResult(long submissionId, long resultId, User requester, boolean mayOpenOtherDrafts) {
+    default Optional<Result> claimExistingManualResult(long submissionId, long resultId, User requester, boolean mayOpenOtherDrafts, boolean preserveCompletedResult) {
         lockSubmissionForManualResultCreation(submissionId);
         return findResultForAssessmentClaim(submissionId, resultId).map(result -> {
+            if (preserveCompletedResult && result.getCompletionDate() != null) {
+                return result;
+            }
             User assessor = result.getAssessor();
             if (assessor != null && !mayOpenOtherDrafts && result.getCompletionDate() == null && !assessor.getId().equals(requester.getId())) {
                 throw new LockedAlertException("This submission is being assessed by another tutor", "submission", "alreadyAssessed");

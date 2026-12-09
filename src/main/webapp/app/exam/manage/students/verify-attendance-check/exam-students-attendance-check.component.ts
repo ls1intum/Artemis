@@ -54,7 +54,7 @@ export class ExamStudentsAttendanceCheckComponent implements OnInit, OnDestroy {
     exam!: Exam;
     predicate = signal<string>('id');
     ascending = signal<boolean>(true);
-    readonly isTestExam = signal(false);
+    readonly isPracticeExam = signal(false);
     allExamUsersAttendanceCheck = signal<ExamUserAttendanceCheckDTO[]>([]);
     readonly uncheckedCount = computed(() => this.allExamUsersAttendanceCheck().filter((user) => user.started && !user.attendanceChecked).length);
     readonly savingAttendance = signal<number | undefined>(undefined);
@@ -87,7 +87,7 @@ export class ExamStudentsAttendanceCheckComponent implements OnInit, OnDestroy {
             this.exam = exam;
             this.hasExamStarted.set(exam.startDate?.isBefore(this.serverDateService.now()) || false);
             this.scheduleAttendanceDeadline();
-            this.isTestExam.set(!isRealExam(this.exam));
+            this.isPracticeExam.set(!isRealExam(this.exam));
         });
         if (!this.hasExamStarted()) {
             // Nothing can be verified before the start, and the page has to say so instead of loading forever.
@@ -152,7 +152,7 @@ export class ExamStudentsAttendanceCheckComponent implements OnInit, OnDestroy {
     }
 
     setAttendance(examUser: ExamUserAttendanceCheckDTO, value: string) {
-        if (!this.hasExamEnded() || this.isTestExam() || !examUser.id || this.isLoading() || this.attendanceReloadFailed() || this.savingAttendance() !== undefined) {
+        if (!this.hasExamEnded() || this.isPracticeExam() || !examUser.id || this.isLoading() || this.attendanceReloadFailed() || this.savingAttendance() !== undefined) {
             return;
         }
         if (value !== 'true' && value !== 'false') {

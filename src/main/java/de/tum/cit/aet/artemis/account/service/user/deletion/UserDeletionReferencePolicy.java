@@ -39,10 +39,10 @@ public enum UserDeletionReferencePolicy {
     LLM_USAGE_ACTOR("llm_token_usage_trace", "user_id", UserDeletionDataCategory.LEARNING_ANALYTICS, UserDeletionAction.DETACH_ACTOR, true),
     LTI_LAUNCH("lti_resource_launch", "user_id", UserDeletionDataCategory.LTI, UserDeletionAction.DELETE, true),
     PARTICIPANT_SCORE("participant_score", "user_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DELETE, true),
-    PARTICIPATION_TOKEN("participation_vcs_access_token", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
+    STUDENT_GIT_TOKEN("student_git_token", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     PARTICIPATION("participation", "student_id", UserDeletionDataCategory.PARTICIPATION, UserDeletionAction.DELETE, true),
     PASSKEY("passkey_credential", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
-    AGENT_ACCESS_TOKEN("personal_access_token", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
+    AGENT_TOKEN("agent_token", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     PLAGIARISM_CASE_STUDENT("plagiarism_case", "student_id", UserDeletionDataCategory.PLAGIARISM, UserDeletionAction.DELETE, true),
     PLAGIARISM_VERDICT_AUTHOR("plagiarism_case", "verdict_by_id", UserDeletionDataCategory.PLAGIARISM, UserDeletionAction.DETACH_ACTOR, true),
     POST_AUTHOR("post", "author_id", UserDeletionDataCategory.COMMUNICATION, UserDeletionAction.DELETE, true),
@@ -52,7 +52,7 @@ public enum UserDeletionReferencePolicy {
     QUIZ_QUESTION_PROGRESS("quiz_question_progress", "user_id", UserDeletionDataCategory.LEARNING_ANALYTICS, UserDeletionAction.DELETE, true),
     QUIZ_TRAINING_LEADERBOARD("quiz_training_leaderboard", "user_id", UserDeletionDataCategory.LEARNING_ANALYTICS, UserDeletionAction.DELETE, true),
     REACTION_AUTHOR("reaction", "user_id", UserDeletionDataCategory.COMMUNICATION, UserDeletionAction.DELETE, true),
-    REPOSITORY_TOKEN("repository_vcs_access_token", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
+    STAFF_GIT_TOKEN("staff_git_token", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     RESULT_ASSESSOR("result", "assessor_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DETACH_ACTOR, true),
     REVIEW_COMMENT_AUTHOR("review_comment", "author_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DETACH_ACTOR, true),
     SAVED_POST("saved_post", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
@@ -79,7 +79,8 @@ public enum UserDeletionReferencePolicy {
     SSH_PUBLIC_KEY("user_public_ssh_key", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     RECOVERY_KEY("user_recovery_key", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     PERSONAL_VCS_TOKEN("user_vcs_access_token", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
-    VCS_ACCESS_LOG("vcs_access_log", "user_id", UserDeletionDataCategory.PARTICIPATION, UserDeletionAction.DETACH_ACTOR, true);
+    VCS_ACCESS_LOG("vcs_access_log", "user_id", UserDeletionDataCategory.PARTICIPATION, UserDeletionAction.DETACH_ACTOR, true),
+    VCS_STAFF_REPOSITORY_ACCESS_LOG("vcs_staff_repository_access_log", "user_id", UserDeletionDataCategory.PARTICIPATION, UserDeletionAction.DETACH_ACTOR, true);
 
     private final String tableName;
 

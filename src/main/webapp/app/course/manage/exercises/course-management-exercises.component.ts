@@ -9,7 +9,7 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiEmptyStateDocumentationDirective } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -93,7 +93,9 @@ const VIEW_STORAGE_KEY = 'artemis.exerciseManagement.view';
         TumAetUiPanelComponent,
         TumAetUiButtonComponent,
         TumAetUiButtonDirective,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
+        TumAetUiEmptyStateDocumentationDirective,
         TumAetUiTooltipDirective,
         FaIconComponent,
         ExerciseTableComponent,

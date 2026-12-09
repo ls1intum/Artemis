@@ -57,7 +57,7 @@ class ArtemisConfigHelperTest {
     }
 
     @Test
-    void testExamProperty() {
+    void practiceExamProperty() {
         testProperty(artemisConfigHelper::isExamEnabled, Constants.EXAM_ENABLED_PROPERTY_NAME);
     }
 
@@ -177,7 +177,7 @@ class ArtemisConfigHelperTest {
 
     /**
      * Unlike the other modules, agent access needs no explicit configuration to be off: an instance that never heard of it
-     * must not start accepting personal access tokens, and must not fail to start either.
+     * must not start accepting agent tokens, and must not fail to start either.
      */
     @ParameterizedTest
     @ValueSource(strings = { "core", "prod,core", "aiworker,core" })

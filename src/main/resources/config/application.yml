@@ -104,7 +104,7 @@ artemis:
                 rust:
                     default: "ghcr.io/ls1intum/artemis-rust-docker:v1.2.1"
                 javascript:
-                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.1"
+                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.2"
                 r:
                     default: "ghcr.io/ls1intum/artemis-r-docker:v1.2.0"
                 bash:
@@ -114,7 +114,7 @@ artemis:
                 c_sharp:
                     default: "ghcr.io/ls1intum/artemis-csharp-docker:v1.1.0"
                 typescript:
-                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.1"
+                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.2"
                 go:
                     default: "ghcr.io/ls1intum/artemis-go-docker:v1.1.0"
                 matlab:
@@ -132,12 +132,16 @@ artemis:
             display-name: "Artemis Build Agent 1"
 
     compatible-versions:
+      # The exam attendance checker has its own release numbers. Version 3.2.2 supports the practice exam modes in Artemis 10.9.
+      exam-attendance:
+        min: "3.2.2"
+        recommended: "3.2.2"
       android:
-        min: "3.0.0"
-        recommended: "3.0.0"
+        min: "3.2.1"
+        recommended: "3.2.1"
       ios:
-        min: "3.0.0"
-        recommended: "3.0.0"
+        min: "3.2.0"
+        recommended: "3.2.0"
 
     # Theia configuration for online IDE functionality
     theia:

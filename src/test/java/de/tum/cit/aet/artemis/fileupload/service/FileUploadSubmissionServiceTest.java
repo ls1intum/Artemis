@@ -88,7 +88,7 @@ class FileUploadSubmissionServiceTest {
     @BeforeEach
     void setUp() {
         service = new FileUploadSubmissionService(repository, mock(), mock(), participationService, mock(), mock(), fileUploadService, mock(), mock(), exerciseDateService, mock(),
-                mock(), mock(), Optional.empty(), mock(), distributedDataProvider, Optional.of(examSubmissionApi));
+                mock(), mock(), Optional.empty(), mock(), distributedDataProvider, Optional.of(examSubmissionApi), mock());
         user.setId(1L);
         var team = new Team();
         team.setId(2L);
