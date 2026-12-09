@@ -37,7 +37,7 @@ overrides:
   # Reached through cssnano's postcss-colormin and postcss-minify-gradients, whose ranges allow
   # this. Must stay >= 2.9.4, which fixed GHSA-2wm5-q62r-hmrv (quadratic time rejecting oversized
   # malformed colour strings). Build-time CSS minification only, never served.
-  colord: '2.12.0'
+  colord: '2.14.1'
   # Kept on the 3.x line (consumers require ^3); 4.x is an API break.
   # Must stay >= 3.1.6, which fixed CVE-2026-76172, CVE-2026-75899, CVE-2026-75975
   # and CVE-2026-75931 (host confusion / SSRF via URI normalization).

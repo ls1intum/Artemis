@@ -191,7 +191,7 @@ overrides:
   brace-expansion: 5.0.13
   cross-spawn@>=7.0.0 <7.1.0: 7.1.2
   browserslist: 4.29.5
-  colord: 2.12.0
+  colord: 2.14.1
   fast-uri: 4.2.3
   follow-redirects: 1.16.3
   http-proxy-middleware: 4.2.2
@@ -2949,8 +2949,8 @@ packages:
   color-name@1.1.4:
     resolution: {integrity: sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==}
 
-  colord@2.12.0:
-    resolution: {integrity: sha512-SpiONmQPZDqe50ivOTgkVikYsnp6l1HTFYqPRLNBCJJdA2Qympw2yYUzX99XlSbbKZswjiG6r+xsUpPPOHqY+Q==}
+  colord@2.14.1:
+    resolution: {integrity: sha512-oAnRdUZtIoONz9y5JZEM/Ogg4m/eYIvpCvzFZIFOPfraLqVYTmevf61yeIhcLq/9EXztGOwF4O36pCu143BqGw==}
 
   combine-promises@1.2.0:
     resolution: {integrity: sha512-VcQB1ziGD0NXrhKxiwyNbCDmRzs/OShMs2GqW2DlU2A/Sd0nQxE1oWDAE5O0ygSx5mgQOn9eIFh7yKPgFRVkPQ==}
@@ -10076,7 +10076,7 @@ snapshots:
 
   color-name@1.1.4: {}
 
-  colord@2.12.0: {}
+  colord@2.14.1: {}
 
   combine-promises@1.2.0: {}
 
@@ -12328,7 +12328,7 @@ snapshots:
     dependencies:
       browserslist: 4.29.5
       caniuse-api: 3.0.0
-      colord: 2.12.0
+      colord: 2.14.1
       postcss: 8.5.34
       postcss-value-parser: 4.2.0
 
@@ -12471,7 +12471,7 @@ snapshots:
 
   postcss-minify-gradients@6.0.3(postcss@8.5.34):
     dependencies:
-      colord: 2.12.0
+      colord: 2.14.1
       cssnano-utils: 4.0.2(postcss@8.5.34)
       postcss: 8.5.34
       postcss-value-parser: 4.2.0
