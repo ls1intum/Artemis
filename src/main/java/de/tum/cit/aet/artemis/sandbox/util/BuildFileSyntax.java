@@ -119,6 +119,14 @@ final class BuildFileSyntax {
     /** A tag of a POM, with a slash as its first group for a closing tag and as its second for one that closes itself. */
     private static final Pattern MAVEN_TAG = Pattern.compile("<(/?)[A-Za-z_][\\w.:-]*+(?:\\s[^>]*?)?(/?)>", Pattern.DOTALL);
 
+    private static final String MAVEN_COMMENT_START = "<!--";
+
+    private static final String MAVEN_COMMENT_END = "-->";
+
+    private static final String MAVEN_CDATA_START = "<![CDATA[";
+
+    private static final String MAVEN_CDATA_END = "]]>";
+
     /** The element whose children are the properties of a POM. */
     private static final String MAVEN_PROPERTIES = "properties";
 
@@ -446,44 +454,38 @@ final class BuildFileSyntax {
     /**
      * Read in one pass, so that a POM with many properties is still read in linear time.
      *
-     * @return for each character whether it is within a {@code properties} element of the project or of a profile, so that a {@code properties} of a plugin
-     *         configuration, whose elements are the plugin's own, does not define a property of the build
+     * @param element the element whose whole content is marked, e.g. the {@code dependencies} of a POM
+     * @param parents the elements one of which must hold it, so that a {@code properties} of a plugin configuration, whose elements are the plugin's own,
+     *                    defines no property of the build and a {@code dependencies} of a {@code dependencyManagement} declares no dependency
+     * @return for each character whether it is within such an element
      */
     private static boolean[] mavenElementContent(String content, boolean[] masked, String element, Set<String> parents) {
         String code = withoutMarked(content, masked);
         boolean[] within = new boolean[content.length() + 1];
+        // The name of each open element and whether it is one that the characters within it belong to, so that no tag reads the elements above it again.
         Deque<String> elements = new ArrayDeque<>();
+        Deque<Boolean> opens = new ArrayDeque<>();
+        int open = 0;
         Matcher tags = MAVEN_TAG.matcher(code);
         int from = 0;
         while (tags.find()) {
             // The state before the tag also covers the tag's own first character, so that an element right after its parent is within it.
-            Arrays.fill(within, from, tags.start() + 1, isContentOf(elements, element, parents));
+            Arrays.fill(within, from, tags.start() + 1, open > 0);
             from = tags.end();
             if (!tags.group(1).isEmpty()) {
                 elements.pollFirst();
+                open -= Boolean.TRUE.equals(opens.pollFirst()) ? 1 : 0;
             }
             else if (tags.group(2).isEmpty()) {
-                elements.addFirst(code.substring(tags.start() + 1, tags.end() - 1).split("[\\s/]", 2)[0]);
+                String name = code.substring(tags.start() + 1, tags.end() - 1).split("[\\s/]", 2)[0];
+                boolean opener = element.equals(name) && parents.contains(elements.peekFirst());
+                elements.addFirst(name);
+                opens.addFirst(opener);
+                open += opener ? 1 : 0;
             }
         }
-        Arrays.fill(within, from, within.length, isContentOf(elements, element, parents));
+        Arrays.fill(within, from, within.length, open > 0);
         return within;
-    }
-
-    /**
-     * @param elements the elements a character is in, the innermost one first
-     * @return whether one of them is the named element within one of the parents, so that the whole content of that element counts, e.g. the artifact of a
-     *         dependency within the {@code dependencies} of the project, see {@link #mavenElementContent}
-     */
-    private static boolean isContentOf(Deque<String> elements, String element, Set<String> parents) {
-        String child = null;
-        for (String enclosing : elements) {
-            if (element.equals(child) && parents.contains(enclosing)) {
-                return true;
-            }
-            child = enclosing;
-        }
-        return false;
     }
 
     private static boolean[] mavenProfiles(String content, boolean[] comments) {
@@ -656,20 +658,23 @@ final class BuildFileSyntax {
      */
     static boolean[] mavenCommentsAndCdata(String content) {
         boolean[] masked = new boolean[content.length()];
-        mask(content, masked, "<!--", "-->");
-        mask(content, masked, "<![CDATA[", "]]>");
-        return masked;
-    }
-
-    /** Marks every section of the content from an opening to the next closing delimiter, to the end of the content if it is not closed. */
-    private static void mask(String content, boolean[] masked, String opening, String closing) {
-        int start = content.indexOf(opening);
-        while (start >= 0) {
+        int index = 0;
+        while (index < content.length()) {
+            int comment = content.indexOf(MAVEN_COMMENT_START, index);
+            int cdata = content.indexOf(MAVEN_CDATA_START, index);
+            if (comment < 0 && cdata < 0) {
+                break;
+            }
+            // Whichever starts first: the delimiter of the other kind within a section is part of its text, e.g. the <![CDATA[ of a comment.
+            boolean isComment = cdata < 0 || (comment >= 0 && comment < cdata);
+            String opening = isComment ? MAVEN_COMMENT_START : MAVEN_CDATA_START;
+            String closing = isComment ? MAVEN_COMMENT_END : MAVEN_CDATA_END;
+            int start = isComment ? comment : cdata;
             int close = content.indexOf(closing, start + opening.length());
-            int end = close < 0 ? content.length() : close + closing.length();
-            Arrays.fill(masked, start, end, true);
-            start = content.indexOf(opening, end);
+            index = close < 0 ? content.length() : close + closing.length();
+            Arrays.fill(masked, start, index, true);
         }
+        return masked;
     }
 
 }
