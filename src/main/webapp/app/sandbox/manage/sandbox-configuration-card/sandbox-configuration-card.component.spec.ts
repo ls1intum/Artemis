@@ -8,11 +8,13 @@ import { TumAetUiConfirmationRequest, TumAetUiConfirmationService } from '@tumae
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
+import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
 import { SandboxPolicyFileProblemEnum } from 'app/openapi/model/sandbox-policy-file';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { SandboxCardStatus } from 'app/sandbox/shared/entities/sandbox-card-state.model';
+import { SandboxPolicyEditorComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.component';
 import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
 const VERSIONS: SandboxFrameworkVersions = {
@@ -1130,6 +1132,70 @@ describe('SandboxConfigurationCardComponent', () => {
         });
     });
 
+    describe('the policy editor', () => {
+        it('shows the policy editor once a configured sandbox is loaded and follows the configuration the card settles on', () => {
+            initEdit(inactiveConfig());
+            expect(comp.showPolicyEditor()).toBe(false);
+
+            api.getConfiguration.mockReturnValue(of(configuredConfig('3.3.0')));
+            fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+            fixture.detectChanges();
+
+            expect(comp.showPolicyEditor()).toBe(true);
+            expect(comp.configuration()).toEqual(configuredConfig('3.3.0'));
+        });
+
+        it('keeps the policy editor, with its unsaved changes, while the card changes the version or loads again', () => {
+            initEdit(configuredConfig('3.3.0'));
+            const versionChange = new Subject<SandboxConfiguration>();
+            api.updateFrameworkVersion.mockReturnValue(versionChange);
+
+            comp.onFrameworkVersionChanged('3.4.1');
+            expect(comp.isBusy()).toBe(true);
+            expect(comp.showPolicyEditor()).toBe(true);
+            versionChange.next(configuredConfig('3.4.1'));
+            expect(comp.configuration()).toEqual(configuredConfig('3.4.1'));
+
+            const reload = new Subject<SandboxConfiguration>();
+            api.getConfiguration.mockReturnValue(reload);
+            (comp as unknown as { reloadWhenVisibleAgain(): void }).reloadWhenVisibleAgain();
+            expect(comp.loading()).toBe(true);
+            expect(comp.showPolicyEditor()).toBe(true);
+        });
+
+        it('drops the policy editor of the previous exercise and hides it once the sandbox is switched off', () => {
+            initEdit(configuredConfig('3.3.0'));
+            api.getConfiguration.mockReturnValue(new Subject<SandboxConfiguration>());
+            fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+            fixture.detectChanges();
+            expect(comp.showPolicyEditor()).toBe(false);
+
+            api.getConfiguration.mockReturnValue(of(configuredConfig('3.3.0')));
+            fixture.componentRef.setInput('programmingExercise', javaExercise(44));
+            fixture.detectChanges();
+            expect(comp.showPolicyEditor()).toBe(true);
+            api.deactivate.mockReturnValue(of(inactiveConfig()));
+            deactivateConfirmed();
+            expect(comp.showPolicyEditor()).toBe(false);
+        });
+
+        it('locks the card while the policy editor saves and settles on the configuration the save committed', () => {
+            initEdit(configuredConfig('3.3.0'));
+            expect(comp.isBusy()).toBe(false);
+
+            comp.policySaving.set(true);
+            expect(comp.isBusy()).toBe(true);
+            comp.policySaving.set(false);
+
+            const saved: SandboxConfiguration = { ...configuredConfig('3.3.0'), policyFiles: [{ policyPath: 'Stress.yaml', referencedBy: ['de.x.StressTest'] }] };
+            (comp as unknown as { onPoliciesSaved(configuration: SandboxConfiguration): void }).onPoliciesSaved(saved);
+
+            expect(comp.configuration()).toBe(saved);
+            expect(comp.isActive()).toBe(true);
+            expect(comp.isBusy()).toBe(false);
+        });
+    });
+
     describe('loading', () => {
         it('never lets a load that began before a change overwrite the state the change committed', () => {
             const load$ = new Subject<SandboxConfiguration>();
@@ -1276,11 +1342,18 @@ describe('SandboxConfigurationCardComponent', () => {
 describe('SandboxConfigurationCardComponent rendering', () => {
     let fixture: ComponentFixture<SandboxConfigurationCardComponent>;
     let api: SandboxApiMock;
+    let policyApi: { getPolicies: ReturnType<typeof vi.fn>; getTestStructure: ReturnType<typeof vi.fn>; savePolicies: ReturnType<typeof vi.fn> };
 
     beforeEach(() => {
         api = createApiMock();
+        policyApi = { getPolicies: vi.fn().mockReturnValue(of({ baseCommitHash: 'a'.repeat(40), policies: [] })), getTestStructure: vi.fn(), savePolicies: vi.fn() };
         TestBed.configureTestingModule({
-            providers: [provideHttpClient(), { provide: TranslateService, useClass: MockTranslateService }, { provide: SandboxApi, useValue: api }],
+            providers: [
+                provideHttpClient(),
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: SandboxApi, useValue: api },
+                { provide: SandboxPolicyApi, useValue: policyApi },
+            ],
         });
         fixture = TestBed.createComponent(SandboxConfigurationCardComponent);
     });
@@ -1650,5 +1723,55 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         fixture.componentRef.setInput('programmingExercise', javaExercise(43));
         fixture.detectChanges();
         expect((query(element, 'sandbox-repair') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('shows the policy editor below a configured sandbox only', () => {
+        const inactive = renderEdit(inactiveConfig());
+        expect(query(inactive, 'sandbox-policy-editor')).toBeNull();
+        expect(policyApi.getPolicies).not.toHaveBeenCalled();
+
+        api.getConfiguration.mockReturnValue(of(configuredConfig()));
+        fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+        fixture.detectChanges();
+
+        expect(query(fixture.nativeElement, 'sandbox-policy-editor')).not.toBeNull();
+        expect(policyApi.getPolicies).toHaveBeenCalledExactlyOnceWith(43, expect.objectContaining({ context: expect.anything() }));
+    });
+
+    it('keeps the policy editor, locked, while loading the configuration again failed', () => {
+        renderEdit(configuredConfig());
+        const editor = () => fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))?.componentInstance as SandboxPolicyEditorComponent | undefined;
+        const shown = editor();
+        expect(shown?.locked()).toBe(false);
+
+        api.getConfiguration.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
+        (fixture.componentInstance as unknown as { reloadWhenVisibleAgain(): void }).reloadWhenVisibleAgain();
+        fixture.detectChanges();
+        expect(query(fixture.nativeElement, 'sandbox-load-error')).not.toBeNull();
+        // The same editor, with its unsaved changes, stays until the configuration is loaded again.
+        expect(editor()).toBe(shown);
+        expect(shown?.locked()).toBe(true);
+
+        api.getConfiguration.mockReturnValue(of(configuredConfig()));
+        (query(fixture.nativeElement, 'sandbox-load-retry') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        expect(editor()).toBe(shown);
+        expect(shown?.locked()).toBe(false);
+    });
+
+    it('tells whether the policy editor has unsaved changes, which the exercise page asks about before it is left', () => {
+        renderEdit(configuredConfig());
+        const card = fixture.componentInstance;
+        expect(card.hasUnsavedPolicyChanges()).toBe(false);
+
+        const editor = fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance as SandboxPolicyEditorComponent;
+        (editor as unknown as { addPolicy(): void }).addPolicy();
+        expect(card.hasUnsavedPolicyChanges()).toBe(true);
+
+        // Without the editor, e.g. once the sandbox is switched off in the repository, nothing is unsaved.
+        api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+        (card as unknown as { reloadWhenVisibleAgain(): void }).reloadWhenVisibleAgain();
+        fixture.detectChanges();
+        expect(card.hasUnsavedPolicyChanges()).toBe(false);
     });
 });
