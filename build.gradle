@@ -738,7 +738,7 @@ dependencies {
     // Token counting that bounds each global search embedding input (also used by Spring AI)
     implementation "com.knuddels:jtokkit:${jtokkit_version}"
     constraints {
-        implementation("com.google.code.gson:gson:2.14.0") {
+        implementation("com.google.code.gson:gson:2.15.0") {
             because("Required by Weaviate client v6 for JSON serialization")
         }
         // Security hardening for transitive-only dependencies. Artemis does not use these directly; each is
