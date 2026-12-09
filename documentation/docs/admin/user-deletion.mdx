@@ -14,7 +14,7 @@ undone.
 | Can the person sign in afterwards?        | No                                                                                             | No                                                                                          |
 | Can it be undone?                         | Yes, by an administrator                                                                       | **No**                                                                                      |
 | Submissions, results, exam records, posts | Kept                                                                                           | Removed                                                                                     |
-| Passkeys, SSH keys, VCS access tokens     | Revoked                                                                                        | Revoked                                                                                     |
+| Passkeys, SSH keys, personal VCS tokens, Git tokens     | Revoked                                                                                        | Revoked                                                                                     |
 | Name still visible in courses             | Yes                                                                                            | No                                                                                          |
 | Use it when                               | Someone should lose access: they left the university, an account is misused, or you are unsure | The person asked to have their data erased, or the account is a duplicate or a test account |
 
@@ -34,13 +34,13 @@ Deactivating an account:
 
 - blocks every way of signing in, including password login, LDAP, SAML2, OIDC and passkeys, and also git over HTTPS and
   over SSH;
-- revokes the account's credentials, meaning its passkeys, SSH keys and all VCS access tokens, and invalidates any
+- revokes the account's credentials, meaning its passkeys, SSH keys and all Git tokens, and invalidates any
   activation or password-reset link that was mailed earlier, so an old mail is not a way back in;
 - changes nothing else. Submissions, results, exam records and forum posts stay as they are, and the person's name
   still appears everywhere it did before.
 
 Only an administrator can switch the account back on. Since the credentials were revoked rather than paused, the person
-has to set up their passkeys, SSH keys and access tokens again afterwards.
+has to set up their passkeys, SSH keys and Git tokens again afterwards.
 
 :::note
 Someone who is signed in at the moment you deactivate their account stays signed in until their session token expires,

@@ -40,7 +40,7 @@ export {
     type TumAetUiDialogOptions,
     type TumAetUiDialogInputs,
 } from './lib/dialog';
-export { TumAetUiEmptyStateComponent, type TumAetUiEmptyStateVariant } from './lib/empty-state';
+export { TumAetUiEmptyStateComponent, TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateDocumentationDirective, type TumAetUiEmptyStateVariant } from './lib/empty-state';
 export { TumAetUiFormFieldComponent, TUM_AET_UI_FORM_FIELD, type TumAetUiFormFieldContext } from './lib/form-field';
 export { TUM_AET_UI_TRANSLATOR, provideTumAetUiTranslator, type TumAetUiTranslationKey, type TumAetUiTranslationParams, type TumAetUiTranslator } from './lib/i18n';
 export { TumAetUiIconFieldComponent, type TumAetUiIconFieldPosition } from './lib/icon-field';
@@ -80,7 +80,7 @@ export {
     type TumAetUiTableSize,
     type TumAetUiTableSortEvent,
 } from './lib/table-directive';
-export { TumAetUiTableLayoutComponent } from './lib/table-layout';
+export { TumAetUiTableLayoutComponent, TumAetUiTableEmptyLayoutActionsDirective } from './lib/table-layout';
 export {
     TumAetUiTabListComponent,
     TumAetUiTabPanelComponent,
