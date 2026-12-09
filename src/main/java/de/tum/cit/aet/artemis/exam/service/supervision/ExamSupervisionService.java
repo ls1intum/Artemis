@@ -3,11 +3,15 @@ package de.tum.cit.aet.artemis.exam.service.supervision;
 import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
 
+import java.text.Collator;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -15,11 +19,16 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.domain.supervision.SeatingPlanIdentifier;
 import de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO;
 import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionContextDTO;
 import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionRoomDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionSeatingPlanDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionSeatingPlanEntryDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionStudentLocationDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamRoomRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
@@ -55,9 +64,8 @@ public class ExamSupervisionService {
      */
     public ExamSupervisionContextDTO getSupervisionContext(long examId) {
         Exam exam = examRepository.findByIdElseThrow(examId);
-        Map<String, Long> studentsPerRoom = examUserRepository.findSupervisionLocationsByExamId(examId).stream()
-                .map(location -> effectiveRoom(location.plannedRoom(), location.actualRoom(), location.actualSeat())).filter(Objects::nonNull)
-                .collect(groupingBy(ExamSupervisionService::roomKey, counting()));
+        Map<String, Long> studentsPerRoom = examUserRepository.findSupervisionLocationsByExamId(examId).stream().map(ExamSupervisionService::effectiveRoomKey)
+                .filter(Objects::nonNull).collect(groupingBy(Function.identity(), counting()));
         List<ExamSupervisionRoomDTO> rooms = examRoomRepository.findAllForDistributionByExamId(examId).stream()
                 .sorted(Comparator.comparing(ExamRoomForDistributionDTO::roomNumber).thenComparing(ExamRoomForDistributionDTO::id))
                 .map(room -> new ExamSupervisionRoomDTO(room.id(), room.roomNumber(), room.name(), room.building(),
@@ -66,14 +74,54 @@ public class ExamSupervisionService {
         return new ExamSupervisionContextDTO(exam.getId(), exam.getTitle(), exam.getStartDate(), exam.getEndDate(), rooms);
     }
 
-    private static boolean hasActualSeat(@Nullable String actualRoom, @Nullable String actualSeat) {
-        return StringUtils.hasText(actualRoom) && StringUtils.hasText(actualSeat);
+    /**
+     * Gets the students seated in a room of an exam, each labelled only with the chosen identifier.
+     * Entries are ordered by label as a German reader expects, students without a value for the identifier last.
+     *
+     * @param examId     the id of the exam
+     * @param roomId     the id of the room, which has to be assigned to the exam
+     * @param identifier the identifier the labels show
+     * @return the seating plan of the room
+     * @throws EntityNotFoundException if the room is not assigned to the exam
+     */
+    public ExamSupervisionSeatingPlanDTO getSeatingPlan(long examId, long roomId, SeatingPlanIdentifier identifier) {
+        ExamRoomForDistributionDTO room = examRoomRepository.findAllForDistributionByExamId(examId).stream().filter(examRoom -> examRoom.id() == roomId).findFirst()
+                .orElseThrow(() -> new EntityNotFoundException("ExamRoom", roomId));
+        String roomKey = roomKey(room.roomNumber());
+        // a collator is not thread-safe, so every request gets its own
+        Collator collator = Collator.getInstance(Locale.GERMAN);
+        Comparator<ExamSupervisionSeatingPlanEntryDTO> byLabelThenSeat = Comparator.comparing(ExamSupervisionSeatingPlanEntryDTO::label, Comparator.nullsLast(collator::compare))
+                .thenComparing(ExamSupervisionSeatingPlanEntryDTO::seat, Comparator.nullsLast(Comparator.naturalOrder()));
+        List<ExamSupervisionSeatingPlanEntryDTO> entries = examUserRepository.findSupervisionLocationsByExamId(examId).stream()
+                .filter(student -> roomKey.equals(effectiveRoomKey(student)))
+                .map(student -> new ExamSupervisionSeatingPlanEntryDTO(labelOf(student, identifier), effectiveSeat(student))).sorted(byLabelThenSeat).toList();
+        return new ExamSupervisionSeatingPlanDTO(room.id(), room.roomNumber(), room.name(), identifier, entries);
     }
 
     @Nullable
-    private static String effectiveRoom(@Nullable String plannedRoom, @Nullable String actualRoom, @Nullable String actualSeat) {
-        String room = hasActualSeat(actualRoom, actualSeat) ? actualRoom : plannedRoom;
-        return StringUtils.hasText(room) ? room.strip() : null;
+    private static String labelOf(ExamSupervisionStudentLocationDTO student, SeatingPlanIdentifier identifier) {
+        String label = switch (identifier) {
+            case NAME -> Stream.of(student.lastName(), student.firstName()).filter(StringUtils::hasText).map(String::strip).collect(Collectors.joining(", "));
+            case REGISTRATION_NUMBER -> student.registrationNumber();
+            case LOGIN -> student.login();
+        };
+        return StringUtils.hasText(label) ? label.strip() : null;
+    }
+
+    private static boolean hasActualSeat(ExamSupervisionStudentLocationDTO student) {
+        return StringUtils.hasText(student.actualRoom()) && StringUtils.hasText(student.actualSeat());
+    }
+
+    @Nullable
+    private static String effectiveRoomKey(ExamSupervisionStudentLocationDTO student) {
+        String room = hasActualSeat(student) ? student.actualRoom() : student.plannedRoom();
+        return StringUtils.hasText(room) ? roomKey(room) : null;
+    }
+
+    @Nullable
+    private static String effectiveSeat(ExamSupervisionStudentLocationDTO student) {
+        String seat = hasActualSeat(student) ? student.actualSeat() : student.plannedSeat();
+        return StringUtils.hasText(seat) ? seat.strip() : null;
     }
 
     private static String roomKey(String roomNumber) {
