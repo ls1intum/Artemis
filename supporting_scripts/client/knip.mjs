@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { basename } from 'node:path';
 
 // renovate: datasource=npm depName=knip
-const KNIP_VERSION = '6.44.1';
+const KNIP_VERSION = '6.55.0';
 
 /**
  * Start the pnpm that runs this script, without a shell: a Corepack install on Windows only has `pnpm.cmd` shims, which Node
