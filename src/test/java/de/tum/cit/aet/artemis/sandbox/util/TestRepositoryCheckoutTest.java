@@ -552,7 +552,8 @@ class TestRepositoryCheckoutTest {
         assertThat(TestRepositoryCheckout.writeAresVersion(root, "2.4.0")).isTrue();
 
         assertThat(Files.readString(root.resolve("pom.xml"))).isEqualTo(pom.replace("<ares.version>2.2.1</ares.version>", "<ares.version>2.4.0</ares.version>"));
-        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><profiles><profile><properties><ares.version>2.3.0</ares.version></properties></profile></profiles></project>")).isEmpty();
+        assertThat(TestRepositoryFiles.parseAresVersion(null,
+                "<project><profiles><profile><properties><ares.version>2.3.0</ares.version></properties></profile></profiles></project>")).isEmpty();
     }
 
     @ParameterizedTest
