@@ -92,7 +92,7 @@
                             [repositoryViewLink]="['/courses', courseId(), 'exercises', exercise().id!, 'repository', programmingParticipationForCodeButton()!.id!]"
                             [hideLabelMobile]="true"
                             [repositoryUri]="gradedRepositoryUri()"
-                            [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'participation-token', participationId: programmingParticipationForCodeButton()!.id! }"
+                            [gitTokenSourceInfo]="{ tokenType: 'student', participationId: programmingParticipationForCodeButton()!.id! }"
                         />
                     }
                     @if (exercise().course?.athenaFormativeFeedbackEnabled && athenaEnabled && gradedParticipation() && exercise().type === ExerciseType.PROGRAMMING) {

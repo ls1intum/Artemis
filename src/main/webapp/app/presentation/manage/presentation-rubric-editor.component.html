@@ -49,13 +49,13 @@
                 [title]="'artemisApp.presentationAssessment.rubric.emptyTitle' | artemisTranslate"
                 [description]="'artemisApp.presentationAssessment.rubric.empty' | artemisTranslate"
             >
-                <ng-container tumAetUiEmptyStateActions>
+                <ng-template tumAetUiEmptyStateActions>
                     @if (!locked()) {
                         <tumaet-ui-button data-testid="rubric-add-first-criterion" [icon]="faPlus" (clicked)="addCriterion()">
                             <span jhiTranslate="artemisApp.presentationAssessment.rubric.addFirstCriterion"></span>
                         </tumaet-ui-button>
                     }
-                </ng-container>
+                </ng-template>
             </tumaet-ui-empty-state>
         }
 
