@@ -90,6 +90,25 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
 
     boolean existsByIdAndCourse_Id(Long id, Long courseId);
 
+    /**
+     * Fetches the tutor, schedule, sessions and channel for all groups in an overview. Registration counts are read separately to avoid
+     * multiplying each session by every registered student.
+     *
+     * @param courseId the ID of the course
+     * @return the groups in the course
+     */
+    @Query("""
+            SELECT tutorialGroup
+            FROM TutorialGroup tutorialGroup
+                LEFT JOIN FETCH tutorialGroup.teachingAssistant
+                LEFT JOIN FETCH tutorialGroup.tutorialGroupSessions
+                LEFT JOIN FETCH tutorialGroup.tutorialGroupSchedule
+                LEFT JOIN FETCH tutorialGroup.tutorialGroupChannel
+            WHERE tutorialGroup.course.id = :courseId
+            ORDER BY tutorialGroup.title
+            """)
+    Set<TutorialGroup> findAllForCourseOverview(@Param("courseId") long courseId);
+
     @Query("""
             SELECT tutorialGroup
             FROM TutorialGroup tutorialGroup

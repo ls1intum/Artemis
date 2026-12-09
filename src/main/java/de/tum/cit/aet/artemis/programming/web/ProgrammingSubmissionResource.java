@@ -54,6 +54,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
+import de.tum.cit.aet.artemis.exercise.service.team.TeamAssessmentService;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
@@ -119,6 +120,8 @@ public class ProgrammingSubmissionResource {
 
     private final SelectedBuildRunStatusService selectedBuildRunStatusService;
 
+    private final TeamAssessmentService teamAssessmentService;
+
     public ProgrammingSubmissionResource(ProgrammingSubmissionService programmingSubmissionService, ProgrammingTriggerService programmingTriggerService,
             ProgrammingSubmissionMessagingService programmingSubmissionMessagingService, ExerciseRepository exerciseRepository, ParticipationRepository participationRepository,
             ProgrammingExerciseRepository programmingExerciseRepository, AuthorizationCheckService authCheckService,
@@ -126,7 +129,8 @@ public class ProgrammingSubmissionResource {
             ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, GradingCriterionRepository gradingCriterionRepository,
             SubmissionRepository submissionRepository, Optional<ContinuousIntegrationService> continuousIntegrationService, UserRepository userRepository,
             ExerciseDateService exerciseDateService, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
-            CourseAthenaConfigRepository courseAthenaConfigRepository, SelectedBuildRunStatusService selectedBuildRunStatusService) {
+            CourseAthenaConfigRepository courseAthenaConfigRepository, SelectedBuildRunStatusService selectedBuildRunStatusService, TeamAssessmentService teamAssessmentService) {
+        this.teamAssessmentService = teamAssessmentService;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
         this.selectedBuildRunStatusService = selectedBuildRunStatusService;
         this.programmingSubmissionService = programmingSubmissionService;
@@ -172,7 +176,7 @@ public class ProgrammingSubmissionResource {
         if (submissionType != SubmissionType.MANUAL) {
             throw new AccessForbiddenException("The ordinary build operation only accepts manual submissions");
         }
-        checkInsideBuildTimeWindowElseThrow(programmingExerciseParticipation);
+        checkStudentBuildAllowedElseThrow(programmingExerciseParticipation);
         return triggerSingleBuild(programmingExerciseParticipation, SubmissionType.MANUAL);
     }
 
@@ -228,9 +232,12 @@ public class ProgrammingSubmissionResource {
     }
 
     /**
-     * A student must not get around the build time window of the exercise by triggering the build of a commit pushed outside of it.
+     * Checks the build window and whether triggering this build would resume a closed practice participation.
      */
-    private void checkInsideBuildTimeWindowElseThrow(ProgrammingExerciseParticipation participation) {
+    private void checkStudentBuildAllowedElseThrow(ProgrammingExerciseParticipation participation) {
+        if (participation instanceof ProgrammingExerciseStudentParticipation student && student.isPracticeMode() && student.needsResumeForBuild()) {
+            ExerciseDateService.checkProgrammingPracticeOpenElseThrow(student.getProgrammingExercise());
+        }
         if (programmingSubmissionService.findBuildTimeWindowExcluding(participation, userRepository.getUserWithAuthorities(), ZonedDateTime.now()).isPresent()) {
             throw new BadRequestAlertException("Builds of this exercise are only run inside its build time window", "programmingSubmission", "buildOutsideTimeWindow");
         }
@@ -255,7 +262,7 @@ public class ProgrammingSubmissionResource {
         }
         participationAuthCheckService.checkCanAccessParticipationElseThrow(programmingExerciseParticipation);
         // the build runs on the latest commit, which may have been pushed outside the window
-        checkInsideBuildTimeWindowElseThrow(programmingExerciseParticipation);
+        checkStudentBuildAllowedElseThrow(programmingExerciseParticipation);
 
         ProgrammingSubmission submission = programmingSubmissionService.getLatestPendingSubmission(participationId, lastGraded)
                 .orElseThrow(() -> new EntityNotFoundException("No latest pending programming submission found for participationId " + participationId));
@@ -441,18 +448,25 @@ public class ProgrammingSubmissionResource {
             throw new AccessForbiddenException("Creating manual results is disabled for this exercise!");
         }
 
-        long numberOfManualResults = programmingSubmission.getResults().stream().filter(Result::isManual).count();
-
-        // this makes sure that new results are only created if it is really necessary.
+        // A correction round is taken as soon as the participation has a manual result for it, on whichever of its submissions. The requested submission may be outdated
+        // (a retriggered build or a later commit creates a newer one), so looking only at its own results would create another result with every request.
         // At max 1 for course exercises and at max 2 results in exams with 2 correction rounds enabled.
         // The second (or third) result for complaint responses is not created here.
-        if (numberOfManualResults < correctionRound + 1 && numberOfManualResults < numberOfEnabledCorrectionRounds) {
+        Optional<ProgrammingSubmission> submissionWithResultOfCorrectionRound = programmingSubmissionService.findSubmissionWithManualResultOfCorrectionRound(participation.getId(),
+                correctionRound);
+        if (submissionWithResultOfCorrectionRound.isPresent()) {
+            programmingSubmission = submissionWithResultOfCorrectionRound.get();
+            // reopening an existing assessment does not lock the submission, which is where the team assessment rules are checked otherwise
+            teamAssessmentService.checkCanAssessElseThrow(programmingSubmission, false);
+        }
+        else if (correctionRound < numberOfEnabledCorrectionRounds) {
             // Check lock limit
             programmingSubmissionService.checkSubmissionLockLimit(programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId());
 
             // As no manual result is present we need to lock the submission for assessment
             Result latestAutomaticResult = programmingSubmission.getLatestResult();
-            if (latestAutomaticResult == null) {
+            // Team queue links name the submission to assess; the lock assesses the latest commit of the participation anyway, so no pending submission is needed.
+            if (latestAutomaticResult == null && !programmingExercise.isTeamMode()) {
                 // if the participation does not have a result we want to create a new result for the submission of the participation.
                 // If there isn't a submission either, we should not create any result.
                 programmingSubmission = programmingSubmissionService.getLatestPendingSubmission(participation.getId(), false).orElseThrow();

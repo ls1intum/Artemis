@@ -17,7 +17,7 @@ export class GitExerciseParticipation {
         submission: any,
         commitMessage: string,
         cloneMethod: GitCloneMethod = GitCloneMethod.https,
-        sshAlgorithm: SshEncryptionAlgorithm = SshEncryptionAlgorithm.ed25519,
+        sshAlgorithm: SshEncryptionAlgorithm = SshEncryptionAlgorithm.ecdsa,
     ) {
         await programmingExerciseOverview.openCloneMenu(cloneMethod);
         let repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod);

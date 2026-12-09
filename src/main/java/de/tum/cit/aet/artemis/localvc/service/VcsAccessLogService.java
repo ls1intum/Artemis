@@ -21,6 +21,7 @@ import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 import de.tum.cit.aet.artemis.programming.domain.VcsStaffRepositoryAccessLog;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
@@ -103,13 +104,37 @@ public class VcsAccessLogService {
 
         // The name column is NOT NULL and is what identifies the accessor in the audit UI, so it carries both parts.
         // The email column is likewise NOT NULL and has nothing meaningful to hold for an agent.
-        String accessor = VcsAccessLog.BUILD_AGENT_ACCESSOR_PREFIX + buildAgentName + " (build job " + buildJobId + ")";
-        if (accessor.length() > ACCESSOR_NAME_MAX_LENGTH) {
-            // The column is varchar(100); a long agent short name must not turn an audit entry into a failed insert
-            accessor = accessor.substring(0, ACCESSOR_NAME_MAX_LENGTH);
-        }
+        String accessor = buildAgentAccessor(buildAgentName, buildJobId);
         VcsAccessLog accessLogEntry = new VcsAccessLog(null, (Participation) participation, accessor, "", RepositoryActionType.PULL, mechanism, commitHash, ipAddress);
         vcsAccessLogRepository.save(accessLogEntry);
+    }
+
+    /**
+     * Creates an access log entry for a build agent cloning the tests repository of an exercise for one of its build jobs.
+     * <p>
+     * The tests repository has no participation of its own, so the entry belongs to the exercise like those of the people who read it. Attributing it to the solution participation
+     * instead, which is what the repository lookup returns for the tests repository, would show every build as a clone of the solution repository.
+     *
+     * @param exerciseId     The id of the exercise the tests repository belongs to
+     * @param buildAgentName The short name of the build agent that cloned
+     * @param buildJobId     The id of the build job the clone belongs to
+     * @param commitHash     The latest commit hash
+     * @param ipAddress      The address the build agent connected from
+     * @param mechanism      How the agent authenticated
+     */
+    @Async("vcsAccessLogExecutor")
+    public void saveBuildAgentTestsRepositoryAccessLog(long exerciseId, String buildAgentName, String buildJobId, String commitHash, String ipAddress,
+            AuthenticationMechanism mechanism) {
+        log.debug("Storing tests repository access of build agent {} running build job {}", buildAgentName, buildJobId);
+        ProgrammingExercise exercise = programmingExerciseRepository.getReferenceById(exerciseId);
+        vcsStaffRepositoryAccessLogRepository.save(new VcsStaffRepositoryAccessLog(exercise, RepositoryType.TESTS, null, null, null, buildAgentAccessor(buildAgentName, buildJobId),
+                "", RepositoryActionType.PULL, mechanism, commitHash, ipAddress, ZonedDateTime.now()));
+    }
+
+    private static String buildAgentAccessor(String buildAgentName, String buildJobId) {
+        String accessor = VcsAccessLog.BUILD_AGENT_ACCESSOR_PREFIX + buildAgentName + " (build job " + buildJobId + ")";
+        // The column is varchar(100); a long agent short name must not turn an audit entry into a failed insert
+        return accessor.length() > ACCESSOR_NAME_MAX_LENGTH ? accessor.substring(0, ACCESSOR_NAME_MAX_LENGTH) : accessor;
     }
 
     /**

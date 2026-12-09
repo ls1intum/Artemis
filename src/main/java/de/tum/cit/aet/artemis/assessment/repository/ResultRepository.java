@@ -504,6 +504,26 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     boolean existsManualResultBySubmissionIdAndCorrectionRound(@Param("submissionId") long submissionId, @Param("correctionRound") int correctionRound);
 
     /**
+     * Finds the submissions of the given participation that hold a manual result (manual or semi-automatic) for the given correction round, oldest result first.
+     * <p>
+     * A participation can have several submissions, for example after a retriggered build or a later commit, and the manual result of a correction round lives on exactly one
+     * of them. A caller that wants to know whether a round is already taken has to look at the whole participation, not only at the submission it was asked to open.
+     *
+     * @param participationId the ID of the participation to search.
+     * @param correctionRound the correction round of the result.
+     * @return the IDs of the submissions with such a result; empty if the correction round is still free.
+     */
+    @Query("""
+            SELECT r.submission.id
+            FROM Result r
+            WHERE r.submission.participation.id = :participationId
+                AND r.correctionRound = :correctionRound
+                AND r.assessmentType IN (de.tum.cit.aet.artemis.assessment.domain.AssessmentType.MANUAL, de.tum.cit.aet.artemis.assessment.domain.AssessmentType.SEMI_AUTOMATIC)
+            ORDER BY r.id ASC
+            """)
+    List<Long> findSubmissionIdsWithManualResultByParticipationIdAndCorrectionRound(@Param("participationId") long participationId, @Param("correctionRound") int correctionRound);
+
+    /**
      * Returns the manual results of the given submissions together with the correction round each belongs to.
      * <p>
      * Two callers need this. The participation page renders assessment actions per correction round, so it needs one entry

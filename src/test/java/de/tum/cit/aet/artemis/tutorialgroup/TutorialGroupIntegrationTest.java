@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.tutorialgroup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.artemis.core.test_repository.UserCourseRoleTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.notification.test_repository.CourseNotificationTestRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistration;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupRegistrationType;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
@@ -176,6 +178,29 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
 
     @Nested
     class GetTutorialGroupsTests {
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+        void registrationCountGrowsWithoutAdditionalOverviewQueries() throws Exception {
+            String url = "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/for-instructor";
+            queryInterceptor.startQueryCount();
+            var before = request.getList(url, HttpStatus.OK, TutorialGroupSummaryDTO.class);
+            long initialQueries = queryInterceptor.getQueryCount();
+            Long groupId = firstCourseTutorialGroup1.getId();
+            int initialCount = before.stream().filter(group -> group.id().equals(groupId)).findFirst().orElseThrow().numberOfRegisteredUsers();
+
+            int additionalStudents = 16;
+            for (int i = 0; i < additionalStudents; i++) {
+                User student = userUtilService.createAndSaveUser(TEST_PREFIX + "overviewstudent" + i);
+                tutorialGroupRegistrationTestRepository
+                        .save(new TutorialGroupRegistration(student, firstCourseTutorialGroup1, TutorialGroupRegistrationType.INSTRUCTOR_REGISTRATION));
+            }
+
+            queryInterceptor.startQueryCount();
+            var after = request.getList(url, HttpStatus.OK, TutorialGroupSummaryDTO.class);
+            assertThat(queryInterceptor.getQueryCount()).as("queries for the same groups with more registrations").isPositive().isLessThanOrEqualTo(initialQueries);
+            assertThat(after.stream().filter(group -> group.id().equals(groupId)).findFirst().orElseThrow().numberOfRegisteredUsers()).isEqualTo(initialCount + additionalStudents);
+        }
 
         @Test
         @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
@@ -381,6 +406,35 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
             String nonExistentTutorialGroupId = "-1";
             String url = "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + nonExistentTutorialGroupId;
             request.get(url, HttpStatus.NOT_FOUND, String.class);
+        }
+
+        /**
+         * The list and the detail page used to compute the average attendance differently (the last three sessions rounded to a whole number versus every session), so the same
+         * group showed two different percentages. Both endpoints must now report the same definition: the last three sessions that took place and were not cancelled.
+         */
+        @Test
+        @WithMockUser(username = FIRST_COURSE_STUDENT1_LOGIN, roles = "USER")
+        void listAndDetailReportTheSameAverageAttendance() throws Exception {
+            // sessions by start: cancelled, relocated, changed time, changed date, attendance session, individual session in September
+            int[] attendances = { 1, 2, 4, 6, 10 };
+            for (int i = 0; i < attendances.length; i++) {
+                var session = tutorialGroupSessionRepository.findById(firstCourseTutorialGroupSessions1.get(i).getId()).orElseThrow();
+                session.setAttendanceCount(attendances[i]);
+                tutorialGroupSessionRepository.saveAndFlush(session);
+            }
+            // the capacity is 10 and the last three sessions that took place and were not cancelled had 4, 6 and 10 attendees
+            double expectedAverage = (4 + 6 + 10) / 3.0;
+            int expectedPercentage = 67;
+
+            var listed = request.getList("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups", HttpStatus.OK, TutorialGroupSummaryDTO.class).stream()
+                    .filter(group -> group.id().equals(firstCourseTutorialGroup1.getId())).findFirst().orElseThrow();
+            var detailed = request.get("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId(), HttpStatus.OK,
+                    TutorialGroupDetailDataDTO.class);
+
+            assertThat(listed.averageAttendance()).isCloseTo(expectedAverage, within(1e-9));
+            assertThat(listed.attendancePercentage()).isEqualTo(expectedPercentage);
+            assertThat(detailed.averageAttendance()).isCloseTo(expectedAverage, within(1e-9));
+            assertThat(detailed.attendancePercentage()).isEqualTo(expectedPercentage);
         }
 
         @Test

@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
+import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
@@ -143,6 +144,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
         lenient().when(userRepository.getUserWithAuthorities()).thenReturn(user);
         exercise = new ProgrammingExercise();
         exercise.setId(EXERCISE_ID);
+        exercise.setCourse(new Course());
         exercise.setTemplateParticipation(new TemplateProgrammingExerciseParticipation());
         exercise.setTemplateRepositoryUri("https://artemis.example.com/git/ABC/abc-exercise.git");
         participation = new ProgrammingExerciseStudentParticipation();
