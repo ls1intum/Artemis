@@ -27,11 +27,11 @@ catalog:
   '@fortawesome/fontawesome-svg-core': 7.3.1
   '@fortawesome/free-solid-svg-icons': 7.3.1
   '@playwright/test': 1.65.1
-  '@storybook/addon-a11y': 10.6.7
-  '@storybook/addon-docs': 10.6.7
-  '@storybook/addon-themes': 10.6.7
-  '@storybook/addon-vitest': 10.6.7
-  '@storybook/angular-vite': 10.6.7
+  '@storybook/addon-a11y': 11.0.3
+  '@storybook/addon-docs': 11.0.3
+  '@storybook/addon-themes': 11.0.3
+  '@storybook/addon-vitest': 11.0.3
+  '@storybook/angular-vite': 11.0.3
   '@tailwindcss/postcss': 4.3.5
   # Node 26 is the supported runtime (.nvmrc, `engines`, the Dockerfiles and CI). Stay on the 26.x line: a newer major describes the
   # APIs of a Node version we do not support yet. Move to the next major together with the Node major, not on its own.
@@ -46,7 +46,7 @@ catalog:
   cross-env: 10.1.0
   dayjs: 1.11.23
   eslint: 10.16.0
-  eslint-plugin-storybook: 10.6.7
+  eslint-plugin-storybook: 11.0.3
   jsdom: 31.0.1
   lodash-es: 4.18.1
   postcss: 8.5.34
@@ -56,7 +56,7 @@ catalog:
   react: 19.3.1
   rxjs: 7.8.2
   semver: 7.8.6
-  storybook: 10.6.7
+  storybook: 11.0.3
   stylelint: 18.1.0
   tailwindcss: 4.3.5
   tslib: 2.9.1
