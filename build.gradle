@@ -783,7 +783,7 @@ dependencies {
     // required for database connections
     // REMOVE_IN_ARTEMIS_11 (MySQL): remove the driver once MySQL support is removed
     implementation "com.mysql:mysql-connector-j:${mysql_connector_version}"
-    implementation "org.postgresql:postgresql:42.7.14"
+    implementation "org.postgresql:postgresql:42.7.15"
 
     // Charset detection for repository files and JPlag, and browser-compatible UTS #46 normalization for the image host policy.
     implementation "com.ibm.icu:icu4j:79.1"
