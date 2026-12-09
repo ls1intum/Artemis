@@ -71,6 +71,8 @@ export class AssessmentInstructionsComponent {
      * page draws the tabs in the header of its panel with `jhi-assessment-instructions-tabs`. A section the exercise has nothing for has no tab.
      */
     readonly tabbed = input(false);
+    /** Starts the problem statement and example solution collapsed and saves their state separately from the assessment editors. */
+    readonly collapseReferenceSections = input(false);
     readonly readOnly = input<boolean>();
     // For programming exercises we hand over the participation or use the template participation
     readonly programmingParticipation = input<ProgrammingExerciseStudentParticipation>();

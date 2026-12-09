@@ -45,7 +45,7 @@ public interface UserSshPublicKeyRepository extends ArtemisJpaRepository<UserSsh
     default UserSshPublicKey saveWithUserLimit(UserSshPublicKey key, int maximumKeys) {
         lockUserForCreation(key.getUserId());
         if (countByUserId(key.getUserId()) >= maximumKeys) {
-            throw new BadRequestAlertException("The maximum number of " + maximumKeys + " keys is reached", "SSH key", "tooManyKeys", true);
+            throw new BadRequestAlertException("The maximum number of " + maximumKeys + " keys is reached", "SSH key", "tooManyKeys");
         }
         return save(key);
     }
