@@ -6,7 +6,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -123,8 +122,14 @@ final class BuildFileSyntax {
     /** The element whose children are the properties of a POM. */
     private static final String MAVEN_PROPERTIES = "properties";
 
-    /** The elements whose {@code properties} are the properties of the build; a {@code properties} of a plugin configuration is the plugin's own. */
-    private static final Set<String> MAVEN_PROPERTY_PARENTS = Set.of("project", "profile");
+    /** The element whose children are the dependencies of a POM. */
+    private static final String MAVEN_DEPENDENCIES = "dependencies";
+
+    /**
+     * The elements whose {@code properties} and {@code dependencies} are the ones of the build. A {@code properties} of a plugin configuration is the
+     * plugin's own, and the {@code dependencies} of a {@code dependencyManagement} only pin the version of a dependency that is declared elsewhere.
+     */
+    private static final Set<String> MAVEN_BUILD_ELEMENTS = Set.of("project", "profile");
 
     /** The keywords and types right before a Gradle variable that declare it, e.g. {@code def} in {@code def aresVersion = '2.3.0'}. */
     private static final Set<String> GRADLE_DECLARATION_WORDS = Set.of("def", "var", "final", "String", "Object");
@@ -206,15 +211,17 @@ final class BuildFileSyntax {
     }
 
     /**
-     * @return whether a POM declares a dependency on the Ares 1 library; the library in an {@code exclusions} element is kept out of another dependency and
-     *         is none of its own
+     * @return whether a POM declares a dependency on the Ares 1 library: within the {@code dependencies} of the project or of a profile, and not in an
+     *         {@code exclusions} element, which keeps the library out of another dependency, and not in a {@code dependencyManagement}, which only pins the
+     *         version of a dependency that is declared elsewhere
      */
     private static boolean mavenDeclaresAres1Dependency(String mavenPom) {
-        boolean[] comments = mavenComments(mavenPom);
-        String code = withoutMarked(mavenPom, comments);
+        boolean[] masked = mavenCommentsAndCdata(mavenPom);
+        String code = withoutMarked(mavenPom, masked);
+        boolean[] declared = mavenElementContent(mavenPom, masked, MAVEN_DEPENDENCIES, MAVEN_BUILD_ELEMENTS);
         boolean[] excluded = new boolean[mavenPom.length()];
         MAVEN_EXCLUSIONS.matcher(code).results().forEach(exclusions -> Arrays.fill(excluded, exclusions.start(), exclusions.end(), true));
-        return MAVEN_ARES_1_DEPENDENCY.matcher(code).results().anyMatch(dependency -> !excluded[dependency.start()]);
+        return MAVEN_ARES_1_DEPENDENCY.matcher(code).results().anyMatch(artifact -> declared[artifact.start()] && !excluded[artifact.start()]);
     }
 
     /**
@@ -277,7 +284,12 @@ final class BuildFileSyntax {
             if (spaced && noCode[parts.start()] && !interpolated[parts.start()]) {
                 break;
             }
-            String part = parts.group(1) != null ? parts.group(1) : parts.group(2);
+            // A subscript reads an entry only in code, within a ${...} as well; after a shorthand $name.name the ['...'] of a string is text.
+            boolean subscript = parts.group(2) != null;
+            if (subscript && noCode[parts.start()] && !interpolated[parts.start()]) {
+                break;
+            }
+            String part = subscript ? parts.group(2) : parts.group(1);
             if (!GRADLE_KEY_AS_A_NAME.matcher(part).matches()) {
                 // A key no dotted name can hold, e.g. deps['legacy.core'], is reached through the names read so far alone, as in valueNames.
                 break;
@@ -437,15 +449,15 @@ final class BuildFileSyntax {
      * @return for each character whether it is within a {@code properties} element of the project or of a profile, so that a {@code properties} of a plugin
      *         configuration, whose elements are the plugin's own, does not define a property of the build
      */
-    private static boolean[] mavenBuildProperties(String content, boolean[] comments) {
-        String code = withoutMarked(content, comments);
-        boolean[] properties = new boolean[content.length() + 1];
+    private static boolean[] mavenElementContent(String content, boolean[] masked, String element, Set<String> parents) {
+        String code = withoutMarked(content, masked);
+        boolean[] within = new boolean[content.length() + 1];
         Deque<String> elements = new ArrayDeque<>();
         Matcher tags = MAVEN_TAG.matcher(code);
         int from = 0;
         while (tags.find()) {
-            // The state before the tag also covers the tag's own first character, so that a definition right after its parent is within it.
-            Arrays.fill(properties, from, tags.start() + 1, definesABuildProperty(elements));
+            // The state before the tag also covers the tag's own first character, so that an element right after its parent is within it.
+            Arrays.fill(within, from, tags.start() + 1, isContentOf(elements, element, parents));
             from = tags.end();
             if (!tags.group(1).isEmpty()) {
                 elements.pollFirst();
@@ -454,18 +466,24 @@ final class BuildFileSyntax {
                 elements.addFirst(code.substring(tags.start() + 1, tags.end() - 1).split("[\\s/]", 2)[0]);
             }
         }
-        Arrays.fill(properties, from, properties.length, definesABuildProperty(elements));
-        return properties;
+        Arrays.fill(within, from, within.length, isContentOf(elements, element, parents));
+        return within;
     }
 
-    /** @return whether the elements a character is in make it a property of the build, see {@link #mavenBuildProperties} */
-    private static boolean definesABuildProperty(Deque<String> elements) {
-        if (!MAVEN_PROPERTIES.equals(elements.peekFirst())) {
-            return false;
+    /**
+     * @param elements the elements a character is in, the innermost one first
+     * @return whether one of them is the named element within one of the parents, so that the whole content of that element counts, e.g. the artifact of a
+     *         dependency within the {@code dependencies} of the project, see {@link #mavenElementContent}
+     */
+    private static boolean isContentOf(Deque<String> elements, String element, Set<String> parents) {
+        String child = null;
+        for (String enclosing : elements) {
+            if (element.equals(child) && parents.contains(enclosing)) {
+                return true;
+            }
+            child = enclosing;
         }
-        Iterator<String> parents = elements.iterator();
-        parents.next();
-        return parents.hasNext() && MAVEN_PROPERTY_PARENTS.contains(parents.next());
+        return false;
     }
 
     private static boolean[] mavenProfiles(String content, boolean[] comments) {
@@ -541,15 +559,16 @@ final class BuildFileSyntax {
      *         as a local variable of a Gradle method or closure
      */
     private static IntPredicate readByTheBuild(String content, boolean gradle) {
-        boolean[] noCode = gradle ? GradleStringSyntax.commentsAndStrings(content) : mavenComments(content);
+        boolean[] noCode = gradle ? GradleStringSyntax.commentsAndStrings(content) : mavenCommentsAndCdata(content);
         if (!gradle) {
             boolean[] profiles = mavenProfiles(content, noCode);
-            boolean[] properties = mavenBuildProperties(content, noCode);
+            boolean[] properties = mavenElementContent(content, noCode, MAVEN_PROPERTIES, MAVEN_BUILD_ELEMENTS);
             return start -> !noCode[start] && !profiles[start] && properties[start];
         }
         // Read once for all assignments, so a build file with many of them is still read in linear time.
         int[] depths = braceDepths(content, noCode);
-        return start -> !noCode[start] && !declaresLocalGradleVariable(content, noCode, depths, start) && !assignsThroughAnotherObject(content, noCode, start);
+        String code = withoutMarked(content, noCode);
+        return start -> !noCode[start] && !declaresLocalGradleVariable(content, noCode, depths, start) && !assignsThroughAnotherObject(code, start);
     }
 
     /**
@@ -557,7 +576,7 @@ final class BuildFileSyntax {
      *         instead of the one of the POM itself
      */
     static boolean pinsInMavenProfile(String pom) {
-        boolean[] comments = mavenComments(pom);
+        boolean[] comments = mavenCommentsAndCdata(pom);
         boolean[] profiles = mavenProfiles(pom, comments);
         // Whatever its value, also a reference to another property, the definition of the profile replaces the one of the POM itself.
         return MAVEN_ARES_VERSION_DEFINITION.matcher(pom).results().anyMatch(definition -> !comments[definition.start()] && profiles[definition.start()]);
@@ -570,14 +589,14 @@ final class BuildFileSyntax {
      *         method, which sets no project property; a declaration at the top level of the script declares a script variable the build may use
      */
     /**
-     * @param noCode for each character of the build file whether it belongs to a comment or a string
+     * @param code the build file with its comments and strings blanked, so that a comment between the names of a receiver does not hide it
      * @return whether the Gradle code at the offset assigns the Ares version to a field of an object that is no project property, e.g.
      *         {@code versions.aresVersion = '2.3.0'} of a map of its own, which the build does not read; the project property aliases of {@link #addPath},
      *         e.g. the {@code project.ext} of {@code project.ext.aresVersion}, are the project itself
      */
-    private static boolean assignsThroughAnotherObject(String content, boolean[] noCode, int offset) {
-        Matcher receiver = GRADLE_RECEIVER_CHAIN.matcher(content).useTransparentBounds(true).region(Math.max(0, offset - MAX_VALUE_DISTANCE), offset);
-        if (!receiver.find() || noCode[receiver.start(1)]) {
+    private static boolean assignsThroughAnotherObject(String code, int offset) {
+        Matcher receiver = GRADLE_RECEIVER_CHAIN.matcher(code).useTransparentBounds(true).region(Math.max(0, offset - MAX_VALUE_DISTANCE), offset);
+        if (!receiver.find()) {
             return false;
         }
         return !GRADLE_NAME.matcher(receiver.group(1)).results().allMatch(name -> GRADLE_PROPERTY_ALIASES.contains(name.group()));
@@ -635,16 +654,22 @@ final class BuildFileSyntax {
     /**
      * @return for each character of a Maven POM whether it belongs to an XML comment
      */
-    static boolean[] mavenComments(String content) {
-        boolean[] comment = new boolean[content.length()];
-        int start = content.indexOf("<!--");
+    static boolean[] mavenCommentsAndCdata(String content) {
+        boolean[] masked = new boolean[content.length()];
+        mask(content, masked, "<!--", "-->");
+        mask(content, masked, "<![CDATA[", "]]>");
+        return masked;
+    }
+
+    /** Marks every section of the content from an opening to the next closing delimiter, to the end of the content if it is not closed. */
+    private static void mask(String content, boolean[] masked, String opening, String closing) {
+        int start = content.indexOf(opening);
         while (start >= 0) {
-            int close = content.indexOf("-->", start + 4);
-            int end = close < 0 ? content.length() : close + 3;
-            Arrays.fill(comment, start, end, true);
-            start = content.indexOf("<!--", end);
+            int close = content.indexOf(closing, start + opening.length());
+            int end = close < 0 ? content.length() : close + closing.length();
+            Arrays.fill(masked, start, end, true);
+            start = content.indexOf(opening, end);
         }
-        return comment;
     }
 
 }

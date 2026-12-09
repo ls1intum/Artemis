@@ -275,7 +275,7 @@ final class GradleStringSyntax {
         String closing = CLOSING_DELIMITERS.get(string.kind);
         if (content.startsWith(closing, index)) {
             frames.pop();
-            return index + closing.length();
+            return string.kind == TRIPLE_DOUBLE_QUOTED ? endOfTripledQuotes(content, index, closing) : index + closing.length();
         }
         if (string.kind == DOUBLE_QUOTED && content.charAt(index) == '\n') {
             frames.pop();
@@ -414,7 +414,7 @@ final class GradleStringSyntax {
                 index += 2;
             }
             else if (content.startsWith(delimiter, index)) {
-                return index + delimiter.length();
+                return endOfTripledQuotes(content, index, delimiter);
             }
             else if (delimiter.length() == 1 && content.charAt(index) == '\n') {
                 return index + 1;
@@ -429,6 +429,24 @@ final class GradleStringSyntax {
     /**
      * @return the offset of the line terminator after {@code from}, which for Groovy is also a lone carriage return, or the length of the content
      */
+    /**
+     * Groovy closes a string of tripled quotes with the last three quotes of a run, so the first of the four quotes of {@code """a""""} is content and the
+     * string is {@code a"}.
+     *
+     * @param index the offset of the first quote of the run, which is as long as the delimiter at least
+     * @return the offset after the quotes that close the string
+     */
+    private static int endOfTripledQuotes(String content, int index, String delimiter) {
+        if (delimiter.length() < 3) {
+            return index + delimiter.length();
+        }
+        int end = index;
+        while (end < content.length() && content.charAt(end) == delimiter.charAt(0)) {
+            end++;
+        }
+        return end;
+    }
+
     private static int endOfLine(String content, int from) {
         int index = from;
         while (index < content.length() && content.charAt(index) != '\n' && content.charAt(index) != '\r') {
