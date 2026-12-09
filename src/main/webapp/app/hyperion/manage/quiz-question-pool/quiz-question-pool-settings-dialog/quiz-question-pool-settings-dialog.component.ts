@@ -89,7 +89,7 @@ export class QuizQuestionPoolSettingsDialogComponent {
      */
     readonly advancedCollapsed = linkedSignal<{ visible: boolean; invalid: boolean }, boolean>({
         source: () => ({ visible: this.visible(), invalid: this.advancedInvalid() }),
-        computation: (source, previous) => !source.invalid && (previous === undefined || previous.source.visible !== source.visible || previous.value),
+        computation: (source, previous) => !source.invalid && (previous?.source.visible !== source.visible || previous.value),
     });
     readonly isValid = computed(() => {
         const draft = this.draft();

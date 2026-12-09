@@ -674,21 +674,47 @@ final class HyperionQuizQuestionPoolMaterial {
         for (int cut = 1; cut < ranges; cut++) {
             double share = (cut + 1) * total / ranges;
             for (int end = cut + 1; end <= pages; end++) {
-                for (int start = cut; start < end; start++) {
-                    if (Double.isNaN(cost[cut - 1][start]) || cumulative[end] - cumulative[start] < floor) {
-                        continue;
-                    }
-                    double candidate = cost[cut - 1][start] + (cut == ranges - 1 ? 0 : Math.abs(cumulative[end] - share));
-                    if (Double.isNaN(cost[cut][end]) || candidate < cost[cut][end]) {
-                        cost[cut][end] = candidate;
-                        previous[cut][end] = start;
-                    }
+                double distance = cut == ranges - 1 ? 0 : Math.abs(cumulative[end] - share);
+                int start = bestStart(cost[cut - 1], cumulative, floor, cut, end, distance);
+                if (start >= 0) {
+                    cost[cut][end] = cost[cut - 1][start] + distance;
+                    previous[cut][end] = start;
                 }
             }
         }
         if (Double.isNaN(cost[ranges - 1][pages])) {
             return null;
         }
+        return endsOf(previous, pages);
+    }
+
+    /**
+     * The page before which the range of a cut that ends before page {@code end} starts in the cheapest cut, see {@link #rangeEnds}: of the starts
+     * after which the earlier ranges can end and that leave the range its floor, the one with the smallest summed distance, the earlier one on a tie.
+     *
+     * @param costsBefore the smallest summed distance of the earlier ends by the page the earlier range ends before; NaN when impossible
+     * @param cut         the index of the range, from 1
+     * @param distance    the distance of this range's end from its share
+     * @return the start, or -1 when no start gives the range its floor
+     */
+    private static int bestStart(double[] costsBefore, int[] cumulative, int floor, int cut, int end, double distance) {
+        int best = -1;
+        double bestCost = Double.NaN;
+        for (int start = cut; start < end; start++) {
+            if (!Double.isNaN(costsBefore[start]) && cumulative[end] - cumulative[start] >= floor) {
+                double candidate = costsBefore[start] + distance;
+                if (Double.isNaN(bestCost) || candidate < bestCost) {
+                    bestCost = candidate;
+                    best = start;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** The ends of the ranges of the cheapest cut, traced back from the end of the material, see {@link #rangeEnds}. */
+    private static int[] endsOf(int[][] previous, int pages) {
+        int ranges = previous.length;
         int[] ends = new int[ranges];
         ends[ranges - 1] = pages;
         for (int cut = ranges - 1; cut > 0; cut--) {

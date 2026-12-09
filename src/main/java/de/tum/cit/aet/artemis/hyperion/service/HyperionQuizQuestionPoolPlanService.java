@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -225,7 +226,21 @@ public class HyperionQuizQuestionPoolPlanService {
         lectureUnitRepository.saveAll(records.values().stream().filter(record -> record.getId() == null).toList());
         deleteItemsOfUnlinkedCompetencies(course.getId(), linkedCompetencies);
         Map<Cell, Integer> targets = planCells(slidesByUnit, languageOf(course), settings, batchSize);
-        Map<Cell, QuizQuestionPoolCellCountDTO> existingByCell = countsByCell(course.getId());
+        List<QuizQuestionPoolItem> created = missingItems(course, targets, countsByCell(course.getId()));
+        itemRepository.saveAll(created);
+        log.info("Quiz question pool of course [{}]: {} lecture units of {} competencies have lecture material, {} slides, {} cells, {} new items, units {}", course.getId(),
+                slidesByUnit.size(), competencyIds.size(), slidesByUnit.values().stream().mapToInt(Integer::intValue).sum(), targets.size(), created.size(), reconciliations);
+        return created.size();
+    }
+
+    /**
+     * The items that top every cell up to its target, unsaved; they take the indices above the highest index of their cell.
+     *
+     * @param targets        the target of every cell
+     * @param existingByCell the items of every cell and the highest item index of the cell
+     * @return the new items
+     */
+    private static List<QuizQuestionPoolItem> missingItems(Course course, Map<Cell, Integer> targets, Map<Cell, QuizQuestionPoolCellCountDTO> existingByCell) {
         List<QuizQuestionPoolItem> created = new ArrayList<>();
         for (Map.Entry<Cell, Integer> target : targets.entrySet()) {
             Cell cell = target.getKey();
@@ -243,10 +258,7 @@ public class HyperionQuizQuestionPoolPlanService {
                 created.add(item);
             }
         }
-        itemRepository.saveAll(created);
-        log.info("Quiz question pool of course [{}]: {} lecture units of {} competencies have lecture material, {} slides, {} cells, {} new items, units {}", course.getId(),
-                slidesByUnit.size(), competencyIds.size(), slidesByUnit.values().stream().mapToInt(Integer::intValue).sum(), targets.size(), created.size(), reconciliations);
-        return created.size();
+        return created;
     }
 
     /**
@@ -309,9 +321,9 @@ public class HyperionQuizQuestionPoolPlanService {
         Map<Long, Integer> slidesByUnit = new TreeMap<>();
         for (List<LectureUnit> units : materialService.findGroundableUnits(competencyIds).values()) {
             for (LectureUnit unit : units) {
-                QuizQuestionPoolLectureUnit record = records.get(unit.getId());
-                if (record == null || !record.isExcluded()) {
-                    slidesByUnit.computeIfAbsent(unit.getId(), unitId -> recordedSlidesOf(course, unit, record));
+                QuizQuestionPoolLectureUnit unitRecord = records.get(unit.getId());
+                if (unitRecord == null || !unitRecord.isExcluded()) {
+                    slidesByUnit.computeIfAbsent(unit.getId(), unitId -> recordedSlidesOf(course, unit, unitRecord));
                 }
             }
         }
@@ -323,13 +335,13 @@ public class HyperionQuizQuestionPoolPlanService {
      * while the record names the material they were counted from, so that a count of material a build reconciled since never lands beside the
      * fingerprint of the newer material.
      */
-    private int recordedSlidesOf(Course course, LectureUnit unit, @Nullable QuizQuestionPoolLectureUnit record) {
-        if (hasSlides(record)) {
-            return record.getSlideCount();
+    private int recordedSlidesOf(Course course, LectureUnit unit, @Nullable QuizQuestionPoolLectureUnit unitRecord) {
+        if (hasSlides(unitRecord)) {
+            return unitRecord.getSlideCount();
         }
         SlideCount counted = materialService.slideCount(unit);
-        if (record != null) {
-            lectureUnitRepository.updateSlideCount(course.getId(), unit.getId(), counted.fingerprint(), counted.slides(), ZonedDateTime.now());
+        if (unitRecord != null) {
+            lectureUnitRepository.updateSlideCount(course.getId(), unit.getId(), counted.fingerprint(), counted.slides(), ZonedDateTime.now(ZoneId.systemDefault()));
         }
         return counted.slides();
     }
@@ -343,8 +355,8 @@ public class HyperionQuizQuestionPoolPlanService {
      * Whether a record holds slides to plan with. A count of none is counted again, since it may stem from material that could not be read for a
      * while, and the fingerprint of the unchanged material would keep it otherwise.
      */
-    private static boolean hasSlides(@Nullable QuizQuestionPoolLectureUnit record) {
-        return record != null && record.getSlideCount() != null && record.getSlideCount() > 0;
+    private static boolean hasSlides(@Nullable QuizQuestionPoolLectureUnit unitRecord) {
+        return unitRecord != null && unitRecord.getSlideCount() != null && unitRecord.getSlideCount() > 0;
     }
 
     /** The items of every cell and the highest item index of the cell. */

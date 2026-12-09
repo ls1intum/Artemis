@@ -133,7 +133,7 @@ public class LlmClientService {
      * @return the options of the call, as the builder {@code ChatClient} takes
      * @throws IllegalArgumentException when the preset is not configured
      */
-    public ChatOptions.Builder<?> structuredOutputOptions(String presetName, String jsonSchema) {
+    public ChatOptions.Builder<LlmChatOptions.Builder> structuredOutputOptions(String presetName, String jsonSchema) {
         return options(preset(presetName)).mutate().outputSchema(jsonSchema);
     }
 

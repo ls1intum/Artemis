@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -246,7 +247,7 @@ public class HyperionQuizQuestionPoolService {
         // Every planned item that is not accepted is worked on by the next build: generated, judged, or retried after a failure or a rejection.
         int toRetry = total - accepted;
         return new QuizQuestionPoolProgressDTO(buildService.isRunning(courseId), total, toGenerate, toJudge, judged, accepted, rejected, failed, toRetry, givenUp, lastBuild,
-                modelService.isConfigured(), overnightCoursesAhead(courseId), overnightSchedule == null ? null : overnightSchedule.next(ZonedDateTime.now()));
+                modelService.isConfigured(), overnightCoursesAhead(courseId), overnightSchedule == null ? null : overnightSchedule.next(ZonedDateTime.now(ZoneId.systemDefault())));
     }
 
     /**
@@ -513,8 +514,10 @@ public class HyperionQuizQuestionPoolService {
         itemRepository.updateReviewState(questionId, reviewState, now);
         item.setReviewState(reviewState);
         item.setUpdatedAt(now);
-        log.info("Quiz question pool of course [{}]: {} {} question [{}]", courseId, currentUser(), reviewState == QuizQuestionReviewState.EXCLUDED ? "excluded" : "included",
-                questionId);
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} {} question [{}]", courseId, currentUser(), reviewState == QuizQuestionReviewState.EXCLUDED ? "excluded" : "included",
+                    questionId);
+        }
         return toDTO(courseId, item);
     }
 
@@ -572,7 +575,9 @@ public class HyperionQuizQuestionPoolService {
                 deleted[0] = itemIds.isEmpty() ? 0 : itemRepository.deleteAllByIdIn(itemIds);
             }
         });
-        log.info("Quiz question pool of course [{}]: {} deleted {} questions of {}", courseId, currentUser(), deleted[0], deletionScope(competencyIds, lectureUnitIds));
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} deleted {} questions of {}", courseId, currentUser(), deleted[0], deletionScope(competencyIds, lectureUnitIds));
+        }
         return new QuizQuestionPoolDeletionDTO(deleted[0]);
     }
 

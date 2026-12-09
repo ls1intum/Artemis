@@ -100,26 +100,49 @@ final class HyperionQuizQuestionChecks {
     /** Options referring to statements of the question text from which on the question counts as listing its options there. */
     private static final int MIN_STATEMENT_REFERENCES = 2;
 
+    /** A German ordinal of an option's position with its ending, such as "erste", "letzten" or "vorherige", and the whitespace after it. */
+    private static final String GERMAN_POSITION = "\\b(?:erst|zweit|dritt|viert|letzt|vorherig|vorig|nächst|obig)(?:e|en|er|es|em)\\s+";
+
+    /** A German noun for an answer option after an ordinal, such as "Option", "Antwortmöglichkeit" or "Auswahl". */
+    private static final String GERMAN_OPTION = "(?:option|antwort(?:option|möglichkeit)?|auswahl(?:möglichkeit)?|möglichkeit)\\b";
+
+    /** An English ordinal of an option's position with its noun, such as "the second option" or "the previous answer". */
+    private static final String ENGLISH_POSITION = "\\b(?:first|second|third|fourth|last|previous|next)\\s+(?:option|answer|choice)\\b";
+
+    /** "Option" with a number from 1 to 4, such as "Option 3" or "option (2)". */
+    private static final String OPTION_NUMBER = "\\boption\\s+\\(?[1-4]\\)?(?![\\p{L}\\p{N}])";
+
+    /**
+     * A noun for an answer option with a capital letter from A to D, such as "Option B" or "Antwort (C)". The letter alone is matched with case:
+     * case-insensitivity is turned off from the letter to the end of the pattern, so this part comes last.
+     */
+    private static final String OPTION_LETTER = "\\b(?:option|antwort(?:option|möglichkeit)?|answer|choice)\\s+\\(?(?-i)[A-D]\\)?(?![\\p{L}\\p{N}])";
+
     /**
      * A reference to an answer option by its position, letter or number, which the shuffled order of the options makes wrong: "die erste Option",
      * "der letzten Antwort", "die vorherige Antwortmöglichkeit", "Option B", "Antwort 3", "the second option", "answer C". A letter counts only in
      * capitals, and a number only after "Option", so that "die Antwort 4" naming a value is no reference.
      */
-    private static final Pattern POSITION_REFERENCE = Pattern.compile(
-            "\\b(?:erst|zweit|dritt|viert|letzt|vorherig|vorig|nächst|obig)(?:e|en|er|es|em)\\s+"
-                    + "(?:option|antwort(?:option|möglichkeit)?|auswahl(?:möglichkeit)?|möglichkeit)\\b"
-                    + "|\\b(?:first|second|third|fourth|last|previous|next)\\s+(?:option|answer|choice)\\b"
-                    + "|\\b(?:option|antwort(?:option|möglichkeit)?|answer|choice)\\s+\\(?(?-i:[A-D])\\)?(?![\\p{L}\\p{N}])" + "|\\boption\\s+\\(?[1-4]\\)?(?![\\p{L}\\p{N}])",
+    private static final Pattern POSITION_REFERENCE = Pattern.compile(GERMAN_POSITION + GERMAN_OPTION + "|" + ENGLISH_POSITION + "|" + OPTION_NUMBER + "|" + OPTION_LETTER,
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /** A German ordinal of one of the first four or the last position with its ending, such as "erste" or "letzten", and the whitespace after it. */
+    private static final String GERMAN_STEM_POSITION = "\\b(?:erst|zweit|dritt|viert|letzt)(?:e|en|er|es|em)\\s+";
+
+    /** A complement after a German noun for an option that makes it an option of what the question asks about, as in "die erste Option von". */
+    private static final String GERMAN_COMPLEMENT = "(?!\\s+(?:von|des|der|im|in|aus)\\b)";
+
+    /** An English ordinal before "option" or "answer" without a complement, as in "the second answer" but not "the first option of the form". */
+    private static final String ENGLISH_STEM_POSITION = "\\b(?:first|second|third|fourth|last)\\s+(?:option|answer)\\b(?!\\s+(?:of|in|from|on|for)\\b)";
 
     /**
      * A reference of the question text to an answer option by its position, which the shuffled order of the options makes wrong: "the second
      * answer", "die erste Antwort". Only ordinals before "option" or "answer" count, and not when a complement follows, as in "the first option of
      * the form", since the text may name the options of what it asks about.
      */
-    private static final Pattern STEM_POSITION_REFERENCE = Pattern
-            .compile("\\b(?:erst|zweit|dritt|viert|letzt)(?:e|en|er|es|em)\\s+(?:option|antwort(?:option|möglichkeit)?)\\b(?!\\s+(?:von|des|der|im|in|aus)\\b)"
-                    + "|\\b(?:first|second|third|fourth|last)\\s+(?:option|answer)\\b(?!\\s+(?:of|in|from|on|for)\\b)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern STEM_POSITION_REFERENCE = Pattern.compile(
+            GERMAN_STEM_POSITION + "(?:option|antwort(?:option|möglichkeit)?)\\b" + GERMAN_COMPLEMENT + "|" + ENGLISH_STEM_POSITION,
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /** A LaTeX command such as {@code \leq} or {@code \frac}. */
     private static final Pattern LATEX_COMMAND = Pattern.compile("\\\\[A-Za-z]{2,}");
@@ -214,9 +237,7 @@ final class HyperionQuizQuestionChecks {
         if (isBlank(question.title()) || isBlank(question.questionText())) {
             return Optional.of(Defect.BLANK_TEXT);
         }
-        if (question.title().length() > MAX_QUESTION_TITLE_LENGTH || question.questionText().length() > MAX_QUESTION_TEXT_LENGTH
-                || (question.explanation() != null && question.explanation().length() > Constants.MAX_QUIZ_EXPLANATION_LENGTH)
-                || question.options().stream().anyMatch(option -> option.explanation() != null && option.explanation().length() > Constants.MAX_QUIZ_EXPLANATION_LENGTH)) {
+        if (hasTooLongText(question)) {
             return Optional.of(Defect.TEXT_TOO_LONG);
         }
         if (DANGLING_REFERENCE.matcher(question.questionText()).find() && !question.questionText().contains("\n")) {
@@ -229,15 +250,27 @@ final class HyperionQuizQuestionChecks {
         if (listsOptionsInQuestionText(question)) {
             return Optional.of(Defect.OPTIONS_IN_QUESTION_TEXT);
         }
-        if (hasUndelimitedMath(question.questionText())
-                || question.options().stream().anyMatch(option -> hasUndelimitedMath(option.text()) || (option.explanation() != null && hasUndelimitedMath(option.explanation())))
-                || (question.explanation() != null && hasUndelimitedMath(question.explanation()))) {
+        if (hasUndelimitedMathInAnyText(question)) {
             return Optional.of(Defect.UNDELIMITED_MATH);
         }
         if (namesAnOptionByPosition(question)) {
             return Optional.of(Defect.POSITION_REFERENCE);
         }
         return Optional.empty();
+    }
+
+    /** Detects a title, question text or explanation longer than its column allows. */
+    private static boolean hasTooLongText(GeneratedQuizQuestionDTO question) {
+        return question.title().length() > MAX_QUESTION_TITLE_LENGTH || question.questionText().length() > MAX_QUESTION_TEXT_LENGTH
+                || (question.explanation() != null && question.explanation().length() > Constants.MAX_QUIZ_EXPLANATION_LENGTH)
+                || question.options().stream().anyMatch(option -> option.explanation() != null && option.explanation().length() > Constants.MAX_QUIZ_EXPLANATION_LENGTH);
+    }
+
+    /** Detects math outside delimiters in the question text, an option or an explanation (see {@link #hasUndelimitedMath(String)}). */
+    private static boolean hasUndelimitedMathInAnyText(GeneratedQuizQuestionDTO question) {
+        return hasUndelimitedMath(question.questionText())
+                || question.options().stream().anyMatch(option -> hasUndelimitedMath(option.text()) || (option.explanation() != null && hasUndelimitedMath(option.explanation())))
+                || (question.explanation() != null && hasUndelimitedMath(question.explanation()));
     }
 
     /**
