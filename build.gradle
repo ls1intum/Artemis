@@ -863,7 +863,7 @@ dependencies {
     testImplementation "io.zonky.test:embedded-database-spring-test:2.8.0"
     testImplementation "com.redis:testcontainers-redis:${testcontainers_redis_version}"
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
-    testImplementation "com.icegreen:greenmail-junit5:2.1.15"
+    testImplementation "com.icegreen:greenmail-junit5:2.1.17"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
 
     // Lightweight JSON library needed for the internals of the MockRestServiceServer
