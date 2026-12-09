@@ -143,17 +143,6 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         expect(comp.isPackageNameValid()).toBe(true);
     });
 
-    it('should not block the language section when the package name field is hidden in simple mode', () => {
-        const exercise = new ProgrammingExercise(undefined, undefined);
-        exercise.programmingLanguage = ProgrammingLanguage.JAVA;
-        fixture.componentRef.setInput('programmingExercise', exercise);
-        fixture.componentRef.setInput('programmingExerciseCreationConfig', Object.assign({}, programmingExerciseCreationConfigMock, { packageNameRequired: true }));
-        fixture.componentRef.setInput('isEditFieldDisplayedRecord', { programmingLanguage: true, packageName: false });
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('#field_packageName')).toBeNull();
-        expect(comp.isPackageNameValid()).toBe(true);
-    });
-
     it('should report a package name typed by the instructor, so it is no longer generated', () => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         exercise.programmingLanguage = ProgrammingLanguage.JAVA;

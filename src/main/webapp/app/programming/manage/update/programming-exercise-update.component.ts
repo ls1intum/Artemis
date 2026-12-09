@@ -1162,7 +1162,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         return language;
     }
 
-    /** In simple mode the package name field is hidden, so a new exercise gets a package name that fits the selected language. */
+    /** In simple mode a new exercise gets a generated package name that fits the selected language, until the instructor types their own. */
     private updateDefaultPackageName() {
         if (this.isSimpleMode() && this.isCreate && !this.packageNameEditedByUser) {
             this.programmingExercise.packageName = deriveDefaultPackageName(this.programmingExercise) ?? this.programmingExercise.packageName;

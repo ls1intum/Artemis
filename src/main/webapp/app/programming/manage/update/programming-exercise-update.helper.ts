@@ -75,7 +75,7 @@ export const IS_DISPLAYED_IN_SIMPLE_MODE: Record<ProgrammingExerciseInputField, 
     programmingLanguage: true,
     projectType: false,
     withExemplaryDependency: false,
-    packageName: false,
+    packageName: true,
     enableStaticCodeAnalysis: false,
     sequentialTestRuns: false,
     // Version Control section
