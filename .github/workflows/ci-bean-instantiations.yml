@@ -25,7 +25,7 @@ jobs:
     # The application needs a database to start. The version matches POSTGRES_VERSION in .env.
     services:
       postgres:
-        image: postgres:18.7-alpine
+        image: postgres:18.7-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
         env:
           POSTGRES_DB: artemis
           POSTGRES_USER: artemis
