@@ -333,6 +333,101 @@ class TestRepositoryFilesTest {
         assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null)).status()).isEqualTo(SandboxStatus.CONFIGURED);
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "@Policy(\"Other.yaml\")\\nclass Before {\\n}\\nclass Policy {\\n}|true",
+            "class Policy {\\n}\\n@Policy(\"Other.yaml\")\\nclass After {\\n}|false" })
+    void aLocalTypeShadowsTheAresPolicyOnlyFromItsDeclarationOn(String statements, boolean unsupported) {
+        // javac binds @Policy of Before to the Ares annotation, because a local class is in scope only from its declaration on (JLS 6.3).
+        String body = statements.replace("\\n", "\n        ");
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("@de.tum.cit.ase.ares.api.Policy(", "@Policy(")
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", "import de.tum.cit.ase.ares.api.Policy;\nimport de.tum.cit.ase.ares.api.jupiter.Public;")
+                .replace("    void runs() {\n    }", "    void runs() {\n        " + body + "\n    }");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest);
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        UnsupportedReason reason = new UnsupportedReason("test/de/example/SortingTest.java", UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE);
+        if (unsupported) {
+            assertThat(state.unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        }
+    }
+
+    @Test
+    void aMemberTypeShadowsTheAresPolicyInTheWholeBodyThatDeclaresIt() {
+        // javac binds @Policy of Inner to the member type, because a member type is in scope in the whole body that declares it (JLS 6.3), also before it.
+        String members = """
+                    @Policy("Other.yaml")
+                    static class Inner {
+                    }
+
+                    @interface Policy {
+                        String value();
+                    }
+
+                    @Test
+                    void runs() {
+                    }""";
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("@de.tum.cit.ase.ares.api.Policy(", "@Policy(")
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", "import de.tum.cit.ase.ares.api.Policy;\nimport de.tum.cit.ase.ares.api.jupiter.Public;")
+                .replace("    @Test\n    void runs() {\n    }", members);
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest);
+
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null)).status()).isEqualTo(SandboxStatus.CONFIGURED);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.jupiter.*;|test/de/example/ExtendWith.java|false",
+            "import de.tum.cit.ase.ares.api.jupiter.*;||true",
+            "import de.tum.cit.ase.ares.api.jupiter.*;\\nimport org.junit.jupiter.api.extension.ExtendWith;|test/de/example/ExtendWith.java|true" })
+    void anExtendWithTypeOfTheSamePackageRegistersNoJUnitExtension(String imports, String otherPath, boolean unsupported) {
+        // javac binds @ExtendWith to de.example.ExtendWith, which registers no JUnit extension, unless the file imports JUnit's annotation by name.
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest")
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", imports.replace("\\n", "\n"))
+                .replace("@Public", "@Public\n@ExtendWith(JupiterSecurityExtension.class)");
+        Map<String, String> sources = new HashMap<>(Map.of("test/de/example/SortingTest.java", sortingTest));
+        if (otherPath != null) {
+            sources.put(otherPath, "package de.example;\n\npublic @interface ExtendWith {\n    Class<?>[] value();\n}\n");
+        }
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        UnsupportedReason reason = new UnsupportedReason("test/de/example/SortingTest.java", UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES);
+        if (unsupported) {
+            assertThat(state.unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import org.junit.jupiter.api.*;|test/de/example/Test.java|false", "import org.junit.jupiter.api.*;||true",
+            "import org.junit.jupiter.api.Test;|test/de/example/Test.java|true" })
+    void aTestTypeOfTheSamePackageDeclaresNoJUnitTest(String imports, String otherPath, boolean unsupported) {
+        // javac binds @Test to de.example.Test, which declares no JUnit test, unless the file imports JUnit's annotation by name.
+        String helper = TEST_CLASS.formatted("de.example", "HelperTest").replace("import org.junit.jupiter.api.Test;", imports)
+                .replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n", "").replace("@Public\n", "").replace("import de.tum.cit.ase.ares.api.jupiter.Public;\n\n", "");
+        Map<String, String> sources = new HashMap<>(
+                Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"), "test/de/example/HelperTest.java", helper));
+        if (otherPath != null) {
+            sources.put(otherPath, "package de.example;\n\npublic @interface Test {\n}\n");
+        }
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        // Without a JUnit test the helper is no test class, so it needs no Ares marker of its own.
+        UnsupportedReason reason = new UnsupportedReason("de.example.HelperTest", UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES);
+        if (unsupported) {
+            assertThat(state.unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        }
+    }
+
     @Test
     void aMarkerTypeOfTheSamePackageShadowsTheAresMarkerOfAWildcardImport() throws IOException {
         writeBuildFile();
