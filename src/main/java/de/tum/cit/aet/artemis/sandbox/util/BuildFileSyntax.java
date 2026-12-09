@@ -180,15 +180,20 @@ final class BuildFileSyntax {
     }
 
     /**
-     * Where the strings of a Gradle build file are.
-     *
-     * @param interpolated for each character whether it is code in an interpolation of a string, e.g. {@code libs} in {@code "$libs.ares1"}
-     * @param starts       for each character whether a string literal starts there, at its opening delimiter, e.g. at the {@code $} of {@code $/.../$}
+     * Where the strings of a Gradle build file are. The marks are filled in while the file is read, so this is no record: two files with equal marks are not
+     * the same reading of a file, and a record would compare and print the arrays by their identity anyway.
      */
-    private record StringMarks(boolean[] interpolated, boolean[] starts) {
+    private static final class StringMarks {
+
+        /** For each character whether it is code in an interpolation of a string, e.g. {@code libs} in {@code "$libs.ares1"}. */
+        private final boolean[] interpolated;
+
+        /** For each character whether a string literal starts there, at its opening delimiter, e.g. at the {@code $} of {@code $/.../$}. */
+        private final boolean[] starts;
 
         private StringMarks(int length) {
-            this(new boolean[length], new boolean[length]);
+            interpolated = new boolean[length];
+            starts = new boolean[length];
         }
     }
 
@@ -227,7 +232,7 @@ final class BuildFileSyntax {
         }
         StringMarks strings = new StringMarks(gradleBuild.length());
         boolean[] noCode = gradleNonCode(gradleBuild, true, strings);
-        boolean[] interpolated = strings.interpolated();
+        boolean[] interpolated = strings.interpolated;
         // The coordinate starts at the delimiter of its string, the name entry at the name, whose own group holds the delimiter.
         List<Notation> notations = Stream
                 .concat(coordinates.stream().map(coordinate -> new Notation(coordinate.start(), stringStart(withoutComments, strings, coordinate.start(), coordinate.end()), true)),
@@ -294,7 +299,7 @@ final class BuildFileSyntax {
     private static int stringStart(String code, StringMarks strings, int delimiter, int end) {
         for (int start = delimiter; start >= Math.max(0, delimiter - 2); start--) {
             String closing = STRING_DELIMITERS.get(code.substring(start, delimiter + 1));
-            if (closing != null && strings.starts()[start] && code.startsWith(closing, end - 1)) {
+            if (closing != null && strings.starts[start] && code.startsWith(closing, end - 1)) {
                 return start;
             }
         }
@@ -793,7 +798,7 @@ final class BuildFileSyntax {
             while (end < content.length() && (Character.isLetterOrDigit(content.charAt(end)) || content.charAt(end) == '_' || content.charAt(end) == '.')) {
                 end++;
             }
-            fill(marks == null ? null : marks.interpolated(), index + 1, end, true);
+            fill(marks == null ? null : marks.interpolated, index + 1, end, true);
             string.interpolating = true;
         }
         return end;
@@ -877,7 +882,7 @@ final class BuildFileSyntax {
             interpolation.depth--;
         }
         end = endOfCodeToken(content, index);
-        fill(marks == null ? null : marks.interpolated(), index, end, true);
+        fill(marks == null ? null : marks.interpolated, index, end, true);
         interpolation.previous = tokenAfter(interpolation.previous, content.substring(index, end));
         return end;
     }
@@ -892,15 +897,15 @@ final class BuildFileSyntax {
     /** Records that a string starts at the offset, unless there are no marks to set. */
     private static void mark(StringMarks marks, int start) {
         if (marks != null) {
-            marks.starts()[start] = true;
+            marks.starts[start] = true;
         }
     }
 
     /** Takes back the marks between the offsets, e.g. of a slashy string that turns out not to be closed, unless there are no marks to take back. */
     private static void clear(StringMarks marks, int from, int to) {
         if (marks != null) {
-            Arrays.fill(marks.interpolated(), from, to, false);
-            Arrays.fill(marks.starts(), from, to, false);
+            Arrays.fill(marks.interpolated, from, to, false);
+            Arrays.fill(marks.starts, from, to, false);
         }
     }
 
