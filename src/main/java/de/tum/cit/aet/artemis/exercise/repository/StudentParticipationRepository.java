@@ -389,7 +389,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * @return the manually assigned grades for late individual and team submissions
      */
     @Query("""
-            SELECT DISTINCT NEW de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO(p.id, COALESCE(p.student.id, member.id), ex.id, r.score, TRUE,
+            SELECT DISTINCT NEW de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO(p.id, COALESCE(p.student.id, teamStudent.id), ex.id, r.score, TRUE,
                 p.presentationScore, CASE TYPE(ex)
                     WHEN ProgrammingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.PROGRAMMING
                     WHEN ModelingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.MODELING
@@ -398,14 +398,14 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 END)
             FROM StudentParticipation p
                 LEFT JOIN p.team team
-                LEFT JOIN team.students member
+                LEFT JOIN team.students teamStudent
                 JOIN p.exercise ex
                 JOIN p.submissions s
                 JOIN s.results r
             WHERE ex.course.id = :courseId
                 AND TYPE(ex) <> QuizExercise
                 AND p.testRun = FALSE
-                AND (p.student IS NOT NULL OR member IS NOT NULL)
+                AND (p.student IS NOT NULL OR teamStudent IS NOT NULL)
                 AND s.submitted = TRUE
                 AND s.submissionDate > FUNCTION('timestampadd', SECOND, de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate))
                 AND s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p)
