@@ -736,6 +736,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(questionsOfUnit(slideDeckUnit.getId())).isEmpty();
         assertThat(request.getList("/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units", HttpStatus.OK, QuizQuestionPoolLectureUnitDTO.class))
                 .filteredOn(unit -> unit.lectureUnitId().equals(slideDeckUnit.getId())).singleElement().satisfies(unit -> assertThat(unit.excluded()).isTrue());
+        assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/plan", HttpStatus.OK, QuizQuestionPoolPlanDTO.class))
+                .isEqualTo(new QuizQuestionPoolPlanDTO(EXPECTED_ITEMS - SLIDE_DECK_ITEMS, 0));
 
         request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.enqueued").value(0));
@@ -744,6 +746,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
         request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units/" + slideDeckUnit.getId() + "/relevance",
                 new QuizQuestionPoolLectureUnitRelevanceDTO(false), QuizQuestionPoolLectureUnitRelevanceDTO.class, HttpStatus.OK);
+        assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/plan", HttpStatus.OK, QuizQuestionPoolPlanDTO.class))
+                .isEqualTo(new QuizQuestionPoolPlanDTO(EXPECTED_ITEMS, SLIDE_DECK_ITEMS));
         request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.enqueued").value(SLIDE_DECK_ITEMS));
         awaitBuild();

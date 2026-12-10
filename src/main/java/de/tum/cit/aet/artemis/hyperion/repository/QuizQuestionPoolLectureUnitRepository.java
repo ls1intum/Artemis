@@ -18,6 +18,7 @@ import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 
 /**
  * Spring Data repository for what the quiz question pool records per lecture unit.
@@ -34,6 +35,19 @@ public interface QuizQuestionPoolLectureUnitRepository extends ArtemisJpaReposit
             ORDER BY unit.lectureUnitId
             """)
     List<QuizQuestionPoolLectureUnit> findAllByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Returns what the lecture units panel and the plan read of the course's unit records, without their screening and figure descriptions.
+     *
+     * @param courseId the course
+     * @return the summary of every unit record of the course
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO(unit.lectureUnitId, unit.excluded, unit.slideCount, unit.testablePages)
+            FROM QuizQuestionPoolLectureUnit unit
+            WHERE unit.course.id = :courseId
+            """)
+    List<QuizQuestionPoolLectureUnitSummaryDTO> findSummariesByCourseId(@Param("courseId") long courseId);
 
     /**
      * Stores what a build saw of a lecture unit, leaving whether the unit is excluded untouched.

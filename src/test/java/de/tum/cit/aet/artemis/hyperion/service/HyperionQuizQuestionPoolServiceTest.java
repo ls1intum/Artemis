@@ -11,7 +11,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -62,6 +61,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
@@ -360,10 +360,7 @@ class HyperionQuizQuestionPoolServiceTest {
         TextUnit unit = unitOfCourse(4L, "Arrays in Java", 5L);
         TextUnit other = unitOfCourse(6L, "Arrays, continued", 5L);
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(unit, other)));
-        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
-        record.setLectureUnitId(6L);
-        record.setExcluded(true);
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record));
+        when(lectureUnitRepository.findSummariesByCourseId(5L)).thenReturn(List.of(new QuizQuestionPoolLectureUnitSummaryDTO(6L, true, null, null)));
         when(itemRepository.countByLectureUnitForCourse(5L)).thenReturn(List.of(new QuizQuestionPoolLectureUnitCountDTO(4L, 12L)));
 
         List<QuizQuestionPoolLectureUnitDTO> units = service.getLectureUnits(5L);
@@ -381,8 +378,8 @@ class HyperionQuizQuestionPoolServiceTest {
         TextUnit slidesWithoutQuestions = unitOfCourse(8L, "Arrays, revisited", 5L);
         TextUnit notBuilt = unitOfCourse(10L, "Arrays, at last", 5L);
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(slides, text, slidesWithoutQuestions, notBuilt)));
-        List<QuizQuestionPoolLectureUnit> records = List.of(countedRecord(4L, List.of(1, 2, 3, 5, 6)), countedRecord(6L, null), countedRecord(8L, List.of(1, 2, 3)));
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(records);
+        when(lectureUnitRepository.findSummariesByCourseId(5L))
+                .thenReturn(List.of(countedRecord(4L, List.of(1, 2, 3, 5, 6)), countedRecord(6L, null), countedRecord(8L, List.of(1, 2, 3))));
         // page 4 of unit 4 holds nothing to test, so a question naming a line on it does not count; one naming the description of the figure on
         // page 5 tests page 5
         when(itemRepository.findTestedLinesOfItemsForUseByCourseId(5L))
@@ -397,12 +394,9 @@ class HyperionQuizQuestionPoolServiceTest {
                 .containsExactly(tuple(4L, 3, 5), tuple(6L, null, null), tuple(8L, 0, 3), tuple(10L, null, null));
     }
 
-    /** The record of a lecture unit whose material a build counted: the given testable slide pages, {@code null} for a text. */
-    private static QuizQuestionPoolLectureUnit countedRecord(long lectureUnitId, @Nullable List<Integer> testablePages) {
-        QuizQuestionPoolLectureUnit record = mock(QuizQuestionPoolLectureUnit.class);
-        when(record.getLectureUnitId()).thenReturn(lectureUnitId);
-        when(record.getTestablePages()).thenReturn(testablePages);
-        return record;
+    /** The summary of a lecture unit whose material a build counted: the given testable slide pages, {@code null} for a text. */
+    private static QuizQuestionPoolLectureUnitSummaryDTO countedRecord(long lectureUnitId, @Nullable List<Integer> testablePages) {
+        return new QuizQuestionPoolLectureUnitSummaryDTO(lectureUnitId, false, null, testablePages);
     }
 
     @Test
