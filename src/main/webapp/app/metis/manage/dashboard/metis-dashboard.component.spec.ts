@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiBarChartComponent } from '@tumaet/ui-angular/chart';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import dayjs from 'dayjs/esm';
 import { MetisDashboardComponent } from 'app/metis/manage/dashboard/metis-dashboard.component';
@@ -659,6 +659,22 @@ describe('MetisDashboardComponent', () => {
             vi.advanceTimersByTime(3000 + 5000);
 
             expect(metisService.dashboard).toHaveBeenCalledTimes(3);
+            expect(component.rows()[3].check.status).toBe(MetisCheckStatus.READY);
+        });
+
+        it('should not let a first load that answers late overwrite the rows that generate now loaded', () => {
+            const firstLoad = new Subject<MetisDashboardDTO>();
+            metisService.dashboard.mockReturnValueOnce(firstLoad).mockReturnValue(of(davidIn(MetisCheckStatus.READY)));
+            fixture = TestBed.createComponent(MetisDashboardComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+
+            clickGenerate();
+            expect(component.rows()[3].check.status).toBe(MetisCheckStatus.READY);
+            // The first load answers only now, with the rows from before the generation
+            firstLoad.next(davidIn(MetisCheckStatus.PENDING));
+
+            expect(firstLoad.observed).toBe(false);
             expect(component.rows()[3].check.status).toBe(MetisCheckStatus.READY);
         });
 

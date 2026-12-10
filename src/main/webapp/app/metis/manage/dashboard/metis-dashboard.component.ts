@@ -245,8 +245,11 @@ export class MetisDashboardComponent implements OnInit {
 
     private readonly locale = getCurrentLocaleSignal(this.translateService);
 
-    /** The reloads that follow a "generate now" while checks wait for their questions; another "generate now" replaces them. */
-    private generationRefresh?: Subscription;
+    /**
+     * The read of the rows under way: the first load, or the reloads that follow a "generate now" while checks wait for their questions. A newer read
+     * replaces it, so a response that comes late cannot overwrite newer rows.
+     */
+    private rowsRead?: Subscription;
 
     protected readonly groupOptions = computed<SelectOption<string>[]>(() => {
         this.locale();
@@ -301,7 +304,7 @@ export class MetisDashboardComponent implements OnInit {
             .config(this.exercise.id!)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((config) => this.points.set(config.likertScalePoints));
-        this.metisService
+        this.rowsRead = this.metisService
             .dashboard(this.exercise.id!)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((dashboard) => this.applyDashboard(dashboard));
@@ -391,14 +394,15 @@ export class MetisDashboardComponent implements OnInit {
 
     /**
      * Loads the rows at once and again after each of the growing waits while a check waits for its questions, and stops once none does or the waits are
-     * spent. A load that fails is left to the global error handling, and the next wait loads again.
+     * spent. A load that fails is left to the global error handling, and the next wait loads again. The read under way, the first load or the reloads of an
+     * earlier "generate now", ends here.
      */
     private followGeneration(): void {
-        this.generationRefresh?.unsubscribe();
+        this.rowsRead?.unsubscribe();
         const exerciseId = this.exercise.id!;
         const loadRows = () => this.metisService.dashboard(exerciseId).pipe(catchError(() => EMPTY));
         const reloads = from(GENERATION_REFRESH_DELAYS_MS).pipe(concatMap((delay) => timer(delay).pipe(switchMap(loadRows))));
-        this.generationRefresh = concat(loadRows(), reloads)
+        this.rowsRead = concat(loadRows(), reloads)
             .pipe(
                 tap((dashboard) => this.applyDashboard(dashboard)),
                 takeWhile((dashboard) => dashboard.rows.some((row) => AWAITING_QUESTIONS.includes(row.check.status))),
