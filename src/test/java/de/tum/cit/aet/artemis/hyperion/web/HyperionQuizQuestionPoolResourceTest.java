@@ -2053,7 +2053,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldListAnEditWithoutEditorWhenTheEditorIsUnknownOrTheAccountIsGone() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        // an edit saved before editors were recorded has none
+        // an edit whose editor the account deletion detached has none
         QuizQuestionPoolItem earlier = saveItemInUse(SINGLE_CHOICE, 1);
         putEdit(earlier.getId(), edit("Earlier edit", 0));
         // the account of an editor may also be a legacy tombstone, whose anonymised name is not shown

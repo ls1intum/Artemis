@@ -3,14 +3,67 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <!-- Instructors can edit a question of the quiz question pool that the filter accepted. The first edit keeps the question as it was generated,
-         or as the filter repaired it, in original_question, so that the edit can be reverted, and every edit sets edited_at; both are NULL while
-         the question is not edited. An edited question survives a change of its lecture unit's material; the existing column material_changed,
-         which no version maps since 20261206133923 and which is FALSE on every row since then, marks such a question again. -->
-    <changeSet id="20261206140740-01-add-quiz-question-pool-item-edit" author="reyers">
+    <!-- Instructors can edit and review the questions of the quiz question pool that the filter accepted.
+         - original_question, edited_at, editor_id: the first edit keeps the question as it was generated, or as the filter repaired it, in
+           original_question, so that the edit can be reverted; every edit sets edited_at and the account that saved it in editor_id, and
+           reverting the edit clears all three. They are NULL while the question is not edited. An edited question survives a change of its
+           lecture unit's material; the existing column material_changed, which no version maps since 20261205193624-05 and which is FALSE on
+           every row since then, marks such a question again.
+         - reviewed_at, reviewer_id: when an instructor marked the question as reviewed and the account that set the mark. They are NULL while
+           the question is not marked, and excluding or editing the question clears them, since a review is always a deliberate mark on the
+           question as it stands. The mark is independent of review_state, which still only records whether an instructor excluded the question.
+         editor_id and reviewer_id reference jhi_user like every other account a row names. The account deletion detaches them
+         (UserDeletionReferencePolicy.QUIZ_QUESTION_POOL_EDITOR and QUIZ_QUESTION_POOL_REVIEWER) and the question stays edited or reviewed,
+         without an editor or reviewer, which the pool shows as such; the foreign keys null the columns as well should an account go another way.
+         The account deletion counts and detaches by these columns, so they are indexed; each index comes before its foreign key, which MySQL
+         would otherwise give an index of its own. -->
+    <changeSet id="20261206140740-01-add-quiz-question-pool-item-edit-and-review" author="reyers">
         <addColumn tableName="quiz_question_pool_item">
             <column name="original_question" type="json"/>
             <column name="edited_at" type="datetime(3)"/>
+            <column name="editor_id" type="bigint"/>
+            <column name="reviewed_at" type="datetime(3)"/>
+            <column name="reviewer_id" type="bigint"/>
         </addColumn>
+        <createIndex indexName="idx_quiz_question_pool_item_editor_id" tableName="quiz_question_pool_item">
+            <column name="editor_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="quiz_question_pool_item" baseColumnNames="editor_id" constraintName="fk_quiz_question_pool_item_editor_id"
+                                 referencedTableName="jhi_user" referencedColumnNames="id" onDelete="SET NULL"/>
+        <createIndex indexName="idx_quiz_question_pool_item_reviewer_id" tableName="quiz_question_pool_item">
+            <column name="reviewer_id"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="quiz_question_pool_item" baseColumnNames="reviewer_id" constraintName="fk_quiz_question_pool_item_reviewer_id"
+                                 referencedTableName="jhi_user" referencedColumnNames="id" onDelete="SET NULL"/>
+    </changeSet>
+
+    <!-- Two Smart Quizzes settings of a course, both off by default:
+         - open_student_practice_when_complete: setting up Smart Quizzes no longer opens student practice at once; it sets this flag, and the
+           first build after which the course's pool has nothing left to generate or judge opens practice and clears it. An instructor who turns
+           practice on or off by hand clears it too.
+         - only_reviewed_questions: the course gives students only the questions an instructor marked as reviewed, in practice and in quizzes
+           created from the pool. While it is off, the course uses every question the filter accepted that no instructor excluded, as before. -->
+    <changeSet id="20261206140740-02-add-smart-quizzes-practice-settings" author="reyers">
+        <addColumn tableName="hyperion_course_settings">
+            <column name="open_student_practice_when_complete" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="only_reviewed_questions" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- The pool used to ask instructors to approve questions (review_state APPROVED) and recorded neither who approved a question nor when.
+         An approval is what the reviewed mark records now, so it is carried over rather than dropped: the question counts as reviewed, without a
+         reviewer, at the time of its last change, which is the closest record of the approval there is, and its review state becomes PENDING,
+         the state of a question no instructor excluded. -->
+    <changeSet id="20261206140740-03-carry-over-quiz-question-pool-approvals" author="reyers">
+        <update tableName="quiz_question_pool_item">
+            <column name="reviewed_at" valueComputed="updated_at"/>
+            <column name="review_state" value="PENDING"/>
+            <where>review_state = 'APPROVED'</where>
+        </update>
+        <rollback/>
     </changeSet>
 </databaseChangeLog>

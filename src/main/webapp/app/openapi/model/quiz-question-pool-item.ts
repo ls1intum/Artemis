@@ -47,7 +47,7 @@ export interface QuizQuestionPoolItem {
     updatedAt: string;
     /** When the question was last edited, absent while the question is as generated and accepted; the question shown is the edited one */
     editedAt?: string;
-    /** Name of the editor or instructor who saved the last edit, absent while the question is not edited and when the editor is unknown, as for an edit saved before editors were recorded or after the editor\'s account was deleted */
+    /** Name of the editor or instructor who saved the last edit, absent while the question is not edited and after the editor\'s account was deleted */
     editorName?: string;
     /** Whether the question was written for an earlier version of its lecture unit\'s material: the material changed after an instructor edited it, and no edit was saved since, also when the edit was reverted */
     materialChanged?: boolean;

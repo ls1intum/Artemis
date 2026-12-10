@@ -777,8 +777,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     }
 
     /**
-     * Lists the names of the editors and instructors who saved the last edit of the given items. An item that is not edited, whose edit was saved
-     * before editors were recorded, or whose editor's account was deleted is absent.
+     * Lists the names of the editors and instructors who saved the last edit of the given items. An item that is not edited or whose editor's account
+     * was deleted is absent.
      *
      * @param itemIds the items
      * @return one entry per item whose editor is known
