@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import net.sourceforge.plantuml.FileFormat;
 import net.sourceforge.plantuml.FileFormatOption;
@@ -60,6 +61,9 @@ public class PlantUmlService {
     private static final Pattern THEME_DIRECTIVE = Pattern.compile("(?m)^\\s*!theme\\b");
 
     private static final Pattern PRAGMA_LAYOUT_DIRECTIVE = Pattern.compile("(?m)^\\s*!pragma\\s+layout\\b");
+
+    /** A preprocessor directive other than the selection of a theme or a pragma. Diagrams are plain descriptions; variables, includes, loops and procedures are not supported. */
+    private static final Pattern UNSUPPORTED_DIRECTIVE = Pattern.compile("(?im)^\\s*!(?!(?:theme|pragma)\\b)");
 
     private static final Pattern START_UML_DIRECTIVE = Pattern.compile("(?im)^\\s*@startuml\\b");
 
@@ -157,6 +161,9 @@ public class PlantUmlService {
         }
         if (plantUml.length() > 10000) {
             throw new IllegalArgumentException("Cannot parse plantUml input longer than 10.000 characters");
+        }
+        if (UNSUPPORTED_DIRECTIVE.matcher(plantUml).find()) {
+            throw new BadRequestAlertException("Only the directives !theme and !pragma are supported in a diagram", "plantUml", "unsupportedDirective");
         }
 
         if (!THEME_DIRECTIVE.matcher(plantUml).find()) {
