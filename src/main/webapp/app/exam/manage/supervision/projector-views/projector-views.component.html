@@ -21,7 +21,7 @@
 
 @if (loading()) {
     <div class="projector-views-state" data-testid="projector-views-loading">
-        <tumaet-ui-progress-spinner [ariaLabel]="'artemisApp.examSupervision.title' | artemisTranslate" />
+        <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
     </div>
 } @else if (loadError()) {
     <tumaet-ui-empty-state class="projector-views-state" data-testid="projector-views-error" variant="plain" [title]="loadErrorTitleKey() | artemisTranslate">
