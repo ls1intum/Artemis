@@ -58,6 +58,13 @@
                                             [icon]="faListAlt"
                                             [title]="'artemisApp.examManagement.exerciseGroups' | artemisTranslate"
                                         />
+                                        <jhi-sidebar-subpage-item
+                                            [subjectId]="exam.id"
+                                            subpage="supervision"
+                                            [icon]="faDisplay"
+                                            [title]="'artemisApp.examSupervision.title' | artemisTranslate"
+                                            [jhiFeatureToggleHide]="FeatureToggle.ExamSupervision"
+                                        />
                                     }
                                     @if (course().isAtLeastInstructor) {
                                         <jhi-sidebar-subpage-item
