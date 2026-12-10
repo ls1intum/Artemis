@@ -19,6 +19,7 @@ import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 
 class RepositoryParticipationServiceTest {
@@ -38,6 +39,7 @@ class RepositoryParticipationServiceTest {
         service = new RepositoryParticipationService(participationRepository, mock(), userRepository, mock(), mock(), mock(), mock(), rateLimitService,
                 rateLimitConfigurationService);
         when(userRepository.getCurrentUserLogin()).thenReturn("Student1");
+        when(participationRepository.findById(1L)).thenReturn(Optional.of(new ProgrammingExerciseStudentParticipation()));
     }
 
     @Test
