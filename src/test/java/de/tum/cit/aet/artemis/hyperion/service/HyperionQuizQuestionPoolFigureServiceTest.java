@@ -1,9 +1,9 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.intThat;
@@ -15,17 +15,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,7 +37,6 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.MimeTypeUtils;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
@@ -49,10 +45,8 @@ import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Api;
 import de.tum.cit.aet.artemis.core.config.llm.LlmTestCatalog;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions.Page;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
-import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescription;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolFigureDescriptionRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
@@ -72,7 +66,7 @@ class HyperionQuizQuestionPoolFigureServiceTest {
     private ChatModel chatModel;
 
     @Mock
-    private QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
+    private QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository;
 
     @Mock
     private HyperionQuizQuestionPoolMaterialService materialService;
@@ -107,13 +101,12 @@ class HyperionQuizQuestionPoolFigureServiceTest {
         lenient().when(llmClientService.preset("generator")).thenReturn(LlmTestCatalog.preset("logos", "generator-x", Api.RESPONSES));
         lenient().when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
         var models = new HyperionQuizQuestionPoolModelService(llmClientService, new HyperionPromptTemplateService(), "generator", "judge");
-        service = new HyperionQuizQuestionPoolFigureService(models, new HyperionPromptTemplateService(), llmTokenUsageService, lectureUnitRepository, materialService);
+        service = new HyperionQuizQuestionPoolFigureService(models, new HyperionPromptTemplateService(), llmTokenUsageService, figureDescriptionRepository, materialService);
         course = new Course();
         course.setId(5L);
         unit = new AttachmentVideoUnit();
         unit.setId(4L);
         unit.setName("Testing Patterns I");
-        lenient().when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-1", null)));
         lenient().when(materialService.pageCount(unit)).thenReturn(4);
         lenient().when(materialService.renderPage(eq(unit), anyInt())).thenAnswer(invocation -> jpegOfPage(invocation.getArgument(1)));
     }
@@ -125,9 +118,8 @@ class HyperionQuizQuestionPoolFigureServiceTest {
 
     @Test
     void descriptionsOf_reusesTheStoredDescriptionsWithoutAModelCall() throws IOException {
-        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L))
-                .thenReturn(Optional.of(record("fp-1", new QuizQuestionPoolFigureDescriptions(List.of(new Page(1, List.of()),
-                        new Page(2, List.of("A stub answers in place of the database.")), new Page(3, List.of()), new Page(4, List.of("The spy forwards every call.")))))));
+        when(figureDescriptionRepository.findAllByMaterial(5L, 4L, "fp-1"))
+                .thenReturn(List.of(stored(1), stored(2, "A stub answers in place of the database."), stored(3), stored(4, "The spy forwards every call.")));
 
         Map<Integer, List<String>> descriptions = service.descriptionsOf(course, 7L, unit, MATERIAL, afterEachCall);
 
@@ -135,14 +127,13 @@ class HyperionQuizQuestionPoolFigureServiceTest {
                 Map.entry(4, List.of("The spy forwards every call.")));
         verify(chatModel, never()).call(any(Prompt.class));
         verify(materialService, never()).renderPage(any(), anyInt());
-        verify(lectureUnitRepository, never()).updateFigureDescriptions(anyLong(), anyLong(), any(), any(), any());
+        verify(figureDescriptionRepository, never()).save(any());
         assertThat(callbacks).hasValue(0);
     }
 
     @Test
     void descriptionsOf_describesEveryPageWithoutADescriptionFromItsImageAndTextAndStoresEachOne() {
-        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L))
-                .thenReturn(Optional.of(record("fp-1", new QuizQuestionPoolFigureDescriptions(List.of(new Page(1, List.of()))))));
+        when(figureDescriptionRepository.findAllByMaterial(5L, 4L, "fp-1")).thenReturn(List.of(stored(1)));
         answerByPage(Map.of(2, """
                 { "sentences": [ " A stub answers in place of the database. ", "", "The test never reaches the network." ] }""", 3, """
                 { "sentences": [] }""", 4, """
@@ -162,11 +153,12 @@ class HyperionQuizQuestionPoolFigureServiceTest {
             assertThat(media.getDataAsByteArray()).isEqualTo(jpegOfPage(2));
         });
         assertThat(prompts.getLast().getUserMessage().getText()).contains("Page 4 of the slides").doesNotContain("[p4.");
-        // the descriptions are stored after every described page, so a build that stops keeps what it described
-        ArgumentCaptor<QuizQuestionPoolFigureDescriptions> stored = ArgumentCaptor.captor();
-        verify(lectureUnitRepository, times(3)).updateFigureDescriptions(eq(5L), eq(4L), eq("fp-1"), stored.capture(), any(ZonedDateTime.class));
-        assertThat(stored.getAllValues()).extracting(value -> value.pages().stream().map(Page::page).toList()).containsExactly(List.of(1, 2), List.of(1, 2, 3),
-                List.of(1, 2, 3, 4));
+        // each description is stored on its own as soon as its page is described, so a build that stops keeps what it described
+        ArgumentCaptor<QuizQuestionPoolFigureDescription> stored = ArgumentCaptor.captor();
+        verify(figureDescriptionRepository, times(3)).save(stored.capture());
+        assertThat(stored.getAllValues()).extracting("course", "lectureUnitId", "fingerprint", "pageNumber", "sentences").containsExactly(
+                tuple(course, 4L, "fp-1", 2, List.of("A stub answers in place of the database.", "The test never reaches the network.")), tuple(course, 4L, "fp-1", 3, List.of()),
+                tuple(course, 4L, "fp-1", 4, List.of("The spy forwards every call to the real object.")));
         assertThat(callbacks).as("the lease is renewed after every model call").hasValue(3);
         verify(llmTokenUsageService, times(3)).trackModelCallTokenUsage(any(), eq(LLMServiceType.HYPERION), eq("HYPERION_QUIZ_POOL_FIGURE_DESCRIPTION"), any());
     }
@@ -189,9 +181,9 @@ class HyperionQuizQuestionPoolFigureServiceTest {
         // page 2 is asked three times, page 3 cannot be rendered and is never asked
         assertThat(prompts).extracting(HyperionQuizQuestionPoolFigureServiceTest::pageOf).containsExactly(1, 2, 2, 2, 4);
         assertThat(callbacks).as("the lease is renewed after every model call, the failed ones included").hasValue(5);
-        ArgumentCaptor<QuizQuestionPoolFigureDescriptions> stored = ArgumentCaptor.captor();
-        verify(lectureUnitRepository, times(2)).updateFigureDescriptions(eq(5L), eq(4L), eq("fp-1"), stored.capture(), any(ZonedDateTime.class));
-        assertThat(stored.getValue().pages()).extracting(Page::page).containsExactly(1, 4);
+        ArgumentCaptor<QuizQuestionPoolFigureDescription> stored = ArgumentCaptor.captor();
+        verify(figureDescriptionRepository, times(2)).save(stored.capture());
+        assertThat(stored.getAllValues()).extracting(QuizQuestionPoolFigureDescription::getPageNumber).containsExactly(1, 4);
     }
 
     @Test
@@ -204,7 +196,7 @@ class HyperionQuizQuestionPoolFigureServiceTest {
         int failedPages = HyperionQuizQuestionPoolFigureService.MAX_FAILED_PAGES_IN_A_ROW;
         verify(chatModel, times(failedPages * HyperionQuizQuestionPoolFigureService.MAX_ATTEMPTS)).call(any(Prompt.class));
         verify(materialService, times(failedPages)).renderPage(eq(unit), anyInt());
-        verify(lectureUnitRepository, never()).updateFigureDescriptions(anyLong(), anyLong(), any(), any(), any());
+        verify(figureDescriptionRepository, never()).save(any());
     }
 
     @Test
@@ -218,9 +210,9 @@ class HyperionQuizQuestionPoolFigureServiceTest {
 
         assertThat(descriptions).containsExactly(Map.entry(1, List.of("Fact of page 1.")));
         assertThat(prompts).extracting(HyperionQuizQuestionPoolFigureServiceTest::pageOf).containsExactly(1, 2);
-        ArgumentCaptor<QuizQuestionPoolFigureDescriptions> stored = ArgumentCaptor.captor();
-        verify(lectureUnitRepository).updateFigureDescriptions(eq(5L), eq(4L), eq("fp-1"), stored.capture(), any(ZonedDateTime.class));
-        assertThat(stored.getValue().pages()).extracting(Page::page).containsExactly(1);
+        ArgumentCaptor<QuizQuestionPoolFigureDescription> stored = ArgumentCaptor.captor();
+        verify(figureDescriptionRepository).save(stored.capture());
+        assertThat(stored.getValue().getPageNumber()).isEqualTo(1);
     }
 
     @Test
@@ -230,14 +222,13 @@ class HyperionQuizQuestionPoolFigureServiceTest {
         assertThat(service.descriptionsOf(course, 7L, unit, MATERIAL, () -> false)).isEmpty();
 
         assertThat(prompts).singleElement().satisfies(prompt -> assertThat(pageOf(prompt)).isEqualTo(1));
-        verify(lectureUnitRepository, never()).updateFigureDescriptions(anyLong(), anyLong(), any(), any(), any());
+        verify(figureDescriptionRepository, never()).save(any());
     }
 
     @Test
     void descriptionsOf_countsOnlyFailedPagesInARowWithoutADescribedPageBetweenThem() throws IOException {
         when(materialService.pageCount(unit)).thenReturn(6);
-        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional
-                .of(record("fp-1", new QuizQuestionPoolFigureDescriptions(List.of(new Page(2, List.of()), new Page(4, List.of("A stub answers in place of the database.")))))));
+        when(figureDescriptionRepository.findAllByMaterial(5L, 4L, "fp-1")).thenReturn(List.of(stored(2), stored(4, "A stub answers in place of the database.")));
         when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("model unavailable"));
 
         service.descriptionsOf(course, 7L, unit, MATERIAL, afterEachCall);
@@ -269,17 +260,19 @@ class HyperionQuizQuestionPoolFigureServiceTest {
 
     @Test
     void descriptionsOf_describesAgainThePagesWhoseStoredDescriptionsBelongToOtherMaterial() {
-        // the record names the material before the instructor uploaded a new version, so its descriptions are not taken over
-        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L))
-                .thenReturn(Optional.of(record("fp-0", new QuizQuestionPoolFigureDescriptions(List.of(new Page(1, List.of("An old figure.")))))));
+        // the pages were described for the material before the instructor uploaded a new version, so their descriptions are not taken over
+        lenient().when(figureDescriptionRepository.findAllByMaterial(5L, 4L, "fp-0")).thenReturn(List.of(stored(1, "An old figure.")));
         answerByPage(Map.of(1, "{ \"sentences\": [ \"Fact of page 1.\" ] }", 2, "{ \"sentences\": [] }", 3, "{ \"sentences\": [] }", 4, "{ \"sentences\": [] }"));
 
         Map<Integer, List<String>> descriptions = service.descriptionsOf(course, 7L, unit, MATERIAL, afterEachCall);
 
         assertThat(descriptions).containsEntry(1, List.of("Fact of page 1.")).hasSize(4);
         assertThat(prompts).extracting(HyperionQuizQuestionPoolFigureServiceTest::pageOf).containsExactly(1, 2, 3, 4);
-        // every store is fenced on the material described, which leaves a record of other material untouched
-        verify(lectureUnitRepository, times(4)).updateFigureDescriptions(eq(5L), eq(4L), eq("fp-1"), any(), any(ZonedDateTime.class));
+        verify(figureDescriptionRepository).findAllByMaterial(5L, 4L, "fp-1");
+        // every description is stored on the material described
+        ArgumentCaptor<QuizQuestionPoolFigureDescription> stored = ArgumentCaptor.captor();
+        verify(figureDescriptionRepository, times(4)).save(stored.capture());
+        assertThat(stored.getAllValues()).extracting("fingerprint").containsOnly("fp-1");
     }
 
     @Test
@@ -315,14 +308,9 @@ class HyperionQuizQuestionPoolFigureServiceTest {
         return Integer.parseInt(matcher.group(1));
     }
 
-    private QuizQuestionPoolLectureUnit record(String fingerprint, @Nullable QuizQuestionPoolFigureDescriptions descriptions) {
-        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
-        record.setCourse(course);
-        record.setLectureUnitId(4L);
-        record.setFingerprint(fingerprint);
-        // the descriptions are written only through their own update, so the record has no setter for them
-        ReflectionTestUtils.setField(record, "figureDescriptions", descriptions);
-        return record;
+    /** A stored description of a page of the material the build reads. */
+    private QuizQuestionPoolFigureDescription stored(int page, String... sentences) {
+        return new QuizQuestionPoolFigureDescription(course, 4L, "fp-1", page, List.of(sentences));
     }
 
     /** A stand-in for the JPEG of a page: the JPEG start marker and the page number. */

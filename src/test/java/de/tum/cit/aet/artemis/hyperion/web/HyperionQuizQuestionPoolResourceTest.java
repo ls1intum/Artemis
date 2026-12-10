@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.hyperion.web;
 import static de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType.MULTIPLE_CHOICE;
 import static de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType.SINGLE_CHOICE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -73,8 +74,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionFailureMode;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions.Page;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescription;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
@@ -104,6 +104,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolToggleDTO;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolFigureDescriptionRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionCourseSettingsService;
@@ -243,6 +244,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Autowired
     private DistributedDataProvider distributedDataProvider;
+
+    @Autowired
+    private QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository;
 
     private long courseId;
 
@@ -940,34 +944,59 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         lectureUnitRepository.save(record);
         long unitId = firstTextUnit.getId();
         QuizQuestionPoolScreening screening = new QuizQuestionPoolScreening(List.of(new Range("l1", "l1", Category.TITLE, "The title.")));
-        QuizQuestionPoolFigureDescriptions descriptions = new QuizQuestionPoolFigureDescriptions(List.of(new Page(1, List.of("A loop runs three times."))));
         ZonedDateTime now = ZonedDateTime.now();
 
         // a build that read the material before it changed stores nothing on the record of the current material
         assertThat(lectureUnitRepository.updateScreening(courseId, unitId, "text:earlier", screening, now)).isZero();
-        assertThat(lectureUnitRepository.updateFigureDescriptions(courseId, unitId, "text:earlier", descriptions, now)).isZero();
         assertThat(lectureUnitRepository.updateTestablePages(courseId, unitId, "text:earlier", List.of(1), now)).isZero();
         QuizQuestionPoolLectureUnit untouched = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
         assertThat(untouched.getScreening()).isNull();
-        assertThat(untouched.getFigureDescriptions()).isNull();
         assertThat(untouched.getTestablePages()).isNull();
 
         assertThat(lectureUnitRepository.updateScreening(courseId, unitId, "text:current", screening, now)).isEqualTo(1);
-        assertThat(lectureUnitRepository.updateFigureDescriptions(courseId, unitId, "text:current", descriptions, now)).isEqualTo(1);
         assertThat(lectureUnitRepository.updateTestablePages(courseId, unitId, "text:current", List.of(1), now)).isEqualTo(1);
         QuizQuestionPoolLectureUnit stored = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
         assertThat(stored.getScreening()).isEqualTo(screening);
-        assertThat(stored.getFigureDescriptions()).isEqualTo(descriptions);
         assertThat(stored.getTestablePages()).containsExactly(1);
 
         // the material changes: the record takes the new fingerprint and loses the analysis of the earlier material in one statement
         assertThat(lectureUnitRepository.replaceMaterial(courseId, unitId, "text:changed", null, now)).isEqualTo(1);
         QuizQuestionPoolLectureUnit cleared = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
         assertThat(cleared.getScreening()).isNull();
-        assertThat(cleared.getFigureDescriptions()).isNull();
         assertThat(cleared.getTestablePages()).isNull();
         assertThat(cleared.getFingerprint()).isEqualTo("text:changed");
         assertThat(lectureUnitRepository.updateScreening(courseId, unitId, "text:current", screening, now)).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldKeepTheFigureDescriptionsOfALectureUnitOnlyForTheMaterialItsRecordNames() {
+        Course course = courseRepository.findByIdElseThrow(courseId);
+        long unitId = slideDeckUnit.getId();
+        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
+        record.setCourse(course);
+        record.setLectureUnitId(unitId);
+        record.setFingerprint("video:current");
+        lectureUnitRepository.save(record);
+        figureDescriptionRepository.save(new QuizQuestionPoolFigureDescription(course, unitId, "video:current", 1, List.of("A loop runs three times.")));
+        figureDescriptionRepository.save(new QuizQuestionPoolFigureDescription(course, unitId, "video:current", 2, List.of()));
+        // a page that a build which read the material before it changed described after the change
+        figureDescriptionRepository.save(new QuizQuestionPoolFigureDescription(course, unitId, "video:earlier", 1, List.of("An old figure.")));
+
+        // a build reads back only the pages of the material it read
+        assertThat(figureDescriptionRepository.findAllByMaterial(courseId, unitId, "video:current"))
+                .extracting(QuizQuestionPoolFigureDescription::getPageNumber, QuizQuestionPoolFigureDescription::getSentences)
+                .containsExactlyInAnyOrder(tuple(1, List.of("A loop runs three times.")), tuple(2, List.of()));
+
+        // only the pages of other material than the one the record names are deleted
+        assertThat(figureDescriptionRepository.deleteAllOfOtherMaterial(courseId, unitId)).isOne();
+        assertThat(figureDescriptionRepository.findAllByMaterial(courseId, unitId, "video:earlier")).isEmpty();
+        assertThat(figureDescriptionRepository.findAllByMaterial(courseId, unitId, "video:current")).hasSize(2);
+
+        // the material changes, and then the pages of the earlier material go as well
+        lectureUnitRepository.replaceMaterial(courseId, unitId, "video:changed", null, ZonedDateTime.now());
+        assertThat(figureDescriptionRepository.deleteAllOfOtherMaterial(courseId, unitId)).isEqualTo(2);
+        assertThat(figureDescriptionRepository.findAllByMaterial(courseId, unitId, "video:current")).isEmpty();
     }
 
     @Test
@@ -1143,13 +1172,14 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
         assertThat(figureCalls.get()).as("every page of the deck is described once, and no text unit").isEqualTo(SLIDE_DECK_PAGES);
         assertThat(figureCallsWithoutImage.get()).as("every description call carries the rendered page as a JPEG image").isZero();
-        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId()).map(QuizQuestionPoolLectureUnit::getFigureDescriptions))
-                .hasValueSatisfying(descriptions -> {
-                    assertThat(descriptions.pages()).extracting(Page::page).containsExactlyElementsOf(IntStream.rangeClosed(1, SLIDE_DECK_PAGES).boxed().toList());
-                    assertThat(descriptions.pages().getFirst().sentences()).containsExactly(FIGURE_SENTENCE);
-                    assertThat(descriptions.pages().subList(1, SLIDE_DECK_PAGES)).allSatisfy(page -> assertThat(page.sentences()).isEmpty());
-                });
-        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, firstTextUnit.getId()).map(QuizQuestionPoolLectureUnit::getFigureDescriptions)).isEmpty();
+        // every page is stored as its own row on the fingerprint of the material the build read, which the unit's record names
+        List<QuizQuestionPoolFigureDescription> descriptions = figureDescriptionRepository.findAllByMaterial(courseId, slideDeckUnit.getId(), fingerprintOf(slideDeckUnit));
+        assertThat(descriptions).extracting(QuizQuestionPoolFigureDescription::getPageNumber)
+                .containsExactlyInAnyOrderElementsOf(IntStream.rangeClosed(1, SLIDE_DECK_PAGES).boxed().toList());
+        assertThat(descriptions).filteredOn(description -> description.getPageNumber() == 1).singleElement()
+                .satisfies(description -> assertThat(description.getSentences()).containsExactly(FIGURE_SENTENCE));
+        assertThat(descriptions).filteredOn(description -> description.getPageNumber() > 1).allSatisfy(description -> assertThat(description.getSentences()).isEmpty());
+        assertThat(figureDescriptionRepository.findAllByMaterial(courseId, firstTextUnit.getId(), fingerprintOf(firstTextUnit))).isEmpty();
         ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
         verify(azureOpenAiChatModel, atLeastOnce()).call(prompts.capture());
         assertThat(prompts.getAllValues()).extracting(prompt -> text(prompt, UserMessage.class)).filteredOn(user -> user.contains("[p1.i1] " + FIGURE_SENTENCE)).isNotEmpty()
@@ -1687,6 +1717,11 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     private String pool() {
         return "/api/hyperion/courses/" + courseId + "/quiz-question-pool";
+    }
+
+    /** The fingerprint of the material the pool's record of the unit names. */
+    private String fingerprintOf(LectureUnit unit) {
+        return lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unit.getId()).orElseThrow().getFingerprint();
     }
 
     private ResultActions startBuild() throws Exception {
