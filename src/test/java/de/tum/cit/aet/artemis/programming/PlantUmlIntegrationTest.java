@@ -176,7 +176,7 @@ class PlantUmlIntegrationTest extends AbstractProgrammingIntegrationIndependentT
 
     @ParameterizedTest
     @ValueSource(strings = { "!$count = 3", "  !while $count > 0", "!procedure $draw()", "!function $name()", "!foreach $item in $items", "!include other.puml",
-            "!define NAME value", "!IF %true()" })
+            "!define NAME value", "!IF %true()", "/'c'/!$count = 3", "/' a\n comment '/ !$count = 3", "\u00A0!$count = 3" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void generateSvg_withUnsupportedDirective_isRefused(String directive) throws Exception {
         final var paramMap = new LinkedMultiValueMap<String, String>();
@@ -187,7 +187,7 @@ class PlantUmlIntegrationTest extends AbstractProgrammingIntegrationIndependentT
 
     @Test
     void generateSvg_withPragmaAndExclamationMarkInText_actualRendering() throws Exception {
-        String svg = plantUmlService.generateSvg("@startuml\n!pragma layout smetana\nclass Person\nnote right of Person : Hello!\n@enduml", false);
+        String svg = plantUmlService.generateSvg("@startuml\n!pragma layout smetana\n/' a comment '/\nclass Person\nnote right of Person : Hello!\n@enduml", false);
 
         assertThat(svg).contains("<svg").contains("Person").doesNotContain("Syntax Error");
     }
