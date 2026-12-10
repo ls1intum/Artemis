@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Whether people who launch from this platform sign in through the identity provider that Artemis uses for OIDC sign-in, instead of getting an
+         internal account from the launch. Existing platforms keep their behaviour, so the column defaults to false. -->
+    <changeSet id="20261210103206-1-lti-platform-oidc-sign-in" author="bensofficial">
+        <addColumn tableName="lti_platform_configuration">
+            <column name="oidc_sign_in" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

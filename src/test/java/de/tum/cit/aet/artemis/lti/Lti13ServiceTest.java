@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpHeaders;
@@ -60,9 +61,11 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.LtiAccountNotAcceptedException;
 import de.tum.cit.aet.artemis.core.exception.LtiEmailAlreadyInUseException;
+import de.tum.cit.aet.artemis.core.exception.LtiOidcSignInRequiredException;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -76,10 +79,15 @@ import de.tum.cit.aet.artemis.lti.config.Lti13TokenRetriever;
 import de.tum.cit.aet.artemis.lti.domain.LtiPlatformConfiguration;
 import de.tum.cit.aet.artemis.lti.domain.LtiResourceLaunch;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
+import de.tum.cit.aet.artemis.lti.dto.Lti13AgsClaim;
+import de.tum.cit.aet.artemis.lti.dto.Lti13AuthenticationResponse;
+import de.tum.cit.aet.artemis.lti.dto.Lti13LaunchRequest;
 import de.tum.cit.aet.artemis.lti.dto.Scopes;
 import de.tum.cit.aet.artemis.lti.repository.Lti13ResourceLaunchRepository;
 import de.tum.cit.aet.artemis.lti.service.DeepLinkingType;
 import de.tum.cit.aet.artemis.lti.service.Lti13Service;
+import de.tum.cit.aet.artemis.lti.service.LtiOidcSignInService;
+import de.tum.cit.aet.artemis.lti.service.LtiOidcSignInService.PendingLaunch;
 import de.tum.cit.aet.artemis.lti.service.LtiService;
 import de.tum.cit.aet.artemis.lti.service.OnlineCourseConfigurationService;
 import de.tum.cit.aet.artemis.lti.test_repository.LtiPlatformConfigurationTestRepository;
@@ -132,6 +140,9 @@ class Lti13ServiceTest {
     @Mock
     private ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService;
 
+    @Mock
+    private LtiOidcSignInService ltiOidcSignInService;
+
     private MockRestServiceServer server;
 
     private OidcIdToken oidcIdToken;
@@ -151,7 +162,7 @@ class Lti13ServiceTest {
         server = MockRestServiceServer.bindTo(restClientBuilder).build();
         lti13Service = new Lti13Service(userRepository, exerciseRepository, Optional.of(lectureRepositoryApi), courseRepository, launchRepository, ltiService,
                 resultGradeRepository, tokenRetriever, onlineCourseConfigurationService, restClientBuilder.build(), artemisAuthenticationProvider,
-                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService);
+                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService, ltiOidcSignInService);
         clientRegistrationId = "clientId";
         onlineCourseConfiguration = new OnlineCourseConfiguration();
         onlineCourseConfiguration.setUserPrefix("prefix");
@@ -185,6 +196,112 @@ class Lti13ServiceTest {
 
         verify(launchRepository).findByIssAndSubAndDeploymentIdAndResourceLinkId("https://otherDomain.com", "1", "1", "resourceLinkUrl");
         verify(launchRepository).save(any());
+    }
+
+    @Test
+    void performLaunch_platformWithOidcSignIn_keepsTheLaunchInsteadOfCreatingAnAccount() {
+        MockExercise exercise = getMockExercise(true);
+        prepareResourceLinkClaims();
+        prepareForPerformExerciseLaunch(exercise.courseId(), exercise.exerciseId(), true);
+        when(oidcIdToken.getTokenValue()).thenReturn("lti-id-token");
+        doReturn(true).when(ltiOidcSignInService).isSignInRequired(clientRegistrationId, "testuser@email.com");
+        doReturn("handle").when(ltiOidcSignInService).keepUntilSignIn(eq("testuser@email.com"), any(), eq("lti-id-token"));
+
+        assertThatExceptionOfType(LtiOidcSignInRequiredException.class).isThrownBy(() -> lti13Service.performLaunch(oidcIdToken, clientRegistrationId))
+                .satisfies(exception -> assertThat(exception.getHandle()).isEqualTo("handle"));
+
+        verify(ltiService, never()).createNewUserFromLaunchRequest(any(), any(), any(), any());
+        verify(ltiService, never()).authenticateLtiUser(any(), any(), any(), any(), anyBoolean());
+        verify(ltiService, never()).onSuccessfulLtiAuthentication(any(), any());
+        verify(launchRepository, never()).save(any());
+    }
+
+    @Test
+    void performLaunch_platformWithOidcSignIn_takesPrecedenceOverRequireExistingUser() {
+        MockExercise exercise = getMockExercise(true);
+        prepareResourceLinkClaims();
+        prepareForPerformExerciseLaunch(exercise.courseId(), exercise.exerciseId(), true);
+        OnlineCourseConfiguration requiringExistingUser = new OnlineCourseConfiguration();
+        requiringExistingUser.setRequireExistingUser(true);
+        doReturn(Optional.of(requiringExistingUser)).when(onlineCourseConfigurationRepository).findByCourseId(exercise.courseId());
+        doReturn(true).when(ltiOidcSignInService).isSignInRequired(clientRegistrationId, "testuser@email.com");
+        doReturn("handle").when(ltiOidcSignInService).keepUntilSignIn(any(), any(), any());
+
+        assertThatExceptionOfType(LtiOidcSignInRequiredException.class).isThrownBy(() -> lti13Service.performLaunch(oidcIdToken, clientRegistrationId));
+    }
+
+    @Test
+    void performLaunch_platformWithOidcSignIn_refusesMissingContentBeforeKeepingTheLaunch() {
+        prepareForPerformLaunch(12, "https://some-artemis-domain.org/courses/12/unknown-page", true);
+        doReturn(true).when(ltiOidcSignInService).isSignInRequired(any(), any());
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> lti13Service.performLaunch(oidcIdToken, clientRegistrationId));
+
+        verify(ltiOidcSignInService, never()).keepUntilSignIn(any(), any(), any());
+    }
+
+    @Test
+    void completeLaunchAfterOidcSignIn_associatesTheLaunchAndEnrolsInTheCourse() {
+        MockExercise exercise = getMockExercise(true);
+        User user = userWithEmail("Testuser@Email.com");
+        Lti13LaunchRequest launchRequest = pendingLaunchRequest("https://some-artemis-domain.org/courses/" + exercise.courseId() + "/exercises/" + exercise.exerciseId());
+        doReturn(Optional.of(new PendingLaunch("testuser@email.com", launchRequest, "lti-id-token"))).when(ltiOidcSignInService).take("handle");
+
+        Lti13AuthenticationResponse response = lti13Service.completeLaunchAfterOidcSignIn("handle", user);
+
+        assertThat(response.targetLinkUri()).isEqualTo(launchRequest.targetLinkUri());
+        assertThat(response.ltiIdToken()).isEqualTo("lti-id-token");
+        assertThat(response.clientRegistrationId()).isEqualTo(clientRegistrationId);
+        assertThat(response.oidcSignInHandle()).isNull();
+        ArgumentCaptor<LtiResourceLaunch> savedLaunch = ArgumentCaptor.forClass(LtiResourceLaunch.class);
+        verify(launchRepository).save(savedLaunch.capture());
+        assertThat(savedLaunch.getValue().getUser()).isSameAs(user);
+        assertThat(savedLaunch.getValue().getScoreLineItemUrl()).isEqualTo("https://platform.example/lineitems/1");
+        verify(ltiService).onSuccessfulLtiAuthentication(eq(user), any());
+    }
+
+    @Test
+    void completeLaunchAfterOidcSignIn_otherEmailAddress_isRefusedWithoutAssociation() {
+        MockExercise exercise = getMockExercise(true);
+        Lti13LaunchRequest launchRequest = pendingLaunchRequest("https://some-artemis-domain.org/courses/" + exercise.courseId() + "/exercises/" + exercise.exerciseId());
+        doReturn(Optional.of(new PendingLaunch("testuser@email.com", launchRequest, "lti-id-token"))).when(ltiOidcSignInService).take("handle");
+
+        assertThatExceptionOfType(AccessForbiddenAlertException.class)
+                .isThrownBy(() -> lti13Service.completeLaunchAfterOidcSignIn("handle", userWithEmail("someone-else@email.com")));
+
+        verify(launchRepository, never()).save(any());
+        verify(ltiService, never()).onSuccessfulLtiAuthentication(any(), any());
+    }
+
+    @Test
+    void completeLaunchAfterOidcSignIn_unknownHandle_isRefused() {
+        doReturn(Optional.empty()).when(ltiOidcSignInService).take("handle");
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> lti13Service.completeLaunchAfterOidcSignIn("handle", userWithEmail("testuser@email.com")));
+
+        verifyNoInteractions(launchRepository);
+    }
+
+    private void prepareResourceLinkClaims() {
+        when(oidcIdToken.getClaim("sub")).thenReturn("1");
+        when(oidcIdToken.getClaim("iss")).thenReturn("https://otherDomain.com");
+        when(oidcIdToken.getClaim(Claims.LTI_DEPLOYMENT_ID)).thenReturn("1");
+        ObjectNode jsonObject = JsonObjectMapper.get().createObjectNode();
+        jsonObject.put("id", "resourceLinkUrl");
+        when(oidcIdToken.getClaim(Claims.RESOURCE_LINK)).thenReturn(jsonObject);
+    }
+
+    private Lti13LaunchRequest pendingLaunchRequest(String targetLinkUri) {
+        return new Lti13LaunchRequest("https://otherDomain.com", "1", "1", "resourceLinkUrl", targetLinkUri, new Lti13AgsClaim("https://platform.example/lineitems/1"),
+                clientRegistrationId);
+    }
+
+    private static User userWithEmail(String email) {
+        User user = new User();
+        user.setId(5L);
+        user.setLogin("signed-in");
+        user.setEmail(email);
+        return user;
     }
 
     @Test

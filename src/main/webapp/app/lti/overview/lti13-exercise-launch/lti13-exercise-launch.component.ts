@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { AccountService } from 'app/core/auth/account.service';
@@ -7,25 +7,27 @@ import { LtiService } from 'app/foundation/service/lti.service';
 import { Theme, ThemeService } from 'app/core/theme/shared/theme.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { LtiLoginContinuationService } from './lti-login-continuation.service';
-
-type LtiLaunchResponse = {
-    targetLinkUri: string;
-    ltiIdToken: string;
-    clientRegistrationId: string;
-};
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import {
+    LTI_OIDC_SIGN_IN_COMPLETED_MESSAGE,
+    LTI_OIDC_SIGN_IN_CONTINUED_MESSAGE,
+    LtiLaunchResponse,
+    LtiLoginContinuationService,
+    LtiOidcSignInCompletedMessage,
+} from './lti-login-continuation.service';
 
 /** Body returned by the LTI auth-login endpoint on a 401 that requires an interactive login/redirect. */
-type LtiLaunchErrorBody = {
-    targetLinkUri: string;
-    ltiIdToken: string;
-    clientRegistrationId: string;
-};
+type LtiLaunchErrorBody = LtiLaunchResponse;
+
+/**
+ * Where a launch in a frame stands with the sign-in through the identity provider, which runs in a separate window because identity providers refuse to be shown in a frame.
+ */
+type OidcSignInState = 'none' | 'required' | 'popupBlocked' | 'waiting' | 'continueInNewWindow';
 
 @Component({
     selector: 'jhi-lti-exercise-launch',
     templateUrl: './lti13-exercise-launch.component.html',
-    imports: [TranslateDirective],
+    imports: [TranslateDirective, TumAetUiButtonDirective],
 })
 export class Lti13ExerciseLaunchComponent implements OnInit {
     private route = inject(ActivatedRoute);
@@ -36,8 +38,13 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
     private ltiService = inject(LtiService);
     private themeService = inject(ThemeService);
     private loginContinuation = inject(LtiLoginContinuationService);
+    private destroyRef = inject(DestroyRef);
 
     readonly isLaunching = signal(true);
+    readonly oidcSignInState = signal<OidcSignInState>('none');
+
+    private oidcSignInHandle?: string;
+    private oidcSignInWindow?: Window;
 
     /**
      * perform an LTI launch with state and id_token query parameters
@@ -69,13 +76,87 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
                     this.handleLtiLaunchSuccess(data);
                 },
                 error: (error) => {
-                    if (error.status === 401) {
+                    const oidcSignInHandle = (error.error as LtiLaunchErrorBody | null)?.oidcSignInHandle;
+                    if (error.status === 401 && oidcSignInHandle) {
+                        this.signInThroughIdentityProvider(oidcSignInHandle);
+                    } else if (error.status === 401) {
                         this.authenticateUserThenRedirect(error);
                     } else {
                         this.handleLtiLaunchError();
                     }
                 },
             });
+    }
+
+    /**
+     * The platform signs its people in through the identity provider, and the server keeps the launch until then. At the top level the browser goes to the identity provider
+     * right away. In a frame, the sign-in needs a window of its own, which a browser only opens on a click, so the person is asked to start it.
+     */
+    signInThroughIdentityProvider(handle: string): void {
+        if (!this.isInFrame()) {
+            this.loginContinuation.startOidcSignIn(handle, false);
+            return;
+        }
+        this.oidcSignInHandle = handle;
+        this.isLaunching.set(false);
+        this.oidcSignInState.set('required');
+        const onMessage = (event: MessageEvent) => this.onOidcSignInMessage(event);
+        window.addEventListener('message', onMessage);
+        this.destroyRef.onDestroy(() => window.removeEventListener('message', onMessage));
+    }
+
+    /** Opens the window in which the person signs in. It completes the launch and hands it back to this frame, see {@link LtiLoginContinuationService}. */
+    openOidcSignInWindow(): void {
+        if (!this.oidcSignInHandle) {
+            return;
+        }
+        const signInUrl = new URL('/lti/oidc-sign-in', window.location.origin);
+        signInUrl.searchParams.set('handle', this.oidcSignInHandle);
+        // The window must keep its opener, which receives the completed launch
+        const signInWindow = window.open(signInUrl.toString(), '_blank');
+        if (!signInWindow) {
+            this.oidcSignInState.set('popupBlocked');
+            return;
+        }
+        this.oidcSignInWindow = signInWindow;
+        this.oidcSignInState.set('waiting');
+    }
+
+    /**
+     * Takes over the launch that the sign-in window completed. This frame shows the content only if it is signed in as well: the browser may keep the sign-in cookie from a
+     * frame of another site, and the sign-in window then shows the content itself.
+     */
+    private onOidcSignInMessage(event: MessageEvent): void {
+        const message = event.data as LtiOidcSignInCompletedMessage | undefined;
+        if (
+            event.origin !== window.location.origin ||
+            !this.oidcSignInWindow ||
+            event.source !== this.oidcSignInWindow ||
+            message?.type !== LTI_OIDC_SIGN_IN_COMPLETED_MESSAGE ||
+            message.handle !== this.oidcSignInHandle
+        ) {
+            return;
+        }
+        const signInWindow = this.oidcSignInWindow;
+        void this.accountService.identity(true).then((user) => {
+            if (!user) {
+                this.oidcSignInState.set('continueInNewWindow');
+                return;
+            }
+            signInWindow.postMessage({ type: LTI_OIDC_SIGN_IN_CONTINUED_MESSAGE, handle: message.handle }, window.location.origin);
+            this.oidcSignInState.set('none');
+            this.isLaunching.set(true);
+            this.handleLtiLaunchSuccess(message.launch);
+        });
+    }
+
+    private isInFrame(): boolean {
+        try {
+            return window.self !== window.top;
+        } catch {
+            // A frame of another origin cannot read the top window
+            return true;
+        }
     }
 
     authenticateUserThenRedirect(error: HttpErrorResponse): void {

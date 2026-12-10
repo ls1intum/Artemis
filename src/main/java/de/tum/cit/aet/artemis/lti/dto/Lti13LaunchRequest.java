@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.lti.dto;
 
+import java.io.Serializable;
+
 import org.springframework.security.oauth2.core.oidc.IdTokenClaimNames;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.util.Assert;
@@ -24,7 +26,8 @@ import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
  * @param clientRegistrationId The client registration ID, identifying the tool registration with the platform.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record Lti13LaunchRequest(String iss, String sub, String deploymentId, String resourceLinkId, String targetLinkUri, Lti13AgsClaim agsClaim, String clientRegistrationId) {
+public record Lti13LaunchRequest(String iss, String sub, String deploymentId, String resourceLinkId, String targetLinkUri, Lti13AgsClaim agsClaim, String clientRegistrationId)
+        implements Serializable {
 
     /**
      * Factory method to create an instance of Lti13LaunchRequest from an OIDC ID token and client registration ID.

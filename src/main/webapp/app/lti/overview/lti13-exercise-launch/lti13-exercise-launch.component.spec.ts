@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpClient, provideHttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, ActivatedRouteSnapshot, Router, convertToParamMap } from '@angular/router';
@@ -13,6 +13,11 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { ThemeService } from 'app/core/theme/shared/theme.service';
 import { MockThemeService } from 'test/helpers/mocks/service/mock-theme.service';
+import {
+    LTI_OIDC_SIGN_IN_COMPLETED_MESSAGE,
+    LTI_OIDC_SIGN_IN_CONTINUED_MESSAGE,
+    LtiLoginContinuationService,
+} from 'app/lti/overview/lti13-exercise-launch/lti-login-continuation.service';
 
 describe('Lti13ExerciseLaunchComponent', () => {
     let fixture: ComponentFixture<Lti13ExerciseLaunchComponent>;
@@ -311,5 +316,124 @@ describe('Lti13ExerciseLaunchComponent', () => {
                 headers: expect.anything(),
             }),
         );
+    });
+
+    describe('sign-in through the identity provider', () => {
+        const launch = { targetLinkUri: 'https://artemis.example/courses/1/exercises/2', ltiIdToken: 'lti-id-token', clientRegistrationId: 'edx' };
+        let continuation: LtiLoginContinuationService;
+
+        const answerWithSignInRequired = () =>
+            vi.spyOn(http, 'post').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401, error: { ...launch, oidcSignInHandle: 'handle' } })));
+
+        /** Simulates a launch in a frame, whose top window is another one. */
+        const launchInFrame = () => Object.defineProperty(window, 'top', { configurable: true, get: () => ({}) });
+
+        const completedMessage = (source: unknown, origin = window.location.origin) =>
+            new MessageEvent('message', { origin, source: source as Window, data: { type: LTI_OIDC_SIGN_IN_COMPLETED_MESSAGE, handle: 'handle', launch } });
+
+        beforeEach(() => {
+            continuation = TestBed.inject(LtiLoginContinuationService);
+        });
+
+        afterEach(() => {
+            Reflect.deleteProperty(window, 'top');
+        });
+
+        it('sends the browser to the identity provider at the top level', () => {
+            const startOidcSignIn = vi.spyOn(continuation, 'startOidcSignIn').mockImplementation(() => {});
+            const authenticate = vi.spyOn(comp, 'authenticateUserThenRedirect');
+            answerWithSignInRequired();
+
+            fixture.detectChanges();
+
+            expect(startOidcSignIn).toHaveBeenCalledWith('handle', false);
+            expect(authenticate).not.toHaveBeenCalled();
+        });
+
+        it('asks to sign in in a new window when launched in a frame', () => {
+            const startOidcSignIn = vi.spyOn(continuation, 'startOidcSignIn');
+            launchInFrame();
+            answerWithSignInRequired();
+
+            fixture.detectChanges();
+
+            expect(startOidcSignIn).not.toHaveBeenCalled();
+            expect(comp.oidcSignInState()).toBe('required');
+            expect(fixture.nativeElement.querySelector('[data-testid="lti-oidc-sign-in-button"]')).not.toBeNull();
+        });
+
+        it('opens the sign-in window with the handle', () => {
+            const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+            launchInFrame();
+            answerWithSignInRequired();
+            fixture.detectChanges();
+
+            comp.openOidcSignInWindow();
+
+            expect(open).toHaveBeenCalledWith(`${window.location.origin}/lti/oidc-sign-in?handle=handle`, '_blank');
+            expect(comp.oidcSignInState()).toBe('waiting');
+        });
+
+        it('explains a blocked sign-in window', () => {
+            vi.spyOn(window, 'open').mockReturnValue(null);
+            launchInFrame();
+            answerWithSignInRequired();
+            fixture.detectChanges();
+
+            comp.openOidcSignInWindow();
+
+            expect(comp.oidcSignInState()).toBe('popupBlocked');
+        });
+
+        it('takes over the completed launch when the frame is signed in', async () => {
+            const signInWindow = { postMessage: vi.fn() };
+            vi.spyOn(window, 'open').mockReturnValue(signInWindow as unknown as Window);
+            vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1, login: 'learner' } as User);
+            const showLaunch = vi.spyOn(comp, 'replaceWindowLocationWrapper').mockImplementation(() => {});
+            launchInFrame();
+            answerWithSignInRequired();
+            fixture.detectChanges();
+            comp.openOidcSignInWindow();
+
+            window.dispatchEvent(completedMessage(signInWindow));
+
+            await vi.waitFor(() => expect(showLaunch).toHaveBeenCalledWith(launch.targetLinkUri));
+            expect(signInWindow.postMessage).toHaveBeenCalledWith({ type: LTI_OIDC_SIGN_IN_CONTINUED_MESSAGE, handle: 'handle' }, window.location.origin);
+            expect(sessionStorageService.retrieve('ltiIdToken')).toBe('lti-id-token');
+            expect(comp.oidcSignInState()).toBe('none');
+        });
+
+        it('leaves the content to the sign-in window when the frame is not signed in', async () => {
+            const signInWindow = { postMessage: vi.fn() };
+            vi.spyOn(window, 'open').mockReturnValue(signInWindow as unknown as Window);
+            vi.spyOn(accountService, 'identity').mockResolvedValue(undefined);
+            const showLaunch = vi.spyOn(comp, 'replaceWindowLocationWrapper').mockImplementation(() => {});
+            launchInFrame();
+            answerWithSignInRequired();
+            fixture.detectChanges();
+            comp.openOidcSignInWindow();
+
+            window.dispatchEvent(completedMessage(signInWindow));
+
+            await vi.waitFor(() => expect(comp.oidcSignInState()).toBe('continueInNewWindow'));
+            expect(signInWindow.postMessage).not.toHaveBeenCalled();
+            expect(showLaunch).not.toHaveBeenCalled();
+        });
+
+        it('ignores messages of other origins and other windows', () => {
+            const signInWindow = { postMessage: vi.fn() };
+            vi.spyOn(window, 'open').mockReturnValue(signInWindow as unknown as Window);
+            const identity = vi.spyOn(accountService, 'identity');
+            launchInFrame();
+            answerWithSignInRequired();
+            fixture.detectChanges();
+            comp.openOidcSignInWindow();
+
+            window.dispatchEvent(completedMessage(signInWindow, 'https://elsewhere.example'));
+            window.dispatchEvent(completedMessage({ postMessage: vi.fn() }));
+
+            expect(identity).not.toHaveBeenCalled();
+            expect(comp.oidcSignInState()).toBe('waiting');
+        });
     });
 });
