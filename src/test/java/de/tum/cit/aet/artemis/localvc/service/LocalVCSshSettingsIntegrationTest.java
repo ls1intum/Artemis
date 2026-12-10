@@ -33,8 +33,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
-import com.jayway.jsonpath.JsonPath;
-
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.UserActivityService;
 import de.tum.cit.aet.artemis.core.util.SessionTestUtil;
@@ -188,10 +186,11 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
         var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, keyLine),
                 HttpStatus.BAD_REQUEST, null);
 
-        var problem = JsonPath.parse(response.getContentAsString());
-        assertThat(problem.<String>read("$.message")).isEqualTo("error.validation");
-        assertThat(problem.<String>read("$.fieldErrors[0].field")).isEqualTo("publicKey");
-        assertThat(problem.<String>read("$.fieldErrors[0].message")).isEqualTo(constraint);
+        var problem = request.getObjectMapper().readTree(response.getContentAsString());
+        var fieldError = problem.path("fieldErrors").path(0);
+        assertThat(problem.path("message").asString()).isEqualTo("error.validation");
+        assertThat(fieldError.path("field").asString()).isEqualTo("publicKey");
+        assertThat(fieldError.path("message").asString()).isEqualTo(constraint);
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).isEmpty();
     }
 
