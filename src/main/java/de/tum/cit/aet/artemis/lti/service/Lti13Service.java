@@ -332,7 +332,11 @@ public class Lti13Service {
             programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result.get(), programmingExercise, false);
         }
 
-        String concatenatedFeedbacks = result.get().getFeedbacks().stream().map(Feedback::getDetailText).collect(Collectors.joining(". "));
+        // The comment is shown to the learner, so it holds what the learner may read in Artemis: no feedback of tests that are never shown, and none of tests that are shown
+        // after the due date while it has not passed.
+        boolean dueDatePassed = !exercise.isExamExercise() && exercise.getDueDate() != null && ZonedDateTime.now().isAfter(exercise.getDueDate());
+        String concatenatedFeedbacks = result.get().getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && (dueDatePassed || !feedback.isAfterDueDate()))
+                .map(Feedback::getDetailText).collect(Collectors.joining(". "));
         Double score = result.get().getScore();
 
         launches.forEach(launch -> {

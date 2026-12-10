@@ -263,8 +263,9 @@ public class DataExportExerciseCreationService {
                 else if (submission instanceof QuizSubmission) {
                     dataExportQuizExerciseCreationService.createQuizAnswersExport((QuizExercise) exercise, participation, exerciseDir, includeResults);
                 }
-                // for a programming exercise, we want to include the results that are visible before the assessment due date
-                if (includeResults || exercise instanceof ProgrammingExercise) {
+                // for a programming exercise, we want to include the results that are visible before the assessment due date; the results of a real exam follow their release date
+                boolean programmingResultsVisibleEarly = exercise instanceof ProgrammingExercise && (exercise.isCourseExercise() || !exercise.getExam().getExamMode().isReal());
+                if (includeResults || programmingResultsVisibleEarly) {
                     boolean programmingExerciseBeforeAssessmentDueDate = exercise instanceof ProgrammingExercise && !ExerciseDateService.isAfterAssessmentDueDate(exercise);
                     createResultsAndComplaintFiles(submission, exerciseDir, user, programmingExerciseBeforeAssessmentDueDate, isInstructor);
                 }
