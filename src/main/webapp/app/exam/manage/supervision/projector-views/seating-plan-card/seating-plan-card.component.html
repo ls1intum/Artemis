@@ -1,0 +1,57 @@
+<tumaet-ui-card class="seating-plan-card" data-testid="seating-plan-card">
+    <div class="seating-plan-card-content">
+        <h4 class="seating-plan-card-title">{{ 'artemisApp.examSupervision.seatingPlan.title' | artemisTranslate }}</h4>
+
+        <fieldset class="seating-plan-card-fieldset">
+            <legend class="seating-plan-card-legend">{{ 'artemisApp.examSupervision.seatingPlan.identifier' | artemisTranslate }}</legend>
+            <div class="seating-plan-card-options">
+                @for (option of identifierOptions; track option.value) {
+                    <div class="seating-plan-card-option">
+                        <tumaet-ui-radio-button
+                            [inputId]="'seatingPlanIdentifier-' + option.value"
+                            name="seatingPlanIdentifier"
+                            [value]="option.value"
+                            [checked]="identifier() === option.value"
+                            (selected)="selectIdentifier(option.value)"
+                        />
+                        <label [for]="'seatingPlanIdentifier-' + option.value">
+                            {{ option.labelKey | artemisTranslate }}
+                            @if (option.exampleKey) {
+                                <span class="seating-plan-card-option-example">({{ option.exampleKey | artemisTranslate }})</span>
+                            }
+                        </label>
+                    </div>
+                }
+            </div>
+        </fieldset>
+
+        <div class="seating-plan-card-seconds">
+            <label class="seating-plan-card-label" for="seatingPlanSeconds">{{ 'artemisApp.examSupervision.seatingPlan.seconds' | artemisTranslate }}</label>
+            <div class="seating-plan-card-seconds-row">
+                <div class="seating-plan-card-seconds-field">
+                    <tumaet-ui-input-number
+                        [fluid]="true"
+                        inputId="seatingPlanSeconds"
+                        [min]="SECONDS_MIN"
+                        [max]="SECONDS_MAX"
+                        [step]="5"
+                        [ngModel]="seconds()"
+                        (ngModelChange)="seconds.set($event)"
+                        [invalid]="!secondsValid()"
+                    />
+                </div>
+                <p class="seating-plan-card-summary">
+                    {{ 'artemisApp.examSupervision.seatingPlan.summary' | artemisTranslate: { students: students(), pages: pages() } }}
+                </p>
+            </div>
+            @if (students() === 0) {
+                <p class="seating-plan-card-empty">{{ 'artemisApp.examSupervision.seatingPlan.noStudents' | artemisTranslate }}</p>
+            }
+        </div>
+
+        <button type="button" tumAetUiButton class="seating-plan-card-open" data-testid="seating-plan-open" [disabled]="openDisabled()" (click)="open()">
+            <fa-icon [icon]="faArrowUpRightFromSquare" />
+            <span>{{ 'artemisApp.examSupervision.seatingPlan.open' | artemisTranslate }}</span>
+        </button>
+    </div>
+</tumaet-ui-card>
