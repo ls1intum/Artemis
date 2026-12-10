@@ -222,9 +222,7 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
 
         summary.push(this.translateService.instant(this.translationBasePath + 'points'));
 
-        if (programmingExercise.featureBonusPoints != undefined) {
-            summary.push(this.translateService.instant('artemisApp.assessment.featureBonus.summary', { points: programmingExercise.featureBonusPoints }));
-        } else if (programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
+        if (programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
             summary.push(this.translateService.instant(this.translationBasePath + 'noBonus'));
         } else if (programmingExercise.includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY) {
             summary.push(this.translateService.instant(this.translationBasePath + 'bonus'));

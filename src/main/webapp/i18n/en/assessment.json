@@ -13,7 +13,6 @@
                 "modeHelp": "Count in raises the maximum exercise score. Count out adds a separate feature bonus card to the assessment. The course export includes feature bonus points up to the current limit. These points are excluded from exercise scores, course scores, and grading keys.",
                 "title": "Feature bonus",
                 "add": "Add feature bonus",
-                "summary": "{{points}} separate feature bonus points available",
                 "justification": "Explain what the student built and why it earns a bonus",
                 "name": "Feature name"
             },

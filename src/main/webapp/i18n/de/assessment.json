@@ -13,7 +13,6 @@
                 "modeHelp": "Einrechnen erhöht die maximal erreichbare Punktzahl der Aufgabe. Separat erfassen fügt der Bewertung einen eigenen Bereich für Feature-Boni hinzu. Der Kursexport berücksichtigt Feature-Bonuspunkte bis zur aktuellen Obergrenze. Diese Punkte fließen nicht in Aufgabenpunkte, Kurspunkte oder Notenschlüssel ein.",
                 "title": "Feature-Bonus",
                 "add": "Feature-Bonus hinzufügen",
-                "summary": "{{points}} separate Feature-Bonuspunkte verfügbar",
                 "justification": "Beschreibe das Feature und begründe den Bonus",
                 "name": "Name des Features"
             },
