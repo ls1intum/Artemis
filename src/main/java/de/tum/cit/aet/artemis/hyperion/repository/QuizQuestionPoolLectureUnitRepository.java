@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.hyperion.repository;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 
 /**
  * Spring Data repository for what the quiz question pool records per lecture unit.
@@ -34,6 +36,33 @@ public interface QuizQuestionPoolLectureUnitRepository extends ArtemisJpaReposit
             ORDER BY unit.lectureUnitId
             """)
     List<QuizQuestionPoolLectureUnit> findAllByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Returns what the lecture units panel shows of the course's unit records, without their screening and figure descriptions.
+     *
+     * @param courseId the course
+     * @return the summary of every unit record of the course
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO(unit.lectureUnitId, unit.excluded, unit.lastBuiltAt, unit.testablePages)
+            FROM QuizQuestionPoolLectureUnit unit
+            WHERE unit.course.id = :courseId
+            """)
+    List<QuizQuestionPoolLectureUnitSummaryDTO> findSummariesByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Returns the lecture units of the course that are excluded from generation.
+     *
+     * @param courseId the course
+     * @return the IDs of the excluded lecture units
+     */
+    @Query("""
+            SELECT unit.lectureUnitId
+            FROM QuizQuestionPoolLectureUnit unit
+            WHERE unit.course.id = :courseId
+                AND unit.excluded = TRUE
+            """)
+    Set<Long> findExcludedLectureUnitIds(@Param("courseId") long courseId);
 
     /**
      * Stores what a build saw of a lecture unit, leaving whether the unit is excluded untouched.

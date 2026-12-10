@@ -245,8 +245,7 @@ public class HyperionQuizQuestionPoolPlanService {
     private Map<Cell, Integer> targetsOf(Course course, HyperionCourseSettings settings) {
         CourseCompetencyApi api = courseCompetencyApi.orElseThrow(() -> new ApiConditionNotPresentException(CourseCompetencyApi.class, "artemis.atlas.enabled"));
         List<Long> competencyIds = api.findAllForCourse(course.getId()).stream().map(CourseCompetency::getId).sorted().toList();
-        Set<Long> excluded = lectureUnitRepository.findAllByCourseId(course.getId()).stream().filter(QuizQuestionPoolLectureUnit::isExcluded)
-                .map(QuizQuestionPoolLectureUnit::getLectureUnitId).collect(Collectors.toSet());
+        Set<Long> excluded = lectureUnitRepository.findExcludedLectureUnitIds(course.getId());
         Map<Long, List<Long>> unitIdsByCompetency = new LinkedHashMap<>();
         materialService.findGroundableUnits(competencyIds).forEach((competencyId, units) -> {
             List<Long> unitIds = units.stream().map(LectureUnit::getId).filter(unitId -> !excluded.contains(unitId)).toList();
