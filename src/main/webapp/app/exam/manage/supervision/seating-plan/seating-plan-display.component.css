@@ -1,0 +1,241 @@
+/**
+ * Every length is relative to the viewport: 100 vh are the height and 100 vw the width of the projector window.
+ *
+ * The sizes below are the design of the mockup (1920×1080) in those units, so the composition fills any window: a
+ * 16:10 or tall display gets taller rows and a larger header instead of letterbox bars, an ultrawide display gets
+ * wider columns instead of bars at the sides, and a 4:3 display keeps the same proportions at a smaller size. The
+ * vertical budget stays exactly 100 vh: 10.37 header + 1.85 main padding + 3.33 column header + 1.11 gap + 23 × 3.33
+ * rows + 6.67 footer.
+ */
+:host {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--tumaet-ui-content-background);
+    color: var(--tumaet-ui-text-color);
+}
+
+.seating-plan-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: 10.37vh;
+    padding: 0 2.5vw;
+    gap: 1.667vw;
+    background: var(--tumaet-ui-primary-color);
+    color: var(--tumaet-ui-primary-contrast-color);
+}
+
+.seating-plan-header-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 0.37vh;
+    min-width: 0;
+}
+
+.seating-plan-header-subtitle {
+    font-size: 2.037vh;
+    opacity: 0.85;
+}
+
+.seating-plan-header-title {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 3.704vh;
+    font-weight: 700;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.seating-plan-header-meta {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.926vh;
+}
+
+.seating-plan-page {
+    font-size: 3.333vh;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.seating-plan-progress {
+    width: 16.667vw;
+
+    /* The window advances the value every 250 ms, so a transition of the same length keeps the bar on the value
+       instead of chasing it. A longer transition keeps moving for a moment after a pause. */
+    --tumaet-ui-progress-bar-transition-duration: 250ms;
+
+    /* The bar sits on the primary-coloured header, where a primary-coloured fill would disappear; it is drawn in the
+       header's contrast color instead. */
+    --tumaet-ui-progress-bar-color: var(--tumaet-ui-primary-contrast-color);
+
+    background: color-mix(in srgb, var(--tumaet-ui-primary-contrast-color) 25%, transparent);
+}
+
+/**
+ * A page turn resets the countdown to zero and a pause stops it where it is. Both have to take effect in the frame
+ * that carries the new value, otherwise the width transition animates the change and the bar slides or catches up.
+ */
+.seating-plan-progress-instant {
+    --tumaet-ui-progress-bar-transition-duration: 0ms;
+}
+
+.seating-plan-main {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    box-sizing: border-box;
+    min-height: 0;
+    padding: 1.852vh 2.5vw 0;
+    column-gap: 1.667vw;
+}
+
+.seating-plan-column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.seating-plan-column-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.75vw;
+    align-items: center;
+    box-sizing: border-box;
+    height: 3.333vh;
+    margin-bottom: 1.111vh;
+    padding: 0 0.521vw;
+    border-bottom: 2px solid var(--tumaet-ui-text-color);
+    color: var(--tumaet-ui-muted-color);
+    font-size: 1.481vh;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    column-gap: 0.625vw;
+}
+
+.seating-plan-column-seat {
+    text-align: right;
+}
+
+.seating-plan-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.75vw;
+    align-items: center;
+    box-sizing: border-box;
+    height: 3.333vh;
+    padding: 0 0.521vw;
+    font-size: 2.13vh;
+    font-variant-numeric: tabular-nums;
+    column-gap: 0.625vw;
+}
+
+.seating-plan-identifier {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.seating-plan-seat {
+    width: 3.75vw;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.seating-plan-footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: 6.667vh;
+    padding: 0 2.5vw;
+    gap: 1.667vw;
+    border-top: 1px solid var(--tumaet-ui-border-color);
+    color: var(--tumaet-ui-muted-color);
+    font-size: 2.037vh;
+}
+
+.seating-plan-sort-note {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.seating-plan-footer-meta {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 1.667vw;
+    min-width: 0;
+}
+
+/* A long label range (login names in particular) must not push the controls off the stage. */
+.seating-plan-next {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.seating-plan-controls {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.417vw;
+}
+
+.seating-plan-control {
+    box-sizing: border-box;
+    width: 4.444vh;
+    height: 4.444vh;
+    padding: 0;
+}
+
+.seating-plan-offline {
+    position: absolute;
+    top: 10.37vh;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 1.111vh 2.5vw;
+    background: var(--tumaet-ui-state-warning);
+    color: var(--tumaet-ui-state-warning-contrast);
+    font-size: 2.037vh;
+    font-weight: 600;
+}
+
+.seating-plan-state {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2.222vh;
+    padding: 0 2.5vw;
+    text-align: center;
+}
+
+.seating-plan-state-message {
+    margin: 0;
+    font-size: 3.704vh;
+    font-weight: 700;
+}
+
+.seating-plan-back {
+    color: var(--tumaet-ui-accent-color);
+    font-size: 2.222vh;
+}
