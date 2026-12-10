@@ -300,7 +300,7 @@ public class MetisGenerationDispatchService {
             return 0;
         }
         try {
-            return insertChecks(exerciseId, candidates);
+            return insertChecks(candidates);
         }
         catch (DataIntegrityViolationException | ConcurrencyFailureException firstFailure) {
             log.info("Another node created Metis checks of exercise {} at the same time; reading the missing ones again", exerciseId);
@@ -309,7 +309,7 @@ public class MetisGenerationDispatchService {
                 return 0;
             }
             try {
-                return insertChecks(exerciseId, remaining);
+                return insertChecks(remaining);
             }
             catch (DataIntegrityViolationException | ConcurrencyFailureException secondFailure) {
                 log.warn("Could not create the missing Metis checks of exercise {}; the next sweep creates them", exerciseId, secondFailure);
@@ -319,18 +319,12 @@ public class MetisGenerationDispatchService {
     }
 
     /**
-     * Inserts one fresh check per candidate, in the order of the participations. The checks of students without consent are created skipped, without a
-     * generation run that would log them, so their number is logged here with the reason.
+     * Inserts one fresh check per candidate, in the order of the participations.
      */
-    private int insertChecks(long exerciseId, List<MetisCheckCandidateDTO> candidates) {
+    private int insertChecks(List<MetisCheckCandidateDTO> candidates) {
         Set<Long> consenting = consentService.consentingUsers(candidates.stream().map(MetisCheckCandidateDTO::studentId).collect(Collectors.toSet()));
         List<MetisCheck> checks = candidates.stream().map(candidate -> newCheck(candidate, consenting.contains(candidate.studentId()))).toList();
-        int created = checkRepository.saveAll(checks).size();
-        long skipped = checks.stream().filter(check -> check.getStatus() == MetisCheckStatus.SKIPPED).count();
-        if (skipped > 0) {
-            log.info("Created {} of the {} new Metis checks of exercise {} as skipped ({})", skipped, created, exerciseId, MetisFailureReason.NO_AI_CONSENT);
-        }
-        return created;
+        return checkRepository.saveAll(checks).size();
     }
 
     private static MetisCheck newCheck(MetisCheckCandidateDTO candidate, boolean consents) {

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -92,6 +93,32 @@ class MetisAiConsentServiceTest {
     void shouldPresentTheGenericConsentReasonWithoutADecision() {
         assertThat(consentService(MetisProperties.Hosting.LOCAL).skipReasonFor(null)).isEqualTo("NO_AI_CONSENT");
         assertThat(consentService(MetisProperties.Hosting.CLOUD).skipReasonFor(null)).isEqualTo("NO_AI_CONSENT");
+    }
+
+    @ParameterizedTest(name = "{0} under {1} hosting is shown to staff as {2}")
+    @CsvSource({ "NO_AI, LOCAL, AI_OPTED_OUT", "NO_AI, CLOUD, AI_OPTED_OUT", ", LOCAL, AI_UNDECIDED", ", CLOUD, AI_UNDECIDED", "LOCAL_AI, CLOUD, CLOUD_AI_REQUIRED",
+            "LOCAL_AI, LOCAL, NO_AI_CONSENT", "CLOUD_AI, LOCAL, NO_AI_CONSENT", "CLOUD_AI, CLOUD, NO_AI_CONSENT" })
+    void shouldShowStaffTheDecisionThatKeepsACheckSkipped(AiSelectionDecision decision, MetisProperties.Hosting hosting, String expected) {
+        assertThat(consentService(hosting).staffSkipReasonFor(decision)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldLookUpTheDecisionsOfManySkippedStudentsInOneQuery() {
+        when(userAiPreferenceService.findDecisions(anyCollection()))
+                .thenReturn(Map.of(1L, AiSelectionDecision.NO_AI, 2L, AiSelectionDecision.LOCAL_AI, 3L, AiSelectionDecision.CLOUD_AI));
+        Set<Long> studentIds = Set.of(1L, 2L, 3L, 4L);
+
+        Map<Long, String> reasons = consentService(MetisProperties.Hosting.CLOUD).staffSkipReasons(studentIds);
+
+        assertThat(reasons).containsExactlyInAnyOrderEntriesOf(Map.of(1L, "AI_OPTED_OUT", 2L, "CLOUD_AI_REQUIRED", 3L, "NO_AI_CONSENT", 4L, "AI_UNDECIDED"));
+        verify(userAiPreferenceService, times(1)).findDecisions(studentIds);
+        verifyNoMoreInteractions(userAiPreferenceService);
+    }
+
+    @Test
+    void shouldNotLookUpDecisionsWithoutASkippedStudent() {
+        assertThat(consentService(MetisProperties.Hosting.LOCAL).staffSkipReasons(Set.of())).isEmpty();
+        verifyNoInteractions(userAiPreferenceService);
     }
 
     private MetisAiConsentService consentService(MetisProperties.Hosting hosting) {

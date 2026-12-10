@@ -240,9 +240,10 @@ is rated in the background. What counts depends on `artemis.metis.llm.hosting`:
 | **No AI** | skipped | skipped |
 | no choice yet | skipped | skipped |
 
-A skipped student gets no questions and causes no LLM call; the dashboard lists their check as skipped
-(`NO_AI_CONSENT`). The tab asks a student without a choice to make one, and tells a student who chose on-premise
-processing while the endpoint is a cloud service that Metis needs cloud consent. When a student later makes a choice
+A skipped student gets no questions and causes no LLM call. The dashboard lists their check as skipped and names the
+choice that keeps it from being generated: `AI_OPTED_OUT` for **No AI**, `AI_UNDECIDED` for no choice yet, and
+`CLOUD_AI_REQUIRED` for **On-premise** under `hosting: CLOUD`. The tab asks a student without a choice to make one, and
+tells a student who chose on-premise processing while the endpoint is a cloud service that Metis needs cloud consent. When a student later makes a choice
 that allows the endpoint, the check is queued again, at the latest when the student opens the tab.
 
 Set `hosting` to what the endpoint really is. `LOCAL` is right only for an endpoint on infrastructure your institution
@@ -433,17 +434,17 @@ refused the request; it is tried again after the next restart of the scheduling 
 ### Skipped and failed checks
 
 Instructors see the reason of every skipped or failed check on the dashboard, on the **Review questions** page and in
-the `failure_reason` column of the CSV export. The server log names it as well: the scheduling node logs
-`The Metis check 42 is skipped (NO_SUBMISSION)` or `The Metis check 42 failed (LLM_REJECTED)` when it generates a check,
-and the node that creates checks logs `Created 2 of the 30 new Metis checks of exercise 7 as skipped (NO_AI_CONSENT)`
-for the checks of students without consent, since no generation runs for them. **Generate missing questions** queues
-every failed check again, as well as checks skipped for missing consent or a closed window. A check skipped for a
-missing submission or missing own code stays skipped, because neither can change after the due date; only a change of
-the due date evaluates it again.
+the `failure_reason` column of the CSV export. For a check skipped for missing consent, they see the student's current
+AI choice in place of the stored `NO_AI_CONSENT`. **Generate missing questions** queues every failed check again, as
+well as checks skipped for missing consent or a closed window. A check skipped for a missing submission or missing own
+code stays skipped, because neither can change after the due date; only a change of the due date evaluates it again.
 
 | Code | Status | Meaning and what to do |
 | --- | --- | --- |
-| `NO_AI_CONSENT` | Skipped | The student's AI choice does not allow the endpoint. The check is queued again once the student makes a choice that allows it. |
+| `NO_AI_CONSENT` | Skipped | The student's AI choice did not allow the endpoint at generation time. The check is queued again once the student makes a choice that allows it. Instructors see one of the next three codes in its place, and `NO_AI_CONSENT` itself only for a student whose choice allows the endpoint by now, until the next poll of the scheduling node queues the check again. |
+| `AI_OPTED_OUT` | Skipped | Shown in place of `NO_AI_CONSENT`: the student chose **No AI**. Only the student can change that, in their account settings. |
+| `AI_UNDECIDED` | Skipped | Shown in place of `NO_AI_CONSENT`: the student has not chosen an AI option yet. The tab asks them for one while their window is open. |
+| `CLOUD_AI_REQUIRED` | Skipped | Shown in place of `NO_AI_CONSENT`: the student allows **On-premise** processing only, while the endpoint of the preset is a cloud service (`hosting: CLOUD`). The tab asks them for cloud consent while their window is open. |
 | `NO_SUBMISSION` | Skipped | No submission before the effective due date. |
 | `NO_OWN_CODE` | Skipped | The student changed no own code: nothing at all, or only tests, build files, documentation or whitespace. |
 | `WINDOW_CLOSED` | Skipped | At generation time, the student's window had ended, was empty because of an extension past its end, or left less time than the shortest time limit of a question. Changing a window of the exercise queues such checks again, and so does the student's next look at the tab once their window has time again, for instance after a move to a tutorial group with a later window. |

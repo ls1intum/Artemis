@@ -504,14 +504,13 @@ public class MetisQuestionGenerationService {
 
     /**
      * Ends a generation without questions. The write is guarded by the generating state and the claim of the run, so a check that was reset, claimed again or
-     * deleted meanwhile stays as it is. A skip is logged with its reason at info level, like a failure, so the log of a production server tells why a
-     * student got no questions.
+     * deleted meanwhile stays as it is.
      */
     private Outcome end(Run run, MetisCheckStatus status, MetisFailureReason reason, @Nullable String commitHash) {
         long checkId = run.checkId();
         checkRepository.markUnavailable(checkId, status, reason.name(), commitHash, run.startedAt(), run.dueDate(), run.claim());
         if (status == MetisCheckStatus.SKIPPED) {
-            log.info("The Metis check {} is skipped ({})", checkId, reason);
+            log.debug("The Metis check {} is skipped ({})", checkId, reason);
             return Outcome.SKIPPED;
         }
         log.info("The Metis check {} failed ({})", checkId, reason);

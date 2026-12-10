@@ -28,6 +28,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus;
 import de.tum.cit.aet.artemis.metis.domain.MetisExerciseConfig;
+import de.tum.cit.aet.artemis.metis.domain.MetisFailureReason;
 import de.tum.cit.aet.artemis.metis.domain.MetisGroupWindow;
 import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
 import de.tum.cit.aet.artemis.metis.dto.MetisCheckDTO;
@@ -52,8 +53,12 @@ import de.tum.cit.aet.artemis.metis.repository.MetisQuestionRepository;
  * date. Questions are listed only for checks whose questions belong to the current generation (in review, ready, in progress or completed): a check that went
  * back into the queue still holds the questions of its earlier run until its next run deletes them, and so does one whose run failed unexpectedly before.
  * <p>
+ * A check skipped for missing consent shows the student's current AI decision as its reason (opted out, undecided, or local AI only under a cloud model)
+ * instead of the stored {@code NO_AI_CONSENT}, so that instructors see what keeps the check from being generated.
+ * <p>
  * The summary is computed from the rows with the rules of the client's review page, so that the tiles, the review page and the table never disagree. The
- * dashboard and the export read everything with the same six statements, however many students the exercise has.
+ * dashboard and the export read everything with the same statements, however many students the exercise has: six, and a seventh for the AI decisions while
+ * a check is skipped for missing consent.
  */
 @Conditional(MetisEnabled.class)
 @Lazy
@@ -115,13 +120,16 @@ public class MetisDashboardService {
 
     private final MetisWindowService windowService;
 
+    private final MetisAiConsentService consentService;
+
     public MetisDashboardService(MetisExerciseConfigRepository configRepository, MetisGroupWindowRepository groupWindowRepository, MetisCheckRepository checkRepository,
-            MetisQuestionRepository questionRepository, MetisWindowService windowService) {
+            MetisQuestionRepository questionRepository, MetisWindowService windowService, MetisAiConsentService consentService) {
         this.configRepository = configRepository;
         this.groupWindowRepository = groupWindowRepository;
         this.checkRepository = checkRepository;
         this.questionRepository = questionRepository;
         this.windowService = windowService;
+        this.consentService = consentService;
     }
 
     /**
@@ -199,9 +207,10 @@ public class MetisDashboardService {
     }
 
     /**
-     * Reads everything the dashboard of an exercise shows with six statements, however many students it has: the configuration, the facts about the exercise,
-     * the windows of the tutorial groups, the checks with their students, all questions of the exercise, and the registrations in the tutorial groups of the
-     * course (left out for an exercise without a course).
+     * Reads everything the dashboard of an exercise shows with at most seven statements, however many students it has: the configuration, the facts about the
+     * exercise, the windows of the tutorial groups, the checks with their students, all questions of the exercise, the registrations in the tutorial groups of
+     * the course (left out for an exercise without a course), and the AI decisions of the students whose checks are skipped for missing consent (left out
+     * while there is none).
      */
     private DashboardData load(long exerciseId) {
         MetisExerciseConfig config = configRepository.findById(exerciseId).orElse(null);
@@ -211,14 +220,25 @@ public class MetisDashboardService {
         Map<Long, List<MetisQuestion>> questionsByCheck = questionRepository.findAllByExerciseId(exerciseId).stream().collect(Collectors.groupingBy(MetisQuestion::getCheckId));
         Long courseId = facts != null ? facts.courseId() : null;
         Map<Long, String> groupTitles = windowService.tutorialGroupTitlesByStudent(courseId, groupWindows);
-        List<MetisDashboardRowDTO> rows = checks.stream().map(check -> toRow(check, questionsByCheck, groupTitles)).toList();
+        Map<Long, String> consentReasons = consentService
+                .staffSkipReasons(checks.stream().filter(MetisDashboardService::isSkippedForMissingConsent).map(MetisParticipationRowDTO::studentId).collect(Collectors.toSet()));
+        List<MetisDashboardRowDTO> rows = checks.stream().map(check -> toRow(check, questionsByCheck, groupTitles, consentReasons)).toList();
         return new DashboardData(facts, rows, MetisWindowService.latestWindowEnd(config, groupWindows));
     }
 
     /**
-     * One row of the dashboard. The name of the student falls back to the login when the account has no name.
+     * Whether a check is skipped because its student's AI decision did not allow the model at generation time.
      */
-    private static MetisDashboardRowDTO toRow(MetisParticipationRowDTO check, Map<Long, List<MetisQuestion>> questionsByCheck, Map<Long, String> groupTitles) {
+    private static boolean isSkippedForMissingConsent(MetisParticipationRowDTO check) {
+        return check.status() == MetisCheckStatus.SKIPPED && MetisFailureReason.NO_AI_CONSENT.name().equals(check.failureReason());
+    }
+
+    /**
+     * One row of the dashboard. The name of the student falls back to the login when the account has no name, and a check skipped for missing consent shows
+     * the reason for the student's current AI decision.
+     */
+    private static MetisDashboardRowDTO toRow(MetisParticipationRowDTO check, Map<Long, List<MetisQuestion>> questionsByCheck, Map<Long, String> groupTitles,
+            Map<Long, String> consentReasons) {
         List<MetisQuestionDTO> questions = List.of();
         if (STATES_WITH_QUESTIONS.contains(check.status())) {
             List<MetisQuestion> storedQuestions = questionsByCheck.getOrDefault(check.checkId(), List.of());
@@ -226,7 +246,8 @@ public class MetisDashboardService {
         }
         String studentName = Objects.requireNonNullElse(User.displayName(check.firstName(), check.lastName(), check.studentLogin()), check.studentLogin());
         String groupTitle = groupTitles.get(check.studentId());
-        return new MetisDashboardRowDTO(check.participationId(), studentName, check.studentLogin(), groupTitle, MetisCheckDTO.of(check), questions);
+        String failureReason = isSkippedForMissingConsent(check) ? consentReasons.get(check.studentId()) : check.failureReason();
+        return new MetisDashboardRowDTO(check.participationId(), studentName, check.studentLogin(), groupTitle, MetisCheckDTO.of(check, failureReason), questions);
     }
 
     /**

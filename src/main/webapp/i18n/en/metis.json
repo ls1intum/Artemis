@@ -69,7 +69,9 @@
                 "NOT_ENABLED": "The check is not enabled",
                 "WINDOW_CLOSED": "The answer window had already closed",
                 "NOT_ELIGIBLE": "Only students of the course take part",
-                "CLOUD_AI_REQUIRED": "Cloud AI consent needed"
+                "CLOUD_AI_REQUIRED": "On-premise AI only, but Metis uses a cloud model",
+                "AI_OPTED_OUT": "Opted out of AI features",
+                "AI_UNDECIDED": "No AI Experience chosen yet"
             },
             "settings": {
                 "enabled": "Comprehension check is enabled",

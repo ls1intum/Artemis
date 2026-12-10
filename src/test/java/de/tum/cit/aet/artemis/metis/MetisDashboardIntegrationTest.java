@@ -142,7 +142,7 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
         exerciseRepository.save(stored);
         exerciseUtilService.updateExerciseDueDate(exerciseId, DUE);
         // The fixture seeds cloud AI consent only for accounts without any decision, so a decision a method changed would otherwise reach the next one
-        for (int student = 1; student <= 3; student++) {
+        for (int student = 1; student <= 4; student++) {
             userUtilService.setAiSelectionDecision(user("student" + student), AiSelectionDecision.CLOUD_AI);
         }
         freezeClockAt(NOW);
@@ -243,6 +243,50 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
             // student7 and student10 have no questions yet. (2 + 5 + 4) / 3 rounds to 3.7
             var expectedSummary = new MetisDashboardSummaryDTO(10, 2, 1, 5, 2, 1, 3.7, 2, WINDOW_END.plusHours(2));
             assertThat(summary).usingRecursiveComparison(SAME_INSTANTS).isEqualTo(expectedSummary);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldShowTheCurrentAiDecisionOfAStudentWhoseCheckIsSkippedForMissingConsent() throws Exception {
+            userUtilService.setAiSelectionDecision(user("student1"), AiSelectionDecision.NO_AI);
+            userUtilService.clearAiSelectionDecision(user("student2"));
+            userUtilService.setAiSelectionDecision(user("student4"), AiSelectionDecision.NO_AI);
+            MetisCheck optedOut = unavailableCheck("student1", MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT);
+            unavailableCheck("student2", MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT);
+            // student3 allows cloud AI by now, so the check keeps its stored reason until the next poll puts it back into the queue
+            unavailableCheck("student3", MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT);
+            // Only a skip for missing consent names the decision; any other reason stays as stored, whatever the student decided
+            unavailableCheck("student4", MetisCheckStatus.SKIPPED, MetisFailureReason.NO_SUBMISSION);
+
+            List<MetisDashboardRowDTO> rows = getDashboard().rows();
+
+            assertThat(rows).extracting(row -> row.check().failureReason()).containsExactly(MetisFailureReason.AI_OPTED_OUT.name(), MetisFailureReason.AI_UNDECIDED.name(),
+                    MetisFailureReason.NO_AI_CONSENT.name(), MetisFailureReason.NO_SUBMISSION.name());
+            // The decision is only shown: the stored reason stays the one the requeue on consent looks for
+            assertThat(reload(optedOut).getFailureReason()).isEqualTo(MetisFailureReason.NO_AI_CONSENT.name());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldReadTheAiDecisionsOfTheSkippedStudentsWithOneStatementForOneAndForThreeStudents() throws Exception {
+            userUtilService.setAiSelectionDecision(user("student1"), AiSelectionDecision.NO_AI);
+            unavailableCheck("student1", MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT);
+            // The first request of a user may load what later requests find in a cache
+            getDashboard();
+            queryInterceptor.startQueryCount();
+            getDashboard();
+            long statementsForOneStudent = queryInterceptor.getQueryCount();
+            userUtilService.setAiSelectionDecision(user("student2"), AiSelectionDecision.NO_AI);
+            userUtilService.clearAiSelectionDecision(user("student3"));
+            unavailableCheck("student2", MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT);
+            unavailableCheck("student3", MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT);
+
+            MetisDashboardDTO dashboard = assertThatDb(() -> getDashboard()).hasBeenCalledTimes(statementsForOneStudent);
+
+            assertThat(dashboard.rows()).extracting(row -> row.check().failureReason()).containsExactly(MetisFailureReason.AI_OPTED_OUT.name(),
+                    MetisFailureReason.AI_OPTED_OUT.name(), MetisFailureReason.AI_UNDECIDED.name());
+            List<String> statements = queryInterceptor.getStatements().stream().map(sql -> sql.toLowerCase(Locale.ROOT)).toList();
+            assertThat(statements).filteredOn(sql -> sql.contains("user_ai_preference")).hasSize(1);
         }
 
         @Test
@@ -390,6 +434,19 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
             assertThat(skippedLine.get("failure_reason")).isEqualTo(MetisFailureReason.NO_SUBMISSION.name());
             assertThat(skippedLine.get("commit_hash")).isEmpty();
             assertThat(QUESTION_COLUMNS).allSatisfy(column -> assertThat(skippedLine.get(column)).as(column).isEmpty());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldExportTheCurrentAiDecisionOfAStudentWhoseCheckIsSkippedForMissingConsent() throws Exception {
+            userUtilService.setAiSelectionDecision(user("student1"), AiSelectionDecision.NO_AI);
+            userUtilService.clearAiSelectionDecision(user("student2"));
+            unavailableCheck("student1", MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT);
+            unavailableCheck("student2", MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT);
+
+            List<CSVRecord> records = lines(export()).records();
+
+            assertThat(records).extracting(line -> line.get("failure_reason")).containsExactly(MetisFailureReason.AI_OPTED_OUT.name(), MetisFailureReason.AI_UNDECIDED.name());
         }
 
         @Test

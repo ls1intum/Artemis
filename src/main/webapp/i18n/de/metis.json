@@ -69,7 +69,9 @@
                 "NOT_ENABLED": "Die Prüfung ist nicht aktiviert",
                 "WINDOW_CLOSED": "Das Antwortfenster war bereits geschlossen",
                 "NOT_ELIGIBLE": "Nur Studierende des Kurses nehmen teil",
-                "CLOUD_AI_REQUIRED": "Zustimmung zu Cloud-KI nötig"
+                "CLOUD_AI_REQUIRED": "Nur lokale KI erlaubt, Metis nutzt aber ein Cloud-Modell",
+                "AI_OPTED_OUT": "KI-Funktionen abgelehnt",
+                "AI_UNDECIDED": "Noch keine KI-Erfahrung gewählt"
             },
             "settings": {
                 "enabled": "Verständnisprüfung ist aktiviert",

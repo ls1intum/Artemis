@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.metis.service;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -100,5 +101,41 @@ public class MetisAiConsentService {
             return MetisFailureReason.CLOUD_AI_REQUIRED.name();
         }
         return MetisFailureReason.NO_AI_CONSENT.name();
+    }
+
+    /**
+     * The reasons staff see for checks skipped for missing consent, from the current decisions of their students, looked up in one query. The stored reason
+     * {@code NO_AI_CONSENT} only says that the decision at generation time did not allow the model; staff see which decision it is.
+     *
+     * @param studentIds the students whose checks are skipped for missing consent
+     * @return the reason to show for each of these students, as {@link #staffSkipReasonFor} gives it
+     */
+    public Map<Long, String> staffSkipReasons(Set<Long> studentIds) {
+        if (studentIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, AiSelectionDecision> decisions = userAiPreferenceService.findDecisions(studentIds);
+        return studentIds.stream().collect(Collectors.toMap(Function.identity(), studentId -> staffSkipReasonFor(decisions.get(studentId))));
+    }
+
+    /**
+     * The reason staff see for a check skipped for missing consent: {@code AI_OPTED_OUT} for a student who opted out of AI, {@code AI_UNDECIDED} for one who
+     * has not decided yet, and {@code CLOUD_AI_REQUIRED} for one who allowed local AI only while the model is a cloud service. A student whose decision allows
+     * the model by now keeps the stored {@code NO_AI_CONSENT}: the next sweep of the scheduling node, or their next look at the check, puts it back into the
+     * queue. The student view presents the reason with {@link #skipReasonFor} instead, because the client tells a student who opted out apart by their own
+     * account.
+     *
+     * @param decision the student's current decision, null if they have not decided
+     * @return the code of the reason
+     */
+    public String staffSkipReasonFor(@Nullable AiSelectionDecision decision) {
+        if (decision == null) {
+            return MetisFailureReason.AI_UNDECIDED.name();
+        }
+        return switch (decision) {
+            case NO_AI -> MetisFailureReason.AI_OPTED_OUT.name();
+            case LOCAL_AI -> hosting == MetisProperties.Hosting.CLOUD ? MetisFailureReason.CLOUD_AI_REQUIRED.name() : MetisFailureReason.NO_AI_CONSENT.name();
+            case CLOUD_AI -> MetisFailureReason.NO_AI_CONSENT.name();
+        };
     }
 }

@@ -22,11 +22,12 @@ public record MetisCheckDTO(@NotNull long id, @NotNull long participationId, @No
     /**
      * Maps the check columns of a dashboard row.
      *
-     * @param row the projection of a check together with its participation and student
+     * @param row           the projection of a check together with its participation and student
+     * @param failureReason the reason to show, which for a check skipped for missing consent names the student's current AI decision instead of the stored one
      * @return the check of that row
      */
-    public static MetisCheckDTO of(MetisParticipationRowDTO row) {
-        return new MetisCheckDTO(row.checkId(), row.participationId(), row.status(), row.commitHash(), row.llmModel(), row.promptVersion(), row.failureReason(), row.generatedAt(),
+    public static MetisCheckDTO of(MetisParticipationRowDTO row, @Nullable String failureReason) {
+        return new MetisCheckDTO(row.checkId(), row.participationId(), row.status(), row.commitHash(), row.llmModel(), row.promptVersion(), failureReason, row.generatedAt(),
                 row.startedAt(), row.completedAt());
     }
 }
