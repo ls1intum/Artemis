@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { ActivatedRoute, NavigationEnd, Params, Router } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, UrlCreationOptions } from '@angular/router';
 import { Location } from '@angular/common';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { filter, skip, take } from 'rxjs/operators';
@@ -123,10 +123,10 @@ export class ArtemisNavigationUtilService {
     /**
      * Opens the target page in a new tab
      * @param route the target route
-     * @param params the query params of the target route
+     * @param options the URL creation options of the target route, e.g. its query params
      */
-    routeInNewTab(route: unknown[], params?: Params): void {
-        const url = this.router.serializeUrl(this.router.createUrlTree(route, params));
+    routeInNewTab(route: unknown[], options?: UrlCreationOptions): void {
+        const url = this.router.serializeUrl(this.router.createUrlTree(route, options));
         window.open(url, '_blank');
     }
 }
