@@ -99,6 +99,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUnitCompetencyDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO;
@@ -409,7 +410,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency(9L)));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(counted, uncounted, excluded)));
         when(materialService.slideCount(uncounted)).thenReturn(new SlideCount(9, "fp-1"));
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, 17), record(6L, "fp-1", false), record(7L, "fp-1", true, 30)));
+        when(lectureUnitRepository.findSummariesByCourseId(5L)).thenReturn(List.of(new QuizQuestionPoolLectureUnitSummaryDTO(4L, false, 17, null),
+                new QuizQuestionPoolLectureUnitSummaryDTO(6L, false, null, null), new QuizQuestionPoolLectureUnitSummaryDTO(7L, true, 30, null)));
         when(settingsService.getSettings(5L)).thenReturn(TEN_MEDIUM_SINGLE_CHOICE);
 
         QuizQuestionPoolPlanDTO plan = service.plan(course);
