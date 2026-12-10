@@ -240,7 +240,7 @@
                 "cancel": "Cancel",
                 "regenerate": "Regenerate",
                 "regenerating": "Regenerating…",
-                "regenerated": "New question generated (regeneration_count = {{ count }})",
+                "regenerated": "New question generated (regenerated {{ count }}×)",
                 "approved": "Approved",
                 "awaiting": "{{ count }} awaiting review",
                 "released": "{{ count }} released",
