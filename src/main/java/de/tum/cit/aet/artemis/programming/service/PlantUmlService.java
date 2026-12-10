@@ -63,7 +63,10 @@ public class PlantUmlService {
     private static final Pattern PRAGMA_LAYOUT_DIRECTIVE = Pattern.compile("(?m)^\\s*!pragma\\s+layout\\b");
 
     /** A preprocessor directive other than the selection of a theme or a pragma. Diagrams are plain descriptions; variables, includes, loops and procedures are not supported. */
-    private static final Pattern UNSUPPORTED_DIRECTIVE = Pattern.compile("(?im)^\\s*!(?!(?:theme|pragma)\\b)");
+    private static final Pattern UNSUPPORTED_DIRECTIVE = Pattern.compile("(?i)^[\\s\\p{Z}\\uFEFF]*!(?!(?:theme|pragma)\\b)");
+
+    /** A block comment, which may precede a directive on the same line and may span lines. */
+    private static final Pattern BLOCK_COMMENT = Pattern.compile("/'.*?'/", Pattern.DOTALL);
 
     private static final Pattern START_UML_DIRECTIVE = Pattern.compile("(?im)^\\s*@startuml\\b");
 
@@ -162,7 +165,7 @@ public class PlantUmlService {
         if (plantUml.length() > 10000) {
             throw new IllegalArgumentException("Cannot parse plantUml input longer than 10.000 characters");
         }
-        if (UNSUPPORTED_DIRECTIVE.matcher(plantUml).find()) {
+        if (BLOCK_COMMENT.matcher(plantUml).replaceAll("").lines().anyMatch(line -> UNSUPPORTED_DIRECTIVE.matcher(line).find())) {
             throw new BadRequestAlertException("Only the directives !theme and !pragma are supported in a diagram", "plantUml", "unsupportedDirective");
         }
 
