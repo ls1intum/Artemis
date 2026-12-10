@@ -310,6 +310,24 @@ public class StudentExam extends AbstractAuditingEntity {
     }
 
     /**
+     * Whether the content of the exam is currently withheld from the student: in a real exam with a later date for the submission overview, an attempt that was handed in, or
+     * whose working time including the grace period is over, shows its content again only once the overview is visible.
+     *
+     * @return true if the content is withheld until the submission overview is visible
+     */
+    @JsonIgnore
+    public boolean isContentWithheldUntilSummary() {
+        if (Boolean.TRUE.equals(testRun) || exam == null || !exam.getExamMode().isReal() || exam.isExamSummaryPublished()) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(submitted)) {
+            return true;
+        }
+        ZonedDateTime end = workingTime == null || exam.getStartDate() == null ? null : getIndividualEndDateWithGracePeriod();
+        return end != null && ZonedDateTime.now().isAfter(end);
+    }
+
+    /**
      * Returns the individual exam end date taking the working time of this student exam into account and the grace period set for this exam
      *
      * @return the ZonedDateTime that marks the exam end for this student, including the exam's grace period, or null for practice exams with undefined startedDate

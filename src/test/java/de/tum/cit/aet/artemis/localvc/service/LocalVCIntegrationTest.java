@@ -340,6 +340,23 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     }
 
     @Test
+    void testAuthorizeUserOverSsh_offlineIDENotAllowed() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        programmingExercise.setAllowOfflineIde(false);
+        programmingExerciseRepository.save(programmingExercise);
+        var exercise = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
+        var repositoryUri = new LocalVCRepositoryUri(localVCBaseUri, projectKey1, assignmentRepositorySlug);
+
+        for (RepositoryActionType action : List.of(RepositoryActionType.READ, RepositoryActionType.WRITE)) {
+            assertThatExceptionOfType(LocalVCForbiddenException.class)
+                    .isThrownBy(() -> localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(student1Login), exercise, action, repositoryUri, true));
+        }
+        // Teaching assistants and higher can still use git.
+        assertThat(localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(tutor1Login), exercise, RepositoryActionType.READ, repositoryUri, true))
+                .isPresent();
+    }
+
+    @Test
     void testFetchPush_assignmentRepository_student_noParticipation() throws GitAPIException, IOException, URISyntaxException {
         // Create a new repository, but don't create a participation for student2.
         String repositorySlug = projectKey1.toLowerCase(Locale.ROOT) + "-" + student2Login;

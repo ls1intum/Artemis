@@ -511,7 +511,9 @@ public class StudentExamResource {
         if (history.isEmpty()) {
             throw new EntityNotFoundException("StudentExam", studentExam.getId());
         }
-        var examLiveEvents = history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
+        // The events repeat content of the exam, such as changed problem statements, so they follow the conduction: none while the content is withheld.
+        var examLiveEvents = studentExam.isContentWithheldUntilSummary() ? List.<ExamLiveEventBaseDTO>of()
+                : history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
         var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
         var deadline = history.getFirst().individualEndDate();
         if (deadline != null) {
