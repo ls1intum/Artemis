@@ -29,9 +29,17 @@ final class EntryLimitTreeFilter extends TreeFilter {
     @Override
     public boolean include(TreeWalk walker) throws MissingObjectException, IncorrectObjectTypeException, IOException {
         if (++visitedEntries > maxEntries) {
-            throw new IOException("The tree of the commit has more than " + maxEntries + " entries.");
+            throw new LimitExceededException("The tree of the commit has more than " + maxEntries + " entries.");
         }
         return delegate.include(walker);
+    }
+
+    /** Signals that a tree has more entries than the limit, so that a caller can tell it apart from a failure to read the repository. */
+    static final class LimitExceededException extends IOException {
+
+        LimitExceededException(String message) {
+            super(message);
+        }
     }
 
     @Override
