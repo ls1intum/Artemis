@@ -23,6 +23,16 @@
     white-space: nowrap;
 }
 
+/**
+ * The select sizes itself from its content, so an empty option list collapsed the trigger to its chevron and the
+ * option panel to the same width ("No item available" wrapping over three lines). A minimum width keeps the control
+ * readable while the context loads and whenever the room labels are short.
+ */
+.projector-views-room-select {
+    min-width: 18rem;
+    max-width: 24rem;
+}
+
 .projector-views-state {
     display: flex;
     align-items: center;
