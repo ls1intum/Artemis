@@ -213,21 +213,17 @@ describe('ProjectorViewsComponent', () => {
         expect(page().loading()).toBe(false);
         expect(page().loadError()).toBe('generic');
         expect(query('projector-views-error')).toBeTruthy();
-        expect(query('projector-views-retry')).toBeTruthy();
+        expect(query('projector-views-retry')).toBeNull();
     });
 
-    it('should not request the context when retry is clicked after an invalid route id', () => {
+    it('should not offer a retry for a route id that a new attempt cannot fix', () => {
         routeParams = { courseId: '3', examId: '0' };
 
         createPage();
-        const retry = query('projector-views-retry');
-        expect(retry).toBeTruthy();
 
-        retry.nativeElement.click();
-        fixture!.detectChanges();
-
+        expect(query('projector-views-error')).toBeTruthy();
+        expect(query('projector-views-retry')).toBeNull();
         expect(api.getSupervisionContext).not.toHaveBeenCalled();
-        expect(page().loadError()).toBe('generic');
     });
 
     it('should leave the inline states untouched when the session expired', () => {

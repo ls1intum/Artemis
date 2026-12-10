@@ -25,7 +25,7 @@
     </div>
 } @else if (loadError()) {
     <tumaet-ui-empty-state class="projector-views-state" data-testid="projector-views-error" variant="plain" [title]="loadErrorTitleKey() | artemisTranslate">
-        @if (loadError() === 'generic') {
+        @if (loadError() === 'generic' && courseId() !== undefined && examId() !== undefined) {
             <ng-template tumAetUiEmptyStateActions>
                 <button type="button" tumAetUiButton data-testid="projector-views-retry" (click)="retry()">
                     {{ 'artemisApp.examSupervision.retry' | artemisTranslate }}
