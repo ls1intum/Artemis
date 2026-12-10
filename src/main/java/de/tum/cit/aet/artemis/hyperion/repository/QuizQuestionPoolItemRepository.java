@@ -61,6 +61,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
                 AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED
                 AND item.materialChanged = FALSE
                 AND item.question IS NOT NULL
+                AND item.selectionCount = 0
                 AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
                     OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
             """;

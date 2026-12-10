@@ -370,6 +370,15 @@ class DataExportCreationServiceTest extends AbstractSpringIntegrationJenkinsLoca
 
     private Exam prepareExamDataWithResultPublicationDateInTheFuture() throws Exception {
         var exam = prepareExamDataForDataExportCreation("examNoResults");
+        // the automatic result of a programming exercise follows the release date of the results as well
+        long userId = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
+        var programmingSubmissions = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam.getId()).getExerciseGroups().stream()
+                .flatMap(group -> group.getExercises().stream()).filter(ProgrammingExercise.class::isInstance)
+                .flatMap(exercise -> studentParticipationTestRepository.findByExerciseIdAndStudentIdWithEagerSubmissionsResultsAndFeedbacks(exercise.getId(), userId).stream())
+                .flatMap(participation -> participation.getSubmissions().stream()).toList();
+        assertThat(programmingSubmissions).isNotEmpty();
+        programmingSubmissions
+                .forEach(submission -> participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC, null, 80.0, true, ZonedDateTime.now().minusMinutes(1)));
         exam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
         return examRepository.save(exam);
     }

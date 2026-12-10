@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -658,12 +659,16 @@ class Lti13ServiceTest {
 
         result.addFeedback(feedback1);
         result.addFeedback(feedback2);
+        // feedback that the learner cannot read in Artemis is not part of the comment
+        result.addFeedback(new Feedback().detailText("Never shown").visibility(Visibility.NEVER));
+        result.addFeedback(new Feedback().detailText("Shown after the due date").visibility(Visibility.AFTER_DUE_DATE));
 
         State state = getValidStateForNewResult(result);
 
         LtiResourceLaunch launch = state.ltiResourceLaunch;
         User user = state.user();
         Exercise exercise = state.exercise();
+        exercise.setDueDate(ZonedDateTime.now().plusDays(1));
         StudentParticipation participation = state.participation();
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         course.setOnlineCourse(true);
