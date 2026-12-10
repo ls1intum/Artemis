@@ -1,5 +1,11 @@
-import { Route } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRouteSnapshot, CanActivateFn, Route, Router, RouterStateSnapshot } from '@angular/router';
+import { Observable, firstValueFrom, of } from 'rxjs';
 import routes from 'app/app.routes';
+import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
+import { SeatingPlanWindowComponent } from 'app/exam/manage/supervision/seating-plan/seating-plan-window.component';
+import { IS_AT_LEAST_EDITOR } from 'app/foundation/constants/authority.constants';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 
 describe('app.routes', () => {
     function findRoute(path: string): Route | undefined {
@@ -37,6 +43,57 @@ describe('app.routes', () => {
             expect(managementRoutes[0]?.pathMatch).toBe('full');
             expect(managementRoutes[0]?.redirectTo).toBe('courses');
             expect(managementRoutes[1]?.loadChildren).toBeDefined();
+        });
+    });
+
+    describe('seating-plan projector window', () => {
+        const PROJECTOR_PATH = 'course-management/:courseId/exams/:examId/supervision/seating-plan';
+        const projectorRoute = findRoute(PROJECTOR_PATH);
+
+        it('resolves to the seating-plan window component', async () => {
+            expect(projectorRoute).toBeDefined();
+            const component = await (projectorRoute!.loadComponent as () => Promise<unknown>)();
+
+            expect(component).toBe(SeatingPlanWindowComponent);
+        });
+
+        it('is placed before both lazy course-management entries', () => {
+            const projectorIndex = routes.indexOf(projectorRoute!);
+            const lazyManagementRoutes = routes.filter((route) => route.path === 'course-management' && !!route.loadChildren);
+            const lazyExamRoutes = routes.filter((route) => route.path === 'course-management/:courseId/exams');
+
+            expect(projectorIndex).toBeGreaterThan(-1);
+            expect(lazyManagementRoutes).toHaveLength(1);
+            expect(lazyExamRoutes).toHaveLength(1);
+            expect(projectorIndex).toBeLessThan(routes.indexOf(lazyManagementRoutes[0]));
+            expect(projectorIndex).toBeLessThan(routes.indexOf(lazyExamRoutes[0]));
+        });
+
+        it('hides the shell and the global overlays for an editor', () => {
+            expect(projectorRoute?.data?.['authorities']).toEqual(IS_AT_LEAST_EDITOR);
+            expect(projectorRoute?.data?.['showSkeleton']).toBe(false);
+            expect(projectorRoute?.data?.['usesModuleBackground']).toBe(false);
+            expect(projectorRoute?.data?.['hidePageRibbon']).toBe(true);
+            expect(projectorRoute?.data?.['hideGlobalOverlays']).toBe(true);
+        });
+
+        it('guards the route with the user access check and the exam supervision feature toggle', async () => {
+            expect(projectorRoute?.canActivate).toHaveLength(2);
+            expect(projectorRoute?.canActivate?.[0]).toBe(UserRouteAccessService);
+            expect(typeof projectorRoute?.canActivate?.[1]).toBe('function');
+
+            const getFeatureToggleActive = vi.fn().mockReturnValue(of(true));
+            TestBed.configureTestingModule({
+                providers: [
+                    { provide: FeatureToggleService, useValue: { getFeatureToggleActive } },
+                    { provide: Router, useValue: { createUrlTree: vi.fn() } },
+                ],
+            });
+            const guard = projectorRoute!.canActivate![1] as CanActivateFn;
+            const result = TestBed.runInInjectionContext(() => guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)) as Observable<boolean>;
+
+            await expect(firstValueFrom(result)).resolves.toBe(true);
+            expect(getFeatureToggleActive).toHaveBeenCalledWith(FeatureToggle.ExamSupervision);
         });
     });
 });
