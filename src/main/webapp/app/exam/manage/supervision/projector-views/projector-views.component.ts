@@ -138,6 +138,7 @@ export class ProjectorViewsComponent {
     private load(): void {
         const courseId = this.courseId();
         const examId = this.examId();
+        // Reachable after a reconnect on a URL whose ids were never read: onConnectionState calls load() again.
         if (courseId === undefined || examId === undefined) {
             return;
         }
