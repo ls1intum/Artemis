@@ -1010,6 +1010,7 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
 
         @Test
         void shouldOpenAQuestionOrCompleteTheCheckOnlyWhileItIsInProgressWithoutAnOpenQuestion() {
+            enable(exercise, null, null);
             MetisCheck started = check("student1", MetisCheckStatus.IN_PROGRESS);
             MetisQuestion first = mainQuestion(started, 1);
             MetisQuestion second = mainQuestion(started, 2);
@@ -1018,27 +1019,27 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
             questionRepository.markShown(first.getId(), DUE);
 
             // While the first question is open, no other one opens and the check does not complete
-            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(1), 1)).isFalse();
-            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(started, first, 3, DUE.plusMinutes(1)), 1)).isFalse();
+            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(1), 1, exercise.getId(), config -> true)).isFalse();
+            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(started, first, 3, DUE.plusMinutes(1)), 1, exercise.getId(), config -> true)).isFalse();
             assertThat(checkRepository.completeIfNoQuestionIsOpen(started.getId(), DUE.plusMinutes(1), 1)).isFalse();
             // A check that is not in progress takes none of these steps
-            assertThat(questionRepository.markShownIfNoQuestionIsOpen(ready.getId(), ofReady.getId(), DUE.plusMinutes(1), 0)).isFalse();
-            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(ready, ofReady, 2, DUE.plusMinutes(1)), 0)).isFalse();
+            assertThat(questionRepository.markShownIfNoQuestionIsOpen(ready.getId(), ofReady.getId(), DUE.plusMinutes(1), 0, exercise.getId(), config -> true)).isFalse();
+            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(ready, ofReady, 2, DUE.plusMinutes(1)), 0, exercise.getId(), config -> true)).isFalse();
             assertThat(checkRepository.completeIfNoQuestionIsOpen(ready.getId(), DUE.plusMinutes(1), 0)).isFalse();
 
             questionRepository.saveAnswer(first.getId(), "It sorts.", DUE.plusMinutes(1));
-            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(started, first, 3, DUE.plusMinutes(2)), 1)).isTrue();
+            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(started, first, 3, DUE.plusMinutes(2)), 1, exercise.getId(), config -> true)).isTrue();
             // The follow-up is open now
-            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(2), 2)).isFalse();
+            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(2), 2, exercise.getId(), config -> true)).isFalse();
 
             MetisQuestion followUp = questionRepository.findAllByCheckIdOrderByQuestionOrderAsc(started.getId()).getLast();
             questionRepository.saveAnswer(followUp.getId(), "The larger one.", DUE.plusMinutes(3));
             // A transition that read the questions while only the first one was shown comes too late: the follow-up was shown since and is answered already
-            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(4), 1)).isFalse();
-            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(started, first, 4, DUE.plusMinutes(4)), 1)).isFalse();
+            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(4), 1, exercise.getId(), config -> true)).isFalse();
+            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(started, first, 4, DUE.plusMinutes(4)), 1, exercise.getId(), config -> true)).isFalse();
             assertThat(reload(second).getShownAt()).isNull();
             // The one that read both shown questions moves the check on
-            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(4), 2)).isTrue();
+            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(4), 2, exercise.getId(), config -> true)).isTrue();
             questionRepository.saveAnswer(second.getId(), "It swaps.", DUE.plusMinutes(5));
             assertThat(checkRepository.completeIfNoQuestionIsOpen(started.getId(), DUE.plusMinutes(6), 2)).isFalse();
             assertThat(reload(started).getStatus()).isEqualTo(MetisCheckStatus.IN_PROGRESS);
@@ -1051,15 +1052,73 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
         }
 
         @Test
+        void shouldOpenAQuestionOnlyWhileTheCheckIsSwitchedOnAndTheConfigurationReadUnderItsLockAdmitsIt() {
+            MetisCheck started = check("student1", MetisCheckStatus.IN_PROGRESS);
+            MetisQuestion first = mainQuestion(started, 1);
+            MetisQuestion second = mainQuestion(started, 2);
+            questionRepository.markShown(first.getId(), DUE);
+            questionRepository.saveAnswer(first.getId(), "It sorts.", DUE.plusMinutes(1));
+
+            // The check of the exercise is switched off, so no question opens, whatever the window says
+            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(2), 1, exercise.getId(), config -> true)).isFalse();
+            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(started, first, 3, DUE.plusMinutes(2)), 1, exercise.getId(), config -> true)).isFalse();
+
+            enable(exercise, DUE.plusHours(2), DUE.plusHours(3));
+            List<ZonedDateTime> windowStartsReadUnderTheLock = new ArrayList<>();
+            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(2), 1, exercise.getId(), config -> {
+                windowStartsReadUnderTheLock.add(config.getWindowStart());
+                return false;
+            })).isFalse();
+            assertThat(questionRepository.saveFollowUpIfNoQuestionIsOpen(unsavedFollowUp(started, first, 3, DUE.plusMinutes(2)), 1, exercise.getId(), config -> false)).isFalse();
+            assertThat(windowStartsReadUnderTheLock).singleElement().satisfies(start -> assertThat(start.toInstant()).isEqualTo(DUE.plusHours(2).toInstant()));
+            assertThat(questionRepository.findAllByCheckIdOrderByQuestionOrderAsc(started.getId())).hasSize(2);
+            assertThat(reload(second).getShownAt()).isNull();
+
+            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(2), 1, exercise.getId(), config -> true)).isTrue();
+        }
+
+        @Test
+        void shouldOpenAQuestionOnlyAfterASwitchOffThatIsOnItsWay() throws Exception {
+            enable(exercise, null, null);
+            MetisCheck started = check("student1", MetisCheckStatus.IN_PROGRESS);
+            MetisQuestion first = mainQuestion(started, 1);
+            MetisQuestion second = mainQuestion(started, 2);
+            questionRepository.markShown(first.getId(), DUE);
+            questionRepository.saveAnswer(first.getId(), "It sorts.", DUE.plusMinutes(1));
+            try (Connection save = dataSource.getConnection()) {
+                // A save of the settings on its way, which has locked the configuration and switched the check off, but not committed yet
+                save.setAutoCommit(false);
+                try (PreparedStatement lock = save.prepareStatement("SELECT exercise_id FROM metis_exercise_config WHERE exercise_id = ? FOR UPDATE")) {
+                    lock.setLong(1, exercise.getId());
+                    lock.executeQuery().close();
+                }
+                try (PreparedStatement switchOff = save.prepareStatement("UPDATE metis_exercise_config SET enabled = FALSE WHERE exercise_id = ?")) {
+                    switchOff.setLong(1, exercise.getId());
+                    switchOff.executeUpdate();
+                }
+                CompletableFuture<Boolean> transition = CompletableFuture.supplyAsync(
+                        () -> questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusMinutes(2), 1, exercise.getId(), config -> true));
+
+                // The transition shares the lock of the configuration, so it waits for the save instead of opening the question while the check is switched off
+                await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3)).until(() -> !transition.isDone());
+                save.commit();
+
+                assertThat(transition.get(10, TimeUnit.SECONDS)).isFalse();
+            }
+            assertThat(reload(second).getShownAt()).isNull();
+        }
+
+        @Test
         void shouldMoveACheckOnWhoseQuestionWasShownLaterThanItsAnswerByTheClocksOfTwoNodes() {
             // The node that showed the question runs ten seconds ahead of the one that stored the answer
+            enable(exercise, null, null);
             MetisCheck started = check("student1", MetisCheckStatus.IN_PROGRESS);
             MetisQuestion first = mainQuestion(started, 1);
             MetisQuestion second = mainQuestion(started, 2);
             questionRepository.markShown(first.getId(), DUE.plusSeconds(10));
             questionRepository.saveAnswer(first.getId(), "It sorts.", DUE);
 
-            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusSeconds(1), 1)).isTrue();
+            assertThat(questionRepository.markShownIfNoQuestionIsOpen(started.getId(), second.getId(), DUE.plusSeconds(1), 1, exercise.getId(), config -> true)).isTrue();
             questionRepository.saveAnswer(second.getId(), "It swaps.", DUE.plusSeconds(5));
             assertThat(checkRepository.completeIfNoQuestionIsOpen(started.getId(), DUE.plusSeconds(6), 2)).isTrue();
             assertThat(reload(started).getStatus()).isEqualTo(MetisCheckStatus.COMPLETED);

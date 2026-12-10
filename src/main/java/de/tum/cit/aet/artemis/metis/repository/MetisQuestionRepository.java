@@ -4,6 +4,7 @@ import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import jakarta.persistence.LockModeType;
 
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
+import de.tum.cit.aet.artemis.metis.domain.MetisExerciseConfig;
 import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
 
 /**
@@ -341,11 +343,10 @@ public interface MetisQuestionRepository extends ArtemisJpaRepository<MetisQuest
     Optional<MetisCheck> findCheckForShare(@Param("checkId") long checkId);
 
     /**
-     * Reads a check that is in progress and locks its row until the surrounding transaction ends. Every transition that moves a started check on after an
-     * answer, by a follow-up question, the next main question or the completion, takes this lock first and decides on the questions as they are then, so that
-     * the request that stored the latest answer and the repair of an interrupted transition, which a read runs, never both move the check on. The first main
-     * question, which the start shows, does not need it: the only other writer that can show a question then is a repair, which can show nothing but that
-     * same question, and {@link #markShown} only shows a question that has not been shown.
+     * Reads a check that is in progress and locks its row until the surrounding transaction ends. Every transition that moves a started check on, by its first
+     * main question, a follow-up question, the next main question or the completion, takes this lock and decides on the questions as they are then, so that
+     * the request that stored the latest answer and the repair of an interrupted transition, which a read runs, never both move the check on. A transition
+     * that opens a question takes the shared lock of the configuration before it, see {@link #findConfigForShare}.
      *
      * @param checkId the check
      * @return the check, or empty if it is not in progress
@@ -390,18 +391,37 @@ public interface MetisQuestionRepository extends ArtemisJpaRepository<MetisQuest
     long countShownQuestionsOfCheck(@Param("checkId") long checkId);
 
     /**
-     * Asks a follow-up question, shown already, under the lock of the check, while the check is in progress, no question of it is open and no other question
-     * was shown since the caller read the questions: another transition, which showed one, has moved the check on already, also when the student has answered
-     * that question by now. The count does not depend on the clocks of the nodes, which a comparison of times would.
+     * Reads the configuration of an exercise and holds a shared lock on its row until the surrounding transaction ends. A transition that opens a question
+     * shares it with the starts of the checks, while a change of the settings and a replacement of the group windows lock the row for writing first, so the
+     * switch and the window that the transition reads under it hold until the question is open.
      *
-     * @param followUp    the follow-up question
-     * @param shownBefore how many questions of the check were shown when the caller read them
+     * @param exerciseId the exercise
+     * @return the configuration, or empty if the exercise has none
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("""
+            SELECT cfg
+            FROM MetisExerciseConfig cfg
+            WHERE cfg.exerciseId = :exerciseId
+            """)
+    Optional<MetisExerciseConfig> findConfigForShare(@Param("exerciseId") long exerciseId);
+
+    /**
+     * Asks a follow-up question, shown already, while the check is in progress, no question of it is open and no other question was shown since the caller read
+     * the questions: another transition, which showed one, has moved the check on already, also when the student has answered that question by now. The count
+     * does not depend on the clocks of the nodes, which a comparison of times would. The question is asked only while the check of the exercise is switched on
+     * and the configuration admits it, see {@link #mayOpenAQuestion}.
+     *
+     * @param followUp       the follow-up question
+     * @param shownBefore    how many questions of the check were shown when the caller read them
+     * @param exerciseId     the exercise of the check
+     * @param configAdmitsIt whether the configuration as it is under its lock admits the question: the student's window, resolved from it, and its cap of
+     *                           follow-up questions
      * @return whether it was stored
      */
-    @Transactional // ok because the decision has to read the questions under the lock of the check, which this transaction holds until the write is committed
-    default boolean saveFollowUpIfNoQuestionIsOpen(MetisQuestion followUp, long shownBefore) {
-        long checkId = followUp.getCheckId();
-        if (findCheckInProgressForUpdate(checkId).isEmpty() || existsOpenQuestionOfCheck(checkId) || countShownQuestionsOfCheck(checkId) != shownBefore) {
+    @Transactional // ok because the decision has to read the configuration and the questions under their locks, which this transaction holds until the write commits
+    default boolean saveFollowUpIfNoQuestionIsOpen(MetisQuestion followUp, long shownBefore, long exerciseId, Predicate<MetisExerciseConfig> configAdmitsIt) {
+        if (!mayOpenAQuestion(followUp.getCheckId(), shownBefore, exerciseId, configAdmitsIt)) {
             return false;
         }
         save(followUp);
@@ -409,21 +429,38 @@ public interface MetisQuestionRepository extends ArtemisJpaRepository<MetisQuest
     }
 
     /**
-     * Shows the next question of a check under the lock of the check, while the check is in progress, no question of it is open and no other question was shown
-     * since the caller read the questions, as for {@link #saveFollowUpIfNoQuestionIsOpen}.
+     * Shows the next question of a check, its first main question after the start included, under the same conditions as
+     * {@link #saveFollowUpIfNoQuestionIsOpen}.
      *
-     * @param checkId     the check
-     * @param questionId  the question to show
-     * @param shownAt     when it is shown
-     * @param shownBefore how many questions of the check were shown when the caller read them
+     * @param checkId        the check
+     * @param questionId     the question to show
+     * @param shownAt        when it is shown
+     * @param shownBefore    how many questions of the check were shown when the caller read them
+     * @param exerciseId     the exercise of the check
+     * @param configAdmitsIt whether the configuration as it is under its lock admits the question: the student's window, resolved from it
      * @return whether it was shown now
      */
-    @Transactional // ok because the decision has to read the questions under the lock of the check, which this transaction holds until the write is committed
-    default boolean markShownIfNoQuestionIsOpen(long checkId, long questionId, ZonedDateTime shownAt, long shownBefore) {
-        if (findCheckInProgressForUpdate(checkId).isEmpty() || existsOpenQuestionOfCheck(checkId) || countShownQuestionsOfCheck(checkId) != shownBefore) {
+    @Transactional // ok because the decision has to read the configuration and the questions under their locks, which this transaction holds until the write commits
+    default boolean markShownIfNoQuestionIsOpen(long checkId, long questionId, ZonedDateTime shownAt, long shownBefore, long exerciseId,
+            Predicate<MetisExerciseConfig> configAdmitsIt) {
+        if (!mayOpenAQuestion(checkId, shownBefore, exerciseId, configAdmitsIt)) {
             return false;
         }
         return markShown(questionId, shownAt) == 1;
+    }
+
+    /**
+     * Whether a transition may open a question of a check now. Under the shared lock of the configuration, the check of the exercise has to be switched on and
+     * the configuration has to admit the question; under the lock of the check, the check has to be in progress, with no question open and as many questions
+     * shown as the caller read. Both locks are taken before anything is read without a lock: on MySQL a transaction reads one snapshot from its first plain
+     * read on, so the windows of the groups and the questions are read as they are once both locks are held.
+     */
+    private boolean mayOpenAQuestion(long checkId, long shownBefore, long exerciseId, Predicate<MetisExerciseConfig> configAdmitsIt) {
+        Optional<MetisExerciseConfig> config = findConfigForShare(exerciseId);
+        if (config.isEmpty() || !config.get().isEnabled() || findCheckInProgressForUpdate(checkId).isEmpty()) {
+            return false;
+        }
+        return configAdmitsIt.test(config.get()) && !existsOpenQuestionOfCheck(checkId) && countShownQuestionsOfCheck(checkId) == shownBefore;
     }
 
     /**

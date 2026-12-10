@@ -207,8 +207,7 @@ public class MetisStudentCheckService {
         }
         // The window is resolved again under the lock of the configuration, which every change of the settings and of the group windows waits for: an editor may
         // have moved the window since it was read above, and a check started before its window opens shows its first question to the student
-        Predicate<MetisExerciseConfig> windowAdmitsTheStart = lockedConfig -> windowService.resolveForStudent(lockedConfig, effectiveDueDate, exerciseId, own.studentId())
-                .acceptsNewQuestion(now, lockedConfig.getMinSecondsPerQuestion());
+        Predicate<MetisExerciseConfig> windowAdmitsTheStart = windowAdmitsANewQuestion(exerciseId, own.studentId(), effectiveDueDate, now);
         if (checkRepository.markStartedSharingTheConfig(check.getId(), exerciseId, now, windowAdmitsTheStart) == 0) {
             // A parallel request started the check first, it left the ready states, it was switched off, its effective due date changed since its run read it,
             // or an editor moved the student's window
@@ -221,8 +220,10 @@ public class MetisStudentCheckService {
             throw notReady();
         }
         List<MetisQuestion> questions = questionRepository.findAllByCheckIdOrderByQuestionOrderAsc(check.getId());
-        // Always the first main question, not the next unshown one: a parallel read may already have repaired the started check by showing the first question
-        MetisQuestionThreads.mainQuestions(questions).stream().findFirst().ifPresent(first -> questionRepository.markShown(first.getId(), now));
+        // The first main question opens under the same locks as every other one: a parallel read may already have repaired the started check by showing it, and
+        // an editor may have switched the check off or moved the window since the start. A check left without it is repaired by a read once the window admits it
+        MetisQuestionThreads.mainQuestions(questions).stream().findFirst()
+                .ifPresent(first -> questionRepository.markShownIfNoQuestionIsOpen(check.getId(), first.getId(), now, 0, exerciseId, windowAdmitsTheStart));
         log.debug("The student {} started the Metis check {}", own.studentId(), check.getId());
         return getOwnCheck(exerciseId);
     }
@@ -309,16 +310,22 @@ public class MetisStudentCheckService {
         if (currentConfig.isEmpty()) {
             return getOwnCheck(exerciseId);
         }
-        EffectiveWindow currentWindow = windowService.resolveForStudent(currentConfig.get(), own.participation().effectiveDueDate(), exerciseId, own.studentId());
-        int currentMinSeconds = currentConfig.get().getMinSecondsPerQuestion();
+        MetisExerciseConfig current = currentConfig.get();
+        ZonedDateTime effectiveDueDate = own.participation().effectiveDueDate();
+        EffectiveWindow currentWindow = windowService.resolveForStudent(current, effectiveDueDate, exerciseId, own.studentId());
+        int currentMinSeconds = current.getMinSecondsPerQuestion();
+        int followUps = MetisQuestionThreads.followUpCount(currentQuestions, mainQuestion.getId());
         String followUpQuestion = rating.map(Rating::followUpQuestion).orElse(null);
-        boolean followUpDue = rated && rating.get().score() <= currentConfig.get().getFollowUpThreshold() && followUpAllowed && followUpQuestion != null
-                && !followUpQuestion.isBlank() && currentWindow.acceptsNewQuestion(after, currentMinSeconds);
+        boolean followUpDue = rated && rating.get().score() <= current.getFollowUpThreshold() && followUpAllowed && followUps < current.getMaxFollowUpsPerQuestion()
+                && followUpQuestion != null && !followUpQuestion.isBlank() && currentWindow.acceptsNewQuestion(after, currentMinSeconds);
+        // The question opens under the lock of the configuration, which reads the switch, the window and, for a follow-up, the cap once more as they are then
+        Predicate<MetisExerciseConfig> windowAdmitsIt = windowAdmitsANewQuestion(exerciseId, own.studentId(), effectiveDueDate, after);
         if (followUpDue) {
-            askFollowUp(check.getId(), mainQuestion, followUpQuestion, rating.get().followUpTimeLimitSeconds(), currentQuestions, currentMinSeconds, after, shownBefore);
+            askFollowUp(check.getId(), exerciseId, mainQuestion, followUpQuestion, rating.get().followUpTimeLimitSeconds(), currentQuestions, currentMinSeconds, after, shownBefore,
+                    windowAdmitsIt.and(lockedConfig -> followUps < lockedConfig.getMaxFollowUpsPerQuestion()));
         }
         else {
-            showNextMainQuestionOrComplete(check.getId(), currentQuestions, currentWindow, currentMinSeconds, after, shownBefore);
+            showNextMainQuestionOrComplete(check.getId(), exerciseId, currentQuestions, currentWindow, currentMinSeconds, after, shownBefore, windowAdmitsIt);
         }
         return getOwnCheck(exerciseId);
     }
@@ -368,7 +375,8 @@ public class MetisStudentCheckService {
         }
         List<MetisQuestion> questions = questionRepository.findAllByCheckIdOrderByQuestionOrderAsc(check.getId());
         MetisCheck current = check;
-        if (status == MetisCheckStatus.IN_PROGRESS && repairInterruptedTransition(check, questions, config, window, now)) {
+        if (status == MetisCheckStatus.IN_PROGRESS
+                && repairInterruptedTransition(check, questions, config, window, now, windowAdmitsANewQuestion(config.getExerciseId(), studentId, effectiveDueDate, now))) {
             current = checkRepository.findByIdElseThrow(check.getId());
             questions = questionRepository.findAllByCheckIdOrderByQuestionOrderAsc(check.getId());
         }
@@ -401,7 +409,8 @@ public class MetisStudentCheckService {
      *
      * @return whether anything was written
      */
-    private boolean repairInterruptedTransition(MetisCheck check, List<MetisQuestion> questions, MetisExerciseConfig config, EffectiveWindow window, ZonedDateTime now) {
+    private boolean repairInterruptedTransition(MetisCheck check, List<MetisQuestion> questions, MetisExerciseConfig config, EffectiveWindow window, ZonedDateTime now,
+            Predicate<MetisExerciseConfig> windowAdmitsIt) {
         if (MetisQuestionThreads.currentQuestion(questions).isPresent()) {
             return false;
         }
@@ -415,7 +424,7 @@ public class MetisStudentCheckService {
             if (!window.acceptsNewQuestion(now, config.getMinSecondsPerQuestion())) {
                 return false;
             }
-            if (!questionRepository.markShownIfNoQuestionIsOpen(check.getId(), next.get().getId(), now, shownBefore)) {
+            if (!questionRepository.markShownIfNoQuestionIsOpen(check.getId(), next.get().getId(), now, shownBefore, config.getExerciseId(), windowAdmitsIt)) {
                 return false;
             }
             log.info("Repaired the Metis check {}: showed the main question {} that an interrupted transition left unshown", check.getId(), next.get().getId());
@@ -456,8 +465,8 @@ public class MetisStudentCheckService {
      * limit. It is asked only while no question of the check is open and no other question was shown since the request read them, which the lock of the check
      * decides, and a parallel request that asked a follow-up in the same order first wins.
      */
-    private void askFollowUp(long checkId, MetisQuestion mainQuestion, String text, @Nullable Integer proposedTimeLimit, List<MetisQuestion> questions, int minSeconds,
-            ZonedDateTime shownAt, long shownBefore) {
+    private void askFollowUp(long checkId, long exerciseId, MetisQuestion mainQuestion, String text, @Nullable Integer proposedTimeLimit, List<MetisQuestion> questions,
+            int minSeconds, ZonedDateTime shownAt, long shownBefore, Predicate<MetisExerciseConfig> configAdmitsIt) {
         MetisQuestion followUp = new MetisQuestion();
         followUp.setCheckId(checkId);
         followUp.setQuestionOrder(MetisQuestionThreads.nextOrder(questions));
@@ -466,8 +475,8 @@ public class MetisStudentCheckService {
         followUp.setTimeLimitSeconds(followUpTimeLimit(proposedTimeLimit, mainQuestion.getTimeLimitSeconds(), minSeconds));
         followUp.setShownAt(shownAt);
         try {
-            if (!questionRepository.saveFollowUpIfNoQuestionIsOpen(followUp, shownBefore)) {
-                log.info("Another question of the Metis check {} was opened meanwhile, so no follow-up question is asked", checkId);
+            if (!questionRepository.saveFollowUpIfNoQuestionIsOpen(followUp, shownBefore, exerciseId, configAdmitsIt)) {
+                log.info("Another question of the Metis check {} was opened meanwhile, or the configuration no longer admits one, so no follow-up question is asked", checkId);
             }
         }
         catch (DataIntegrityViolationException e) {
@@ -480,14 +489,15 @@ public class MetisStudentCheckService {
      * check is open and no other question was shown since the request read them, which the lock of the check decides. When a main question is left but the
      * window has ended or leaves too little time, the check stays in progress without an open question.
      */
-    private void showNextMainQuestionOrComplete(long checkId, List<MetisQuestion> questions, EffectiveWindow window, int minSeconds, ZonedDateTime now, long shownBefore) {
+    private void showNextMainQuestionOrComplete(long checkId, long exerciseId, List<MetisQuestion> questions, EffectiveWindow window, int minSeconds, ZonedDateTime now,
+            long shownBefore, Predicate<MetisExerciseConfig> windowAdmitsIt) {
         Optional<MetisQuestion> next = MetisQuestionThreads.nextUnshownMain(questions);
         if (next.isEmpty()) {
             checkRepository.completeIfNoQuestionIsOpen(checkId, now, shownBefore);
             return;
         }
         if (window.acceptsNewQuestion(now, minSeconds)) {
-            questionRepository.markShownIfNoQuestionIsOpen(checkId, next.get().getId(), now, shownBefore);
+            questionRepository.markShownIfNoQuestionIsOpen(checkId, next.get().getId(), now, shownBefore, exerciseId, windowAdmitsIt);
         }
     }
 
@@ -611,6 +621,14 @@ public class MetisStudentCheckService {
 
     private static ConflictException notReady() {
         return new ConflictException("Your questions are not ready yet.", ENTITY_NAME, "metis.notReady");
+    }
+
+    /**
+     * Whether the student's window, resolved from the configuration as a transition reads it under its lock, admits a new question at the given time.
+     */
+    private Predicate<MetisExerciseConfig> windowAdmitsANewQuestion(long exerciseId, long studentId, @Nullable ZonedDateTime effectiveDueDate, ZonedDateTime at) {
+        return lockedConfig -> windowService.resolveForStudent(lockedConfig, effectiveDueDate, exerciseId, studentId).acceptsNewQuestion(at,
+                lockedConfig.getMinSecondsPerQuestion());
     }
 
     /**

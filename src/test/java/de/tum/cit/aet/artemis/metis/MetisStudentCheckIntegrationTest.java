@@ -1251,6 +1251,77 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldAskNoFollowUpWhenTheCapIsLoweredWhileTheRatingRuns() {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            // An editor allows no follow-up question any more while the model rates the weak answer
+            when(metisLlmService.complete(eq(Pipeline.ANSWER_RATING), eq(Mode.INTERACTIVE), anyString(), anyString(), any())).thenAnswer(invocation -> {
+                setFollowUpCap(0);
+                return MetisLlmTestResponses.completion(MetisLlmTestResponses.ratingJson(2, "Vague.", "Which pair does it swap first?", 90));
+            });
+
+            studentCheckService.submitAnswer(exerciseId, check.first().getId(), "It sorts.");
+
+            assertThat(questionsOf(check.check())).hasSize(3);
+            assertThat(openQuestionsOf(check.check())).extracting(MetisQuestion::getId).containsExactly(check.second().getId());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldShowNoNextMainQuestionWhenTheCheckIsSwitchedOffRightBeforeItOpens() {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            stubRating(MetisLlmTestResponses.ratingJson(4, "Correct.", "", 0));
+            // The editor switches the check off after the request read the configuration once more, right before the question opens
+            MetisStudentCheckService service = serviceWithAQuestionOpeningPrecededBy(() -> metisUtilService.saveConfig(exerciseId, false, false, WINDOW_START, WINDOW_END));
+
+            service.submitAnswer(exerciseId, check.first().getId(), "It swaps neighbouring elements.");
+
+            assertThat(reload(check.second()).getShownAt()).isNull();
+            assertThat(reload(check.check()).getStatus()).isEqualTo(MetisCheckStatus.IN_PROGRESS);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldAskNoFollowUpWhenTheWindowIsShortenedRightBeforeItOpens() {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            stubRating(MetisLlmTestResponses.ratingJson(2, "Vague.", "Which pair does it swap first?", 90));
+            MetisStudentCheckService service = serviceWithAQuestionOpeningPrecededBy(() -> metisUtilService.saveConfig(exerciseId, true, false, WINDOW_START, NOW.plusSeconds(10)));
+
+            service.submitAnswer(exerciseId, check.first().getId(), "It sorts.");
+
+            assertThat(questionsOf(check.check())).hasSize(3);
+            assertThat(openQuestionsOf(check.check())).isEmpty();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldShowNoFirstQuestionWhenTheCheckIsSwitchedOffRightAfterTheStart() {
+            enable(WINDOW_START, WINDOW_END);
+            MetisCheck check = check(participation("student1"), MetisCheckStatus.READY);
+            MetisQuestion first = mainQuestion(check, 1);
+            // The start committed under the lock, and the editor switches the check off before its first question opens
+            MetisStudentCheckService service = serviceWithAStartFollowedBy(() -> metisUtilService.saveConfig(exerciseId, false, false, WINDOW_START, WINDOW_END));
+
+            service.startOwnCheck(exerciseId);
+
+            // The started check waits without a question; a read shows the first one once the check is switched on again
+            assertThat(reload(check).getStatus()).isEqualTo(MetisCheckStatus.IN_PROGRESS);
+            assertThat(reload(first).getShownAt()).isNull();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldNotRepairACheckThatIsSwitchedOffRightBeforeTheRepairOpensAQuestion() {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            rated(answered(check.first(), NOW.minusMinutes(5), NOW.minus(metisProperties.answerSettleTime()).minusSeconds(1), "It sorts."), 4);
+            MetisStudentCheckService service = serviceWithAQuestionOpeningPrecededBy(() -> metisUtilService.saveConfig(exerciseId, false, false, WINDOW_START, WINDOW_END));
+
+            service.getOwnCheck(exerciseId);
+
+            assertThat(reload(check.second()).getShownAt()).isNull();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void shouldLetARepairWaitForAnAnswerRequestThatHoldsTheCheckAndThenShowNoSecondQuestion() throws Exception {
             InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
             // The answer is older than the repair wait, so a read shows the next main question unless another question is open by then
@@ -1470,6 +1541,30 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
             });
             return new MetisStudentCheckService(metisProperties, userRepository, userCourseRoleRepository, configRepository, checkRepository, racingRepository, windowService,
                     consentService, ratingService);
+        }
+
+        /**
+         * The student check service with a question repository whose statements all run against the database, but which lets a parallel action happen once,
+         * right before the first transition that opens a question, after the service decided to open it.
+         */
+        private MetisStudentCheckService serviceWithAQuestionOpeningPrecededBy(Runnable parallelAction) {
+            var realStatement = AdditionalAnswers.delegatesTo(questionRepository);
+            AtomicBoolean happened = new AtomicBoolean();
+            MetisQuestionRepository racingRepository = mock(MetisQuestionRepository.class, invocation -> {
+                String statement = invocation.getMethod().getName();
+                if (("markShownIfNoQuestionIsOpen".equals(statement) || "saveFollowUpIfNoQuestionIsOpen".equals(statement)) && !happened.getAndSet(true)) {
+                    parallelAction.run();
+                }
+                return realStatement.answer(invocation);
+            });
+            return new MetisStudentCheckService(metisProperties, userRepository, userCourseRoleRepository, configRepository, checkRepository, racingRepository, windowService,
+                    consentService, ratingService);
+        }
+
+        private void setFollowUpCap(int maxFollowUpsPerQuestion) {
+            MetisExerciseConfig config = configRepository.findByIdElseThrow(exerciseId);
+            config.setMaxFollowUpsPerQuestion(maxFollowUpsPerQuestion);
+            configRepository.save(config);
         }
 
         /**
