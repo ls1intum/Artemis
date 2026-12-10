@@ -57,6 +57,8 @@ describe('ProjectorViewsComponent', () => {
     let storage: StorageStub;
     let connectionState: BehaviorSubject<ConnectionState>;
     let navigationUtil: { routeInNewTab: Mock; routeInWindow: Mock };
+    /** The route params the page reads; changed per test before the component is created. */
+    let routeParams: Record<string, string>;
 
     const page = () => fixture!.debugElement.query(By.directive(ProjectorViewsComponent)).componentInstance as ProjectorViewsComponent;
     const select = () => fixture!.debugElement.query(By.directive(TumAetUiSelectComponent)).componentInstance as TumAetUiSelectComponent;
@@ -69,6 +71,7 @@ describe('ProjectorViewsComponent', () => {
     };
 
     beforeEach(async () => {
+        routeParams = { courseId: '3', examId: '4' };
         api = { getSupervisionContext: vi.fn().mockReturnValue(of(contextOf([ROOM, OTHER_ROOM]))) };
         connectionState = new BehaviorSubject(new ConnectionState(false, false));
         navigationUtil = { routeInNewTab: vi.fn(), routeInWindow: vi.fn() };
@@ -83,7 +86,16 @@ describe('ProjectorViewsComponent', () => {
             imports: [ProjectorViewsHostComponent],
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
-                { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ courseId: '3', examId: '4' }) } } },
+                {
+                    provide: ActivatedRoute,
+                    useValue: {
+                        snapshot: {
+                            get paramMap() {
+                                return convertToParamMap(routeParams);
+                            },
+                        },
+                    },
+                },
                 { provide: ExamSupervisionApi, useValue: api },
                 { provide: LocalStorageService, useValue: storage },
                 { provide: WebsocketService, useValue: { connectionState: connectionState.asObservable() } },
@@ -190,6 +202,53 @@ describe('ProjectorViewsComponent', () => {
         expect(api.getSupervisionContext).toHaveBeenCalledTimes(2);
         expect(page().loadError()).toBeUndefined();
         expect(card()!.room().id).toBe(7);
+    });
+
+    it('should reject an invalid route id with the generic error and never request the context', () => {
+        routeParams = { courseId: 'abc', examId: '4' };
+
+        createPage();
+
+        expect(api.getSupervisionContext).not.toHaveBeenCalled();
+        expect(page().loading()).toBe(false);
+        expect(page().loadError()).toBe('generic');
+        expect(query('projector-views-error')).toBeTruthy();
+        expect(query('projector-views-retry')).toBeTruthy();
+    });
+
+    it('should not request the context when retry is clicked after an invalid route id', () => {
+        routeParams = { courseId: '3', examId: '0' };
+
+        createPage();
+        const retry = query('projector-views-retry');
+        expect(retry).toBeTruthy();
+
+        retry.nativeElement.click();
+        fixture!.detectChanges();
+
+        expect(api.getSupervisionContext).not.toHaveBeenCalled();
+        expect(page().loadError()).toBe('generic');
+    });
+
+    it('should leave the inline states untouched when the session expired', () => {
+        api.getSupervisionContext.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
+
+        createPage();
+
+        expect(page().loadError()).toBeUndefined();
+        expect(page().context()).toBeUndefined();
+        expect(query('projector-views-error')).toBeNull();
+        expect(query('projector-views-retry')).toBeNull();
+    });
+
+    it('should ignore a room selection that is not a numeric id', () => {
+        createPage();
+
+        select().selectionChange.emit({ id: 9 });
+        fixture!.detectChanges();
+
+        expect(page().selectedRoomId()).toBe(7);
+        expect(storage.store).not.toHaveBeenCalledWith(STORAGE_KEY, 9);
     });
 
     it('should disable the select while the context is loading', () => {
