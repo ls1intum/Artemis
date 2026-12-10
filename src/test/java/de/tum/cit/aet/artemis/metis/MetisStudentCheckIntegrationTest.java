@@ -1294,6 +1294,34 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldShowTheNextMainQuestionWhenTheCapIsLoweredRightBeforeTheFollowUpOpens() {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            stubRating(MetisLlmTestResponses.ratingJson(2, "Vague.", "Which pair does it swap first?", 90));
+            // The editor allows no follow-up question any more after the request read the configuration once more, right before the follow-up opens
+            MetisStudentCheckService service = serviceWithAQuestionOpeningPrecededBy(() -> setFollowUpCap(0));
+
+            service.submitAnswer(exerciseId, check.first().getId(), "It sorts.");
+
+            // The check moves on as without a follow-up, instead of waiting without an open question until a read repairs it
+            assertThat(questionsOf(check.check())).hasSize(3);
+            assertThat(openQuestionsOf(check.check())).extracting(MetisQuestion::getId).containsExactly(check.second().getId());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldCompleteTheCheckWhenTheCapIsLoweredRightBeforeTheFollowUpOnItsLastQuestionOpens() {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 1);
+            stubRating(MetisLlmTestResponses.ratingJson(2, "Vague.", "Which pair does it swap first?", 90));
+            MetisStudentCheckService service = serviceWithAQuestionOpeningPrecededBy(() -> setFollowUpCap(0));
+
+            service.submitAnswer(exerciseId, check.first().getId(), "It sorts.");
+
+            assertThat(questionsOf(check.check())).hasSize(1);
+            assertThat(reload(check.check()).getStatus()).isEqualTo(MetisCheckStatus.COMPLETED);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void shouldShowNoFirstQuestionWhenTheCheckIsSwitchedOffRightAfterTheStart() {
             enable(WINDOW_START, WINDOW_END);
             MetisCheck check = check(participation("student1"), MetisCheckStatus.READY);

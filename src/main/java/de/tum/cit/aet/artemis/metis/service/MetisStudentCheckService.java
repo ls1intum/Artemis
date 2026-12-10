@@ -320,11 +320,11 @@ public class MetisStudentCheckService {
                 && followUpQuestion != null && !followUpQuestion.isBlank() && currentWindow.acceptsNewQuestion(after, currentMinSeconds);
         // The question opens under the lock of the configuration, which reads the switch, the window and, for a follow-up, the cap once more as they are then
         Predicate<MetisExerciseConfig> windowAdmitsIt = windowAdmitsANewQuestion(exerciseId, own.studentId(), effectiveDueDate, after);
-        if (followUpDue) {
-            askFollowUp(check.getId(), exerciseId, mainQuestion, followUpQuestion, rating.get().followUpTimeLimitSeconds(), currentQuestions, currentMinSeconds, after, shownBefore,
-                    windowAdmitsIt.and(lockedConfig -> followUps < lockedConfig.getMaxFollowUpsPerQuestion()));
-        }
-        else {
+        boolean askedFollowUp = followUpDue && askFollowUp(check.getId(), exerciseId, mainQuestion, followUpQuestion, rating.get().followUpTimeLimitSeconds(), currentQuestions,
+                currentMinSeconds, after, shownBefore, windowAdmitsIt.and(lockedConfig -> followUps < lockedConfig.getMaxFollowUpsPerQuestion()));
+        // A follow-up that the lock refused, because an editor lowered the cap or shortened the window meanwhile, leaves the check as if none was due. If another
+        // question was opened meanwhile instead, the lock of the check refuses the next one as well
+        if (!askedFollowUp) {
             showNextMainQuestionOrComplete(check.getId(), exerciseId, currentQuestions, currentWindow, currentMinSeconds, after, shownBefore, windowAdmitsIt);
         }
         return getOwnCheck(exerciseId);
@@ -463,9 +463,9 @@ public class MetisStudentCheckService {
      * Asks a follow-up question on the main question of the thread. It is shown at once, with the time limit the model proposed, or half the main question's
      * limit rounded to ten seconds, kept between the configuration's shortest limit (or the main question's limit if that is shorter) and the main question's
      * limit. It is asked only while no question of the check is open and no other question was shown since the request read them, which the lock of the check
-     * decides, and a parallel request that asked a follow-up in the same order first wins.
+     * decides, and a parallel request that asked a follow-up in the same order first wins. Returns whether it was asked.
      */
-    private void askFollowUp(long checkId, long exerciseId, MetisQuestion mainQuestion, String text, @Nullable Integer proposedTimeLimit, List<MetisQuestion> questions,
+    private boolean askFollowUp(long checkId, long exerciseId, MetisQuestion mainQuestion, String text, @Nullable Integer proposedTimeLimit, List<MetisQuestion> questions,
             int minSeconds, ZonedDateTime shownAt, long shownBefore, Predicate<MetisExerciseConfig> configAdmitsIt) {
         MetisQuestion followUp = new MetisQuestion();
         followUp.setCheckId(checkId);
@@ -475,13 +475,15 @@ public class MetisStudentCheckService {
         followUp.setTimeLimitSeconds(followUpTimeLimit(proposedTimeLimit, mainQuestion.getTimeLimitSeconds(), minSeconds));
         followUp.setShownAt(shownAt);
         try {
-            if (!questionRepository.saveFollowUpIfNoQuestionIsOpen(followUp, shownBefore, exerciseId, configAdmitsIt)) {
-                log.info("Another question of the Metis check {} was opened meanwhile, or the configuration no longer admits one, so no follow-up question is asked", checkId);
+            if (questionRepository.saveFollowUpIfNoQuestionIsOpen(followUp, shownBefore, exerciseId, configAdmitsIt)) {
+                return true;
             }
+            log.info("Another question of the Metis check {} was opened meanwhile, or the configuration no longer admits one, so no follow-up question is asked", checkId);
         }
         catch (DataIntegrityViolationException e) {
             log.info("A parallel request asked a follow-up question in the Metis check {} first", checkId);
         }
+        return false;
     }
 
     /**
