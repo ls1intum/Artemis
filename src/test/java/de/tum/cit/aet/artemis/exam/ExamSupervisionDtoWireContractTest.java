@@ -26,8 +26,12 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.supervision.SeatingPlanIdentifier;
+import de.tum.cit.aet.artemis.exam.domain.supervision.ToiletSignStatus;
 import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionContextDTO;
 import de.tum.cit.aet.artemis.exam.dto.supervision.ExamSupervisionSeatingPlanDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignBoardDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignStatusUpdateDTO;
+import de.tum.cit.aet.artemis.exam.dto.supervision.ExamToiletSignSyncedRoomsDTO;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomDistributionService;
 import de.tum.cit.aet.artemis.exam.service.ExamRoomService;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamRoomTestRepository;
@@ -108,6 +112,21 @@ class ExamSupervisionDtoWireContractTest extends AbstractSpringIntegrationIndepe
 
         assertThat(shapeOf(response)).isEqualTo(shapeOf(sample));
         assertThat(jsonMapper.treeToValue(sample, ExamSupervisionSeatingPlanDTO.class).identifier()).isEqualTo(SeatingPlanIdentifier.NAME);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldMatchSampleWhenToiletSignsAreRequested() throws Exception {
+        String toiletSigns = "/api/exam/courses/" + course.getId() + "/exams/" + exam.getId() + "/supervision/toilet-signs";
+        List<Long> roomIds = examRoomRepository.findAllIdsOfNewestExamRoomVersionsByRoomNumbers(Set.of("0101.02.179", "5602.EG.001")).stream().sorted().toList();
+        request.put(toiletSigns + "/rooms/" + roomIds.getFirst() + "/synced-rooms", new ExamToiletSignSyncedRoomsDTO(List.of(roomIds.getLast())), HttpStatus.OK);
+        request.put(toiletSigns + "/rooms/" + roomIds.getFirst() + "/status", new ExamToiletSignStatusUpdateDTO(ToiletSignStatus.OCCUPIED), HttpStatus.OK);
+
+        JsonNode response = getJson(toiletSigns);
+        JsonNode sample = readSample("toilet-signs.json");
+
+        assertThat(shapeOf(response)).isEqualTo(shapeOf(sample));
+        assertThat(jsonMapper.treeToValue(sample, ExamToiletSignBoardDTO.class).groups().getFirst().status()).isEqualTo(ToiletSignStatus.OCCUPIED);
     }
 
     private JsonNode getJson(String url) throws Exception {
