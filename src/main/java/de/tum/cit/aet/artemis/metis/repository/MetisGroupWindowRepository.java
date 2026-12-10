@@ -64,7 +64,8 @@ public interface MetisGroupWindowRepository extends ArtemisJpaRepository<MetisGr
     /**
      * Replaces the windows of an exercise with the requested ones, under the lock of the configuration row they reference, so that two replacements never
      * interleave: the second one reads what the first one stored and removes what it does not request, instead of both reading the windows before either writes
-     * and the result keeping the windows of both. A window of a group that stays keeps its row; the others are deleted or inserted.
+     * and the result keeping the windows of both. The starts of the checks share that lock and read the student's window under it, so no check starts on a
+     * window that is being replaced. A window of a group that stays keeps its row; the others are deleted or inserted.
      *
      * @param exerciseId the exercise
      * @param requested  the windows to keep, by tutorial group; each tutorial group at most once

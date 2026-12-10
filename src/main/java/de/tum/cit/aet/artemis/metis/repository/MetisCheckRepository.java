@@ -4,6 +4,7 @@ import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import jakarta.persistence.LockModeType;
 
@@ -380,17 +381,22 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
     /**
      * Starts a check like {@link #markStarted}, while it holds a shared lock on the configuration of its exercise: the rating scale, which every score is read
      * against, cannot change between the guard of a settings update and this start. The check is started only while the configuration it reads under the
-     * lock is still enabled, since the service read it before the lock and an editor may have switched the check off in between.
+     * lock is still enabled and the student's window, resolved from that configuration, still admits the start: the service read both before the lock, and an
+     * editor may have switched the check off or moved a window in between. A change of the settings and a replacement of the windows of the tutorial groups
+     * both lock the configuration for writing first, so the configuration and the group windows read under the shared lock hold until the start commits.
      *
-     * @param checkId    the check
-     * @param exerciseId the exercise of the check
-     * @param startedAt  when the student started it
-     * @return 1 if the check was started now, 0 if it was not ready or in review (any more), if its effective due date changed since its generation run, or if
-     *         the check of the exercise is switched off
+     * @param checkId              the check
+     * @param exerciseId           the exercise of the check
+     * @param startedAt            when the student started it
+     * @param windowAdmitsTheStart whether the student's window, resolved from the configuration as it is under the lock and from the windows of the student's
+     *                                 tutorial groups, which it reads in this transaction, admits a start at {@code startedAt}
+     * @return 1 if the check was started now, 0 if it was not ready or in review (any more), if its effective due date changed since its generation run, if
+     *         the check of the exercise is switched off, or if the student's window does not admit the start
      */
-    @Transactional // ok because the start has to hold the lock of the configuration that a change of the rating scale waits for, and read the switch under it
-    default int markStartedSharingTheConfig(long checkId, long exerciseId, ZonedDateTime startedAt) {
-        if (!findConfigForShare(exerciseId).map(MetisExerciseConfig::isEnabled).orElse(false)) {
+    @Transactional // ok because the start has to hold the lock of the configuration that a change of the settings or of a window waits for, and read them under it
+    default int markStartedSharingTheConfig(long checkId, long exerciseId, ZonedDateTime startedAt, Predicate<MetisExerciseConfig> windowAdmitsTheStart) {
+        Optional<MetisExerciseConfig> config = findConfigForShare(exerciseId);
+        if (config.isEmpty() || !config.get().isEnabled() || !windowAdmitsTheStart.test(config.get())) {
             return 0;
         }
         return markStarted(checkId, startedAt);

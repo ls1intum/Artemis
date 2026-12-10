@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -198,22 +199,25 @@ public class MetisStudentCheckService {
             throw notReady();
         }
         MetisExerciseConfig config = own.config();
-        EffectiveWindow window = windowService.resolveForStudent(config, own.participation().effectiveDueDate(), exerciseId, own.studentId());
-        if (!window.hasOpened(now)) {
-            throw new ConflictException("The comprehension check has not opened yet.", ENTITY_NAME, "metis.windowNotOpen");
-        }
-        if (!window.acceptsNewQuestion(now, config.getMinSecondsPerQuestion())) {
-            throw windowClosed();
-        }
+        ZonedDateTime effectiveDueDate = own.participation().effectiveDueDate();
+        requireWindowAdmitsStart(config, windowService.resolveForStudent(config, effectiveDueDate, exerciseId, own.studentId()), now);
         // A check in review counts as ready once the student's window has opened: unreviewed questions are released at the window start
         if (check.getStatus() != MetisCheckStatus.READY && check.getStatus() != MetisCheckStatus.IN_REVIEW) {
             throw notReady();
         }
-        if (checkRepository.markStartedSharingTheConfig(check.getId(), exerciseId, now) == 0) {
-            // A parallel request started the check first, it left the ready states, it was switched off, or its effective due date changed since its run read it
+        // The window is resolved again under the lock of the configuration, which every change of the settings and of the group windows waits for: an editor may
+        // have moved the window since it was read above, and a check started before its window opens shows its first question to the student
+        Predicate<MetisExerciseConfig> windowAdmitsTheStart = lockedConfig -> windowService.resolveForStudent(lockedConfig, effectiveDueDate, exerciseId, own.studentId())
+                .acceptsNewQuestion(now, lockedConfig.getMinSecondsPerQuestion());
+        if (checkRepository.markStartedSharingTheConfig(check.getId(), exerciseId, now, windowAdmitsTheStart) == 0) {
+            // A parallel request started the check first, it left the ready states, it was switched off, its effective due date changed since its run read it,
+            // or an editor moved the student's window
             if (checkRepository.findByIdElseThrow(check.getId()).getStatus() == MetisCheckStatus.IN_PROGRESS) {
                 return getOwnCheck(exerciseId);
             }
+            // The refusal names the window as it is now when the window is what refuses the start
+            MetisExerciseConfig current = configRepository.findById(exerciseId).orElse(config);
+            requireWindowAdmitsStart(current, windowService.resolveForStudent(current, effectiveDueDate, exerciseId, own.studentId()), now);
             throw notReady();
         }
         List<MetisQuestion> questions = questionRepository.findAllByCheckIdOrderByQuestionOrderAsc(check.getId());
@@ -299,14 +303,22 @@ public class MetisStudentCheckService {
                 || shownCount(currentQuestions) != shownBefore) {
             return getOwnCheck(exerciseId);
         }
+        // Nor does anything hold the configuration: an editor may have switched the check off or moved the student's window meanwhile. The next question follows
+        // the configuration as it is now, since a question shown while the student cannot see it would run out unseen and be presented as expired later
+        Optional<MetisExerciseConfig> currentConfig = configRepository.findById(exerciseId).filter(MetisExerciseConfig::isEnabled);
+        if (currentConfig.isEmpty()) {
+            return getOwnCheck(exerciseId);
+        }
+        EffectiveWindow currentWindow = windowService.resolveForStudent(currentConfig.get(), own.participation().effectiveDueDate(), exerciseId, own.studentId());
+        int currentMinSeconds = currentConfig.get().getMinSecondsPerQuestion();
         String followUpQuestion = rating.map(Rating::followUpQuestion).orElse(null);
-        boolean followUpDue = rated && rating.get().score() <= config.getFollowUpThreshold() && followUpAllowed && followUpQuestion != null && !followUpQuestion.isBlank()
-                && window.acceptsNewQuestion(after, minSeconds);
+        boolean followUpDue = rated && rating.get().score() <= currentConfig.get().getFollowUpThreshold() && followUpAllowed && followUpQuestion != null
+                && !followUpQuestion.isBlank() && currentWindow.acceptsNewQuestion(after, currentMinSeconds);
         if (followUpDue) {
-            askFollowUp(check.getId(), mainQuestion, followUpQuestion, rating.get().followUpTimeLimitSeconds(), currentQuestions, minSeconds, after, shownBefore);
+            askFollowUp(check.getId(), mainQuestion, followUpQuestion, rating.get().followUpTimeLimitSeconds(), currentQuestions, currentMinSeconds, after, shownBefore);
         }
         else {
-            showNextMainQuestionOrComplete(check.getId(), currentQuestions, window, minSeconds, after, shownBefore);
+            showNextMainQuestionOrComplete(check.getId(), currentQuestions, currentWindow, currentMinSeconds, after, shownBefore);
         }
         return getOwnCheck(exerciseId);
     }
@@ -599,6 +611,21 @@ public class MetisStudentCheckService {
 
     private static ConflictException notReady() {
         return new ConflictException("Your questions are not ready yet.", ENTITY_NAME, "metis.notReady");
+    }
+
+    /**
+     * Refuses a start that the student's window does not admit now.
+     *
+     * @throws ConflictException {@code metis.windowNotOpen} before the window, {@code metis.windowClosed} after it or when it leaves less time than one question
+     *                               needs
+     */
+    private static void requireWindowAdmitsStart(MetisExerciseConfig config, EffectiveWindow window, ZonedDateTime now) {
+        if (!window.hasOpened(now)) {
+            throw new ConflictException("The comprehension check has not opened yet.", ENTITY_NAME, "metis.windowNotOpen");
+        }
+        if (!window.acceptsNewQuestion(now, config.getMinSecondsPerQuestion())) {
+            throw windowClosed();
+        }
     }
 
     private static ConflictException windowClosed() {

@@ -1201,6 +1201,56 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldShowNoNextMainQuestionWhenTheWindowIsShortenedWhileTheRatingRuns() {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            // An editor moves the end of the window close to now while the model rates the answer, so that no further question fits in the window
+            when(metisLlmService.complete(eq(Pipeline.ANSWER_RATING), eq(Mode.INTERACTIVE), anyString(), anyString(), any())).thenAnswer(invocation -> {
+                metisUtilService.saveConfig(exerciseId, true, false, WINDOW_START, NOW.plusSeconds(10));
+                return MetisLlmTestResponses.completion(MetisLlmTestResponses.ratingJson(4, "Correct.", "", 0));
+            });
+
+            studentCheckService.submitAnswer(exerciseId, check.first().getId(), "It swaps neighbouring elements.");
+
+            assertThat(reload(check.first()).getLlmScore()).isEqualTo(4);
+            assertThat(reload(check.second()).getShownAt()).isNull();
+            assertThat(reload(check.check()).getStatus()).isEqualTo(MetisCheckStatus.IN_PROGRESS);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldAskNoFollowUpWhenTheWindowIsShortenedWhileTheRatingRuns() {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            when(metisLlmService.complete(eq(Pipeline.ANSWER_RATING), eq(Mode.INTERACTIVE), anyString(), anyString(), any())).thenAnswer(invocation -> {
+                metisUtilService.saveConfig(exerciseId, true, false, WINDOW_START, NOW.plusSeconds(10));
+                return MetisLlmTestResponses.completion(MetisLlmTestResponses.ratingJson(2, "Vague.", "Which pair does it swap first?", 90));
+            });
+
+            studentCheckService.submitAnswer(exerciseId, check.first().getId(), "It sorts.");
+
+            assertThat(reload(check.first()).getLlmScore()).isEqualTo(2);
+            assertThat(questionsOf(check.check())).hasSize(3);
+            assertThat(openQuestionsOf(check.check())).isEmpty();
+            assertThat(reload(check.second()).getShownAt()).isNull();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldNotMoveTheCheckOnWhenItIsSwitchedOffWhileTheRatingRuns() {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            when(metisLlmService.complete(eq(Pipeline.ANSWER_RATING), eq(Mode.INTERACTIVE), anyString(), anyString(), any())).thenAnswer(invocation -> {
+                metisUtilService.saveConfig(exerciseId, false, false, WINDOW_START, WINDOW_END);
+                return MetisLlmTestResponses.completion(MetisLlmTestResponses.ratingJson(4, "Correct.", "", 0));
+            });
+
+            studentCheckService.submitAnswer(exerciseId, check.first().getId(), "It swaps neighbouring elements.");
+
+            // The second main question would run out while the check is switched off and be presented as expired once it is switched on again
+            assertThat(reload(check.first()).getLlmScore()).isEqualTo(4);
+            assertThat(reload(check.second()).getShownAt()).isNull();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void shouldLetARepairWaitForAnAnswerRequestThatHoldsTheCheckAndThenShowNoSecondQuestion() throws Exception {
             InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
             // The answer is older than the repair wait, so a read shows the next main question unless another question is open by then
@@ -1298,6 +1348,40 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
 
             assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service.startOwnCheck(exerciseId)).extracting(ConflictException::getErrorKey)
                     .isEqualTo("metis.notReady");
+            assertThat(reload(check).getStatus()).isEqualTo(MetisCheckStatus.READY);
+            assertThat(reload(check).getStartedAt()).isNull();
+            assertThat(questionRepository.findByIdElseThrow(first.getId()).getShownAt()).isNull();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldNotStartACheckWhoseWindowIsPostponedBetweenTheReadOfTheStartAndItsWrite() {
+            enable(WINDOW_START, WINDOW_END);
+            MetisCheck check = check(participation("student1"), MetisCheckStatus.READY);
+            MetisQuestion first = mainQuestion(check, 1);
+            // An editor postpones the window after the start read it, so the first question would run before the window opens
+            MetisStudentCheckService service = serviceWithAStartPrecededBy(() -> metisUtilService.saveConfig(exerciseId, true, false, NOW.plusHours(1), NOW.plusHours(2)));
+
+            assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service.startOwnCheck(exerciseId)).extracting(ConflictException::getErrorKey)
+                    .isEqualTo("metis.windowNotOpen");
+            assertThat(reload(check).getStatus()).isEqualTo(MetisCheckStatus.READY);
+            assertThat(reload(check).getStartedAt()).isNull();
+            assertThat(questionRepository.findByIdElseThrow(first.getId()).getShownAt()).isNull();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldNotStartACheckWhenTheTutorialGroupOfTheStudentGetsALaterWindowBetweenTheReadOfTheStartAndItsWrite() {
+            enable(WINDOW_START, WINDOW_END);
+            TutorialGroup group = tutorialGroupUtilService.createAndSaveTutorialGroup(course.getId(), "Metis Monday", "", 10, false, "Garching", "English", user("tutor1"),
+                    Set.of(user("student1")));
+            MetisCheck check = check(participation("student1"), MetisCheckStatus.READY);
+            MetisQuestion first = mainQuestion(check, 1);
+            // An editor gives the tutorial group of the student a later window after the start read the windows of the student's groups
+            MetisStudentCheckService service = serviceWithAStartPrecededBy(() -> metisUtilService.saveGroupWindow(exerciseId, group.getId(), NOW.plusHours(2), NOW.plusHours(4)));
+
+            assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service.startOwnCheck(exerciseId)).extracting(ConflictException::getErrorKey)
+                    .isEqualTo("metis.windowNotOpen");
             assertThat(reload(check).getStatus()).isEqualTo(MetisCheckStatus.READY);
             assertThat(reload(check).getStartedAt()).isNull();
             assertThat(questionRepository.findByIdElseThrow(first.getId()).getShownAt()).isNull();

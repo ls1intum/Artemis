@@ -455,11 +455,29 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
             MetisCheck ready = check("student1", MetisCheckStatus.READY);
             metisUtilService.saveConfig(exercise.getId(), false, false, null, null);
 
-            assertThat(checkRepository.markStartedSharingTheConfig(ready.getId(), exercise.getId(), DUE.plusHours(1))).isZero();
+            assertThat(checkRepository.markStartedSharingTheConfig(ready.getId(), exercise.getId(), DUE.plusHours(1), config -> true)).isZero();
             assertThat(reload(ready).getStartedAt()).isNull();
 
             enable(exercise, null, null);
-            assertThat(checkRepository.markStartedSharingTheConfig(ready.getId(), exercise.getId(), DUE.plusHours(1))).isOne();
+            assertThat(checkRepository.markStartedSharingTheConfig(ready.getId(), exercise.getId(), DUE.plusHours(1), config -> true)).isOne();
+            assertThat(reload(ready).getStatus()).isEqualTo(MetisCheckStatus.IN_PROGRESS);
+        }
+
+        @Test
+        void shouldStartACheckOnlyWhenTheWindowAdmitsItByTheConfigurationReadUnderTheLock() {
+            MetisCheck ready = check("student1", MetisCheckStatus.READY);
+            enable(exercise, DUE.plusHours(2), DUE.plusHours(3));
+            List<ZonedDateTime> windowStartsReadUnderTheLock = new ArrayList<>();
+
+            assertThat(checkRepository.markStartedSharingTheConfig(ready.getId(), exercise.getId(), DUE.plusHours(1), config -> {
+                windowStartsReadUnderTheLock.add(config.getWindowStart());
+                return false;
+            })).isZero();
+            assertThat(reload(ready).getStatus()).isEqualTo(MetisCheckStatus.READY);
+            assertThat(reload(ready).getStartedAt()).isNull();
+            assertThat(windowStartsReadUnderTheLock).singleElement().satisfies(start -> assertThat(start.toInstant()).isEqualTo(DUE.plusHours(2).toInstant()));
+
+            assertThat(checkRepository.markStartedSharingTheConfig(ready.getId(), exercise.getId(), DUE.plusHours(2), config -> true)).isOne();
             assertThat(reload(ready).getStatus()).isEqualTo(MetisCheckStatus.IN_PROGRESS);
         }
 
