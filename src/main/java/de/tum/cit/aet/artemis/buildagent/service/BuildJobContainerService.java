@@ -345,6 +345,31 @@ public class BuildJobContainerService implements EnvironmentAware {
     }
 
     /**
+     * Removes files that already exist at the result paths before the build script runs, so that only files written by the build are collected afterwards.
+     *
+     * @param containerId the id of the container that was populated with the repositories
+     * @param resultPaths the list of paths in the container where the build writes its result files
+     */
+    public void removeExistingResults(String containerId, List<String> resultPaths) {
+        for (String resultPath : resultPaths) {
+            checkPath(resultPath);
+            executeDockerCommand(containerId, null, true, "bash", "-c", "shopt -s globstar nullglob; " + existingResultRemovalCommand(resultPath));
+        }
+    }
+
+    /**
+     * Builds the bash command that removes the files matching a result path. Folders are kept and only emptied of their files, as a build may expect them to exist.
+     * The caller has to enable {@code globstar} and {@code nullglob} and must have validated the path.
+     *
+     * @param resultPath the validated result path, which may contain wildcards
+     * @return the command, terminated with a semicolon
+     */
+    public static String existingResultRemovalCommand(String resultPath) {
+        return "for existing in " + resultPath
+                + "; do if [ -d \"$existing\" ] && [ ! -L \"$existing\" ]; then find \"$existing\" -mindepth 1 ! -type d -delete; else rm -f -- \"$existing\"; fi; done;";
+    }
+
+    /**
      * Moves the generated result files to a specified directory so it can easily be retrieved
      *
      * @param containerId     the id of the container which generated the files

@@ -119,6 +119,9 @@ public class GzipMessageConverter extends JacksonJsonMessageConverter {
         }
     }
 
+    /** The largest payload a client message may have after decompression. */
+    static final int MAX_DECOMPRESSED_PAYLOAD_BYTES = 5 * 1024 * 1024;
+
     private byte[] decodeAndDecompress(byte[] data) {
         // Step 1: Decode Base64 to binary
         byte[] binaryData = Base64.getDecoder().decode(data);
@@ -127,8 +130,14 @@ public class GzipMessageConverter extends JacksonJsonMessageConverter {
         try (ByteArrayInputStream byteStream = new ByteArrayInputStream(binaryData);
                 GZIPInputStream gzipStream = new GZIPInputStream(byteStream);
                 ByteArrayOutputStream outStream = new ByteArrayOutputStream()) {
-            // Efficiently transfers all bytes
-            gzipStream.transferTo(outStream);
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = gzipStream.read(buffer)) != -1) {
+                if (outStream.size() + read > MAX_DECOMPRESSED_PAYLOAD_BYTES) {
+                    throw new IllegalArgumentException("The decompressed message payload is larger than " + MAX_DECOMPRESSED_PAYLOAD_BYTES + " bytes");
+                }
+                outStream.write(buffer, 0, read);
+            }
             return outStream.toByteArray();
         }
         catch (Exception e) {

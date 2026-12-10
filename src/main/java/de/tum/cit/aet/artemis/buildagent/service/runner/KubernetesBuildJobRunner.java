@@ -45,6 +45,7 @@ import org.springframework.stereotype.Component;
 
 import de.tum.cit.aet.artemis.buildagent.config.KubernetesBuildRunnerProperties;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
+import de.tum.cit.aet.artemis.buildagent.service.BuildJobContainerService;
 import de.tum.cit.aet.artemis.buildagent.service.BuildLogsMap;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.localci.exception.ImagePullException;
@@ -183,7 +184,7 @@ public class KubernetesBuildJobRunner implements BuildJobRunner {
             execution.logWatch.set(kubernetesClient.pods().inNamespace(properties.namespace()).withName(execution.podName).inContainer(BUILDER_CONTAINER).watchLog(buildLogOutput));
 
             inputArchive = archiveService.createInputArchive(buildJob, preparedBuildJob);
-            uploadInputArchive(execution.podName, inputArchive);
+            uploadInputArchive(execution.podName, inputArchive, buildJob.buildConfig().resultPaths());
             append(buildJob.id(), "Transferred repositories and build script to Kubernetes Job " + jobName);
 
             ContainerStateTerminated termination = waitForBuilder(execution.podName, effectiveExecutionWait(buildJob));
@@ -278,7 +279,7 @@ public class KubernetesBuildJobRunner implements BuildJobRunner {
         throw new LocalCIException("Timed out while waiting for the Kubernetes build workload to finish");
     }
 
-    private void uploadInputArchive(String podName, Path archive) throws IOException {
+    private void uploadInputArchive(String podName, Path archive, List<String> resultPaths) throws IOException {
         try (InputStream input = Files.newInputStream(archive)) {
             boolean uploaded = kubernetesClient.pods().inNamespace(properties.namespace()).withName(podName).inContainer(HELPER_CONTAINER).file(INPUT_ARCHIVE_FILE).upload(input);
             if (!uploaded) {
@@ -287,12 +288,24 @@ public class KubernetesBuildJobRunner implements BuildJobRunner {
         }
 
         ByteArrayOutputStream error = new ByteArrayOutputStream();
-        String command = "set -eu; tar --no-same-owner -xpf " + INPUT_ARCHIVE_FILE + " -C " + WORKSPACE_PATH + "; rm -f " + INPUT_ARCHIVE_FILE + "; chmod -R a+rwX "
-                + WORKSPACE_PATH + "; chmod +x " + WORKSPACE_PATH + "/script.sh; touch " + INPUT_READY_FILE;
-        int exitCode = exec(podName, OutputStream.nullOutputStream(), error, Duration.ofSeconds(properties.resultCollectionTimeoutSeconds()), "sh", "-c", command);
+        String command = inputPreparationCommand(resultPaths);
+        int exitCode = exec(podName, OutputStream.nullOutputStream(), error, Duration.ofSeconds(properties.resultCollectionTimeoutSeconds()), "bash", "-c", command);
         if (exitCode != 0) {
             throw new LocalCIException("Kubernetes helper could not unpack the build input archive: " + error.toString(StandardCharsets.UTF_8));
         }
+    }
+
+    static String inputPreparationCommand(List<String> resultPaths) {
+        StringBuilder command = new StringBuilder("set -eu; shopt -s globstar nullglob; tar --no-same-owner -xpf ").append(INPUT_ARCHIVE_FILE).append(" -C ").append(WORKSPACE_PATH)
+                .append("; rm -f ").append(INPUT_ARCHIVE_FILE).append("; chmod -R a+rwX ").append(WORKSPACE_PATH).append("; chmod +x ").append(WORKSPACE_PATH)
+                .append("/script.sh; cd ").append(TESTING_DIRECTORY_PATH).append(";");
+        // Only files written by the build are collected afterwards, so files that already exist at the result paths are removed before the build starts.
+        for (String resultPath : resultPaths) {
+            validateResultPath(resultPath);
+            command.append(' ').append(BuildJobContainerService.existingResultRemovalCommand(resultPath));
+        }
+        command.append(" touch ").append(INPUT_READY_FILE);
+        return command.toString();
     }
 
     private Path collectResultArchive(String podName, BuildJobQueueItem buildJob) throws IOException {

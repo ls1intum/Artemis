@@ -176,6 +176,18 @@ class KubernetesBuildJobRunnerTest {
     }
 
     @Test
+    void removesExistingResultFilesBeforeTheBuildStarts() {
+        String command = KubernetesBuildJobRunner.inputPreparationCommand(List.of("**/test-results/test/*.xml", "reports/*.sarif"));
+
+        assertThat(command).contains("shopt -s globstar nullglob", "cd /var/tmp/testing-dir", "for existing in **/test-results/test/*.xml", "for existing in reports/*.sarif");
+        // the repositories have to be unpacked before the files are removed, and the build may only start afterwards
+        assertThat(command.indexOf("tar --no-same-owner")).isLessThan(command.indexOf("for existing in"));
+        assertThat(command.lastIndexOf("for existing in")).isLessThan(command.indexOf("touch "));
+        assertThatThrownBy(() -> KubernetesBuildJobRunner.inputPreparationCommand(List.of("results/../../secret"))).isInstanceOf(LocalCIException.class);
+        assertThatThrownBy(() -> KubernetesBuildJobRunner.inputPreparationCommand(List.of("results/$(command)"))).isInstanceOf(LocalCIException.class);
+    }
+
+    @Test
     void buildsSafeResultCollectionCommands() {
         String command = KubernetesBuildJobRunner.resultCollectionCommand(List.of("results/**/*.xml", "reports/*.sarif"));
 
