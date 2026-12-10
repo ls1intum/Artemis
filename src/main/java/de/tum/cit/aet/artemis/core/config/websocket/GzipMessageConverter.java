@@ -26,6 +26,9 @@ public class GzipMessageConverter extends JacksonJsonMessageConverter {
 
     public static final Map<String, Object> COMPRESSION_HEADER = Map.of(COMPRESSION_HEADER_KEY, true);
 
+    /** The largest payload a client message may have after decompression. */
+    static final int MAX_DECOMPRESSED_PAYLOAD_BYTES = 5 * 1024 * 1024;
+
     public GzipMessageConverter(JsonMapper jsonMapper) {
         super(jsonMapper);
     }
@@ -118,9 +121,6 @@ public class GzipMessageConverter extends JacksonJsonMessageConverter {
             throw new RuntimeException("Failed to compressAndEncode message payload", e);
         }
     }
-
-    /** The largest payload a client message may have after decompression. */
-    static final int MAX_DECOMPRESSED_PAYLOAD_BYTES = 5 * 1024 * 1024;
 
     private byte[] decodeAndDecompress(byte[] data) {
         // Step 1: Decode Base64 to binary
