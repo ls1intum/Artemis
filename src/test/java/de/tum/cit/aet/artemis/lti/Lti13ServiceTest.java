@@ -246,6 +246,7 @@ class Lti13ServiceTest {
         User user = userWithEmail("Testuser@Email.com");
         Lti13LaunchRequest launchRequest = pendingLaunchRequest("https://some-artemis-domain.org/courses/" + exercise.courseId() + "/exercises/" + exercise.exerciseId());
         doReturn(Optional.of(new PendingLaunch("testuser@email.com", launchRequest, "lti-id-token"))).when(ltiOidcSignInService).take("handle");
+        doReturn(Optional.of(getMockCourse(exercise.courseId()))).when(courseRepository).findById(exercise.courseId());
 
         Lti13AuthenticationResponse response = lti13Service.completeLaunchAfterOidcSignIn("handle", user);
 

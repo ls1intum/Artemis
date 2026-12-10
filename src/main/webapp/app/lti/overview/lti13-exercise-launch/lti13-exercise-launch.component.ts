@@ -1,7 +1,8 @@
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { AccountService } from 'app/core/auth/account.service';
+import { EXPECTED_AUTHENTICATION_CHALLENGE } from 'app/core/interceptor/auth-expired.interceptor';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { LtiService } from 'app/foundation/service/lti.service';
 import { Theme, ThemeService } from 'app/core/theme/shared/theme.service';
@@ -24,6 +25,12 @@ type LtiLaunchErrorBody = LtiLaunchResponse;
  */
 type OidcSignInState = 'none' | 'required' | 'popupBlocked' | 'waiting' | 'continueInNewWindow';
 
+/** How often the launch in a frame checks whether the sign-in window was closed before the sign-in completed. */
+const SIGN_IN_WINDOW_CHECK_INTERVAL_MS = 500;
+
+/** The launch answers with this challenge when the person has to sign in through the identity provider, which the launch handles itself. */
+const isOidcSignInChallenge = (error: HttpErrorResponse) => !!(error.error as LtiLaunchErrorBody | null)?.oidcSignInHandle;
+
 @Component({
     selector: 'jhi-lti-exercise-launch',
     templateUrl: './lti13-exercise-launch.component.html',
@@ -45,11 +52,17 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
 
     private oidcSignInHandle?: string;
     private oidcSignInWindow?: Window;
+    private oidcSignInWindowCheck?: ReturnType<typeof setInterval>;
+    private destroyed = false;
 
     /**
      * perform an LTI launch with state and id_token query parameters
      */
     ngOnInit(): void {
+        this.destroyRef.onDestroy(() => {
+            this.destroyed = true;
+            this.stopWatchingOidcSignInWindow();
+        });
         this.sendRequest();
     }
 
@@ -70,6 +83,8 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
         this.http
             .post<LtiLaunchResponse>('api/lti/public/lti13/auth-login', requestBody.toString(), {
                 headers: new HttpHeaders().set('Content-Type', 'application/x-www-form-urlencoded'),
+                // The sign-in through the identity provider is handled here, so the challenge must not send the person to the sign-in page of Artemis
+                context: new HttpContext().set(EXPECTED_AUTHENTICATION_CHALLENGE, isOidcSignInChallenge),
             })
             .subscribe({
                 next: (data) => {
@@ -93,6 +108,10 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
      * right away. In a frame, the sign-in needs a window of its own, which a browser only opens on a click, so the person is asked to start it.
      */
     signInThroughIdentityProvider(handle: string): void {
+        // The server ended the session of any other account, because the launch is meant for somebody else
+        if (this.accountService.isAuthenticated()) {
+            this.accountService.authenticate(undefined);
+        }
         if (!this.isInFrame()) {
             this.loginContinuation.startOidcSignIn(handle, false);
             return;
@@ -120,6 +139,27 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
         }
         this.oidcSignInWindow = signInWindow;
         this.oidcSignInState.set('waiting');
+        this.watchOidcSignInWindow(signInWindow);
+    }
+
+    /** Offers the sign-in again if the person closes its window before the sign-in completed the launch. */
+    private watchOidcSignInWindow(signInWindow: Window): void {
+        this.stopWatchingOidcSignInWindow();
+        this.oidcSignInWindowCheck = setInterval(() => {
+            if (!signInWindow.closed) {
+                return;
+            }
+            this.stopWatchingOidcSignInWindow();
+            if (this.oidcSignInState() === 'waiting') {
+                this.oidcSignInWindow = undefined;
+                this.oidcSignInState.set('required');
+            }
+        }, SIGN_IN_WINDOW_CHECK_INTERVAL_MS);
+    }
+
+    private stopWatchingOidcSignInWindow(): void {
+        clearInterval(this.oidcSignInWindowCheck);
+        this.oidcSignInWindowCheck = undefined;
     }
 
     /**
@@ -138,7 +178,13 @@ export class Lti13ExerciseLaunchComponent implements OnInit {
             return;
         }
         const signInWindow = this.oidcSignInWindow;
+        // The window has completed the launch, so it stays open from now on: either it shows the content itself or this frame closes it
+        this.stopWatchingOidcSignInWindow();
         void this.accountService.identity(true).then((user) => {
+            // The person may have left the launch page in the meantime, and the launch must not take them back to its content
+            if (this.destroyed) {
+                return;
+            }
             if (!user) {
                 this.oidcSignInState.set('continueInNewWindow');
                 return;

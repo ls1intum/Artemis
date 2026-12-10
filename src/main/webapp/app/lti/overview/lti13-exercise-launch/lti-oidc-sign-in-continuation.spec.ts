@@ -86,6 +86,21 @@ describe('LTI launch completed after the identity provider sign-in', () => {
         expect(service.hasPendingLaunch()).toBe(false);
     });
 
+    it('retries a cancelled navigation from the completed launch without using the handle again', async () => {
+        const navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValueOnce(false);
+        service.startOidcSignIn('handle', false);
+
+        service.resume();
+        http.expectOne(completeUrl).flush(launch);
+        await vi.waitFor(() => expect(service.hasPendingLaunch()).toBe(true));
+        await vi.waitFor(() => expect(service.resume()).toBe(true));
+
+        await vi.waitFor(() => expect(router.url).toBe('/courses/1/exercises/2?isMultiLaunch=true'));
+        expect(navigateByUrl).toHaveBeenCalledTimes(2);
+        http.expectNone(completeUrl);
+        await vi.waitFor(() => expect(service.hasPendingLaunch()).toBe(false));
+    });
+
     it('does not offer the handle again once the completion failed', async () => {
         const navigate = vi.spyOn(router, 'navigate');
         service.startOidcSignIn('handle', false);

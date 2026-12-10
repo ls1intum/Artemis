@@ -1,27 +1,32 @@
 @switch (oidcSignInState()) {
     @case ('required') {
-        <div class="flex flex-col items-start gap-4 p-6">
-            <p jhiTranslate="artemisApp.lti13.oidcSignIn.signInRequired"></p>
-            <button
-                type="button"
-                tumAetUiButton
-                (click)="openOidcSignInWindow()"
-                data-testid="lti-oidc-sign-in-button"
-                jhiTranslate="artemisApp.lti13.oidcSignIn.signInButton"
-            ></button>
-        </div>
+        <!-- Deferred, because most launches never show the sign-in prompt, and its button would load the icon library with every launch -->
+        @defer (on immediate) {
+            <div class="flex flex-col items-start gap-4 p-6">
+                <p jhiTranslate="artemisApp.lti13.oidcSignIn.signInRequired"></p>
+                <button
+                    type="button"
+                    tumAetUiButton
+                    (click)="openOidcSignInWindow()"
+                    data-testid="lti-oidc-sign-in-button"
+                    jhiTranslate="artemisApp.lti13.oidcSignIn.signInButton"
+                ></button>
+            </div>
+        }
     }
     @case ('popupBlocked') {
-        <div class="flex flex-col items-start gap-4 p-6">
-            <p jhiTranslate="artemisApp.lti13.oidcSignIn.popupBlocked"></p>
-            <button
-                type="button"
-                tumAetUiButton
-                (click)="openOidcSignInWindow()"
-                data-testid="lti-oidc-sign-in-button"
-                jhiTranslate="artemisApp.lti13.oidcSignIn.signInButton"
-            ></button>
-        </div>
+        @defer (on immediate) {
+            <div class="flex flex-col items-start gap-4 p-6">
+                <p jhiTranslate="artemisApp.lti13.oidcSignIn.popupBlocked"></p>
+                <button
+                    type="button"
+                    tumAetUiButton
+                    (click)="openOidcSignInWindow()"
+                    data-testid="lti-oidc-sign-in-button"
+                    jhiTranslate="artemisApp.lti13.oidcSignIn.signInButton"
+                ></button>
+            </div>
+        }
     }
     @case ('waiting') {
         <p class="p-6" jhiTranslate="artemisApp.lti13.oidcSignIn.waiting" data-testid="lti-oidc-sign-in-waiting"></p>

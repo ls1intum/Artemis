@@ -62,7 +62,9 @@ jobs:
       # injects ProgrammingExerciseDraftGuardService, so both start with the servlet service. Measured: 167 startup beans on develop and 169 with it.
       # 170 rather than 169 since the team assessment queue: SubmissionService, which is created at startup, injects
       # TeamAssessmentService, which applies the team assessment rules in lockSubmission for every exercise type.
-      MAX_INSTANTIATED_BEANS: 170
+      # 171 rather than 170 since the sign-in through the identity provider for LTI launches: the LTI security configuration fetches
+      # Lti13Service at startup for the launch filter, and Lti13Service injects LtiOidcSignInService, which decides whether a launch waits for that sign-in.
+      MAX_INSTANTIATED_BEANS: 171
       MIN_DEFERRED_CHAIN_LENGTH: 1
 
     steps:

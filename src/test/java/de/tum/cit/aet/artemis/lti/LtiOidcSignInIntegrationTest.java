@@ -103,6 +103,19 @@ class LtiOidcSignInIntegrationTest extends AbstractLtiIntegrationTest {
 
     @Test
     @WithMockUser(username = LEARNER, roles = "USER")
+    void completeLaunch_afterTheCourseStoppedUsingLti_isRefusedWithoutEnrolment() throws Exception {
+        String handle = keepLaunch(LEARNER_EMAIL);
+        course.setOnlineCourse(false);
+        courseRepository.save(course);
+
+        request.postWithResponseBody(COMPLETE_URL, new LtiOidcSignInCompletionDTO(handle), Lti13AuthenticationResponse.class, HttpStatus.BAD_REQUEST);
+
+        assertThat(launchRepository.findByUserAndExercise(learner, exercise)).isEmpty();
+        assertThat(userCourseRoleRepository.existsByUser_IdAndCourse_IdAndRole(learner.getId(), course.getId(), CourseRole.STUDENT)).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = LEARNER, roles = "USER")
     void completeLaunch_withUnknownHandle_isRefused() throws Exception {
         request.postWithResponseBody(COMPLETE_URL, new LtiOidcSignInCompletionDTO("unknown"), Lti13AuthenticationResponse.class, HttpStatus.BAD_REQUEST);
     }

@@ -165,7 +165,10 @@ export class LtiLoginContinuationService {
                 if (!url) {
                     throw new Error('Invalid target of the LTI launch completed after the identity provider sign-in');
                 }
-                await this.openLaunch(url, launch.ltiIdToken, launch.clientRegistrationId);
+                if (!(await this.openLaunch(url, launch.ltiIdToken, launch.clientRegistrationId))) {
+                    // The handle is used up, so a cancelled navigation is retried by the next resume from the completed launch, as after a sign-in with a password
+                    this.prepare(launch.targetLinkUri, launch.ltiIdToken, launch.clientRegistrationId);
+                }
             })
             .catch((error: unknown) => {
                 this.reportOidcSignInFailure(error);

@@ -179,22 +179,8 @@ public class Lti13Service {
         String targetLinkUrl = ltiIdToken.getClaim(Claims.TARGET_LINK_URI);
         Optional<Exercise> targetExercise = getExerciseFromTargetLink(targetLinkUrl);
         Optional<Lecture> targetLecture = getLectureFromTargetLink(targetLinkUrl);
-        Optional<Course> targetCourse = getCourseFromTargetLink(targetLinkUrl);
-
-        if (targetCourse.isEmpty()) {
-            String message = "No course to launch at " + targetLinkUrl;
-            log.error(message);
-            throw new BadRequestAlertException("Course not found", "LTI", "ltiCourseNotFound");
-        }
-
-        Course course = targetCourse.get();
-        OnlineCourseConfiguration onlineCourseConfiguration = onlineCourseConfigurationRepository.findByCourseId(course.getId()).orElse(null);
-        if (!course.isOnlineCourse() || onlineCourseConfiguration == null) {
-            String message = "LTI is not configured for course with target link URL: " + targetLinkUrl;
-            log.error(message);
-            throw new BadRequestAlertException("LTI is not configured for this course", "LTI", "ltiNotConfigured");
-        }
-
+        Course course = requireOnlineCourse(targetLinkUrl);
+        OnlineCourseConfiguration onlineCourseConfiguration = requireOnlineCourseConfiguration(course, targetLinkUrl);
         requireTargetInCourse(targetExercise, targetLecture, course, targetLinkUrl);
 
         // The email address identifies the person, so a launch without one is refused before an account is looked up or created
@@ -266,14 +252,41 @@ public class Lti13Service {
 
         Lti13LaunchRequest launchRequest = pendingLaunch.launchRequest();
         String targetLinkUrl = launchRequest.targetLinkUri();
-        // The content is looked up again, because it may have changed while the person signed in
+        // The course and the content are checked again, because the course may have stopped using LTI or the content may have changed while the person signed in
+        Course course = requireOnlineCourse(targetLinkUrl);
+        requireOnlineCourseConfiguration(course, targetLinkUrl);
         Optional<Exercise> targetExercise = getExerciseFromTargetLink(targetLinkUrl);
-        requireLaunchableContent(targetExercise, getLectureFromTargetLink(targetLinkUrl), targetLinkUrl);
+        Optional<Lecture> targetLecture = getLectureFromTargetLink(targetLinkUrl);
+        requireTargetInCourse(targetExercise, targetLecture, course, targetLinkUrl);
+        requireLaunchableContent(targetExercise, targetLecture, targetLinkUrl);
 
         createOrUpdateResourceLaunch(launchRequest, user, targetExercise.orElse(null));
         targetExercise.ifPresent(exercise -> ltiService.onSuccessfulLtiAuthentication(user, exercise));
         log.info("Completed the launch for {} after the sign-in through the identity provider", user.getLogin());
         return new Lti13AuthenticationResponse(normalizeLegacyIrisTargetLink(targetLinkUrl), pendingLaunch.ltiIdToken(), launchRequest.clientRegistrationId(), null);
+    }
+
+    /**
+     * A launch opens content of a course that uses LTI.
+     */
+    private Course requireOnlineCourse(String targetLinkUrl) {
+        Course course = getCourseFromTargetLink(targetLinkUrl).orElseThrow(() -> {
+            log.error("No course to launch at {}", targetLinkUrl);
+            return new BadRequestAlertException("Course not found", "LTI", "ltiCourseNotFound");
+        });
+        if (!course.isOnlineCourse()) {
+            throw ltiNotConfigured(targetLinkUrl);
+        }
+        return course;
+    }
+
+    private OnlineCourseConfiguration requireOnlineCourseConfiguration(Course course, String targetLinkUrl) {
+        return onlineCourseConfigurationRepository.findByCourseId(course.getId()).orElseThrow(() -> ltiNotConfigured(targetLinkUrl));
+    }
+
+    private static BadRequestAlertException ltiNotConfigured(String targetLinkUrl) {
+        log.error("LTI is not configured for course with target link URL: {}", targetLinkUrl);
+        return new BadRequestAlertException("LTI is not configured for this course", "LTI", "ltiNotConfigured");
     }
 
     /**
