@@ -1,0 +1,49 @@
+{
+    "artemisApp": {
+        "examSupervision": {
+            "title": "Projector Views",
+            "yourRoom": "Your room",
+            "noRooms": {
+                "title": "No rooms assigned",
+                "description": "Ask an instructor to distribute the students to rooms first."
+            },
+            "loadError": "The rooms could not be loaded.",
+            "forbidden": "You are not allowed to supervise this exam.",
+            "notFound": "This exam was not found.",
+            "conflict": "This exam does not belong to this course.",
+            "retry": "Retry",
+            "seatingPlan": {
+                "title": "Seating plan",
+                "identifier": "Identify students by",
+                "identifierName": "Name",
+                "identifierRegistrationNumber": "Matriculation number",
+                "identifierLogin": "TUM ID",
+                "identifierLoginExample": "e.g. ab12xyz",
+                "seconds": "Seconds per page",
+                "summary": "Students: {{ students }} · Pages: {{ pages }}",
+                "open": "Open seating plan",
+                "noStudents": "No students in this room.",
+                "offline": "Connection lost. Reconnect to open the seating plan."
+            },
+            "projector": {
+                "nextHint": "Next: {{ range }}",
+                "seat": "Seat",
+                "page": "Page {{ page }} / {{ pages }}",
+                "previous": "Previous page",
+                "next": "Next page",
+                "pause": "Pause",
+                "resume": "Resume",
+                "controls": "Seating plan controls",
+                "progress": "Time until the next page",
+                "sortNote": "Sorted by {{ identifier }} · turns automatically",
+                "emptyTitle": "No students in this room",
+                "loadError": "The seating plan could not be loaded.",
+                "forbidden": "You no longer have access. Ask an instructor.",
+                "roomNotFound": "This room is not part of the exam.",
+                "invalidLink": "This projector link is incomplete or invalid. Open the plan again from Projector Views.",
+                "offline": "Connection lost. The plan is paused and will reload when the connection returns.",
+                "back": "Back to projector views"
+            }
+        }
+    }
+}

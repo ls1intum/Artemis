@@ -1,0 +1,49 @@
+{
+    "artemisApp": {
+        "examSupervision": {
+            "title": "Projektoransichten",
+            "yourRoom": "Dein Raum",
+            "noRooms": {
+                "title": "Keine Räume zugewiesen",
+                "description": "Eine Lehrperson muss die Studierenden zuerst auf Räume verteilen."
+            },
+            "loadError": "Die Räume konnten nicht geladen werden.",
+            "forbidden": "Du darfst diese Klausur nicht beaufsichtigen.",
+            "notFound": "Diese Klausur wurde nicht gefunden.",
+            "conflict": "Diese Klausur gehört nicht zu diesem Kurs.",
+            "retry": "Erneut versuchen",
+            "seatingPlan": {
+                "title": "Sitzplan",
+                "identifier": "Studierende erkennen an",
+                "identifierName": "Name",
+                "identifierRegistrationNumber": "Matrikelnummer",
+                "identifierLogin": "TUM-ID",
+                "identifierLoginExample": "z. B. ab12xyz",
+                "seconds": "Sekunden pro Seite",
+                "summary": "Studierende: {{ students }} · Seiten: {{ pages }}",
+                "open": "Sitzplan öffnen",
+                "noStudents": "Keine Studierenden in diesem Raum.",
+                "offline": "Verbindung getrennt. Stelle die Verbindung wieder her, um den Sitzplan zu öffnen."
+            },
+            "projector": {
+                "nextHint": "Weiter: {{ range }}",
+                "seat": "Sitz",
+                "page": "Seite {{ page }} / {{ pages }}",
+                "previous": "Vorherige Seite",
+                "next": "Nächste Seite",
+                "pause": "Pausieren",
+                "resume": "Fortsetzen",
+                "controls": "Sitzplan-Steuerung",
+                "progress": "Zeit bis zur nächsten Seite",
+                "sortNote": "Sortiert nach {{ identifier }} · blättert automatisch",
+                "emptyTitle": "Keine Studierenden in diesem Raum",
+                "loadError": "Der Sitzplan konnte nicht geladen werden.",
+                "forbidden": "Du hast keinen Zugriff mehr. Frage eine Lehrperson.",
+                "roomNotFound": "Dieser Raum gehört nicht zur Klausur.",
+                "invalidLink": "Dieser Projektor-Link ist unvollständig oder ungültig. Öffne den Sitzplan erneut über die Projektoransichten.",
+                "offline": "Verbindung getrennt. Der Plan ist pausiert und wird nach dem Verbindungsaufbau neu geladen.",
+                "back": "Zurück zu den Projektoransichten"
+            }
+        }
+    }
+}
