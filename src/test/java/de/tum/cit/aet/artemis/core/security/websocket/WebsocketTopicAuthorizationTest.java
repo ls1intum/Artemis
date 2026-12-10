@@ -205,6 +205,17 @@ class WebsocketTopicAuthorizationTest extends AbstractSpringIntegrationIndepende
     }
 
     @Test
+    void testExamSupervisionToiletSigns() {
+        String toiletSigns = "/topic/exam/" + examUtilService.addExam(course).getId() + "/supervision/toilet-signs";
+        assertThat(decide("editor1", Role.EDITOR, toiletSigns)).isEqualTo(ALLOWED);
+        assertThat(decide("instructor1", Role.INSTRUCTOR, toiletSigns)).isEqualTo(ALLOWED);
+        assertThat(decide("admin", Role.ADMIN, toiletSigns)).isEqualTo(ALLOWED);
+        assertThat(decide("tutor1", Role.TEACHING_ASSISTANT, toiletSigns)).as("tutors do not run the projector displays").isEqualTo(DENIED);
+        assertThat(decide("student1", Role.STUDENT, toiletSigns)).isEqualTo(DENIED);
+        assertThat(decide("outsider1", Role.STUDENT, toiletSigns)).isEqualTo(DENIED);
+    }
+
+    @Test
     void testLectureRoles() {
         Lecture lecture = lectureUtilService.createLecture(course);
         String processingState = "/topic/lectures/" + lecture.getId() + "/unit-processing-state";
