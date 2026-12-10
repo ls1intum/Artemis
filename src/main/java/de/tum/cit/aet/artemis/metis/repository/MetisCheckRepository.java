@@ -68,7 +68,7 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
                 JOIN p.student student
                 JOIN p.exercise e
                 JOIN UserCourseRole ucr ON ucr.user.id = student.id AND ucr.course.id = e.course.id
-                    AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
                 LEFT JOIN MetisCheck c ON c.participationId = p.id
             WHERE e.id = :exerciseId
                 AND c.id IS NULL

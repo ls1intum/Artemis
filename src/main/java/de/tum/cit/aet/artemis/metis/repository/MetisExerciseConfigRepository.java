@@ -91,7 +91,7 @@ public interface MetisExerciseConfigRepository extends ArtemisJpaRepository<Meti
     @Transactional // ok because of modifying query
     @Query("""
             INSERT INTO MetisExerciseConfig (exerciseId)
-            VALUES (:exerciseId)
+                VALUES (:exerciseId)
             """)
     void insertDefaults(@Param("exerciseId") long exerciseId);
 
