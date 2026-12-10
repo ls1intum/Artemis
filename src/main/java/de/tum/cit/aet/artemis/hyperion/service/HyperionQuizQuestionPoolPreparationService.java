@@ -191,7 +191,8 @@ public class HyperionQuizQuestionPoolPreparationService {
         /**
          * Numbers, screens and completes the unit's material and renders it within the prompt's character budget. The material is read once;
          * what the build stores about it, its screening, the descriptions of its figures and its testable pages, is stored on the fingerprint of
-         * that read, so it reaches the unit's record only while the record names the same material.
+         * that read: the screening and the testable pages reach the unit's record only while the record names the same material, and the
+         * descriptions are read back only for the same material.
          *
          * @return the rendered material, or {@code null} when the build may not go on after a model call of the screening or the figure descriptions;
          *         the testable pages are not stored then

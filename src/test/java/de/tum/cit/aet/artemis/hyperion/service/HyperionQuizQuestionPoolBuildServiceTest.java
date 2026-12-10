@@ -72,6 +72,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepository;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolFigureDescriptionRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
@@ -111,6 +112,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Mock
     private QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
+
+    @Mock
+    private QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository;
 
     @Mock
     private QuizQuestionPoolBuildRepository buildRepository;
@@ -870,12 +874,14 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         service.enqueue(course);
 
-        // the questions go first and the record last, which takes the new fingerprint and clears the earlier analysis in one statement: a failure
-        // in between leaves the earlier fingerprint, so the next build finds the change again
-        InOrder order = inOrder(lectureUnitRepository, itemRepository);
+        // the questions go first and the record after them, which takes the new fingerprint and clears the earlier analysis in one statement: a
+        // failure in between leaves the earlier fingerprint, so the next build finds the change again; the figure descriptions of the earlier
+        // material go last, and builds never read them meanwhile
+        InOrder order = inOrder(lectureUnitRepository, itemRepository, figureDescriptionRepository);
         order.verify(itemRepository).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
         order.verify(itemRepository).markMaterialChangedByLectureUnit(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), any(ZonedDateTime.class));
+        order.verify(figureDescriptionRepository).deleteAllOfOtherMaterial(5L, 4L);
         verify(lectureUnitRepository, never()).updateBuildState(anyLong(), anyLong(), any(), any());
     }
 
@@ -890,6 +896,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThatThrownBy(() -> service.enqueue(course)).isInstanceOf(IllegalStateException.class);
         // the record still names the earlier material, so the next build replaces the questions again before it records the new material
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any());
+        verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(anyLong(), anyLong());
         service.enqueue(course);
 
         verify(itemRepository, times(2)).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
@@ -909,10 +916,12 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         int created = service.enqueue(course);
 
         assertThat(created).isZero();
-        InOrder order = inOrder(lectureUnitRepository, itemRepository);
+        InOrder order = inOrder(lectureUnitRepository, itemRepository, figureDescriptionRepository);
         order.verify(itemRepository).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
         order.verify(itemRepository).markMaterialChangedByLectureUnit(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), isNull(), any(ZonedDateTime.class));
+        order.verify(figureDescriptionRepository).deleteAllOfOtherMaterial(5L, 4L);
+        verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(5L, 6L);
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(5L, 6L, QuizQuestionReviewState.APPROVED);
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(5L, 7L, QuizQuestionReviewState.APPROVED);
     }
@@ -958,6 +967,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(anyLong(), anyLong(), any());
         verify(itemRepository, never()).markMaterialChangedByLectureUnit(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any());
+        verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(anyLong(), anyLong());
     }
 
     @Test
@@ -973,6 +983,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(anyLong(), anyLong(), any());
         verify(itemRepository, never()).markMaterialChangedByLectureUnit(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any());
+        verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(anyLong(), anyLong());
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-current"), any(ZonedDateTime.class));
     }
 
@@ -1125,7 +1136,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     private HyperionQuizQuestionPoolPlanService planService() {
-        return new HyperionQuizQuestionPoolPlanService(materialService, Optional.of(courseCompetencyApi), itemRepository, settingsService, lectureUnitRepository);
+        return new HyperionQuizQuestionPoolPlanService(materialService, Optional.of(courseCompetencyApi), itemRepository, settingsService, lectureUnitRepository,
+                figureDescriptionRepository);
     }
 
     private void stubCompetencyWithUnit(long competencyId, TextUnit unit, String fingerprint) {

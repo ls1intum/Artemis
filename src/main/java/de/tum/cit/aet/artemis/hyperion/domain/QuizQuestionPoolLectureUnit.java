@@ -20,8 +20,8 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
  * What the quiz question pool knows about one lecture unit of a course: the fingerprint of the unit's material at the last build, the
- * screening of that material, the descriptions of the figures on its slides and which of its slide pages hold something to test, whether an instructor excluded the unit from
- * generation, and when it was last built.
+ * screening of that material and which of its slide pages hold something to test, whether an instructor excluded the unit from generation,
+ * and when it was last built. The descriptions of the figures on its slides are stored per page, see {@link QuizQuestionPoolFigureDescription}.
  * A row exists once a build has seen the unit or an instructor has excluded it.
  */
 @Entity
@@ -49,16 +49,6 @@ public class QuizQuestionPoolLectureUnit extends DomainObject {
     @Column(name = "screening", columnDefinition = "json")
     @Nullable
     private QuizQuestionPoolScreening screening;
-
-    /**
-     * What the figure on each slide page of the material shows beyond the page's text, for a course with visual analysis on; {@code null}
-     * until a build described a page, and again after the material changed. Written only through
-     * {@code QuizQuestionPoolLectureUnitRepository#updateFigureDescriptions}, which leaves the rest of the record untouched.
-     */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "figure_descriptions", columnDefinition = "json")
-    @Nullable
-    private QuizQuestionPoolFigureDescriptions figureDescriptions;
 
     /**
      * The slide pages of the material that hold a line not marked as holding nothing to test, in ascending order; {@code null} for a text,
@@ -108,11 +98,6 @@ public class QuizQuestionPoolLectureUnit extends DomainObject {
     @Nullable
     public QuizQuestionPoolScreening getScreening() {
         return screening;
-    }
-
-    @Nullable
-    public QuizQuestionPoolFigureDescriptions getFigureDescriptions() {
-        return figureDescriptions;
     }
 
     @Nullable

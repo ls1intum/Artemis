@@ -1,9 +1,6 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
 import java.io.IOException;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -21,8 +18,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions;
-import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescription;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolFigureDescriptionRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.Part;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
@@ -36,10 +33,10 @@ import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
  * Asks the quiz question pool's generator model what the figure on each page of a lecture unit's slides shows beyond the page's text, for a
  * course with visual analysis on. The model sees the rendered page and its text and answers with one sentence per fact, or with none when the
  * figure adds nothing, such as a logo or a decorative photo. Every page is described, since telling figure pages apart by their images and
- * paths missed half of them. The descriptions are made once per version of the unit's material and stored with the unit's record; a change
- * of the material clears them (see {@link HyperionQuizQuestionPoolPlanService}). A page whose description fails is left without one and
- * described again by a later build that prepares the unit's material again, which a build does when it generates or checks questions of
- * the unit.
+ * paths missed half of them. The descriptions are made once per version of the unit's material and stored one row per page as soon as a
+ * page is described; a change of the material deletes them (see {@link HyperionQuizQuestionPoolPlanService}). A page whose description
+ * fails is left without one and described again by a later build that prepares the unit's material again, which a build does when it
+ * generates or checks questions of the unit.
  */
 @Service
 @Lazy
@@ -75,26 +72,27 @@ public class HyperionQuizQuestionPoolFigureService {
 
     private final LLMTokenUsageService llmTokenUsageService;
 
-    private final QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
+    private final QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository;
 
     private final HyperionQuizQuestionPoolMaterialService materialService;
 
     public HyperionQuizQuestionPoolFigureService(HyperionQuizQuestionPoolModelService modelService, HyperionPromptTemplateService templateService,
-            LLMTokenUsageService llmTokenUsageService, QuizQuestionPoolLectureUnitRepository lectureUnitRepository, HyperionQuizQuestionPoolMaterialService materialService) {
+            LLMTokenUsageService llmTokenUsageService, QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository,
+            HyperionQuizQuestionPoolMaterialService materialService) {
         this.modelService = modelService;
         this.templateService = templateService;
         this.llmTokenUsageService = llmTokenUsageService;
-        this.lectureUnitRepository = lectureUnitRepository;
+        this.figureDescriptionRepository = figureDescriptionRepository;
         this.materialService = materialService;
     }
 
     /**
-     * Returns the descriptions of the figures on the slide pages of a lecture unit. Stored descriptions are returned as they are; every page
-     * of the unit's PDF without one is described from its rendered image and its text, and the descriptions are stored with the unit after
-     * each described page, while the unit's record names the material they were made from. Stored descriptions of other material are not
-     * taken over. A page whose rendering or description fails is logged and left out; after {@link #MAX_FAILED_PAGES_IN_A_ROW} pages in a row
-     * whose description failed, pages that cannot be rendered not counted, the remaining pages are left to a later build that prepares the
-     * unit's material again. Once the build may not go on, the remaining pages are left as well; the descriptions stored until then are kept.
+     * Returns the descriptions of the figures on the slide pages of a lecture unit. Stored descriptions of the material are returned as they
+     * are; every page of the unit's PDF without one is described from its rendered image and its text, and its description is stored as soon
+     * as the page is described, on the fingerprint of the material. Stored descriptions of other material are not taken over. A page whose
+     * rendering or description fails is logged and left out; after {@link #MAX_FAILED_PAGES_IN_A_ROW} pages in a row whose description failed,
+     * pages that cannot be rendered not counted, the remaining pages are left to a later build that prepares the unit's material again. Once
+     * the build may not go on, the remaining pages are left as well; the descriptions stored until then are kept.
      *
      * @param course        the course
      * @param userId        the user the token usage is attributed to; may be {@code null}
@@ -106,10 +104,9 @@ public class HyperionQuizQuestionPoolFigureService {
      */
     public Map<Integer, List<String>> descriptionsOf(Course course, @Nullable Long userId, AttachmentVideoUnit unit, NumberedMaterial material, BooleanSupplier afterEachCall) {
         Map<Integer, List<String>> described = new TreeMap<>();
-        // stored descriptions belong to the material the unit's record names; the descriptions of other material are not taken over
-        lectureUnitRepository.findByCourseIdAndLectureUnitId(course.getId(), unit.getId())
-                .filter(unitRecord -> material.fingerprint().equals(unitRecord.getFingerprint()) && unitRecord.getFigureDescriptions() != null)
-                .ifPresent(unitRecord -> unitRecord.getFigureDescriptions().pages().forEach(page -> described.put(page.page(), page.sentences())));
+        // only the descriptions of the material the build read are taken over
+        figureDescriptionRepository.findAllByMaterial(course.getId(), unit.getId(), material.fingerprint())
+                .forEach(description -> described.put(description.getPageNumber(), description.getSentences()));
         int pageCount;
         try {
             pageCount = materialService.pageCount(unit);
@@ -158,15 +155,14 @@ public class HyperionQuizQuestionPoolFigureService {
         NOT_RENDERED,
         /** The page got no usable description and is left to a later build. */
         FAILED,
-        /** The page was described and the descriptions of the unit were stored. */
+        /** The page was described and its description was stored. */
         DESCRIBED,
         /** The build may not go on; the page and the pages after it are left to a later build. */
         STOPPED
     }
 
     /**
-     * Describes the figure on one page of the unit that has no description yet and stores the descriptions of the unit with the new one, see
-     * {@link #descriptionsOf}.
+     * Describes the figure on one page of the unit that has no description yet and stores its description, see {@link #descriptionsOf}.
      *
      * @param described the descriptions of the unit by page, which receives the new one
      * @return what became of the page
@@ -191,11 +187,9 @@ public class HyperionQuizQuestionPoolFigureService {
                     unit.getId());
             return PageOutcome.FAILED;
         }
-        described.put(page, sentencesOf(answer.output()));
-        List<QuizQuestionPoolFigureDescriptions.Page> pages = new ArrayList<>();
-        described.forEach((number, text) -> pages.add(new QuizQuestionPoolFigureDescriptions.Page(number, text)));
-        lectureUnitRepository.updateFigureDescriptions(course.getId(), unit.getId(), material.fingerprint(), new QuizQuestionPoolFigureDescriptions(pages),
-                ZonedDateTime.now(ZoneId.systemDefault()));
+        List<String> sentences = sentencesOf(answer.output());
+        described.put(page, sentences);
+        figureDescriptionRepository.save(new QuizQuestionPoolFigureDescription(course, unit.getId(), material.fingerprint(), page, sentences));
         return PageOutcome.DESCRIBED;
     }
 

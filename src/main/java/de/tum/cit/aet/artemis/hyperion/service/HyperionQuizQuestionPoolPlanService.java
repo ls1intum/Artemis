@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolFigureDescriptionRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -62,13 +63,17 @@ public class HyperionQuizQuestionPoolPlanService {
 
     private final QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
 
+    private final QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository;
+
     public HyperionQuizQuestionPoolPlanService(HyperionQuizQuestionPoolMaterialService materialService, Optional<CourseCompetencyApi> courseCompetencyApi,
-            QuizQuestionPoolItemRepository itemRepository, HyperionCourseSettingsService settingsService, QuizQuestionPoolLectureUnitRepository lectureUnitRepository) {
+            QuizQuestionPoolItemRepository itemRepository, HyperionCourseSettingsService settingsService, QuizQuestionPoolLectureUnitRepository lectureUnitRepository,
+            QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository) {
         this.materialService = materialService;
         this.courseCompetencyApi = courseCompetencyApi;
         this.itemRepository = itemRepository;
         this.settingsService = settingsService;
         this.lectureUnitRepository = lectureUnitRepository;
+        this.figureDescriptionRepository = figureDescriptionRepository;
     }
 
     /**
@@ -297,6 +302,7 @@ public class HyperionQuizQuestionPoolPlanService {
         if (reconciliation == Reconciliation.CHANGED) {
             replaceQuestions(course.getId(), unitId, now, "changed");
             lectureUnitRepository.replaceMaterial(course.getId(), unitId, fingerprint, now);
+            figureDescriptionRepository.deleteAllOfOtherMaterial(course.getId(), unitId);
         }
         else {
             lectureUnitRepository.updateBuildState(course.getId(), unitId, fingerprint, now);
@@ -311,6 +317,7 @@ public class HyperionQuizQuestionPoolPlanService {
     private Reconciliation reconcileRemovedMaterial(Course course, long unitId, ZonedDateTime now) {
         replaceQuestions(course.getId(), unitId, now, "lost its material");
         lectureUnitRepository.replaceMaterial(course.getId(), unitId, null, now);
+        figureDescriptionRepository.deleteAllOfOtherMaterial(course.getId(), unitId);
         return Reconciliation.MATERIAL_REMOVED;
     }
 
