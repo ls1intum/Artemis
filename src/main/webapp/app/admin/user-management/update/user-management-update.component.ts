@@ -16,7 +16,8 @@ import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { PASSWORD_MAX_BYTES, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PROFILE_JENKINS, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from 'app/app.constants';
-import { faBan, faSave } from '@fortawesome/free-solid-svg-icons';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -220,7 +221,7 @@ export class UserManagementUpdateComponent implements OnInit {
         // and keys irreversibly. An administrator has no way to notice a mistyped click here the way the owner would, so
         // this is the site that most needs the question asked. A save that revokes nothing is not interrupted.
         if (updatedUser.revokeCredentials || deactivating) {
-            const confirmed = await this.credentialRevocationConfirmationService.confirm({ passkeys: true, sshKeys: true, vcsAccessTokens: true });
+            const confirmed = await this.credentialRevocationConfirmationService.confirm({ passkeys: true, sshKeys: true, gitTokens: true });
             if (!confirmed) {
                 return;
             }

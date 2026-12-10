@@ -137,19 +137,19 @@ describe('RepositoryViewComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it('should request a participation token for a team repository outside course management', () => {
+    it('should request a student git token for a team repository outside course management', () => {
         component.repositoryType.set(RepositoryType.USER);
         component.participation.set({ id: 1, team: { id: 3 } } as ProgrammingExerciseStudentParticipation);
 
-        expect(component.vcsAccessTokenDataForCodeButton()).toEqual({ returnedTokenType: 'participation-token', participationId: 1 });
+        expect(component.gitTokenDataForCodeButton()).toEqual({ tokenType: 'student', participationId: 1 });
     });
 
-    it('should request a repository token for a user repository in course management', () => {
+    it('should request a staff git token for a user repository in course management', () => {
         component.repositoryType.set(RepositoryType.USER);
         component.participation.set({ id: 1 } as ProgrammingExerciseStudentParticipation);
         (TestBed.inject(Router) as unknown as MockRouter).setUrl('/course-management');
 
-        expect(component.vcsAccessTokenDataForCodeButton()).toEqual({ returnedTokenType: 'repository-token', repositoryType: RepositoryType.USER, participationId: 1 });
+        expect(component.gitTokenDataForCodeButton()).toEqual({ tokenType: 'staff', repositoryType: RepositoryType.USER, participationId: 1 });
     });
 
     it('should load participation for TEMPLATE repository type', () => {
@@ -262,6 +262,18 @@ describe('RepositoryViewComponent', () => {
         expect(component.paramSub?.closed).toBe(true);
     });
 
+    it('should offer the vcs access log for the tests repository in course management', () => {
+        const mockExerciseResponse: HttpResponse<ProgrammingExercise> = new HttpResponse({ body: { id: 1 } as ProgrammingExercise });
+        (TestBed.inject(Router) as unknown as MockRouter).setUrl('/course-management/1/programming-exercises/1/repository/TESTS/1');
+        activatedRoute.setParameters({ exerciseId: 1, repositoryType: 'TESTS' });
+        vi.spyOn(programmingExerciseService, 'findWithTemplateAndSolutionParticipationAndLatestResults').mockReturnValue(of(mockExerciseResponse));
+
+        component.ngOnInit();
+
+        expect(component.enableVcsAccessLog()).toBe(true);
+        component.ngOnDestroy();
+    });
+
     it('should clear stale participation when switching from TEMPLATE to TESTS repository type', () => {
         const mockExercise: ProgrammingExercise = {
             id: 1,
@@ -325,6 +337,27 @@ describe('RepositoryViewComponent', () => {
 
         // Expect subscription to be unsubscribed
         expect(component.paramSub?.closed).toBe(true);
+    });
+
+    it.each([true, false])('should offer the vcs access log of an auxiliary repository only to instructors (instructor: %s)', (isInstructor) => {
+        const mockAuxiliaryRepository: AuxiliaryRepository = { id: 5, repositoryUri: 'repositoryUri', checkoutDirectory: 'dir', name: 'AuxRepo', description: 'description' };
+        const mockExercise: ProgrammingExercise = {
+            id: 1,
+            course: { id: 3, isAtLeastInstructor: isInstructor },
+            auxiliaryRepositories: [mockAuxiliaryRepository],
+            numberOfAssessmentsOfCorrectionRounds: [new DueDateStat()],
+            studentAssignedTeamIdComputed: true,
+            secondCorrectionEnabled: true,
+        };
+        (TestBed.inject(Router) as unknown as MockRouter).setUrl('/course-management/3/programming-exercises/1/repository/AUXILIARY/5');
+        activatedRoute.setParameters({ exerciseId: 1, repositoryType: 'AUXILIARY', repositoryId: 5 });
+        vi.spyOn(programmingExerciseService, 'findWithAuxiliaryRepository').mockReturnValue(of(new HttpResponse({ body: mockExercise })));
+
+        component.ngOnInit();
+
+        expect(component.enableVcsAccessLog()).toBe(true);
+        expect(component.allowVcsAccessLog()).toBe(isInstructor);
+        component.ngOnDestroy();
     });
 
     it('should handle unknown repository type', () => {

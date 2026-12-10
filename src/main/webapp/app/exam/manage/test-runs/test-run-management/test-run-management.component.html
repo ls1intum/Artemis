@@ -125,7 +125,7 @@
                     }
                 </tbody>
             </table>
-            <div tumAetUiTableEmptyActions>
+            <div tumAetUiTableEmptyLayoutActions>
                 @if (course()?.isAtLeastInstructor && examContainsExercises()) {
                     <button type="button" tumAetUiButton size="small" data-testid="test-run-empty-create" (click)="openCreateTestRunModal()">
                         <fa-icon [icon]="faPlus" />

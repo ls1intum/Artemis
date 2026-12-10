@@ -22,9 +22,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import de.tum.cit.aet.artemis.account.repository.PersonalAccessTokenRepository;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil.SavedToken;
+import de.tum.cit.aet.artemis.account.repository.AgentTokenRepository;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil.SavedToken;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
@@ -33,7 +33,7 @@ import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCIL
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
- * Git with a personal access token: what it opens and what it never does, however its owner is allowed to use git themselves.
+ * Git with an agent token: what it opens and what it never does, however its owner is allowed to use git themselves.
  * <p>
  * The token is the password of the HTTPS credentials. The tests run the same authentication and authorization as a clone or a push, without
  * the transfer.
@@ -43,7 +43,7 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
     private static final String TEST_PREFIX = "localvcagenttoken";
 
     @Autowired
-    private PersonalAccessTokenRepository personalAccessTokenRepository;
+    private AgentTokenRepository agentTokenRepository;
 
     @Override
     protected String getTestPrefix() {
@@ -52,7 +52,7 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
 
     @AfterEach
     void removeTokens() {
-        personalAccessTokenRepository.deleteAll();
+        agentTokenRepository.deleteAll();
     }
 
     @Test
@@ -139,7 +139,7 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
     @Test
     void anExpiredTokenIsRejected() {
         long userId = userUtilService.getUserByLogin(instructor1Login).getId();
-        SavedToken token = PersonalAccessTokenTestUtil.saveToken(personalAccessTokenRepository, userId, Set.of(AgentScope.PROGRAMMING_REPOSITORIES), Duration.ofDays(-1));
+        SavedToken token = AgentTokenTestUtil.saveToken(agentTokenRepository, userId, Set.of(AgentScope.PROGRAMMING_REPOSITORIES), Duration.ofDays(-1));
         var request = gitRequest(solutionRepositorySlug, "git-upload-pack", instructor1Login, token.secret());
 
         assertThatExceptionOfType(LocalVCAuthException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ));
@@ -148,7 +148,7 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
     @Test
     void aRevokedTokenIsRejected() {
         SavedToken token = tokenOf(instructor1Login, AgentScope.PROGRAMMING_REPOSITORIES);
-        assertThat(personalAccessTokenRepository.revoke(token.token().getId(), token.token().getUserId(), Instant.now())).isOne();
+        assertThat(agentTokenRepository.revoke(token.token().getId(), token.token().getUserId(), Instant.now())).isOne();
         var request = gitRequest(solutionRepositorySlug, "git-upload-pack", instructor1Login, token.secret());
 
         assertThatExceptionOfType(LocalVCAuthException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.READ));
@@ -212,7 +212,7 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
 
             RemoteRefUpdate withToken = forcePush(tests, instructor1Login, token.secret());
             assertThat(withToken.getStatus()).isEqualTo(RemoteRefUpdate.Status.REJECTED_OTHER_REASON);
-            assertThat(withToken.getMessage()).isEqualTo("A personal access token cannot force push.");
+            assertThat(withToken.getMessage()).isEqualTo("An agent token cannot force push.");
 
             RemoteRefUpdate withPassword = forcePush(tests, instructor1Login, USER_PASSWORD);
             assertThat(withPassword.getStatus()).isEqualTo(RemoteRefUpdate.Status.OK);
@@ -246,7 +246,7 @@ class LocalVCAgentTokenIntegrationTest extends AbstractProgrammingIntegrationLoc
 
     private SavedToken tokenOf(String login, AgentScope... scopes) {
         long userId = userUtilService.getUserByLogin(login).getId();
-        return PersonalAccessTokenTestUtil.saveToken(personalAccessTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
+        return AgentTokenTestUtil.saveToken(agentTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
     }
 
     private MockHttpServletRequest gitRequest(String repositorySlug, String service, String username, String password) {

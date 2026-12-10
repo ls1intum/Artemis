@@ -64,7 +64,7 @@ public interface LectureUnitProcessingStateReconcileRepository extends ArtemisJp
                 ps.lastHeartbeatAt = NULL, ps.lockedBy = NULL, ps.currentStage = NULL, ps.stageStartedAt = NULL,
                 ps.stageProgress = NULL, ps.stageTotal = NULL, ps.lastProgressAt = NULL, ps.unsettledAttempts = 0
             WHERE ps.id = :id AND ps.phase = :expectedPhase AND ps.claimToken IS NULL
-            AND COALESCE(ps.confirmedFingerprint, '') = COALESCE(:observedFingerprint, '')
+                AND COALESCE(ps.confirmedFingerprint, '') = COALESCE(:observedFingerprint, '')
             """)
     int requeueForReconcileIfUnchanged(@Param("id") long id, @Param("expectedPhase") ProcessingPhase expectedPhase, @Param("observedFingerprint") String observedFingerprint,
             @Param("newConfirmedFingerprint") String newConfirmedFingerprint, @Param("forceReingest") Boolean forceReingest,
@@ -105,9 +105,9 @@ public interface LectureUnitProcessingStateReconcileRepository extends ArtemisJp
                 ps.lastHeartbeatAt = NULL, ps.lockedBy = NULL, ps.currentStage = NULL, ps.stageStartedAt = NULL,
                 ps.stageProgress = NULL, ps.stageTotal = NULL, ps.lastProgressAt = NULL
             WHERE ps.id = :id AND ps.phase = de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.FAILED AND ps.claimToken IS NULL
-            AND COALESCE(ps.errorKey, '') = COALESCE(:observedErrorKey, '')
-            AND ps.lastUpdated = :observedLastUpdated
-            AND ps.revivalCount = :observedRevivalCount
+                AND COALESCE(ps.errorKey, '') = COALESCE(:observedErrorKey, '')
+                AND ps.lastUpdated = :observedLastUpdated
+                AND ps.revivalCount = :observedRevivalCount
             """)
     int reviveFailedIfUnchanged(@Param("id") long id, @Param("observedErrorKey") String observedErrorKey, @Param("observedLastUpdated") ZonedDateTime observedLastUpdated,
             @Param("observedRevivalCount") int observedRevivalCount, @Param("revivalIncrement") int revivalIncrement, @Param("dispatchPriority") Integer dispatchPriority,
@@ -129,8 +129,8 @@ public interface LectureUnitProcessingStateReconcileRepository extends ArtemisJp
             UPDATE LectureUnitProcessingState ps
             SET ps.videoSourceHash = :videoSourceHash
             WHERE ps.id = :id AND ps.phase = de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.DONE AND ps.claimToken IS NULL
-            AND (ps.videoSourceHash IS NULL OR ps.videoSourceHash = '')
-            AND ps.confirmedFingerprint = :observedFingerprint
+                AND (ps.videoSourceHash IS NULL OR ps.videoSourceHash = '')
+                AND ps.confirmedFingerprint = :observedFingerprint
             """)
     int recordMissingVideoSourceHash(@Param("id") long id, @Param("videoSourceHash") String videoSourceHash, @Param("observedFingerprint") String observedFingerprint);
 }

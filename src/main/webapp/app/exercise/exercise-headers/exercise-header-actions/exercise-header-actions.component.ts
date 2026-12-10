@@ -11,7 +11,16 @@ import dayjs from 'dayjs/esm';
 
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { IconDefinition, faEye, faFileSignature, faListAlt, faPaperPlane, faPlayCircle, faRobot, faSignal, faUsers, faWrench } from '@fortawesome/free-solid-svg-icons';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faFileSignature } from '@fortawesome/free-solid-svg-icons/faFileSignature';
+import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
+import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
+import { faPlayCircle } from '@fortawesome/free-solid-svg-icons/faPlayCircle';
+import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
+import { faSignal } from '@fortawesome/free-solid-svg-icons/faSignal';
+import { faUsers } from '@fortawesome/free-solid-svg-icons/faUsers';
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
+import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { QuizStatus } from 'app/quiz/shared/entities/quiz-exercise.model';
@@ -26,7 +35,7 @@ import { ParticipationMode } from 'app/exercise/exercise-headers/participation-m
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { NgTemplateOutlet } from '@angular/common';
 import { ExerciseActionButtonComponent } from 'app/shared-ui/components/buttons/exercise-action-button/exercise-action-button.component';
-import { CodeButtonComponent, type VcsAccessTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
+import { CodeButtonComponent, type GitTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
 import {
     DEFAULT_ATHENA_FEEDBACK_REQUEST_LIMIT,
     RequestFeedbackButtonComponent,
@@ -140,7 +149,7 @@ export class ExerciseHeaderActionsComponent extends StudentExerciseActionsDirect
     });
     readonly programmingParticipationForCodeButton = computed(() => this.getProgrammingParticipationForCodeButton());
     readonly repositoryUriForCodeButton = computed(() => this.getRepositoryUriForCodeButton());
-    readonly vcsAccessTokenDataForCodeButton = computed(() => this.getVcsAccessTokenDataForCodeButton());
+    readonly gitTokenDataForCodeButton = computed(() => this.getGitTokenDataForCodeButton());
 
     private readonly feedbackDeadlineClock = signal(Date.now());
     private readonly pendingAthenaFeedbackDeadline = computed(() => {
@@ -235,9 +244,9 @@ export class ExerciseHeaderActionsComponent extends StudentExerciseActionsDirect
         return this.participationService.getSpecificStudentParticipation(participations, this.participationMode() === 'practice') ?? participations[0];
     }
 
-    private getVcsAccessTokenDataForCodeButton(): VcsAccessTokenSourceInfo {
+    private getGitTokenDataForCodeButton(): GitTokenSourceInfo {
         const participationId = this.programmingParticipationForCodeButton()!.id!;
-        return { returnedTokenType: 'participation-token', participationId };
+        return { tokenType: 'student', participationId };
     }
 
     /**

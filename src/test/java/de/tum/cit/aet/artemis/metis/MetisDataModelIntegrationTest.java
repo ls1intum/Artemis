@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus;
@@ -145,7 +145,7 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
     private TutorialGroupTestRepository tutorialGroupRepository;
 
     @Autowired
-    private ParticipationVcsAccessTokenService participationVcsAccessTokenService;
+    private StudentGitTokenService studentGitTokenService;
 
     @Autowired
     private ParticipationDeletionService participationDeletionService;
@@ -233,9 +233,9 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
         MetisQuestion mainQuestion = metisQuestionRepository.save(mainQuestionWithEveryFieldSet(check.getId()));
         MetisQuestion followUp = metisQuestionRepository.save(followUpWithEveryFieldSet(check.getId(), mainQuestion.getId()));
 
-        // The participation's own VCS access token restricts the delete, so it goes first, as it does in the deletion service. The participation row itself then leaves
+        // The participation's own Git token restricts the delete, so it goes first, as it does in the deletion service. The participation row itself then leaves
         // through a plain DELETE: no Metis code runs, the cascade in the schema alone has to reach the check and its questions.
-        participationVcsAccessTokenService.deleteByParticipationId(participation.getId());
+        studentGitTokenService.deleteByParticipationId(participation.getId());
         programmingExerciseStudentParticipationRepository.deleteById(participation.getId());
 
         assertThat(metisCheckRepository.findByParticipationId(participation.getId())).isEmpty();

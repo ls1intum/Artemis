@@ -17,10 +17,18 @@
 
         <div class="flex flex-col gap-4">
             @for (exercise of exerciseTypes(); track exercise.type) {
-                <div class="grid grid-cols-3 items-center gap-2">
+                <div class="grid items-center gap-2" [class]="fromPreparation() ? 'grid-cols-2' : 'grid-cols-3'">
                     <strong jhiTranslate="{{ exercise.translationKey }}">{{ exercise.type }}</strong>
-                    <jhi-exercise-import-button [course]="course()" [exerciseType]="exercise.type" [featureToggle]="exercise.featureToggle" (beforeNavigate)="hidePopover()" />
-                    <jhi-exercise-create-button [course]="course()" [exerciseType]="exercise.type" [featureToggle]="exercise.featureToggle" (beforeNavigate)="hidePopover()" />
+                    @if (!fromPreparation()) {
+                        <jhi-exercise-import-button [course]="course()" [exerciseType]="exercise.type" [featureToggle]="exercise.featureToggle" (beforeNavigate)="hidePopover()" />
+                    }
+                    <jhi-exercise-create-button
+                        [fromPreparation]="fromPreparation()"
+                        [course]="course()"
+                        [exerciseType]="exercise.type"
+                        [featureToggle]="exercise.featureToggle"
+                        (beforeNavigate)="hidePopover()"
+                    />
                 </div>
             }
         </div>

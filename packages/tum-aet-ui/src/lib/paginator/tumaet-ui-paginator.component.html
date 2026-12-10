@@ -4,7 +4,9 @@
 -->
 <nav [attr.aria-label]="ariaLabel() ?? ('tumAetUi.paginator.ariaLabel' | tumAetUiTranslate)" class="tumaet:@container tumaet:w-full">
     <div
-        class="tumaet:flex tumaet:h-10 tumaet:items-center tumaet:border-t tumaet:border-border tumaet:justify-between tumaet:gap-2 tumaet:px-2 tumaet:text-xs tumaet:whitespace-nowrap tumaet:text-muted"
+        class="tumaet:flex tumaet:h-10 tumaet:items-center tumaet:justify-between tumaet:gap-2 tumaet:px-2 tumaet:text-xs tumaet:whitespace-nowrap tumaet:text-muted"
+        [class.tumaet:border-t]="showSeparator()"
+        [class.tumaet:border-border]="showSeparator()"
     >
         @if (showCurrentPageReport()) {
             <span class="tumaet:min-w-0 tumaet:truncate tumaet:tabular-nums" aria-live="polite" data-testid="paginator-report">
@@ -23,7 +25,7 @@
 
         <div class="tumaet:flex tumaet:shrink-0 tumaet:items-center tumaet:gap-0.5">
             @if (showRowsPerPage()) {
-                <label class="tumaet:me-2 tumaet:hidden tumaet:items-center tumaet:gap-1.5 tumaet:@xl:flex">
+                <label class="tumaet:me-2 tumaet:items-center tumaet:gap-1.5" [class]="compactPageSize() ? 'tumaet:flex' : 'tumaet:hidden tumaet:@xl:flex'">
                     <span class="tumaet:hidden tumaet:@2xl:inline">{{ 'tumAetUi.paginator.rowsPerPage' | tumAetUiTranslate }}</span>
                     <span class="tumaet:relative tumaet:inline-flex tumaet:items-center">
                         <select
