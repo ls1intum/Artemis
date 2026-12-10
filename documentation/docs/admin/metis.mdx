@@ -432,10 +432,14 @@ refused the request; it is tried again after the next restart of the scheduling 
 
 ### Skipped and failed checks
 
-Instructors see the reason of every skipped or failed check on the **Review questions** page, and in the
-`failure_reason` column of the CSV export. **Generate missing questions** queues every failed check again, as well as
-checks skipped for missing consent or a closed window. A check skipped for a missing submission or missing own code
-stays skipped, because neither can change after the due date; only a change of the due date evaluates it again.
+Instructors see the reason of every skipped or failed check on the dashboard, on the **Review questions** page and in
+the `failure_reason` column of the CSV export. The server log names it as well: the scheduling node logs
+`The Metis check 42 is skipped (NO_SUBMISSION)` or `The Metis check 42 failed (LLM_REJECTED)` when it generates a check,
+and the node that creates checks logs `Created 2 of the 30 new Metis checks of exercise 7 as skipped (NO_AI_CONSENT)`
+for the checks of students without consent, since no generation runs for them. **Generate missing questions** queues
+every failed check again, as well as checks skipped for missing consent or a closed window. A check skipped for a
+missing submission or missing own code stays skipped, because neither can change after the due date; only a change of
+the due date evaluates it again.
 
 | Code | Status | Meaning and what to do |
 | --- | --- | --- |

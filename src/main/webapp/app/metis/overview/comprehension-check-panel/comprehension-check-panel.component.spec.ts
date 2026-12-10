@@ -602,6 +602,174 @@ describe('ComprehensionCheckPanelComponent', () => {
         });
     });
 
+    describe('scrolling to the end of the thread', () => {
+        const firstQuestion = question({ id: 1, shownAt: duringWindow });
+        const secondQuestion = question({
+            id: 3,
+            questionOrder: 2,
+            focusFilePath: 'SortUtils.java',
+            questionText: 'What does the temporary variable in swap hold?',
+            shownAt: duringWindow.add(2, 'minute'),
+        });
+        const answeredFirst: MetisQuestionDTO = { ...firstQuestion, answerText: 'The last i positions are final.', answeredAt: duringWindow.add(1, 'minute') };
+        const onFirstQuestion = studentCheck({ status: MetisCheckStatus.IN_PROGRESS, currentQuestion: firstQuestion });
+        const onSecondQuestion = studentCheck({ status: MetisCheckStatus.IN_PROGRESS, answeredQuestions: [answeredFirst], currentQuestion: secondQuestion });
+        let frames: FrameRequestCallback[];
+        let nextFrameId: number;
+        /** The height of the panel's content; jsdom lays nothing out, so the tests set it. */
+        let scrollHeight: number;
+
+        beforeEach(() => {
+            frames = [];
+            nextFrameId = 0;
+            scrollHeight = 900;
+            // Queued rather than run at once, as a browser runs them after the current task; Angular's own scheduling may queue frames as well
+            vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback: FrameRequestCallback) => {
+                frames.push(callback);
+                return ++nextFrameId;
+            });
+            vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+            vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => scrollHeight);
+        });
+
+        /** Runs the queued frames, and those they queue in turn. */
+        function runFrames(): void {
+            for (let count = 0; count < 100 && frames.length > 0; count++) {
+                frames.shift()!(0);
+            }
+        }
+
+        function panelBody(): HTMLElement {
+            return element('metis-panel-body')!;
+        }
+
+        /** The mocked Markdown directive that renders the text of the question bubble at the index of the thread. */
+        function questionMarkdown(index: number): MarkdownDirective {
+            return fixture.debugElement.queryAll(By.css('[data-testid="metis-question-bubble"]'))[index].query(By.directive(MarkdownDirective)).injector.get(MarkdownDirective);
+        }
+
+        it('should open a check with an open question at the end of its thread and keep it there while the bubbles render', () => {
+            createPanel(onSecondQuestion);
+
+            expect(panelBody().scrollTop).toBe(900);
+
+            // The Markdown of the bubbles renders over the next frames and pushes the end further down
+            scrollHeight = 1000;
+            runFrames();
+            expect(panelBody().scrollTop).toBe(1000);
+
+            // Afterwards the student scrolls freely
+            panelBody().scrollTop = 120;
+            scrollHeight = 1100;
+            fixture.detectChanges();
+            runFrames();
+            expect(panelBody().scrollTop).toBe(120);
+        });
+
+        it('should scroll to the next question after an answer and give its answer box the focus again', () => {
+            createPanel(onFirstQuestion);
+            runFrames();
+            const answer = new Subject<MetisStudentCheckDTO>();
+            metisService.submitAnswer.mockReturnValue(answer);
+            typeAnswer('The last i positions are final.');
+            panelBody().scrollTop = 0;
+            answerField().focus();
+
+            answerField().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+            fixture.detectChanges();
+            // A browser takes the focus from the answer box while it is locked
+            answerField().blur();
+            answer.next(onSecondQuestion);
+            fixture.detectChanges();
+
+            expect(panelBody().scrollTop).toBe(900);
+            expect(answerField().disabled).toBe(false);
+            expect(document.activeElement).toBe(answerField());
+        });
+
+        it('should give the answer box of the first question the focus after the start', () => {
+            metisService.startCheck.mockReturnValue(of(onFirstQuestion));
+            createPanel(studentCheck());
+            button('metis-start-button').focus();
+
+            button('metis-start-button').click();
+            fixture.detectChanges();
+
+            expect(document.activeElement).toBe(answerField());
+        });
+
+        it('should scroll to the next question but leave the focus where it is when the timer sends the answer of a student who works elsewhere', () => {
+            const editor = document.createElement('textarea');
+            document.body.appendChild(editor);
+            try {
+                createPanel(onFirstQuestion);
+                runFrames();
+                metisService.submitAnswer.mockReturnValue(of(onSecondQuestion));
+                panelBody().scrollTop = 0;
+                editor.focus();
+
+                component['onTimerExpired']();
+                fixture.detectChanges();
+
+                expect(panelBody().scrollTop).toBe(900);
+                expect(document.activeElement).toBe(editor);
+            } finally {
+                editor.remove();
+            }
+        });
+
+        it('should scroll to the end of the check after the last answer', () => {
+            createPanel(onFirstQuestion);
+            runFrames();
+            metisService.submitAnswer.mockReturnValue(of(studentCheck({ status: MetisCheckStatus.COMPLETED, answeredQuestions: [answeredFirst] })));
+            typeAnswer('The last i positions are final.');
+            panelBody().scrollTop = 0;
+
+            button('metis-submit-button').click();
+            fixture.detectChanges();
+
+            expect(element('metis-state-done')).not.toBeNull();
+            expect(panelBody().scrollTop).toBe(900);
+        });
+
+        it('should leave the scroll position to the student when a reload shows the same thread', () => {
+            createPanel(onSecondQuestion);
+            runFrames();
+            panelBody().scrollTop = 0;
+
+            component['load']();
+            fixture.detectChanges();
+            runFrames();
+
+            expect(panelBody().scrollTop).toBe(0);
+        });
+
+        it('should scroll to the end again once the text of the open question is rendered, but not for an answered one', () => {
+            createPanel(onSecondQuestion);
+            runFrames();
+            panelBody().scrollTop = 0;
+
+            questionMarkdown(0).markdownRendered.emit();
+            runFrames();
+            expect(panelBody().scrollTop).toBe(0);
+
+            // The renderer loads on its first use, which can take longer than the frames after the question appeared
+            scrollHeight = 1000;
+            questionMarkdown(1).markdownRendered.emit();
+            expect(panelBody().scrollTop).toBe(1000);
+        });
+
+        it('should cancel the frame it waits for once it is destroyed', () => {
+            createPanel(onSecondQuestion);
+            const pendingFrame = component['settleFrameId'];
+            expect(pendingFrame).toBeDefined();
+
+            fixture.destroy();
+
+            expect(window.cancelAnimationFrame).toHaveBeenCalledWith(pendingFrame);
+        });
+    });
+
     describe('after the window', () => {
         const answeredQuestions: MetisQuestionDTO[] = [
             { ...question({ id: 1 }), answerText: 'A', answeredAt: duringWindow, llmScore: 2, llmRationale: 'Repeats what the code does without saying why.' },

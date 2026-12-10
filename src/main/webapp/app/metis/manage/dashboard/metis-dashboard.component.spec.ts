@@ -11,10 +11,11 @@ import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vite
 import dayjs from 'dayjs/esm';
 import { MetisDashboardComponent } from 'app/metis/manage/dashboard/metis-dashboard.component';
 import { RatingDistributionComponent } from 'app/metis/manage/dashboard/rating-distribution/rating-distribution.component';
-import { MetisCheckStatus, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisCheckStatus, MetisDashboardDTO, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
 import { RatingSquareComponent } from 'app/metis/shared/rating-square/rating-square.component';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -190,6 +191,7 @@ describe('MetisDashboardComponent', () => {
 
     afterEach(() => {
         titleBarActionViews.forEach((view) => view.destroy());
+        vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
@@ -207,6 +209,41 @@ describe('MetisDashboardComponent', () => {
 
     function text(testId: string): string {
         return element(testId)?.textContent?.trim() ?? '';
+    }
+
+    /** The Markdown that the element with the test id renders. */
+    function markdown(testId: string): string | undefined {
+        return fixture.debugElement
+            .query(By.css(`[data-testid="${testId}"]`))
+            .injector.get(MarkdownDirective)
+            .jhiMarkdown();
+    }
+
+    /** Resolves once every element with one of the test ids has rendered its Markdown; the renderer loads lazily, so this takes a moment. */
+    function markdownRendered(...testIds: string[]): Promise<unknown> {
+        return Promise.all(
+            testIds.map(
+                (testId) =>
+                    new Promise<void>((resolve) =>
+                        fixture.debugElement
+                            .query(By.css(`[data-testid="${testId}"]`))
+                            .injector.get(MarkdownDirective)
+                            .markdownRendered.subscribe(() => resolve()),
+                    ),
+            ),
+        );
+    }
+
+    /** The rows of the fixture, with David's check in the given state instead of skipped. */
+    function davidIn(status: MetisCheckStatus): MetisDashboardDTO {
+        return {
+            summary,
+            rows: createRows().map((row) => (row.participationId === 4 ? { ...row, check: { ...row.check, status, failureReason: undefined } } : row)),
+        };
+    }
+
+    function clickGenerate(): void {
+        (renderTitleBarActions().query(By.css('[data-testid="dashboard-generate"]')).nativeElement as HTMLButtonElement).click();
     }
 
     /** The participation ids of the table rows in display order, without the opened question threads. */
@@ -372,8 +409,8 @@ describe('MetisDashboardComponent', () => {
         const details = element('dashboard-row-details-1');
         expect(details).not.toBeNull();
         expect(expander.getAttribute('aria-expanded')).toBe('true');
-        expect(details?.textContent).toContain('Question 101');
-        expect(details?.textContent).toContain('Because that is how bubble sort works, the loop gets shorter.');
+        expect(markdown('dashboard-question-text-101')).toBe('Question 101');
+        expect(markdown('dashboard-answer-text-101')).toBe('Because that is how bubble sort works, the loop gets shorter.');
         expect(details?.textContent).toContain('Repeats what the code does without saying why.');
         expect(details?.querySelectorAll('jhi-rating-square')).toHaveLength(5);
         expect(element('dashboard-metadata-1')).not.toBeNull();
@@ -383,6 +420,49 @@ describe('MetisDashboardComponent', () => {
 
         expect(element('dashboard-row-details-1')).toBeNull();
         expect(expander.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('should render the Markdown of a question and of its answer as the student saw them', async () => {
+        const withCode = (question: MetisQuestionDTO): MetisQuestionDTO =>
+            question.id === 101 ? { ...question, questionText: 'Why does `swap` need a temporary variable?', answerText: 'Otherwise `a[i]` is lost.' } : question;
+        component.rows.update((rows) => rows.map((row) => ({ ...row, questions: row.questions.map(withCode) })));
+        (element('dashboard-expand-1') as HTMLButtonElement).click();
+        fixture.detectChanges();
+
+        await markdownRendered('dashboard-question-text-101', 'dashboard-answer-text-101');
+        fixture.detectChanges();
+
+        expect(element('dashboard-question-text-101')?.querySelector('code')?.textContent).toBe('swap');
+        expect(element('dashboard-question-text-101')?.textContent).not.toContain('`');
+        expect(element('dashboard-answer-text-101')?.querySelector('code')?.textContent).toBe('a[i]');
+    });
+
+    it('should name the reason of a skipped or failed check in its row and in its details', () => {
+        expect(text('dashboard-failure-reason-4')).toBe('artemisApp.metis.failureReason.NO_SUBMISSION');
+        expect(element('dashboard-failure-reason-1')).toBeNull();
+        (element('dashboard-expand-4') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        expect(text('dashboard-details-reason-4')).toBe('artemisApp.metis.failureReason.NO_SUBMISSION');
+
+        component.rows.update((rows) =>
+            rows.map((row) => (row.participationId === 4 ? { ...row, check: { ...row.check, status: MetisCheckStatus.FAILED, failureReason: 'LLM_UNAVAILABLE' } } : row)),
+        );
+        fixture.detectChanges();
+
+        expect(text('dashboard-failure-reason-4')).toBe('artemisApp.metis.failureReason.LLM_UNAVAILABLE');
+        expect(text('dashboard-details-reason-4')).toBe('artemisApp.metis.failureReason.LLM_UNAVAILABLE');
+    });
+
+    it('should name no reason for a check that is no longer skipped or failed', () => {
+        // A reason that outlived its state would describe a check that waits for its questions again
+        component.rows.update((rows) =>
+            rows.map((row) => (row.participationId === 4 ? { ...row, check: { ...row.check, status: MetisCheckStatus.PENDING, failureReason: 'NO_AI_CONSENT' } } : row)),
+        );
+        (element('dashboard-expand-4') as HTMLButtonElement).click();
+        fixture.detectChanges();
+
+        expect(element('dashboard-failure-reason-4')).toBeNull();
+        expect(element('dashboard-details-reason-4')).toBeNull();
     });
 
     it('should say when a question has no answer yet', () => {
@@ -524,6 +604,77 @@ describe('MetisDashboardComponent', () => {
         expect(successSpy).toHaveBeenCalledWith('artemisApp.metis.dashboard.generated', { created: 2, requeued: 1 });
         expect(metisService.dashboard).toHaveBeenCalledOnce();
         expect(metisService.dashboard).toHaveBeenCalledWith(5);
+    });
+
+    describe('after generate now', () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+            exercise.isAtLeastInstructor = true;
+            fixture = TestBed.createComponent(MetisDashboardComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            metisService.dashboard.mockReset();
+        });
+
+        it('should load the rows again while a check waits for its questions and stop once none does', () => {
+            metisService.dashboard
+                .mockReturnValueOnce(of(davidIn(MetisCheckStatus.PENDING)))
+                .mockReturnValueOnce(of(davidIn(MetisCheckStatus.GENERATING)))
+                .mockReturnValue(of(davidIn(MetisCheckStatus.READY)));
+
+            clickGenerate();
+
+            expect(metisService.dashboard).toHaveBeenCalledOnce();
+            expect(component.rows()[3].check.status).toBe(MetisCheckStatus.PENDING);
+            vi.advanceTimersByTime(2999);
+            expect(metisService.dashboard).toHaveBeenCalledOnce();
+            vi.advanceTimersByTime(1);
+            expect(metisService.dashboard).toHaveBeenCalledTimes(2);
+            expect(component.rows()[3].check.status).toBe(MetisCheckStatus.GENERATING);
+            vi.advanceTimersByTime(5000);
+            expect(metisService.dashboard).toHaveBeenCalledTimes(3);
+            expect(component.rows()[3].check.status).toBe(MetisCheckStatus.READY);
+
+            vi.advanceTimersByTime(60 * 60 * 1000);
+            expect(metisService.dashboard).toHaveBeenCalledTimes(3);
+        });
+
+        it('should stop loading the rows again after the last wait, even while a check still waits for its questions', () => {
+            metisService.dashboard.mockReturnValue(of(davidIn(MetisCheckStatus.GENERATING)));
+
+            clickGenerate();
+            vi.advanceTimersByTime(60 * 60 * 1000);
+
+            // Once at once and once after each of the 13 waits, about five minutes in all
+            expect(metisService.dashboard).toHaveBeenCalledTimes(14);
+        });
+
+        it('should load the rows again after a load that failed', () => {
+            metisService.dashboard
+                .mockReturnValueOnce(of(davidIn(MetisCheckStatus.PENDING)))
+                .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+                .mockReturnValue(of(davidIn(MetisCheckStatus.READY)));
+
+            clickGenerate();
+            vi.advanceTimersByTime(3000 + 5000);
+
+            expect(metisService.dashboard).toHaveBeenCalledTimes(3);
+            expect(component.rows()[3].check.status).toBe(MetisCheckStatus.READY);
+        });
+
+        it('should replace the reloads of the previous generate now', () => {
+            metisService.dashboard.mockReturnValue(of(davidIn(MetisCheckStatus.PENDING)));
+            clickGenerate();
+            vi.advanceTimersByTime(2000);
+
+            clickGenerate();
+            vi.advanceTimersByTime(2999);
+
+            // The first one's reload after three seconds was cancelled; the second one's comes after three seconds of its own
+            expect(metisService.dashboard).toHaveBeenCalledTimes(2);
+            vi.advanceTimersByTime(1);
+            expect(metisService.dashboard).toHaveBeenCalledTimes(3);
+        });
     });
 
     it('should switch the distribution between groups and files', () => {

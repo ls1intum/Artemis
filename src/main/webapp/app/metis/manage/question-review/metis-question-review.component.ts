@@ -20,6 +20,7 @@ import { finalize } from 'rxjs/operators';
 import { CourseTitleBarTitleComponent } from 'app/course/shared/course-title-bar-title/course-title-bar-title.component';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisDurationFromSecondsPipe } from 'app/foundation/pipes/artemis-duration-from-seconds.pipe';
@@ -128,6 +129,7 @@ function toStudentView(row: MetisDashboardRowDTO): ReviewStudentView {
         TumAetUiSelectComponent,
         TumAetUiInputDirective,
         FocusChipComponent,
+        MarkdownDirective,
     ],
 })
 export class MetisQuestionReviewComponent implements OnInit {

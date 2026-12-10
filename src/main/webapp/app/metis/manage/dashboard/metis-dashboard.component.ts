@@ -21,9 +21,11 @@ import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableCo
 import { TumAetUiTagComponent, TumAetUiTagSeverity } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import dayjs from 'dayjs/esm';
+import { EMPTY, Subscription, catchError, concat, concatMap, from, switchMap, takeWhile, tap, timer } from 'rxjs';
 import { CourseTitleBarTitleComponent } from 'app/course/shared/course-title-bar-title/course-title-bar-title.component';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -31,7 +33,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { downloadFile } from 'app/foundation/util/download.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { RatingDistributionComponent } from 'app/metis/manage/dashboard/rating-distribution/rating-distribution.component';
-import { METIS_DEFAULT_CONFIG, MetisCheckStatus, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
+import { METIS_DEFAULT_CONFIG, MetisCheckStatus, MetisDashboardDTO, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
 import { FocusChipComponent } from 'app/metis/shared/focus-chip/focus-chip.component';
 import { RatingSquareComponent } from 'app/metis/shared/rating-square/rating-square.component';
 import { MetisService } from 'app/metis/shared/services/metis.service';
@@ -64,8 +66,22 @@ export interface DashboardRowView {
     /** The mean first-answer rating of the main questions, or undefined while none is rated. */
     average?: number;
     completedAt?: dayjs.Dayjs;
+    /** The translation key of the reason why a skipped or failed check has no questions, when the server names one. */
+    failureReasonKey?: string;
     expanded: boolean;
 }
+
+/** The states of a check that ended without questions, for which the server stores the reason. */
+const UNAVAILABLE_STATES: readonly MetisCheckStatus[] = [MetisCheckStatus.SKIPPED, MetisCheckStatus.FAILED];
+
+/** The states of a check that still waits for its questions. */
+const AWAITING_QUESTIONS: readonly MetisCheckStatus[] = [MetisCheckStatus.PENDING, MetisCheckStatus.GENERATING];
+
+/**
+ * The waits after a "generate now" at which the dashboard is loaded again while a check still waits for its questions: short at first, since the questions
+ * of a single check take seconds, then longer, about five minutes in all. A generation that takes longer shows when the page is loaded again.
+ */
+const GENERATION_REFRESH_DELAYS_MS: readonly number[] = [3000, 5000, 5000, 10000, 10000, 15000, 30000, 30000, 30000, 30000, 30000, 30000, 60000];
 
 const STATUS_SEVERITY: Record<MetisCheckStatus, TumAetUiTagSeverity> = {
     [MetisCheckStatus.COMPLETED]: 'success',
@@ -137,6 +153,7 @@ function toRowView(row: MetisDashboardRowDTO, expanded: boolean): DashboardRowVi
         followUps: row.questions.length - mainQuestions.length,
         average: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : undefined,
         completedAt: row.check.completedAt,
+        failureReasonKey: UNAVAILABLE_STATES.includes(row.check.status) && row.check.failureReason ? `artemisApp.metis.failureReason.${row.check.failureReason}` : undefined,
         expanded,
     };
 }
@@ -189,6 +206,7 @@ function compareRowViews(a: DashboardRowView, b: DashboardRowView, field: SortFi
         RatingDistributionComponent,
         RatingSquareComponent,
         FocusChipComponent,
+        MarkdownDirective,
     ],
 })
 export class MetisDashboardComponent implements OnInit {
@@ -226,6 +244,9 @@ export class MetisDashboardComponent implements OnInit {
     readonly searchTerm = signal('');
 
     private readonly locale = getCurrentLocaleSignal(this.translateService);
+
+    /** The reloads that follow a "generate now" while checks wait for their questions; another "generate now" replaces them. */
+    private generationRefresh?: Subscription;
 
     protected readonly groupOptions = computed<SelectOption<string>[]>(() => {
         this.locale();
@@ -283,10 +304,12 @@ export class MetisDashboardComponent implements OnInit {
         this.metisService
             .dashboard(this.exercise.id!)
             .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe((dashboard) => {
-                this.summary.set(dashboard.summary);
-                this.rows.set([...dashboard.rows]);
-            });
+            .subscribe((dashboard) => this.applyDashboard(dashboard));
+    }
+
+    private applyDashboard(dashboard: MetisDashboardDTO): void {
+        this.summary.set(dashboard.summary);
+        this.rows.set([...dashboard.rows]);
     }
 
     toggleExpanded(participationId: number): void {
@@ -353,8 +376,8 @@ export class MetisDashboardComponent implements OnInit {
     }
 
     /**
-     * Creates the missing checks of the exercise and queues the failed ones again; the questions appear within a few
-     * minutes, so the page reloads to show the new rows. Only instructors see the button.
+     * Creates the missing checks of the exercise and queues the failed ones again. The page loads the rows at once and then follows the generation, so the
+     * questions appear without a reload. Only instructors see the button.
      */
     generateNow(): void {
         this.metisService
@@ -362,8 +385,26 @@ export class MetisDashboardComponent implements OnInit {
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((result) => {
                 this.alertService.success('artemisApp.metis.dashboard.generated', { created: result.createdChecks, requeued: result.requeuedChecks });
-                this.load();
+                this.followGeneration();
             });
+    }
+
+    /**
+     * Loads the rows at once and again after each of the growing waits while a check waits for its questions, and stops once none does or the waits are
+     * spent. A load that fails is left to the global error handling, and the next wait loads again.
+     */
+    private followGeneration(): void {
+        this.generationRefresh?.unsubscribe();
+        const exerciseId = this.exercise.id!;
+        const loadRows = () => this.metisService.dashboard(exerciseId).pipe(catchError(() => EMPTY));
+        const reloads = from(GENERATION_REFRESH_DELAYS_MS).pipe(concatMap((delay) => timer(delay).pipe(switchMap(loadRows))));
+        this.generationRefresh = concat(loadRows(), reloads)
+            .pipe(
+                tap((dashboard) => this.applyDashboard(dashboard)),
+                takeWhile((dashboard) => dashboard.rows.some((row) => AWAITING_QUESTIONS.includes(row.check.status))),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe();
     }
 
     /** Hands the file to the browser's download. A method of its own so a spec can observe the call without reaching into the util module. */

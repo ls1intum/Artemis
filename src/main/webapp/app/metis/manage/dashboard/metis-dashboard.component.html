@@ -235,6 +235,12 @@
                                         <jhi-rating-square [score]="question.llmScore" [points]="points()" />
                                     }
                                 </span>
+                                <!-- A skipped or failed check has no questions to rate; the cell says why instead -->
+                                @if (view.failureReasonKey; as reasonKey) {
+                                    <span class="text-sm text-muted-color" [attr.data-testid]="'dashboard-failure-reason-' + view.row.participationId">{{
+                                        reasonKey | artemisTranslate
+                                    }}</span>
+                                }
                             </td>
                             <td class="text-end">{{ view.followUps }}</td>
                             <td class="text-end">{{ view.average !== undefined ? (view.average | number: '1.1-1') : '–' }}</td>
@@ -258,6 +264,11 @@
                             <tr [attr.data-testid]="'dashboard-row-details-' + view.row.participationId">
                                 <td colspan="9">
                                     <div class="flex flex-col gap-4! py-2">
+                                        @if (view.failureReasonKey; as reasonKey) {
+                                            <p class="m-0 text-sm text-muted-color" [attr.data-testid]="'dashboard-details-reason-' + view.row.participationId">
+                                                {{ reasonKey | artemisTranslate }}
+                                            </p>
+                                        }
                                         <ol class="m-0 flex list-none flex-col gap-4! p-0">
                                             @for (question of view.row.questions; track question.id) {
                                                 <li class="flex flex-col gap-1">
@@ -275,9 +286,20 @@
                                                             <jhi-focus-chip [path]="focusFilePath" [changedLines]="question.focusFileChangedLines ?? 0" />
                                                         }
                                                     </div>
-                                                    <p class="m-0">{{ question.questionText }}</p>
+                                                    <!-- Rendered as the student saw them: the model writes Markdown, for instance backticks around code -->
+                                                    <div
+                                                        class="[&>:last-child]:mb-0"
+                                                        [attr.data-testid]="'dashboard-question-text-' + question.id"
+                                                        [jhiMarkdown]="question.questionText"
+                                                        [markdownLineBreaks]="true"
+                                                    ></div>
                                                     @if (question.answerText) {
-                                                        <p class="metis-answer m-0">{{ question.answerText }}</p>
+                                                        <div
+                                                            class="metis-answer [&>:last-child]:mb-0"
+                                                            [attr.data-testid]="'dashboard-answer-text-' + question.id"
+                                                            [jhiMarkdown]="question.answerText"
+                                                            [markdownLineBreaks]="true"
+                                                        ></div>
                                                     } @else if (question.answeredAt) {
                                                         <!-- The timer ran out without a draft, or the answer came after the grace: the server stored it empty and rated it -->
                                                         <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.metis.dashboard.noAnswer"></p>

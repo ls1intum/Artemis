@@ -9,6 +9,7 @@ import dayjs from 'dayjs/esm';
 import { MetisQuestionReviewComponent } from 'app/metis/manage/question-review/metis-question-review.component';
 import { MetisCheckStatus, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
 import { MetisService } from 'app/metis/shared/services/metis.service';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -172,6 +173,14 @@ describe('MetisQuestionReviewComponent', () => {
 
     function element(testId: string): HTMLElement | null {
         return fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+    }
+
+    /** The Markdown that the element with the test id renders: the question texts are rendered as the student will see them. */
+    function markdown(testId: string): string | undefined {
+        return fixture.debugElement
+            .query(By.css(`[data-testid="${testId}"]`))
+            .injector.get(MarkdownDirective)
+            .jhiMarkdown();
     }
 
     function click(testId: string): void {
@@ -369,7 +378,7 @@ describe('MetisQuestionReviewComponent', () => {
         expect(metisService.updateQuestionText).toHaveBeenCalledWith(5, 201, 'What does the inner loop bound guarantee?');
         expect(metisService.dashboard).toHaveBeenCalledOnce();
         expect(component.editingQuestionId()).toBeUndefined();
-        expect(element('review-text-201')?.textContent).toContain('What does the inner loop bound guarantee?');
+        expect(markdown('review-text-201')).toBe('What does the inner loop bound guarantee?');
     });
 
     it('should keep an empty text out of the service and close the editor on cancel', () => {
@@ -405,7 +414,7 @@ describe('MetisQuestionReviewComponent', () => {
         expect(metisService.regenerateQuestion).toHaveBeenCalledOnce();
         expect(metisService.regenerateQuestion).toHaveBeenCalledWith(5, 201);
         expect(metisService.dashboard).toHaveBeenCalledTimes(2);
-        expect(element('review-text-201')?.textContent).toContain('Regenerated 201');
+        expect(markdown('review-text-201')).toBe('Regenerated 201');
         expect(element('review-regeneration-count-201')).not.toBeNull();
         expect(infoSpy).toHaveBeenCalledWith('artemisApp.metis.review.regenerated', { count: 1 });
         expect(component.regeneratingIds().has(201)).toBe(false);
@@ -425,7 +434,7 @@ describe('MetisQuestionReviewComponent', () => {
         metisService.regenerateQuestion(5, 201).subscribe(regeneration);
         fixture.detectChanges();
 
-        expect(element('review-text-201')?.textContent).toContain('Regenerated 201');
+        expect(markdown('review-text-201')).toBe('Regenerated 201');
         expect(component.counts().AWAITING).toBe(1);
         expect(element('review-approve-201')).not.toBeNull();
     });

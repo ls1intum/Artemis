@@ -183,7 +183,13 @@
                                     </button>
                                 </div>
                             } @else {
-                                <p class="m-0" [attr.data-testid]="'review-text-' + question.id">{{ question.questionText }}</p>
+                                <!-- Rendered as the student will see it: the model writes Markdown, for instance backticks around code -->
+                                <div
+                                    class="[&>:last-child]:mb-0"
+                                    [attr.data-testid]="'review-text-' + question.id"
+                                    [jhiMarkdown]="question.questionText"
+                                    [markdownLineBreaks]="true"
+                                ></div>
                                 <div class="flex flex-wrap items-center gap-2">
                                     @if (question.approvedAt) {
                                         <span class="text-state-success inline-flex items-center gap-1 text-sm font-semibold" [attr.data-testid]="'review-approved-' + question.id">

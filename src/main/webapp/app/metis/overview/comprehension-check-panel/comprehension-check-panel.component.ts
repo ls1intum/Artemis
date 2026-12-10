@@ -1,6 +1,23 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+    ChangeDetectionStrategy,
+    Component,
+    DestroyRef,
+    ElementRef,
+    Injector,
+    OnDestroy,
+    OnInit,
+    afterNextRender,
+    afterRenderEffect,
+    computed,
+    effect,
+    inject,
+    input,
+    signal,
+    untracked,
+    viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
@@ -64,6 +81,11 @@ const FIRST_RETRY_DELAY_MS = 30 * 1000;
 const ANSWER_RETRY_DELAYS_MS: readonly number[] = [1000, 3000, 6000];
 /** How long the panel first waits before it loads a check again whose shown answers still wait for their ratings; the wait doubles with every such reload. */
 const RATING_REFRESH_MS = 10 * 1000;
+/**
+ * For how many frames the panel stays scrolled to the end of the thread after a new question or the end of the check appeared there: the Markdown of a
+ * bubble renders after the bubble, and its text pushes the end further down.
+ */
+const SETTLE_FRAMES = 20;
 
 /**
  * Whether the server refused a start or an answer for the student's AI decision. Both need the same access to the exercise as
@@ -133,8 +155,14 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
     private readonly serverDateService = inject(ArtemisServerDateService);
     private readonly destroyRef = inject(DestroyRef);
     private readonly drafts = inject(MetisAnswerDrafts);
+    private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
+    private readonly injector = inject(Injector);
 
     readonly exerciseId = input.required<number>();
+
+    /** The scrolling body of the panel: the question header, the thread and the answer box. */
+    private readonly panelBody = viewChild<ElementRef<HTMLElement>>('panelBody');
+    private readonly answerFieldElement = viewChild<ElementRef<HTMLTextAreaElement>>('answerField');
 
     protected readonly faCircleInfo = faCircleInfo;
 
@@ -179,6 +207,11 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
     private destroyed = false;
     /** The student's AI decision when the check was last loaded; a different one loads it again. */
     private decisionOfLastLoad = this.accountService.userIdentity()?.selectedLLMUsage;
+    /** The end of the thread the panel last scrolled to; see {@link threadEnd}. */
+    private revealedThreadEnd?: string;
+    /** How many more frames the panel keeps scrolled to the end of the thread. */
+    private settleFramesLeft = 0;
+    private settleFrameId?: number;
 
     /** Students who opted out of AI features get a notice instead of the check; it takes priority over every other state. */
     protected readonly declined = computed(() => this.accountService.userIdentity()?.selectedLLMUsage === LLMSelectionDecision.NO_AI);
@@ -276,6 +309,17 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
     });
 
     protected readonly currentEntry = computed(() => this.thread().find((entry) => !entry.answered));
+    /**
+     * What the end of the thread shows: the open question, or how many questions are answered once none is open; undefined while no thread is shown. A new
+     * question or the end of the check appears there, below what the student read before, so the panel scrolls there whenever it changes.
+     */
+    private readonly threadEnd = computed(() => {
+        if (!this.showThread()) {
+            return undefined;
+        }
+        const check = this.check();
+        return check?.currentQuestion ? `question-${check.currentQuestion.id}` : `answered-${check?.answeredQuestions.length ?? 0}`;
+    });
     /** The answered questions of the thread, one result card each; a question still open when the window closed has no card. */
     protected readonly resultEntries = computed(() => this.thread().filter((entry) => entry.answered));
     /** Index in the thread of the most recently answered question, under which the receipt line is shown. */
@@ -316,6 +360,15 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
                 }
             });
         });
+        // A new question or the end of the check appears at the end of the thread, below what the student read before: the panel scrolls there once per
+        // change, and the sticky question header keeps the timer in view above it. A reload that shows the same thread leaves the scroll position alone.
+        afterRenderEffect(() => {
+            const threadEnd = this.threadEnd();
+            if (threadEnd !== undefined && threadEnd !== this.revealedThreadEnd) {
+                this.scrollToThreadEnd();
+            }
+            this.revealedThreadEnd = threadEnd;
+        });
     }
 
     ngOnInit(): void {
@@ -326,6 +379,10 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
     ngOnDestroy(): void {
         this.destroyed = true;
         this.cancelPending();
+        if (this.settleFrameId !== undefined) {
+            window.cancelAnimationFrame(this.settleFrameId);
+            this.settleFrameId = undefined;
+        }
     }
 
     /** Cancels every request and timer of the panel: the load, a start or an answer on its way, the pending reload and the pending resend of an answer. */
@@ -370,6 +427,7 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
             return;
         }
         this.starting.set(true);
+        const focusAnswer = this.hasFocusWithin();
         this.startSubscription = this.metisService
             .startCheck(this.exerciseId())
             .pipe(
@@ -377,7 +435,7 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({
-                next: (check) => this.applyChangedCheck(check),
+                next: (check) => this.applyChangedCheck(check, focusAnswer),
                 error: (error: unknown) => {
                     if (isConsentRefusal(error)) {
                         this.consentRefused.set(true);
@@ -457,7 +515,7 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
             return;
         }
         this.lastAnswerExpired.set(expired);
-        this.sendAnswer(question.id, this.draft(), 0);
+        this.sendAnswer(question.id, this.draft(), 0, this.hasFocusWithin());
     }
 
     /**
@@ -469,8 +527,9 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
      * @param questionId the question the answer is for
      * @param text the answer as it goes out
      * @param attempt how often the answer was sent again already
+     * @param focusAnswer whether the next question gets the focus, because the student worked in the panel when the answer went out
      */
-    private sendAnswer(questionId: number, text: string, attempt: number): void {
+    private sendAnswer(questionId: number, text: string, attempt: number, focusAnswer: boolean): void {
         this.submitting.set(true);
         this.answerSubscription = this.metisService
             .submitAnswer(this.exerciseId(), questionId, text)
@@ -478,7 +537,7 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
             .subscribe({
                 next: (check) => {
                     this.draft.set('');
-                    this.applyChangedCheck(check);
+                    this.applyChangedCheck(check, focusAnswer);
                     this.submitting.set(false);
                 },
                 error: (error: unknown) => {
@@ -487,7 +546,7 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
                         // unlocks the box, and the attempt either stores the answer or brings back the check as the server has it
                         this.resendTimer = window.setTimeout(() => {
                             this.resendTimer = undefined;
-                            this.sendAnswer(questionId, text, attempt + 1);
+                            this.sendAnswer(questionId, text, attempt + 1, focusAnswer);
                         }, ANSWER_RETRY_DELAYS_MS[attempt]);
                         return;
                     }
@@ -540,10 +599,56 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
      * Takes over the check that a start or an answer brought back. A load still on its way read the check before the change, or
      * while it was being made, so it is cancelled: its response, should it arrive later, would put the older state back, for
      * instance a check in progress over the completed one, after which the panel would stop asking for it.
+     * The answer box of the next question gets the focus when the student worked in the panel, so they can type the next answer at once; it lost the focus
+     * while it was locked for the answer on its way. A student who works elsewhere when the timer sends the answer keeps their focus.
+     * @param check the check the server brought back
+     * @param focusAnswer whether the focus was in the panel when the start or the answer went out
      */
-    private applyChangedCheck(check: MetisStudentCheckDTO): void {
+    private applyChangedCheck(check: MetisStudentCheckDTO, focusAnswer: boolean): void {
         this.loadSubscription?.unsubscribe();
         this.applyCheck(check);
+        if (focusAnswer && check.currentQuestion) {
+            afterNextRender(() => this.answerFieldElement()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
+        }
+    }
+
+    /** Whether the focus is in the panel, for instance on its start button or in its answer box. */
+    private hasFocusWithin(): boolean {
+        return this.elementRef.nativeElement.contains(document.activeElement);
+    }
+
+    /**
+     * Scrolls the body of the panel to its end and keeps it there for a few frames, while the Markdown of the new bubbles renders. Only the body scrolls,
+     * not the page around the panel.
+     */
+    private scrollToThreadEnd(): void {
+        this.settleFramesLeft = SETTLE_FRAMES;
+        if (this.settleFrameId !== undefined) {
+            return;
+        }
+        const settle = () => {
+            this.settleFrameId = undefined;
+            const body = this.panelBody()?.nativeElement;
+            if (body) {
+                body.scrollTop = body.scrollHeight;
+            }
+            if (this.settleFramesLeft > 0 && !this.destroyed) {
+                this.settleFramesLeft -= 1;
+                this.settleFrameId = window.requestAnimationFrame(settle);
+            }
+        };
+        settle();
+    }
+
+    /**
+     * The text of a question bubble was rendered. The text of the open question comes last, so the panel scrolls to the end once more: the Markdown renderer
+     * loads on its first use, which can take longer than the frames the panel keeps scrolled to the end.
+     * @param answered whether the question of the bubble is answered
+     */
+    protected onQuestionRendered(answered: boolean): void {
+        if (!answered && this.threadEnd() === this.revealedThreadEnd) {
+            this.scrollToThreadEnd();
+        }
     }
 
     /**
