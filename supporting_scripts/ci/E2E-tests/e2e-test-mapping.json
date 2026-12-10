@@ -897,6 +897,19 @@
             "quiz",
             "text"
         ],
+        "e2e/exam/ExamSupervision.spec.ts": [
+            "assessment",
+            "communication",
+            "course",
+            "exam",
+            "exam-management-client",
+            "exercise",
+            "fileupload",
+            "modeling",
+            "programming",
+            "quiz",
+            "text"
+        ],
         "e2e/exam/ExamSuspiciousBehavior.spec.ts": [
             "assessment",
             "communication",
