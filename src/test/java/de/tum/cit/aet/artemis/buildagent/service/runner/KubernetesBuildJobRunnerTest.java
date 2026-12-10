@@ -176,15 +176,16 @@ class KubernetesBuildJobRunnerTest {
     }
 
     @Test
-    void removesExistingResultFilesBeforeTheBuildStarts() {
-        String command = KubernetesBuildJobRunner.inputPreparationCommand(List.of("**/test-results/test/*.xml", "reports/*.sarif"));
+    void collectsOnlyResultFilesWrittenByTheBuild() {
+        String preparation = KubernetesBuildJobRunner.inputPreparationCommand();
+        // the repositories are unpacked before the start of the build is recorded, and the build may only start afterwards
+        assertThat(preparation.indexOf("tar --no-same-owner")).isLessThan(preparation.indexOf("touch /var/tmp/.build-start"));
+        assertThat(preparation.indexOf("touch /var/tmp/.build-start")).isLessThan(preparation.lastIndexOf("touch "));
 
-        assertThat(command).contains("shopt -s globstar nullglob", "cd /var/tmp/testing-dir", "for existing in **/test-results/test/*.xml", "for existing in reports/*.sarif");
-        // the repositories have to be unpacked before the files are removed, and the build may only start afterwards
-        assertThat(command.indexOf("tar --no-same-owner")).isLessThan(command.indexOf("for existing in"));
-        assertThat(command.lastIndexOf("for existing in")).isLessThan(command.indexOf("touch "));
-        assertThatThrownBy(() -> KubernetesBuildJobRunner.inputPreparationCommand(List.of("results/../../secret"))).isInstanceOf(LocalCIException.class);
-        assertThatThrownBy(() -> KubernetesBuildJobRunner.inputPreparationCommand(List.of("results/$(command)"))).isInstanceOf(LocalCIException.class);
+        String collection = KubernetesBuildJobRunner.resultCollectionCommand(List.of("**/test-results/test/*.xml"));
+        assertThat(collection).contains("find /var/tmp/results -mindepth 1 ! -type d ! -newer /var/tmp/.build-start -delete");
+        assertThat(collection.lastIndexOf("mv -- ")).isLessThan(collection.indexOf("find /var/tmp/results"));
+        assertThat(collection.indexOf("find /var/tmp/results")).isLessThan(collection.indexOf("tar -cpf"));
     }
 
     @Test

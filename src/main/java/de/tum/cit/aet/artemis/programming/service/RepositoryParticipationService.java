@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.io.IOException;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -19,8 +20,11 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
+import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -55,6 +59,10 @@ public class RepositoryParticipationService {
 
     private final ProgrammingSubmissionRepository programmingSubmissionRepository;
 
+    private final RateLimitService rateLimitService;
+
+    private final RateLimitConfigurationService rateLimitConfigurationService;
+
     /**
      * Constructor for the RepositoryParticipationService.
      *
@@ -65,10 +73,14 @@ public class RepositoryParticipationService {
      * @param programmingExerciseRepository   the programming exercise repository
      * @param repositoryService               the repository service used to read file contents
      * @param programmingSubmissionRepository the programming submission repository
+     * @param rateLimitService                the service that counts the commits of a user
+     * @param rateLimitConfigurationService   the service that knows the exempt addresses
      */
     public RepositoryParticipationService(ParticipationRepository participationRepository, GitService gitService, UserRepository userRepository,
             RepositoryAccessService repositoryAccessService, ProgrammingExerciseRepository programmingExerciseRepository, RepositoryService repositoryService,
-            ProgrammingSubmissionRepository programmingSubmissionRepository) {
+            ProgrammingSubmissionRepository programmingSubmissionRepository, RateLimitService rateLimitService, RateLimitConfigurationService rateLimitConfigurationService) {
+        this.rateLimitService = rateLimitService;
+        this.rateLimitConfigurationService = rateLimitConfigurationService;
         this.participationRepository = participationRepository;
         this.gitService = gitService;
         this.userRepository = userRepository;
@@ -163,5 +175,21 @@ public class RepositoryParticipationService {
         String branch = programmingParticipation instanceof ProgrammingExerciseStudentParticipation studentParticipation ? studentParticipation.getBranch()
                 : programmingExerciseRepository.findBranchByExerciseId(programmingParticipation.getExercise().getId());
         return gitService.getOrCheckoutRepository(repositoryUri, pullOnGet, branch, false);
+    }
+
+    /**
+     * Every commit of the online editor starts a build, so commits into a student repository share the budget of the manual build per signed-in user.
+     * Commits into the template and solution repositories are not counted.
+     *
+     * @param participationId the id of the participation whose repository receives the commit
+     */
+    public void checkCommitBudgetElseThrow(long participationId) {
+        if (participationRepository.findById(participationId).filter(participation -> !(participation instanceof ProgrammingExerciseStudentParticipation)).isPresent()) {
+            return;
+        }
+        if (rateLimitConfigurationService.isExempt(rateLimitService.resolveClientId())) {
+            return;
+        }
+        rateLimitService.enforceBudget("user:" + userRepository.getCurrentUserLogin().toLowerCase(Locale.ROOT), RateLimitType.PROGRAMMING_BUILD_TRIGGER);
     }
 }

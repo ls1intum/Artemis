@@ -150,6 +150,10 @@ public class ExamAccessService {
         if (studentParticipation.isTestRun()) {
             return;
         }
+        checkExamContentStartedElseThrow(exam);
+    }
+
+    private static void checkExamContentStartedElseThrow(Exam exam) {
         if (exam.getStartDate() == null || ZonedDateTime.now().plusMinutes(EXAM_START_WAIT_TIME_MINUTES).isBefore(exam.getStartDate())) {
             throw new AccessForbiddenException("The exam content is not available yet");
         }
@@ -408,9 +412,7 @@ public class ExamAccessService {
         if (!exam.isExamSummaryPublished() && submittedFlags.stream().allMatch(Boolean.TRUE::equals)) {
             throw new AccessForbiddenException("The exam content is not available after submission until the summary is published");
         }
-        if (exam.getStartDate() == null || ZonedDateTime.now().plusMinutes(EXAM_START_WAIT_TIME_MINUTES).isBefore(exam.getStartDate())) {
-            throw new AccessForbiddenException("The exam content is not available yet");
-        }
+        checkExamContentStartedElseThrow(exam);
     }
 
     /**

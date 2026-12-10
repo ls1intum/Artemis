@@ -133,6 +133,9 @@ public class BuildJobContainerService implements EnvironmentAware {
      */
     private static final String TESTING_DIR = "testing-dir";
 
+    /** Touched right before the build script runs, so that files that existed before the build can be told apart from its results. */
+    public static final String BUILD_START_MARKER_FILE = LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/.build-start";
+
     /**
      * Maximum number of retry attempts for tar archive operations (creation and retrieval).
      * Operations will be retried with exponential backoff before failing permanently.
@@ -345,28 +348,26 @@ public class BuildJobContainerService implements EnvironmentAware {
     }
 
     /**
-     * Removes files that already exist at the result paths before the build script runs, so that only files written by the build are collected afterwards.
+     * Records the moment right before the build script runs. Only result files written after it are collected, see {@link #moveResultsToSpecifiedDirectory}.
      *
      * @param containerId the id of the container that was populated with the repositories
-     * @param resultPaths the list of paths in the container where the build writes its result files
      */
-    public void removeExistingResults(String containerId, List<String> resultPaths) {
-        for (String resultPath : resultPaths) {
-            checkPath(resultPath);
-            executeDockerCommand(containerId, null, true, "bash", "-c", "shopt -s globstar nullglob; " + existingResultRemovalCommand(resultPath));
+    public void markBuildStart(String containerId) {
+        int exitCode = executeDockerCommand(containerId, null, true, "touch", BUILD_START_MARKER_FILE);
+        if (exitCode != 0) {
+            throw new LocalCIException("Could not record the start of the build in container " + containerId);
         }
     }
 
     /**
-     * Builds the bash command that removes the files matching a result path. Folders are kept and only emptied of their files, as a build may expect them to exist.
-     * The caller has to enable {@code globstar} and {@code nullglob} and must have validated the path.
+     * Builds the command that removes the collected files that were not written by the build, which are those that are not newer than the build start marker.
+     * Folders are kept. Without a marker nothing is removed.
      *
-     * @param resultPath the validated result path, which may contain wildcards
-     * @return the command, terminated with a semicolon
+     * @param resultsDirectory the folder the result files were moved to
+     * @return the shell command
      */
-    public static String existingResultRemovalCommand(String resultPath) {
-        return "for existing in " + resultPath
-                + "; do if [ -d \"$existing\" ] && [ ! -L \"$existing\" ]; then find \"$existing\" -mindepth 1 ! -type d -delete; else rm -f -- \"$existing\"; fi; done;";
+    public static String staleResultRemovalCommand(String resultsDirectory) {
+        return "if [ -e " + BUILD_START_MARKER_FILE + " ]; then find " + resultsDirectory + " -mindepth 1 ! -type d ! -newer " + BUILD_START_MARKER_FILE + " -delete; fi";
     }
 
     /**
@@ -385,6 +386,10 @@ public class BuildJobContainerService implements EnvironmentAware {
             checkPath(sourcePath);
             command = "shopt -s globstar && mv " + sourcePath + " " + destinationPath;
             executeDockerCommand(containerId, null, true, "bash", "-c", command);
+        }
+        int exitCode = executeDockerCommand(containerId, null, true, "bash", "-c", staleResultRemovalCommand(destinationPath));
+        if (exitCode != 0) {
+            throw new LocalCIException("Could not prepare the result files in container " + containerId);
         }
     }
 

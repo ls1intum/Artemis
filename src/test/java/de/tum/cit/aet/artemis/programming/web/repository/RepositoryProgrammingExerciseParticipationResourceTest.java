@@ -28,14 +28,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
-import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
-import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
-import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
@@ -118,12 +115,6 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     private RepositoryParticipationService repositoryParticipationService;
 
     @Mock
-    private RateLimitService rateLimitService;
-
-    @Mock
-    private RateLimitConfigurationService rateLimitConfigurationService;
-
-    @Mock
     private Repository repository;
 
     private RepositoryProgrammingExerciseParticipationResource resource;
@@ -139,8 +130,7 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
         resource = new RepositoryProgrammingExerciseParticipationResource(userRepository, authCheckService, participationAuthCheckService, gitService, repositoryService,
                 participationService, programmingExerciseRepository, participationRepository, buildLogService, programmingSubmissionRepository, submissionPolicyRepository,
                 repositoryAccessService, Optional.of(localVCPushProcessingService), repositoryParticipationService,
-                org.mockito.Mockito.mock(de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService.class), rateLimitService,
-                rateLimitConfigurationService);
+                org.mockito.Mockito.mock(de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService.class));
         exercise = new ProgrammingExercise();
         exercise.setId(EXERCISE_ID);
         participation = new ProgrammingExerciseStudentParticipation();
@@ -434,22 +424,29 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     void commitChanges_commitsAndLetsTheServerProcessThePush() throws Exception {
         withAccessibleParticipation();
         when(userRepository.getUser()).thenReturn(user);
-        when(userRepository.getCurrentUserLogin()).thenReturn("Student1");
         when(repositoryService.commitChanges(repository, user)).thenReturn("commit-hash");
         when(repositoryService.savePreliminaryCodeEditorAccessLog(repository, user, PARTICIPATION_ID)).thenReturn(Optional.empty());
 
         assertThat(resource.commitChanges(PARTICIPATION_ID).getStatusCode()).isEqualTo(HttpStatus.OK);
-        verify(rateLimitService).enforceBudget("user:student1", RateLimitType.PROGRAMMING_BUILD_TRIGGER);
+        verify(repositoryParticipationService).checkCommitBudgetElseThrow(PARTICIPATION_ID);
         verify(localVCPushProcessingService).processNewPush(eq(null), eq(repository), eq(user), any(), any(), eq(Optional.empty()), eq("commit-hash"));
     }
 
     @Test
     void commitChanges_beyondTheBudgetOfTheUser_commitsNothing() throws Exception {
-        when(userRepository.getCurrentUserLogin()).thenReturn("student1");
-        doThrow(new RateLimitExceededException(30)).when(rateLimitService).enforceBudget("user:student1", RateLimitType.PROGRAMMING_BUILD_TRIGGER);
+        doThrow(new RateLimitExceededException(30)).when(repositoryParticipationService).checkCommitBudgetElseThrow(PARTICIPATION_ID);
 
         assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> resource.commitChanges(PARTICIPATION_ID));
+        verify(repositoryService, never()).commitChanges(any(), any());
+    }
+
+    @Test
+    void updateParticipationFiles_withCommitBeyondTheBudgetOfTheUser_savesTheFilesAndCommitsNothing() throws Exception {
+        withAccessibleParticipation();
+        doThrow(new RateLimitExceededException(30)).when(repositoryParticipationService).checkCommitBudgetElseThrow(PARTICIPATION_ID);
+
         assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> resource.updateParticipationFiles(PARTICIPATION_ID, List.of(), true));
+        verify(repositoryParticipationService).getRepositoryFromGitService(anyBoolean(), any());
         verify(repositoryService, never()).commitChanges(any(), any());
     }
 
