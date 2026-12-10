@@ -22,6 +22,14 @@ import type { ExamSupervisionContext } from 'app/openapi/model/exam-supervision-
 /** The failures the Projector Views page can show instead of the room selection. */
 type ProjectorViewsError = 'forbidden' | 'notFound' | 'conflict' | 'generic';
 
+/** The translation key of each load failure. The record is exhaustive by type, so a new state cannot miss its key. */
+const LOAD_ERROR_TITLE_KEYS: Record<ProjectorViewsError, string> = {
+    forbidden: 'artemisApp.examSupervision.forbidden',
+    notFound: 'artemisApp.examSupervision.notFound',
+    conflict: 'artemisApp.examSupervision.conflict',
+    generic: 'artemisApp.examSupervision.loadError',
+};
+
 /**
  * The editor-facing entry point of the exam supervision displays.
  *
@@ -75,18 +83,8 @@ export class ProjectorViewsComponent {
     protected readonly selectedRoom = computed(() => this.rooms().find((room) => room.id === this.selectedRoomId()));
     /** The translation key of the current load failure, absent while the page loads or shows the rooms. */
     protected readonly loadErrorTitleKey = computed(() => {
-        switch (this.loadError()) {
-            case 'forbidden':
-                return 'artemisApp.examSupervision.forbidden';
-            case 'notFound':
-                return 'artemisApp.examSupervision.notFound';
-            case 'conflict':
-                return 'artemisApp.examSupervision.conflict';
-            case 'generic':
-                return 'artemisApp.examSupervision.loadError';
-            default:
-                return undefined;
-        }
+        const error = this.loadError();
+        return error ? LOAD_ERROR_TITLE_KEYS[error] : undefined;
     });
 
     protected readonly courseId = signal<number | undefined>(undefined);
