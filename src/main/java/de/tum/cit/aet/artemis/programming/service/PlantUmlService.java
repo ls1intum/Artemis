@@ -165,7 +165,8 @@ public class PlantUmlService {
         if (plantUml.length() > 10000) {
             throw new IllegalArgumentException("Cannot parse plantUml input longer than 10.000 characters");
         }
-        if (BLOCK_COMMENT.matcher(plantUml).replaceAll("").lines().anyMatch(line -> UNSUPPORTED_DIRECTIVE.matcher(line).find())) {
+        // Checked with and without block comments: a comment may precede a directive on its line, and what looks like a comment may not be one for the renderer.
+        if (containsUnsupportedDirective(plantUml) || containsUnsupportedDirective(BLOCK_COMMENT.matcher(plantUml).replaceAll(""))) {
             throw new BadRequestAlertException("Only the directives !theme and !pragma are supported in a diagram", "plantUml", "unsupportedDirective");
         }
 
@@ -179,6 +180,10 @@ public class PlantUmlService {
             return injectAfterStartUml(plantUml, SMETANA_PRAGMA);
         }
         return plantUml;
+    }
+
+    private static boolean containsUnsupportedDirective(String source) {
+        return source.lines().anyMatch(line -> UNSUPPORTED_DIRECTIVE.matcher(line).find());
     }
 
     private String injectAfterStartUml(final String plantUml, final String contentToInject) {
