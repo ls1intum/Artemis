@@ -176,7 +176,7 @@ log and `metis` in the `activeModuleFeatures` of `/management/info`. Every numbe
 | `artemis.metis.llm.interactive-permit-wait-seconds` | `10` | How long a live rating or a regeneration waits for a free permit. An answer that gets none in time is stored unrated. |
 | `artemis.metis.generation.scheduler-enabled` | `true` | Runs the generation poller on the scheduling node. |
 | `artemis.metis.generation.poll-interval-seconds` | `30` | Pause between two polls. |
-| `artemis.metis.generation.delay-after-due-date-seconds` | `60` | How long a participation's effective due date must have passed before its check is created. |
+| `artemis.metis.generation.delay-after-due-date-seconds` | `60` | How long a participation's effective due date must have passed before its check is created. Metis waits at least the one-second grace period in which Artemis still accepts a push after the due date. |
 | `artemis.metis.generation.enable-delay-minutes` | `10` | How long the scheduling node waits after it first sees the check of an exercise switched on. |
 | `artemis.metis.generation.horizon-days` | `30` | How far back the automatic creation of checks, its sweeps and the background rating look, see [When checks are created](#when-checks-are-created). |
 | `artemis.metis.generation.max-concurrent-tasks` | `2` | Generations and background ratings that run at the same time on the scheduling node. |
@@ -333,8 +333,9 @@ The scheduling node creates the check of a participation once all of the followi
   off and on again starts the delay anew.
 - The participation's effective due date, its individual due date if it has one and else the due date of the
   exercise, lies at least `generation.delay-after-due-date-seconds` in the past, so that pushes still in transit are
-  included. The questions are generated from the latest submission up to the effective due date, judged by the time
-  Artemis received the push rather than by the commit time. An exercise without a due date never gets checks.
+  included, and at least the one-second grace period in which Artemis still accepts a push. The questions are
+  generated from the latest submission up to the end of that grace period, judged by the time Artemis received the push
+  rather than by the commit time. An exercise without a due date never gets checks.
 - The exercise is recent: its due date, an individual due date, the end of its window or the end of a tutorial group
   window lies less than `generation.horizon-days` in the past, or in the future.
 

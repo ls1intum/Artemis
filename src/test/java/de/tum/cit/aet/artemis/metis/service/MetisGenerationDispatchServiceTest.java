@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.metis.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -18,6 +19,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
@@ -183,6 +185,24 @@ class MetisGenerationDispatchServiceTest {
                 }
                 return batch;
             }).when(checkRepository).saveAll(any());
+        }
+    }
+
+    @Nested
+    class Cutoff {
+
+        @Test
+        void shouldWaitForTheGracePeriodOfSubmissionsEvenWithoutADelayAfterTheDueDate() {
+            MetisGenerationDispatchService withoutDelay = new MetisGenerationDispatchService(MetisTestProperties.with(Map.of("generation.delay-after-due-date-seconds", "0")),
+                    configRepository, checkRepository, questionRepository, consentService, llmService, generationService, ratingService, executor);
+            when(configRepository.findActiveExercises(any())).thenReturn(List.of(new MetisActiveExerciseDTO(EXERCISE_ID, COURSE_ID, NOW.minusDays(1))));
+
+            withoutDelay.dispatch(NOW);
+
+            // Artemis accepts a push until the end of the grace period after the due date, and the questions come from the latest submission up to it
+            ZonedDateTime dueBeforeTheGracePeriod = NOW.minusSeconds(PROGRAMMING_GRACE_PERIOD_SECONDS);
+            verify(checkRepository).findCheckCandidates(EXERCISE_ID, dueBeforeTheGracePeriod);
+            verify(checkRepository).findClaimableCheckIds(eq(dueBeforeTheGracePeriod), any());
         }
     }
 

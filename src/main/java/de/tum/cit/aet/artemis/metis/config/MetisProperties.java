@@ -78,7 +78,8 @@ public record MetisProperties(@DefaultValue("false") boolean enabled, @DefaultVa
      *
      * @param schedulerEnabled              whether the generation poller runs at all (tests switch it off)
      * @param pollIntervalSeconds           the fixed delay between two ticks of the poller
-     * @param delayAfterDueDateSeconds      how old an effective due date must be before its participation is processed
+     * @param delayAfterDueDateSeconds      how old an effective due date must be before its participation is processed; at least the grace period of
+     *                                          programming submissions is waited for in any case
      * @param enableDelayMinutes            how long the scheduling node must have seen a configuration enabled before checks are created
      * @param horizonDays                   how far back the automatic sweeps look
      * @param maxConcurrentTasks            the size of the Metis executor and of its queue

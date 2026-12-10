@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.metis;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS;
 import static de.tum.cit.aet.artemis.core.config.Constants.SET_UP_TEMPLATE_FOR_EXERCISE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -604,6 +605,30 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
 
             assertThat(checkRepository.findByIdElseThrow(claimed.getId()).getStatus()).isEqualTo(MetisCheckStatus.PENDING);
             verify(metisLlmService, never()).complete(any(), any(), anyString(), anyString(), any());
+        }
+
+        @Test
+        void shouldGenerateFromThePushThatArtemisAcceptsWithinTheGracePeriodAfterTheDueDate() throws Exception {
+            enable(false, null, null);
+            Submitted own = submitOwnCode("student1");
+            stubGeneration(threeQuestions());
+            // Due right now and claimed at once, as the poller does with a delay of 0: Artemis still accepts a push for the grace period after the due date
+            withIndividualDueDate(own.participation(), NOW);
+            MetisCheck claimed = metisUtilService.saveCheck(own.participation().getId(), MetisCheckStatus.GENERATING);
+
+            assertThat(generationService.generate(claimed.getId(), MetisUtilService.TEST_CLAIM, false)).isEqualTo(Outcome.DEFERRED);
+            assertThat(checkRepository.findByIdElseThrow(claimed.getId()).getStatus()).isEqualTo(MetisCheckStatus.PENDING);
+
+            // The push that arrives at the end of the grace period is the submission that counts
+            ZonedDateTime endOfTheGracePeriod = NOW.plusSeconds(PROGRAMMING_GRACE_PERIOD_SECONDS);
+            Map<String, String> fixedHelper = Map.of(HELPER_PATH, ownHelper(marker("student1")) + "// fixed in the last second\n");
+            String lastCommit = RepositoryExportTestUtil.writeFilesAndPush(own.repository(), fixedHelper, "Fix the helper").name();
+            addSubmission(own.participation(), lastCommit, endOfTheGracePeriod);
+            freezeClockAt(endOfTheGracePeriod);
+            assertThat(checkRepository.claimForGeneration(claimed.getId(), MetisUtilService.TEST_CLAIM)).isOne();
+
+            assertThat(generationService.generate(claimed.getId(), MetisUtilService.TEST_CLAIM, false)).isEqualTo(Outcome.GENERATED);
+            assertThat(checkOf(own.participation()).getCommitHash()).isEqualTo(lastCommit);
         }
 
         @Test

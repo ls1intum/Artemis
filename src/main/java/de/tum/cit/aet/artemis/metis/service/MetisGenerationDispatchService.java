@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.metis.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -188,7 +190,7 @@ public class MetisGenerationDispatchService {
      */
     public void dispatch(ZonedDateTime now) {
         releaseUnreleasedClaims();
-        ZonedDateTime cutoff = now.minusSeconds(properties.generation().delayAfterDueDateSeconds());
+        ZonedDateTime cutoff = cutoff(now);
         List<MetisActiveExerciseDTO> activeExercises = configRepository.findActiveExercises(now.minusDays(properties.generation().horizonDays()));
         Set<Long> activeExerciseIds = new HashSet<>();
         for (MetisActiveExerciseDTO exercise : activeExercises) {
@@ -357,6 +359,14 @@ public class MetisGenerationDispatchService {
     }
 
     /**
+     * The latest effective due date whose participations a tick processes: the configured delay after the due date, but at least the grace period in which
+     * Artemis still accepts a push, because the questions are generated from the latest submission up to its end.
+     */
+    private ZonedDateTime cutoff(ZonedDateTime now) {
+        return now.minusSeconds(Math.max(properties.generation().delayAfterDueDateSeconds(), PROGRAMMING_GRACE_PERIOD_SECONDS));
+    }
+
+    /**
      * Claims work for every free slot of the executor: an unrated answer for the backfill first, otherwise the pending check of the earliest student window.
      * The circuit breaker and the waiting live ratings are checked before every slot, because a task that ran synchronously may have opened the circuit, and a
      * live rating may start waiting while the loop runs.
@@ -364,7 +374,7 @@ public class MetisGenerationDispatchService {
      * @param now the current time
      */
     private synchronized void claim(ZonedDateTime now) {
-        ZonedDateTime cutoff = now.minusSeconds(properties.generation().delayAfterDueDateSeconds());
+        ZonedDateTime cutoff = cutoff(now);
         while (!isPaused(now) && llmService.interactiveWaiting() == 0 && reserveSlot()) {
             boolean handedOver = false;
             try {

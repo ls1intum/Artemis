@@ -366,16 +366,19 @@ public class MetisQuestionGenerationService {
     }
 
     /**
-     * Generates the questions of a claimed check once the preconditions are checked: the configuration is still enabled, the effective due date has passed,
-     * and the window and the consent allow a check.
+     * Generates the questions of a claimed check once the preconditions are checked: the configuration is still enabled, the effective due date and the grace
+     * period after it have passed, and the window and the consent allow a check.
      */
     private Outcome generateIfPossible(Run run, MetisGenerationTargetDTO target) {
         long checkId = run.checkId();
         ZonedDateTime now = run.startedAt();
         Optional<MetisExerciseConfig> enabledConfig = configRepository.findById(target.exerciseId()).filter(MetisExerciseConfig::isEnabled);
         ZonedDateTime effectiveDueDate = target.effectiveDueDate();
-        if (enabledConfig.isEmpty() || effectiveDueDate == null || effectiveDueDate.isAfter(now)) {
-            // Switched off meanwhile, or an extension moved the due date into the future: the check is claimed again once it can be generated
+        // Artemis accepts a push until the end of the grace period after the due date, so the latest submission up to it is final only once it has passed
+        ZonedDateTime deadline = effectiveDueDate == null ? null : effectiveDueDate.plusSeconds(PROGRAMMING_GRACE_PERIOD_SECONDS);
+        if (enabledConfig.isEmpty() || deadline == null || deadline.isAfter(now)) {
+            // Switched off meanwhile, an extension moved the due date into the future, or a push may still arrive within the grace period: the check is
+            // claimed again once it can be generated
             checkRepository.releaseGeneration(checkId, run.claim());
             log.debug("The Metis check {} cannot be generated yet and goes back into the queue", checkId);
             return Outcome.DEFERRED;
@@ -396,7 +399,6 @@ public class MetisQuestionGenerationService {
         if (!consentService.hasConsent(target.studentId())) {
             return end(run, MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT, null);
         }
-        ZonedDateTime deadline = effectiveDueDate.plusSeconds(PROGRAMMING_GRACE_PERIOD_SECONDS);
         Optional<String> commitHash = checkRepository.findLatestCommitHashesUpTo(target.participationId(), deadline, PageRequest.of(0, 1)).stream().findFirst();
         if (commitHash.isEmpty()) {
             return end(run, MetisCheckStatus.SKIPPED, MetisFailureReason.NO_SUBMISSION, null);
