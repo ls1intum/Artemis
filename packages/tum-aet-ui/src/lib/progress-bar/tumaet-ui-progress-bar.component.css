@@ -24,7 +24,7 @@
         align-items: center;
         justify-content: center;
         overflow: hidden;
-        background: var(--tumaet-ui-primary-color);
+        background: var(--tumaet-ui-progress-bar-color, var(--tumaet-ui-primary-color));
         transition: width var(--tumaet-ui-progress-bar-transition-duration, 1s) ease-in-out;
     }
 
