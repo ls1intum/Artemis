@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -51,7 +52,9 @@ import de.tum.cit.aet.artemis.core.util.TestResourceUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
+import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.DifficultyLevel;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -94,6 +97,9 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
     @Autowired
     private ExamTestRepository examRepository;
+
+    @Autowired
+    private StudentExamTestRepository studentExamRepository;
 
     @Autowired
     private JsonMapper objectMapper;
@@ -902,9 +908,19 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         request.get("/api/exercise/exercises/" + exercise.getId() + "/example-solution", HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
 
         ZonedDateTime now = ZonedDateTime.now();
+        exam.setVisibleDate(now.minusHours(3));
+        exam.setStartDate(now.minusHours(2));
         exam.setExampleSolutionPublicationDate(now.minusHours(1));
-        examUtilService.addStudentExamWithUser(exam, user);
+        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, user);
         examRepository.save(exam);
+
+        // a student whose own working time is still running, as with an individual extension, does not get the example solution
+        studentExam.setWorkingTime((int) Duration.between(exam.getStartDate(), now.plusHours(1)).getSeconds());
+        studentExamRepository.save(studentExam);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/example-solution", HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
+        // the exam started two hours ago, so with this working time the attempt is over
+        studentExam.setWorkingTime(30);
+        studentExamRepository.save(studentExam);
 
         ExerciseResponseDTO exerciseForExampleSolution = request.get("/api/exercise/exercises/" + exercise.getId() + "/example-solution", HttpStatus.OK, ExerciseResponseDTO.class);
 

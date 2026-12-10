@@ -728,7 +728,7 @@ public class ExamResource {
     }
 
     /**
-     * Checks that the submission overview would not become visible while a student with an individual working time extension is still writing.
+     * Checks that neither the submission overview nor the example solutions would become visible while a student with an individual working time extension is still writing.
      * <p>
      * {@link #checkExamForDatesConflictsElseThrow} only compares against the nominal end date, but individual extensions can push a student exam past it. When the update also
      * changes the exam duration, {@link ExamService#updateStudentExamsAndRescheduleExercises} rescales those extensions proportionally AFTER this validation runs, so the check
@@ -739,13 +739,18 @@ public class ExamResource {
      * @param originalExamDuration the exam duration in seconds before this update
      */
     private void checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(Exam exam, int originalExamDuration) {
-        if (exam.getId() == null || exam.getExamSummaryPublicationDate() == null || !exam.getExamMode().isReal()) {
+        if (exam.getId() == null || !exam.getExamMode().isReal() || exam.getExamSummaryPublicationDate() == null && exam.getExampleSolutionPublicationDate() == null) {
             return;
         }
         ZonedDateTime latestIndividualExamEndDate = examDateService.getLatestIndividualExamEndDateAfterDurationChange(exam, originalExamDuration);
-        if (!exam.getExamSummaryPublicationDate().isAfter(latestIndividualExamEndDate)) {
+        if (exam.getExamSummaryPublicationDate() != null && !exam.getExamSummaryPublicationDate().isAfter(latestIndividualExamEndDate)) {
             throw new BadRequestAlertException("The exam summary must be published after the individual end date of every student, including working time extensions.", ENTITY_NAME,
                     "examSummaryPublicationDateBeforeIndividualEnd");
+        }
+        // the same holds for the example solutions, which are compared with the nominal end date only in the check of the dates
+        if (exam.getExampleSolutionPublicationDate() != null && exam.getExampleSolutionPublicationDate().isBefore(latestIndividualExamEndDate)) {
+            throw new BadRequestAlertException("Example solutions cannot be published before the individual end date of every student, including working time extensions.",
+                    ENTITY_NAME, "exampleSolutionPublicationDateBeforeIndividualEnd");
         }
     }
 

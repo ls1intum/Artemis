@@ -435,6 +435,58 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void contentOfAnAttemptWhoseTimeIsOverIsWithheldUntilTheSummaryIsPublished() throws Exception {
+        var start = ZonedDateTime.now().minusHours(3).withNano(0);
+        exam1.setVisibleDate(start.minusMinutes(10));
+        exam1.setStartDate(start);
+        exam1.setEndDate(start.plusHours(1));
+        exam1.setPublishResultsDate(null);
+        exam1.setExamSummaryPublicationDate(ZonedDateTime.now().plusDays(1));
+        exam1 = examRepository.save(exam1);
+        studentExam1.setWorkingTime(3600);
+        studentExam1.setSubmitted(false);
+        studentExam1 = studentExamRepository.save(studentExam1);
+        examLiveEventsService.createAndDistributeExamAnnouncementEvent(exam1, "An announcement");
+        String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/";
+
+        // never started and never handed in: the attempt is not started after its end, and its events are not listed
+        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN, StudentExam.class);
+        assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isNotEqualTo(true);
+        request.performMvcRequest(get(path + "live-events")).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+
+        // during the working time the same attempt is served
+        studentExam1.setWorkingTime(4 * 3600);
+        studentExam1 = studentExamRepository.save(studentExam1);
+        request.performMvcRequest(get(path + "live-events")).andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("An announcement"));
+        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.OK, StudentExam.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateWorkingTime_failsIfIndividualEndPassesExampleSolutionPublicationDate() throws Exception {
+        exam1.setVisibleDate(exam1.getStartDate().minusMinutes(30));
+        exam1.setPublishResultsDate(null);
+        exam1.setExampleSolutionPublicationDate(exam1.getStartDate().plusHours(3));
+        exam1 = examRepository.save(exam1);
+        int originalWorkingTime = studentExam1.getWorkingTime();
+        String workingTimeUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/working-time";
+
+        request.patchWithResponseBody(workingTimeUrl, 3 * 3600 + 60, StudentExam.class, HttpStatus.BAD_REQUEST);
+        assertThat(studentExamRepository.findById(studentExam1.getId()).orElseThrow().getWorkingTime()).isEqualTo(originalWorkingTime);
+
+        // an extension that ends with the publication of the example solutions is allowed
+        StudentExam result = request.patchWithResponseBody(workingTimeUrl, 3 * 3600, StudentExam.class, HttpStatus.OK);
+        assertThat(result.getWorkingTime()).isEqualTo(3 * 3600);
+
+        // with the extension in place, the date can no longer be moved in front of the end of this student, although it is still after the end of the exam
+        Exam examWithExtension = examRepository.findByIdElseThrow(exam1.getId());
+        examWithExtension.setExampleSolutionPublicationDate(examWithExtension.getStartDate().plusHours(3).minusMinutes(1));
+        assertThat(examWithExtension.getExampleSolutionPublicationDate()).isAfter(examWithExtension.getEndDate());
+        request.put("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(examWithExtension), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void instructorOwnerConductionRetainsStartAndSessionEffects() throws Exception {
         studentExam1.setUser(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"));

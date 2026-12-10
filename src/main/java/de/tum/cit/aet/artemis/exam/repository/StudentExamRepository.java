@@ -576,6 +576,25 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             """)
     List<Boolean> findSubmittedFlagsOfAttemptsContainingExercise(@Param("examId") long examId, @Param("userId") long userId, @Param("exerciseId") long exerciseId);
 
+    /**
+     * Reads the working time of every attempt of the user that contains the exercise, to decide without loading the attempts whether their time is over.
+     *
+     * @param examId     the id of the exam
+     * @param userId     the id of the user
+     * @param exerciseId the id of the exercise
+     * @return the working time in seconds of each matching attempt
+     */
+    @Query("""
+            SELECT se.workingTime
+            FROM StudentExam se
+                JOIN se.exercises e
+            WHERE (se.testRun IS NULL OR se.testRun = FALSE)
+                AND se.exam.id = :examId
+                AND se.user.id = :userId
+                AND e.id = :exerciseId
+            """)
+    List<Integer> findWorkingTimesOfAttemptsContainingExercise(@Param("examId") long examId, @Param("userId") long userId, @Param("exerciseId") long exerciseId);
+
     @Query("""
             SELECT COUNT(studentExam) > 0
             FROM StudentExam studentExam
@@ -961,10 +980,12 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     /**
      * Returns the IDs of exercises assigned to the given user's (non-test-run) StudentExams,
      * scoped to the given course IDs. Used by global search to restrict exam exercise
-     * visibility to exercises included in the student's individual exam.
+     * visibility to exercises included in the student's individual exam. In a real exam with a later date for the submission overview, the exercises of an
+     * attempt that was handed in, and of every attempt after the end of the exam, are left out until the overview is visible.
      *
      * @param userId    the id of the user
      * @param courseIds the course IDs to scope the query to
+     * @param now       the current time
      * @return set of exercise IDs assigned to the user's student exams
      */
     @Query("""
@@ -974,8 +995,15 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             WHERE se.user.id = :userId
                 AND se.testRun = FALSE
                 AND se.exam.course.id IN :courseIds
+                AND (
+                    se.exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                    OR se.exam.examSummaryPublicationDate IS NULL
+                    OR se.exam.examSummaryPublicationDate < :now
+                    OR se.exam.publishResultsDate < :now
+                    OR ((se.submitted IS NULL OR se.submitted = FALSE) AND se.exam.endDate > :now)
+                )
             """)
-    Set<Long> findAssignedExamExerciseIdsByUserIdAndCourseIds(@Param("userId") long userId, @Param("courseIds") Collection<Long> courseIds);
+    Set<Long> findAssignedExamExerciseIdsByUserIdAndCourseIds(@Param("userId") long userId, @Param("courseIds") Collection<Long> courseIds, @Param("now") ZonedDateTime now);
 
     /**
      * Gets the longest working time of the exam with the given id

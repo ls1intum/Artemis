@@ -143,7 +143,15 @@ public class ExamAccessService {
         if (!examExercise.isExamExercise()) {
             throw new ConflictException("Given examExercise does not belong to an exam", "Exercise", "notExamExercise");
         }
-        checkExamContentReleasedToOwnerElseThrow(examExercise.getExam(), studentParticipation);
+        Exam exam = examExercise.getExam();
+        checkExamContentReleasedToOwnerElseThrow(exam, studentParticipation);
+        // only a real exam with a later date for the submission overview withholds content, so the attempt is not loaded for any other exam
+        if (!studentParticipation.isTestRun() && exam.getExamMode().isReal() && !exam.isExamSummaryPublished()) {
+            studentParticipation.getStudent().flatMap(student -> studentExamRepository.findByExamIdAndUserId(exam.getId(), student.getId()))
+                    .filter(StudentExam::isContentWithheldUntilSummary).ifPresent(_ -> {
+                        throw new AccessForbiddenException("The exam content is not available after submission or after the end of the exam until the summary is published");
+                    });
+        }
     }
 
     private static void checkExamContentReleasedToOwnerElseThrow(Exam exam, StudentParticipation studentParticipation) {
@@ -408,11 +416,33 @@ public class ExamAccessService {
         if (submittedFlags.isEmpty()) {
             throw new AccessForbiddenException("You are not allowed to access this exercise of the exam!");
         }
-        // like the conduction, the content of a handed in attempt is only available once the summary is published
-        if (!exam.isExamSummaryPublished() && submittedFlags.stream().allMatch(Boolean.TRUE::equals)) {
-            throw new AccessForbiddenException("The exam content is not available after submission until the summary is published");
+        // like the conduction, the content of an attempt that was handed in or whose time is over is only available once the summary is published
+        if (!exam.isExamSummaryPublished() && (submittedFlags.stream().allMatch(Boolean.TRUE::equals) || isWorkingTimeOfEveryAttemptOver(exam, user, exercise))) {
+            throw new AccessForbiddenException("The exam content is not available after submission or after the end of the exam until the summary is published");
         }
         checkExamContentStartedElseThrow(exam);
+    }
+
+    private boolean isWorkingTimeOfEveryAttemptOver(Exam exam, User user, Exercise exercise) {
+        // the summary of an exam that is not a real one always counts as published, so the end of an attempt follows from the start of the exam and its working time
+        ZonedDateTime now = ZonedDateTime.now();
+        int gracePeriod = exam.getGracePeriod() == null ? 0 : exam.getGracePeriod();
+        return studentExamRepository.findWorkingTimesOfAttemptsContainingExercise(exam.getId(), user.getId(), exercise.getId()).stream()
+                .allMatch(workingTime -> workingTime != null && now.isAfter(exam.getStartDate().plusSeconds(workingTime + gracePeriod)));
+    }
+
+    /**
+     * Checks that the example solutions of an exam are not read by a student whose own working time is still running, as with an individual extension.
+     */
+    private void checkOwnWorkingTimeOverElseThrow(Exam exam, User user) {
+        if (!exam.getExamMode().isReal()) {
+            return;
+        }
+        boolean stillWriting = studentExamRepository.findByExamIdAndUserId(exam.getId(), user.getId())
+                .filter(studentExam -> !studentExam.isTestRun() && !Boolean.TRUE.equals(studentExam.isEnded())).isPresent();
+        if (stillWriting) {
+            throw new AccessForbiddenException("Example solution for exam is not published yet!");
+        }
     }
 
     /**
@@ -433,6 +463,7 @@ public class ExamAccessService {
         if (!exercise.isExampleSolutionPublished()) {
             throw new AccessForbiddenException("Example solution for exam is not published yet!");
         }
+        checkOwnWorkingTimeOverElseThrow(exam, user);
     }
 
     /**
@@ -449,6 +480,7 @@ public class ExamAccessService {
         Exam exam = examExercise.getExerciseGroup().getExam();
         if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.getCourse(), null)) {
             checkCourseAndExamAccessForStudentElseThrow(exam.getCourse().getId(), exam.getId());
+            checkOwnWorkingTimeOverElseThrow(exam, userRepository.getUser());
         }
         if (!examExercise.isExampleSolutionPublished()) {
             throw new AccessForbiddenException("Example solution for exam is not published yet!");
