@@ -17,7 +17,6 @@ import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.diff.Edit;
 import org.eclipse.jgit.diff.RawText;
-import org.eclipse.jgit.diff.RawTextComparator;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
@@ -52,9 +51,9 @@ import de.tum.cit.aet.artemis.programming.exception.GitException;
  * <p>
  * The diff starts at the commit in the history of the submitted commit that set up the template, or at its root commit when no commit did. A changed file
  * counts as own code if it still exists at the submitted commit, is a regular text file of at most 512 KiB whose path fits the focus file column and contains no
- * line break or control character, and is not left out by {@link MetisChangedFileFilter} (metadata, build files, tests, documentation). Whitespace-only edits
- * and blank lines do not count, and a renamed template file counts with its edits only. The files with enough changed lines become the focus candidates of
- * the questions.
+ * line break or control character, and is not left out by {@link MetisChangedFileFilter} (metadata, build files, tests, documentation). Reformatting and
+ * blank lines do not count, while whitespace that changes what the code does counts, as {@link MetisLineComparator} compares lines; a renamed template file
+ * counts with its edits only. The files with enough changed lines become the focus candidates of the questions.
  * <p>
  * The repositories are the bare repositories of the local version control server. They are only read, never checked out.
  */
@@ -402,8 +401,8 @@ public class MetisDiffService {
 
     /**
      * Turns one entry of the tree diff into a changed file, or empty if the entry is no own code: a deleted file, a path that is excluded, too long for the
-     * focus file column or contains a line break or control character, no regular file, a binary or too large file, or a change that consists of whitespace and
-     * blank lines only.
+     * focus file column or contains a line break or control character, no regular file, a binary or too large file, or a change that consists of reformatting
+     * and blank lines only.
      */
     private Optional<FileChange> toFileChange(DiffSession session, DiffEntry entry) throws IOException {
         if (!isOwnCodePath(entry)) {
@@ -489,8 +488,8 @@ public class MetisDiffService {
 
     /**
      * The JGit resources for the diffs of one repository: a reader with a commit walk, a formatter that scans the trees with rename detection and computes the
-     * edits of a file, and a formatter that prints the hunks of one file at a time. Both formatters compare lines ignoring all whitespace and treat files above
-     * 512 KiB as binary.
+     * edits of a file, and a formatter that prints the hunks of one file at a time. Both formatters compare the lines of a file with the
+     * {@link MetisLineComparator} for its path and treat files above 512 KiB as binary.
      */
     private static final class DiffSession implements AutoCloseable {
 
@@ -515,7 +514,6 @@ public class MetisDiffService {
         private static DiffFormatter formatter(Repository repository, OutputStream output) {
             DiffFormatter formatter = new DiffFormatter(output);
             formatter.setRepository(repository);
-            formatter.setDiffComparator(RawTextComparator.WS_IGNORE_ALL);
             formatter.setBinaryFileThreshold(MAX_FILE_BYTES);
             formatter.setContext(DIFF_CONTEXT_LINES);
             return formatter;
@@ -580,12 +578,13 @@ public class MetisDiffService {
         }
 
         /**
-         * Counts the added and removed lines of a change from the edits of the formatter, leaving out blank lines: comparing lines ignoring all whitespace
-         * already hides re-indented lines, but an added or removed blank line still forms an edit of its own.
+         * Counts the added and removed lines of a change from the edits of the formatter, leaving out blank lines: the comparator of the file already hides
+         * reformatted lines, but an added or removed blank line still forms an edit of its own.
          *
          * @return the counts, or empty if the formatter cannot compare the file as text (the template side is binary or too large)
          */
         private Optional<LineCounts> countChangedLines(DiffEntry change, byte[] newContent) throws IOException {
+            counter.setDiffComparator(MetisLineComparator.forPath(change.getNewPath()));
             FileHeader header = counter.toFileHeader(change);
             if (header.getPatchType() != FileHeader.PatchType.UNIFIED) {
                 return Optional.empty();
@@ -623,6 +622,7 @@ public class MetisDiffService {
          */
         private String formatHunks(DiffEntry change) throws IOException {
             hunkBuffer.reset();
+            printer.setDiffComparator(MetisLineComparator.forPath(change.getNewPath()));
             printer.format(change);
             printer.flush();
             String formatted = hunkBuffer.toString(StandardCharsets.UTF_8);

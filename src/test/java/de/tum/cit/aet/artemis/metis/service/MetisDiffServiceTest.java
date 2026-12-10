@@ -385,15 +385,60 @@ class MetisDiffServiceTest {
 
     @Test
     void shouldIgnoreWhitespaceOnlyChanges() throws Exception {
-        writeFile("src/Main.java", "public class Main {\n    int value = 1;\n    int other = 2;\n}\n");
+        writeFile("src/Main.java", "public class Main {\n    int value = 1;\n    int other = 2;\n    String text = \"a b\";\n}\n");
         commit(SETUP_MESSAGE);
-        writeFile("src/Main.java", "public class Main {\n\n        int value  =  1;   \n\tint other = 2;\n\n}\n\n");
+        writeFile("src/Main.java", "public class Main {\n\n        int value  =  1;   \n\tint other = 2;\n\t\tString text= \"a b\" ;\n\n}\n\n");
         String studentCommit = commit("Reformat");
 
         OwnCodeDiff diff = diffService.computeOwnCodeDiff(REPOSITORY_URI, studentCommit);
 
         assertThat(diff.changedFiles()).isEmpty();
         assertThat(diff.focusCandidates()).isEmpty();
+    }
+
+    @Test
+    void shouldCountWhitespaceInsideAStringLiteral() throws Exception {
+        writeFile("src/Join.java", "class Join {\n    String separator = \" \";\n    char gap = ' ';\n}\n");
+        commit(SETUP_MESSAGE);
+        writeFile("src/Join.java", "class Join {\n    String separator = \"\";\n    char gap = ' ';\n}\n");
+        String studentCommit = commit("Join without a separator");
+
+        OwnCodeDiff diff = diffService.computeOwnCodeDiff(REPOSITORY_URI, studentCommit);
+
+        assertThat(diff.changedFiles()).singleElement().satisfies(file -> {
+            assertThat(file.path()).isEqualTo("src/Join.java");
+            assertThat(file.insertedLines()).isOne();
+            assertThat(file.deletedLines()).isOne();
+            assertThat(file.unifiedDiff()).contains("-    String separator = \" \";", "+    String separator = \"\";");
+        });
+    }
+
+    @Test
+    void shouldCountAReindentedLineOfAPythonFile() throws Exception {
+        writeFile("src/total.py", "def total(values):\n    result = 0\n    for value in values:\n        result += value\n        return result\n");
+        commit(SETUP_MESSAGE);
+        writeFile("src/total.py", "def total(values):\n    result = 0\n    for value in values:\n        result += value\n    return result\n");
+        String studentCommit = commit("Return after the loop");
+
+        OwnCodeDiff diff = diffService.computeOwnCodeDiff(REPOSITORY_URI, studentCommit);
+
+        // The return statement moved out of the loop: only its indentation changed, and with it what the function returns
+        assertThat(diff.changedFiles()).singleElement().satisfies(file -> {
+            assertThat(file.path()).isEqualTo("src/total.py");
+            assertThat(file.insertedLines()).isOne();
+            assertThat(file.deletedLines()).isOne();
+            assertThat(file.unifiedDiff()).contains("-        return result", "+    return result");
+        });
+    }
+
+    @Test
+    void shouldIgnoreSpacesWithinTheLinesOfAPythonFileThatKeepTheirIndentation() throws Exception {
+        writeFile("src/double.py", "x = 1\nif x>0:\n    y = x*2\n");
+        commit(SETUP_MESSAGE);
+        writeFile("src/double.py", "x = 1\n\nif x > 0:   \n    y = x * 2\n        \n");
+        String studentCommit = commit("Reformat");
+
+        assertThat(diffService.computeOwnCodeDiff(REPOSITORY_URI, studentCommit).changedFiles()).isEmpty();
     }
 
     @Test
