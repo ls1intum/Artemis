@@ -32,6 +32,19 @@ class MetisLineComparatorTest {
         assertThat(equal(comparator, "s = \"a \\\" b\"\n", "s = \"a \\\"  b\"\n")).isFalse();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "src/Main.java", "src/total.py" })
+    void shouldCompareTheWhitespaceThatKeepsTwoTokensApart(String path) {
+        MetisLineComparator comparator = MetisLineComparator.forPath(path);
+
+        assertThat(equal(comparator, "n = a + ++b;\n", "n = a++ + b;\n")).as("the spaces decide which variable is incremented").isFalse();
+        assertThat(equal(comparator, "n = a - -b;\n", "n = a --b;\n")).isFalse();
+        assertThat(equal(comparator, "int x = 1;\n", "intx = 1;\n")).as("two names are not one").isFalse();
+        assertThat(equal(comparator, "s = '' 'x'\n", "s = '''x'\n")).as("two literals are not a triple quote").isFalse();
+        assertThat(equal(comparator, "int   x  =  a+ +b;\n", "int x = a + +b;\n")).as("the amount of whitespace between two tokens does not count").isTrue();
+        assertThat(equal(comparator, "foo( a, b ) ;\n", "foo(a,b);\n")).as("whitespace next to brackets and separators does not count").isTrue();
+    }
+
     @Test
     void shouldTreatBlankLinesAsEqualWhateverWhitespaceTheyHold() {
         assertThat(equal(MetisLineComparator.forPath("src/total.py"), "        \n", "\n")).isTrue();

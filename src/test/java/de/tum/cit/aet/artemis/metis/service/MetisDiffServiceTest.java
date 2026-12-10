@@ -414,6 +414,24 @@ class MetisDiffServiceTest {
     }
 
     @Test
+    void shouldCountWhitespaceThatMovesAnOperatorToAnotherToken() throws Exception {
+        writeFile("src/Counter.java", "class Counter {\n    int next(int a, int b) {\n        return a + ++b;\n    }\n}\n");
+        commit(SETUP_MESSAGE);
+        writeFile("src/Counter.java", "class Counter {\n    int next(int a, int b) {\n        return a++ + b;\n    }\n}\n");
+        String studentCommit = commit("Increment a instead of b");
+
+        OwnCodeDiff diff = diffService.computeOwnCodeDiff(REPOSITORY_URI, studentCommit);
+
+        // Without whitespace both lines read return a+++b; the spaces decide which variable is incremented
+        assertThat(diff.changedFiles()).singleElement().satisfies(file -> {
+            assertThat(file.path()).isEqualTo("src/Counter.java");
+            assertThat(file.insertedLines()).isOne();
+            assertThat(file.deletedLines()).isOne();
+            assertThat(file.unifiedDiff()).contains("-        return a + ++b;", "+        return a++ + b;");
+        });
+    }
+
+    @Test
     void shouldCountAReindentedLineOfAPythonFile() throws Exception {
         writeFile("src/total.py", "def total(values):\n    result = 0\n    for value in values:\n        result += value\n        return result\n");
         commit(SETUP_MESSAGE);
