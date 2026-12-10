@@ -173,6 +173,15 @@ describe('ProjectorViewsComponent', () => {
         expect(storage.store).toHaveBeenCalledWith(STORAGE_KEY, undefined);
     });
 
+    it('should not render the room select when the exam offers no room', () => {
+        api.getSupervisionContext.mockReturnValue(of(contextOf([])));
+
+        createPage();
+
+        // An empty select would open a panel without options ("No item available"); the empty state explains it.
+        expect(fixture!.debugElement.query(By.directive(TumAetUiSelectComponent))).toBeNull();
+    });
+
     it.each([
         [403, 'forbidden'],
         [404, 'notFound'],
