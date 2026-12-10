@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.hyperion.service;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.StringWriter;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -20,6 +21,7 @@ import javax.imageio.ImageIO;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -423,7 +425,9 @@ public class HyperionQuizQuestionPoolMaterialService {
     }
 
     /**
-     * Reads the text of every page of a PDF.
+     * Reads the text of every page of a PDF in one pass over its pages: PDFBox walks all pages on every extraction, even of a single page, so
+     * extracting page by page would walk them once per page. A page without content, which PDFBox skips, and a page without text keep their
+     * places as an empty text, so that the pages of the lines are those of the PDF.
      *
      * @param file the PDF
      * @return the text of each page, in page order
@@ -431,14 +435,36 @@ public class HyperionQuizQuestionPoolMaterialService {
      */
     static List<String> readPdfPages(Path file) throws IOException {
         try (PDDocument document = Loader.loadPDF(file.toFile())) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            List<String> pages = new ArrayList<>();
-            for (int page = 1; page <= document.getNumberOfPages(); page++) {
-                stripper.setStartPage(page);
-                stripper.setEndPage(page);
-                pages.add(stripper.getText(document));
+            PageTextStripper stripper = new PageTextStripper();
+            stripper.writeText(document, stripper.text);
+            stripper.keepPlacesUpTo(document.getNumberOfPages());
+            return stripper.pages;
+        }
+    }
+
+    /**
+     * Extracts the text of a PDF page by page: PDFBox writes the text of each page with content into {@link #text} and then calls
+     * {@link #endPage}, which takes it as the text of that page and empties the buffer for the next one.
+     */
+    private static final class PageTextStripper extends PDFTextStripper {
+
+        private final List<String> pages = new ArrayList<>();
+
+        private final StringWriter text = new StringWriter();
+
+        @Override
+        protected void endPage(PDPage page) throws IOException {
+            super.endPage(page);
+            keepPlacesUpTo(getCurrentPageNo() - 1);
+            pages.add(text.toString());
+            text.getBuffer().setLength(0);
+        }
+
+        /** Adds an empty text for every page up to the given one that PDFBox skipped since it has no content. */
+        private void keepPlacesUpTo(int page) {
+            while (pages.size() < page) {
+                pages.add("");
             }
-            return pages;
         }
     }
 }

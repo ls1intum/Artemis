@@ -242,6 +242,28 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     }
 
     @Test
+    void readPdfPages_keepsThePlaceOfEveryPageWithoutContent(@TempDir Path directory) throws IOException {
+        Path file = directory.resolve("slides.pdf");
+        try (PDDocument document = new PDDocument()) {
+            document.addPage(new PDPage());
+            addPage(document, "Weak duality bounds the primal.");
+            document.addPage(new PDPage());
+            document.addPage(new PDPage());
+            addPage(document, "Strong duality closes the gap.");
+            document.addPage(new PDPage());
+            document.save(file.toFile());
+        }
+
+        List<String> pages = HyperionQuizQuestionPoolMaterialService.readPdfPages(file);
+
+        // pages without content before, between and after the pages with text keep their places, so the pages of the lines stay those of the PDF
+        assertThat(pages).hasSize(6);
+        assertThat(pages.get(1)).contains("Weak duality bounds the primal.");
+        assertThat(pages.get(4)).contains("Strong duality closes the gap.");
+        assertThat(List.of(pages.get(0), pages.get(2), pages.get(3), pages.get(5))).allMatch(String::isBlank);
+    }
+
+    @Test
     void readPdfPages_failsOnAFileThatIsNotAPdf(@TempDir Path directory) throws IOException {
         Path file = directory.resolve("slides.pdf");
         FileUtils.writeStringToFile(file.toFile(), "not a pdf", StandardCharsets.UTF_8);
