@@ -3,7 +3,7 @@ id: artemis-intelligence
 title: Artemis Intelligence
 sidebar_label: Artemis Intelligence
 description: Maintained map of Artemis AI-enabled subsystems and their integration boundaries.
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-03
 ---
 
 Artemis Intelligence is the set of AI-assisted capabilities implemented in Artemis and the integration contracts through which Artemis uses external EduTelligence services. This page identifies ownership and boundaries; the [developer AI pipeline catalog](/developer/ai-pipelines) records the Artemis control plane in more detail.
@@ -90,6 +90,12 @@ The Atlas agent consists of the **AI Competency Assistant**, a chat in which ins
 | **Atlas Agent**                      | Runtime toggle on the **Features** screen, off by default        | Shows the AI Competency Assistant and **Suggest competencies** to instructors, and allows automatic updates.                                                                                                  |
 | **Atlas Auto-Orchestration Enabled** | Course edit form, visible only to administrators, off by default | Automatic competency updates for this course. **Debounce Window Override (seconds)** and **Daily Run Limit Override** change the defaults for this course. Turning it off discards the changes still waiting. |
 | `scheduling` profile                 | At least one server node                                         | Starts automatic runs. Manual **Suggest competencies** runs do not need it.                                                                                                                                   |
+
+To start with **Atlas Agent** on or off, set `artemis.atlas.agent.enabled-on-startup` to `true` or `false` on every core node.
+Each core node applies the configured value to the shared toggle when it starts, including during a rolling restart.
+Administrators can still change the toggle on the **Features** screen while Artemis is running.
+If you omit the property, Artemis uses the stored value and defaults to off in an empty store. Redis and Valkey retain
+the toggle across Artemis restarts. The Local provider starts with an empty store on each restart.
 
 Turning off the **Atlas Agent** toggle hides the chat in the client and blocks **Suggest competencies** and automatic updates on the server, but the chat endpoint itself is not guarded by the toggle. To stop all Atlas calls to the language model, turn off `artemis.atlas.atlasllm.enabled`. Turning anything off never changes existing competencies, although a run that is already in progress still finishes.
 

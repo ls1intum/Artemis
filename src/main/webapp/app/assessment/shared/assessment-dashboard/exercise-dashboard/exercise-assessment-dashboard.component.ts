@@ -1,6 +1,7 @@
+import { AssessmentProgressComponent } from '../assessment-progress.component';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiDoughnutChartComponent, TumAetUiDoughnutChartConfig } from '@tumaet/ui-angular/chart';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -48,15 +49,17 @@ import { parseJson } from 'app/foundation/util/json.util';
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { getLinkToSubmissionAssessment } from 'app/foundation/util/navigation.utils';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { ChartSeriesEntry } from 'app/shared-ui/chart/chart-data.model';
-import { singleSeriesChart } from 'app/shared-ui/chart/tum-aet-ui-chart-adapters';
 import dayjs from 'dayjs/esm';
-import { faCheckCircle, faCircleInfo, faExclamationTriangle, faFileImport, faFlag, faFolderOpen, faListAlt, faQuestionCircle, faSpinner } from '@fortawesome/free-solid-svg-icons';
-import { GraphColors } from 'app/exercise/shared/entities/statistics.model';
+import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faFolderOpen } from '@fortawesome/free-solid-svg-icons/faFolderOpen';
+import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { isManualResult } from 'app/exercise/result/result.utils';
-import { TutorParticipationGraphComponent } from 'app/exercise/dashboards/tutor-participation-graph/tutor-participation-graph.component';
 import { SecondCorrectionEnableButtonComponent } from './second-correction-button/second-correction-enable-button.component';
-import { SidePanelComponent } from 'app/shared-ui/side-panel/side-panel.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { CodeButtonComponent } from 'app/shared-ui/components/buttons/code-button/code-button.component';
@@ -76,6 +79,7 @@ import type { TutorParticipationStatusEnum } from 'app/openapi/model/tutor-parti
 import { ComplaintDTO } from 'app/assessment/shared/entities/complaint-dto.model';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { alertIfAssessmentNotPossibleYet, getAssessmentNotPossibleYetReason } from 'app/assessment/shared/util/assessment-availability.util';
+import { AssessmentQueueTeam, TeamService } from 'app/exercise/team/team.service';
 import { areManualResultsAllowed } from 'app/exercise/util/exercise.utils';
 import { AssessmentUploadDialogComponent } from 'app/assessment/manage/assessment-upload/assessment-upload-dialog.component';
 
@@ -97,17 +101,16 @@ const tutorParticipationStatusByApiStatus: Record<TutorParticipationStatusEnum, 
 @Component({
     selector: 'jhi-exercise-assessment-dashboard',
     templateUrl: './exercise-assessment-dashboard.component.html',
-    styleUrls: ['./exercise-assessment-dashboard.component.css'],
+    styleUrls: ['./exercise-assessment-dashboard.component.css', '../assessment-information-table.css'],
     providers: [CourseManagementService],
     imports: [
+        AssessmentProgressComponent,
         HeaderExercisePageWithDetailsComponent,
-        TutorParticipationGraphComponent,
         SecondCorrectionEnableButtonComponent,
-        TumAetUiDoughnutChartComponent,
+        TumAetUiPanelComponent,
         TumAetUiButtonComponent,
         TumAetUiButtonDirective,
         AssessmentUploadDialogComponent,
-        SidePanelComponent,
         TranslateDirective,
         RouterLink,
         FaIconComponent,
@@ -149,6 +152,7 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     private sortService = inject(SortService);
     private datePipe = inject(ArtemisDatePipe);
     private destroyRef = inject(DestroyRef);
+    private teamService = inject(TeamService);
 
     readonly roundScoreSpecifiedByCourseSettings = roundValueSpecifiedByCourseSettings;
     readonly getCourseFromExercise = getCourseFromExercise;
@@ -171,7 +175,6 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     readonly numberOfTutorAssessments = signal(0);
     readonly numberOfSubmissions = signal(new DueDateStat());
     readonly totalNumberOfAssessments = signal(0);
-    readonly numberOfAutomaticAssistedAssessments = signal(new DueDateStat());
     readonly numberOfAssessmentsOfCorrectionRounds = signal<DueDateStat[]>([new DueDateStat()]);
     readonly correctionRoundIndices = computed(() => {
         const numberOfConfiguredRounds = this.isTestRun() ? 0 : (this.exam()?.numberOfCorrectionRoundsInExam ?? 0);
@@ -181,10 +184,12 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     readonly numberOfLockedAssessmentByOtherTutorsOfCorrectionRound = signal<DueDateStat[]>([new DueDateStat()]);
     readonly complaintsEnabled = signal(false);
     readonly feedbackRequestEnabled = signal(false);
-    readonly tutorAssessmentPercentage = signal(0);
     readonly tutorParticipationStatus = signal<TutorParticipationStatus>(undefined!);
+    readonly assessmentQueueTeams = signal<ReadonlyMap<number, AssessmentQueueTeam>>(new Map());
+    readonly assessmentInstructionsCollapsed = signal(true);
     // Indexed by correction round (0, 1) — readonly so any in-place mutation is a compile error and updates go through .update() with a new array.
     readonly assessedSubmissionsByRound = signal<readonly (readonly Submission[])[]>([]);
+    readonly teamUnassessedSubmissionsByRound = signal<readonly (readonly Submission[])[]>([]);
     readonly unassessedSubmissionByRound = signal<readonly (Submission | undefined)[]>([]);
     readonly exampleSubmissionsToReview = signal<ExampleSubmission[]>([]);
     readonly exampleSubmissionsToAssess = signal<ExampleSubmission[]>([]);
@@ -203,7 +208,6 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     readonly formattedGradingInstructions = signal<SafeHtml | undefined>(undefined);
     readonly formattedProblemStatement = signal<SafeHtml | undefined>(undefined);
     readonly formattedSampleSolution = signal<SafeHtml | undefined>(undefined);
-    getSubmissionResultByCorrectionRound = getSubmissionResultByCorrectionRound;
 
     // helper variables to display information message about why no new assessments are possible anymore.
     // Computed synchronously in calculateAssessmentProgressInformation alongside statsForDashboard.set(), so they render on that signal's CD tick.
@@ -243,19 +247,47 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     readonly complaintsDashboardInfo = signal(new AssessmentDashboardInformationEntry(0, 0));
     readonly moreFeedbackRequestsDashboardInfo = signal(new AssessmentDashboardInformationEntry(0, 0));
     readonly ratingsDashboardInfo = signal(new AssessmentDashboardInformationEntry(0, 0));
-
-    // graph (rebuilt in setupGraph, which also runs on the async onLangChange — signals so the chart re-renders under zoneless)
-    private readonly chartEntries = signal<ChartSeriesEntry[]>([]);
-    // colors as CSS variable references, index-aligned with chartEntries; the SVG chart consumes them directly
-    private readonly rawChartColors = signal<string[]>([]);
-
-    readonly chartData = computed(() => singleSeriesChart(this.chartEntries(), this.rawChartColors()));
-    readonly chartConfig = computed<TumAetUiDoughnutChartConfig>(() => ({
-        arcWidth: 1,
-        legend: { position: 'bottom' },
-        tooltip: { label: (item) => `${((item.value * 100) / this.numberOfSubmissions().total).toFixed(2)}%` },
-    }));
-    readonly isAutomaticAssessedProgrammingExercise = signal(false);
+    readonly numberOfTutorAssessedSubmissions = computed(
+        () =>
+            new Set(
+                this.assessedSubmissionsByRound().flatMap((submissions, correctionRound) =>
+                    submissions
+                        .filter((submission) => submission.id !== undefined && getSubmissionResultByCorrectionRound(submission, correctionRound)?.completionDate)
+                        .map((submission) => submission.id),
+                ),
+            ).size,
+    );
+    readonly tutorSubmissionPercentage = computed(() =>
+        this.numberOfSubmissions().total > 0 ? Math.floor((100 * this.numberOfTutorAssessedSubmissions()) / this.numberOfSubmissions().total) : 100,
+    );
+    // An automatically assessed programming exercise has nothing to assess manually, so its progress counts complaints instead.
+    readonly showsComplaintProgress = computed(() => {
+        const exercise = this.exercise();
+        return exercise?.type === ExerciseType.PROGRAMMING && exercise.assessmentType === AssessmentType.AUTOMATIC && !!exercise.allowComplaintsForAutomaticAssessments;
+    });
+    readonly totalAssessmentSlots = computed(() => {
+        if (this.showsComplaintProgress()) {
+            return this.statsForDashboard().numberOfComplaints;
+        }
+        const correctionRounds = this.isExamMode() ? this.correctionRoundIndices().length : 1;
+        return this.numberOfSubmissions().total * correctionRounds;
+    });
+    readonly assessmentInformationTotal = computed(() =>
+        this.isExamMode() ? this.numberOfAssessmentsOfCorrectionRounds().reduce((total, round) => total + round.inTime, 0) : this.totalNumberOfAssessments(),
+    );
+    readonly completedAssessments = computed(() => {
+        if (this.showsComplaintProgress()) {
+            return this.statsForDashboard().numberOfComplaints - this.statsForDashboard().numberOfOpenComplaints;
+        }
+        return this.assessmentInformationTotal();
+    });
+    readonly inProgressAssessments = computed(() => {
+        if (this.isExamMode() || this.showsComplaintProgress()) {
+            return 0;
+        }
+        return Math.min(Math.max(0, this.totalAssessmentSlots() - this.completedAssessments()), this.statsForDashboard().totalNumberOfAssessmentLocks);
+    });
+    readonly openAssessments = computed(() => Math.max(0, this.totalAssessmentSlots() - this.completedAssessments() - this.inProgressAssessments()));
 
     /**
      * Bumped once the moment assessment becomes possible has passed, so that the reason below stops applying without the
@@ -323,6 +355,26 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     readonly complaintsLink = signal<(string | number)[]>(undefined!);
     readonly moreFeedbackRequestsLink = signal<(string | number)[]>(undefined!);
 
+    // One row per displayed submission, so that the template binds values instead of calling methods.
+    readonly submissionRowsByRound = computed(() =>
+        this.correctionRoundIndices().map((correctionRound) => {
+            const toRow = (submission: Submission, unassessed: boolean) => ({
+                submission,
+                team: this.exercise().teamMode && !this.isTestRun() ? this.assessmentQueueTeams().get(submission.participation?.id ?? -1) : undefined,
+                result: getSubmissionResultByCorrectionRound(submission, correctionRound),
+                canContinue: this.canContinueTeamAssessment(submission, correctionRound),
+                isDraft: this.calculateSubmissionStatusIsDraft(submission, correctionRound),
+                link: this.getAssessmentLink(unassessed && !this.exercise().teamMode ? 'new' : submission),
+            });
+            return {
+                unassessed: this.getUnassessedSubmissionsForRound(correctionRound).map((submission) => toRow(submission, true)),
+                assessed: (this.assessedSubmissionsByRound()[correctionRound] ?? []).map((submission) => toRow(submission, false)),
+                showSubmissions: this.showSubmissionsForRound(correctionRound),
+                queryParams: this.getAssessmentQueryParams(correctionRound),
+            };
+        }),
+    );
+
     // Icons
     faSpinner = faSpinner;
     faQuestionCircle = faQuestionCircle;
@@ -330,7 +382,6 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     faFolderOpen = faFolderOpen;
     faExclamationTriangle = faExclamationTriangle;
     faListAlt = faListAlt;
-    faFlag = faFlag;
     faCircleInfo = faCircleInfo;
 
     /**
@@ -375,56 +426,11 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         // onLangChange never completes, so it has to be tied to the component lifetime explicitly
         this.translateService.onLangChange.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
             this.currentLanguage.set(this.translateService.getCurrentLang() ?? undefined);
-            this.setupGraph();
         });
     }
 
     ngOnDestroy(): void {
         clearTimeout(this.assessmentAvailabilityTimeout);
-    }
-
-    setupGraph() {
-        // If the programming exercise is assessed automatically but complaints are enabled, the term "unassessed submissions" might be misleading.
-        // In this case, we only show open and resolved complaints
-        if (
-            this.programmingExercise() &&
-            this.programmingExercise().assessmentType === AssessmentType.AUTOMATIC &&
-            this.programmingExercise().allowComplaintsForAutomaticAssessments
-        ) {
-            const numberOfComplaintsLabel = this.translateService.instant('artemisApp.exerciseAssessmentDashboard.numberOfOpenComplaints');
-            const numberOfResolvedComplaintsLabel = this.translateService.instant('artemisApp.exerciseAssessmentDashboard.numberOfResolvedComplaints');
-            this.isAutomaticAssessedProgrammingExercise.set(true);
-            this.rawChartColors.set([GraphColors.YELLOW, GraphColors.GREEN]);
-            this.chartEntries.set([
-                {
-                    name: numberOfComplaintsLabel,
-                    value: this.statsForDashboard().numberOfOpenComplaints,
-                },
-                {
-                    name: numberOfResolvedComplaintsLabel,
-                    value: this.statsForDashboard().numberOfComplaints - this.statsForDashboard().numberOfOpenComplaints,
-                },
-            ]);
-        } else {
-            const numberOfUnassessedSubmissionLabel = this.translateService.instant('artemisApp.exerciseAssessmentDashboard.numberOfUnassessedSubmissions');
-            const numberOfAutomaticAssistedSubmissionsLabel = this.translateService.instant('artemisApp.exerciseAssessmentDashboard.numberOfAutomaticAssistedSubmissions');
-            const numberOfManualAssessedSubmissionsLabel = this.translateService.instant('artemisApp.exerciseAssessmentDashboard.numberOfManualAssessedSubmissions');
-            this.rawChartColors.set([GraphColors.RED, GraphColors.BLUE, GraphColors.YELLOW]);
-            this.chartEntries.set([
-                {
-                    name: numberOfUnassessedSubmissionLabel,
-                    value: this.numberOfSubmissions().total - this.totalNumberOfAssessments(),
-                },
-                {
-                    name: numberOfManualAssessedSubmissionsLabel,
-                    value: this.totalNumberOfAssessments() - this.numberOfAutomaticAssistedAssessments().total,
-                },
-                {
-                    name: numberOfAutomaticAssistedSubmissionsLabel,
-                    value: this.numberOfAutomaticAssistedAssessments().total,
-                },
-            ]);
-        }
     }
 
     setupLinks() {
@@ -495,7 +501,6 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
                 }
                 this.getAllTutorAssessedSubmissionsForAllCorrectionRounds();
 
-                // The assessment for team exercises is not started from the tutor exercise dashboard but from the team pages
                 const isAfterDueDate = !exercise.dueDate || exercise.dueDate.isBefore(dayjs());
                 // Athena feedback requests, and thus the pre-due-date exception, are only supported for these exercise types
                 const supportsAthenaFeedbackRequests = [ExerciseType.TEXT, ExerciseType.MODELING, ExerciseType.PROGRAMMING].includes(exercise.type!);
@@ -542,7 +547,6 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
                     this.numberOfSubmissions.set(this.statsForDashboard().numberOfSubmissions);
                     this.totalNumberOfAssessments.set(this.statsForDashboard().totalNumberOfAssessments);
                     this.numberOfAssessmentsOfCorrectionRounds.set(this.statsForDashboard().numberOfAssessmentsOfCorrectionRounds);
-                    this.numberOfAutomaticAssistedAssessments.set(this.statsForDashboard().numberOfAutomaticAssistedAssessments);
                     this.numberOfLockedAssessmentByOtherTutorsOfCorrectionRound.set(this.statsForDashboard().numberOfLockedAssessmentByOtherTutorsOfCorrectionRound);
 
                     const tutorLeaderboardEntry = this.statsForDashboard().tutorLeaderboardEntries?.find((entry) => entry.userId === this.tutor()!.id);
@@ -587,16 +591,9 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
                         this.ratingsDashboardInfo.set(new AssessmentDashboardInformationEntry(this.statsForDashboard().numberOfRatings, 0));
                     }
 
-                    if (this.numberOfSubmissions().total > 0) {
-                        this.tutorAssessmentPercentage.set(Math.floor((this.numberOfTutorAssessments() / this.numberOfSubmissions().total) * 100));
-                    } else {
-                        this.tutorAssessmentPercentage.set(100);
-                    }
                     this.complaintsEnabled.set(this.statsForDashboard().complaintsEnabled);
                     this.feedbackRequestEnabled.set(this.statsForDashboard().feedbackRequestEnabled);
                     this.calculateAssessmentProgressInformation();
-
-                    this.setupGraph();
                 },
                 error: (response: string) => this.onError(response),
             });
@@ -634,26 +631,10 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
             }
             // the submissions could not be fetched while assessment was blocked, so fetch them now
             const exercise = this.exercise();
-            if (exercise && !exercise.teamMode && !this.isTestRun()) {
+            if (exercise && !this.isTestRun()) {
                 this.getSubmissionWithoutAssessmentForAllCorrectionRounds();
             }
         }, millisecondsUntilNextChange);
-    }
-
-    get yourStatusTitle(): string {
-        switch (this.tutorParticipationStatus()) {
-            case TutorParticipationStatus.TRAINED:
-                // If we are in 'TRAINED' state, but never really "trained" on example submissions, display the
-                // 'REVIEWED_INSTRUCTIONS' state text instead.
-                const exampleSubmissions = this.exercise().exampleSubmissions;
-                if (!exampleSubmissions || exampleSubmissions.length === 0) {
-                    return TutorParticipationStatus.REVIEWED_INSTRUCTIONS.toString();
-                }
-
-                return TutorParticipationStatus.TRAINED.toString();
-            default:
-                return this.tutorParticipationStatus().toString();
-        }
     }
 
     language(submission: Submission): string {
@@ -668,6 +649,13 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
      * If not in examMode, correction rounds defaults to 0, as more than 1 is currently not supported.
      */
     private getAllTutorAssessedSubmissionsForAllCorrectionRounds(): void {
+        // team exercises are course exercises, so their queue has only the first correction round
+        if (this.exercise().teamMode && !this.isTestRun()) {
+            if (!this.assessmentNotPossibleYetReason()) {
+                this.loadTeamQueueForCorrectionRound(0);
+            }
+            return;
+        }
         if (this.isExamMode()) {
             for (let i = 0; i < this.exam()!.numberOfCorrectionRoundsInExam!; i++) {
                 this.getAllTutorAssessedSubmissionsForCorrectionRound(i);
@@ -742,10 +730,11 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
      */
     private reconnectEntities = (submissions: Submission[]) => {
         return submissions.map((submission: Submission) => {
+            submission.results?.forEach((result) => {
+                result.submission = submission;
+            });
             const latestResult = getLatestSubmissionResult(submission);
             if (latestResult) {
-                // reconnect some associations
-                latestResult.submission = submission;
                 setLatestSubmissionResult(submission, latestResult);
             }
             return submission;
@@ -757,6 +746,11 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
      * If not in examMode correction rounds defaults to 0.
      */
     private getSubmissionWithoutAssessmentForAllCorrectionRounds(): void {
+        // team exercises are course exercises, so their queue has only the first correction round
+        if (this.exercise().teamMode && !this.isTestRun()) {
+            this.loadTeamQueueForCorrectionRound(0);
+            return;
+        }
         if (this.isExamMode()) {
             for (let i = 0; i < this.exam()!.numberOfCorrectionRoundsInExam!; i++) {
                 if (i <= this.numberOfCorrectionRoundsEnabled()) {
@@ -826,12 +820,52 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
         });
     }
 
+    /** Loads team queue metadata without claiming assessment locks. */
+    private loadTeamQueueForCorrectionRound(correctionRound: number): void {
+        this.teamService
+            .findAssessmentQueueTeams(this.exerciseId(), correctionRound)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (teams) => {
+                    this.assessmentQueueTeams.set(new Map(teams.map((team) => [team.participationId, team])));
+                    const submissions = this.reconnectEntities(teams.map((team) => team.submission));
+                    submissions.forEach((submission) => {
+                        submission.participation!.submissions = [submission];
+                    });
+                    this.teamUnassessedSubmissionsByRound.update((rounds) => {
+                        const next = [...rounds];
+                        next[correctionRound] = submissions.filter((submission) => !getSubmissionResultByCorrectionRound(submission, correctionRound));
+                        return next;
+                    });
+                    this.assessedSubmissionsByRound.update((rounds) => {
+                        const next = [...rounds];
+                        next[correctionRound] = submissions.filter((submission) => !!getSubmissionResultByCorrectionRound(submission, correctionRound));
+                        return next;
+                    });
+                    this.sortSubmissionRows(correctionRound);
+                },
+                error: (error: HttpErrorResponse) => onError(this.alertService, error),
+            });
+    }
+
+    /** Returns the submissions displayed as unassessed in this correction round. */
+    getUnassessedSubmissionsForRound(correctionRound: number): readonly Submission[] {
+        if (this.isTestRun()) {
+            return [];
+        }
+        if (this.exercise().teamMode) {
+            return this.teamUnassessedSubmissionsByRound()[correctionRound] ?? [];
+        }
+        const proposal = this.unassessedSubmissionByRound()[correctionRound];
+        return proposal ? [proposal] : [];
+    }
+
     /**
      * Whether to show graded submissions and actions regarding them
      * @param correctionRound Round to check for unassessed submissions
      */
     showSubmissionsForRound(correctionRound: number): boolean {
-        const unassessedSubmissionExist = !!this.unassessedSubmissionByRound()[correctionRound]?.id;
+        const unassessedSubmissionExist = this.getUnassessedSubmissionsForRound(correctionRound).length > 0;
         const assessedSubmissionsExist = !!this.assessedSubmissionsByRound()[correctionRound]?.length;
 
         return (unassessedSubmissionExist || assessedSubmissionsExist) && !this.exercise().allowComplaintsForAutomaticAssessments;
@@ -874,6 +908,20 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
 
     private onError(error: string) {
         this.alertService.error(error);
+    }
+
+    /**
+     * Whether the user may continue the team assessment of a submission. A tutor cannot continue a draft that another user holds, which the assessment editors refuse as
+     * well, but may open it to view it, except for text exercises, whose editor refuses to load a draft of another user.
+     * @param submission      the displayed submission
+     * @param correctionRound the displayed correction round
+     */
+    private canContinueTeamAssessment(submission: Submission, correctionRound: number): boolean {
+        if (!this.exercise().teamMode || this.isTestRun()) {
+            return true;
+        }
+        const result = getSubmissionResultByCorrectionRound(submission, correctionRound);
+        return !!result?.completionDate || !result?.assessor || !!this.exercise().isAtLeastInstructor || result.assessor.id === this.tutor()?.id;
     }
 
     /**
@@ -1032,6 +1080,15 @@ export class ExerciseAssessmentDashboardComponent implements OnInit, OnDestroy {
     }
 
     sortSubmissionRows(correctionRound: number) {
+        if (this.exercise().teamMode) {
+            this.teamUnassessedSubmissionsByRound.update((rounds) => {
+                const next = [...rounds];
+                const sorted = [...(next[correctionRound] ?? [])];
+                this.sortService.sortByProperty(sorted, this.sortPredicates[0], this.reverseOrders[0]);
+                next[correctionRound] = sorted;
+                return next;
+            });
+        }
         this.assessedSubmissionsByRound.update((rounds) => {
             const next = [...rounds];
             const sorted = [...(next[correctionRound] ?? [])];

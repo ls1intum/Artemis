@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDeletionService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationDeletionService;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus;
@@ -108,9 +108,9 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
     private static final long MISSING_ID = Long.MAX_VALUE / 2;
 
     /** The changelog that creates the Metis tables, and its changeSet that gives the programming exercises stored before it their configuration. */
-    private static final String CHANGELOG = "config/liquibase/changelog/20261203192400_changelog.xml";
+    private static final String CHANGELOG = "config/liquibase/changelog/20261210091200_changelog.xml";
 
-    private static final String BACKFILL_CHANGE_SET = "20261203192400-17-backfill-metis-exercise-config";
+    private static final String BACKFILL_CHANGE_SET = "20261210091200-17-backfill-metis-exercise-config";
 
     /** A repository path of exactly 1024 characters, the longest the column holds: 58 nested directories and a long file name. */
     private static final String LONGEST_FOCUS_FILE_PATH = "src/" + "nested_directory/".repeat(58) + "A".repeat(29) + ".java";
@@ -145,7 +145,7 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
     private TutorialGroupTestRepository tutorialGroupRepository;
 
     @Autowired
-    private ParticipationVcsAccessTokenService participationVcsAccessTokenService;
+    private StudentGitTokenService studentGitTokenService;
 
     @Autowired
     private ParticipationDeletionService participationDeletionService;
@@ -233,9 +233,9 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
         MetisQuestion mainQuestion = metisQuestionRepository.save(mainQuestionWithEveryFieldSet(check.getId()));
         MetisQuestion followUp = metisQuestionRepository.save(followUpWithEveryFieldSet(check.getId(), mainQuestion.getId()));
 
-        // The participation's own VCS access token restricts the delete, so it goes first, as it does in the deletion service. The participation row itself then leaves
+        // The participation's own Git token restricts the delete, so it goes first, as it does in the deletion service. The participation row itself then leaves
         // through a plain DELETE: no Metis code runs, the cascade in the schema alone has to reach the check and its questions.
-        participationVcsAccessTokenService.deleteByParticipationId(participation.getId());
+        studentGitTokenService.deleteByParticipationId(participation.getId());
         programmingExerciseStudentParticipationRepository.deleteById(participation.getId());
 
         assertThat(metisCheckRepository.findByParticipationId(participation.getId())).isEmpty();

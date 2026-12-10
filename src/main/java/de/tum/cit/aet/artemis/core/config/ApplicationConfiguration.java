@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationServiceException;
 
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 
 @Configuration
@@ -22,17 +23,21 @@ import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 public class ApplicationConfiguration {
 
     /**
-     * Applies the configured Smart Quizzes toggle before this core node becomes ready.
+     * Applies explicit feature toggle settings before this core node becomes ready.
      *
-     * @param enabledOnStartup the optional startup value
-     * @param featureToggles   the feature toggle service, resolved only when a value is configured
+     * @param smartQuizzes   the optional Smart Quizzes startup value
+     * @param atlasAgent     the optional Atlas Agent startup value
+     * @param featureToggles the feature toggle service, resolved only when a value is configured
      * @return the core startup callback
      */
     @Bean
     @Profile(PROFILE_CORE)
-    public ApplicationRunner smartQuizzesStartup(@Value("${artemis.hyperion.quiz-pool.enabled-on-startup:#{null}}") Optional<Boolean> enabledOnStartup,
-            ObjectProvider<FeatureToggleService> featureToggles) {
-        return args -> enabledOnStartup.ifPresent(enabled -> featureToggles.getObject().applySmartQuizzesStartupValue(enabled));
+    public ApplicationRunner featureToggleStartup(@Value("${artemis.hyperion.quiz-pool.enabled-on-startup:#{null}}") Optional<Boolean> smartQuizzes,
+            @Value("${artemis.atlas.agent.enabled-on-startup:#{null}}") Optional<Boolean> atlasAgent, ObjectProvider<FeatureToggleService> featureToggles) {
+        return args -> {
+            smartQuizzes.ifPresent(enabled -> featureToggles.getObject().applyStartupValue(Feature.SmartQuizzes, enabled));
+            atlasAgent.ifPresent(enabled -> featureToggles.getObject().applyStartupValue(Feature.AtlasAgent, enabled));
+        };
     }
 
     /**

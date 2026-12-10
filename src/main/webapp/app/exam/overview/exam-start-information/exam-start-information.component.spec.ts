@@ -144,8 +144,8 @@ describe('ExamStartInformationComponent', () => {
 
     it('should initialize start date of the test exam correctly', () => {
         const examStartDate = dayjs('2022-02-06 02:00:00');
-        const testExam = { ...exam, examMode: ExamMode.PRACTICE } as Exam;
-        fixture.componentRef.setInput('exam', testExam);
+        const practiceExam = { ...exam, examMode: ExamMode.PRACTICE } as Exam;
+        fixture.componentRef.setInput('exam', practiceExam);
         fixture.componentRef.setInput('studentExam', studentExam);
         fixture.changeDetectorRef.detectChanges();
         expect(component.startDate).toStrictEqual(examStartDate);
@@ -153,8 +153,8 @@ describe('ExamStartInformationComponent', () => {
 
     it('should initialize end date of the test exam correctly', () => {
         const examEndDate = dayjs('2022-02-06 02:00:00').add(1, 'hours');
-        const testExam = { ...exam, examMode: ExamMode.PRACTICE } as Exam;
-        fixture.componentRef.setInput('exam', testExam);
+        const practiceExam = { ...exam, examMode: ExamMode.PRACTICE } as Exam;
+        fixture.componentRef.setInput('exam', practiceExam);
         fixture.componentRef.setInput('studentExam', studentExam);
         fixture.changeDetectorRef.detectChanges();
         expect(component.endDate).toStrictEqual(examEndDate);

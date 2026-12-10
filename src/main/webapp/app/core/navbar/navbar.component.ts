@@ -37,7 +37,14 @@ import { IS_AT_LEAST_ADMIN, IS_AT_LEAST_EDITOR, IS_AT_LEAST_TUTOR } from 'app/fo
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { LANGUAGES } from 'app/core/language/shared/language.constants';
-import { faBars, faChevronRight, faCog, faFlag, faLock, faSignOutAlt, faUser, faUserShield } from '@fortawesome/free-solid-svg-icons';
+import { faBars } from '@fortawesome/free-solid-svg-icons/faBars';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
+import { faCog } from '@fortawesome/free-solid-svg-icons/faCog';
+import { faFlag } from '@fortawesome/free-solid-svg-icons/faFlag';
+import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
+import { faSignOutAlt } from '@fortawesome/free-solid-svg-icons/faSignOutAlt';
+import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
+import { faUserShield } from '@fortawesome/free-solid-svg-icons/faUserShield';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { onError } from 'app/foundation/util/global.utils';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
@@ -62,6 +69,14 @@ import { CourseNotificationOverviewComponent } from 'app/notification/course-not
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { HyperionActivityTrayComponent } from 'app/hyperion/activity-tray/hyperion-activity-tray.component';
+
+const DEFAULT_LOGO_PATH = 'public/images/logo.svg';
+const CHRISTMAS_LOGO_PATH = 'public/images/logo-christmas.svg';
+
+/** Whether the date falls on 24, 25 or 26 December in the browser's time zone. */
+function isChristmas(date: Date): boolean {
+    return date.getMonth() === 11 && date.getDate() >= 24 && date.getDate() <= 26;
+}
 
 @Component({
     selector: 'jhi-navbar',
@@ -137,6 +152,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
 
     readonly inProduction = signal<boolean>(undefined!);
     readonly testServer = signal<boolean>(undefined!);
+    readonly logoPath = signal(DEFAULT_LOGO_PATH);
     readonly isNavbarCollapsed = signal<boolean>(undefined!);
     readonly gitCommitId = signal<string>(undefined!);
     readonly gitBranchName = signal<string>(undefined!);
@@ -224,6 +240,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         const profileInfo = this.profileService.getProfileInfo();
         this.inProduction.set(this.profileService.isProduction());
         this.testServer.set(this.profileService.isTestServer());
+        this.logoPath.set(this.profileService.isSeasonalFeaturesEnabled() && isChristmas(new Date()) ? CHRISTMAS_LOGO_PATH : DEFAULT_LOGO_PATH);
         this.gitCommitId.set(profileInfo.git.commit.id.abbrev);
         this.gitBranchName.set(profileInfo.git.branch);
         this.gitTimestamp.set(new Date(profileInfo.git.commit.time).toUTCString());
@@ -591,7 +608,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
             case 'mc-question-statistic':
             case 'dnd-question-statistic':
             case 'sa-question-statistic':
-            case 'test-exam':
+            case 'practice-exam':
             case 'participate':
             case 'overview':
                 break;

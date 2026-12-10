@@ -123,7 +123,7 @@ public class AccountSecurityNotificationService {
         data.put("user", user.getLogin());
         data.put("revokedPasskeys", revoked.passkeys());
         data.put("revokedSshKeys", revoked.sshKeys());
-        data.put("revokedVcsAccessTokens", revoked.vcsAccessTokens());
+        data.put("revokedGitTokens", revoked.gitTokens());
         return data;
     }
 
@@ -131,7 +131,7 @@ public class AccountSecurityNotificationService {
         Map<String, Object> variables = new HashMap<>();
         variables.put("revokedPasskeys", revoked.passkeys());
         variables.put("revokedSshKeys", revoked.sshKeys());
-        variables.put("revokedVcsAccessTokens", revoked.vcsAccessTokens());
+        variables.put("revokedGitTokens", revoked.gitTokens());
         variables.put("revokedAnything", revoked.revokesAnything());
         return variables;
     }

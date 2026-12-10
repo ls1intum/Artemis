@@ -40,7 +40,7 @@ describe('PasswordService', () => {
     });
 
     it('should pass on which other credentials to revoke', () => {
-        const revokeCredentials = { passkeys: true, sshKeys: false, vcsAccessTokens: true };
+        const revokeCredentials = { passkeys: true, sshKeys: false, gitTokens: true };
 
         passwordService.changePassword('newPassword', 'currentPassword', revokeCredentials).subscribe();
 

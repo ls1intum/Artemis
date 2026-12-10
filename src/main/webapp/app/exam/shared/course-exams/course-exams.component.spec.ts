@@ -74,21 +74,21 @@ describe('CourseExamsComponent', () => {
         examMode: ExamMode.REAL,
     } as Exam;
 
-    const visibleTestExam1 = {
+    const visiblePracticeExam1 = {
         id: 11,
         visibleDate: dayjs().subtract(1, 'days'),
         startDate: dayjs().subtract(30, 'minutes'),
         examMode: ExamMode.PRACTICE,
     } as Exam;
 
-    const visibleTestExam2 = {
+    const visiblePracticeExam2 = {
         id: 12,
         visibleDate: dayjs().subtract(4, 'days'),
         startDate: dayjs().subtract(1, 'days'),
         examMode: ExamMode.PRACTICE,
     } as Exam;
 
-    const notVisibleTestExam = {
+    const notVisiblePracticeExam = {
         id: 13,
         visibleDate: dayjs().add(2, 'days'),
         startDate: dayjs().add(1, 'days'),
@@ -105,7 +105,7 @@ describe('CourseExamsComponent', () => {
         submitted: true,
         submissionDate: dayjs().subtract(1, 'hour'),
         testRun: false,
-        exam: toExamForStudentExamDTO(visibleTestExam1),
+        exam: toExamForStudentExamDTO(visiblePracticeExam1),
     };
 
     const studentExamForExam3AndNotSubmitted: StudentExamDTO = {
@@ -113,7 +113,7 @@ describe('CourseExamsComponent', () => {
         started: true,
         startedDate: dayjs().subtract(2, 'hour'),
         testRun: false,
-        exam: toExamForStudentExamDTO(visibleTestExam1),
+        exam: toExamForStudentExamDTO(visiblePracticeExam1),
     };
 
     beforeEach(() => {
@@ -180,9 +180,9 @@ describe('CourseExamsComponent', () => {
                 vi.spyOn(courseTabRefreshService, 'reselections').mockReturnValue(new Subject<void>().asObservable());
                 vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({});
                 vi.spyOn(courseOverviewTabDataService, 'loadExamsIfNeeded').mockReturnValue(
-                    of([visibleRealExam1, visibleRealExam2, notVisibleRealExam, visibleTestExam1, visibleTestExam2, notVisibleTestExam] as ExamForOverview[]),
+                    of([visibleRealExam1, visibleRealExam2, notVisibleRealExam, visiblePracticeExam1, visiblePracticeExam2, notVisiblePracticeExam] as ExamForOverview[]),
                 );
-                vi.spyOn(examParticipationService, 'loadStudentExamsForTestExamsPerCourseAndPerUserForOverviewPage').mockReturnValue(of(undefined));
+                vi.spyOn(examParticipationService, 'loadStudentExamsForPracticeExamsPerCourseAndPerUserForOverviewPage').mockReturnValue(of(undefined));
                 vi.spyOn(examParticipationService, 'getRealExamSidebarData').mockReturnValue(of([]));
 
                 componentFixture = TestBed.createComponent(CourseExamsComponent);
@@ -224,7 +224,7 @@ describe('CourseExamsComponent', () => {
         expect(courseOverviewTabDataService.loadExamsIfNeeded).toHaveBeenCalled();
         expect(returnedComponent.exams()).toBe(firstExams);
         expect(returnedComponent['realExamsOfCourse']()).toEqual([visibleRealExam2, visibleRealExam1]);
-        expect(returnedComponent['testExamsOfCourse']()).toEqual([visibleTestExam2, visibleTestExam1]);
+        expect(returnedComponent['practiceExamsOfCourse']()).toEqual([visiblePracticeExam2, visiblePracticeExam1]);
 
         returnedFixture.destroy();
     });
@@ -272,7 +272,7 @@ describe('CourseExamsComponent', () => {
     });
 
     it('should gate the outlet for a supervised session exam that is selected by a later navigation', () => {
-        const supervisedSessionExam = { ...visibleTestExam1, id: 77, examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION } as ExamForOverview;
+        const supervisedSessionExam = { ...visiblePracticeExam1, id: 77, examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION } as ExamForOverview;
         vi.spyOn(courseOverviewTabDataService, 'loadExamsIfNeeded').mockReturnValue(of([supervisedSessionExam]));
         const route = TestBed.inject(ActivatedRoute) as any;
         route.firstChild = undefined;
@@ -361,19 +361,19 @@ describe('CourseExamsComponent', () => {
     it('should correctly return visible test exams ordered according to startedDate', async () => {
         componentFixture.detectChanges();
         await Promise.resolve();
-        const resultArray = [visibleTestExam2, visibleTestExam1];
-        expect(component['testExamsOfCourse']()).toEqual(resultArray);
+        const resultArray = [visiblePracticeExam2, visiblePracticeExam1];
+        expect(component['practiceExamsOfCourse']()).toEqual(resultArray);
     });
 
     it('should group all exams as test when all exams are test exams', () => {
-        const testExams: Exam[] = [
+        const practiceExams: Exam[] = [
             { id: 1, title: 'Test Exam 1', examMode: ExamMode.PRACTICE } as Exam,
             { id: 2, title: 'Test Exam 2', examMode: ExamMode.PRACTICE } as Exam,
             { id: 3, title: 'Test Exam 3', examMode: ExamMode.PRACTICE } as Exam,
         ];
 
         vi.spyOn(courseOverviewService, 'mapExamToSidebarCardElement').mockImplementation((exam) => ({ title: exam.title }) as SidebarCardElement);
-        const groupedExams = component['groupExamsByRealOrTestOrAttempt']([], testExams, new Map());
+        const groupedExams = component['groupExamsByRealOrTestOrAttempt']([], practiceExams, new Map());
 
         expect(groupedExams['real'].entityData).toHaveLength(0);
         expect(groupedExams['test'].entityData).toHaveLength(3);
@@ -384,7 +384,7 @@ describe('CourseExamsComponent', () => {
     });
 
     it('should group all exam types correctly and map to sidebar card elements', () => {
-        const testExams: Exam[] = [
+        const practiceExams: Exam[] = [
             { id: 1, title: 'Test Exam 1', examMode: ExamMode.PRACTICE } as Exam,
             { id: 2, title: 'Test Exam 2', examMode: ExamMode.PRACTICE } as Exam,
             { id: 3, title: 'Test Exam 3', examMode: ExamMode.PRACTICE } as Exam,
@@ -397,7 +397,7 @@ describe('CourseExamsComponent', () => {
         ];
 
         vi.spyOn(courseOverviewService, 'mapExamToSidebarCardElement').mockImplementation((exam) => ({ title: exam.title }) as SidebarCardElement);
-        const groupedExams = component['groupExamsByRealOrTestOrAttempt'](realExams, testExams, new Map());
+        const groupedExams = component['groupExamsByRealOrTestOrAttempt'](realExams, practiceExams, new Map());
 
         expect(groupedExams['real'].entityData).toHaveLength(3);
         expect(groupedExams['test'].entityData).toHaveLength(3);

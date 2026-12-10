@@ -163,9 +163,6 @@ spring:
         hikari:
             auto-commit: false
             pool-name: Hikari
-    h2:
-        console:
-            enabled: false
     data:
         jpa:
             repositories:
@@ -256,7 +253,6 @@ zonky:
             prefetching:
                 concurrency: 1
             # Default: PostgreSQL via Testcontainers (Docker required).
-            # Override: -Dzonky.test.database.type=H2 for in-process H2 (no Docker).
             # Connection pooling for Testcontainers is handled by TestDataSourcePoolConfig.
             type: POSTGRES
             postgres:
