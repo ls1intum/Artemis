@@ -129,6 +129,22 @@ export class ArtemisNavigationUtilService {
         const url = this.router.serializeUrl(this.router.createUrlTree(route, options));
         window.open(url, '_blank');
     }
+
+    /**
+     * Opens the target page in its own window, for a page that is projected instead of read in the application.
+     *
+     * The window is named, so opening the same target again focuses the existing window instead of piling up new
+     * ones. A browser that refuses the window (a popup blocker, or a preference to open everything in tabs) opens a
+     * tab instead, which still shows the target.
+     *
+     * @param route the target route
+     * @param windowOptions the window name, which selects the window to reuse, and the `window.open` features
+     * @param options the URL creation options of the target route, e.g. its query params
+     */
+    routeInWindow(route: unknown[], windowOptions: { name: string; features: string }, options?: UrlCreationOptions): void {
+        const url = this.router.serializeUrl(this.router.createUrlTree(route, options));
+        window.open(url, windowOptions.name, windowOptions.features);
+    }
 }
 
 export const getLinkToSubmissionAssessment = (

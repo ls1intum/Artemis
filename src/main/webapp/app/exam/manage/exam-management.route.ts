@@ -13,6 +13,8 @@ import { Route, Routes, UrlSegment } from '@angular/router';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
 
 import { PendingChangesGuard } from 'app/foundation/guard/pending-changes.guard';
+import { featureToggleGuard } from 'app/foundation/feature-toggle/feature-toggle.guard';
+import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { IS_AT_LEAST_EDITOR, IS_AT_LEAST_INSTRUCTOR, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { exerciseTypes } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { scoresRedirect } from 'app/exercise/participation/participation.route';
@@ -231,6 +233,15 @@ export const examManagementRoutes: Routes = [
                     pageTitle: 'artemisApp.plagiarism.cases.pageTitle',
                 },
                 canActivate: [UserRouteAccessService],
+            },
+            {
+                path: ':examId/supervision',
+                loadComponent: () => import('app/exam/manage/supervision/projector-views/projector-views.component').then((m) => m.ProjectorViewsComponent),
+                data: {
+                    authorities: IS_AT_LEAST_EDITOR,
+                    pageTitle: 'artemisApp.examSupervision.title',
+                },
+                canActivate: [UserRouteAccessService, featureToggleGuard(FeatureToggle.ExamSupervision)],
             },
             {
                 path: ':examId',

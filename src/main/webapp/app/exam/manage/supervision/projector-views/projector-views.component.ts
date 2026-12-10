@@ -1,0 +1,196 @@
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
+import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { SeatingPlanCardComponent } from 'app/exam/manage/supervision/projector-views/seating-plan-card/seating-plan-card.component';
+import { toPositiveInteger } from 'app/exam/manage/supervision/seating-plan/seating-plan-parameters';
+import { rememberRoom, restoreRoom } from 'app/exam/manage/supervision/room-selection';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { LocalStorageService } from 'app/foundation/service/local-storage.service';
+import { type ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
+import { ExamSupervisionApi } from 'app/openapi/api/exam-supervision-api';
+import type { ExamSupervisionContext } from 'app/openapi/model/exam-supervision-context';
+
+/** The failures the Projector Views page can show instead of the room selection. */
+type ProjectorViewsError = 'forbidden' | 'notFound' | 'conflict' | 'generic';
+
+/**
+ * The editor-facing entry point of the exam supervision displays.
+ *
+ * The page loads the supervision context once, keeps the room the staff selected for this exam and hands the
+ * selected room to the seating-plan card. It never requests a seating plan itself: the card only prepares the
+ * projector URL and the projector window fetches the plan when it is opened.
+ *
+ * A room that is no longer offered falls back to the first offered room, and a lost connection only disables the
+ * open button: the room list stays readable and a reconnect refetches it.
+ */
+@Component({
+    selector: 'jhi-projector-views',
+    imports: [
+        FormsModule,
+        ArtemisTranslatePipe,
+        CourseTitleBarActionsDirective,
+        CourseTitleBarTitleDirective,
+        SeatingPlanCardComponent,
+        TumAetUiButtonDirective,
+        TumAetUiEmptyStateActionsDirective,
+        TumAetUiEmptyStateComponent,
+        TumAetUiProgressSpinnerComponent,
+        TumAetUiSelectComponent,
+    ],
+    templateUrl: './projector-views.component.html',
+    styleUrl: './projector-views.component.css',
+})
+export class ProjectorViewsComponent {
+    private readonly route = inject(ActivatedRoute);
+    private readonly examSupervisionApi = inject(ExamSupervisionApi);
+    private readonly localStorage = inject(LocalStorageService);
+    private readonly websocketService = inject(WebsocketService);
+    private readonly destroyRef = inject(DestroyRef);
+
+    /** The loaded supervision context, absent while the first request runs or after a failure. */
+    readonly context = signal<ExamSupervisionContext | undefined>(undefined);
+    /** Whether the context request is still running. */
+    readonly loading = signal(true);
+    /** The failure to show instead of the room selection, absent while loading or after a success. */
+    readonly loadError = signal<ProjectorViewsError | undefined>(undefined);
+    /** The room the seating-plan card uses, remembered per exam. */
+    readonly selectedRoomId = signal<number | undefined>(undefined);
+    /** Whether an existing connection was lost, which disables the open button. */
+    readonly disconnected = signal(false);
+
+    /** The rooms the exam offers, in server order. */
+    protected readonly rooms = computed(() => this.context()?.rooms ?? []);
+    /** The options of the room select; the composed label is built here because the select renders one property. */
+    protected readonly roomOptions = computed(() => this.rooms().map((room) => ({ id: room.id, label: `${room.roomNumber} · ${room.name}` })));
+    /** The room of the current selection, absent for an exam without rooms. */
+    protected readonly selectedRoom = computed(() => this.rooms().find((room) => room.id === this.selectedRoomId()));
+    /** The translation key of the current load failure, absent while the page loads or shows the rooms. */
+    protected readonly loadErrorTitleKey = computed(() => {
+        switch (this.loadError()) {
+            case 'forbidden':
+                return 'artemisApp.examSupervision.forbidden';
+            case 'notFound':
+                return 'artemisApp.examSupervision.notFound';
+            case 'conflict':
+                return 'artemisApp.examSupervision.conflict';
+            case 'generic':
+                return 'artemisApp.examSupervision.loadError';
+            default:
+                return undefined;
+        }
+    });
+
+    protected readonly courseId = signal<number | undefined>(undefined);
+    protected readonly examId = signal<number | undefined>(undefined);
+
+    constructor() {
+        this.readParameters();
+        this.websocketService.connectionState.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((state) => this.onConnectionState(state));
+    }
+
+    /**
+     * Selects a room from the title-bar select and remembers it for this exam.
+     *
+     * The select is bound with `optionValue="id"`, so the emitted value is the numeric room id. Anything else is
+     * ignored rather than written into the selection: a room object in the signal would break the card.
+     */
+    protected selectRoom(roomId: unknown): void {
+        const examId = this.examId();
+        if (typeof roomId !== 'number' || examId === undefined) {
+            return;
+        }
+        this.selectedRoomId.set(roomId);
+        rememberRoom(this.localStorage, examId, roomId);
+    }
+
+    /** Repeats the context request after a generic failure. */
+    protected retry(): void {
+        this.load();
+    }
+
+    /**
+     * Reads the route ids once.
+     *
+     * A broken route is a terminal generic failure: without a course and an exam there is nothing to ask the server
+     * for, and the shell can only be entered through the real exam url.
+     */
+    private readParameters(): void {
+        const courseId = toPositiveInteger(this.route.snapshot.paramMap.get('courseId'));
+        const examId = toPositiveInteger(this.route.snapshot.paramMap.get('examId'));
+        if (courseId === undefined || examId === undefined) {
+            this.loading.set(false);
+            this.loadError.set('generic');
+            return;
+        }
+        this.courseId.set(courseId);
+        this.examId.set(examId);
+        this.load();
+    }
+
+    /** Fetches the context silently, so only the inline page state reports a failure. */
+    private load(): void {
+        const courseId = this.courseId();
+        const examId = this.examId();
+        if (courseId === undefined || examId === undefined) {
+            return;
+        }
+        this.loading.set(true);
+        this.loadError.set(undefined);
+        this.examSupervisionApi.getSupervisionContext(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
+            next: (context) => {
+                this.context.set(context);
+                this.selectedRoomId.set(restoreRoom(this.localStorage, examId, context.rooms ?? []));
+                this.loading.set(false);
+            },
+            error: (error: HttpErrorResponse) => {
+                // A session expiry is handled by AuthExpiredInterceptor, which signs the user out; the page has
+                // no inline state for it.
+                if (error.status === 401) {
+                    return;
+                }
+                this.context.set(undefined);
+                this.selectedRoomId.set(undefined);
+                this.loading.set(false);
+                this.loadError.set(this.mapError(error.status));
+            },
+        });
+    }
+
+    /** Maps the status of a rejected context request to the page state that explains it. */
+    private mapError(status: number): ProjectorViewsError {
+        switch (status) {
+            case 403:
+                return 'forbidden';
+            case 404:
+                return 'notFound';
+            case 409:
+                return 'conflict';
+            default:
+                return 'generic';
+        }
+    }
+
+    /**
+     * Keeps the offline flag in step with the connection and refetches the context after a reconnect.
+     *
+     * A first load is not offline even though the websocket starts disconnected: only a connection that existed
+     * before can be lost. The refetch restores the remembered room if the exam still offers it.
+     */
+    private onConnectionState(state: ConnectionState): void {
+        const disconnected = !state.connected && state.wasEverConnectedBefore;
+        const wasDisconnected = this.disconnected();
+        this.disconnected.set(disconnected);
+        if (!disconnected && wasDisconnected) {
+            this.load();
+        }
+    }
+}

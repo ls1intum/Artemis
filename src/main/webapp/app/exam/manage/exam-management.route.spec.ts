@@ -1,10 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { CanMatchFn, Route, Routes, UrlSegment } from '@angular/router';
+import { describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRouteSnapshot, CanActivateFn, CanMatchFn, Route, Router, RouterStateSnapshot, Routes, UrlSegment } from '@angular/router';
+import { Observable, firstValueFrom, of } from 'rxjs';
 import { examManagementRoutes } from 'app/exam/manage/exam-management.route';
 import { courseManagementRoutes } from 'app/course/manage/course-management.route';
 import appRoutes from 'app/app.routes';
-import { IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
+import { ProjectorViewsComponent } from 'app/exam/manage/supervision/projector-views/projector-views.component';
+import { IS_AT_LEAST_EDITOR, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 
 describe('examManagementRoutes', () => {
     const TEXT_EXERCISE_PATH = ':examId/exercise-groups/:exerciseGroupId/text-exercises/:exerciseId';
@@ -86,5 +90,48 @@ describe('examManagementRoutes', () => {
                 path,
             ).toBe(false);
         }
+    });
+
+    describe('projector views page', () => {
+        const SUPERVISION_PATH = ':examId/supervision';
+        const supervisionRoute = shellRoute?.children?.find((route) => route.path === SUPERVISION_PATH);
+
+        it('resolves to the projector views component', async () => {
+            expect(supervisionRoute).toBeDefined();
+            const component = await (supervisionRoute!.loadComponent as () => Promise<unknown>)();
+
+            expect(component).toBe(ProjectorViewsComponent);
+        });
+
+        it('is an editor page before the exam detail route', () => {
+            const children = shellRoute!.children ?? [];
+            const supervisionIndex = children.indexOf(supervisionRoute!);
+            const detailIndex = children.findIndex((route) => route.path === ':examId');
+
+            expect(supervisionIndex).toBeGreaterThan(-1);
+            expect(detailIndex).toBeGreaterThan(-1);
+            expect(supervisionIndex).toBeLessThan(detailIndex);
+            expect(supervisionRoute?.data?.['authorities']).toEqual(IS_AT_LEAST_EDITOR);
+            expect(supervisionRoute?.data?.['pageTitle']).toBe('artemisApp.examSupervision.title');
+        });
+
+        it('guards the page with the user access check and the exam supervision feature toggle', async () => {
+            expect(supervisionRoute?.canActivate).toHaveLength(2);
+            expect(supervisionRoute?.canActivate?.[0]).toBe(UserRouteAccessService);
+            expect(typeof supervisionRoute?.canActivate?.[1]).toBe('function');
+
+            const getFeatureToggleActive = vi.fn().mockReturnValue(of(true));
+            TestBed.configureTestingModule({
+                providers: [
+                    { provide: FeatureToggleService, useValue: { getFeatureToggleActive } },
+                    { provide: Router, useValue: { createUrlTree: vi.fn() } },
+                ],
+            });
+            const guard = supervisionRoute!.canActivate![1] as CanActivateFn;
+            const result = TestBed.runInInjectionContext(() => guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot)) as Observable<boolean>;
+
+            await expect(firstValueFrom(result)).resolves.toBe(true);
+            expect(getFeatureToggleActive).toHaveBeenCalledWith(FeatureToggle.ExamSupervision);
+        });
     });
 });

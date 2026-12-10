@@ -1,0 +1,84 @@
+:host {
+    display: block;
+}
+
+.seating-plan-card-content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.seating-plan-card-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+}
+
+.seating-plan-card-fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.seating-plan-card-legend,
+.seating-plan-card-label {
+    padding: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.seating-plan-card-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.seating-plan-card-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.seating-plan-card-option-example {
+    color: var(--tumaet-ui-muted-color);
+}
+
+.seating-plan-card-seconds {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.seating-plan-card-seconds-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+}
+
+/**
+ * The number control keeps its intrinsic width unless it is fluid, and its native width is wide enough to push the
+ * summary out of the card. A fixed-width wrapper with a fluid field keeps the input compact and the summary beside it.
+ */
+.seating-plan-card-seconds-field {
+    flex: none;
+    width: 8rem;
+}
+
+.seating-plan-card-summary {
+    margin: 0;
+    color: var(--tumaet-ui-muted-color);
+    font-variant-numeric: tabular-nums;
+}
+
+.seating-plan-card-empty {
+    margin: 0;
+    color: var(--tumaet-ui-muted-color);
+}
+
+.seating-plan-card-open {
+    align-self: flex-start;
+}
