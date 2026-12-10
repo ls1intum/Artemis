@@ -64,7 +64,7 @@ import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.vcs.SetupCommit;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -115,7 +115,7 @@ public class ParticipationService {
 
     private final UriService uriService;
 
-    private final ParticipationVcsAccessTokenService participationVCSAccessTokenService;
+    private final StudentGitTokenService studentGitTokenService;
 
     private final ResultRepository resultRepository;
 
@@ -132,7 +132,7 @@ public class ParticipationService {
     public ParticipationService(Optional<ContinuousIntegrationService> continuousIntegrationService, Optional<VersionControlService> versionControlService,
             ParticipationRepository participationRepository, StudentParticipationRepository studentParticipationRepository,
             ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, ProgrammingExerciseRepository programmingExerciseRepository,
-            SubmissionRepository submissionRepository, TeamRepository teamRepository, UriService uriService, ParticipationVcsAccessTokenService participationVCSAccessTokenService,
+            SubmissionRepository submissionRepository, TeamRepository teamRepository, UriService uriService, StudentGitTokenService studentGitTokenService,
             ResultRepository resultRepository, TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, Optional<HyperionExerciseMutationApi> liveSaveApi,
             CourseConfigurationRepository courseConfigurationRepository, GitService gitService) {
@@ -148,7 +148,7 @@ public class ParticipationService {
         this.submissionRepository = submissionRepository;
         this.teamRepository = teamRepository;
         this.uriService = uriService;
-        this.participationVCSAccessTokenService = participationVCSAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
         this.resultRepository = resultRepository;
         this.templateProgrammingExerciseParticipationRepository = templateProgrammingExerciseParticipationRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
@@ -159,8 +159,8 @@ public class ParticipationService {
      * (either a user or team) and exercise. Additionally, for programming exercises, it configures related repository and build plan setup.
      * For other exercise types such as modeling, text, quiz, or file-upload exercises, it also initializes and stores the corresponding submission if necessary.
      * <p>
-     * The method handles different scenarios based on whether the exercise is part of a test exam, course exercise, or a regular exam.
-     * In the case of a test exam, previous participations are marked as finished, and a new participation is created. For regular exercises,
+     * The method handles different scenarios based on whether the exercise is part of a practice exam, course exercise, or a regular exam.
+     * In the case of a practice exam, previous participations are marked as finished, and a new participation is created. For regular exercises,
      * the method ensures that either a new participation is created or an existing one is reused.
      * <p>
      * For programming exercises, additional steps like repository setup are handled by the `startProgrammingExercise` method.
@@ -204,14 +204,14 @@ public class ParticipationService {
         // participation can already carry an initial submission, so it must not be treated as freshly created below.
         boolean participationCreatedConcurrently = false;
 
-        // In case of a test exam we don't try to find an existing participation, because students can participate multiple times
+        // In case of a practice exam we don't try to find an existing participation, because students can participate multiple times
         // Instead, all previous participations are marked as finished and a new one is created
-        if (exercise.isTestExamExercise()) {
+        if (exercise.isPracticeExamExercise()) {
             List<StudentParticipation> participations = studentParticipationRepository.findByExerciseIdAndStudentId(exercise.getId(), participant.getId());
             participations.forEach(studentParticipation -> studentParticipation.setInitializationState(InitializationState.FINISHED));
-            // An instructor test run of a test exam takes this branch as well, and its participations have to be stored as test run ones from the first insert.
+            // An instructor test run of a practice exam takes this branch as well, and its participations have to be stored as test run ones from the first insert.
             participation = createNewParticipation(exercise, participant, testRun);
-            // A test exam counts its attempts itself, which already keeps every one of them insertable next to the others.
+            // A practice exam counts its attempts itself, which already keeps every one of them insertable next to the others.
             participation.setAttempt(participations.size());
             participations.add(participation);
             // NOTE: saveAll rather than a bulk modifying UPDATE plus a save: the new participation has to be persisted in
@@ -287,7 +287,7 @@ public class ParticipationService {
         //
         // Restricted to a participation that was loaded by findOneByExerciseAndParticipantAndTestRun, which fetches the
         // submissions. Callers read those off the instance this method returns
-        // (StudentExamService#setUpTestExamExerciseParticipationsAndSubmissions does), and only that instance is safe to
+        // (StudentExamService#setUpPracticeExamExerciseParticipationsAndSubmissions does), and only that instance is safe to
         // hand back without going through a merge. A newly created participation still needs a real insert.
         if (loadedWithSubmissions && participation.getId() != null) {
             studentParticipationRepository.updateInitializationStateAndDate(participation.getId(), participation.getInitializationState(), participation.getInitializationDate());
@@ -369,7 +369,7 @@ public class ParticipationService {
         participation = studentParticipationRepository.saveAndFlush(participation);
 
         if (exercise instanceof ProgrammingExercise && participant instanceof User user) {
-            participationVCSAccessTokenService.createParticipationVCSAccessToken(user, participation);
+            studentGitTokenService.createStudentGitToken(user, participation);
         }
 
         return participation;
@@ -567,7 +567,7 @@ public class ParticipationService {
             participation.setPracticeMode(true);
             participation = studentParticipationRepository.saveAndFlush(participation);
             if (exercise instanceof ProgrammingExercise) {
-                participationVCSAccessTokenService.createParticipationVCSAccessToken(participant, participation);
+                studentGitTokenService.createStudentGitToken(participant, participation);
             }
         }
         else {
@@ -865,7 +865,7 @@ public class ParticipationService {
             return optionalTeam.flatMap(team -> studentParticipationRepository.findOneByExerciseIdAndTeamId(exercise.getId(), team.getId()));
         }
 
-        if (exercise.isTestExamExercise()) {
+        if (exercise.isPracticeExamExercise()) {
             return studentParticipationRepository.findFirstByExerciseIdAndStudentIdOrderByIdDesc(exercise.getId(), student.getId());
         }
 
@@ -976,8 +976,8 @@ public class ParticipationService {
             Optional<Team> optionalTeam = teamRepository.findOneByExerciseIdAndUserId(exercise.getId(), student.getId());
             return optionalTeam.flatMap(team -> studentParticipationRepository.findWithEagerSubmissionsAndTeamStudentsByExerciseIdAndTeamId(exercise.getId(), team.getId()));
         }
-        // If exercise is a test exam exercise we load the last participation, since there are multiple participations
-        if (exercise.isTestExamExercise()) {
+        // If exercise is a practice exam exercise we load the last participation, since there are multiple participations
+        if (exercise.isPracticeExamExercise()) {
             return studentParticipationRepository.findLatestWithEagerSubmissionsByExerciseIdAndStudentId(exercise.getId(), student.getId());
         }
         // After the effective due date (respecting individual extensions), prefer the practice participation
@@ -991,14 +991,14 @@ public class ParticipationService {
                 return practiceParticipation;
             }
         }
-        // For regular exam exercises (not test exams), if no graded participation was found,
+        // For regular exam exercises (not practice exams), if no graded participation was found,
         // fall back to looking for a test run participation. This handles the case where an
         // instructor performs a test run on a regular exam — their participation has testRun=true
-        // but the exercise is not a test exam exercise, so it isn't caught by the check above.
+        // but the exercise is not a practice exam exercise, so it isn't caught by the check above.
         // Without this fallback, submissions during test runs fail with a "no participation found" error.
         // We use findLatest... to deterministically return the most recent participation when
         // multiple test runs exist for the same exercise.
-        if (gradedParticipation.isEmpty() && exercise.isExamExercise() && !exercise.isTestExamExercise()) {
+        if (gradedParticipation.isEmpty() && exercise.isExamExercise() && !exercise.isPracticeExamExercise()) {
             return studentParticipationRepository.findLatestWithEagerSubmissionsByExerciseIdAndStudentId(exercise.getId(), student.getId());
         }
         return gradedParticipation;
@@ -1007,7 +1007,7 @@ public class ParticipationService {
     /**
      * The participation a submission should be saved against, as a projection rather than an entity.
      * <p>
-     * Resolves as {@link #findOneByExerciseAndStudentWithEagerSubmissionsAnyState} does - team, test exam, practice
+     * Resolves as {@link #findOneByExerciseAndStudentWithEagerSubmissionsAnyState} does - team, practice exam, practice
      * after the effective due date, instructor test run - with one difference: for a team exercise, once the effective
      * due date has passed, this prefers the student's own practice participation over the team's, which that method
      * does not. It reads six columns instead of the participation
@@ -1064,13 +1064,13 @@ public class ParticipationService {
      * @return the projection, or empty when the student has none
      */
     private Optional<StudentParticipationSubmitTargetDTO> findSubmitTargetOfStudent(Exercise exercise, User student) {
-        if (exercise.isTestExamExercise()) {
+        if (exercise.isPracticeExamExercise()) {
             return studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(exercise.getId(), student.getId());
         }
         Optional<StudentParticipationSubmitTargetDTO> gradedParticipation = studentParticipationRepository.findSubmitTargetByExerciseIdAndStudentIdAndTestRun(exercise.getId(),
                 student.getId(), false);
         Optional<StudentParticipationSubmitTargetDTO> selectedParticipation = preferPracticeSubmitTargetAfterDueDate(exercise, student, gradedParticipation);
-        if (selectedParticipation.isEmpty() && exercise.isExamExercise() && !exercise.isTestExamExercise()) {
+        if (selectedParticipation.isEmpty() && exercise.isExamExercise() && !exercise.isPracticeExamExercise()) {
             return studentParticipationRepository.findLatestSubmitTargetByExerciseIdAndStudentId(exercise.getId(), student.getId());
         }
         return selectedParticipation;

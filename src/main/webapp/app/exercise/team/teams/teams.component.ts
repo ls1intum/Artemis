@@ -105,13 +105,6 @@ export class TeamsComponent implements OnInit, OnDestroy {
         { field: 'students', headerKey: 'artemisApp.team.students', sort: false, templateRef: this.studentsTemplate() },
     ]);
 
-    constructor() {
-        void this.accountService.identity().then((user: User | undefined) => {
-            this.currentUser.set(user);
-            this.isAdmin.set(this.accountService.isAdmin());
-        });
-    }
-
     /**
      * The team page offers assessment controls only to instructors and to the tutor who owns the team,
      * so the Assess button on this page requires tutor access plus the same rule.
@@ -131,7 +124,11 @@ export class TeamsComponent implements OnInit, OnDestroy {
      */
     ngOnInit() {
         this.initTeamFilter();
-        this.loadAll();
+        void this.accountService.identity().then((user: User | undefined) => {
+            this.currentUser.set(user);
+            this.isAdmin.set(this.accountService.isAdmin());
+            this.loadAll();
+        });
     }
 
     /**

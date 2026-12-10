@@ -10,7 +10,7 @@ import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tuma
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AuthenticationMethodData, CodeButtonPopoverContentComponent, NonEmptyArray, SshKeyState, TheiaLinkData } from './code-button-popover-content.component';
-import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import dayjs from 'dayjs/esm';
 import { AccountService } from 'app/core/auth/account.service';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -35,11 +35,11 @@ export enum RepositoryAuthenticationMethod {
 
 export type CodeButtonSize = 'small' | 'default';
 
-export type VcsAccessTokenSourceInfo =
-    | { returnedTokenType: 'participation-token'; participationId: number }
-    | { returnedTokenType: 'repository-token'; repositoryType: RepositoryType.USER; participationId: number }
-    | { returnedTokenType: 'repository-token'; repositoryType: RepositoryType.TEMPLATE | RepositoryType.SOLUTION | RepositoryType.TESTS }
-    | { returnedTokenType: 'repository-token'; repositoryType: RepositoryType.AUXILIARY; auxiliaryRepositoryId: number };
+export type GitTokenSourceInfo =
+    | { tokenType: 'student'; participationId: number }
+    | { tokenType: 'staff'; repositoryType: RepositoryType.USER; participationId: number }
+    | { tokenType: 'staff'; repositoryType: RepositoryType.TEMPLATE | RepositoryType.SOLUTION | RepositoryType.TESTS }
+    | { tokenType: 'staff'; repositoryType: RepositoryType.AUXILIARY; auxiliaryRepositoryId: number };
 
 const BREAKPOINTS = {
     md: '(min-width: 768px)',
@@ -66,7 +66,7 @@ type CodeButtonLoadingState =
 export class CodeButtonComponent {
     private readonly accountService = inject(AccountService);
     private readonly profileService = inject(ProfileService);
-    private readonly sshUserSettingsService = inject(SshUserSettingsService);
+    private readonly sshService = inject(SshService);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly ideSettingsService = inject(IdeSettingsService);
     private readonly breakpointObserver = inject(BreakpointObserver);
@@ -81,7 +81,7 @@ export class CodeButtonComponent {
 
     readonly exerciseId = input.required<number>();
     readonly repositoryUri = input.required<string>();
-    readonly vcsAccessTokenSourceInfo = input.required<VcsAccessTokenSourceInfo>();
+    readonly gitTokenSourceInfo = input.required<GitTokenSourceInfo>();
     readonly repositoryViewLink = input.required<(string | number)[]>();
     readonly allowOnlineIde = input.required<boolean>();
     readonly programmingLanguage = input<ProgrammingLanguage>();
@@ -104,7 +104,7 @@ export class CodeButtonComponent {
     });
     private readonly tokenResource = resource({
         params: () => this.getTokenResourceParams(),
-        loader: ({ params }) => this.getToken(params.exerciseId, params.vcsAccessTokenData),
+        loader: ({ params }) => this.getToken(params.exerciseId, params.gitTokenData),
     });
     private readonly tokenUrlResource = resourceFromSnapshots(() => this.getTokenUrlSnapshot());
     private readonly authenticationMethodDataResource = resource({
@@ -187,7 +187,7 @@ export class CodeButtonComponent {
         }
         return {
             exerciseId: this.exerciseId(),
-            vcsAccessTokenData: this.vcsAccessTokenSourceInfo(),
+            gitTokenData: this.gitTokenSourceInfo(),
         };
     }
 
@@ -357,10 +357,7 @@ export class CodeButtonComponent {
 
     private async getSshKeyState(): Promise<SshKeyState | undefined> {
         try {
-            const sshKeys = await this.sshUserSettingsService.getCachedSshKeys();
-            if (!sshKeys) {
-                return undefined;
-            }
+            const sshKeys = await this.sshService.getCachedUserSshPublicKeys();
 
             const now = dayjs();
             return sshKeys.length === 0
@@ -384,49 +381,49 @@ export class CodeButtonComponent {
         };
     }
 
-    private async getToken(exerciseId: number, vcsAccessTokenData: VcsAccessTokenSourceInfo): Promise<string> {
-        switch (vcsAccessTokenData.returnedTokenType) {
-            case 'participation-token':
-                return this.loadOrCreateParticipationToken(vcsAccessTokenData.participationId);
-            case 'repository-token':
-                return this.loadOrCreateRepositoryToken(
+    private async getToken(exerciseId: number, gitTokenData: GitTokenSourceInfo): Promise<string> {
+        switch (gitTokenData.tokenType) {
+            case 'student':
+                return this.loadOrCreateStudentGitToken(gitTokenData.participationId);
+            case 'staff':
+                return this.loadOrCreateStaffGitToken(
                     exerciseId,
-                    vcsAccessTokenData.repositoryType,
-                    'auxiliaryRepositoryId' in vcsAccessTokenData ? vcsAccessTokenData.auxiliaryRepositoryId : undefined,
-                    'participationId' in vcsAccessTokenData ? vcsAccessTokenData.participationId : undefined,
+                    gitTokenData.repositoryType,
+                    'auxiliaryRepositoryId' in gitTokenData ? gitTokenData.auxiliaryRepositoryId : undefined,
+                    'participationId' in gitTokenData ? gitTokenData.participationId : undefined,
                 );
         }
     }
 
-    private loadOrCreateParticipationToken(participationId: number): Promise<string> {
+    private loadOrCreateStudentGitToken(participationId: number): Promise<string> {
         const loadRequest = () => {
-            return this.accountService.getVcsAccessToken(participationId);
+            return this.accountService.getStudentGitToken(participationId);
         };
         const createRequest = () => {
-            return this.accountService.createVcsAccessToken(participationId);
+            return this.accountService.createStudentGitToken(participationId);
         };
-        return this.loadOrCreateToken(loadRequest, createRequest, 'participation');
+        return this.loadOrCreateToken(loadRequest, createRequest, 'student');
     }
 
-    private loadOrCreateRepositoryToken(
+    private loadOrCreateStaffGitToken(
         exerciseId: number,
         repositoryType: RepositoryType,
         auxiliaryRepositoryId: number | undefined,
         participationId: number | undefined,
     ): Promise<string> {
         const loadRequest = () => {
-            return this.programmingExerciseService.getRepositoryVcsAccessToken(exerciseId, repositoryType, auxiliaryRepositoryId, participationId);
+            return this.programmingExerciseService.getStaffGitToken(exerciseId, repositoryType, auxiliaryRepositoryId, participationId);
         };
         const createRequest = () => {
-            return this.programmingExerciseService.createRepositoryVcsAccessToken(exerciseId, repositoryType, auxiliaryRepositoryId, participationId);
+            return this.programmingExerciseService.createStaffGitToken(exerciseId, repositoryType, auxiliaryRepositoryId, participationId);
         };
-        return this.loadOrCreateToken(loadRequest, createRequest, 'repository');
+        return this.loadOrCreateToken(loadRequest, createRequest, 'staff');
     }
 
     private async loadOrCreateToken(
         loadRequest: () => Observable<HttpResponse<string>>,
         createRequest: () => Observable<HttpResponse<string>>,
-        tokenType: 'participation' | 'repository',
+        tokenType: 'student' | 'staff',
     ): Promise<string> {
         try {
             return await this.requestToken(loadRequest, 'fetch', tokenType);
@@ -438,7 +435,7 @@ export class CodeButtonComponent {
         }
     }
 
-    private async requestToken(request: () => Observable<HttpResponse<string>>, operation: 'fetch' | 'create', tokenType: 'participation' | 'repository'): Promise<string> {
+    private async requestToken(request: () => Observable<HttpResponse<string>>, operation: 'fetch' | 'create', tokenType: 'student' | 'staff'): Promise<string> {
         const response = await firstValueFrom(request());
         const token = response.body;
         if (!token) {

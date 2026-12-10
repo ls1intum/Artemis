@@ -205,7 +205,7 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testExamExerciseSubmission_withoutParticipation() throws Exception {
+    void practiceExamExerciseSubmission_withoutParticipation() throws Exception {
         var user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         var course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
         course = examUtilService.createCourseWithExamAndExerciseGroupAndExercises(course, user);

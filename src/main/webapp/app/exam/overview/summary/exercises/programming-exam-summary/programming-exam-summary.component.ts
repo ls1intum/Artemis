@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
@@ -12,7 +12,7 @@ import { ExerciseCacheService } from 'app/exercise/services/exercise-cache.servi
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Router } from '@angular/router';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { CodeButtonComponent, type VcsAccessTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
+import { CodeButtonComponent, type GitTokenSourceInfo } from 'app/shared-ui/components/buttons/code-button/code-button.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { FeedbackComponent } from 'app/exercise/feedback/feedback.component';
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
@@ -56,14 +56,22 @@ export class ProgrammingExamSummaryComponent implements OnInit {
 
     readonly commitHash = signal<string | undefined>(undefined);
     readonly ownsParticipationForCodeButton = computed(() => this.getOwnsParticipationForCodeButton());
-    protected readonly vcsAccessTokenSourceInfo = computed(() => this.getVcsAccessTokenSourceInfo());
+    protected readonly gitTokenSourceInfo = computed(() => this.getGitTokenSourceInfo());
 
     routerLink!: string; // set in ngOnInit() from the current router URL
     isInCourseManagement = false;
 
+    constructor() {
+        // The parent hands in a new participation when the automatic grading finishes while the summary is open, so what is derived from it has to follow the input.
+        effect(() => this.showLatestSubmissionOf(this.participation()));
+    }
+
     ngOnInit() {
         this.routerLink = this.router.url;
-        const participation = this.participation();
+        this.isInCourseManagement = this.router.url.includes('course-management');
+    }
+
+    private showLatestSubmissionOf(participation: ProgrammingExerciseStudentParticipation) {
         participation.exercise = this.exercise();
         const latestSubmission: ProgrammingSubmission | undefined = getLatestSubmission(participation);
         this.submission.set(latestSubmission);
@@ -73,13 +81,14 @@ export class ProgrammingExamSummaryComponent implements OnInit {
             this.result.submission.participation = participation;
         }
         this.commitHash.set(latestSubmission?.commitHash?.slice(0, 11));
-        this.isInCourseManagement = this.router.url.includes('course-management');
         const isBuilding = false;
         const missingResultInfo = MissingResultInformation.NONE;
 
         const templateStatus = evaluateTemplateStatus(this.exercise(), participation, this.result, isBuilding, missingResultInfo);
 
-        if (this.result) {
+        if (!this.result) {
+            this.feedbackComponentParameters.set(undefined!);
+        } else {
             this.feedbackComponentParameters.set(
                 prepareFeedbackComponentParameters(
                     this.exercise(),
@@ -98,19 +107,19 @@ export class ProgrammingExamSummaryComponent implements OnInit {
         return !!userLogin && this.participation()?.student?.login === userLogin;
     }
 
-    private getVcsAccessTokenSourceInfo(): VcsAccessTokenSourceInfo {
+    private getGitTokenSourceInfo(): GitTokenSourceInfo {
         const participationId = this.participation().id!;
         if (this.ownsParticipationForCodeButton()) {
-            return { returnedTokenType: 'participation-token', participationId };
+            return { tokenType: 'student', participationId };
         }
-        return { returnedTokenType: 'repository-token', repositoryType: RepositoryType.USER, participationId };
+        return { tokenType: 'staff', repositoryType: RepositoryType.USER, participationId };
     }
 
     get repositoryViewLink(): (string | number)[] {
         if (this.isInCourseManagement) {
             return ['..', 'programming-exercises', this.exercise().id!, 'repository', 'USER', this.participation().id!];
         }
-        if (this.routerLink.includes('test-exam')) {
+        if (this.routerLink.includes('practice-exam')) {
             const parts = this.routerLink.split('/');
             const examLink = parts.slice(0, parts.length - 2).join('/');
             return [examLink, 'exercises', this.exercise().id!, 'repository', this.participation().id!];
