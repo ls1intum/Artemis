@@ -22,6 +22,6 @@ public record AssignedExamExerciseTimingDTO(long exerciseId, @Nullable Integer w
      * @return whether the working time of the attempt including the grace period is still running
      */
     public boolean isWorkingTimeRunning(ZonedDateTime now) {
-        return workingTime != null && !now.isAfter(examStartDate.plusSeconds(workingTime + (gracePeriod == null ? 0 : gracePeriod)));
+        return workingTime != null && !now.isAfter(examStartDate.plusSeconds((long) workingTime + (gracePeriod == null ? 0 : gracePeriod)));
     }
 }
