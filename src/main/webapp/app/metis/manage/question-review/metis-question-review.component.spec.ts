@@ -7,7 +7,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import dayjs from 'dayjs/esm';
 import { MetisQuestionReviewComponent } from 'app/metis/manage/question-review/metis-question-review.component';
-import { MetisCheckStatus, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisCheckStatus, MetisDashboardDTO, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -404,6 +404,59 @@ describe('MetisQuestionReviewComponent', () => {
 
         expect(metisService.dashboard).toHaveBeenCalledTimes(2);
         expect(component.editingQuestionId()).toBe(201);
+    });
+
+    it('should keep the editor open with what the editor typed while the save ran', () => {
+        const save = new Subject<MetisQuestionDTO>();
+        metisService.updateQuestionText.mockReturnValue(save);
+        click('review-edit-button-201');
+        component.editDraft.set('What does the inner loop bound guarantee?');
+        fixture.detectChanges();
+        click('review-save-201');
+
+        component.editDraft.set('What does the inner loop bound guarantee, and why?');
+        save.next(question({ id: 201, checkId: 22, questionOrder: 1, questionText: 'What does the inner loop bound guarantee?' }));
+        save.complete();
+        fixture.detectChanges();
+
+        expect(component.editingQuestionId()).toBe(201);
+        expect(component.editDraft()).toBe('What does the inner loop bound guarantee, and why?');
+    });
+
+    it('should leave the editor of another question open when an earlier save finishes', () => {
+        const save = new Subject<MetisQuestionDTO>();
+        metisService.updateQuestionText.mockReturnValue(save);
+        click('review-edit-button-201');
+        component.editDraft.set('What does the inner loop bound guarantee?');
+        fixture.detectChanges();
+        click('review-save-201');
+        click('review-edit-button-202');
+        component.editDraft.set('Why does the outer loop stop early?');
+
+        save.next(question({ id: 201, checkId: 22, questionOrder: 1, questionText: 'What does the inner loop bound guarantee?' }));
+        save.complete();
+        fixture.detectChanges();
+
+        expect(component.editingQuestionId()).toBe(202);
+        expect(component.editDraft()).toBe('Why does the outer loop stop early?');
+        expect(markdown('review-text-201')).toBe('What does the inner loop bound guarantee?');
+    });
+
+    it('should not let a read of the rows that started before an approval undo it', () => {
+        // The regeneration of Ben's first question loads the rows again, and the editor approves his second question before that read answers
+        const staleRead = new Subject<MetisDashboardDTO>();
+        metisService.dashboard.mockReturnValueOnce(staleRead);
+        click('review-regenerate-201');
+        let rowsBeforeTheApproval!: MetisDashboardDTO;
+        metisService.dashboard.getMockImplementation()!(5).subscribe((dashboard: MetisDashboardDTO) => (rowsBeforeTheApproval = dashboard));
+        click('review-approve-202');
+
+        staleRead.next(rowsBeforeTheApproval);
+        fixture.detectChanges();
+
+        expect(staleRead.observed).toBe(false);
+        expect(element('review-approved-202')).not.toBeNull();
+        expect(markdown('review-text-201')).toBe('Regenerated 201');
     });
 
     it('should regenerate a question with the exercise, announce the new wording and load the rows again', () => {

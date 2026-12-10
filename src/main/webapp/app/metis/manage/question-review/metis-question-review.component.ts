@@ -15,7 +15,7 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiTagComponent, TumAetUiTagSeverity } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { Observable, forkJoin } from 'rxjs';
+import { Observable, Subscription, forkJoin } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { CourseTitleBarTitleComponent } from 'app/course/shared/course-title-bar-title/course-title-bar-title.component';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
@@ -158,6 +158,12 @@ export class MetisQuestionReviewComponent implements OnInit {
     /** Questions the model is generating again right now; their buttons are disabled meanwhile. */
     readonly regeneratingIds = signal<ReadonlySet<number>>(new Set());
 
+    /**
+     * The read of the rows under way, if any. A newer read replaces it, and so does an action applied meanwhile, since the read can answer with the rows from
+     * before that action.
+     */
+    private rowsRead?: Subscription;
+
     private readonly locale = getCurrentLocaleSignal(this.translateService);
 
     protected readonly studentViews = computed<ReviewStudentView[]>(() => this.rows().map((row) => toStudentView(row)));
@@ -192,9 +198,13 @@ export class MetisQuestionReviewComponent implements OnInit {
         this.load();
     }
 
-    /** Loads every row with its questions; also the way back to the server's state after approve-all, after a regeneration and after a refused action. */
+    /**
+     * Loads every row with its questions; also the way back to the server's state after approve-all, after a regeneration and after a refused action. A read
+     * still under way ends here.
+     */
     private load(): void {
-        this.metisService
+        this.rowsRead?.unsubscribe();
+        this.rowsRead = this.metisService
             .dashboard(this.exercise.id!)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((dashboard) => this.rows.set([...dashboard.rows]));
@@ -268,7 +278,10 @@ export class MetisQuestionReviewComponent implements OnInit {
             return;
         }
         this.patchOnSuccess(this.metisService.updateQuestionText(this.exercise.id!, question.id, text), (updated) => {
-            this.editingQuestionId.set(undefined);
+            // The editor closes only while it still holds the saved text: the editor may have typed on or opened another question while the save ran
+            if (this.editingQuestionId() === question.id && this.editDraft().trim() === text) {
+                this.editingQuestionId.set(undefined);
+            }
             this.patchQuestions([updated]);
         });
     }
@@ -307,8 +320,14 @@ export class MetisQuestionReviewComponent implements OnInit {
         });
     }
 
-    /** Replaces the questions the server returned in their rows; every other row keeps its identity. */
+    /**
+     * Replaces the questions the server returned in their rows; every other row keeps its identity. A read of the rows under way started before the action and
+     * can answer with the questions from before it, so it starts again.
+     */
     private patchQuestions(questions: MetisQuestionDTO[]): void {
+        if (this.rowsRead && !this.rowsRead.closed) {
+            this.load();
+        }
         const byId = new Map(questions.map((question) => [question.id, question]));
         this.rows.update((rows) =>
             rows.map((row) =>
