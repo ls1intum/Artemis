@@ -22,10 +22,10 @@ import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkConfiguration;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
@@ -51,7 +51,7 @@ class LocalVCServletServiceRepositorySizeLimitTest {
     private LocalVCServletService serviceWithLimits(long maxRepositorySizeMb, long maxTestsAndSolutionRepositorySizeMb) {
         return new LocalVCServletService(mock(AuthenticationManager.class), mock(UserRepository.class), mock(ProgrammingExerciseRepository.class),
                 mock(ProgrammingExerciseBuildConfigRepository.class), mock(RepositoryAccessService.class), mock(ProgrammingExerciseParticipationService.class),
-                mock(AuxiliaryRepositoryService.class), Optional.empty(), mock(ParticipationVCSAccessTokenRepository.class), mock(RepositoryVCSAccessTokenRepository.class),
+                mock(AuxiliaryRepositoryService.class), Optional.empty(), mock(StudentGitTokenRepository.class), mock(StaffGitTokenRepository.class),
                 mock(AuthorizationCheckService.class), mock(RateLimitService.class), mock(UserVcsAccessTokenService.class), repositoryResolver,
                 mock(LocalVCAccessLogRecorderService.class), mock(LocalVCBuildAgentAuthenticationService.class), mock(PasswordAuthenticationNoticeService.class),
                 new BuildAgentNetworkPolicy(new BuildAgentNetworkConfiguration(), new MockEnvironment()), mock(LocalVCAgentTokenService.class), maxRepositorySizeMb,
