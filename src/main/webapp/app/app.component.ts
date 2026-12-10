@@ -88,6 +88,8 @@ export class AppComponent implements OnInit, OnDestroy {
     readonly isShownViaLti = signal(false);
     readonly usesModuleBackground = signal(false);
     readonly showPageRibbon = signal(true);
+    /** Full-bleed pages such as the exam projector must not show the course-notification popup, the nudge host or the LLM selection modal. */
+    protected readonly hideGlobalOverlays = signal(false);
 
     constructor() {
         this.clientErrorHandler.reportIfPasskeyIsNotSupported();
@@ -120,6 +122,10 @@ export class AppComponent implements OnInit, OnDestroy {
 
     private getDeepestHidePageRibbon(root: ActivatedRouteSnapshot): boolean {
         return this.getDeepestSnapshot(root).data?.['hidePageRibbon'] ?? false;
+    }
+
+    private getDeepestHideGlobalOverlays(root: ActivatedRouteSnapshot): boolean {
+        return this.getDeepestSnapshot(root).data?.['hideGlobalOverlays'] ?? false;
     }
 
     ngOnInit() {
@@ -157,6 +163,7 @@ export class AppComponent implements OnInit, OnDestroy {
                 this.jhiLanguageHelper.updateTitle(this.getPageTitle(this.router.routerState.snapshot.root));
                 this.usesModuleBackground.set(this.getDeepestUsesModuleBackground(this.router.routerState.snapshot.root));
                 this.showPageRibbon.set(!this.getDeepestHidePageRibbon(this.router.routerState.snapshot.root));
+                this.hideGlobalOverlays.set(this.getDeepestHideGlobalOverlays(this.router.routerState.snapshot.root));
                 const showSkeletonFromRoute = this.getDeepestShowSkeleton(this.router.routerState.snapshot.root);
                 if (showSkeletonFromRoute !== undefined) {
                     if (!showSkeletonFromRoute && this.showSkeleton()) {

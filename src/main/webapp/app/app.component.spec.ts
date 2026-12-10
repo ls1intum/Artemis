@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Component } from '@angular/core';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { By } from '@angular/platform-browser';
@@ -42,6 +43,10 @@ class MockThemeService {
     }
 }
 
+/** The routed pages of the harness render nothing; only their route data matters. */
+@Component({ template: '', standalone: true })
+class EmptyRouteComponent {}
+
 describe('AppComponent', () => {
     let fixture: ComponentFixture<AppComponent>;
     let comp: AppComponent;
@@ -59,6 +64,15 @@ describe('AppComponent', () => {
                     { path: 'chunk-failure', loadComponent: () => Promise.reject(new Error('Failed to fetch dynamically imported module: /chunk-ABC123.js')) },
                     { path: 'server-error-404', loadComponent: () => Promise.reject({ status: 404 }) },
                     { path: 'rejected-without-error', loadComponent: () => Promise.reject() },
+                    // A full-bleed page that sets the overlay flag itself, and one that sets it on a parent so the
+                    // deepest snapshot has to inherit it, plus an ordinary page for the default.
+                    { path: 'full-bleed', component: EmptyRouteComponent, data: { hideGlobalOverlays: true, showSkeleton: false } },
+                    {
+                        path: 'full-bleed-shell',
+                        data: { hideGlobalOverlays: true, showSkeleton: false },
+                        children: [{ path: 'child', component: EmptyRouteComponent }],
+                    },
+                    { path: 'regular-page', component: EmptyRouteComponent },
                 ]),
             ],
             providers: [
@@ -212,6 +226,55 @@ describe('AppComponent', () => {
             fixture.detectChanges();
 
             expect(startWhenIdle).toHaveBeenCalled();
+        });
+    });
+
+    describe('global overlays', () => {
+        async function navigateTo(url: string) {
+            await TestBed.inject(Router).navigateByUrl(url);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+        }
+
+        /** A signed-in user with a pending request would create the deferred popup on an ordinary route. */
+        async function requestTheLlmSelectionModal() {
+            TestBed.inject(AccountService).authenticate({ id: 1, login: 'student' } as User);
+            void TestBed.inject(LLMSelectionModalService).open();
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+        }
+
+        function isRendered(selector: string): boolean {
+            return fixture.debugElement.query(By.css(selector)) !== null;
+        }
+
+        it('should hide the notification popup, the nudge host and the LLM selection modal on a route that sets the flag, and keep the alert overlay', async () => {
+            await navigateTo('/full-bleed');
+            await requestTheLlmSelectionModal();
+
+            expect(isRendered('jhi-course-notification-popup-overlay')).toBe(false);
+            expect(isRendered('jhi-user-nudge-host')).toBe(false);
+            expect(isRendered('jhi-llm-selection-modal')).toBe(false);
+            expect(isRendered('jhi-alert-overlay')).toBe(true);
+        });
+
+        it('should hide them on a child route whose parent sets the flag, because the flag is read from the deepest snapshot', async () => {
+            await navigateTo('/full-bleed-shell/child');
+            await requestTheLlmSelectionModal();
+
+            expect(isRendered('jhi-course-notification-popup-overlay')).toBe(false);
+            expect(isRendered('jhi-user-nudge-host')).toBe(false);
+            expect(isRendered('jhi-llm-selection-modal')).toBe(false);
+            expect(isRendered('jhi-alert-overlay')).toBe(true);
+        });
+
+        it('should render the notification popup and the nudge host on a route without the flag', async () => {
+            await navigateTo('/regular-page');
+
+            expect(isRendered('jhi-course-notification-popup-overlay')).toBe(true);
+            expect(isRendered('jhi-user-nudge-host')).toBe(true);
         });
     });
 
