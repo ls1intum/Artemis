@@ -150,6 +150,21 @@ class HyperionStructuredOutputsTest {
     }
 
     @Test
+    void keepsContent_rejectsARepairThatMovesAStringToAnotherPlace() {
+        String ranges = "{\"ranges\": [{\"from\": \"l1\", \"to\": \"l2\", \"category\": \"OUTLINE\"} {\"from\": \"l9\", \"to\": \"l10\", \"category\": \"OUTLINE\"}]}";
+
+        assertThat(HyperionStructuredOutputs.keepsContent(ranges,
+                "{\"ranges\": [{\"from\": \"l1\", \"to\": \"l2\", \"category\": \"OUTLINE\"}, {\"from\": \"l9\", \"to\": \"l10\", \"category\": \"OUTLINE\"}]}")).isTrue();
+        // pairing the ends anew keeps every string but would mark l3 to l8 as holding nothing to test
+        assertThat(HyperionStructuredOutputs.keepsContent(ranges,
+                "{\"ranges\": [{\"from\": \"l1\", \"to\": \"l10\", \"category\": \"OUTLINE\"}, {\"from\": \"l9\", \"to\": \"l2\", \"category\": \"OUTLINE\"}]}")).isFalse();
+
+        String options = "{\"options\": [{\"text\": \"PUT\", \"correct\": true} {\"text\": \"POST\", \"correct\": false}]}";
+        // swapping the texts keeps every string and the booleans in order but moves the key to the other option
+        assertThat(HyperionStructuredOutputs.keepsContent(options, "{\"options\": [{\"text\": \"POST\", \"correct\": true}, {\"text\": \"PUT\", \"correct\": false}]}")).isFalse();
+    }
+
+    @Test
     void keepsContent_countsSingleQuotedValuesThatFollowEachOtherWithoutAComma() {
         String broken = "{'sentences': ['The operation is not safe' 'It blocks the caller' 'It is slow']}";
 
