@@ -65,9 +65,6 @@ public class PlantUmlService {
     /** A preprocessor directive other than the selection of a theme or a pragma. Diagrams are plain descriptions; variables, includes, loops and procedures are not supported. */
     private static final Pattern UNSUPPORTED_DIRECTIVE = Pattern.compile("(?i)^[\\s\\p{Z}\\uFEFF]*!(?!(?:theme|pragma)\\b)");
 
-    /** A block comment, which may precede a directive on the same line and may span lines. */
-    private static final Pattern BLOCK_COMMENT = Pattern.compile("/'.*?'/", Pattern.DOTALL);
-
     private static final Pattern START_UML_DIRECTIVE = Pattern.compile("(?im)^\\s*@startuml\\b");
 
     private final ResourceLoaderService resourceLoaderService;
@@ -166,7 +163,7 @@ public class PlantUmlService {
             throw new IllegalArgumentException("Cannot parse plantUml input longer than 10.000 characters");
         }
         // Checked with and without block comments: a comment may precede a directive on its line, and what looks like a comment may not be one for the renderer.
-        if (containsUnsupportedDirective(plantUml) || containsUnsupportedDirective(BLOCK_COMMENT.matcher(plantUml).replaceAll(""))) {
+        if (containsUnsupportedDirective(plantUml) || containsUnsupportedDirective(removeBlockComments(plantUml))) {
             throw new BadRequestAlertException("Only the directives !theme and !pragma are supported in a diagram", "plantUml", "unsupportedDirective");
         }
 
@@ -180,6 +177,23 @@ public class PlantUmlService {
             return injectAfterStartUml(plantUml, SMETANA_PRAGMA);
         }
         return plantUml;
+    }
+
+    /**
+     * Removes the block comments, which may precede a directive on the same line and may span lines. An unclosed comment is kept.
+     */
+    private static String removeBlockComments(String source) {
+        StringBuilder result = new StringBuilder(source.length());
+        int position = 0;
+        while (true) {
+            int start = source.indexOf("/'", position);
+            int end = start < 0 ? -1 : source.indexOf("'/", start + 2);
+            if (end < 0) {
+                return result.append(source, position, source.length()).toString();
+            }
+            result.append(source, position, start);
+            position = end + 2;
+        }
     }
 
     private static boolean containsUnsupportedDirective(String source) {
