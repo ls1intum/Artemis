@@ -99,6 +99,12 @@ describe('PresentationAssessmentInstancesTableComponent', () => {
         expect(query('[data-testid="delete-instance-button"]')).not.toBeNull();
     });
 
+    it('should hide the delete button of rows that may not be edited', () => {
+        render([createRow({ editable: false })], true);
+
+        expect(query('[data-testid="delete-instance-button"]')).toBeNull();
+    });
+
     it('should hide the edit button of rows that may not be edited', () => {
         render([createRow({ editable: false })]);
 

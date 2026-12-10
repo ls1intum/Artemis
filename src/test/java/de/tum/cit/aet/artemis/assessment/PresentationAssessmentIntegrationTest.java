@@ -800,6 +800,16 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void deletePresentationAssessmentInstance_asEditorForInstanceOfAnotherAssessor_shouldReturnForbidden() throws Exception {
+        PresentationAssessmentInstance instance = saveInstanceWithAssessor("student1", "tutor1");
+
+        request.delete(getInstancesUrl(course, presentationAssessment) + "/" + instance.getId(), HttpStatus.FORBIDDEN);
+
+        assertThat(presentationAssessmentInstanceRepository.findById(instance.getId())).isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void deletePresentationAssessment_asEditor_shouldReturnForbidden() throws Exception {
         request.delete(getAssessmentUrl(course, presentationAssessment), HttpStatus.FORBIDDEN);
 

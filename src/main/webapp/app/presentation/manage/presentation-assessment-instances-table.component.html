@@ -46,7 +46,7 @@
                 <td>
                     <jhi-presentation-instance-actions
                         [canEdit]="row.editable"
-                        [canDelete]="canDelete()"
+                        [canDelete]="canDelete() && row.editable"
                         (editRequested)="editInstance.emit(row)"
                         (deleteRequested)="deleteInstance.emit(row)"
                     />
