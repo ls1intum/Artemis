@@ -43,6 +43,8 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.HeaderUtil;
+import de.tum.cit.aet.artemis.exam.api.ExamAccessApi;
+import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
@@ -90,16 +92,19 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
 
     private final SingleUserNotificationService singleUserNotificationService;
 
+    private final Optional<ExamAccessApi> examAccessApi;
+
     public FileUploadSubmissionResource(SubmissionRepository submissionRepository, FileUploadSubmissionService fileUploadSubmissionService,
             FileUploadExerciseRepository fileUploadExerciseRepository, AuthorizationCheckService authCheckService, UserRepository userRepository,
             ExerciseRepository exerciseRepository, GradingCriterionRepository gradingCriterionRepository, StudentParticipationRepository studentParticipationRepository,
-            FileUploadSubmissionRepository fileUploadSubmissionRepository, SingleUserNotificationService singleUserNotificationService) {
+            FileUploadSubmissionRepository fileUploadSubmissionRepository, SingleUserNotificationService singleUserNotificationService, Optional<ExamAccessApi> examAccessApi) {
         super(submissionRepository, authCheckService, userRepository, exerciseRepository, fileUploadSubmissionService, studentParticipationRepository);
         this.fileUploadSubmissionService = fileUploadSubmissionService;
         this.fileUploadExerciseRepository = fileUploadExerciseRepository;
         this.gradingCriterionRepository = gradingCriterionRepository;
         this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;
         this.singleUserNotificationService = singleUserNotificationService;
+        this.examAccessApi = examAccessApi;
     }
 
     /**
@@ -386,6 +391,9 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
 
         if (!staffView && !isOwner) {
             throw new AccessForbiddenException("participation", participationId);
+        }
+        if (!staffView && fileUploadExercise.isExamExercise()) {
+            examAccessApi.orElseThrow(() -> new ExamApiNotPresentException(ExamAccessApi.class)).checkExamContentReleasedToOwnerElseThrow(fileUploadExercise, participation);
         }
 
         Optional<FileUploadSubmission> optionalSubmission = participation.findLatestSubmission();

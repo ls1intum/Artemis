@@ -109,9 +109,7 @@ public class CourseService {
     public void fetchParticipationsWithSubmissionsAndResultsForCourses(Collection<Course> courses, User user, boolean includeTestRuns) {
         var exercises = courses.stream().flatMap(course -> course.getExercises().stream()).collect(Collectors.toSet());
         var participationsOfUserInExercises = studentParticipationRepository.getAllParticipationsOfUserInExercises(user, exercises, includeTestRuns);
-        if (participationsOfUserInExercises.isEmpty()) {
-            return;
-        }
+        // the exercises are also filtered for a user without any participation
         for (Course course : courses) {
             boolean isStudent = !authCheckService.isAtLeastTeachingAssistantInCourse(course, user);
             for (Exercise exercise : course.getExercises()) {

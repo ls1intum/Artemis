@@ -113,6 +113,9 @@ public class ExamAccessService {
             return;
         }
         Exam exam = examExercise.getExam();
+        if (!staffView) {
+            checkExamContentReleasedToOwnerElseThrow(exam, studentParticipation);
+        }
 
         if (!examDateService.isExerciseWorkingPeriodOver(examExercise, studentParticipation)) {
             // students can always see their results during the exam.
@@ -126,6 +129,30 @@ public class ExamAccessService {
             return;
         }
         throw new AccessForbiddenException();
+    }
+
+    /**
+     * Checks that the owner of a participation in an exam exercise may already read the exercise. As in the conduction, the content is available from
+     * {@code EXAM_START_WAIT_TIME_MINUTES} minutes before the exam start. Test runs are not bound to the exam start.
+     *
+     * @param examExercise         the exam exercise
+     * @param studentParticipation the participation of the owner
+     * @throws AccessForbiddenException if the exam content is not available yet
+     */
+    public void checkExamContentReleasedToOwnerElseThrow(Exercise examExercise, StudentParticipation studentParticipation) {
+        if (!examExercise.isExamExercise()) {
+            throw new ConflictException("Given examExercise does not belong to an exam", "Exercise", "notExamExercise");
+        }
+        checkExamContentReleasedToOwnerElseThrow(examExercise.getExam(), studentParticipation);
+    }
+
+    private static void checkExamContentReleasedToOwnerElseThrow(Exam exam, StudentParticipation studentParticipation) {
+        if (studentParticipation.isTestRun()) {
+            return;
+        }
+        if (exam.getStartDate() == null || ZonedDateTime.now().plusMinutes(EXAM_START_WAIT_TIME_MINUTES).isBefore(exam.getStartDate())) {
+            throw new AccessForbiddenException("The exam content is not available yet");
+        }
     }
 
     /**
