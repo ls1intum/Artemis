@@ -1000,6 +1000,18 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldStoreAnAnswerWithoutTheControlCharactersThatADatabaseCannotStore() throws Exception {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            stubRating(MetisLlmTestResponses.ratingJson(4, "Correct.", "", 0));
+
+            // PostgreSQL refuses U+0000 in a text column; line breaks and tabs stay
+            answer(check.first(), "It swaps\u0000 neighbouring\u0007 elements.\nThen\tit moves on.");
+
+            assertThat(reload(check.first()).getAnswerText()).isEqualTo("It swaps neighbouring elements.\nThen\tit moves on.");
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void shouldRefuseAnAnswerToAnUnshownQuestion() throws Exception {
             InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
 
