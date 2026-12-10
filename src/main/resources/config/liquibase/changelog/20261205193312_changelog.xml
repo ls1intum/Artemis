@@ -3,11 +3,41 @@
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <!-- The ranges of a lecture unit's material that offer nothing to test, as the quiz question pool's judge model screened them.
-         NULL until a build screens the material, and again after the material changed. -->
-    <changeSet id="20261205193312-01-add-quiz-question-pool-lecture-unit-screening" author="reyers">
+    <!-- What the quiz question pool reads from a lecture unit's material, stored with the unit's record on the fingerprint of that material, and
+         NULL until a build read it and again after the material changed:
+         - screening: the ranges of the material that offer nothing to test, as the pool's judge model screened them;
+         - testable_pages: the slide pages that hold a line with something to test, such as [1, 3, 4]; NULL for a unit whose material is a text. -->
+    <changeSet id="20261205193312-01-add-quiz-question-pool-lecture-unit-analysis" author="reyers">
         <addColumn tableName="quiz_question_pool_lecture_unit">
             <column name="screening" type="json"/>
+            <column name="testable_pages" type="json"/>
         </addColumn>
+    </changeSet>
+
+    <!-- What the figure on a slide page of a lecture unit shows beyond the page's text, as the quiz question pool's generator model described
+         it for a course with visual analysis on: one row per described page, stored as soon as the page is described, on the fingerprint of the
+         material it was made from. A change of the unit's material deletes the rows of the earlier material. -->
+    <changeSet id="20261205193312-02-create-quiz-question-pool-figure-description" author="reyers">
+        <createTable tableName="quiz_question_pool_figure_description">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="pk_quiz_question_pool_figure_description" nullable="false"/>
+            </column>
+            <column name="course_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="lecture_unit_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="fingerprint" type="varchar(255)"><constraints nullable="false"/></column>
+            <column name="page_number" type="int"><constraints nullable="false"/></column>
+            <column name="sentences" type="json"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseColumnNames="course_id" baseTableName="quiz_question_pool_figure_description"
+                                 constraintName="fk_quiz_question_pool_figure_description_course_id" referencedColumnNames="id" referencedTableName="course"
+                                 onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <addForeignKeyConstraint baseColumnNames="lecture_unit_id" baseTableName="quiz_question_pool_figure_description"
+                                 constraintName="fk_quiz_question_pool_figure_description_lecture_unit_id" referencedColumnNames="id" referencedTableName="lecture_unit"
+                                 onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <addUniqueConstraint columnNames="course_id, lecture_unit_id, fingerprint, page_number" constraintName="uq_quiz_question_pool_figure_description_page"
+                             tableName="quiz_question_pool_figure_description"/>
+        <createIndex indexName="idx_quiz_question_pool_figure_description_lecture_unit_id" tableName="quiz_question_pool_figure_description">
+            <column name="lecture_unit_id"/>
+        </createIndex>
     </changeSet>
 </databaseChangeLog>
