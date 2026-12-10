@@ -104,6 +104,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepository;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolFigureDescriptionRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionChecks.Defect;
@@ -158,6 +159,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Mock
     private QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
+
+    @Mock
+    private QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository;
 
     @Mock
     private QuizQuestionPoolBuildRepository buildRepository;
@@ -2448,13 +2452,15 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         int created = service.enqueue(course, "lease");
 
         assertThat(created).isEqualTo(UNIT_SLIDES);
-        // the questions go first and the record last, which takes the new fingerprint and clears the earlier analysis in one statement: a failure
-        // in between leaves the earlier fingerprint, so the next build finds the change again; the questions an instructor edited are kept and
-        // marked as edited before the change, the others are deleted first, so that a question edited in between is either gone or marked
-        InOrder order = inOrder(lectureUnitRepository, itemRepository);
+        // the questions go first and the record after them, which takes the new fingerprint and clears the earlier analysis in one statement: a
+        // failure in between leaves the earlier fingerprint, so the next build finds the change again; the questions an instructor edited are kept
+        // and marked as edited before the change, the others are deleted first, so that a question edited in between is either gone or marked; the
+        // figure descriptions of the earlier material go last, and builds never read them meanwhile
+        InOrder order = inOrder(lectureUnitRepository, itemRepository, figureDescriptionRepository);
         order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
         order.verify(itemRepository).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
+        order.verify(figureDescriptionRepository).deleteAllOfOtherMaterial(5L, 4L);
         verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
         verify(lectureUnitRepository, never()).updateBuildState(anyLong(), anyLong(), any(), any(), any());
     }
@@ -2470,6 +2476,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThatThrownBy(() -> service.enqueue(course, "lease")).isInstanceOf(IllegalStateException.class);
         // the record still names the earlier material, so the next build replaces the questions again before it records the new material
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
+        verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(anyLong(), anyLong());
         service.enqueue(course, "lease");
 
         verify(itemRepository, times(2)).deleteUneditedByLectureUnit(5L, 4L);
@@ -2505,12 +2512,14 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         assertThat(created).isZero();
         // the questions an instructor edited are kept and marked as edited before the change
-        InOrder order = inOrder(lectureUnitRepository, itemRepository);
+        InOrder order = inOrder(lectureUnitRepository, itemRepository, figureDescriptionRepository);
         order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
         order.verify(itemRepository).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), isNull(), isNull(), any(ZonedDateTime.class));
+        order.verify(figureDescriptionRepository).deleteAllOfOtherMaterial(5L, 4L);
         verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
         verify(lectureUnitRepository, never()).replaceMaterial(eq(5L), eq(6L), any(), any(), any());
+        verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(5L, 6L);
         verify(itemRepository, never()).deleteUneditedByLectureUnit(5L, 6L);
         verify(itemRepository, never()).deleteUneditedByLectureUnit(5L, 7L);
     }
@@ -2578,6 +2587,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
         verify(itemRepository, never()).markMaterialChangedOfRemainingItems(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
+        verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(anyLong(), anyLong());
     }
 
     @Test
@@ -2593,6 +2603,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
         verify(itemRepository, never()).markMaterialChangedOfRemainingItems(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
+        verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(anyLong(), anyLong());
         // the 20 slides were counted under the earlier fingerprint, so the slides are counted again from the material the current one names
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-current"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
     }
@@ -2840,7 +2851,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     private HyperionQuizQuestionPoolPlanService planService() {
-        return new HyperionQuizQuestionPoolPlanService(materialService, Optional.of(courseCompetencyApi), itemRepository, settingsService, lectureUnitRepository);
+        return new HyperionQuizQuestionPoolPlanService(materialService, Optional.of(courseCompetencyApi), itemRepository, settingsService, lectureUnitRepository,
+                figureDescriptionRepository);
     }
 
     /** The slides of the unit {@link #stubCompetencyWithUnit} stubs, which at ten questions per 10 slides fill two calls of eight. */
