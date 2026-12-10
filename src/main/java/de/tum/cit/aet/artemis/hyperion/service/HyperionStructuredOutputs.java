@@ -183,8 +183,9 @@ final class HyperionStructuredOutputs {
     /**
      * Reads a model's answer as output of the given shape: as strict JSON first, then with lenient syntax and shape fixes that never touch
      * content (a Markdown code fence, a bare array). An answer neither reads is sent to {@code repair} once, unless it stopped at the token
-     * limit; the repaired text is used only when its string values are the quoted values of the original answer, none dropped, cut or added
-     * (see {@link #keepsContent}), so a repair can fix quoting, escaping, commas and brackets but cannot change what the model wrote.
+     * limit; the repaired text is used only when its string values are the quoted values of the original answer in the same order, none
+     * dropped, cut, moved or added (see {@link #keepsContent}), so a repair can fix quoting, escaping, commas and brackets but cannot change what
+     * the model wrote.
      *
      * @param response the model's answer
      * @param shape    the output the call asked for
@@ -222,10 +223,11 @@ final class HyperionStructuredOutputs {
 
     /**
      * Tells whether a repair kept the content of a broken answer: the string values of the repaired JSON are the quoted values of the broken
-     * answer, each as a whole and as often, once whitespace and escapes are normalised in both, and its booleans and numbers are those written
-     * outside quotes in the broken answer, in the same order, so that a repair cannot move a {@code true} from one option to another. A repair that
-     * drops, cuts, changes or adds a value keeps nothing, and neither does a repaired text that is no JSON at all. A quoted value of the broken
-     * answer is a string literal no colon follows, which would make it a property name.
+     * answer, each as a whole, once whitespace and escapes are normalised in both, and its booleans and numbers are those written outside quotes
+     * in the broken answer, both in the same order, so that a repair cannot move a value to another place, such as the end of one range to
+     * another range, the text of an option to another option or a {@code true} from one option to another. A repair that drops, cuts, changes,
+     * moves or adds a value keeps nothing, and neither does a repaired text that is no JSON at all. A quoted value of the broken answer is a
+     * string literal no colon follows, which would make it a property name.
      *
      * @param broken   the answer that could not be read
      * @param repaired the repaired text
@@ -237,8 +239,8 @@ final class HyperionStructuredOutputs {
             return false;
         }
         Literals literals = literals(stripCodeFence(broken));
-        List<String> kept = values.strings().stream().map(HyperionStructuredOutputs::comparable).sorted().toList();
-        return kept.equals(literals.values().stream().map(HyperionStructuredOutputs::comparable).sorted().toList()) && values.scalars().equals(scalarsOf(literals.outside()));
+        List<String> kept = values.strings().stream().map(HyperionStructuredOutputs::comparable).toList();
+        return kept.equals(literals.values().stream().map(HyperionStructuredOutputs::comparable).toList()) && values.scalars().equals(scalarsOf(literals.outside()));
     }
 
     /**
