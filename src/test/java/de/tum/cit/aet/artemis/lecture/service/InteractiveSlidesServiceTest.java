@@ -221,6 +221,23 @@ class InteractiveSlidesServiceTest {
     }
 
     @Test
+    void rewritesAFileWithAsManyPlaceholdersAsAnUploadMayHave() {
+        byte[] content = InteractiveSlidesBundleExtractor.BASE_PLACEHOLDER.repeat(InteractiveSlidesService.MAX_BASE_PLACEHOLDERS_PER_FILE).getBytes(StandardCharsets.UTF_8);
+
+        byte[] rewritten = InteractiveSlidesService.rewriteBasePath(content, "/x/");
+
+        assertThat(new String(rewritten, StandardCharsets.UTF_8)).isEqualTo("/x/".repeat(InteractiveSlidesService.MAX_BASE_PLACEHOLDERS_PER_FILE));
+    }
+
+    @Test
+    void leavesAFileWithMorePlaceholdersThanAnUploadMayHaveAsItIs() {
+        // Such a file cannot be uploaded. If one is stored anyway, serving it must not multiply its size in memory.
+        byte[] content = InteractiveSlidesBundleExtractor.BASE_PLACEHOLDER.repeat(InteractiveSlidesService.MAX_BASE_PLACEHOLDERS_PER_FILE + 1).getBytes(StandardCharsets.UTF_8);
+
+        assertThat(InteractiveSlidesService.rewriteBasePath(content, "/a-long-address-of-the-slides/")).isSameAs(content);
+    }
+
+    @Test
     void storesABundleAndRecordsWhatWasUnpacked() throws IOException {
         when(repository.findByAttachmentVideoUnitId(UNIT_ID)).thenReturn(Optional.empty());
         when(repository.save(any(InteractiveSlides.class))).thenAnswer(invocation -> invocation.getArgument(0));

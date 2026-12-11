@@ -217,6 +217,7 @@ final class InteractiveSlidesBundleExtractor {
         // A page, script, stylesheet or JSON file is read into memory to replace the base path when it is served, so it has a smaller limit than any other file
         boolean rewritten = InteractiveSlidesFileTypes.of(relativePath).map(InteractiveSlidesFileTypes.FileType::rewritesBase).orElse(false);
         long fileLimit = rewritten ? InteractiveSlidesService.MAX_REWRITTEN_FILE_BYTES : MAX_FILE_BYTES;
+        PlaceholderCounter placeholders = new PlaceholderCounter();
         try (InputStream in = zip.getInputStream(entry); OutputStream out = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             byte[] buffer = new byte[64 * 1024];
             int read;
@@ -230,6 +231,10 @@ final class InteractiveSlidesBundleExtractor {
                 if (totalSoFar + written > MAX_TOTAL_BYTES) {
                     throw badRequest("The archive is too large when unpacked", "interactiveSlidesTooLargeUnpacked", Map.of("limitMegabytes", MAX_TOTAL_BYTES / (1024 * 1024)));
                 }
+                if (rewritten && placeholders.count(buffer, read) > InteractiveSlidesService.MAX_BASE_PLACEHOLDERS_PER_FILE) {
+                    throw badRequest("The archive contains a file that uses the base path too often", "interactiveSlidesTooManyBasePaths",
+                            Map.of("path", printable(relativePath), "limit", InteractiveSlidesService.MAX_BASE_PLACEHOLDERS_PER_FILE));
+                }
                 out.write(buffer, 0, read);
             }
         }
@@ -237,6 +242,39 @@ final class InteractiveSlidesBundleExtractor {
             throw badRequest("The archive contains the same file twice", "interactiveSlidesDuplicateFile", Map.of("path", printable(relativePath)));
         }
         return written;
+    }
+
+    /**
+     * Counts the base path placeholders of a file that is read piece by piece, the way {@link String#replace} finds them when the file is served. A placeholder that is
+     * split between two pieces is counted as well.
+     */
+    private static final class PlaceholderCounter {
+
+        private static final byte[] PLACEHOLDER = BASE_PLACEHOLDER.getBytes(StandardCharsets.UTF_8);
+
+        private int matched;
+
+        private int found;
+
+        /**
+         * @return the number of placeholders in everything counted so far
+         */
+        int count(byte[] buffer, int length) {
+            for (int i = 0; i < length; i++) {
+                if (buffer[i] == PLACEHOLDER[matched]) {
+                    matched++;
+                    if (matched == PLACEHOLDER.length) {
+                        found++;
+                        matched = 0;
+                    }
+                }
+                else {
+                    // The placeholder contains its first character only at its start and at its end, so no other part of it can begin a new match
+                    matched = buffer[i] == PLACEHOLDER[0] ? 1 : 0;
+                }
+            }
+            return found;
+        }
     }
 
     private static void checkStartPage(Path root) throws IOException {
