@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
@@ -46,6 +47,16 @@ final class CompetencyAllocation {
         }
         groups.values().forEach(group -> group.sort(Comparator.comparingLong(QuizQuestionPoolCandidateDTO::id)));
         return groups;
+    }
+
+    /**
+     * The state of each competency of the input.
+     *
+     * @param input the input of the strategy
+     * @return the state of each competency, keyed by competency ID
+     */
+    static Map<Long, PracticeCompetencyState> statesById(PracticeQuestionSelectionInput input) {
+        return input.competencies().stream().collect(Collectors.toMap(PracticeCompetencyState::competencyId, Function.identity()));
     }
 
     /**
