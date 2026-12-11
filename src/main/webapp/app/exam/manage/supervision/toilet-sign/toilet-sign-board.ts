@@ -28,12 +28,12 @@ export function syncedRoomIds(board: ExamToiletSignBoard, roomId: number): numbe
     return group === undefined ? [] : group.roomIds.filter((id) => id !== roomId);
 }
 
-/** True while the group is occupied by a room other than `roomId` (the switch is dead for it, FR-05). */
+/** True while the group is occupied by a room other than `roomId` (the switch is dead for it). */
 export function isLockedByOtherRoom(group: ExamToiletSignGroup | undefined, roomId: number): boolean {
     return group?.status === 'OCCUPIED' && group.lockHolderRoomId !== undefined && group.lockHolderRoomId !== roomId;
 }
 
-/** D37: accept `incoming` unless it is older than what is shown. A missing revision counts as 0. */
+/** Whether `incoming` may replace the shown board: it may unless it is older. A missing revision counts as 0. */
 export function shouldAcceptBoard(current: ExamToiletSignBoard | undefined, incoming: ExamToiletSignBoard): boolean {
     if (current === undefined) {
         return true;
@@ -41,7 +41,7 @@ export function shouldAcceptBoard(current: ExamToiletSignBoard | undefined, inco
     return (incoming.revision ?? 0) >= (current.revision ?? 0);
 }
 
-/** Maps a rejected action's status and server `errorKey` to the inline message of §3. */
+/** Maps a rejected action's status and server `errorKey` to the inline message the client shows. */
 export function mapToiletSignError(status: number, errorKey: string | undefined): ToiletSignActionError {
     if (status === 409) {
         switch (errorKey) {
@@ -51,7 +51,7 @@ export function mapToiletSignError(status: number, errorKey: string | undefined)
             case 'toiletSignsBusy':
                 return errorKey;
             default:
-                // A bare 409 is the exam/course conflict of §3, not an action failure: its own load state handles it.
+                // A bare 409 is the exam/course conflict, not an action failure: its own load state handles it.
                 break;
         }
     }
