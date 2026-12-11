@@ -192,6 +192,11 @@ artemis:
         #     max-inputs-per-request: 32             # Chunks sent in one embedding request (at most 256)
         #     background-max-rows-per-minute: 600    # Background index writes per minute
         #     background-max-requests-per-minute: 30 # Background embedding requests per minute
+    # Metis needs a preset once it is enabled, e.g. a local Ollama server (ollama pull qwen3-coder:30b):
+    #   artemis.llm.endpoints.ollama.base-url: http://localhost:11434/v1
+    #   artemis.llm.presets.metis: { endpoint: ollama, model: "qwen3-coder:30b", api: responses, temperature: 0.2 }
+    # metis:
+    #     llm-preset: metis
 
 helios:
   status:
