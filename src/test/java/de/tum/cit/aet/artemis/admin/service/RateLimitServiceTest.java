@@ -263,6 +263,40 @@ class RateLimitServiceTest {
     }
 
     @Test
+    void budgetOfAUserIsCountedPerLowerCasedLoginWhateverTheClientAddress() {
+        when(configurationService.isRateLimitingEnabled()).thenReturn(true);
+        when(featureToggleService.isFeatureEnabled(any())).thenReturn(true);
+        when(configurationService.getEffectiveRpm(RateLimitType.PROGRAMMING_BUILD_TRIGGER)).thenReturn(5);
+        when(proxyManager.getProxy(anyString(), any())).thenReturn(bucketProxy);
+        when(bucketProxy.tryConsumeAndReturnRemaining(1)).thenReturn(consumptionProbe);
+        when(consumptionProbe.isConsumed()).thenReturn(true);
+
+        rateLimitService.enforceBudgetOfUser("Student1", RateLimitType.PROGRAMMING_BUILD_TRIGGER);
+        rateLimitService.enforceBudgetOfUser("STUDENT1", RateLimitType.PROGRAMMING_BUILD_TRIGGER);
+
+        ArgumentCaptor<String> bucketKey = ArgumentCaptor.forClass(String.class);
+        verify(proxyManager, times(2)).getProxy(bucketKey.capture(), any());
+        assertThat(bucketKey.getAllValues()).allSatisfy(key -> assertThat(key).contains("user:student1")).hasSize(2);
+        assertThat(bucketKey.getAllValues().getFirst()).isEqualTo(bucketKey.getAllValues().getLast());
+    }
+
+    @Test
+    void budgetOfAUserIsNotSpentForAnExemptAddress() throws AddressStringException {
+        when(configurationService.isRateLimitingEnabled()).thenReturn(true);
+        when(featureToggleService.isFeatureEnabled(any())).thenReturn(true);
+        try (MockedStatic<RequestContextHolder> mockedRequestContextHolder = Mockito.mockStatic(RequestContextHolder.class)) {
+            mockedRequestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(requestAttributes);
+            when(requestAttributes.resolveReference(RequestAttributes.REFERENCE_REQUEST)).thenReturn(httpServletRequest);
+            when(httpServletRequest.getRemoteAddr()).thenReturn("203.0.113.7");
+            when(configurationService.isExempt(new IPAddressString("203.0.113.7").toAddress())).thenReturn(true);
+
+            rateLimitService.enforceBudgetOfUser("student1", RateLimitType.PROGRAMMING_BUILD_TRIGGER);
+        }
+
+        verify(proxyManager, never()).getProxy(anyString(), any());
+    }
+
+    @Test
     void testResolveClientId_IgnoresXForwardedFor() throws AddressStringException {
         try (MockedStatic<RequestContextHolder> mockedRequestContextHolder = Mockito.mockStatic(RequestContextHolder.class)) {
             mockedRequestContextHolder.when(RequestContextHolder::getRequestAttributes).thenReturn(requestAttributes);
