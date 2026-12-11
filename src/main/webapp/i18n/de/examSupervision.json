@@ -14,7 +14,7 @@
             "retry": "Erneut versuchen",
             "seatingPlan": {
                 "title": "Sitzplan",
-                "titleHelp": "Ein Fenster, das alle Seiten des Plans für Ihren Raum durchblättert.",
+                "titleHelp": "Ein Fenster, das alle Seiten des Plans für deinen Raum durchblättert.",
                 "identifier": "Studierende erkennen an",
                 "identifierHelp": "Der Plan zeigt nur dieses Merkmal neben dem Sitzplatz und sortiert danach.",
                 "identifierName": "Name",
@@ -22,7 +22,7 @@
                 "identifierLogin": "TUM-ID",
                 "identifierLoginExample": "z. B. ab12xyz",
                 "seconds": "Sekunden pro Seite",
-                "secondsHelp": "Auf dem Plan selbst können Sie pausieren und blättern.",
+                "secondsHelp": "Auf dem Plan selbst kannst du pausieren und blättern.",
                 "studentCount": {
                     "one": "{{ count }} Studierende:r",
                     "other": "{{ count }} Studierende"
