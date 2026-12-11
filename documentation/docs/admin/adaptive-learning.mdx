@@ -2,7 +2,7 @@
 id: adaptive-learning
 title: Standardized Competencies
 sidebar_label: Adaptive Learning
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-11
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -58,3 +58,36 @@ and administrators can view the details for each competency by clicking on it.
 After clicking on import, the complete catalog will be imported into the Artemis instance.
 
 <Image src={adminImportStandardizedCompetenciesImg} alt={"admin-import-standardized-competencies"} size={ImageSize.large} />
+
+## Configure Smart Quiz Question Selection
+
+When a student starts a Smart Quiz, Artemis chooses its questions from the course's question pool per competency. Questions without a competency are not selected.
+You choose how in the server configuration. All settings are optional; the defaults keep the non-adaptive behavior.
+
+```yaml
+artemis:
+  atlas:
+    practice:
+      selection-strategy: UNIFORM      # or WEAKEST_FIRST
+      signal-source: MASTERY           # or PROGRESS, RECENT_SCORE
+      weakest-first:
+        target-competencies: 2
+```
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `selection-strategy` | `UNIFORM` | `UNIFORM` spreads a quiz as evenly as the available questions permit across the competencies with eligible pool questions. `WEAKEST_FIRST` fills a quiz from the competencies in which the student is weakest. |
+| `signal-source` | `MASTERY` | How `WEAKEST_FIRST` measures how strong a student is in a competency. `UNIFORM` ignores it. |
+| `weakest-first.target-competencies` | `2` | The number of competencies from which `WEAKEST_FIRST` takes questions at the same time. When one of them runs out of questions, the next one in the ranking joins, so a quiz can contain questions from more competencies. |
+
+The signal sources are:
+
+* `MASTERY`: the student's mastery of the competency relative to its mastery threshold.
+* `PROGRESS`: the student's progress in the competency, without its confidence.
+* `RECENT_SCORE`: a moving average of the student's latest scores in the exercises linked to the competency. The oldest score starts the average, and each newer score moves the average halfway towards itself, scaled by the link weight of its exercise.
+
+Each signal ranges from 0 to 1, and a competency in which the student has no data has the signal 0.
+`WEAKEST_FIRST` ranks the competencies by their signal rounded to a whole percent, lowest first.
+Among competencies with the same rounded signal, it prefers the one released first: a competency with a linked lecture unit that has no release date counts as released earliest,
+otherwise the earliest release date of its lecture units counts, or its soft due date if it has no linked lecture units. Competencies without any of these dates come last.
+Restart the server after changing a setting.
