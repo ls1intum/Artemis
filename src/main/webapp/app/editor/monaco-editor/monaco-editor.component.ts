@@ -514,18 +514,22 @@ export class MonacoEditorComponent implements OnInit, OnDestroy {
     /**
      * Emits a text change that is still waiting in the {@link textChangedEmitDelay} debounce right away, so that consumers
      * that act on the content immediately (e.g. submitting a message on Enter) do not read a stale value.
-     * Does nothing if no change is pending.
+     * Does nothing if no change is pending. Include inactive file models when leaving a repository.
+     * @param allModels whether to flush pending changes from every file model
      */
-    flushPendingTextChange(): void {
-        const model = this.getModel();
-        const modelKey = model?.uri?.toString() ?? '';
-        const pending = this.textChangedEmitTimeouts.get(modelKey);
-        if (!pending) {
-            return;
+    flushPendingTextChange(allModels = false): void {
+        const activeModel = this.getModel();
+        const models = allModels ? new Set([activeModel, ...this.models]) : [activeModel];
+        for (const model of models) {
+            const modelKey = model?.uri?.toString() ?? '';
+            const pending = this.textChangedEmitTimeouts.get(modelKey);
+            if (!pending) {
+                continue;
+            }
+            clearTimeout(pending);
+            this.textChangedEmitTimeouts.delete(modelKey);
+            this.textChanged.emit({ text: model === activeModel ? this.getText() : model!.getValue(), fileName: this.extractFilePathFromModel(model) });
         }
-        clearTimeout(pending);
-        this.textChangedEmitTimeouts.delete(modelKey);
-        this.textChanged.emit({ text: this.getText(), fileName: this.extractFilePathFromModel(model) });
     }
 
     private extractFilePathFromModel(model: monaco.editor.ITextModel | null): string {

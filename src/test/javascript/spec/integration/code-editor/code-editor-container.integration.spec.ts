@@ -346,6 +346,137 @@ describe('CodeEditorContainerIntegration', () => {
         expect(container.actions()!.editorState()).toBe(EditorState.UNSAVED_CHANGES);
     });
 
+    it.each([false, true])('saves buffered edits immediately before navigation (retry after oversize: %s)', async (retryAfterOversize) => {
+        cleanInitialize();
+        const fileName = 'file';
+        const maxFileSizeBytes = 10 * 1024 * 1024;
+        await loadFile(fileName, '');
+        const monaco = container.monacoEditor()!.editor();
+        const actions = container.actions()!;
+        const saved = new Subject<Record<string, undefined>>();
+        saveFilesStub.mockReturnValue(saved);
+        vi.useFakeTimers();
+        try {
+            if (retryAfterOversize) {
+                monaco.setText('x'.repeat(maxFileSizeBytes + 1));
+                monaco.flushPendingTextChange();
+                containerFixture.detectChanges();
+                await expect(actions.saveBeforeSwitching()).rejects.toThrow('At least one file could not be saved');
+                expect(saveFilesStub).not.toHaveBeenCalled();
+            }
+            const text = 'BUFFERED_KEYBOARD_EDIT';
+            monaco.setText(text);
+            expect(container.unsavedFiles[fileName]?.length ?? 0).toBe(retryAfterOversize ? maxFileSizeBytes + 1 : 0);
+
+            container.flushPendingEditorChanges();
+            const saving = actions.saveBeforeSwitching().then(
+                () => undefined,
+                (error) => error,
+            );
+
+            expect(saveFilesStub).toHaveBeenCalledExactlyOnceWith([{ fileName, fileContent: text }], false, TestBed.inject(CodeEditorRepositoryFileService).getRestResourceUrl());
+            saved.next({ [fileName]: undefined });
+            saved.complete();
+            containerFixture.detectChanges();
+            expect(await saving).toBeUndefined();
+            vi.advanceTimersByTime(200);
+            containerFixture.detectChanges();
+            expect(container.unsavedFiles).toEqual({});
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each(['none', 'success', 'failure'])('saves buffered Monaco text when the component is destroyed (pending save: %s)', async (pendingSave) => {
+        const activeSave = pendingSave !== 'none';
+        cleanInitialize();
+        const fileName = 'file';
+        await loadFile(fileName, '');
+        const monaco = container.monacoEditor()!.editor();
+        const pending = new Subject<Record<string, undefined>>();
+        saveFilesStub.mockReturnValue(of({ [fileName]: undefined }));
+        if (activeSave) {
+            container.unsavedFiles = { [fileName]: 'older text' };
+            containerFixture.detectChanges();
+            saveFilesStub.mockReturnValueOnce(pending);
+            container.actions()!.saveChangedFiles().subscribe();
+        }
+        await containerFixture.whenStable();
+        vi.useFakeTimers();
+        try {
+            monaco.setText('LAST_BUFFERED_EDIT');
+            expect(container.unsavedFiles[fileName]).not.toBe('LAST_BUFFERED_EDIT');
+            containerFixture.destroy();
+            if (activeSave) {
+                expect(saveFilesStub).toHaveBeenCalledOnce();
+                if (pendingSave === 'failure') {
+                    pending.error(new Error('previous save failed'));
+                } else {
+                    pending.next({ [fileName]: undefined });
+                    pending.complete();
+                }
+            }
+            expect(saveFilesStub).toHaveBeenLastCalledWith(
+                [{ fileName, fileContent: 'LAST_BUFFERED_EDIT' }],
+                false,
+                TestBed.inject(CodeEditorRepositoryFileService).getRestResourceUrl(),
+            );
+            vi.advanceTimersByTime(200);
+            expect(saveFilesStub).toHaveBeenCalledTimes(activeSave ? 2 : 1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([false, true])('does not retry discarded buffered edits on teardown (save pending: %s)', async (activeSave) => {
+        cleanInitialize();
+        const fileName = 'file';
+        await loadFile(fileName, '');
+        const actions = container.actions()!;
+        const pending = new Subject<Record<string, undefined>>();
+        saveFilesStub.mockReturnValue(of({ [fileName]: undefined }));
+        if (activeSave) {
+            container.unsavedFiles = { [fileName]: 'older text' };
+            containerFixture.detectChanges();
+            saveFilesStub.mockReturnValueOnce(pending);
+            actions.onSave();
+        }
+        await containerFixture.whenStable();
+        vi.useFakeTimers();
+        try {
+            container.monacoEditor()!.editor().setText('DISCARDED_BUFFERED_EDIT');
+            actions.setDiscardPending(true);
+            containerFixture.destroy();
+            if (activeSave) {
+                pending.next({ [fileName]: undefined });
+                pending.complete();
+            }
+            vi.advanceTimersByTime(30_000);
+            expect(saveFilesStub).toHaveBeenCalledTimes(activeSave ? 1 : 0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('drains discarded Monaco edits before resetting the reused editor', async () => {
+        cleanInitialize();
+        await loadFile('file', 'original');
+        await containerFixture.whenStable();
+        vi.useFakeTimers();
+        try {
+            container.monacoEditor()!.editor().setText('DISCARDED_BUFFERED_EDIT');
+            container.discardPendingChanges();
+            expect(container.unsavedFiles).toEqual({});
+            expect(container.selectedFile).toBeUndefined();
+            expect(container.monacoEditor()!.fileSession()).toEqual({});
+            vi.advanceTimersByTime(200);
+            containerFixture.destroy();
+            expect(saveFilesStub).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('should save files and remove unsaved status of saved files afterwards', async () => {
         // setup
         cleanInitialize();
@@ -366,6 +497,7 @@ describe('CodeEditorContainerIntegration', () => {
 
         // emit saving result
         saveFilesSubject.next({ [selectedFile]: undefined, [otherFileWithUnsavedChanges]: undefined });
+        saveFilesSubject.complete();
         containerFixture.changeDetectorRef.detectChanges();
 
         // check if saving result updates comps as expected
@@ -472,7 +604,11 @@ describe('CodeEditorContainerIntegration', () => {
 
         // saving before commit
         expect(saveFilesStub).toHaveBeenCalledOnce();
-        expect(saveFilesStub).toHaveBeenCalledWith([{ fileName: unsavedFile, fileContent: 'lorem ipsum' }], true);
+        expect(saveFilesStub).toHaveBeenCalledWith(
+            [{ fileName: unsavedFile, fileContent: 'lorem ipsum' }],
+            true,
+            TestBed.inject(CodeEditorRepositoryFileService).getRestResourceUrl(),
+        );
         expect(container.editorState).toBe(EditorState.SAVING);
         expect(container.fileBrowser()!.status()!.editorState()).toBe(EditorState.SAVING);
         // committing
@@ -480,6 +616,7 @@ describe('CodeEditorContainerIntegration', () => {
         expect(container.commitState).toBe(CommitState.COMMITTING);
         expect(container.fileBrowser()!.status()!.commitState()).toBe(CommitState.COMMITTING);
         saveFilesSubject.next({ [unsavedFile]: undefined });
+        saveFilesSubject.complete();
 
         expect(container.editorState).toBe(EditorState.CLEAN);
         subscribeForLatestResultOfParticipationSubject.next(successfulResult);
