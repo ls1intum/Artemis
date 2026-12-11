@@ -1570,6 +1570,37 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             assertThat(RepositoryArchive.isArchived(tests)).isTrue();
         }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testNightlyJob_keepsAPushOfAnArchivingThatStoppedAfterTheDirectoryWasMovedAway() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-archive-recover");
+            String projectKey = exercise.getProjectKey();
+            Path tests = pathOf(projectKey, projectKey.toLowerCase(Locale.ROOT) + "-tests");
+            setDates(exercise, null, ZonedDateTime.now().minusDays(60));
+
+            // The archive is published, a push finished after it was compared, and the server stopped right after it moved the directory away
+            assertThat(RepositoryArchive.archive(tests)).isTrue();
+            Path backup = tests.resolveSibling("tests-backup.zip");
+            FileUtils.copyFile(RepositoryArchive.zipPath(tests).toFile(), backup.toFile());
+            RepositoryArchive.reopen(tests);
+            FileUtils.copyFile(backup.toFile(), RepositoryArchive.zipPath(tests).toFile());
+            FileUtils.deleteQuietly(backup.toFile());
+            try (Git git = Git.open(tests.toFile())) {
+                var update = git.getRepository().updateRef("refs/heads/pushed");
+                update.setNewObjectId(git.getRepository().resolve("HEAD"));
+                update.update();
+            }
+            Path unverified = tests.resolveSibling(tests.getFileName() + ".unverified-" + UUID.randomUUID());
+            Files.move(tests, unverified);
+
+            schedule(false).archiveIdleRepositories();
+
+            assertThat(unverified).doesNotExist();
+            try (var repository = RepositoryArchive.open(tests)) {
+                assertThat(repository.exactRef("refs/heads/pushed")).isNotNull();
+            }
+        }
     }
 
     @Nested
@@ -1626,6 +1657,30 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                 var testsUri = new LocalVCRepositoryUri(localVCBaseUri, projectKey.toUpperCase(Locale.ROOT), prefix + "-tests");
                 assertThat(bareGitRepositoryServiceSpy.getLastCommitHash(testsUri)).isEqualTo(git.getRepository().resolve("HEAD").name());
             }
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testReopenForCourseEnd_countsAndRestoresAnArchiveWithALeftoverDirectory() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-leftover");
+            String projectKey = exercise.getProjectKey();
+            String prefix = projectKey.toLowerCase(Locale.ROOT);
+            Path tests = pathOf(projectKey, prefix + "-tests");
+            course.setEndDate(ZonedDateTime.now().minusDays(100));
+            course = courseRepository.save(course);
+            archiveAll(projectKey, List.of(prefix + "-tests"));
+            // What a push leaves behind that fails because the repository was archived while it was running
+            Files.createDirectories(tests.resolve("refs/heads"));
+            String url = "/api/programming/courses/" + course.getId() + "/repository-archive/reopen";
+
+            // The dry run counts the repository and leaves the folder as it is
+            assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().plusDays(1), true), HttpStatus.OK)).isEqualTo(1);
+            assertThat(tests.resolve("refs/heads")).isDirectory();
+            assertThat(tests.resolve("HEAD")).doesNotExist();
+
+            assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().plusDays(1), false), HttpStatus.OK)).isEqualTo(1);
+            assertThat(tests.resolve("HEAD")).isRegularFile();
+            assertThat(RepositoryArchive.zipPath(tests)).doesNotExist();
         }
 
         @Test

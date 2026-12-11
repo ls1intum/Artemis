@@ -66,6 +66,11 @@ public final class RepositoryArchive {
 
     private static final String STAGING_INFIX = ".staging-";
 
+    /** Marks a repository directory that was moved away and is not compared to its ZIP yet. Unlike a staging directory it can hold the only copy of a push. */
+    static final String UNVERIFIED_INFIX = ".unverified-";
+
+    private static final Pattern UNVERIFIED_NAME = Pattern.compile("(.+\\.git)\\.unverified-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+
     private RepositoryArchive() {
     }
 
@@ -74,13 +79,14 @@ public final class RepositoryArchive {
     }
 
     /**
-     * Whether the repository is archived: only the ZIP exists.
+     * Whether the repository is archived: the ZIP exists and there is no repository directory. A directory without a HEAD file next to the ZIP is not a repository but
+     * what a failed push left behind, so the repository counts as archived then as well, and reopening it removes the leftover.
      *
      * @param live the path of the repository directory, which does not exist for an archived repository
      * @return true if the repository is archived
      */
     public static boolean isArchived(Path live) {
-        return !Files.exists(live) && Files.isRegularFile(zipPath(live));
+        return Files.isRegularFile(zipPath(live)) && !Files.isRegularFile(live.resolve(HEAD));
     }
 
     /**
@@ -185,7 +191,7 @@ public final class RepositoryArchive {
      * @throws IOException if neither the directory nor the ZIP can be read
      */
     public static Repository open(Path live) throws IOException {
-        if (Files.exists(live)) {
+        if (Files.exists(live) && !isArchived(live)) {
             return new FileRepository(live.toFile());
         }
         return ArchivedGitRepository.open(zipPath(live));
@@ -319,9 +325,12 @@ public final class RepositoryArchive {
      * <p>
      * The directory is renamed first. Deleting it file by file can stop half way, and a partial directory next to the complete ZIP would be mistaken for the repository.
      * After the rename nothing can write to the directory anymore: a push that is still running fails, because its files are gone. A push that finished between the
-     * comparison and the rename moved a ref, so the renamed directory is compared to the ZIP again. If they differ, the directory is put back and the ZIP is dropped, and
-     * the repository is archived with that push another night. Otherwise the repository is archived, and what the delete leaves behind is a staging directory that the
-     * nightly job removes.
+     * comparison and the rename moved a ref, so the renamed directory is compared to the ZIP again. If they differ or cannot be compared, the directory is put back and
+     * the ZIP is dropped, and the repository is archived with that push another night. Otherwise the repository is archived, and what the delete leaves behind is a
+     * staging directory that the nightly job removes.
+     * <p>
+     * Until it is compared, the renamed directory can hold the only copy of a push. It therefore has a name of its own, and {@link #recover(Path)} finishes the comparison
+     * if the server stops in between. Only a directory that was compared gets the name of a staging directory, which is deleted without a look at its content.
      *
      * @param live the repository directory
      * @param zip  the visible ZIP of the repository
@@ -329,20 +338,67 @@ public final class RepositoryArchive {
      * @throws IOException if the file system fails
      */
     static boolean removeArchivedDirectory(Path live, Path zip) throws IOException {
-        var trash = live.resolveSibling(live.getFileName() + STAGING_INFIX + UUID.randomUUID());
-        if (!TempFileUtilService.publishIfAbsent(live, trash)) {
+        var unverified = live.resolveSibling(live.getFileName() + UNVERIFIED_INFIX + UUID.randomUUID());
+        if (!TempFileUtilService.publishIfAbsent(live, unverified)) {
             throw new IOException("Cannot move " + live + " away");
         }
-        if (matchesRepository(trash, zip)) {
-            deleteDirectory(trash);
-            return true;
+        return finishArchiving(unverified, live, zip);
+    }
+
+    /**
+     * Whether the path is a repository directory that was moved away while its repository was archived and is not compared to the ZIP yet.
+     *
+     * @param path a path in the folder of a project
+     * @return true if {@link #recover(Path)} has to look at it
+     */
+    public static boolean isUnverifiedDirectory(Path path) {
+        return UNVERIFIED_NAME.matcher(path.getFileName().toString()).matches();
+    }
+
+    /**
+     * Finishes the archiving of a repository that was interrupted after its directory was moved away: the directory is removed if the ZIP holds the same, and becomes the
+     * repository again otherwise. If the repository was reopened from the ZIP in the meantime, the directory is kept, because it may hold a push that the repository
+     * does not have.
+     *
+     * @param unverified the directory that was moved away, see {@link #isUnverifiedDirectory(Path)}
+     * @throws IOException if the file system fails or the directory has to be looked at by an administrator, it is kept in both cases
+     */
+    public static void recover(Path unverified) throws IOException {
+        var name = UNVERIFIED_NAME.matcher(unverified.getFileName().toString());
+        if (!name.matches()) {
+            throw new IllegalArgumentException(unverified + " is not the directory of an interrupted archiving");
+        }
+        var live = unverified.resolveSibling(name.group(1));
+        var zip = zipPath(live);
+        discardIfNotARepository(live, zip);
+        if (Files.exists(live)) {
+            throw new IOException("The repository " + live + " was reopened before its archiving was finished, its former directory " + unverified + " is kept");
+        }
+        finishArchiving(unverified, live, zip);
+    }
+
+    private static boolean finishArchiving(Path unverified, Path live, Path zip) throws IOException {
+        IOException failure = null;
+        try {
+            if (Files.exists(zip) && matchesRepository(unverified, zip)) {
+                // Renamed once more before it is deleted: a directory that is deleted only in part must not be taken for one that still has to be compared
+                discard(unverified);
+                return true;
+            }
+        }
+        catch (IOException e) {
+            // A directory that cannot be compared is put back like one that differs, it is the repository as it was before the archiving
+            failure = e;
         }
         // What a running push created at the old place after the rename is not a repository and is in the way
         discard(live);
-        if (!TempFileUtilService.publishIfAbsent(trash, live)) {
-            throw new IOException("Cannot put " + live + " back, the repository is in " + trash);
+        if (!TempFileUtilService.publishIfAbsent(unverified, live)) {
+            throw new IOException("Cannot put " + live + " back, the repository is in " + unverified);
         }
-        Files.delete(zip);
+        Files.deleteIfExists(zip);
+        if (failure != null) {
+            throw failure;
+        }
         return false;
     }
 
