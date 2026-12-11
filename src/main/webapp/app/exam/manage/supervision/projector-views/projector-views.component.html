@@ -5,7 +5,7 @@
 <ng-template titleBarActions>
     <div class="projector-views-room">
         <label class="projector-views-room-label" for="supervisionRoom">{{ 'artemisApp.examSupervision.yourRoom' | artemisTranslate }}</label>
-        @if (loading() || rooms().length > 0) {
+        @if (showLoading() || rooms().length > 0) {
             <tumaet-ui-select
                 class="projector-views-room-select"
                 data-testid="supervision-room-select"
@@ -22,7 +22,7 @@
     </div>
 </ng-template>
 
-@if (loading()) {
+@if (showLoading()) {
     <div class="projector-views-state" data-testid="projector-views-loading">
         <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
     </div>

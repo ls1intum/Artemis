@@ -79,6 +79,13 @@ export class ProjectorViewsComponent {
     protected readonly rooms = computed(() => this.context()?.rooms ?? []);
     /** The options of the room select; the composed label is built here because the select renders one property. */
     protected readonly roomOptions = computed(() => this.rooms().map((room) => ({ id: room.id, label: `${room.roomNumber} · ${room.name}` })));
+    /**
+     * Whether the page shows the loading state instead of its content.
+     *
+     * Only the first request does: a refetch after a reconnect keeps the rooms and the seating-plan card on screen,
+     * so the identifier and the seconds the user chose survive it.
+     */
+    protected readonly showLoading = computed(() => this.loading() && this.context() === undefined);
     /** The room of the current selection, absent for an exam without rooms. */
     protected readonly selectedRoom = computed(() => this.rooms().find((room) => room.id === this.selectedRoomId()));
     /** The translation key of the current load failure, absent while the page loads or shows the rooms. */

@@ -284,6 +284,25 @@ describe('ProjectorViewsComponent', () => {
         expect(page().selectedRoomId()).toBe(7);
     });
 
+    it('should keep the card and its choices on screen while the refetch after a reconnect runs', () => {
+        createPage();
+        card()!.identifier.set('REGISTRATION_NUMBER');
+        const refetch = new Subject<ExamSupervisionContext>();
+        api.getSupervisionContext.mockReturnValue(refetch);
+
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(query('projector-views-loading')).toBeNull();
+        expect(card()!.identifier()).toBe('REGISTRATION_NUMBER');
+
+        refetch.next(contextOf([ROOM, OTHER_ROOM]));
+        fixture!.detectChanges();
+        expect(card()!.identifier()).toBe('REGISTRATION_NUMBER');
+    });
+
     it('should refetch the context after a reconnect and keep the remembered room', () => {
         createPage();
 

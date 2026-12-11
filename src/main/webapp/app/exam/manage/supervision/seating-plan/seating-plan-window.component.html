@@ -1,5 +1,5 @@
 <jhi-projector-frame>
-    @if (loading()) {
+    @if (showLoading()) {
         <section class="seating-plan-window-state" data-testid="seating-plan-loading">
             <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
         </section>
