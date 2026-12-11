@@ -1088,6 +1088,21 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/videosource/courses/{courseId}/binding/approval:
+    post:
+      tags: [gocast-integration]
+      operationId: startApproval
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GocastApprovalStart'}
   /api/tutorialgroup/courses/{courseId}/tutorial-groups:
     get:
       tags: [tutorial-group]
@@ -2669,6 +2684,31 @@ paths:
         required: true
         schema: {type: integer, format: int64}
       - name: sessionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
+  /api/videosource/courses/{courseId}/binding:
+    get:
+      tags: [gocast-integration]
+      operationId: getBinding
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GocastBinding'}
+    delete:
+      tags: [gocast-integration]
+      operationId: unlink
+      parameters:
+      - name: courseId
         in: path
         required: true
         schema: {type: integer, format: int64}
@@ -8943,6 +8983,12 @@ components:
         pendingCount: {type: integer, format: int64, description: 'For a request of
             the flagged items, how many of them across all pages await a decision'}
       required: [competencies, items, totalCount]
+    GocastApprovalStart:
+      type: object
+      properties:
+        approvalUrl: {type: string}
+        expiresAt: {type: string, format: date-time}
+      required: [approvalUrl, expiresAt]
     TutorialGroupStudentImportData:
       type: object
       properties:
@@ -9246,6 +9292,20 @@ components:
         isTutorialLecture: {type: boolean}
         channelName: {type: string}
         course: {$ref: '#/components/schemas/SimpleLectureCourse'}
+    GocastBinding:
+      type: object
+      properties:
+        available: {type: boolean}
+        status:
+          type: string
+          enum: [UNLINKED, PENDING, EXPIRED, ACTIVE, REVOKED]
+        courseId: {type: integer, format: int64}
+        courseName: {type: string}
+        courseSlug: {type: string}
+        courseVisibility: {type: string}
+        expiresAt: {type: string, format: date-time}
+        upstreamUnavailable: {type: boolean}
+      required: [available, status, upstreamUnavailable]
     Channel:
       type: object
       properties:
