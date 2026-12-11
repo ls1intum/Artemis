@@ -65,4 +65,20 @@ public class QuizQuestionPoolFigureDescription extends DomainObject {
     public List<String> getSentences() {
         return sentences;
     }
+
+    /**
+     * Equal when both are the same row, as {@link DomainObject} defines it. The page and its sentences are the description's content, not its identity, so they take no part.
+     */
+    @Override
+    public boolean equals(Object obj) {
+        return super.equals(obj);
+    }
+
+    /**
+     * The hash code of the row's id, consistent with {@link #equals(Object)}.
+     */
+    @Override
+    public int hashCode() {
+        return super.hashCode();
+    }
 }

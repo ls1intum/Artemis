@@ -100,7 +100,7 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
         unit.setId(4L);
         unit.setName("Testing Patterns I");
         // the build reconciled the unit with the material it screens, and the material was not screened yet
-        lenient().when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-1", null)));
+        lenient().when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(poolUnit("fp-1", null)));
         lenient().when(lectureUnitRepository.updateScreening(eq(5L), eq(4L), eq("fp-1"), any(), any())).thenReturn(1);
     }
 
@@ -112,7 +112,7 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
     @Test
     void screeningOf_returnsAStoredScreeningWithoutAsking() {
         QuizQuestionPoolScreening stored = new QuizQuestionPoolScreening(List.of(new Range("p1.1", "p1.2", Category.TITLE, "Screened before.")));
-        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-1", stored)));
+        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(poolUnit("fp-1", stored)));
 
         assertThat(service.screeningOf(course, 7L, unit, MATERIAL, NO_CALLBACK)).isEqualTo(stored);
         verify(chatModel, never()).call(any(Prompt.class));
@@ -123,7 +123,7 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
     void screeningOf_screensMaterialWhoseStoredScreeningBelongsToOtherMaterialAndStoresItFencedOnTheScreenedMaterial() {
         // the instructor edited the unit after the build reconciled it, so the stored screening belongs to the earlier material
         QuizQuestionPoolScreening stored = new QuizQuestionPoolScreening(List.of(new Range("p1.1", "p1.2", Category.TITLE, "Screened before.")));
-        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-0", stored)));
+        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(poolUnit("fp-0", stored)));
         // the record names the earlier material, so the write fenced on the screened material changes nothing
         when(lectureUnitRepository.updateScreening(eq(5L), eq(4L), eq("fp-1"), any(), any())).thenReturn(0);
         answer("{ \"ranges\": [ { \"from\": \"p3.1\", \"to\": \"p3.2\", \"category\": \"OUTLINE\", \"reason\": \"What comes next.\" } ] }");
@@ -286,14 +286,14 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
     }
 
-    private QuizQuestionPoolLectureUnit record(String fingerprint, QuizQuestionPoolScreening screening) {
-        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
-        record.setCourse(course);
-        record.setLectureUnitId(4L);
-        record.setFingerprint(fingerprint);
+    private QuizQuestionPoolLectureUnit poolUnit(String fingerprint, QuizQuestionPoolScreening screening) {
+        QuizQuestionPoolLectureUnit poolUnit = new QuizQuestionPoolLectureUnit();
+        poolUnit.setCourse(course);
+        poolUnit.setLectureUnitId(4L);
+        poolUnit.setFingerprint(fingerprint);
         // the screening is written only through its own update, so the record has no setter for it
-        ReflectionTestUtils.setField(record, "screening", screening);
-        return record;
+        ReflectionTestUtils.setField(poolUnit, "screening", screening);
+        return poolUnit;
     }
 
     private static MaterialLine slide(int page, int line, String text) {

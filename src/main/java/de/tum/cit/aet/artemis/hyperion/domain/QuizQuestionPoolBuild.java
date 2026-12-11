@@ -153,4 +153,21 @@ public class QuizQuestionPoolBuild extends DomainObject {
     public void setFailure(@Nullable String failure) {
         this.failure = failure;
     }
+
+    /**
+     * Equal when both are the same row, as {@link DomainObject} defines it. A build stays the same build while its counts, its end and its failure are written, so these fields
+     * take no part.
+     */
+    @Override
+    public boolean equals(Object obj) {
+        return super.equals(obj);
+    }
+
+    /**
+     * The hash code of the row's id, consistent with {@link #equals(Object)}.
+     */
+    @Override
+    public int hashCode() {
+        return super.hashCode();
+    }
 }

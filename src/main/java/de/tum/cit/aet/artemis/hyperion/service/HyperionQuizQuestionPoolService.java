@@ -239,19 +239,19 @@ public class HyperionQuizQuestionPoolService {
             competencyIds.add(competency.getId());
             titles.put(competency.getId(), competency.getTitle());
         });
-        Map<Long, QuizQuestionPoolLectureUnitSummaryDTO> records = lectureUnitRepository.findSummariesByCourseId(courseId).stream()
-                .collect(Collectors.toMap(QuizQuestionPoolLectureUnitSummaryDTO::lectureUnitId, record -> record, (first, second) -> first));
+        Map<Long, QuizQuestionPoolLectureUnitSummaryDTO> summaries = lectureUnitRepository.findSummariesByCourseId(courseId).stream()
+                .collect(Collectors.toMap(QuizQuestionPoolLectureUnitSummaryDTO::lectureUnitId, summary -> summary, (first, second) -> first));
         Map<Long, QuizQuestionPoolLectureUnitCountDTO> counts = itemRepository.countByLectureUnitForCourse(courseId, QuizQuestionReviewState.APPROVED).stream()
                 .collect(Collectors.toMap(QuizQuestionPoolLectureUnitCountDTO::lectureUnitId, count -> count, (first, second) -> first));
         List<QuizQuestionPoolLectureUnitDTO> units = new ArrayList<>();
         materialService.findGroundableUnits(competencyIds).forEach((competencyId, lectureUnits) -> {
             for (LectureUnit unit : lectureUnits) {
-                QuizQuestionPoolLectureUnitSummaryDTO record = records.get(unit.getId());
+                QuizQuestionPoolLectureUnitSummaryDTO summary = summaries.get(unit.getId());
                 QuizQuestionPoolLectureUnitCountDTO count = counts.get(unit.getId());
-                List<Integer> testablePages = record == null ? null : record.testablePages();
+                List<Integer> testablePages = summary == null ? null : summary.testablePages();
                 units.add(new QuizQuestionPoolLectureUnitDTO(competencyId, titles.get(competencyId), unit.getId(), unit.getName(),
-                        unit.getLecture() != null ? unit.getLecture().getTitle() : null, record != null && record.excluded(), count != null && count.materialChanged() > 0,
-                        count == null ? 0 : count.total().intValue(), count == null ? 0 : count.approved().intValue(), record == null ? null : record.lastBuiltAt(),
+                        unit.getLecture() != null ? unit.getLecture().getTitle() : null, summary != null && summary.excluded(), count != null && count.materialChanged() > 0,
+                        count == null ? 0 : count.total().intValue(), count == null ? 0 : count.approved().intValue(), summary == null ? null : summary.lastBuiltAt(),
                         testablePages == null ? null : testablePages.size()));
             }
         });

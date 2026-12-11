@@ -170,7 +170,7 @@ public class HyperionQuizQuestionPoolPlanService {
     public int enqueue(Course course, HyperionCourseSettings settings) {
         CourseCompetencyApi api = courseCompetencyApi.orElseThrow(() -> new ApiConditionNotPresentException(CourseCompetencyApi.class, "artemis.atlas.enabled"));
         List<Long> competencyIds = api.findAllForCourse(course.getId()).stream().map(CourseCompetency::getId).sorted().toList();
-        Map<Long, QuizQuestionPoolLectureUnit> records = lectureUnitRepository.findAllByCourseId(course.getId()).stream()
+        Map<Long, QuizQuestionPoolLectureUnit> poolUnits = lectureUnitRepository.findAllByCourseId(course.getId()).stream()
                 .collect(Collectors.toMap(QuizQuestionPoolLectureUnit::getLectureUnitId, Function.identity(), (first, second) -> first));
         ZonedDateTime now = ZonedDateTime.now();
         Map<Long, List<Long>> unitIdsByCompetency = new LinkedHashMap<>();
@@ -180,9 +180,9 @@ public class HyperionQuizQuestionPoolPlanService {
             List<Long> unitIds = new ArrayList<>();
             for (LectureUnit unit : entry.getValue()) {
                 if (reconciled.add(unit.getId())) {
-                    reconciliations.merge(reconcile(course, unit, records, now), 1, Integer::sum);
+                    reconciliations.merge(reconcile(course, unit, poolUnits, now), 1, Integer::sum);
                 }
-                if (!records.get(unit.getId()).isExcluded()) {
+                if (!poolUnits.get(unit.getId()).isExcluded()) {
                     unitIds.add(unit.getId());
                 }
             }
@@ -190,12 +190,12 @@ public class HyperionQuizQuestionPoolPlanService {
                 unitIdsByCompetency.put(entry.getKey(), unitIds);
             }
         }
-        for (QuizQuestionPoolLectureUnit record : records.values()) {
-            if (!reconciled.contains(record.getLectureUnitId()) && record.getId() != null && !record.isExcluded() && record.getFingerprint() != null) {
-                reconciliations.merge(reconcileRemovedMaterial(course, record.getLectureUnitId(), now), 1, Integer::sum);
+        for (QuizQuestionPoolLectureUnit poolUnit : poolUnits.values()) {
+            if (!reconciled.contains(poolUnit.getLectureUnitId()) && poolUnit.getId() != null && !poolUnit.isExcluded() && poolUnit.getFingerprint() != null) {
+                reconciliations.merge(reconcileRemovedMaterial(course, poolUnit.getLectureUnitId(), now), 1, Integer::sum);
             }
         }
-        lectureUnitRepository.saveAll(records.values().stream().filter(record -> record.getId() == null).toList());
+        lectureUnitRepository.saveAll(poolUnits.values().stream().filter(poolUnit -> poolUnit.getId() == null).toList());
         Map<Cell, Integer> targets = planCells(unitIdsByCompetency, languageOf(course), settings);
         Map<Cell, QuizQuestionPoolCellCountDTO> existingByCell = countsByCell(course.getId());
         List<QuizQuestionPoolItem> created = new ArrayList<>();
@@ -269,34 +269,34 @@ public class HyperionQuizQuestionPoolPlanService {
 
     /**
      * Compares one lecture unit with the record of its last build and applies the consequences to the pool. A missing record is created
-     * in {@code records}, unsaved, for the caller to insert; an existing one is updated through
+     * in {@code poolUnits}, unsaved, for the caller to insert; an existing one is updated through
      * {@link QuizQuestionPoolLectureUnitRepository#updateBuildState}, or {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial} once the
      * questions of changed material are replaced, both leaving the exclusion an instructor may change meanwhile untouched.
      */
-    private Reconciliation reconcile(Course course, LectureUnit unit, Map<Long, QuizQuestionPoolLectureUnit> records, ZonedDateTime now) {
+    private Reconciliation reconcile(Course course, LectureUnit unit, Map<Long, QuizQuestionPoolLectureUnit> poolUnits, ZonedDateTime now) {
         long unitId = unit.getId();
-        QuizQuestionPoolLectureUnit record = records.get(unitId);
-        if (record == null) {
-            record = new QuizQuestionPoolLectureUnit();
-            record.setCourse(course);
-            record.setLectureUnitId(unitId);
-            record.setFingerprint(materialService.fingerprintOf(unit, null));
-            record.setLastBuiltAt(now);
-            record.setUpdatedAt(now);
-            records.put(unitId, record);
+        QuizQuestionPoolLectureUnit poolUnit = poolUnits.get(unitId);
+        if (poolUnit == null) {
+            poolUnit = new QuizQuestionPoolLectureUnit();
+            poolUnit.setCourse(course);
+            poolUnit.setLectureUnitId(unitId);
+            poolUnit.setFingerprint(materialService.fingerprintOf(unit, null));
+            poolUnit.setLastBuiltAt(now);
+            poolUnit.setUpdatedAt(now);
+            poolUnits.put(unitId, poolUnit);
             return Reconciliation.NEW;
         }
-        if (record.isExcluded()) {
+        if (poolUnit.isExcluded()) {
             itemRepository.deleteAllByLectureUnitExceptReviewState(course.getId(), unitId, QuizQuestionReviewState.APPROVED);
             return Reconciliation.EXCLUDED;
         }
-        String fingerprint = materialService.fingerprintOf(unit, record.getFingerprint());
+        String fingerprint = materialService.fingerprintOf(unit, poolUnit.getFingerprint());
         Reconciliation reconciliation = Reconciliation.UNCHANGED;
-        if (record.getFingerprint() == null) {
+        if (poolUnit.getFingerprint() == null) {
             reconciliation = Reconciliation.NEW;
         }
         // a fingerprint in the form of an earlier version that still describes the unit's material is brought to the current form below
-        else if (!fingerprint.equals(record.getFingerprint()) && !materialService.isEarlierFingerprint(record.getFingerprint(), fingerprint)) {
+        else if (!fingerprint.equals(poolUnit.getFingerprint()) && !materialService.isEarlierFingerprint(poolUnit.getFingerprint(), fingerprint)) {
             reconciliation = Reconciliation.CHANGED;
         }
         if (reconciliation == Reconciliation.CHANGED) {

@@ -656,11 +656,11 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldStoreTheAnalysisOfALectureUnitOnlyOnTheMaterialItWasMadeFrom() {
-        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
-        record.setCourse(courseRepository.findByIdElseThrow(courseId));
-        record.setLectureUnitId(firstTextUnit.getId());
-        record.setFingerprint("text:current");
-        lectureUnitRepository.save(record);
+        QuizQuestionPoolLectureUnit poolUnit = new QuizQuestionPoolLectureUnit();
+        poolUnit.setCourse(courseRepository.findByIdElseThrow(courseId));
+        poolUnit.setLectureUnitId(firstTextUnit.getId());
+        poolUnit.setFingerprint("text:current");
+        lectureUnitRepository.save(poolUnit);
         long unitId = firstTextUnit.getId();
         QuizQuestionPoolScreening screening = new QuizQuestionPoolScreening(List.of(new Range("l1", "l1", Category.TITLE, "The title.")));
         ZonedDateTime now = ZonedDateTime.now();
@@ -692,11 +692,11 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldKeepTheFigureDescriptionsOfALectureUnitOnlyForTheMaterialItsRecordNames() {
         Course course = courseRepository.findByIdElseThrow(courseId);
         long unitId = slideDeckUnit.getId();
-        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
-        record.setCourse(course);
-        record.setLectureUnitId(unitId);
-        record.setFingerprint("video:current");
-        lectureUnitRepository.save(record);
+        QuizQuestionPoolLectureUnit poolUnit = new QuizQuestionPoolLectureUnit();
+        poolUnit.setCourse(course);
+        poolUnit.setLectureUnitId(unitId);
+        poolUnit.setFingerprint("video:current");
+        lectureUnitRepository.save(poolUnit);
         figureDescriptionRepository.save(new QuizQuestionPoolFigureDescription(course, unitId, "video:current", 1, List.of("A loop runs three times.")));
         figureDescriptionRepository.save(new QuizQuestionPoolFigureDescription(course, unitId, "video:current", 2, List.of()));
         // a page that a build which read the material before it changed described after the change
