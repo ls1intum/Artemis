@@ -1,0 +1,41 @@
+@if (isLoading()) {
+    <div class="flex justify-center p-4">
+        <tumaet-ui-progress-spinner [ariaLabel]="'artemisApp.interactiveSlides.loading' | artemisTranslate" />
+    </div>
+} @else if (loadFailed()) {
+    <div class="flex flex-col gap-2 p-2" data-testid="interactive-slides-error">
+        <tumaet-ui-message severity="error" [text]="'artemisApp.interactiveSlides.loadFailed' | artemisTranslate" />
+        <div>
+            <button tumAetUiButton type="button" variant="outlined" size="small" data-testid="interactive-slides-retry" (click)="reload()">
+                {{ 'artemisApp.interactiveSlides.reload' | artemisTranslate }}
+            </button>
+        </div>
+    </div>
+} @else if (slides(); as current) {
+    <section class="flex flex-col gap-2" data-testid="interactive-slides-viewer">
+        <div class="relative h-[70vh] min-h-96 w-full overflow-hidden rounded border border-(--border-color)">
+            <!--
+                The sandbox repeats the policy the server sends with every file: scripts may run, but the frame has an opaque origin. Never add
+                allow-same-origin: it would give lecturer-supplied code the session of the student.
+            -->
+            <iframe
+                class="absolute inset-0 h-full w-full border-0"
+                data-testid="interactive-slides-frame"
+                [src]="current.url | safeResourceUrl"
+                [title]="title() || ('artemisApp.interactiveSlides.frameTitle' | artemisTranslate)"
+                sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+                referrerpolicy="no-referrer"
+                allow="fullscreen"
+                loading="lazy"
+            ></iframe>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a tumAetUiButton variant="outlined" size="small" target="_blank" rel="noopener noreferrer" data-testid="interactive-slides-open" [href]="current.url">
+                {{ 'artemisApp.interactiveSlides.openInNewTab' | artemisTranslate }}
+            </a>
+            <button tumAetUiButton type="button" variant="text" size="small" data-testid="interactive-slides-reload" (click)="reload()">
+                {{ 'artemisApp.interactiveSlides.reload' | artemisTranslate }}
+            </button>
+        </div>
+    </section>
+}

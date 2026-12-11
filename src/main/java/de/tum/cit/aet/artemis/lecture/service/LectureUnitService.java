@@ -64,10 +64,13 @@ public class LectureUnitService {
 
     private final ApplicationEventPublisher applicationEventPublisher;
 
+    private final InteractiveSlidesService interactiveSlidesService;
+
     public LectureUnitService(LectureUnitRepository lectureUnitRepository, LectureRepository lectureRepository, LectureUnitCompletionRepository lectureUnitCompletionRepository,
             FileService fileService, Optional<CompetencyProgressApi> competencyProgressApi, Optional<CourseCompetencyApi> courseCompetencyApi,
             Optional<CompetencyRepositoryApi> competencyRepositoryApi, Optional<CompetencyRelationApi> competencyRelationApi,
-            Optional<LectureContentProcessingApi> contentProcessingApi, ApplicationEventPublisher applicationEventPublisher) {
+            Optional<LectureContentProcessingApi> contentProcessingApi, ApplicationEventPublisher applicationEventPublisher, InteractiveSlidesService interactiveSlidesService) {
+        this.interactiveSlidesService = interactiveSlidesService;
         this.lectureUnitRepository = lectureUnitRepository;
         this.lectureRepository = lectureRepository;
         this.lectureUnitCompletionRepository = lectureUnitCompletionRepository;
@@ -190,6 +193,11 @@ public class LectureUnitService {
         // Creating a new list of lecture units without the one we want to remove
         lecture.removeLectureUnitById(lectureUnit.getId());
         lectureRepository.save(lecture);
+
+        if (lectureUnitToDelete instanceof AttachmentVideoUnit attachmentVideoUnit) {
+            // The row goes with the unit by cascade, the files of the bundle do not. This runs after the unit is gone, so a failed deletion keeps the slides.
+            interactiveSlidesService.removeOfDeletedUnit(attachmentVideoUnit.getId());
+        }
 
         if (!(lectureUnitToDelete instanceof ExerciseUnit)) {
             // update associated competency progress objects

@@ -1,0 +1,105 @@
+<section class="mt-6 flex flex-col gap-3 rounded border border-(--border-color) p-4" data-testid="interactive-slides-upload">
+    <h3>{{ 'artemisApp.interactiveSlides.manage.title' | artemisTranslate }}</h3>
+    <p class="m-0 text-sm text-muted-color">{{ 'artemisApp.interactiveSlides.manage.description' | artemisTranslate }}</p>
+    @if (isLoading()) {
+        <tumaet-ui-progress-spinner [ariaLabel]="'artemisApp.interactiveSlides.loading' | artemisTranslate" />
+    } @else if (loadFailed()) {
+        <!-- Without the current state the editor cannot tell an empty unit from a failed request, so nothing can be uploaded or removed until the request succeeds -->
+        <div class="flex flex-col gap-2" data-testid="interactive-slides-error">
+            <tumaet-ui-message severity="error" [text]="'artemisApp.interactiveSlides.loadFailed' | artemisTranslate" />
+            <div>
+                <button tumAetUiButton type="button" variant="outlined" size="small" data-testid="interactive-slides-retry" (click)="retry()">
+                    {{ 'artemisApp.interactiveSlides.reload' | artemisTranslate }}
+                </button>
+            </div>
+        </div>
+    } @else {
+        @if (current(); as slides) {
+            <div class="flex flex-col gap-1" data-testid="interactive-slides-current">
+                <span>
+                    {{
+                        'artemisApp.interactiveSlides.manage.current'
+                            | artemisTranslate
+                                : { files: slides.fileCount, megabytes: ((slides.sizeBytes ?? 0) / 1000000 | number: '1.0-1'), date: (slides.uploadedDate | artemisDate) }
+                    }}
+                </span>
+                @if (slides.entryPath) {
+                    <span class="text-sm text-muted-color">{{ 'artemisApp.interactiveSlides.manage.startPage' | artemisTranslate: { path: slides.entryPath } }}</span>
+                }
+            </div>
+        } @else {
+            <span data-testid="interactive-slides-none">{{ 'artemisApp.interactiveSlides.manage.none' | artemisTranslate }}</span>
+        }
+        <div class="flex flex-col gap-1">
+            <label for="interactive-slides-entry-path" class="font-bold">{{ 'artemisApp.interactiveSlides.manage.entryPath' | artemisTranslate }}</label>
+            <input
+                #entryPathInput
+                id="interactive-slides-entry-path"
+                type="text"
+                class="max-w-md rounded border border-(--border-color) px-2 py-1"
+                data-testid="interactive-slides-entry-path"
+                maxlength="255"
+                autocomplete="off"
+                spellcheck="false"
+                [value]="entryPath()"
+                [disabled]="isBusy()"
+                (input)="onEntryPathInput(entryPathInput)"
+            />
+            <span class="text-sm text-muted-color">{{ 'artemisApp.interactiveSlides.manage.entryPathHelp' | artemisTranslate }}</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <label for="interactive-slides-file" hidden>{{ 'artemisApp.interactiveSlides.manage.chooseZip' | artemisTranslate }}</label>
+            <input
+                #picker
+                id="interactive-slides-file"
+                type="file"
+                accept=".zip,application/zip"
+                hidden
+                data-testid="interactive-slides-file"
+                [disabled]="isBusy()"
+                (change)="choose(picker)"
+            />
+            @if (file(); as selected) {
+                <span class="min-w-0 break-all" data-testid="interactive-slides-file-name">
+                    {{ selected.name }}
+                    <span class="text-muted-color"
+                        >({{ (selected.size >= 1_000_000 ? selected.size / 1_000_000 : selected.size / 1000) | number: '1.0-1' }}
+                        {{ selected.size >= 1_000_000 ? 'MB' : 'kB' }})</span
+                    >
+                </span>
+                <button tumAetUiButton type="button" severity="danger" variant="text" size="small" [disabled]="isBusy()" (click)="clearFile()">
+                    {{ 'artemisApp.interactiveSlides.manage.removeFile' | artemisTranslate }}
+                </button>
+            }
+            <button tumAetUiButton type="button" variant="outlined" size="small" data-testid="interactive-slides-choose" [disabled]="isBusy()" (click)="picker.click()">
+                {{ 'artemisApp.interactiveSlides.manage.chooseZip' | artemisTranslate }}
+            </button>
+            <button tumAetUiButton type="button" size="small" data-testid="interactive-slides-upload-button" [disabled]="!file() || isBusy()" (click)="upload()">
+                {{ (current() ? 'artemisApp.interactiveSlides.manage.replace' : 'artemisApp.interactiveSlides.manage.upload') | artemisTranslate }}
+            </button>
+            @if (current()) {
+                <button
+                    tumAetUiButton
+                    type="button"
+                    severity="danger"
+                    variant="outlined"
+                    size="small"
+                    data-testid="interactive-slides-remove"
+                    [disabled]="isBusy()"
+                    (click)="confirmRemoval()"
+                >
+                    {{ 'artemisApp.interactiveSlides.manage.remove' | artemisTranslate }}
+                </button>
+            }
+            @if (isBusy()) {
+                <tumaet-ui-progress-spinner [ariaLabel]="'artemisApp.interactiveSlides.manage.working' | artemisTranslate" />
+            }
+        </div>
+        @if (invalidFile()) {
+            <tumaet-ui-message severity="error" [text]="'artemisApp.interactiveSlides.manage.invalidFile' | artemisTranslate" />
+        }
+        @if (uploadedNow()) {
+            <tumaet-ui-message severity="success" [text]="'artemisApp.interactiveSlides.manage.uploaded' | artemisTranslate" />
+        }
+    }
+</section>

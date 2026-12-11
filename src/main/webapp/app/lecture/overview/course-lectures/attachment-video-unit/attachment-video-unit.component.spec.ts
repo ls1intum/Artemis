@@ -6,8 +6,9 @@ import { AttachmentType } from 'app/lecture/shared/entities/attachment.model';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { By } from '@angular/platform-browser';
-import { MockComponent, MockProvider } from 'ng-mocks';
+import { MockComponent, MockProvider, ngMocks } from 'ng-mocks';
 import { PdfViewerComponent } from 'app/lecture/shared/pdf-viewer/pdf-viewer.component';
+import { InteractiveSlidesViewerComponent } from 'app/lecture/overview/course-lectures/interactive-slides/interactive-slides-viewer.component';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -101,10 +102,11 @@ describe('AttachmentVideoUnitComponent', () => {
             // viewer purely through its public input/output contract (and override `pdfViewer` where needed).
             // The Iris sidebar's chatbot goes the same way — it renders as soon as a test enables Iris and opens
             // the combined view, and it drives the whole Iris chat stack, which this TestBed does not provide.
-            // The Iris specs cover the chat itself.
+            // The Iris specs cover the chat itself. The interactive slides viewer asks the server for the slides of the unit
+            // as soon as it is created, which these tests do not expect; its own spec covers that request.
             .overrideComponent(AttachmentVideoUnitComponent, {
-                remove: { imports: [PdfViewerComponent, LectureChatbotComponent] },
-                add: { imports: [MockComponent(PdfViewerComponent), MockComponent(LectureChatbotComponent)] },
+                remove: { imports: [PdfViewerComponent, LectureChatbotComponent, InteractiveSlidesViewerComponent] },
+                add: { imports: [MockComponent(PdfViewerComponent), MockComponent(LectureChatbotComponent), MockComponent(InteractiveSlidesViewerComponent)] },
             })
             .compileComponents();
 
@@ -127,6 +129,19 @@ describe('AttachmentVideoUnitComponent', () => {
 
     it('should initialize', () => {
         expect(component).toBeTruthy();
+    });
+
+    it('passes the unit to the viewer of its interactive slides, which loads them only when the unit is open', () => {
+        fixture.componentRef.setInput('lectureUnit', { ...attachmentVideoUnit, lecture: { id: 5, isTutorialLecture: false } });
+        fixture.detectChanges();
+        // The card renders its content only while it is open.
+        component.lectureUnitCard()!.isCollapsed.set(false);
+        fixture.detectChanges();
+
+        const viewer = ngMocks.find(fixture, InteractiveSlidesViewerComponent).componentInstance;
+        expect(viewer.lectureId()).toBe(5);
+        expect(viewer.unitId()).toBe(attachmentVideoUnit.id);
+        expect(viewer.active()).toBe(true);
     });
 
     it('tracks the fullscreen state on fullscreen change', () => {

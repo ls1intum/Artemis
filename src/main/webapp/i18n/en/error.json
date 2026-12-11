@@ -423,6 +423,21 @@
         "scienceExportMissingEventTypes": "Select at least one event type for the export.",
         "generationBriefRequired": "Enter a brief before generating an exercise without a problem statement.",
         "generationCapacityUnavailable": "Artemis has no free capacity for AI generation right now. Nothing has been generated — try again in a few minutes.",
-        "exerciseGenerationRunning": "Another operation or an unfinished recovery is protecting this exercise. Try again later; contact an administrator if recovery is required."
+        "exerciseGenerationRunning": "Another operation or an unfinished recovery is protecting this exercise. Try again later; contact an administrator if recovery is required.",
+        "interactiveSlidesInvalidArchive": "The file is not a valid zip archive.",
+        "interactiveSlidesZipRequired": "The slides have to be uploaded as a zip archive.",
+        "interactiveSlidesTooManyFiles": "The archive has too many files. At most {{ limit }} files are allowed.",
+        "interactiveSlidesInvalidPath": "The archive contains a path that is not allowed: {{ path }}",
+        "interactiveSlidesUnsupportedFileType": "The archive contains a file of a type that is not served: {{ path }}",
+        "interactiveSlidesTooLargeUnpacked": "The archive is too large when unpacked. At most {{ limitMegabytes }} MB are allowed.",
+        "interactiveSlidesFileTooLarge": "The file {{ path }} is too large when unpacked. At most {{ limitMegabytes }} MB are allowed for a file.",
+        "interactiveSlidesTextFileTooLarge": "The file {{ path }} is too large. Pages, scripts, stylesheets and JSON files may have at most {{ limitMegabytes }} MB.",
+        "interactiveSlidesTooManyBasePaths": "The file {{ path }} uses the base path too often. A page, script, stylesheet or JSON file may contain it at most {{ limit }} times.",
+        "interactiveSlidesDuplicateFile": "The archive contains the same file twice: {{ path }}",
+        "interactiveSlidesMissingStartPage": "The archive has no index.html in its root.",
+        "interactiveSlidesRootAbsoluteUrls": "The start page loads files by an absolute path. Build the slides with the base path {{ basePath }}.",
+        "interactiveSlidesInvalidEntryPath": "The start page is not a plain path inside the archive.",
+        "interactiveSlidesEntryPathMissing": "The start page {{ path }} is not part of the archive.",
+        "interactiveSlidesUnitNotInLecture": "The unit does not belong to the lecture."
     }
 }
