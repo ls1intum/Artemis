@@ -10,4 +10,4 @@
 
 import type { Complaint } from './complaint';
 
-export type GetComplaintBySubmissionId200Response = Array<Complaint> | Complaint;
+export type ComplaintGetComplaintBySubmissionId200Response = Array<Complaint> | Complaint;
