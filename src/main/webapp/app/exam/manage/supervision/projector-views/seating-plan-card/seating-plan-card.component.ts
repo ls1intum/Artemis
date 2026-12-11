@@ -12,6 +12,7 @@ import { pageCount } from 'app/exam/manage/supervision/seating-plan/seating-plan
 import { SECONDS_DEFAULT, SECONDS_MAX, SECONDS_MIN, clampSeconds, isValidSeconds } from 'app/exam/manage/supervision/seating-plan/seating-plan-parameters';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
 import type { ExamSupervisionSeatingPlanIdentifierEnum } from 'app/openapi/model/exam-supervision-seating-plan';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
 /**
  * One selectable identifier of the seating plan, with the translation key of its radio label and, for an identifier
@@ -50,7 +51,16 @@ const PROJECTOR_WINDOW_FEATURES = 'popup=yes,width=1600,height=900';
  */
 @Component({
     selector: 'jhi-seating-plan-card',
-    imports: [FormsModule, ArtemisTranslatePipe, FaIconComponent, TumAetUiButtonDirective, TumAetUiCardComponent, TumAetUiInputNumberComponent, TumAetUiRadioButtonComponent],
+    imports: [
+        FormsModule,
+        ArtemisTranslatePipe,
+        FaIconComponent,
+        HelpIconComponent,
+        TumAetUiButtonDirective,
+        TumAetUiCardComponent,
+        TumAetUiInputNumberComponent,
+        TumAetUiRadioButtonComponent,
+    ],
     templateUrl: './seating-plan-card.component.html',
     styleUrl: './seating-plan-card.component.css',
 })
