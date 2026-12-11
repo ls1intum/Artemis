@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentInstanceReque
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentInstancesBatchCreateDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStatisticsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStudentRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentInstanceRepository;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
@@ -469,13 +470,17 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
 
     /** Stores an instance of the setup presentation for student1 with 5 points directly, like the other concurrency tests. */
     private PresentationAssessmentInstance saveInstanceForStudent1() {
+        return saveInstanceForStudent("student1");
+    }
+
+    private PresentationAssessmentInstance saveInstanceForStudent(String studentSuffix) {
         PresentationAssessmentInstance instance = new PresentationAssessmentInstance();
         instance.setPresentationAssessment(presentationAssessment);
         instance.setPresentationDate(FIXED_DATE);
         instance.setResultPoints(5.0);
         instance.setLanguage("en");
         instance.setMode(PresentationAssessmentMode.IN_PERSON);
-        instance.setStudent(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        instance.setStudent(userUtilService.getUserByLogin(TEST_PREFIX + studentSuffix));
         return presentationAssessmentInstanceRepository.save(instance);
     }
 
@@ -648,6 +653,44 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
         courseUtilService.setPresentationAssessmentsEnabled(course, false);
 
         request.getList(getBaseUrl(course), HttpStatus.FORBIDDEN, PresentationAssessmentDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getPresentationsForStudent_shouldReturnOnlyPresentationsOfTheStudentInTheCourse() throws Exception {
+        PresentationAssessmentInstance ownInstance = saveInstanceForStudent1();
+        ownInstance.setRemark("Clear structure, speak a bit slower");
+        presentationAssessmentInstanceRepository.save(ownInstance);
+        saveInstanceForStudent("student2");
+
+        List<StudentPresentationAssessmentDTO> result = request.getList(getBaseUrl(course) + "/for-student", HttpStatus.OK, StudentPresentationAssessmentDTO.class);
+
+        assertThat(result).singleElement().satisfies(presentation -> {
+            assertThat(presentation.instanceId()).isEqualTo(ownInstance.getId());
+            assertThat(presentation.presentationAssessment().id()).isEqualTo(presentationAssessment.getId());
+            assertThat(presentation.presentationAssessment().title()).isEqualTo(presentationAssessment.getTitle());
+            assertThat(presentation.presentationAssessment().maxPoints()).isEqualTo(presentationAssessment.getMaxPoints());
+            assertThat(presentation.resultPoints()).isEqualTo(ownInstance.getResultPoints());
+            assertThat(presentation.mode()).isEqualTo(PresentationAssessmentMode.IN_PERSON);
+            assertThat(presentation.remark()).isEqualTo("Clear structure, speak a bit slower");
+        });
+        assertThat(request.getList(getBaseUrl(otherCourse) + "/for-student", HttpStatus.OK, StudentPresentationAssessmentDTO.class)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getPresentationsForStudent_withFeatureDisabled_shouldReturnForbidden() throws Exception {
+        featureToggleService.disableFeature(Feature.PresentationAssessments);
+
+        request.getList(getBaseUrl(course) + "/for-student", HttpStatus.FORBIDDEN, StudentPresentationAssessmentDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getPresentationsForStudent_withCourseSettingDisabled_shouldReturnForbidden() throws Exception {
+        courseUtilService.setPresentationAssessmentsEnabled(course, false);
+
+        request.getList(getBaseUrl(course) + "/for-student", HttpStatus.FORBIDDEN, StudentPresentationAssessmentDTO.class);
     }
 
     @Test

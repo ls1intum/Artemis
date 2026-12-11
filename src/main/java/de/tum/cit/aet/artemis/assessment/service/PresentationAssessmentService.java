@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentRequestDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStatisticsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStudentRowDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationRubricRatingDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentInstanceRepository;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentRepository;
 import de.tum.cit.aet.artemis.assessment.repository.PresentationAssessmentWriteRepository.PresentationRubricChanges;
@@ -99,6 +100,17 @@ public class PresentationAssessmentService {
         if (courseConfigurationRepository.findPresentationAssessmentsEnabledByCourseId(courseId).filter(Boolean::booleanValue).isEmpty()) {
             throw new AccessForbiddenException("Presentation assessments are disabled for this course.");
         }
+    }
+
+    /**
+     * Loads the presentations of the requesting user in the course.
+     *
+     * @param courseId the course id
+     * @return the presentations of the user, earliest first
+     */
+    public List<StudentPresentationAssessmentDTO> getPresentationsForStudent(long courseId) {
+        checkPresentationAssessmentsEnabled(courseId);
+        return presentationAssessmentInstanceRepository.findAllOfStudentByCourseId(courseId, userRepository.getUserIdElseThrow());
     }
 
     /**

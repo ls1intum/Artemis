@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.assessment.domain.PresentationAssessmentInstance;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentExportDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStatisticsDTO;
 import de.tum.cit.aet.artemis.assessment.dto.PresentationAssessmentStudentRowDTO;
+import de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject_;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
@@ -100,6 +101,28 @@ public interface PresentationAssessmentInstanceRepository
             WHERE instance.id IN :instanceIds
             """)
     List<PresentationAssessmentStudentRowDTO> findStudentRowsByInstanceIds(@Param("instanceIds") List<Long> instanceIds);
+
+    /**
+     * Loads the presentations of a student in a course, earliest first.
+     *
+     * @param courseId  the course id
+     * @param studentId the id of the student
+     * @return the presentations of the student with their results
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO(
+                assessment.id, assessment.title, assessment.description, assessment.gradingMethod, assessment.maxPoints,
+                assessment.course.id, exercise.id, exercise.title,
+                instance.id, instance.presentationDate, instance.resultPoints, instance.passed, instance.rubricScore,
+                instance.language, instance.mode, instance.location, instance.meetingLink, instance.remark)
+            FROM PresentationAssessmentInstance instance
+                JOIN instance.presentationAssessment assessment
+                LEFT JOIN assessment.exercise exercise
+            WHERE assessment.course.id = :courseId
+                AND instance.student.id = :studentId
+            ORDER BY instance.presentationDate, instance.id
+            """)
+    List<StudentPresentationAssessmentDTO> findAllOfStudentByCourseId(@Param("courseId") long courseId, @Param("studentId") long studentId);
 
     /**
      * Returns course-wide total and assessed instance counts.
