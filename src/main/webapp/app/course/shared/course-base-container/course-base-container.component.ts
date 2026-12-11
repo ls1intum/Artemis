@@ -1,12 +1,14 @@
 import {
     AfterViewInit,
     Component,
+    ElementRef,
     EmbeddedViewRef,
     HostListener,
     OnDestroy,
     OnInit,
     TemplateRef,
     ViewContainerRef,
+    afterRenderEffect,
     effect,
     inject,
     signal,
@@ -41,6 +43,7 @@ import { CourseSidebarService } from 'app/course/overview/services/course-sideba
 import { Course, isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
+import { observeCourseBodyFill } from 'app/course/shared/course-base-container/course-body-fill.util';
 
 /**
  * Type guard that checks whether a route-activated component provides a bar control configuration
@@ -116,10 +119,19 @@ export abstract class BaseCourseContainerComponent implements OnInit, OnDestroy,
 
     readonly controlsViewContainer = viewChild('controlsViewContainer', { read: ViewContainerRef });
     readonly controlsViewContainerAsList = viewChildren<ViewContainerRef>('controlsViewContainer');
+    readonly courseBody = viewChild<ElementRef<HTMLElement>>('courseBodyContainer');
 
     protected readonly FeatureToggle = FeatureToggle;
 
     constructor() {
+        // The container sits inside @if blocks, so it can be recreated; the cleanup disconnects the previous observer.
+        afterRenderEffect((onCleanup) => {
+            const courseBody = this.courseBody()?.nativeElement;
+            if (courseBody) {
+                onCleanup(observeCourseBodyFill(courseBody));
+            }
+        });
+
         effect(() => {
             const navEvent = this.navigationEnd();
 
