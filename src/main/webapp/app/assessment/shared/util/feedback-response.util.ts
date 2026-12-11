@@ -60,6 +60,7 @@ export function toFeedback(feedback: FeedbackResponse): Feedback {
         reference: feedback.reference,
         credits: feedback.credits,
         positive: feedback.positive,
+        severity: feedback.severity,
         type: feedback.type ? feedbackTypeByResponse[feedback.type] : undefined,
         gradingInstruction: instruction && {
             id: instruction.id,

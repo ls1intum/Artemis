@@ -25,8 +25,8 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
+import de.tum.cit.aet.artemis.programming.dto.ResultResponseDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingResultMapper;
 
 /**
  * This service is responsible for sending websocket notifications about results: that a new result got created, and that an assessor lost the lock of an assessment.
@@ -79,7 +79,7 @@ public class ResultWebsocketService {
         }
 
         // Send to tutors, instructors and admins
-        websocketMessagingService.sendMessage(EXERCISE_RESULTS.at(participation.getExercise().getId()), ProgrammingResultMapper.of(result));
+        websocketMessagingService.sendMessage(EXERCISE_RESULTS.at(participation.getExercise().getId()), ResultResponseDTO.of(result));
     }
 
     /**
@@ -112,14 +112,14 @@ public class ResultWebsocketService {
         if (isAutomaticAssessmentOrDueDateOver && !isAfterExamEnd) {
             var students = studentParticipation.getStudents();
 
-            var resultDTO = ProgrammingResultMapper.of(result);
+            var resultDTO = ResultResponseDTO.of(result);
             // An instructor conducting an exam test run simulates a student and must see what the student exam shows, see ResultService#filterSensitiveInformationIfNecessary
             boolean isExamTestRun = studentParticipation.isTestRun() && exercise.isExamExercise();
             students.stream().filter(student -> !isExamTestRun && authCheckService.isAtLeastTeachingAssistantForExercise(exercise, student))
                     .forEach(user -> websocketMessagingService.sendMessageToUser(user.getLogin(), NEW_RESULTS.at(), resultDTO));
 
             var filteredFeedback = result.createFilteredFeedbacks(!isWorkingPeriodOver, exercise);
-            var filteredFeedbackResultDTO = ProgrammingResultMapper.of(result, filteredFeedback);
+            var filteredFeedbackResultDTO = ResultResponseDTO.of(result, filteredFeedback);
 
             students.stream().filter(student -> isExamTestRun || !authCheckService.isAtLeastTeachingAssistantForExercise(exercise, student))
                     .forEach(user -> websocketMessagingService.sendMessageToUser(user.getLogin(), NEW_RESULTS.at(), filteredFeedbackResultDTO));

@@ -8323,6 +8323,9 @@ components:
         filePath: {type: string}
         lineStart: {type: integer, format: int32}
         lineEnd: {type: integer, format: int32}
+        severity:
+          type: string
+          enum: [high, medium, low]
     Slide:
       type: object
       properties:
@@ -9628,6 +9631,9 @@ components:
           enum: [ALWAYS, AFTER_DUE_DATE, NEVER]
         gradingInstruction: {$ref: '#/components/schemas/GradingInstruction'}
         testCase: {$ref: '#/components/schemas/TestCase'}
+        severity:
+          type: string
+          enum: [high, medium, low]
     PresentationAssessmentStudent:
       type: object
       properties:
