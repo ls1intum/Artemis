@@ -208,6 +208,68 @@ class RepositoryArchiveTest {
     }
 
     @Test
+    void archivingIsTakenBackWhenARefMovedAfterTheZipWasCompared() throws Exception {
+        var live = temp.resolve("pushed.git");
+        var tip = createBareRepository(live);
+        RepositoryArchive.archive(live);
+        var zipBackup = temp.resolve("before-push.zip");
+        FileUtils.copyFile(RepositoryArchive.zipPath(live).toFile(), zipBackup.toFile());
+        RepositoryArchive.reopen(live);
+        // A push that was let in before the ZIP became visible finishes after the ZIP was compared to the directory
+        FileUtils.copyFile(zipBackup.toFile(), RepositoryArchive.zipPath(live).toFile());
+        try (var git = Git.open(live.toFile())) {
+            var update = git.getRepository().updateRef("refs/heads/pushed");
+            update.setNewObjectId(tip);
+            update.update();
+        }
+
+        assertThat(RepositoryArchive.removeArchivedDirectory(live, RepositoryArchive.zipPath(live))).isFalse();
+
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().exactRef("refs/heads/pushed")).isNotNull();
+        }
+        assertThat(temp.toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
+        // The repository is archived with the push the next time
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        try (var archived = RepositoryArchive.open(live)) {
+            assertThat(archived.exactRef("refs/heads/pushed")).isNotNull();
+        }
+    }
+
+    @Test
+    void repairKeepsTheArchiveWhenTheDirectoryIsNotARepository() throws Exception {
+        var live = temp.resolve("leftover.git");
+        var tip = createBareRepository(live);
+        RepositoryArchive.archive(live);
+        // What a push leaves behind that fails because the repository was archived while it was running
+        Files.createDirectories(live.resolve("refs/heads"));
+
+        RepositoryArchive.repair(live);
+
+        assertThat(RepositoryArchive.isArchived(live)).isTrue();
+        try (var archived = RepositoryArchive.open(live)) {
+            assertThat(archived.resolve(Constants.HEAD)).isEqualTo(tip);
+        }
+        assertThat(temp.toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
+    }
+
+    @Test
+    void reopenRestoresTheArchiveWhenTheDirectoryIsNotARepository() throws Exception {
+        var live = temp.resolve("leftover-reopen.git");
+        var tip = createBareRepository(live);
+        RepositoryArchive.archive(live);
+        Files.createDirectories(live.resolve("refs/heads"));
+
+        RepositoryArchive.reopen(live);
+
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().resolve(Constants.HEAD)).isEqualTo(tip);
+        }
+    }
+
+    @Test
     void concurrentReopensOfTheSameRepositoryAllSucceed() throws Exception {
         var live = temp.resolve("concurrent.git");
         var tip = createBareRepository(live);
