@@ -19,7 +19,7 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 
 /**
  * A PracticeLog records the delivery of a single quiz question from the AI Quiz Question Pool within a PracticeSession.
- * It stores whether the item was allocated adaptively or as non-adaptive control (50/50 split),
+ * It stores whether the selection strategy that allocated the item used the competency signals (adaptive) or not (non-adaptive control),
  * the competency and difficulty metadata, the student's submitted response, score, and the submission timestamp.
  */
 @Entity

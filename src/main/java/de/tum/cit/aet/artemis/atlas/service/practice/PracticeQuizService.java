@@ -8,12 +8,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -36,7 +38,8 @@ import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionInput;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionStrategy;
-import de.tum.cit.aet.artemis.atlas.service.practice.selection.UniformBaselineSelectionStrategy;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeSelectionStrategyType;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionInputType;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
@@ -52,8 +55,8 @@ import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.MultipleChoiceSubmittedAn
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerFromLiveClientDTO;
 
 /**
- * Service managing on-demand adaptive practice quiz delivery and logging from Hyperion's AI Quiz Question Pool.
- * Assembles quizzes enforcing an equal 50/50 split of adaptive and non-adaptive items,
+ * Service managing on-demand practice quiz delivery and logging from Hyperion's AI Quiz Question Pool.
+ * Assembles quizzes with the {@link PracticeQuestionSelectionStrategy} configured in {@code artemis.atlas.practice.selection-strategy},
  * and records all practice attempts in strict isolation from Atlas competency mastery and core grades.
  */
 @Service
@@ -65,11 +68,6 @@ public class PracticeQuizService {
 
     public static final int DEFAULT_PRACTICE_QUIZ_SIZE = 10;
 
-    /**
-     * The one place that decides which strategy selects the questions of a new practice quiz.
-     */
-    private static final PracticeQuestionSelectionStrategy SELECTION_STRATEGY = new UniformBaselineSelectionStrategy();
-
     private final PracticeSessionRepository practiceSessionRepository;
 
     private final PracticeLogRepository practiceLogRepository;
@@ -78,12 +76,27 @@ public class PracticeQuizService {
 
     private final JsonMapper jsonMapper;
 
+    private final PracticeCompetencyStateService practiceCompetencyStateService;
+
+    /**
+     * The one place that decides which strategy selects the questions of a new practice quiz.
+     */
+    private final PracticeQuestionSelectionStrategy selectionStrategy;
+
+    private final SignalSource signalSource;
+
     public PracticeQuizService(PracticeSessionRepository practiceSessionRepository, PracticeLogRepository practiceLogRepository, Optional<QuizQuestionPoolApi> quizQuestionPoolApi,
-            JsonMapper jsonMapper) {
+            JsonMapper jsonMapper, PracticeCompetencyStateService practiceCompetencyStateService,
+            @Value("${artemis.atlas.practice.selection-strategy:UNIFORM}") PracticeSelectionStrategyType selectionStrategyType,
+            @Value("${artemis.atlas.practice.signal-source:MASTERY}") SignalSource signalSource,
+            @Value("${artemis.atlas.practice.weakest-first.target-competencies:2}") int targetCompetencies) {
         this.practiceSessionRepository = practiceSessionRepository;
         this.practiceLogRepository = practiceLogRepository;
         this.quizQuestionPoolApi = quizQuestionPoolApi;
         this.jsonMapper = jsonMapper;
+        this.practiceCompetencyStateService = practiceCompetencyStateService;
+        this.selectionStrategy = selectionStrategyType.createStrategy(targetCompetencies);
+        this.signalSource = signalSource;
     }
 
     private QuizQuestionPoolApi requireEnabledPool(long courseId) {
@@ -114,14 +127,22 @@ public class PracticeQuizService {
             throw new BadRequestAlertException("No quiz questions available in the question pool for this course", "practiceQuiz", "noQuestionsAvailable", true);
         }
 
-        // Neutral states for every competency with candidates, until the competency signals are loaded
-        List<PracticeCompetencyState> competencyStates = availableCandidates.stream().map(QuizQuestionPoolCandidateDTO::competencyId).filter(Objects::nonNull).distinct()
-                .map(competencyId -> new PracticeCompetencyState(competencyId, 0, null)).toList();
+        boolean adaptive = selectionStrategy.requiredInputs().contains(SelectionInputType.COMPETENCY_SIGNALS);
+        List<PracticeCompetencyState> competencyStates = practiceCompetencyStateService.loadCompetencyStates(course.getId(), user, signalSource, adaptive);
         // The seed only makes a selection reproducible; it is not security relevant
         PracticeQuestionSelectionInput selectionInput = new PracticeQuestionSelectionInput(availableCandidates, Math.min(DEFAULT_PRACTICE_QUIZ_SIZE, availableCandidates.size()),
                 competencyStates, ThreadLocalRandom.current().nextLong());
-        List<QuizQuestionPoolCandidateDTO> allocatedCandidates = SELECTION_STRATEGY.select(selectionInput);
+        List<QuizQuestionPoolCandidateDTO> allocatedCandidates = selectionStrategy.select(selectionInput);
         requireValidSelection(selectionInput, allocatedCandidates);
+        if (log.isDebugEnabled()) {
+            log.debug("Practice quiz for user {} in course {}: {} with competency states {} selected per competency {}", user.getId(), course.getId(),
+                    selectionStrategy.getClass().getSimpleName(), competencyStates,
+                    allocatedCandidates.stream().collect(Collectors.groupingBy(QuizQuestionPoolCandidateDTO::competencyId, TreeMap::new, Collectors.counting())));
+        }
+        if (allocatedCandidates.isEmpty()) {
+            // Safeguard: the strategy found no candidate of a competency with a state
+            throw new BadRequestAlertException("No quiz questions available in the question pool for this course", "practiceQuiz", "noQuestionsAvailable", true);
+        }
 
         PracticeSession session = new PracticeSession();
         session.setUser(user);
@@ -134,7 +155,7 @@ public class PracticeQuizService {
             logEntry.setPoolItemId(candidate.id());
             logEntry.setCompetencyId(candidate.competencyId());
             logEntry.setDifficulty(candidate.difficulty() != null ? candidate.difficulty().name() : null);
-            logEntry.setAdaptive(false);
+            logEntry.setAdaptive(adaptive);
             session.addLog(logEntry);
             logs.add(logEntry);
         }
