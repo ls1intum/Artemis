@@ -1,8 +1,9 @@
 /**
  * Pure paging and layout helpers for the projector seating plan.
  *
- * The plan is shown on a fixed 1920×1080 stage. It is split into as many pages as needed and every page is
- * filled column by column, so the attendees read down one column before moving to the next. Both functions
+ * The plan fills the whole projector window, with the mockup's 1920×1080 proportions expressed as viewport
+ * shares. It is split into as many pages as needed and every page is filled column by column, so the attendees
+ * read down one column before moving to the next. Both functions
  * are pure, so the projector window can slice with them and the display can lay out with them without
  * owning any of the arithmetic.
  */

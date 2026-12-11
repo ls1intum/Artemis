@@ -35,10 +35,10 @@ const ERROR_MESSAGE_KEYS: Record<SeatingPlanDisplayError, string> = {
 };
 
 /**
- * Renders one page of the seating plan on the fixed projector stage.
+ * Renders one page of the seating plan filling the whole projector window.
  *
  * The component is pure presentation: the window owns the timer, the paging and the plan request, and passes the
- * current page in. The display only lays the entries out in the five columns of the stage, fills them column by
+ * current page in. The display only lays the entries out in the five columns of the plan, fills them column by
  * column and reports the three controls back. It never sorts, slices or fetches, so the server order is kept and
  * the layout can be tested without fake timers.
  *
