@@ -2,7 +2,7 @@
 id: tutorial-groups
 title: Tutorial Groups
 sidebar_label: Tutorial Groups
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -104,7 +104,7 @@ By clicking on the title of a tutorial group, the tutor can view the group's det
 
 <Callout variant={CalloutVariant.info}>
 
-    The utilization of a tutorial group is the average attendance divided by capacity (if defined). The average attendance considers the last three sessions. If no attendance is entered, the corresponding session is ignored and the calculation is performed with one or two sessions.
+    The course overview and the group detail page show average attendance as a percentage of the group's capacity. Artemis uses the three most recent completed, non-cancelled sessions with recorded attendance. If only one or two such sessions exist, it uses those. A recorded count of zero is included.
 
 </Callout>
 

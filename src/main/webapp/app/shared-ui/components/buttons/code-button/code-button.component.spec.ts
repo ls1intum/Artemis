@@ -13,11 +13,11 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { Ide } from 'app/account/user/settings/exercises/ide-preferences/ide.model';
 import { IdeSettingsService } from 'app/account/user/settings/exercises/ide-preferences/ide-settings.service';
-import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import { User } from 'app/account/user/user.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { CodeButtonComponent, RepositoryAuthenticationMethod, type VcsAccessTokenSourceInfo } from './code-button.component';
-import { UserSshPublicKey } from 'app/programming/shared/entities/user-ssh-public-key.model';
+import { CodeButtonComponent, type GitTokenSourceInfo, RepositoryAuthenticationMethod } from './code-button.component';
+import { GetUserSshPublicKeyDTO } from 'app/account/user/settings/credentials/ssh-settings/dto/get-user-ssh-public-key.dto';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import dayjs from 'dayjs/esm';
@@ -31,7 +31,7 @@ describe('CodeButtonComponent', () => {
     let profileService: Mocked<ProfileService>;
     let programmingExerciseService: Mocked<ProgrammingExerciseService>;
     let ideSettingsService: Mocked<IdeSettingsService>;
-    let sshUserSettingsService: Mocked<SshUserSettingsService>;
+    let sshService: Mocked<SshService>;
     let featureToggleService: FeatureToggleService;
     let mediumBreakpoint: BehaviorSubject<BreakpointState>;
     let extraLargeBreakpoint: BehaviorSubject<BreakpointState>;
@@ -60,8 +60,8 @@ describe('CodeButtonComponent', () => {
                     provide: AccountService,
                     useValue: {
                         identity: vi.fn(),
-                        getVcsAccessToken: vi.fn(),
-                        createVcsAccessToken: vi.fn(),
+                        getStudentGitToken: vi.fn(),
+                        createStudentGitToken: vi.fn(),
                     },
                 },
                 {
@@ -71,13 +71,13 @@ describe('CodeButtonComponent', () => {
                         isModuleFeatureActive: vi.fn(),
                     },
                 },
-                { provide: SshUserSettingsService, useValue: { getCachedSshKeys: vi.fn() } },
+                { provide: SshService, useValue: { getCachedUserSshPublicKeys: vi.fn() } },
                 {
                     provide: ProgrammingExerciseService,
                     useValue: {
                         getTheiaConfig: vi.fn(),
-                        getRepositoryVcsAccessToken: vi.fn(),
-                        createRepositoryVcsAccessToken: vi.fn(),
+                        getStaffGitToken: vi.fn(),
+                        createStaffGitToken: vi.fn(),
                     },
                 },
                 { provide: IdeSettingsService, useValue: { loadIdePreferences: vi.fn() } },
@@ -95,7 +95,7 @@ describe('CodeButtonComponent', () => {
         profileService = TestBed.inject(ProfileService) as Mocked<ProfileService>;
         programmingExerciseService = TestBed.inject(ProgrammingExerciseService) as Mocked<ProgrammingExerciseService>;
         ideSettingsService = TestBed.inject(IdeSettingsService) as Mocked<IdeSettingsService>;
-        sshUserSettingsService = TestBed.inject(SshUserSettingsService) as Mocked<SshUserSettingsService>;
+        sshService = TestBed.inject(SshService) as Mocked<SshService>;
         featureToggleService = TestBed.inject(FeatureToggleService);
 
         theiaFeatureActive = true;
@@ -106,7 +106,7 @@ describe('CodeButtonComponent', () => {
         profileService.getProfileInfo.mockImplementation(() => profileInfo);
         profileService.isModuleFeatureActive.mockImplementation((feature) => feature === MODULE_FEATURE_THEIA && theiaFeatureActive);
         accountService.identity.mockResolvedValue(user);
-        accountService.getVcsAccessToken.mockReturnValue(of(new HttpResponse({ body: vcsToken })));
+        accountService.getStudentGitToken.mockReturnValue(of(new HttpResponse({ body: vcsToken })));
         ideSettingsService.loadIdePreferences.mockResolvedValue(new Map());
         programmingExerciseService.getTheiaConfig.mockReturnValue(of({ theiaImage }));
     });
@@ -119,14 +119,14 @@ describe('CodeButtonComponent', () => {
         allowOnlineIde = true,
         programmingLanguage: ProgrammingLanguage | undefined = ProgrammingLanguage.JAVA,
         componentRepositoryUri = repositoryUri,
-        vcsAccessTokenSourceInfo: VcsAccessTokenSourceInfo = { returnedTokenType: 'participation-token', participationId: 7 },
+        gitTokenSourceInfo: GitTokenSourceInfo = { tokenType: 'student', participationId: 7 },
         openPopover = true,
     ): void {
         fixture = TestBed.createComponent(CodeButtonComponent);
         component = fixture.componentInstance;
         fixture.componentRef.setInput('exerciseId', exerciseId);
         fixture.componentRef.setInput('repositoryUri', componentRepositoryUri);
-        fixture.componentRef.setInput('vcsAccessTokenSourceInfo', vcsAccessTokenSourceInfo);
+        fixture.componentRef.setInput('gitTokenSourceInfo', gitTokenSourceInfo);
         fixture.componentRef.setInput('repositoryViewLink', ['/courses', 1, 'exercises', exerciseId, 'repository']);
         fixture.componentRef.setInput('allowOnlineIde', allowOnlineIde);
         fixture.componentRef.setInput('programmingLanguage', programmingLanguage);
@@ -146,10 +146,10 @@ describe('CodeButtonComponent', () => {
     });
 
     it('should defer resource loading until the popover trigger is clicked', async () => {
-        createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, { returnedTokenType: 'participation-token', participationId: 7 }, false);
+        createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, { tokenType: 'student', participationId: 7 }, false);
 
         expect(accountService.identity).not.toHaveBeenCalled();
-        expect(accountService.getVcsAccessToken).not.toHaveBeenCalled();
+        expect(accountService.getStudentGitToken).not.toHaveBeenCalled();
         expect(ideSettingsService.loadIdePreferences).not.toHaveBeenCalled();
         expect(component['loadingState']()).toEqual({ status: 'idle' });
 
@@ -159,7 +159,7 @@ describe('CodeButtonComponent', () => {
         await fixture.whenStable();
 
         expect(accountService.identity).toHaveBeenCalledOnce();
-        expect(accountService.getVcsAccessToken).toHaveBeenCalledExactlyOnceWith(7);
+        expect(accountService.getStudentGitToken).toHaveBeenCalledExactlyOnceWith(7);
         expect(ideSettingsService.loadIdePreferences).toHaveBeenCalledOnce();
     });
 
@@ -247,73 +247,73 @@ describe('CodeButtonComponent', () => {
         expect(trigger.textContent).toContain('artemisApp.exerciseActions.code');
     });
 
-    describe('VCS access token', () => {
+    describe('git token', () => {
         const createdToken = 'new-vcpat-test-token';
         const repositoryTokenSourceInfoCases: {
             description: string;
-            vcsAccessTokenSourceInfo: VcsAccessTokenSourceInfo;
+            gitTokenSourceInfo: GitTokenSourceInfo;
             expectedRepositoryType: RepositoryType;
             expectedAuxiliaryRepositoryId: number | undefined;
             expectedParticipationId: number | undefined;
         }[] = [
             {
-                description: 'user repository',
-                vcsAccessTokenSourceInfo: { returnedTokenType: 'repository-token', repositoryType: RepositoryType.USER, participationId: 17 },
+                description: 'student repository',
+                gitTokenSourceInfo: { tokenType: 'staff', repositoryType: RepositoryType.USER, participationId: 17 },
                 expectedRepositoryType: RepositoryType.USER,
                 expectedAuxiliaryRepositoryId: undefined,
                 expectedParticipationId: 17,
             },
             {
                 description: 'template repository',
-                vcsAccessTokenSourceInfo: { returnedTokenType: 'repository-token', repositoryType: RepositoryType.TEMPLATE },
+                gitTokenSourceInfo: { tokenType: 'staff', repositoryType: RepositoryType.TEMPLATE },
                 expectedRepositoryType: RepositoryType.TEMPLATE,
                 expectedAuxiliaryRepositoryId: undefined,
                 expectedParticipationId: undefined,
             },
             {
                 description: 'solution repository',
-                vcsAccessTokenSourceInfo: { returnedTokenType: 'repository-token', repositoryType: RepositoryType.SOLUTION },
+                gitTokenSourceInfo: { tokenType: 'staff', repositoryType: RepositoryType.SOLUTION },
                 expectedRepositoryType: RepositoryType.SOLUTION,
                 expectedAuxiliaryRepositoryId: undefined,
                 expectedParticipationId: undefined,
             },
             {
                 description: 'test repository',
-                vcsAccessTokenSourceInfo: { returnedTokenType: 'repository-token', repositoryType: RepositoryType.TESTS },
+                gitTokenSourceInfo: { tokenType: 'staff', repositoryType: RepositoryType.TESTS },
                 expectedRepositoryType: RepositoryType.TESTS,
                 expectedAuxiliaryRepositoryId: undefined,
                 expectedParticipationId: undefined,
             },
             {
                 description: 'auxiliary repository',
-                vcsAccessTokenSourceInfo: { returnedTokenType: 'repository-token', repositoryType: RepositoryType.AUXILIARY, auxiliaryRepositoryId: 23 },
+                gitTokenSourceInfo: { tokenType: 'staff', repositoryType: RepositoryType.AUXILIARY, auxiliaryRepositoryId: 23 },
                 expectedRepositoryType: RepositoryType.AUXILIARY,
                 expectedAuxiliaryRepositoryId: 23,
                 expectedParticipationId: undefined,
             },
         ];
 
-        it('should load an existing participation token without creating one', async () => {
+        it('should load an existing student git token without creating one', async () => {
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.getVcsAccessToken).toHaveBeenCalledExactlyOnceWith(7);
-            expect(accountService.createVcsAccessToken).not.toHaveBeenCalled();
-            expect(programmingExerciseService.getRepositoryVcsAccessToken).not.toHaveBeenCalled();
+            expect(accountService.getStudentGitToken).toHaveBeenCalledExactlyOnceWith(7);
+            expect(accountService.createStudentGitToken).not.toHaveBeenCalled();
+            expect(programmingExerciseService.getStaffGitToken).not.toHaveBeenCalled();
             expect(component['loadingState']()).toMatchObject({
                 status: 'complete',
                 authenticationMethodData: [{ authenticationMethod: RepositoryAuthenticationMethod.Token, url: `https://student:${vcsToken}@vcs.example.com/course/exercise.git` }],
             });
         });
 
-        it('should create a participation token when none exists', async () => {
-            accountService.getVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            accountService.createVcsAccessToken.mockReturnValue(of(new HttpResponse({ body: createdToken })));
+        it('should create a student git token when none exists', async () => {
+            accountService.getStudentGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+            accountService.createStudentGitToken.mockReturnValue(of(new HttpResponse({ body: createdToken })));
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.getVcsAccessToken).toHaveBeenCalledWith(7);
-            expect(accountService.createVcsAccessToken).toHaveBeenCalledWith(7);
+            expect(accountService.getStudentGitToken).toHaveBeenCalledWith(7);
+            expect(accountService.createStudentGitToken).toHaveBeenCalledWith(7);
             expect(component['loadingState']()).toMatchObject({
                 status: 'complete',
                 authenticationMethodData: [
@@ -323,21 +323,21 @@ describe('CodeButtonComponent', () => {
         });
 
         it.each(repositoryTokenSourceInfoCases)(
-            'should load an existing repository token for the $description',
-            async ({ vcsAccessTokenSourceInfo, expectedRepositoryType, expectedAuxiliaryRepositoryId, expectedParticipationId }) => {
-                programmingExerciseService.getRepositoryVcsAccessToken.mockReturnValue(of(new HttpResponse({ body: vcsToken })));
-                createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, vcsAccessTokenSourceInfo);
+            'should load an existing staff git token for the $description',
+            async ({ gitTokenSourceInfo, expectedRepositoryType, expectedAuxiliaryRepositoryId, expectedParticipationId }) => {
+                programmingExerciseService.getStaffGitToken.mockReturnValue(of(new HttpResponse({ body: vcsToken })));
+                createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, gitTokenSourceInfo);
                 await fixture.whenStable();
 
-                expect(programmingExerciseService.getRepositoryVcsAccessToken).toHaveBeenCalledWith(
+                expect(programmingExerciseService.getStaffGitToken).toHaveBeenCalledWith(
                     exerciseId,
                     expectedRepositoryType,
                     expectedAuxiliaryRepositoryId,
                     expectedParticipationId,
                 );
-                expect(programmingExerciseService.createRepositoryVcsAccessToken).not.toHaveBeenCalled();
-                expect(accountService.getVcsAccessToken).not.toHaveBeenCalled();
-                expect(accountService.createVcsAccessToken).not.toHaveBeenCalled();
+                expect(programmingExerciseService.createStaffGitToken).not.toHaveBeenCalled();
+                expect(accountService.getStudentGitToken).not.toHaveBeenCalled();
+                expect(accountService.createStudentGitToken).not.toHaveBeenCalled();
                 expect(component['loadingState']()).toMatchObject({
                     status: 'complete',
                     authenticationMethodData: [
@@ -347,15 +347,15 @@ describe('CodeButtonComponent', () => {
             },
         );
 
-        it('should create a solution repository token when none exists', async () => {
-            const vcsAccessTokenSourceInfo: VcsAccessTokenSourceInfo = { returnedTokenType: 'repository-token', repositoryType: RepositoryType.SOLUTION };
-            programmingExerciseService.getRepositoryVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            programmingExerciseService.createRepositoryVcsAccessToken.mockReturnValue(of(new HttpResponse({ body: createdToken })));
-            createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, vcsAccessTokenSourceInfo);
+        it('should create a staff git token for a solution repository when none exists', async () => {
+            const gitTokenSourceInfo: GitTokenSourceInfo = { tokenType: 'staff', repositoryType: RepositoryType.SOLUTION };
+            programmingExerciseService.getStaffGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+            programmingExerciseService.createStaffGitToken.mockReturnValue(of(new HttpResponse({ body: createdToken })));
+            createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, gitTokenSourceInfo);
             await fixture.whenStable();
 
-            expect(programmingExerciseService.getRepositoryVcsAccessToken).toHaveBeenCalledWith(exerciseId, RepositoryType.SOLUTION, undefined, undefined);
-            expect(programmingExerciseService.createRepositoryVcsAccessToken).toHaveBeenCalledWith(exerciseId, RepositoryType.SOLUTION, undefined, undefined);
+            expect(programmingExerciseService.getStaffGitToken).toHaveBeenCalledWith(exerciseId, RepositoryType.SOLUTION, undefined, undefined);
+            expect(programmingExerciseService.createStaffGitToken).toHaveBeenCalledWith(exerciseId, RepositoryType.SOLUTION, undefined, undefined);
             expect(component['loadingState']()).toMatchObject({
                 status: 'complete',
                 authenticationMethodData: [
@@ -364,19 +364,19 @@ describe('CodeButtonComponent', () => {
             });
         });
 
-        it('should create a user repository token when none exists', async () => {
-            programmingExerciseService.getRepositoryVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            programmingExerciseService.createRepositoryVcsAccessToken.mockReturnValue(of(new HttpResponse({ body: createdToken })));
+        it('should create a staff git token for a student repository when none exists', async () => {
+            programmingExerciseService.getStaffGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+            programmingExerciseService.createStaffGitToken.mockReturnValue(of(new HttpResponse({ body: createdToken })));
             createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, {
-                returnedTokenType: 'repository-token',
+                tokenType: 'staff',
                 repositoryType: RepositoryType.USER,
                 participationId: 17,
             });
             await fixture.whenStable();
 
-            expect(programmingExerciseService.getRepositoryVcsAccessToken).toHaveBeenCalledExactlyOnceWith(exerciseId, RepositoryType.USER, undefined, 17);
-            expect(programmingExerciseService.createRepositoryVcsAccessToken).toHaveBeenCalledExactlyOnceWith(exerciseId, RepositoryType.USER, undefined, 17);
-            expect(accountService.getVcsAccessToken).not.toHaveBeenCalled();
+            expect(programmingExerciseService.getStaffGitToken).toHaveBeenCalledExactlyOnceWith(exerciseId, RepositoryType.USER, undefined, 17);
+            expect(programmingExerciseService.createStaffGitToken).toHaveBeenCalledExactlyOnceWith(exerciseId, RepositoryType.USER, undefined, 17);
+            expect(accountService.getStudentGitToken).not.toHaveBeenCalled();
             expect(component['loadingState']()).toMatchObject({
                 status: 'complete',
                 authenticationMethodData: [
@@ -386,49 +386,49 @@ describe('CodeButtonComponent', () => {
         });
 
         it('should expose an error when a successful token response has no token in its body', async () => {
-            accountService.getVcsAccessToken.mockReturnValue(of(new HttpResponse<string>({ body: null })));
+            accountService.getStudentGitToken.mockReturnValue(of(new HttpResponse<string>({ body: null })));
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.createVcsAccessToken).not.toHaveBeenCalled();
+            expect(accountService.createStudentGitToken).not.toHaveBeenCalled();
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
 
         it('should expose an error when a successful token creation response has no token in its body', async () => {
-            accountService.getVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            accountService.createVcsAccessToken.mockReturnValue(of(new HttpResponse<string>({ body: null })));
+            accountService.getStudentGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+            accountService.createStudentGitToken.mockReturnValue(of(new HttpResponse<string>({ body: null })));
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.createVcsAccessToken).toHaveBeenCalledExactlyOnceWith(7);
+            expect(accountService.createStudentGitToken).toHaveBeenCalledExactlyOnceWith(7);
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
 
         it('should expose an error without creating a token when loading fails with a non-404 response', async () => {
-            accountService.getVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            accountService.getStudentGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
             createComponent(false);
             await fixture.whenStable();
 
-            expect(accountService.createVcsAccessToken).not.toHaveBeenCalled();
+            expect(accountService.createStudentGitToken).not.toHaveBeenCalled();
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
 
-        it('should expose an error without creating a repository token when loading fails with a non-404 response', async () => {
-            programmingExerciseService.getRepositoryVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
-            createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, { returnedTokenType: 'repository-token', repositoryType: RepositoryType.TESTS });
+        it('should expose an error without creating a staff git token when loading fails with a non-404 response', async () => {
+            programmingExerciseService.getStaffGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, { tokenType: 'staff', repositoryType: RepositoryType.TESTS });
             await fixture.whenStable();
 
-            expect(programmingExerciseService.createRepositoryVcsAccessToken).not.toHaveBeenCalled();
+            expect(programmingExerciseService.createStaffGitToken).not.toHaveBeenCalled();
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
 
-        it('should expose an error when creating a repository token fails', async () => {
-            programmingExerciseService.getRepositoryVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
-            programmingExerciseService.createRepositoryVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
-            createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, { returnedTokenType: 'repository-token', repositoryType: RepositoryType.SOLUTION });
+        it('should expose an error when creating a staff git token fails', async () => {
+            programmingExerciseService.getStaffGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+            programmingExerciseService.createStaffGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+            createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, { tokenType: 'staff', repositoryType: RepositoryType.SOLUTION });
             await fixture.whenStable();
 
-            expect(programmingExerciseService.createRepositoryVcsAccessToken).toHaveBeenCalledExactlyOnceWith(exerciseId, RepositoryType.SOLUTION, undefined, undefined);
+            expect(programmingExerciseService.createStaffGitToken).toHaveBeenCalledExactlyOnceWith(exerciseId, RepositoryType.SOLUTION, undefined, undefined);
             expect(component['loadingState']()).toEqual({ status: 'error' });
         });
     });
@@ -463,7 +463,7 @@ describe('CodeButtonComponent', () => {
                 ],
                 sshCloneURLTemplate,
             };
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue([]);
+            sshService.getCachedUserSshPublicKeys.mockResolvedValue([]);
             createComponent(false, ProgrammingLanguage.JAVA, 'https://old-user@vcs.example.com/course/exercise.git');
             await fixture.whenStable();
 
@@ -493,8 +493,8 @@ describe('CodeButtonComponent', () => {
                 repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH],
                 sshCloneURLTemplate,
             };
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue([]);
-            accountService.getVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+            sshService.getCachedUserSshPublicKeys.mockResolvedValue([]);
+            accountService.getStudentGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
             createComponent(false);
             await fixture.whenStable();
 
@@ -502,15 +502,23 @@ describe('CodeButtonComponent', () => {
             expect(repositoryUrl).toContain('ssh://git@vcs.example.com:7999/course/exercise.git');
         });
 
+        const sshKey: GetUserSshPublicKeyDTO = {
+            id: 1,
+            label: 'Key 1',
+            publicKey: 'ssh-rsa AAAA1',
+            keyHash: 'hash1',
+            creationDate: '2026-01-01T00:00:00Z',
+        };
+
         it.each([
             {
                 description: 'none of the configured keys are expired',
-                sshKeys: [new UserSshPublicKey(), Object.assign(new UserSshPublicKey(), { expiryDate: dayjs().add(1, 'day') })],
+                sshKeys: [sshKey, { ...sshKey, id: 2, expiryDate: dayjs().add(1, 'day').toISOString() }],
                 hasExpiredKeys: false,
             },
             {
                 description: 'a configured key is expired',
-                sshKeys: [Object.assign(new UserSshPublicKey(), { expiryDate: dayjs().subtract(1, 'day') })],
+                sshKeys: [{ ...sshKey, expiryDate: dayjs().subtract(1, 'day').toISOString() }],
                 hasExpiredKeys: true,
             },
         ])('should expose configured SSH keys when $description', async ({ sshKeys, hasExpiredKeys }) => {
@@ -519,7 +527,7 @@ describe('CodeButtonComponent', () => {
                 repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH],
                 sshCloneURLTemplate,
             };
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue(sshKeys);
+            sshService.getCachedUserSshPublicKeys.mockResolvedValue(sshKeys);
             createComponent(false);
             await fixture.whenStable();
 
@@ -545,7 +553,7 @@ describe('CodeButtonComponent', () => {
         it('should expose an error when the SSH clone URL template is missing', async () => {
             profileInfo = { ...profileInfo, repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH] };
             Reflect.deleteProperty(profileInfo, 'sshCloneURLTemplate');
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue([]);
+            sshService.getCachedUserSshPublicKeys.mockResolvedValue([]);
             createComponent(false);
             await fixture.whenStable();
 
@@ -558,20 +566,7 @@ describe('CodeButtonComponent', () => {
                 repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH],
                 sshCloneURLTemplate,
             };
-            sshUserSettingsService.getCachedSshKeys.mockRejectedValue(new Error('SSH key request failed'));
-            createComponent(false);
-            await fixture.whenStable();
-
-            expect(component['loadingState']()).toEqual({ status: 'error' });
-        });
-
-        it('should expose an error when loading SSH keys returns no result', async () => {
-            profileInfo = {
-                ...profileInfo,
-                repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH],
-                sshCloneURLTemplate,
-            };
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue(undefined);
+            sshService.getCachedUserSshPublicKeys.mockRejectedValue(new Error('SSH key request failed'));
             createComponent(false);
             await fixture.whenStable();
 

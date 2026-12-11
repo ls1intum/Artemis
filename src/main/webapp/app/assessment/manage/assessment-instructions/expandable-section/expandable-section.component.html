@@ -4,6 +4,7 @@
             <!-- Sub-header (used only by the structured criteria panel): the chevron leads, so nested criteria read as a tree. -->
             <h6
                 class="expandable-header expandable-header--sub"
+                data-testid="expandable-section-toggle"
                 (click)="toggleCollapsed()"
                 [attr.aria-expanded]="!isCollapsed()"
                 #keyboardAction4
@@ -19,6 +20,7 @@
         } @else {
             <h5
                 class="expandable-header"
+                data-testid="expandable-section-toggle"
                 (click)="toggleCollapsed()"
                 [attr.aria-expanded]="!isCollapsed()"
                 #keyboardAction9
