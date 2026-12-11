@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.atlas.service.practice;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -131,7 +132,7 @@ public class PracticeQuizService {
         List<PracticeCompetencyState> competencyStates = practiceCompetencyStateService.loadCompetencyStates(course.getId(), user, signalSource, adaptive);
         // The seed only makes a selection reproducible; it is not security relevant
         PracticeQuestionSelectionInput selectionInput = new PracticeQuestionSelectionInput(availableCandidates, Math.min(DEFAULT_PRACTICE_QUIZ_SIZE, availableCandidates.size()),
-                competencyStates, ThreadLocalRandom.current().nextLong());
+                competencyStates, ThreadLocalRandom.current().nextLong(), Instant.now());
         List<QuizQuestionPoolCandidateDTO> allocatedCandidates = selectionStrategy.select(selectionInput);
         requireValidSelection(selectionInput, allocatedCandidates);
         if (log.isDebugEnabled()) {

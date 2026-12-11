@@ -14,6 +14,11 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
  */
 final class SelectionTestData {
 
+    /**
+     * The time of every selection in the tests.
+     */
+    static final Instant NOW = Instant.parse("2026-12-01T00:00:00Z");
+
     private SelectionTestData() {
     }
 
@@ -29,15 +34,22 @@ final class SelectionTestData {
     }
 
     static PracticeCompetencyState state(long competencyId) {
-        return new PracticeCompetencyState(competencyId, 0, null);
+        return new PracticeCompetencyState(competencyId, 0, null, null);
     }
 
     static PracticeCompetencyState state(long competencyId, double signal) {
-        return new PracticeCompetencyState(competencyId, signal, null);
+        return new PracticeCompetencyState(competencyId, signal, null, null);
     }
 
     static PracticeCompetencyState state(long competencyId, double signal, Instant releaseDate) {
-        return new PracticeCompetencyState(competencyId, signal, releaseDate);
+        return new PracticeCompetencyState(competencyId, signal, releaseDate, null);
+    }
+
+    /**
+     * Creates an input at {@link #NOW}.
+     */
+    static PracticeQuestionSelectionInput input(List<QuizQuestionPoolCandidateDTO> candidates, int quizSize, List<PracticeCompetencyState> competencies, long seed) {
+        return new PracticeQuestionSelectionInput(candidates, quizSize, competencies, seed, NOW);
     }
 
     /**

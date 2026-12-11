@@ -1,7 +1,9 @@
 package de.tum.cit.aet.artemis.atlas.service.practice.selection;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
@@ -13,13 +15,15 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
  * @param quizSize     the maximum number of questions to select, never negative
  * @param competencies the state of every competency of the course, copied into an unmodifiable list, each competency at most once
  * @param seed         the seed for all random decisions of the strategy, so that the same input always gives the same quiz
+ * @param now          the time of the selection; strategies use it instead of the clock, so that the same input always gives the same quiz
  */
-public record PracticeQuestionSelectionInput(List<QuizQuestionPoolCandidateDTO> candidates, int quizSize, List<PracticeCompetencyState> competencies, long seed) {
+public record PracticeQuestionSelectionInput(List<QuizQuestionPoolCandidateDTO> candidates, int quizSize, List<PracticeCompetencyState> competencies, long seed, Instant now) {
 
     /**
-     * Copies the lists so that a strategy cannot change the caller's lists, and rejects a negative quiz size and a competency listed twice.
+     * Copies the lists so that a strategy cannot change the caller's lists, and rejects a negative quiz size, a competency listed twice and a missing time.
      */
     public PracticeQuestionSelectionInput {
+        Objects.requireNonNull(now, "The time of the selection is required");
         candidates = List.copyOf(candidates);
         competencies = List.copyOf(competencies);
         if (quizSize < 0) {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.atlas.service.practice.selection;
 
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.candidates;
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.countByCompetency;
+import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.input;
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.state;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,7 +34,7 @@ class UniformBaselineSelectionStrategyTest {
     void testSplitsEvenlyDespiteUnequalPoolSizes() {
         List<QuizQuestionPoolCandidateDTO> pool = pool(30, 5, 5);
         for (long seed = 0; seed < 20; seed++) {
-            List<QuizQuestionPoolCandidateDTO> selected = strategy.select(new PracticeQuestionSelectionInput(pool, 10, THREE_STATES, seed));
+            List<QuizQuestionPoolCandidateDTO> selected = strategy.select(input(pool, 10, THREE_STATES, seed));
 
             assertThat(selected).hasSize(10).doesNotHaveDuplicates();
             assertThat(pool).containsAll(selected);
@@ -47,7 +48,7 @@ class UniformBaselineSelectionStrategyTest {
         Map<Long, Integer> extras = new TreeMap<>();
         int runs = 200;
         for (long seed = 0; seed < runs; seed++) {
-            countByCompetency(strategy.select(new PracticeQuestionSelectionInput(pool, 10, THREE_STATES, seed))).forEach((competencyId, count) -> {
+            countByCompetency(strategy.select(input(pool, 10, THREE_STATES, seed))).forEach((competencyId, count) -> {
                 if (count == 4) {
                     extras.merge(competencyId, 1, Integer::sum);
                 }
@@ -66,15 +67,15 @@ class UniformBaselineSelectionStrategyTest {
         Collections.shuffle(reordered, new Random(7));
         List<PracticeCompetencyState> reorderedStates = List.of(state(3), state(1), state(2));
 
-        List<QuizQuestionPoolCandidateDTO> selected = strategy.select(new PracticeQuestionSelectionInput(pool, 10, THREE_STATES, 123));
-        List<QuizQuestionPoolCandidateDTO> selectedFromReordered = strategy.select(new PracticeQuestionSelectionInput(reordered, 10, reorderedStates, 123));
+        List<QuizQuestionPoolCandidateDTO> selected = strategy.select(input(pool, 10, THREE_STATES, 123));
+        List<QuizQuestionPoolCandidateDTO> selectedFromReordered = strategy.select(input(reordered, 10, reorderedStates, 123));
 
         assertThat(selectedFromReordered).containsExactlyElementsOf(selected);
     }
 
     @Test
     void testOtherCompetenciesRefillWhenOneRunsOut() {
-        List<QuizQuestionPoolCandidateDTO> selected = strategy.select(new PracticeQuestionSelectionInput(pool(1, 20, 20), 10, THREE_STATES, 5));
+        List<QuizQuestionPoolCandidateDTO> selected = strategy.select(input(pool(1, 20, 20), 10, THREE_STATES, 5));
 
         Map<Long, Integer> counts = countByCompetency(selected);
         assertThat(counts.get(1L)).isEqualTo(1);
@@ -84,7 +85,7 @@ class UniformBaselineSelectionStrategyTest {
 
     @Test
     void testIgnoresCompetenciesWithoutState() {
-        List<QuizQuestionPoolCandidateDTO> selected = strategy.select(new PracticeQuestionSelectionInput(pool(10, 10, 10), 10, List.of(state(1), state(2)), 3));
+        List<QuizQuestionPoolCandidateDTO> selected = strategy.select(input(pool(10, 10, 10), 10, List.of(state(1), state(2)), 3));
 
         assertThat(countByCompetency(selected)).containsOnlyKeys(1L, 2L).containsValues(5, 5);
     }
@@ -93,13 +94,13 @@ class UniformBaselineSelectionStrategyTest {
     void testSelectsWholeSmallerPool() {
         List<QuizQuestionPoolCandidateDTO> pool = pool(2, 3, 1);
 
-        assertThat(strategy.select(new PracticeQuestionSelectionInput(pool, 10, THREE_STATES, 1))).containsExactlyInAnyOrderElementsOf(pool);
+        assertThat(strategy.select(input(pool, 10, THREE_STATES, 1))).containsExactlyInAnyOrderElementsOf(pool);
     }
 
     @Test
     void testSelectsNothingFromEmptyPoolOrForQuizSizeZero() {
-        assertThat(strategy.select(new PracticeQuestionSelectionInput(List.of(), 10, THREE_STATES, 1))).isEmpty();
-        assertThat(strategy.select(new PracticeQuestionSelectionInput(pool(5, 5, 5), 0, THREE_STATES, 1))).isEmpty();
+        assertThat(strategy.select(input(List.of(), 10, THREE_STATES, 1))).isEmpty();
+        assertThat(strategy.select(input(pool(5, 5, 5), 0, THREE_STATES, 1))).isEmpty();
     }
 
     @Test

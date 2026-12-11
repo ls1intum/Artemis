@@ -16,6 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -96,7 +97,7 @@ class PracticeQuizServiceTest {
         course.setId(20L);
         lenient().when(quizQuestionPoolApi.isStudentPracticeEnabled(course.getId())).thenReturn(true);
         lenient().when(practiceCompetencyStateService.loadCompetencyStates(eq(course.getId()), eq(student), eq(SignalSource.MASTERY), anyBoolean()))
-                .thenReturn(List.of(new PracticeCompetencyState(100L, 0, null)));
+                .thenReturn(List.of(new PracticeCompetencyState(100L, 0, null, null)));
 
         poolItems = new ArrayList<>();
         for (long i = 1; i <= 10; i++) {
@@ -188,7 +189,7 @@ class PracticeQuizServiceTest {
     void testStartPracticeSessionFailsWhenNoCandidateHasCompetencyState() {
         mockPoolForStart();
         when(practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, false))
-                .thenReturn(List.of(new PracticeCompetencyState(200L, 0, null)));
+                .thenReturn(List.of(new PracticeCompetencyState(200L, 0, null, null)));
 
         assertThatThrownBy(() -> practiceQuizService.startPracticeSession(student, course)).isInstanceOf(BadRequestAlertException.class)
                 .hasMessageContaining("No quiz questions available");
@@ -237,7 +238,7 @@ class PracticeQuizServiceTest {
     }
 
     private static PracticeQuestionSelectionInput selectionInput(List<QuizQuestionPoolCandidateDTO> candidates, int quizSize) {
-        return new PracticeQuestionSelectionInput(candidates, quizSize, List.of(new PracticeCompetencyState(100L, 0, null)), 0);
+        return new PracticeQuestionSelectionInput(candidates, quizSize, List.of(new PracticeCompetencyState(100L, 0, null, null)), 0, Instant.now());
     }
 
     private static List<QuizQuestionPoolCandidateDTO> createCandidates(int count) {
