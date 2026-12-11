@@ -12,8 +12,8 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialCleanupRepository;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.UserSshPublicKeyService;
 
@@ -21,12 +21,12 @@ import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.UserSshPublicKeyServic
  * Revokes the credentials that can be used to act as a user besides their password.
  * <p>
  * An account accumulates several credentials that outlive the password and that no lifecycle transition used to touch:
- * passkeys, the personal VCS access token, SSH keys, and the per-participation and per-repository VCS access tokens.
+ * passkeys, the personal VCS access token, SSH keys, and the student and staff git tokens.
  * Each of them alone is enough to keep using the account, so a password reset that leaves them in place does not end an
  * intrusion, and deactivating a user does not actually cut off their repository access.
  * <p>
  * <b>Why this is a separate service rather than a few lines in each caller.</b> The set of credentials grows over time -
- * passkeys and repository tokens are both recent additions, and neither was added to the existing cleanup in
+ * passkeys and staff git tokens are both recent additions, and neither was added to the existing cleanup in
  * {@code softDeleteUser}. Keeping the list in one place means a new credential type has exactly one place to be
  * registered, and every lifecycle transition picks it up.
  * <p>
@@ -51,26 +51,26 @@ public class AccountCredentialRevocationService {
 
     private final UserSshPublicKeyService userSshPublicKeyService;
 
-    private final ParticipationVcsAccessTokenService participationVcsAccessTokenService;
+    private final StudentGitTokenService studentGitTokenService;
 
-    private final RepositoryVcsAccessTokenService repositoryVcsAccessTokenService;
+    private final StaffGitTokenService staffGitTokenService;
 
     private final UserVcsAccessTokenService userVcsAccessTokenService;
 
     public AccountCredentialRevocationService(UserRepository userRepository, PasskeyCredentialCleanupRepository passkeyCredentialCleanupRepository,
-            UserSshPublicKeyService userSshPublicKeyService, ParticipationVcsAccessTokenService participationVcsAccessTokenService,
-            RepositoryVcsAccessTokenService repositoryVcsAccessTokenService, UserVcsAccessTokenService userVcsAccessTokenService) {
+            UserSshPublicKeyService userSshPublicKeyService, StudentGitTokenService studentGitTokenService, StaffGitTokenService staffGitTokenService,
+            UserVcsAccessTokenService userVcsAccessTokenService) {
         this.userRepository = userRepository;
         this.passkeyCredentialCleanupRepository = passkeyCredentialCleanupRepository;
         this.userSshPublicKeyService = userSshPublicKeyService;
-        this.participationVcsAccessTokenService = participationVcsAccessTokenService;
-        this.repositoryVcsAccessTokenService = repositoryVcsAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
+        this.staffGitTokenService = staffGitTokenService;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
     }
 
     /**
      * Revokes every credential of the account except the password itself: passkeys, the personal VCS access token, SSH
-     * keys, and the participation and repository VCS access tokens.
+     * keys, and the student and staff git tokens.
      * <p>
      * Used where the account's control is in question or is being taken away - a completed password reset, an
      * administrator deactivating the account, and a soft delete. A completed password reset counts because it is the
@@ -104,14 +104,14 @@ public class AccountCredentialRevocationService {
         if (choice.sshKeys()) {
             userSshPublicKeyService.deleteAllByUserId(user.getId());
         }
-        if (choice.vcsAccessTokens()) {
+        if (choice.gitTokens()) {
             clearPersonalVcsAccessToken(user);
-            participationVcsAccessTokenService.deleteAllByUserId(user.getId());
-            repositoryVcsAccessTokenService.deleteAllByUserId(user.getId());
+            studentGitTokenService.deleteAllByUserId(user.getId());
+            staffGitTokenService.deleteAllByUserId(user.getId());
         }
 
-        log.info("Revoked credentials of user {} ({}): passkeys={} ({} deleted), sshKeys={}, vcsAccessTokens={}", user.getLogin(), reason, choice.passkeys(), passkeysDeleted,
-                choice.sshKeys(), choice.vcsAccessTokens());
+        log.info("Revoked credentials of user {} ({}): passkeys={} ({} deleted), sshKeys={}, gitTokens={}", user.getLogin(), reason, choice.passkeys(), passkeysDeleted,
+                choice.sshKeys(), choice.gitTokens());
     }
 
     /**
