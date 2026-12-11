@@ -305,6 +305,15 @@ class JplagBrokerTest {
     }
 
     @Test
+    void publishesNoJobWhenTheResultCannotBeStaged() throws Exception {
+        var sources = sources("unwritable-output", new byte[] { 0 });
+        var output = temp.resolve("missing-directory").resolve("report");
+        assertThrows(IOException.class, () -> broker.submit(OPTIONS, sources, output));
+        var queue = server.locateQueue(SimpleString.of("artemis.jplag.jobs.v1"));
+        assertTrue(queue == null || queue.getMessagesAdded() == 0);
+    }
+
+    @Test
     void expiresUnclaimedJobsWithinTheConfiguredWait() throws Exception {
         // A connected broker can omit the forced-delivery response that CORE requests after a timed receive.
         server.getRemotingService().addOutgoingInterceptor(

@@ -92,37 +92,36 @@ public final class JplagBroker implements AutoCloseable {
             throw new AnalysisRejectedException("The filesystem root cannot be a submission directory");
         }
         Path archive = Files.createTempFile(parent, ".jplag-request-", ".zip");
+        Path staged = null;
         try {
-            SourceArchive.pack(sources, archive, expiration, options.language());
-            withSession(expiration, false, session -> {
-                var request = message(session, id, expiration);
-                request.putStringProperty("language", options.language());
-                request.putDoubleProperty("similarityThreshold", options.similarityThreshold());
-                if (options.baseCodeDirectory() != null) {
-                    request.putStringProperty("baseCodeDirectory", options.baseCodeDirectory());
-                }
-                request.putBooleanProperty("report", options.report());
-                try (var producer = session.createProducer(JOBS)) {
-                    send(producer, request, archive);
-                    session.commit();
-                }
-            });
-        }
-        catch (InterruptedException e) {
-            throw interrupted(e);
-        }
-        finally {
-            deleteTemporaryFile(archive);
-        }
-
-        // Stage on the target filesystem so a timeout, interrupted download or rejection preserves any existing report.
-        Path staged = Files.createTempFile(resultFile.toAbsolutePath().getParent(), ".jplag-result-", ".tmp");
-        try {
+            try {
+                SourceArchive.pack(sources, archive, expiration, options.language());
+                // Stage on the target filesystem so a timeout, interrupted download or rejection preserves any existing report. The file is created before the job
+                // is published: if it cannot be created, no worker runs an analysis whose result nobody receives.
+                staged = Files.createTempFile(resultFile.toAbsolutePath().getParent(), ".jplag-result-", ".tmp");
+                withSession(expiration, false, session -> {
+                    var request = message(session, id, expiration);
+                    request.putStringProperty("language", options.language());
+                    request.putDoubleProperty("similarityThreshold", options.similarityThreshold());
+                    if (options.baseCodeDirectory() != null) {
+                        request.putStringProperty("baseCodeDirectory", options.baseCodeDirectory());
+                    }
+                    request.putBooleanProperty("report", options.report());
+                    try (var producer = session.createProducer(JOBS)) {
+                        send(producer, request, archive);
+                        session.commit();
+                    }
+                });
+            }
+            finally {
+                deleteTemporaryFile(archive);
+            }
+            Path result = staged;
             while (true) {
                 try {
-                    withSession(expiration, true, session -> receiveResult(session, id, expiration, staged));
+                    withSession(expiration, true, session -> receiveResult(session, id, expiration, result));
                     remaining(expiration);
-                    Files.move(staged, resultFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(result, resultFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                     return;
                 }
                 catch (ConnectionFailure e) {
@@ -137,7 +136,9 @@ public final class JplagBroker implements AutoCloseable {
             throw interrupted(e);
         }
         finally {
-            deleteTemporaryFile(staged);
+            if (staged != null) {
+                deleteTemporaryFile(staged);
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.jplag.worker;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
@@ -180,7 +181,8 @@ public final class WorkerAnalysis {
     }
 
     private static AnalysisResult.Element toElement(Path root, Token token, boolean text) {
-        String file = text ? null : root.relativize(token.getFile().toPath()).toString();
+        // The path is compared with paths of the Git repository, which separate their parts with a slash on every platform
+        String file = text ? null : root.relativize(token.getFile().toPath()).toString().replace(File.separatorChar, '/');
         // Keep the legacy length alongside the explicit end position for existing Artemis clients.
         @SuppressWarnings("removal")
         int length = token.getLength();
