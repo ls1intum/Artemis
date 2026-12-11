@@ -28,6 +28,8 @@ import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/cours
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
+import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
+import { windowEndFormat } from 'app/metis/shared/window-end.util';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { downloadFile } from 'app/foundation/util/download.util';
@@ -215,6 +217,7 @@ export class MetisDashboardComponent implements OnInit {
     private readonly alertService = inject(AlertService);
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly serverDateService = inject(ArtemisServerDateService);
 
     /** Resolved by the route; the page is only reachable with it. */
     protected readonly exercise: ProgrammingExercise = this.activatedRoute.snapshot.data['exercise'];
@@ -233,6 +236,8 @@ export class MetisDashboardComponent implements OnInit {
     protected readonly faWandMagicSparkles = faWandMagicSparkles;
 
     protected readonly summary = signal<MetisDashboardSummaryDTO | undefined>(undefined);
+    /** The format of the window end in the tile of the students who have not started: the time alone while it is today, else with its date. */
+    protected readonly windowEndFormat = computed(() => windowEndFormat(this.summary()?.windowEnd, this.serverDateService.now()));
     readonly rows = signal<MetisDashboardRowDTO[]>([]);
     /** Participations whose question thread is open. Everything starts collapsed. */
     readonly expandedIds = signal<ReadonlySet<number>>(new Set());

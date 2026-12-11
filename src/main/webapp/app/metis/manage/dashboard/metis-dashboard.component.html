@@ -91,7 +91,7 @@
                         class="metis-tile-note"
                         data-testid="tile-window-end"
                         jhiTranslate="artemisApp.metis.dashboard.tiles.windowOpenUntil"
-                        [translateValues]="{ time: (totals.windowEnd | artemisDate: 'time') }"
+                        [translateValues]="{ time: (totals.windowEnd | artemisDate: windowEndFormat()) }"
                     ></span>
                 }
             </div>

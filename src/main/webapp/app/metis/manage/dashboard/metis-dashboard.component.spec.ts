@@ -23,6 +23,8 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { MockArtemisServerDateService } from 'test/helpers/mocks/service/mock-server-date.service';
+import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 
 const approvedAt = dayjs('2026-11-02T23:59:00');
 const generatedAt = dayjs('2026-11-02T23:58:00');
@@ -129,6 +131,9 @@ const summary: MetisDashboardSummaryDTO = {
     windowEnd: dayjs('2026-11-03T10:35:00'),
 };
 
+/** The arguments of every call of the date pipe, which shows the format each date was given. */
+const formattedDates: unknown[][] = [];
+
 const csvFile = new Blob(['participation_id,student_login\n1,anna\n'], { type: 'text/csv' });
 
 interface FakeMetisService {
@@ -163,6 +168,7 @@ describe('MetisDashboardComponent', () => {
                 { provide: ActivatedRoute, useValue: route },
                 { provide: Router, useClass: MockRouter },
                 { provide: MetisService, useValue: metisService },
+                { provide: ArtemisServerDateService, useClass: MockArtemisServerDateService },
                 MockProvider(AlertService),
             ],
         })
@@ -172,7 +178,10 @@ describe('MetisDashboardComponent', () => {
                     imports: [
                         MockDirective(TranslateDirective),
                         MockPipe(ArtemisTranslatePipe, (key: string) => key),
-                        MockPipe(ArtemisDatePipe),
+                        MockPipe(ArtemisDatePipe, (...args: unknown[]) => {
+                            formattedDates.push(args);
+                            return '';
+                        }),
                         MockComponent(RatingSquareComponent),
                     ],
                 },
@@ -183,6 +192,9 @@ describe('MetisDashboardComponent', () => {
             })
             .compileComponents();
 
+        formattedDates.length = 0;
+        // The day the window of the summary ends
+        vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(dayjs('2026-11-03T08:00:00'));
         fixture = TestBed.createComponent(MetisDashboardComponent);
         component = fixture.componentInstance;
         alertService = TestBed.inject(AlertService);
@@ -267,6 +279,19 @@ describe('MetisDashboardComponent', () => {
         options[index].click();
         fixture.detectChanges();
     }
+
+    it('should give only the time of a window end later today in the tile of the students who have not started', () => {
+        expect(element('tile-window-end')).not.toBeNull();
+        expect(formattedDates).toContainEqual([summary.windowEnd, 'time']);
+    });
+
+    it('should date a window end on a later day in the tile of the students who have not started', () => {
+        vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(dayjs('2026-11-02T12:00:00'));
+        component['summary'].set({ ...summary });
+        fixture.detectChanges();
+
+        expect(formattedDates).toContainEqual([summary.windowEnd, 'short']);
+    });
 
     it('should load the dashboard of the resolved exercise and fill the tiles', () => {
         expect(metisService.dashboard).toHaveBeenCalledWith(5);

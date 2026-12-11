@@ -8,6 +8,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +26,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus;
 import de.tum.cit.aet.artemis.metis.domain.MetisExerciseConfig;
@@ -42,6 +44,8 @@ import de.tum.cit.aet.artemis.metis.repository.MetisCheckRepository;
 import de.tum.cit.aet.artemis.metis.repository.MetisExerciseConfigRepository;
 import de.tum.cit.aet.artemis.metis.repository.MetisGroupWindowRepository;
 import de.tum.cit.aet.artemis.metis.repository.MetisQuestionRepository;
+import de.tum.cit.aet.artemis.metis.service.MetisWindowService.EffectiveWindow;
+import de.tum.cit.aet.artemis.metis.service.MetisWindowService.ShownGroup;
 
 /**
  * The results of the comprehension checks of one exercise as staff see them: the dashboard with its summary and the export of every question and answer as
@@ -201,7 +205,8 @@ public class MetisDashboardService {
      *
      * @param facts     the facts about the exercise, or null when it is no programming exercise
      * @param rows      one row per check, ordered by the student's login
-     * @param windowEnd the latest end of any window of the exercise, or null when no window has an end
+     * @param windowEnd the latest end among the windows that are open now for the students who have not started their check, or null when none of them has
+     *                      an open window with an end
      */
     private record DashboardData(@Nullable MetisExerciseFactsDTO facts, List<MetisDashboardRowDTO> rows, @Nullable ZonedDateTime windowEnd) {
     }
@@ -219,11 +224,26 @@ public class MetisDashboardService {
         List<MetisParticipationRowDTO> checks = checkRepository.findDashboardRows(exerciseId);
         Map<Long, List<MetisQuestion>> questionsByCheck = questionRepository.findAllByExerciseId(exerciseId).stream().collect(Collectors.groupingBy(MetisQuestion::getCheckId));
         Long courseId = facts != null ? facts.courseId() : null;
-        Map<Long, String> groupTitles = windowService.tutorialGroupTitlesByStudent(courseId, groupWindows);
+        Map<Long, ShownGroup> groups = windowService.shownGroupsByStudent(courseId, groupWindows);
         Map<Long, String> consentReasons = consentService
                 .staffSkipReasons(checks.stream().filter(MetisDashboardService::isSkippedForMissingConsent).map(MetisParticipationRowDTO::studentId).collect(Collectors.toSet()));
-        List<MetisDashboardRowDTO> rows = checks.stream().map(check -> toRow(check, questionsByCheck, groupTitles, consentReasons)).toList();
-        return new DashboardData(facts, rows, MetisWindowService.latestWindowEnd(config, groupWindows));
+        List<MetisDashboardRowDTO> rows = checks.stream().map(check -> toRow(check, questionsByCheck, groups, consentReasons)).toList();
+        ZonedDateTime dueDate = facts != null ? facts.dueDate() : null;
+        return new DashboardData(facts, rows, latestOpenWindowEnd(checks, config, groups, dueDate, TimeUtil.now()));
+    }
+
+    /**
+     * The latest end among the windows that are open now for the students who have not started their check, which tells until when those students can still be
+     * expected. A window that has ended, one that opens later, one without end and the window of a student who has started do not count. Each student's window
+     * is resolved like the student's own view resolves it, with the individual due date of the participation where it has one.
+     */
+    @Nullable
+    private static ZonedDateTime latestOpenWindowEnd(List<MetisParticipationRowDTO> checks, @Nullable MetisExerciseConfig config, Map<Long, ShownGroup> groups,
+            @Nullable ZonedDateTime dueDate, ZonedDateTime now) {
+        return checks.stream().filter(check -> NOT_STARTED_STATES.contains(check.status()))
+                .map(check -> MetisWindowService.resolveForShownGroup(config, groups.get(check.studentId()),
+                        check.individualDueDate() != null ? check.individualDueDate() : dueDate))
+                .filter(window -> window.isOpen(now)).map(EffectiveWindow::end).filter(Objects::nonNull).max(Comparator.comparing(ZonedDateTime::toInstant)).orElse(null);
     }
 
     /**
@@ -237,7 +257,7 @@ public class MetisDashboardService {
      * One row of the dashboard. The name of the student falls back to the login when the account has no name, and a check skipped for missing consent shows
      * the reason for the student's current AI decision.
      */
-    private static MetisDashboardRowDTO toRow(MetisParticipationRowDTO check, Map<Long, List<MetisQuestion>> questionsByCheck, Map<Long, String> groupTitles,
+    private static MetisDashboardRowDTO toRow(MetisParticipationRowDTO check, Map<Long, List<MetisQuestion>> questionsByCheck, Map<Long, ShownGroup> groups,
             Map<Long, String> consentReasons) {
         List<MetisQuestionDTO> questions = List.of();
         if (STATES_WITH_QUESTIONS.contains(check.status())) {
@@ -245,7 +265,8 @@ public class MetisDashboardService {
             questions = MetisQuestionThreads.inThreadOrder(storedQuestions).stream().map(MetisQuestionDTO::ofStaff).toList();
         }
         String studentName = Objects.requireNonNullElse(User.displayName(check.firstName(), check.lastName(), check.studentLogin()), check.studentLogin());
-        String groupTitle = groupTitles.get(check.studentId());
+        ShownGroup group = groups.get(check.studentId());
+        String groupTitle = group != null ? group.title() : null;
         String failureReason = isSkippedForMissingConsent(check) ? consentReasons.get(check.studentId()) : check.failureReason();
         return new MetisDashboardRowDTO(check.participationId(), studentName, check.studentLogin(), groupTitle, MetisCheckDTO.of(check, failureReason), questions);
     }

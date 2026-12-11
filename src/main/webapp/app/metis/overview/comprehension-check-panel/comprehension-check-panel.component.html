@@ -37,14 +37,14 @@
                     <tumaet-ui-tag
                         severity="success"
                         data-testid="metis-status-tag"
-                        [value]="'artemisApp.metis.student.openUntil' | artemisTranslate: { time: (loadedCheck.windowEnd | artemisDate: 'time') }"
+                        [value]="'artemisApp.metis.student.openUntil' | artemisTranslate: { time: (loadedCheck.windowEnd | artemisDate: windowEndFormat()) }"
                     />
                 }
                 @case ('answering') {
                     <tumaet-ui-tag
                         severity="success"
                         data-testid="metis-status-tag"
-                        [value]="'artemisApp.metis.student.openUntil' | artemisTranslate: { time: (loadedCheck.windowEnd | artemisDate: 'time') }"
+                        [value]="'artemisApp.metis.student.openUntil' | artemisTranslate: { time: (loadedCheck.windowEnd | artemisDate: windowEndFormat()) }"
                     />
                 }
                 @case ('done') {
@@ -52,7 +52,7 @@
                         <tumaet-ui-tag
                             severity="success"
                             data-testid="metis-status-tag"
-                            [value]="'artemisApp.metis.student.openUntil' | artemisTranslate: { time: (loadedCheck.windowEnd | artemisDate: 'time') }"
+                            [value]="'artemisApp.metis.student.openUntil' | artemisTranslate: { time: (loadedCheck.windowEnd | artemisDate: windowEndFormat()) }"
                         />
                     } @else {
                         <tumaet-ui-tag severity="secondary" data-testid="metis-status-tag" [value]="'artemisApp.metis.student.completed' | artemisTranslate" />
@@ -250,7 +250,7 @@
                                         count: mainCount(),
                                         group,
                                         start: (loadedCheck.windowStart | artemisDate: 'short'),
-                                        end: (loadedCheck.windowEnd | artemisDate: 'time'),
+                                        end: (loadedCheck.windowEnd | artemisDate: 'short'),
                                     }"
                                 ></p>
                             } @else {
@@ -260,7 +260,7 @@
                                     [translateValues]="{
                                         count: mainCount(),
                                         start: (loadedCheck.windowStart | artemisDate: 'short'),
-                                        end: (loadedCheck.windowEnd | artemisDate: 'time'),
+                                        end: (loadedCheck.windowEnd | artemisDate: 'short'),
                                     }"
                                 ></p>
                             }

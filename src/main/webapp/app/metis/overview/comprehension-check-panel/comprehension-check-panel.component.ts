@@ -37,6 +37,7 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
+import { windowEndFormat } from 'app/metis/shared/window-end.util';
 import { LLMSelectionModalService } from 'app/logos/llm-selection-popup.service';
 import { MetisAnswerDrafts } from 'app/metis/overview/comprehension-check-panel/metis-answer-drafts.service';
 import { QuestionTimerComponent } from 'app/metis/overview/question-timer/question-timer.component';
@@ -215,6 +216,9 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
 
     /** Students who opted out of AI features get a notice instead of the check; it takes priority over every other state. */
     protected readonly declined = computed(() => this.accountService.userIdentity()?.selectedLLMUsage === LLMSelectionDecision.NO_AI);
+
+    /** The format of the window end in the status tag: the time alone while the window ends today, else with its date. */
+    protected readonly windowEndFormat = computed(() => windowEndFormat(this.check()?.windowEnd, this.now()));
 
     /** Whether the student's window has ended. */
     protected readonly windowEnded = computed(() => {

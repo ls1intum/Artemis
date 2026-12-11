@@ -5,11 +5,9 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -176,29 +174,41 @@ public class MetisWindowService {
     }
 
     /**
-     * The latest end of any window of an exercise, the window of the configuration and those of the tutorial groups.
+     * The window of one student from what the dashboard reads for the whole exercise, chosen like {@link #resolveForStudent}: the window of the group shown for
+     * the student if that group has one, else the window of the configuration, in both cases opening no earlier than the student's effective due date.
      *
-     * @param config       the configuration of the exercise, or null if it has none
-     * @param groupWindows the windows of the tutorial groups of the exercise
-     * @return the latest end, or null if no window has an end
+     * @param config           the configuration of the exercise, or null if it has none (then it has no group windows either, since they belong to it)
+     * @param shownGroup       the group shown for the student, or null if the student is in no tutorial group of the course
+     * @param effectiveDueDate the individual due date of the student's participation if there is one, else the due date of the exercise; null without due date
+     * @return the effective window of the student
      */
-    @Nullable
-    public static ZonedDateTime latestWindowEnd(@Nullable MetisExerciseConfig config, List<MetisGroupWindow> groupWindows) {
-        Stream<ZonedDateTime> configEnd = Stream.ofNullable(config).map(MetisExerciseConfig::getWindowEnd);
-        Stream<ZonedDateTime> groupEnds = groupWindows.stream().map(MetisGroupWindow::getWindowEnd);
-        return Stream.concat(configEnd, groupEnds).filter(Objects::nonNull).max(Comparator.comparing(ZonedDateTime::toInstant)).orElse(null);
+    public static EffectiveWindow resolveForShownGroup(@Nullable MetisExerciseConfig config, @Nullable ShownGroup shownGroup, @Nullable ZonedDateTime effectiveDueDate) {
+        if (config == null) {
+            return resolve(null, null, List.of(), effectiveDueDate);
+        }
+        List<MetisStudentGroupWindowDTO> groupWindows = shownGroup != null && shownGroup.window() != null ? List.of(shownGroup.window()) : List.of();
+        return resolve(config.getWindowStart(), config.getWindowEnd(), groupWindows, effectiveDueDate);
+    }
+
+    /**
+     * The tutorial group shown for a student on the dashboard and in the export of an exercise.
+     *
+     * @param title  the title of the group
+     * @param window the window of that group for the exercise, which is then the student's window; null if none of the student's groups has a window
+     */
+    public record ShownGroup(String title, @Nullable MetisStudentGroupWindowDTO window) {
     }
 
     /**
      * The tutorial group shown for each student of a course, for the dashboard and the export of an exercise: the group whose window is the student's effective
-     * window (the earliest window among the student's groups, chosen like {@link #resolveForStudent}), else the alphabetically first group of the student.
-     * Students without a tutorial group are not in the result.
+     * window (the earliest window among the student's groups, chosen like {@link #resolveForStudent}), else the alphabetically first group of the student, which
+     * then comes without a window. Students without a tutorial group are not in the result.
      *
      * @param courseId     the course of the exercise, or null for an exercise without a course (then nobody has a group)
      * @param groupWindows the windows of the tutorial groups of the exercise
-     * @return the title of the group of each student who is registered in a tutorial group of the course, by the student's id
+     * @return the group shown for each student who is registered in a tutorial group of the course, by the student's id
      */
-    public Map<Long, String> tutorialGroupTitlesByStudent(@Nullable Long courseId, List<MetisGroupWindow> groupWindows) {
+    public Map<Long, ShownGroup> shownGroupsByStudent(@Nullable Long courseId, List<MetisGroupWindow> groupWindows) {
         if (courseId == null) {
             return Map.of();
         }
@@ -206,23 +216,23 @@ public class MetisWindowService {
                 .collect(Collectors.toMap(MetisGroupWindow::getTutorialGroupId, Function.identity(), (first, second) -> first));
         Map<Long, List<MetisGroupMembershipDTO>> membershipsByStudent = groupWindowRepository.findGroupMembershipsByCourseId(courseId).stream()
                 .collect(Collectors.groupingBy(MetisGroupMembershipDTO::studentId));
-        Map<Long, String> titles = new HashMap<>();
-        membershipsByStudent.forEach((studentId, memberships) -> titles.put(studentId, titleOfShownGroup(memberships, windowsByGroup)));
-        return titles;
+        Map<Long, ShownGroup> groups = new HashMap<>();
+        membershipsByStudent.forEach((studentId, memberships) -> groups.put(studentId, shownGroup(memberships, windowsByGroup)));
+        return groups;
     }
 
     /**
-     * The title of the group shown for one student: the group of the earliest window among the student's groups, else the alphabetically first group.
+     * The group shown for one student: the group of the earliest window among the student's groups, with that window, else the alphabetically first group.
      */
-    private static String titleOfShownGroup(List<MetisGroupMembershipDTO> memberships, Map<Long, MetisGroupWindow> windowsByGroup) {
+    private static ShownGroup shownGroup(List<MetisGroupMembershipDTO> memberships, Map<Long, MetisGroupWindow> windowsByGroup) {
         Optional<MetisStudentGroupWindowDTO> earliestWindow = memberships.stream().filter(membership -> windowsByGroup.containsKey(membership.tutorialGroupId()))
                 .map(membership -> studentWindow(membership, windowsByGroup.get(membership.tutorialGroupId()))).min(EARLIEST_STUDENT_WINDOW);
         if (earliestWindow.isPresent()) {
-            return earliestWindow.get().title();
+            return new ShownGroup(earliestWindow.get().title(), earliestWindow.get());
         }
         Comparator<MetisGroupMembershipDTO> alphabetically = Comparator.comparing(MetisGroupMembershipDTO::title, BY_TITLE)
                 .thenComparingLong(MetisGroupMembershipDTO::tutorialGroupId);
-        return memberships.stream().min(alphabetically).map(MetisGroupMembershipDTO::title).orElseThrow();
+        return new ShownGroup(memberships.stream().min(alphabetically).map(MetisGroupMembershipDTO::title).orElseThrow(), null);
     }
 
     private static MetisStudentGroupWindowDTO studentWindow(MetisGroupMembershipDTO membership, MetisGroupWindow window) {

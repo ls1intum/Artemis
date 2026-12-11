@@ -28,6 +28,8 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 
 describe('ComprehensionCheckPanelComponent', () => {
     const exerciseId = 7;
+    /** The arguments of every call of the date pipe, which shows the format each date was given. */
+    const formattedDates: unknown[][] = [];
     const windowStart = dayjs('2026-11-03T10:15:00');
     const windowEnd = dayjs('2026-11-03T10:35:00');
     const duringWindow = windowStart.add(1, 'minute');
@@ -94,7 +96,10 @@ describe('ComprehensionCheckPanelComponent', () => {
                         MockDirective(TranslateDirective),
                         // Returns the key, so the rendered texts show which key a state uses.
                         MockPipe(ArtemisTranslatePipe, (key) => key ?? ''),
-                        MockPipe(ArtemisDatePipe),
+                        MockPipe(ArtemisDatePipe, (...args: unknown[]) => {
+                            formattedDates.push(args);
+                            return '';
+                        }),
                         MockPipe(ArtemisTimeAgoPipe),
                         MockDirective(MarkdownDirective),
                         MockComponent(QuestionTimerComponent),
@@ -107,6 +112,7 @@ describe('ComprehensionCheckPanelComponent', () => {
         // Most students have agreed to AI processing; the consent cases change the decision.
         accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as User);
         serverDateService = TestBed.inject(ArtemisServerDateService);
+        formattedDates.length = 0;
     });
 
     afterEach(() => {
@@ -218,6 +224,29 @@ describe('ComprehensionCheckPanelComponent', () => {
 
         expect(translated('metis-state-before', 'artemisApp.metis.student.beforeText')).not.toBeNull();
         expect(translated('metis-state-before', 'artemisApp.metis.student.beforeTextGroup')).toBeNull();
+    });
+
+    it('should date the end of the window in the announcement before it opens', () => {
+        createPanel(studentCheck(), windowStart.subtract(2, 'day'));
+
+        expect(formattedDates).toContainEqual([windowEnd, 'short']);
+        expect(formattedDates).not.toContainEqual([windowEnd, 'time']);
+    });
+
+    it('should give only the time of a window end later today in the status tag', () => {
+        createPanel(studentCheck());
+
+        expect(statusTagText()).toContain('artemisApp.metis.student.openUntil');
+        expect(formattedDates).toContainEqual([windowEnd, 'time']);
+    });
+
+    it('should date a window end on a later day in the status tag, so that it is not read as closing today', () => {
+        const endTomorrow = windowEnd.add(1, 'day');
+        createPanel(studentCheck({ windowEnd: endTomorrow }));
+
+        expect(statusTagText()).toContain('artemisApp.metis.student.openUntil');
+        expect(formattedDates).toContainEqual([endTomorrow, 'short']);
+        expect(formattedDates).not.toContainEqual([endTomorrow, 'time']);
     });
 
     it('should drop a reload that is still on its way when the start comes back, so the check before the start does not return', () => {

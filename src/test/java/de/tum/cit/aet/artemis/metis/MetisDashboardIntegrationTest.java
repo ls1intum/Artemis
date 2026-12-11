@@ -240,9 +240,65 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
             // Not started: student4 to student7, and student10, whose questions are being generated. Awaiting review: only student4, whose check is in review
             // with an unapproved question; the unapproved questions of student2 (completed) and student6 (released without a review) are past any review, and
-            // student7 and student10 have no questions yet. (2 + 5 + 4) / 3 rounds to 3.7
-            var expectedSummary = new MetisDashboardSummaryDTO(10, 2, 1, 5, 2, 1, 3.7, 2, WINDOW_END.plusHours(2));
+            // student7 and student10 have no questions yet. (2 + 5 + 4) / 3 rounds to 3.7. The students who have not started are in no tutorial group, so their
+            // window is the configuration's, open until WINDOW_END; the later end of the group window does not count, since nobody of that group is among them
+            var expectedSummary = new MetisDashboardSummaryDTO(10, 2, 1, 5, 2, 1, 3.7, 2, WINDOW_END);
             assertThat(summary).usingRecursiveComparison(SAME_INSTANTS).isEqualTo(expectedSummary);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldNameTheLatestEndOfTheWindowsThatAreOpenForTheStudentsWhoHaveNotStarted() throws Exception {
+            // The window of the configuration has ended; it is the window of student4, who is in no tutorial group
+            metisUtilService.saveConfig(exerciseId, false, false, NOW.minusHours(3), NOW.minusHours(1));
+            TutorialGroup open = tutorialGroup("Metis Open", Set.of(user("student1")));
+            TutorialGroup later = tutorialGroup("Metis Later", Set.of(user("student2")));
+            TutorialGroup started = tutorialGroup("Metis Started", Set.of(user("student3")));
+            metisUtilService.saveGroupWindow(exerciseId, open.getId(), NOW.minusHours(1), NOW.plusHours(2));
+            metisUtilService.saveGroupWindow(exerciseId, later.getId(), NOW.plusDays(1), NOW.plusDays(1).plusHours(2));
+            metisUtilService.saveGroupWindow(exerciseId, started.getId(), NOW.minusHours(1), NOW.plusHours(5));
+            check("student1", MetisCheckStatus.READY);
+            check("student2", MetisCheckStatus.READY);
+            check("student3", MetisCheckStatus.IN_PROGRESS);
+            check("student4", MetisCheckStatus.READY);
+
+            MetisDashboardSummaryDTO summary = getDashboard().summary();
+
+            // Of the three students who have not started, only student1 has an open window: student2's opens tomorrow and student4's has ended. The window that
+            // is open longest belongs to student3, who has started
+            assertThat(summary.notStarted()).isEqualTo(3);
+            assertThat(summary.windowEnd().toInstant()).isEqualTo(NOW.plusHours(2).toInstant());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldNameNoWindowEndWhenTheWindowsOfTheStudentsWhoHaveNotStartedHaveEnded() throws Exception {
+            metisUtilService.saveConfig(exerciseId, false, false, NOW.minusHours(3), NOW.minusHours(1));
+            TutorialGroup completed = tutorialGroup("Metis Completed", Set.of(user("student2")));
+            metisUtilService.saveGroupWindow(exerciseId, completed.getId(), NOW.minusHours(1), NOW.plusHours(5));
+            check("student1", MetisCheckStatus.READY);
+            check("student2", MetisCheckStatus.COMPLETED);
+
+            MetisDashboardSummaryDTO summary = getDashboard().summary();
+
+            // student1 can no longer start, since the window of the configuration has ended; the open window belongs to student2, who has completed
+            assertThat(summary.notStarted()).isEqualTo(1);
+            assertThat(summary.windowEnd()).isNull();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldOpenTheWindowOfAStudentWithAnExtensionNoEarlierThanTheirOwnDueDate() throws Exception {
+            // Without a start of its own, the window opens at the due date, which has passed, and ends in three hours. The due date of student1 was extended
+            // to an hour from now, so their window opens only then
+            metisUtilService.saveConfig(exerciseId, false, false, null, NOW.plusHours(3));
+            checkWithIndividualDueDate("student1", MetisCheckStatus.PENDING, NOW.plusHours(1));
+
+            assertThat(getDashboard().summary().windowEnd()).isNull();
+
+            check("student2", MetisCheckStatus.READY);
+
+            assertThat(getDashboard().summary().windowEnd().toInstant()).isEqualTo(NOW.plusHours(3).toInstant());
         }
 
         @Test
@@ -651,6 +707,12 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
     private MetisCheck check(String userSuffix, MetisCheckStatus status) {
         return metisUtilService.saveGeneratedCheck(participation(userSuffix).getId(), status, COMMIT_HASH);
+    }
+
+    private MetisCheck checkWithIndividualDueDate(String userSuffix, MetisCheckStatus status, ZonedDateTime individualDueDate) {
+        var participation = participation(userSuffix);
+        participation.setIndividualDueDate(individualDueDate);
+        return metisUtilService.saveGeneratedCheck(programmingExerciseStudentParticipationRepository.save(participation).getId(), status, COMMIT_HASH);
     }
 
     private MetisCheck unavailableCheck(String userSuffix, MetisCheckStatus status, MetisFailureReason reason) {

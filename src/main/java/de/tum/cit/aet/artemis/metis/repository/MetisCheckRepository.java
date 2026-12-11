@@ -146,15 +146,15 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
     List<MetisOwnParticipationDTO> findOwnGradedParticipations(@Param("exerciseId") long exerciseId, @Param("login") String login);
 
     /**
-     * One row per check of an exercise with the student's login and name and every column of the check, so that the dashboard reads all checks in a single
-     * statement.
+     * One row per check of an exercise with the student's login and name, every column of the check and the individual due date of its participation, so
+     * that the dashboard reads all checks in a single statement.
      *
      * @param exerciseId the exercise
      * @return the rows, ordered by the student's login
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.metis.dto.MetisParticipationRowDTO(p.id, student.id, student.login, student.firstName, student.lastName,
-                c.id, c.status, c.commitHash, c.llmModel, c.promptVersion, c.failureReason, c.generatedAt, c.startedAt, c.completedAt)
+                c.id, c.status, c.commitHash, c.llmModel, c.promptVersion, c.failureReason, c.generatedAt, c.startedAt, c.completedAt, p.individualDueDate)
             FROM MetisCheck c
                 JOIN StudentParticipation p ON p.id = c.participationId
                 JOIN p.student student

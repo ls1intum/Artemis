@@ -233,9 +233,9 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
 
         @Test
         void shouldReadOneDashboardRowPerCheckOfTheExerciseOrderedByLogin() {
-            // Created first: the lower participation id, but the login that sorts last.
+            // Created first: the lower participation id, but the login that sorts last. The due date of student1 was extended.
             var second = participation(exercise, "student2");
-            var first = participation(exercise, "student1");
+            var first = participation(exercise, "student1", DUE.plusHours(4));
             MetisCheck completed = update(metisUtilService.saveGeneratedCheck(second.getId(), MetisCheckStatus.COMPLETED, HASH_A), check -> {
                 check.setGeneratedAt(DUE.plusHours(1));
                 check.setStartedAt(DUE.plusHours(2));
@@ -247,10 +247,10 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
             User student1 = user("student1");
             User student2 = user("student2");
             var expectedFirst = new MetisParticipationRowDTO(first.getId(), student1.getId(), student1.getLogin(), student1.getFirstName(), student1.getLastName(), skipped.getId(),
-                    MetisCheckStatus.SKIPPED, null, null, null, MetisFailureReason.NO_SUBMISSION.name(), null, null, null);
+                    MetisCheckStatus.SKIPPED, null, null, null, MetisFailureReason.NO_SUBMISSION.name(), null, null, null, DUE.plusHours(4));
             var expectedSecond = new MetisParticipationRowDTO(second.getId(), student2.getId(), student2.getLogin(), student2.getFirstName(), student2.getLastName(),
                     completed.getId(), MetisCheckStatus.COMPLETED, HASH_A, MetisUtilService.TEST_LLM_MODEL, MetisUtilService.TEST_PROMPT_VERSION, null, DUE.plusHours(1),
-                    DUE.plusHours(2), DUE.plusHours(3));
+                    DUE.plusHours(2), DUE.plusHours(3), null);
             assertThat(checkRepository.findDashboardRows(exercise.getId())).usingRecursiveComparison(SAME_INSTANTS).isEqualTo(List.of(expectedFirst, expectedSecond));
         }
 

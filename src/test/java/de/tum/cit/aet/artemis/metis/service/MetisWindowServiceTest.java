@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.metis.dto.MetisGroupMembershipDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisStudentGroupWindowDTO;
 import de.tum.cit.aet.artemis.metis.repository.MetisGroupWindowRepository;
 import de.tum.cit.aet.artemis.metis.service.MetisWindowService.EffectiveWindow;
+import de.tum.cit.aet.artemis.metis.service.MetisWindowService.ShownGroup;
 
 /**
  * Unit tests of the window in which a student may answer the comprehension check: which window applies, how the effective due date moves its start, and
@@ -228,68 +229,72 @@ class MetisWindowServiceTest {
     }
 
     @Nested
-    class LatestWindowEnd {
+    class ResolveForShownGroup {
 
         @Test
-        void shouldReturnTheLatestEndOfTheConfigurationAndTheGroupWindows() {
-            List<MetisGroupWindow> groupWindows = List.of(groupWindow(1L, DUE, DUE.plusHours(5)), groupWindow(2L, DUE, DUE.plusHours(2)));
+        void shouldTakeTheWindowOfTheShownGroupOpeningNoEarlierThanTheEffectiveDueDate() {
+            var tuesday = new MetisStudentGroupWindowDTO(2L, "Tuesday", DUE.minusHours(1), DUE.plusHours(2));
 
-            assertThat(MetisWindowService.latestWindowEnd(config(CONFIG_START, CONFIG_END), groupWindows)).isEqualTo(DUE.plusHours(5));
-            assertThat(MetisWindowService.latestWindowEnd(config(CONFIG_START, DUE.plusHours(9)), groupWindows)).isEqualTo(DUE.plusHours(9));
+            EffectiveWindow window = MetisWindowService.resolveForShownGroup(config(CONFIG_START, CONFIG_END), new ShownGroup("Tuesday", tuesday), DUE);
+
+            assertThat(window).isEqualTo(new EffectiveWindow(DUE, DUE.plusHours(2), "Tuesday"));
         }
 
         @Test
-        void shouldReturnTheEndOfTheConfigurationWithoutGroupWindows() {
-            assertThat(MetisWindowService.latestWindowEnd(config(CONFIG_START, CONFIG_END), List.of())).isEqualTo(CONFIG_END);
+        void shouldTakeTheWindowOfTheConfigurationWhenTheShownGroupHasNoWindowOrTheStudentHasNoGroup() {
+            var configWindow = new EffectiveWindow(CONFIG_START, CONFIG_END, null);
+
+            assertThat(MetisWindowService.resolveForShownGroup(config(CONFIG_START, CONFIG_END), new ShownGroup("Without window", null), DUE)).isEqualTo(configWindow);
+            assertThat(MetisWindowService.resolveForShownGroup(config(CONFIG_START, CONFIG_END), null, DUE)).isEqualTo(configWindow);
         }
 
         @Test
-        void shouldReturnTheLatestGroupEndWithoutConfiguration() {
-            assertThat(MetisWindowService.latestWindowEnd(null, List.of(groupWindow(1L, DUE, DUE.plusHours(5))))).isEqualTo(DUE.plusHours(5));
-        }
+        void shouldOpenAtTheEffectiveDueDateWithoutEndWithoutConfiguration() {
+            var tuesday = new MetisStudentGroupWindowDTO(2L, "Tuesday", DUE.plusHours(1), DUE.plusHours(2));
 
-        @Test
-        void shouldReturnNullWhenNoWindowHasAnEnd() {
-            assertThat(MetisWindowService.latestWindowEnd(config(CONFIG_START, null), List.of())).isNull();
-            assertThat(MetisWindowService.latestWindowEnd(null, List.of())).isNull();
+            assertThat(MetisWindowService.resolveForShownGroup(null, new ShownGroup("Tuesday", tuesday), DUE)).isEqualTo(new EffectiveWindow(DUE, null, null));
         }
     }
 
     @Nested
-    class TutorialGroupTitlesByStudent {
+    class ShownGroupsByStudent {
 
         private static final long COURSE_ID = 3L;
 
         @Test
-        void shouldNameTheGroupOfTheEarliestWindowAmongTheGroupsOfAStudent() {
+        void shouldShowTheGroupOfTheEarliestWindowAmongTheGroupsOfAStudentWithThatWindow() {
             var memberships = List.of(membership(STUDENT_ID, 1L, "A without window"), membership(STUDENT_ID, 2L, "Tuesday"), membership(STUDENT_ID, 3L, "Monday"));
             when(groupWindowRepository.findGroupMembershipsByCourseId(COURSE_ID)).thenReturn(memberships);
             MetisGroupWindow tuesday = groupWindow(2L, DUE.plusDays(2), DUE.plusDays(2).plusHours(2));
             MetisGroupWindow monday = groupWindow(3L, DUE.plusDays(1), DUE.plusDays(1).plusHours(2));
 
-            assertThat(windowService.tutorialGroupTitlesByStudent(COURSE_ID, List.of(tuesday, monday))).containsExactlyEntriesOf(Map.of(STUDENT_ID, "Monday"));
+            var mondayWindow = new MetisStudentGroupWindowDTO(3L, "Monday", DUE.plusDays(1), DUE.plusDays(1).plusHours(2));
+            assertThat(windowService.shownGroupsByStudent(COURSE_ID, List.of(tuesday, monday)))
+                    .containsExactlyEntriesOf(Map.of(STUDENT_ID, new ShownGroup("Monday", mondayWindow)));
         }
 
         @Test
-        void shouldNameTheAlphabeticallyFirstGroupWhenNoGroupOfTheStudentHasAWindow() {
+        void shouldShowTheAlphabeticallyFirstGroupWithoutWindowWhenNoGroupOfTheStudentHasAWindow() {
             long otherStudentId = STUDENT_ID + 1;
             var memberships = List.of(membership(STUDENT_ID, 1L, "zeta"), membership(STUDENT_ID, 2L, "Alpha"), membership(otherStudentId, 4L, "Windowed"));
             when(groupWindowRepository.findGroupMembershipsByCourseId(COURSE_ID)).thenReturn(memberships);
             List<MetisGroupWindow> windows = List.of(groupWindow(4L, DUE, DUE.plusHours(1)));
 
-            assertThat(windowService.tutorialGroupTitlesByStudent(COURSE_ID, windows)).containsOnly(Map.entry(STUDENT_ID, "Alpha"), Map.entry(otherStudentId, "Windowed"));
+            var windowed = new ShownGroup("Windowed", new MetisStudentGroupWindowDTO(4L, "Windowed", DUE, DUE.plusHours(1)));
+            assertThat(windowService.shownGroupsByStudent(COURSE_ID, windows)).containsOnly(Map.entry(STUDENT_ID, new ShownGroup("Alpha", null)),
+                    Map.entry(otherStudentId, windowed));
         }
 
         @Test
         void shouldLeaveOutStudentsWithoutGroup() {
             when(groupWindowRepository.findGroupMembershipsByCourseId(COURSE_ID)).thenReturn(List.of());
 
-            assertThat(windowService.tutorialGroupTitlesByStudent(COURSE_ID, List.of(groupWindow(4L, DUE, DUE.plusHours(1))))).isEmpty();
+            assertThat(windowService.shownGroupsByStudent(COURSE_ID, List.of(groupWindow(4L, DUE, DUE.plusHours(1))))).isEmpty();
         }
 
         @Test
         void shouldReadNoMembershipsForAnExerciseWithoutCourse() {
-            assertThat(windowService.tutorialGroupTitlesByStudent(null, List.of())).isEmpty();
+            assertThat(windowService.shownGroupsByStudent(null, List.of())).isEmpty();
             verifyNoInteractions(groupWindowRepository);
         }
     }
