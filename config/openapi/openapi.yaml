@@ -4646,6 +4646,23 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PresentationAssessmentStatistics'}
+  /api/assessment/courses/{courseId}/presentation-assessments/for-student:
+    get:
+      tags: [presentation-assessment]
+      operationId: getPresentationsForStudent
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/StudentPresentationAssessment'}
   /api/assessment/courses/{courseId}/grading-scale/match-grade-step:
     get:
       tags: [grade-step]
@@ -7432,6 +7449,22 @@ components:
       properties:
         totalCount: {type: integer, format: int64}
         assessedCount: {type: integer, format: int64}
+    StudentPresentationAssessment:
+      type: object
+      properties:
+        presentationAssessment: {$ref: '#/components/schemas/PresentationAssessment'}
+        instanceId: {type: integer, format: int64}
+        presentationDate: {type: string, format: date-time}
+        resultPoints: {type: number, format: double}
+        passed: {type: boolean}
+        rubricScore: {type: number, format: double}
+        language: {type: string}
+        mode:
+          type: string
+          enum: [ONLINE, IN_PERSON]
+        location: {type: string}
+        meetingLink: {type: string}
+        remark: {type: string}
     ProblemStatementGlobalRefinementRequest:
       type: object
       description: Request to refine a problem statement globally using a user prompt

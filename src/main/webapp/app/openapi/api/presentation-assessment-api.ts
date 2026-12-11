@@ -21,6 +21,7 @@ import { PresentationAssessmentStudentRow } from '../model/presentation-assessme
 import { PresentationAssessmentInstancesBatchCreate } from '../model/presentation-assessment-instances-batch-create';
 import { PresentationAssessmentInstance } from '../model/presentation-assessment-instance';
 import { PresentationAssessmentInstanceRequest } from '../model/presentation-assessment-instance-request';
+import { StudentPresentationAssessment } from '../model/student-presentation-assessment';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -108,6 +109,17 @@ export class PresentationAssessmentApi {
     getPresentationAssessments(courseId: number): Observable<Array<PresentationAssessment>> {
         const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments`;
         return this.http.get<Array<PresentationAssessment>>(url);
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getPresentationsForStudent(courseId: number, options?: import('./request-options').RequestOptions): Observable<Array<StudentPresentationAssessment>> {
+        const url = `${this.basePath}/api/assessment/courses/${courseId}/presentation-assessments/for-student`;
+        return this.http.get<Array<StudentPresentationAssessment>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
