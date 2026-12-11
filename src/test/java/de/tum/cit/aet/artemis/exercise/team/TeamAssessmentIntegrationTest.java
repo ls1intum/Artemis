@@ -278,10 +278,13 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         resultRepository.save(completed);
 
         request.get(assessmentStartUrl(ExerciseType.TEXT, completedSubmission.getId()), HttpStatus.OK, String.class);
+        assertThat(submissionService.getLockedSubmissions(course.getId())).hasSize(Math.toIntExact(MAX_NUMBER_OF_LOCKED_SUBMISSIONS_PER_TUTOR));
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor2");
+        request.get(assessmentStartUrl(ExerciseType.TEXT, completedSubmission.getId()), HttpStatus.FORBIDDEN, String.class);
         Result saved = resultRepository.findByIdWithEagerFeedbacksAndAssessor(completed.getId()).orElseThrow();
         assertThat(saved.getAssessor()).isNull();
         assertThat(saved.getAssessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
-        assertThat(submissionService.getLockedSubmissions(course.getId())).hasSize(Math.toIntExact(MAX_NUMBER_OF_LOCKED_SUBMISSIONS_PER_TUTOR));
     }
 
     @Test

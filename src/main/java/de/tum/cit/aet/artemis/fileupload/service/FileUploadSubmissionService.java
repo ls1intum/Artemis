@@ -18,9 +18,8 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.repository.FeedbackRepository;
+import de.tum.cit.aet.artemis.assessment.repository.ManualResultCreationRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.assessment.repository.ScaFeedbackRepository;
-import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.assessment.service.FeedbackService;
 import de.tum.cit.aet.artemis.athena.api.AthenaApi;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -68,11 +67,10 @@ public class FileUploadSubmissionService extends SubmissionService {
             ParticipationService participationService, UserRepository userRepository, StudentParticipationRepository studentParticipationRepository,
             FileUploadService fileUploadService, AuthorizationCheckService authCheckService, FeedbackRepository feedbackRepository, ExerciseDateService exerciseDateService,
             ParticipationRepository participationRepository, ComplaintRepository complaintRepository, FeedbackService feedbackService, Optional<AthenaApi> athenaApi,
-            TestCaseFeedbackRepository testCaseFeedbackRepository, ScaFeedbackRepository scaFeedbackRepository, DistributedDataProvider distributedDataProvider,
-            Optional<ExamSubmissionApi> examSubmissionApi, TeamAssessmentService teamAssessmentService) {
+            ManualResultCreationRepository manualResultCreationRepository, DistributedDataProvider distributedDataProvider, Optional<ExamSubmissionApi> examSubmissionApi,
+            TeamAssessmentService teamAssessmentService) {
         super(submissionRepository, userRepository, authCheckService, resultRepository, studentParticipationRepository, participationService, feedbackRepository,
-                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, testCaseFeedbackRepository, scaFeedbackRepository,
-                teamAssessmentService);
+                exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, manualResultCreationRepository, teamAssessmentService);
         this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;
         this.fileUploadService = fileUploadService;
         this.exerciseDateService = exerciseDateService;

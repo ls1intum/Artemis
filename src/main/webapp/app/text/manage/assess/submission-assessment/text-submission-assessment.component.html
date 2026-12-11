@@ -83,6 +83,10 @@
     } @else {
         @if (assessmentNotPossibleYet(); as assessmentNotPossibleYetReason) {
             <jhi-assessment-not-possible-yet [reason]="assessmentNotPossibleYetReason" />
+        } @else if (submissionLocked()) {
+            <tumaet-ui-message severity="warn" class="mt-6!">
+                <span jhiTranslate="artemisApp.textAssessment.lockedByAnotherTutor"></span>
+            </tumaet-ui-message>
         } @else if (!loadingInitialSubmission()) {
             <div>
                 @if (noNewSubmissions()) {
