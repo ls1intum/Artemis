@@ -27,6 +27,20 @@ const IDENTIFIER_LABEL_KEYS: Record<ExamSupervisionSeatingPlanIdentifierEnum, st
     LOGIN: 'artemisApp.examSupervision.seatingPlan.identifierLogin',
 };
 
+/** Maps the identifier to the note that names the sort order in the footer. */
+const SORT_NOTE_KEYS: Record<ExamSupervisionSeatingPlanIdentifierEnum, string> = {
+    NAME: 'artemisApp.examSupervision.projector.sortedBy.name',
+    REGISTRATION_NUMBER: 'artemisApp.examSupervision.projector.sortedBy.registrationNumber',
+    LOGIN: 'artemisApp.examSupervision.projector.sortedBy.login',
+};
+
+/** Maps the identifier to the label of the range of the current page in the header. */
+const RANGE_LABEL_KEYS: Record<ExamSupervisionSeatingPlanIdentifierEnum, string> = {
+    NAME: 'artemisApp.examSupervision.projector.range.name',
+    REGISTRATION_NUMBER: 'artemisApp.examSupervision.projector.range.registrationNumber',
+    LOGIN: 'artemisApp.examSupervision.projector.range.login',
+};
+
 /** Maps a display error to the message of the full-stage state. */
 const ERROR_MESSAGE_KEYS: Record<SeatingPlanDisplayError, string> = {
     loadError: 'artemisApp.examSupervision.projector.loadError',
@@ -54,8 +68,10 @@ const ERROR_MESSAGE_KEYS: Record<SeatingPlanDisplayError, string> = {
 export class SeatingPlanDisplayComponent {
     /** The room number shown in the header, e.g. the building and hall code. */
     readonly roomNumber = input.required<string>();
-    /** The human-readable room name shown next to the room number. */
+    /** The human-readable room name shown in the title. */
     readonly roomName = input.required<string>();
+    /** The title of the exam, shown before the room name; absent while it is unknown. */
+    readonly examTitle = input<string>();
     /** The identifier the plan is sorted and shown by; only its label is rendered. */
     readonly identifier = input.required<ExamSupervisionSeatingPlanIdentifierEnum>();
     /** The entries of the current page, in server order. */
@@ -88,6 +104,15 @@ export class SeatingPlanDisplayComponent {
     /** The translation key of the identifier label. */
     protected readonly identifierLabelKey = computed(() => IDENTIFIER_LABEL_KEYS[this.identifier()]);
 
+    /** The translation key of the footer note that names the sort order. */
+    protected readonly sortNoteKey = computed(() => SORT_NOTE_KEYS[this.identifier()]);
+
+    /** The translation key of the label above the range of the current page. */
+    protected readonly rangeLabelKey = computed(() => RANGE_LABEL_KEYS[this.identifier()]);
+
+    /** The labels of the first and last student of the current page, e.g. `Abel – Hartmann`, so students find their page. */
+    protected readonly pageRange = computed(() => this.rangeOf(this.entries()));
+
     /** Whether the current page has entries; an empty plan shows the empty state instead of the columns. */
     protected readonly hasPlan = computed(() => this.entries().length > 0);
 
@@ -98,12 +123,7 @@ export class SeatingPlanDisplayComponent {
      * page the timer will show, which is the first page after the last one, so the hint follows the same wrap as the
      * timer. A single page has no next page and no hint.
      */
-    protected readonly nextPageHint = computed(() => {
-        const entries = this.nextPageEntries();
-        const first = entries[0];
-        const last = entries[entries.length - 1];
-        return first && last ? `${this.hintLabel(first)} – ${this.hintLabel(last)}` : undefined;
-    });
+    protected readonly nextPageHint = computed(() => this.rangeOf(this.nextPageEntries()));
 
     /** The translation key of the failure message, absent while there is no failure. */
     protected readonly errorMessageKey = computed(() => {
@@ -111,8 +131,15 @@ export class SeatingPlanDisplayComponent {
         return error === undefined ? undefined : ERROR_MESSAGE_KEYS[error];
     });
 
+    /** The labels of the first and last entry, absent for no entries. */
+    private rangeOf(entries: readonly ExamSupervisionSeatingPlanEntry[]): string | undefined {
+        const first = entries[0];
+        const last = entries[entries.length - 1];
+        return first && last ? `${this.hintLabel(first)} – ${this.hintLabel(last)}` : undefined;
+    }
+
     /**
-     * The label of one entry as the footer hint shows it.
+     * The label of one entry as the header range and the footer hint show it.
      *
      * A name entry is labelled `Last, First`, and the hint only needs the surname, like the mockup. The other
      * identifiers are short enough to be shown unchanged; a missing label keeps the dash of the rows.

@@ -14,19 +14,40 @@
             "retry": "Retry",
             "seatingPlan": {
                 "title": "Seating plan",
+                "titleHelp": "One window that flips through all pages of the plan for your room.",
                 "identifier": "Identify students by",
+                "identifierHelp": "The plan shows only this identifier next to the seat and sorts by it.",
                 "identifierName": "Name",
                 "identifierRegistrationNumber": "Matriculation number",
                 "identifierLogin": "TUM ID",
                 "identifierLoginExample": "e.g. ab12xyz",
                 "seconds": "Seconds per page",
-                "summary": "Students: {{ students }} · Pages: {{ pages }}",
+                "secondsHelp": "You can pause and flip pages on the plan itself.",
+                "studentCount": {
+                    "one": "{{ count }} student",
+                    "other": "{{ count }} students"
+                },
+                "pageCount": {
+                    "one": "{{ count }} page",
+                    "other": "{{ count }} pages"
+                },
                 "open": "Open seating plan",
                 "noStudents": "No students in this room.",
                 "offline": "Connection lost. Reconnect to open the seating plan."
             },
             "projector": {
                 "nextHint": "Next: {{ range }}",
+                "range": {
+                    "name": "Last names on this page",
+                    "registrationNumber": "Matriculation numbers on this page",
+                    "login": "TUM IDs on this page"
+                },
+                "sortedBy": {
+                    "name": "Sorted by last name",
+                    "registrationNumber": "Sorted by matriculation number",
+                    "login": "Sorted by TUM ID"
+                },
+                "turnsAutomatically": "Pages change automatically",
                 "seat": "Seat",
                 "page": "Page {{ page }} / {{ pages }}",
                 "previous": "Previous page",
@@ -35,7 +56,6 @@
                 "resume": "Resume",
                 "controls": "Seating plan controls",
                 "progress": "Time until the next page",
-                "sortNote": "Sorted by {{ identifier }} · turns automatically",
                 "emptyTitle": "No students in this room",
                 "loadError": "The seating plan could not be loaded.",
                 "forbidden": "You no longer have access. Ask an instructor.",

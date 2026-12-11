@@ -28,8 +28,8 @@
     height: 10.37vh;
     padding: 0 2.5vw;
     gap: 1.667vw;
-    background: var(--tumaet-ui-primary-color);
-    color: var(--tumaet-ui-primary-contrast-color);
+    background: var(--projector-header-background);
+    color: var(--projector-header-color);
 }
 
 .seating-plan-header-titles {
@@ -61,6 +61,35 @@
     gap: 0.926vh;
 }
 
+.seating-plan-range {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    min-width: 0;
+}
+
+.seating-plan-range-label {
+    font-size: 2.037vh;
+    opacity: 0.85;
+}
+
+.seating-plan-range-value {
+    max-width: 40vw;
+    overflow: hidden;
+    font-size: 3.704vh;
+    font-weight: 700;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.seating-plan-header-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 2.5vw;
+    min-width: 0;
+}
+
 .seating-plan-page {
     font-size: 3.333vh;
     font-weight: 700;
@@ -74,11 +103,11 @@
        instead of chasing it. A longer transition keeps moving for a moment after a pause. */
     --tumaet-ui-progress-bar-transition-duration: 250ms;
 
-    /* The bar sits on the primary-coloured header, where a primary-coloured fill would disappear; it is drawn in the
-       header's contrast color instead. */
-    --tumaet-ui-progress-bar-color: var(--tumaet-ui-primary-contrast-color);
+    /* The bar sits on the coloured header, where a primary-coloured fill would disappear; it is drawn in the header's
+       text color instead. */
+    --tumaet-ui-progress-bar-color: var(--projector-header-color);
 
-    background: color-mix(in srgb, var(--tumaet-ui-primary-contrast-color) 25%, transparent);
+    background: color-mix(in srgb, var(--projector-header-color) 25%, transparent);
 }
 
 /**
@@ -138,6 +167,10 @@
     column-gap: 0.625vw;
 }
 
+.seating-plan-row:nth-of-type(odd) {
+    background: var(--tumaet-ui-table-striped-background);
+}
+
 .seating-plan-identifier {
     min-width: 0;
     overflow: hidden;
@@ -185,6 +218,8 @@
 /* A long label range (login names in particular) must not push the controls off the stage. */
 .seating-plan-next {
     min-width: 0;
+    color: var(--tumaet-ui-primary-color);
+    font-weight: 700;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;

@@ -87,6 +87,10 @@
     /* Tooltip */
     --tooltip-color: var(--white);
 
+    /* Projector displays: a dark band that keeps white text above 4.5:1 */
+    --projector-header-background: var(--primary-dark);
+    --projector-header-color: var(--white);
+
     /* Backgrounds */
     --dropdown-bg: var(--white);
     --popover-bg: var(--white);

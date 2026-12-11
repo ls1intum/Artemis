@@ -77,7 +77,7 @@ function parameterMap(values: RouteOptions) {
 describe('SeatingPlanWindowComponent', () => {
     let fixture: ComponentFixture<SeatingPlanWindowComponent> | undefined;
     let connectionState: BehaviorSubject<ConnectionState>;
-    let api: { getSeatingPlan: Mock };
+    let api: { getSeatingPlan: Mock; getSupervisionContext: Mock };
     let visibilityState: DocumentVisibilityState;
 
     const query = (testId: string) => fixture!.debugElement.query(By.css(`[data-testid="${testId}"]`));
@@ -124,7 +124,10 @@ describe('SeatingPlanWindowComponent', () => {
 
     beforeEach(() => {
         connectionState = new BehaviorSubject(new ConnectionState(false, false));
-        api = { getSeatingPlan: vi.fn().mockReturnValue(of(planOf(2))) };
+        api = {
+            getSeatingPlan: vi.fn().mockReturnValue(of(planOf(2))),
+            getSupervisionContext: vi.fn().mockReturnValue(of({ examId: 2, title: 'Endterm', rooms: [] })),
+        };
         visibilityState = 'visible';
         Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibilityState });
         vi.useFakeTimers();
@@ -158,6 +161,18 @@ describe('SeatingPlanWindowComponent', () => {
         const [courseId, examId, roomId, identifier, options] = api.getSeatingPlan.mock.calls[0];
         expect({ courseId, examId, roomId, identifier }).toEqual({ courseId: 1, examId: 2, roomId: 7, identifier: 'NAME' });
         expect(options.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+    });
+
+    it('should show the exam title and keep the plan when the title cannot be loaded', async () => {
+        await createComponent();
+        expect(fixture!.debugElement.query(By.directive(SeatingPlanDisplayComponent)).componentInstance.examTitle()).toBe('Endterm');
+        fixture!.destroy();
+        TestBed.resetTestingModule();
+
+        api.getSupervisionContext.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        await createComponent();
+        expect(fixture!.debugElement.query(By.directive(SeatingPlanDisplayComponent)).componentInstance.examTitle()).toBeUndefined();
+        expect(query('seating-plan-header')).not.toBeNull();
     });
 
     it('should keep the server order of the entries', async () => {
