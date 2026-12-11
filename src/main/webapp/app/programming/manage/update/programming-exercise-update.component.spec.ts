@@ -218,6 +218,20 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         expect(acknowledge).toHaveBeenCalledExactlyOnceWith('saved by settings');
     });
 
+    describe('allowEnter', () => {
+        it('should keep Enter from submitting the form in a text input only', () => {
+            const dispatchedOn = (element: HTMLElement) => {
+                const event = new KeyboardEvent('keydown', { key: 'Enter' });
+                Object.defineProperty(event, 'target', { value: element });
+                return event;
+            };
+            expect(comp.allowEnter(dispatchedOn(document.createElement('input')))).toBe(false);
+            expect(comp.allowEnter(dispatchedOn(document.createElement('textarea')))).toBe(true);
+            expect(comp.allowEnter(dispatchedOn(document.createElement('button')))).toBe(true);
+            expect(comp.allowEnter(dispatchedOn(document.createElement('a')))).toBe(true);
+        });
+    });
+
     describe('generation content revalidation', () => {
         function protectedSettings() {
             comp.programmingExercise = Object.assign(new ProgrammingExercise(new Course(), undefined), {

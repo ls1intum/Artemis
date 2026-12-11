@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 153 features, 1214 REST endpoints in 30 modules, and 77 interaction overrides.
+Currently 20 product areas, 153 features, 1215 REST endpoints in 30 modules, and 77 interaction overrides.
 
 ## Courses
 
@@ -210,7 +210,7 @@ Currently 20 product areas, 153 features, 1214 REST endpoints in 30 modules, and
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| exercise | `TeamResource` | 5 | 6 | 0 | 0 |
+| exercise | `TeamResource` | 5 | 7 | 0 | 0 |
 
 ### Exercise variant groups
 
@@ -1272,17 +1272,17 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 |--------|----------|--------:|------:|----------:|-------:|
 | account | `PasskeyResource` | 3 | 2 | 0 | 0 |
 
-### SSH keys and access tokens
+### SSH keys and Git tokens
 
-`GIT_CREDENTIALS`: SSH keys and personal access tokens for Git.
+`GIT_CREDENTIALS`: SSH keys, Git tokens and personal VCS tokens.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | account | `AccountResource` | 2 | 1 | 0 | 0 |
 | localvc | `SshFingerprintsProviderResource` | 0 | 1 | 0 | 0 |
-| programming | `RepositoryVcsAccessTokenResource` | 1 | 1 | 0 | 0 |
+| programming | `GitTokenOverviewResource` | 1 | 1 | 0 | 0 |
 | programming | `SshPublicKeysResource` | 2 | 2 | 0 | 0 |
-| programming | `VcsAccessTokenOverviewResource` | 1 | 1 | 0 | 0 |
+| programming | `StaffGitTokenResource` | 1 | 1 | 0 | 0 |
 
 ### Personal data export
 
@@ -1292,14 +1292,14 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 |--------|----------|--------:|------:|----------:|-------:|
 | core | `DataExportResource` | 1 | 4 | 0 | 0 |
 
-### Agent access tokens
+### Agent tokens
 
-`AGENT_ACCESS`: Creating and revoking personal access tokens that let coding agents act on one's behalf.
+`AGENT_ACCESS`: Creating and revoking agent tokens.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| account | `AdminPersonalAccessTokenResource` | 1 | 1 | 0 | 0 |
-| account | `PersonalAccessTokenResource` | 2 | 2 | 0 | 0 |
+| account | `AdminAgentTokenResource` | 1 | 1 | 0 | 0 |
+| account | `AgentTokenResource` | 2 | 2 | 0 | 0 |
 | core | `AgentMcpResource` | 1 | 0 | 0 | 0 |
 
 ## Integrations

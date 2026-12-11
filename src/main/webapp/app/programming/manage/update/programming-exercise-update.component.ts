@@ -1,3 +1,4 @@
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { createExerciseMetadataHandlers } from 'app/exercise/synchronization/metadata/exercise-metadata-handlers';
 import { isEqual } from 'lodash-es';
 import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
@@ -106,6 +107,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
     styleUrls: ['../../shared/programming-exercise-form.css'],
     providers: [HyperionGenerationActivityFacade, TumAetUiConfirmationService],
     imports: [
+        CdkScrollable,
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
         CreateVariantWithAiButtonComponent,
@@ -1314,11 +1316,12 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         return this.isExamMode() || !this.programmingExercise?.allowOnlineIde || this.programmingExercise?.buildConfig!.theiaImage !== undefined;
     };
 
-    isEventInsideTextArea(event: Event): boolean {
-        if (event.target instanceof Element) {
-            return event.target.tagName === 'TEXTAREA' || event.target.className === 'native-edit-context';
-        }
-        return false;
+    /**
+     * Whether the Enter key keeps its default action. It does not in a text input, so that Enter does not submit the form; everywhere else
+     * (editors, buttons, links) it does.
+     */
+    allowEnter(event: Event): boolean {
+        return !(event.target instanceof HTMLInputElement);
     }
 
     /**

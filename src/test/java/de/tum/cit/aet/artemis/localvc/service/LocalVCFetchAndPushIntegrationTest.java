@@ -2092,7 +2092,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-        void testFetchPush_teamExercise_withParticipationVcsAccessToken() throws Exception {
+        void testFetchPush_teamExercise_withStudentGitToken() throws Exception {
             // Create team exercise via REST API
             mockDockerClientForExerciseCreation();
             ProgrammingExercise newExercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
@@ -2122,9 +2122,9 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                     HttpStatus.CREATED);
 
             // Create a participation VCS access token for student1
-            localVCLocalCITestService.createParticipationVcsAccessToken(student1, participation.id());
-            var participationToken = localVCLocalCITestService.getParticipationVcsAccessToken(student1, participation.id());
-            String token = participationToken.getVcsAccessToken();
+            localVCLocalCITestService.createStudentGitToken(student1, participation.id());
+            var participationToken = localVCLocalCITestService.getStudentGitToken(student1, participation.id());
+            String token = participationToken.getToken();
 
             // Disable LDAP fallback so success can only come from participation token auth
             doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
@@ -2150,7 +2150,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-        void testFetchPush_teamExercisePracticeRepository_withParticipationVcsAccessToken() throws Exception {
+        void testFetchPush_teamExercisePracticeRepository_withStudentGitToken() throws Exception {
             ProgrammingExercise exercise = createTeamProgrammingExerciseOpenForPractice("test-team-practice-token", "practicetokenteam");
             String projectKey = exercise.getProjectKey();
 
@@ -2162,7 +2162,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String practiceRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-practice-" + student1.getLogin();
 
             // the token of the practice participation is the one that authenticates for the practice repository, not the one of the team
-            String token = localVCLocalCITestService.getParticipationVcsAccessToken(student1, practiceParticipation.id()).getVcsAccessToken();
+            String token = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id()).getToken();
 
             // Disable LDAP fallback so success can only come from participation token auth
             doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
@@ -2194,15 +2194,15 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String projectKey = exercise.getProjectKey();
             Team team = teamRepository.findOneByExerciseIdAndUserId(exercise.getId(), student1.getId()).orElseThrow();
             var teamParticipation = participationUtilService.addTeamParticipationForProgrammingExercise(exercise, team);
-            localVCLocalCITestService.createParticipationVcsAccessToken(student1, teamParticipation.getId());
-            String teamToken = localVCLocalCITestService.getParticipationVcsAccessToken(student1, teamParticipation.getId()).getVcsAccessToken();
+            localVCLocalCITestService.createStudentGitToken(student1, teamParticipation.getId());
+            String teamToken = localVCLocalCITestService.getStudentGitToken(student1, teamParticipation.getId()).getToken();
 
             userUtilService.changeUser(TEST_PREFIX + "student1");
             mockDockerClientForStudentBuild();
             var practiceParticipation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/practice", null,
                     StudentParticipationDTO.class, HttpStatus.CREATED);
             String practiceRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-practice-" + student1.getLogin();
-            String practiceToken = localVCLocalCITestService.getParticipationVcsAccessToken(student1, practiceParticipation.id()).getVcsAccessToken();
+            String practiceToken = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id()).getToken();
             assertThat(teamToken).isNotEqualTo(practiceToken);
 
             // Disable LDAP fallback so success can only come from participation token auth
@@ -2236,15 +2236,15 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String projectKey = exercise.getProjectKey();
             Team team = teamRepository.findOneByExerciseIdAndUserId(exercise.getId(), student1.getId()).orElseThrow();
             var teamParticipation = participationUtilService.addTeamParticipationForProgrammingExercise(exercise, team);
-            localVCLocalCITestService.createParticipationVcsAccessToken(student1, teamParticipation.getId());
-            String teamToken = localVCLocalCITestService.getParticipationVcsAccessToken(student1, teamParticipation.getId()).getVcsAccessToken();
+            localVCLocalCITestService.createStudentGitToken(student1, teamParticipation.getId());
+            String teamToken = localVCLocalCITestService.getStudentGitToken(student1, teamParticipation.getId()).getToken();
             String teamRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-" + team.getShortName();
 
             userUtilService.changeUser(TEST_PREFIX + "student1");
             mockDockerClientForStudentBuild();
             var practiceParticipation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/practice", null,
                     StudentParticipationDTO.class, HttpStatus.CREATED);
-            String practiceToken = localVCLocalCITestService.getParticipationVcsAccessToken(student1, practiceParticipation.id()).getVcsAccessToken();
+            String practiceToken = localVCLocalCITestService.getStudentGitToken(student1, practiceParticipation.id()).getToken();
 
             // Disable LDAP fallback so success can only come from participation token auth
             doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
@@ -2269,7 +2269,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-        void testFetchPush_individualExercise_withParticipationVcsAccessToken() throws Exception {
+        void testFetchPush_individualExercise_withStudentGitToken() throws Exception {
             // Create individual exercise
             ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-individual-token");
 
@@ -2283,8 +2283,8 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                     HttpStatus.CREATED);
 
             // Get the auto-created participation VCS access token for student1
-            var participationToken = localVCLocalCITestService.getParticipationVcsAccessToken(student1, participation.id());
-            String token = participationToken.getVcsAccessToken();
+            var participationToken = localVCLocalCITestService.getStudentGitToken(student1, participation.id());
+            String token = participationToken.getToken();
 
             // Disable LDAP fallback so success can only come from participation token auth
             doReturn(false).when(ldapTemplate).compare(anyString(), anyString(), any());
@@ -2315,14 +2315,14 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-        void testCloneFetchPush_templateRepository_withRepositoryVcsAccessToken() throws Exception {
+        void testCloneFetchPush_templateRepository_withStaffGitToken() throws Exception {
             ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-template-repo-token");
             String projectKey = exercise.getProjectKey();
             String templateRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-exercise";
             String solutionRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-solution";
 
             // The instructor obtains a repository-scoped token for the template repository via the REST endpoint (the clone-dialog flow).
-            String tokenUrl = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
+            String tokenUrl = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
             String token = request.putWithResponseBody(tokenUrl, null, String.class, HttpStatus.OK);
             assertThat(token).startsWith("vcpat-").hasSize(50);
             // Requesting the token again must return the very same token (idempotent), so a re-opened clone dialog keeps working.
@@ -2357,14 +2357,14 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-        void testRepositoryVcsAccessToken_authenticatesButStillEnforcesAuthorization() throws Exception {
+        void testStaffGitToken_authenticatesButStillEnforcesAuthorization() throws Exception {
             ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-tests-repo-token");
             String projectKey = exercise.getProjectKey();
             String testsRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-tests";
 
             // A tutor obtains a repository-scoped token for the tests repository via the REST endpoint (allowed for at least a tutor).
             userUtilService.changeUser(TEST_PREFIX + "tutor1");
-            String tokenUrl = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TESTS";
+            String tokenUrl = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TESTS";
             String tutorToken = request.putWithResponseBody(tokenUrl, null, String.class, HttpStatus.OK);
             assertThat(tutorToken).startsWith("vcpat-").hasSize(50);
 
@@ -2389,7 +2389,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-        void testRepositoryVcsAccessToken_forgedTokenIsRejected() throws Exception {
+        void testStaffGitToken_forgedTokenIsRejected() throws Exception {
             ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-forged-token");
             String projectKey = exercise.getProjectKey();
             String templateRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-exercise";
@@ -2409,13 +2409,13 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-        void testRepositoryVcsAccessToken_isBoundToOwningUser() throws Exception {
+        void testStaffGitToken_isBoundToOwningUser() throws Exception {
             ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-token-owner-binding");
             String projectKey = exercise.getProjectKey();
             String templateRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-exercise";
 
             // The instructor obtains their own repository-scoped token for the template repository.
-            String tokenUrl = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
+            String tokenUrl = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
             String instructorToken = request.putWithResponseBody(tokenUrl, null, String.class, HttpStatus.OK);
             assertThat(instructorToken).startsWith("vcpat-").hasSize(50);
 
