@@ -11,10 +11,21 @@
 
 export interface PresentationAssessment {
     id?: number;
-    title: string;
+    title?: string;
     description?: string;
-    maxPoints: number;
+    gradingMethod?: PresentationAssessmentGradingMethodEnum;
+    maxPoints?: number;
     courseId?: number;
     exerciseId?: number;
     exerciseTitle?: string;
 }
+
+export type PresentationAssessmentGradingMethodEnum = 'PASS_FAIL' | 'SCORE' | 'RUBRIC';
+
+export const PresentationAssessmentGradingMethodEnum = {
+    PassFail: 'PASS_FAIL' as const,
+    Score: 'SCORE' as const,
+    Rubric: 'RUBRIC' as const,
+} as const;
+
+export const PresentationAssessmentGradingMethodEnumValues = ['PASS_FAIL', 'SCORE', 'RUBRIC'] as const;

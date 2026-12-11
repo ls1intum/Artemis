@@ -8479,13 +8479,15 @@ components:
       type: object
       properties:
         id: {type: integer, format: int64}
-        title: {type: string, maxLength: 255, minLength: 0}
-        description: {type: string, maxLength: 1000, minLength: 0}
-        maxPoints: {type: number, format: double, exclusiveMinimum: 0, maximum: 10000}
+        title: {type: string}
+        description: {type: string}
+        gradingMethod:
+          type: string
+          enum: [PASS_FAIL, SCORE, RUBRIC]
+        maxPoints: {type: number, format: double}
         courseId: {type: integer, format: int64}
         exerciseId: {type: integer, format: int64}
         exerciseTitle: {type: string}
-      required: [maxPoints, title]
     PresentationAssessmentStudentRow:
       type: object
       properties:
