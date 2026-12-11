@@ -61,7 +61,7 @@ After clicking on import, the complete catalog will be imported into the Artemis
 
 ## Configure Smart Quiz Question Selection
 
-When a student starts a Smart Quiz, Artemis chooses its questions from the course's question pool per competency.
+When a student starts a Smart Quiz, Artemis chooses its questions from the course's question pool per competency. Questions without a competency are not selected.
 You choose how in the server configuration. All settings are optional; the defaults keep the non-adaptive behavior.
 
 ```yaml
@@ -76,7 +76,7 @@ artemis:
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| `selection-strategy` | `UNIFORM` | `UNIFORM` spreads a quiz evenly over all competencies of the course. `WEAKEST_FIRST` fills a quiz from the competencies in which the student is weakest. |
+| `selection-strategy` | `UNIFORM` | `UNIFORM` spreads a quiz as evenly as the available questions permit across the competencies with eligible pool questions. `WEAKEST_FIRST` fills a quiz from the competencies in which the student is weakest. |
 | `signal-source` | `MASTERY` | How `WEAKEST_FIRST` measures how strong a student is in a competency. `UNIFORM` ignores it. |
 | `weakest-first.target-competencies` | `2` | The number of competencies from which `WEAKEST_FIRST` takes questions at the same time. When one of them runs out of questions, the next one in the ranking joins, so a quiz can contain questions from more competencies. |
 
