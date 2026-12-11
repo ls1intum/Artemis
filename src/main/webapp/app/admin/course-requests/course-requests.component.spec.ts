@@ -539,7 +539,13 @@ describe('CourseRequestsComponent', () => {
             expect(component.isSubmittingEdit()).toBe(false);
         });
 
-        it.each(['courseRequestTestCourseShortNameExists', 'courseRequestTestCourseTitleTooLong'])('should leave the message for %s to the alert service', (errorKey) => {
+        it.each([
+            'courseRequestTestCourseShortNameExists',
+            'courseRequestTestCourseTitleTooLong',
+            'courseRequestTestCourseWithPreviousCourse',
+            'courseRequestPreviousCourseIsTestCourse',
+            'courseRequestPreviousCourseNotEarlier',
+        ])('should leave the message for %s to the alert service', (errorKey) => {
             const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testTC' } }, status: 400 });
             mockCourseRequestService.updateRequest.mockReturnValue(throwError(() => errorResponse));
             component.editForm.patchValue({
@@ -669,6 +675,30 @@ describe('CourseRequestsComponent', () => {
                 expect(courseRequestService.updateRequest).toHaveBeenCalledWith(1, expect.objectContaining({ testCourse: false, additionalTestCourse: true }));
             });
 
+            it('should keep the previous course of the request when saving an edit', () => {
+                component.openEditModal({ ...mockRequest, previousCourseId: 5 });
+                component.editForm.patchValue({ title: 'Updated Course', shortName: 'UC1', semester: 'WS25/26', reason: 'Updated reason' });
+
+                component.saveEdit();
+
+                expect(courseRequestService.updateRequest).toHaveBeenCalledWith(1, expect.objectContaining({ previousCourseId: 5 }));
+            });
+
+            it('should offer the courses the requester instructs as previous courses', () => {
+                component.openEditModal({ ...mockRequest, previousCourseId: 5, instructorCourses: [{ id: 5, title: 'Software Engineering', semester: 'WS24/25' }] });
+
+                expect(component.previousCourseOptions()).toEqual([{ id: 5, label: 'Software Engineering (WS24/25)' }]);
+            });
+
+            it('should never send a previous course for a test course', () => {
+                component.openEditModal({ ...mockRequest, previousCourseId: 5 });
+                component.editForm.patchValue({ title: 'Updated Course', shortName: 'UC1', semester: 'WS25/26', reason: 'Updated reason', testCourse: true });
+
+                component.saveEdit();
+
+                expect(mockCourseRequestService.updateRequest.mock.calls[0][1].previousCourseId).toBeUndefined();
+            });
+
             it('should never send a test course with an additional test course', () => {
                 component.editForm.patchValue({ testCourse: true, additionalTestCourse: true });
 
@@ -783,7 +813,13 @@ describe('CourseRequestsComponent', () => {
             });
         });
 
-        it.each(['courseRequestTestCourseShortNameExists', 'courseRequestTestCourseTitleTooLong'])('should leave the message for %s to the alert service', (errorKey) => {
+        it.each([
+            'courseRequestTestCourseShortNameExists',
+            'courseRequestTestCourseTitleTooLong',
+            'courseRequestTestCourseWithPreviousCourse',
+            'courseRequestPreviousCourseIsTestCourse',
+            'courseRequestPreviousCourseNotEarlier',
+        ])('should leave the message for %s to the alert service', (errorKey) => {
             const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testTC' } }, status: 400 });
             mockCourseRequestService.acceptRequest.mockReturnValue(throwError(() => errorResponse));
 

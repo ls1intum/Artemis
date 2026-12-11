@@ -85,6 +85,15 @@ public class Course extends DomainObject {
     @Column(name = "test_course", nullable = false)
     private boolean testCourse = false;
 
+    // The recurring course this course is an instance of. Plain keys, not associations, like CourseRequest#createdCourseId:
+    // the course is the aggregate root and is serialized widely, so the links are read through CourseLinkService.
+    @Column(name = "series_id", updatable = false)
+    private Long seriesId;
+
+    // Set only on test courses: the course the test course exists for.
+    @Column(name = "main_course_id", updatable = false)
+    private Long mainCourseId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "language")
     private Language language;
@@ -403,6 +412,22 @@ public class Course extends DomainObject {
 
     public void setTestCourse(boolean testCourse) {
         this.testCourse = testCourse;
+    }
+
+    public Long getSeriesId() {
+        return seriesId;
+    }
+
+    public void setSeriesId(Long seriesId) {
+        this.seriesId = seriesId;
+    }
+
+    public Long getMainCourseId() {
+        return mainCourseId;
+    }
+
+    public void setMainCourseId(Long mainCourseId) {
+        this.mainCourseId = mainCourseId;
     }
 
     public Language getLanguage() {

@@ -18,8 +18,17 @@ export class CourseForImportDTOPagingService extends PagingService<CourseForImpo
         super();
     }
 
-    override search(pageable: SearchTermPageableSearch): Observable<EntityResponseType> {
-        const params = this.createHttpParams(pageable);
+    /**
+     * Searches the courses the user can import material from.
+     *
+     * @param pageable the page and the search term
+     * @param options  the course the material is imported into: the server lists the courses related to it first and marks them
+     */
+    override search(pageable: SearchTermPageableSearch, options?: { courseId?: number }): Observable<EntityResponseType> {
+        let params = this.createHttpParams(pageable);
+        if (options?.courseId !== undefined) {
+            params = params.set('courseId', String(options.courseId));
+        }
         return this.http
             .get<EntityResponseType>(`${this.RESOURCE_URL}/for-import`, { params, observe: 'response' })
             .pipe(map((resp: HttpResponse<EntityResponseType>) => resp && resp.body!));

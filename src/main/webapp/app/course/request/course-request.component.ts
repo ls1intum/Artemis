@@ -2,11 +2,14 @@ import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { EMPTY, Observable, Subject, catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs';
 import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
 
 import { CourseRequestService } from 'app/course/request/course-request.service';
 import { CourseRequestFormComponent } from 'app/course/request/course-request-form.component';
-import { BaseCourseRequest } from 'app/course/request/course-request.model';
+import { BaseCourseRequest, COURSE_REQUEST_ALERTED_ERROR_KEYS, PreviousCourseOption, toPreviousCourseOptions } from 'app/course/request/course-request.model';
+import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
+import { SearchTermPageableSearch, SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { applySemesterToDates, getCurrentAndFutureSemesters, getDefaultSemester, getSemesterDateRange } from 'app/foundation/util/semester-utils';
@@ -14,6 +17,12 @@ import { regexValidator } from 'app/shared-ui/form/shortname-validator.directive
 import { onError } from 'app/foundation/util/global.utils';
 import { ButtonComponent, ButtonSize, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
+
+/** How many courses the search offers as the previous course at once. Typing in the select searches the courses of the user on the server. */
+const PREVIOUS_COURSE_OPTION_LIMIT = 100;
+
+/** How long the select waits after a keystroke before it searches. */
+const PREVIOUS_COURSE_SEARCH_DEBOUNCE_MS = 300;
 
 @Component({
     selector: 'jhi-course-request',
@@ -24,6 +33,7 @@ export class CourseRequestComponent {
     private fb = inject(FormBuilder);
     private courseRequestService = inject(CourseRequestService);
     private alertService = inject(AlertService);
+    private courseSearchService = inject(CourseForImportDTOPagingService);
 
     protected readonly ButtonType = ButtonType;
     protected readonly ButtonSize = ButtonSize;
@@ -46,13 +56,87 @@ export class CourseRequestComponent {
         testCourse: [false],
         gradeRelevant: [true],
         additionalTestCourse: [false],
+        previousCourseId: [null as number | null],
         reason: ['', [Validators.required]],
     });
 
+    /** The courses the user can continue with the requested course: those the user is at least an editor of. */
+    readonly previousCourseOptions = signal<PreviousCourseOption[]>([]);
+
+    /** Whether the user has courses to continue, so the choice stays visible while a search finds none. */
+    readonly previousCourseSearchable = signal(false);
+
+    private readonly previousCourseSearchTerms = new Subject<string>();
+
+    /** Every option seen so far, so the chosen course keeps its label when a search no longer lists it. */
+    private readonly knownPreviousCourseOptions = new Map<number, PreviousCourseOption>();
+
     constructor() {
+        this.loadPreviousCourseOptions();
+        this.previousCourseSearchTerms
+            .pipe(
+                debounceTime(PREVIOUS_COURSE_SEARCH_DEBOUNCE_MS),
+                distinctUntilChanged(),
+                // A failed search keeps the options that are shown
+                switchMap((searchTerm) => this.searchPreviousCourses(searchTerm).pipe(catchError(() => EMPTY))),
+                takeUntilDestroyed(),
+            )
+            .subscribe(({ options }) => this.setPreviousCourseOptions(options));
         this.form.controls.semester.valueChanges.pipe(takeUntilDestroyed()).subscribe((semester) => {
             this.applySemesterDateRange(semester ?? undefined);
         });
+    }
+
+    private loadPreviousCourseOptions(): void {
+        this.searchPreviousCourses('')
+            .pipe(takeUntilDestroyed())
+            .subscribe({
+                next: ({ options, courseCount }) => {
+                    // The server pages before the test courses are left out, so a first page of test courses only must not hide the choice
+                    this.previousCourseSearchable.set(courseCount > 0);
+                    this.setPreviousCourseOptions(options);
+                },
+                // The previous course is optional: without the list the form simply does not offer the choice
+                error: () => this.previousCourseOptions.set([]),
+            });
+    }
+
+    /**
+     * Searches the courses the user can continue, the most recent semesters first.
+     *
+     * @param searchTerm the text to find in the course titles, empty for the first courses
+     * @return the courses the requested course can continue, and how many courses the server listed before the test courses were left out
+     */
+    private searchPreviousCourses(searchTerm: string): Observable<{ options: PreviousCourseOption[]; courseCount: number }> {
+        const page: SearchTermPageableSearch = {
+            searchTerm,
+            page: 1,
+            pageSize: PREVIOUS_COURSE_OPTION_LIMIT,
+            sortedColumn: 'SEMESTER',
+            sortingOrder: SortingOrder.DESCENDING,
+        };
+        return this.courseSearchService.search(page).pipe(map((result) => ({ options: toPreviousCourseOptions(result.resultsOnPage), courseCount: result.resultsOnPage.length })));
+    }
+
+    /**
+     * Offers the options, and the chosen course too if the options do not list it.
+     *
+     * @param options the options found
+     */
+    private setPreviousCourseOptions(options: PreviousCourseOption[]): void {
+        options.forEach((option) => this.knownPreviousCourseOptions.set(option.id, option));
+        const chosen = this.form.controls.previousCourseId.value;
+        const chosenOption = chosen !== null ? this.knownPreviousCourseOptions.get(chosen) : undefined;
+        this.previousCourseOptions.set(chosenOption && !options.some((option) => option.id === chosenOption.id) ? [...options, chosenOption] : options);
+    }
+
+    /**
+     * Searches the courses of the user for the text typed into the select.
+     *
+     * @param searchTerm the text typed into the search field
+     */
+    protected onPreviousCourseSearch(searchTerm: string): void {
+        this.previousCourseSearchTerms.next(searchTerm);
     }
 
     /**
@@ -98,6 +182,8 @@ export class CourseRequestComponent {
             gradeRelevant: !testCourse && (this.form.get('gradeRelevant')!.value ?? true),
             // A test course cannot ask for another one, whatever the (hidden) control still holds
             additionalTestCourse: !testCourse && (this.form.get('additionalTestCourse')!.value ?? false),
+            // A test course is not an instance of a recurring course, whatever the (hidden) control still holds
+            previousCourseId: testCourse ? undefined : (this.form.get('previousCourseId')!.value ?? undefined),
             reason: this.form.get('reason')!.value!,
         };
 
@@ -114,6 +200,7 @@ export class CourseRequestComponent {
                     testCourse: false,
                     gradeRelevant: true,
                     additionalTestCourse: false,
+                    previousCourseId: null,
                     reason: '',
                 });
                 this.previousSemester = this.defaultSemester;
@@ -140,8 +227,8 @@ export class CourseRequestComponent {
             return;
         }
 
-        if (errorKey === 'courseRequestTestCourseShortNameExists' || errorKey === 'courseRequestTestCourseTitleTooLong') {
-            // The alert service already explains the problem with the additional test course, so no generic message is added
+        if (errorKey && COURSE_REQUEST_ALERTED_ERROR_KEYS.includes(errorKey)) {
+            // The alert service already explains the problem with the additional test course or the previous course, so no generic message is added
             return;
         }
 

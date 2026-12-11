@@ -17,6 +17,8 @@
                 "testCourse": "This is a test course",
                 "additionalTestCourse": "Also create a test course",
                 "additionalTestCourseHint": "If the request is accepted, a second course is created whose title starts with \"Test: \". It is red, and you become an instructor of both courses.",
+                "previousCourse": "Previous instance of this course",
+                "previousCourseHint": "Choose the earlier instance of this course, for example last year. Artemis then offers its material first when you import, and keeps the instances together.",
                 "gradeRelevant": "This course is grade-relevant",
                 "gradeRelevantHint": "Select this if the results of the course count towards official grades or exam records. This determines how long student data is kept before it is deleted. Uncheck it for courses that are not grade-relevant.",
                 "gradeRelevantTestCourseHint": "A test course is never grade-relevant.",
