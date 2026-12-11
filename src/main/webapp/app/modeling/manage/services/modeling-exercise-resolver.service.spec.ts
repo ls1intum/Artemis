@@ -6,9 +6,9 @@ import { MockProvider } from 'ng-mocks';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
-import { ActivatedRouteSnapshot } from '@angular/router';
+import { ActivatedRouteSnapshot, Navigation, Router } from '@angular/router';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { firstValueFrom, of } from 'rxjs';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
@@ -81,6 +81,26 @@ describe('ModelingExerciseResolver', () => {
             }),
         );
         expect(courseService.findForManagement).toHaveBeenCalledWith('1');
+    });
+
+    it.each([
+        { scope: 'a course', params: { courseId: '1' }, course: { id: 1 } as Course, exerciseGroup: undefined },
+        { scope: 'an exercise group', params: { courseId: '1', examId: '2', exerciseGroupId: '3' }, course: undefined, exerciseGroup: { id: 3 } as ExerciseGroup },
+    ])('should resolve the exercise read from a file into $scope', async ({ params, course, exerciseGroup }) => {
+        const fromFile = new ModelingExercise(UMLDiagramType.ActivityDiagram, { id: 99 } as Course, undefined);
+        vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({
+            extras: { state: { exerciseForImportFromFile: fromFile } },
+        } as unknown as Navigation);
+        vi.spyOn(TestBed.inject(CourseManagementService), 'findForManagement').mockReturnValue(of(new HttpResponse({ body: course })));
+        vi.spyOn(TestBed.inject(ExerciseGroupService), 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+        currentRoute.params = params;
+
+        const result = await firstValueFrom(component.resolve(currentRoute));
+
+        expect(result).toBe(fromFile);
+        expect(result.diagramType).toBe(UMLDiagramType.ActivityDiagram);
+        expect(result.course).toBe(course);
+        expect(result.exerciseGroup).toBe(exerciseGroup);
     });
 
     it('should resolve a new class diagram ModelingExercise when the route names neither an exercise nor a course', async () => {

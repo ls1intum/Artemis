@@ -108,7 +108,7 @@
                             "src/main/webapp/tailwind.css",
                             "@tumaet/ui-angular/styles.css",
                             "src/main/webapp/vendor-styles/monaco-editor.css",
-                            "src/main/webapp/vendor-styles/apollon.css"
+                            "@tumaet/apollon/editor.css"
                         ],
                         "scripts": []
                     },

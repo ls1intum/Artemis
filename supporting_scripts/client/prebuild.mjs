@@ -166,18 +166,15 @@ fs.writeFileSync(path.resolve(repoRoot, 'src', 'main', 'webapp', 'app', 'core', 
 // ==================================================
 
 /*
- * Apollon (its Inter faces) and the Monaco editor (its codicon font) ship their stylesheets with the fonts embedded as base64 data URIs.
- * Both stylesheets are global, so every page would download all of these fonts, the sign-in page included, although almost no page uses
- * them. This step writes the fonts to files next to a copy of each stylesheet and references them by URL (`angular.json` lists the
- * copies). The rules stay as they are and global, and the browser fetches a font only when a glyph needs it. The generated files are
- * ignored by git, like the merged i18n files above.
+ * The Monaco editor ships its stylesheet with its codicon font embedded as a base64 data URI. The stylesheet is global, so every page
+ * would download the font, the sign-in page included, although almost no page uses it. This step writes the fonts to files next to a
+ * copy of each stylesheet and references them by URL (`angular.json` lists the copies). The rules stay as they are and global, and the
+ * browser fetches a font only when a glyph needs it. The generated files are ignored by git, like the merged i18n files above.
+ * Apollon needs no copy: `angular.json` lists its `editor.css`, which embeds no font, and the editor loads the faces a diagram uses itself.
  */
 // Not below `content/`: `angular.json` copies that directory to the output as it is, which would ship every font twice.
 const VENDOR_STYLESHEET_DIRECTORY = './src/main/webapp/vendor-styles';
-const VENDOR_STYLESHEETS = [
-    { source: './node_modules/@tumaet/apollon/dist/assets/style.css', output: 'apollon.css' },
-    { source: './node_modules/monaco-editor/min/vs/editor/editor.main.css', output: 'monaco-editor.css' },
-];
+const VENDOR_STYLESHEETS = [{ source: './node_modules/monaco-editor/min/vs/editor/editor.main.css', output: 'monaco-editor.css' }];
 const FONT_EXTENSIONS = { 'font/woff2': 'woff2', 'font/woff': 'woff', 'font/ttf': 'ttf', 'font/otf': 'otf' };
 const EMBEDDED_FONT = /url\((['"]?)data:(font\/(?:woff2|woff|ttf|otf));base64,([A-Za-z0-9+/=]+)\1\)/g;
 
@@ -217,6 +214,13 @@ for (const stylesheet of VENDOR_STYLESHEETS) {
 for (const fileName of fs.readdirSync(vendorFontDirectory)) {
     if (!vendorFonts.has(fileName)) {
         fs.rmSync(path.join(vendorFontDirectory, fileName));
+    }
+}
+// Nor is the copy of a stylesheet that was removed from VENDOR_STYLESHEETS.
+const vendorStylesheetOutputs = new Set(VENDOR_STYLESHEETS.map((stylesheet) => stylesheet.output));
+for (const entry of fs.readdirSync(VENDOR_STYLESHEET_DIRECTORY, { withFileTypes: true })) {
+    if (entry.isFile() && !vendorStylesheetOutputs.has(entry.name)) {
+        fs.rmSync(path.join(VENDOR_STYLESHEET_DIRECTORY, entry.name));
     }
 }
 
