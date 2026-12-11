@@ -9,15 +9,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import de.tum.cit.aet.artemis.hyperion.runtime.verification.GeneratedTestPlan;
-import net.sourceforge.plantuml.SourceStringReader;
-import net.sourceforge.plantuml.error.PSystemError;
-import net.sourceforge.plantuml.security.SecurityProfile;
-import net.sourceforge.plantuml.security.SecurityUtils;
 
 /** Parses and validates problem-statement {@code [task][title](testName)} bindings and detects grader-internal prose leaks. */
 final class ProblemStatementBindingChecker {
@@ -80,17 +77,8 @@ final class ProblemStatementBindingChecker {
                 .filter(name -> !known.contains(name)).sorted().toList();
     }
 
-    private static boolean hasValidDiagramSyntax(String source) {
-        System.setProperty("PLANTUML_SECURITY_PROFILE", "SANDBOX");
-        if (SecurityUtils.getSecurityProfile() != SecurityProfile.SANDBOX) {
-            throw new IllegalStateException("Generation diagram parsing requires PlantUML's sandbox profile");
-        }
-        var blocks = new SourceStringReader(source).getBlocks();
-        return !blocks.isEmpty() && blocks.stream().noneMatch(block -> block.getDiagram() instanceof PSystemError);
-    }
-
-    static boolean hasInvalidDiagramSyntax(String problemStatement) {
-        return PLANTUML_BLOCK.matcher(problemStatement).results().anyMatch(diagram -> !hasValidDiagramSyntax(TESTS_COLOR_NAME.matcher(diagram.group()).replaceAll("grey")));
+    static boolean hasInvalidDiagramSyntax(String problemStatement, Predicate<String> validDiagram) {
+        return PLANTUML_BLOCK.matcher(problemStatement).results().map(diagram -> TESTS_COLOR_NAME.matcher(diagram.group()).replaceAll("grey")).anyMatch(validDiagram.negate());
     }
 
     /** Artemis renders a directive outside every {@code @startuml}...{@code @enduml} block as stray statement text. */

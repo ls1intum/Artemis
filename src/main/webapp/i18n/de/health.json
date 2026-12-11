@@ -26,6 +26,7 @@
             "versionControlServer": "Versionskontrollserver",
             "websocketBroker": "Websocket Broker (Server -> Broker)",
             "athena": "Athena",
+            "plantuml": "PlantUML-Diagrammrenderer",
             "apollon": "Apollon Conversion Server",
             "pyris": "Pyris",
             "ssl": "SSL",

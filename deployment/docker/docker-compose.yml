@@ -4,6 +4,9 @@
 
 # this links to /deployment/docker/artemis-prod-mysql.yml which is the default artemis production docker compose setup
 
+include:
+    - plantuml.yml
+
 services:
     artemis-app:
         extends:

@@ -5,6 +5,7 @@ metadata:
   labels:
     {{- include "artemis.labels" . | nindent 4 }}
 data:
+  ARTEMIS_PLANTUML_URL: "http://{{ include "artemis.fullname" . }}-plantuml:8080"
   # ---- Public URLs (must resolve for browsers and build-agent pods) ----
   SERVER_URL: {{ include "artemis.serverUrl" . | quote }}
   ARTEMIS_VERSIONCONTROL_URL: {{ include "artemis.serverUrl" . | quote }}

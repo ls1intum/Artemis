@@ -171,7 +171,7 @@ class DockerGradleBuildTest {
         String session = sandbox.createSession();
         var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, probeSnapshot(), true);
 
-        var outcomes = new DifferentialVerifier(commands).evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY,
+        var outcomes = new DifferentialVerifier(commands, _ -> true).evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY,
                 List.of(HIGH_SCORE_WITNESS), candidateRestorer(session, seed));
 
         assertThat(outcomes).singleElement().satisfies(outcome -> {
@@ -196,7 +196,7 @@ class DockerGradleBuildTest {
         String session = sandbox.createSession();
         var seed = workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, new WorkspaceSnapshot(files), true);
 
-        var outcomes = new DifferentialVerifier(commands).evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY,
+        var outcomes = new DifferentialVerifier(commands, _ -> true).evaluateContractWitnesses(sandbox, session, exercise, seed.testsSeedSnapshot(), SeededStructuralTests.EMPTY,
                 List.of(HIGH_SCORE_WITNESS), candidateRestorer(session, seed));
 
         assertThat(outcomes).singleElement().satisfies(outcome -> {
@@ -219,7 +219,7 @@ class DockerGradleBuildTest {
         String original = seed.repositoryTextFiles().get(RepositoryRole.SOLUTION).get(path);
         var mutant = new SemanticMutant("R1", path, original, original.replace("score >= 50", "score >= 50 && score <= 100"), HIGH_SCORE_WITNESS);
 
-        var outcomes = new DifferentialVerifier(commands).evaluateSemanticMutants(sandbox, session, exercise, seed.testsSeedSnapshot(),
+        var outcomes = new DifferentialVerifier(commands, _ -> true).evaluateSemanticMutants(sandbox, session, exercise, seed.testsSeedSnapshot(),
                 seed.repositoryTextFiles().get(RepositoryRole.SOLUTION), SeededStructuralTests.EMPTY, List.of(mutant), candidateRestorer(session, seed));
 
         assertThat(outcomes).singleElement().satisfies(outcome -> {
@@ -549,7 +549,7 @@ class DockerGradleBuildTest {
      */
     @Test
     void learnerTestProbesRunUnderTheRealHarness() throws IOException {
-        var verifier = new DifferentialVerifier(commands);
+        var verifier = new DifferentialVerifier(commands, _ -> true);
         String learner = """
                 package de.tum.cit.aet.reference;
                 public class LearnerCheck {

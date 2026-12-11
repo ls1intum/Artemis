@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.client.RestClientException;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -70,14 +71,23 @@ class DifferentialVerifierTest {
         return new GenerationInput(1, "de.test", null, false, Set.of(), Set.of(), GenerationBuildTool.GRADLE);
     }
 
+    @Test
+    void rendererUnavailableIsAnInfrastructureFailure() {
+        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), () -> false, source -> {
+            throw new RestClientException("renderer unavailable");
+        });
+        assertThatThrownBy(() -> verifier.hasInvalidDiagramSyntax("@startuml\nclass A\n@enduml")).isInstanceOf(DifferentialVerifier.VerificationInfrastructureException.class)
+                .hasCauseInstanceOf(RestClientException.class);
+    }
+
     private static DifferentialVerifier newVerifier() {
-        return new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), () -> false);
+        return new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), () -> false, _ -> true);
     }
 
     private static DifferentialVerifier newVerifier(String approvedSpecification) {
         ApprovedSpecRegistry approvedSpecs = new ApprovedSpecRegistry();
         approvedSpecs.approve("s", approvedSpecification);
-        return new DifferentialVerifier(sandboxBuildCommandService(), approvedSpecs, () -> false);
+        return new DifferentialVerifier(sandboxBuildCommandService(), approvedSpecs, () -> false, _ -> true);
     }
 
     /**
@@ -351,7 +361,7 @@ class DifferentialVerifierTest {
     @Test
     void stoppedOptionalAssessmentDoesNotReportUnexecutedLearnerProbesAsPassing() {
         var restores = new AtomicInteger();
-        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), () -> true);
+        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), () -> true, _ -> true);
         var sandbox = new ScriptedSandbox(result(2, 0, 0, 0), result(2, 2, 0, 1), PROBLEM_STATEMENT_WITH_TASK);
         var outcomes = verifier.probeStudentTestAssertions(sandbox, "s", input(), Map.of(), learnerTests(), null, SeededStructuralTests.EMPTY, restores::incrementAndGet, _ -> {
         });
@@ -365,7 +375,7 @@ class DifferentialVerifierTest {
     void optionalAssessmentFinishesTheCurrentProbeAndStopsBeforeTheNextOne(int stopAfterRestore) {
         var stopped = new AtomicBoolean();
         var restores = new AtomicInteger();
-        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), stopped::get);
+        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), stopped::get, _ -> true);
         var sandbox = new ScriptedSandbox(result(2, 0, 0, 0), result(2, 2, 0, 1), PROBLEM_STATEMENT_WITH_TASK);
         var outcomes = verifier.probeStudentTestAssertions(sandbox, "s", input(), Map.of(), learnerTests(), null, SeededStructuralTests.EMPTY, () -> {
             if (restores.incrementAndGet() == stopAfterRestore) {
@@ -435,7 +445,7 @@ class DifferentialVerifierTest {
     @Test
     void stoppedOutputAssessmentDoesNotStartAnotherTranscriptCapture() {
         var restores = new AtomicInteger();
-        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), () -> true);
+        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), () -> true, _ -> true);
         var sandbox = new ScriptedSandbox(result(2, 0, 0, 0), result(2, 2, 0, 1), PROBLEM_STATEMENT_WITH_TASK);
         var sources = Map.of("src/de/test/Main.java", "package de.test; public class Main { public static void main(String[] args) { System.out.println(1); } }");
 
@@ -451,7 +461,7 @@ class DifferentialVerifierTest {
     void stoppingBeforeTheStarterBuildCannotProduceAVerifiedCandidate() {
         var stopped = new AtomicBoolean();
         var restores = new AtomicInteger();
-        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), stopped::get);
+        var verifier = new DifferentialVerifier(sandboxBuildCommandService(), new ApprovedSpecRegistry(), stopped::get, _ -> true);
         var sandbox = new ScriptedSandbox(result(2, 0, 0, 0), result(2, 2, 0, 1), PROBLEM_STATEMENT_WITH_TASK);
 
         var result = verifier.verify(sandbox, "s", input(), new VerificationRequest(harness(), harness(), Map.of(), Map.of(), Set.of(), SeededStructuralTests.EMPTY, Set.of()),
@@ -577,7 +587,7 @@ class DifferentialVerifierTest {
                 |---|---|---|
                 | `PlaybackStrategy` | abstraction students design | student-creates |
                 """);
-        DifferentialVerifier verifier = new DifferentialVerifier(sandboxBuildCommandService(), approvedSpecs, () -> false);
+        DifferentialVerifier verifier = new DifferentialVerifier(sandboxBuildCommandService(), approvedSpecs, () -> false, _ -> true);
         VerificationRequest request = new VerificationRequest(harness(), Map.of(), Map.of(), harness(),
                 Map.of("src/PlaybackStrategy.java", "public interface PlaybackStrategy { /* TODO */ }"),
                 Map.of("src/PlaybackStrategy.java", "public interface PlaybackStrategy { int order(); }"), Set.of(), SeededStructuralTests.EMPTY, Set.of(),
@@ -605,7 +615,7 @@ class DifferentialVerifierTest {
                 | strategy | typical values | 3 | no |
                 """;
         String plan = "{\"tests\":[{\"name\":\"sortsUnsortedArray\",\"seamWeightTier\":3,\"visibility\":\"ALWAYS\"}]}";
-        DifferentialVerifier verifier = new DifferentialVerifier(sandboxBuildCommandService(), approvedSpecs, () -> false);
+        DifferentialVerifier verifier = new DifferentialVerifier(sandboxBuildCommandService(), approvedSpecs, () -> false, _ -> true);
         VerificationRequest request = new VerificationRequest(harness(), Map.of(), Map.of(), harness(),
                 Map.of("src/de/test/PlaybackStrategy.java", "package de.test; public interface PlaybackStrategy { /* TODO */ }", "src/de/test/Track.java",
                         "package de.test; public class Track {}"),
@@ -1940,7 +1950,12 @@ class DifferentialVerifierTest {
             if (specDocument != null) {
                 sandbox = sandbox.withSpec(specDocument);
             }
-            DifferentialVerifier verifier = specDocument == null ? newVerifier() : newVerifier(specDocument);
+            var specs = new ApprovedSpecRegistry();
+            if (specDocument != null) {
+                specs.approve("s", specDocument);
+            }
+            var verifier = new DifferentialVerifier(sandboxBuildCommandService(), specs, () -> false,
+                    source -> !source.equals("@startuml\nenum <color:red>Result</color> {\nOK\n}\n@enduml"));
             return verifier.verify(sandbox, "s", input(), new VerificationRequest(harness(), Map.of(), Map.of(), withHarness(producedTestsFiles), producedTemplateFiles, Map.of(),
                     extractionFailedRepositories, SeededStructuralTests.EMPTY, Set.of(), problemStatement, specDocument == null ? null : FULL_PLAN_FOR_DEFAULT_BOUND_NAMES, false),
                     NO_RESTORE);

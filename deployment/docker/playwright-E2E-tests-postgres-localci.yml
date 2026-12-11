@@ -2,6 +2,9 @@
 # Playwright Setup Local (Postgres)
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     postgres:
         extends:
@@ -15,6 +18,8 @@ services:
             service: artemis-app
         user: 0:0
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             postgres:
                 condition: service_healthy
         ports:

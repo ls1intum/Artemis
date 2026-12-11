@@ -17,6 +17,8 @@ We recommend using the [Artemis Ansible Collection](https://github.com/ls1intum/
 setting up Artemis in production. The collection provides a set of Ansible roles that automate the setup of Artemis,
 including the required external system with sane configuration defaults.
 
+[Deploy the diagram renderer](/admin/production-setup/diagram-renderer) for exercise diagrams and Hyperion problem-statement validation.
+
 ## Upgrade core and build agents
 
 Use the same release or CI commit for every node. Dedicated core nodes run
