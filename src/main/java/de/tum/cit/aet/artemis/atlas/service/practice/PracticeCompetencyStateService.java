@@ -50,7 +50,7 @@ public class PracticeCompetencyStateService {
     public List<PracticeCompetencyState> loadCompetencyStates(long courseId, User user, SignalSource signalSource, boolean withSignals) {
         List<PracticeCompetencyInfoDTO> competencies = courseCompetencyRepository.findAllPracticeCompetencyInfoByCourseId(courseId);
         ToDoubleFunction<PracticeCompetencyInfoDTO> signals = withSignals ? loadSignals(courseId, user, signalSource) : _ -> 0.0;
-        return competencies.stream().map(info -> new PracticeCompetencyState(info.competencyId(), signals.applyAsDouble(info), releaseDate(info))).toList();
+        return competencies.stream().map(info -> new PracticeCompetencyState(info.competencyId(), signals.applyAsDouble(info), releaseDate(info), null)).toList();
     }
 
     private ToDoubleFunction<PracticeCompetencyInfoDTO> loadSignals(long courseId, User user, SignalSource signalSource) {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.atlas.service.practice.selection;
 
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.candidates;
+import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.input;
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.state;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -71,7 +72,7 @@ class CompetencyAllocationTest {
         candidates.addAll(candidates(2, 2));
         candidates.add(new QuizQuestionPoolCandidateDTO(99L, null, QuizQuestionDifficulty.MEDIUM));
 
-        var groups = CompetencyAllocation.groupByCompetency(new PracticeQuestionSelectionInput(candidates, 10, List.of(state(1)), 0));
+        var groups = CompetencyAllocation.groupByCompetency(input(candidates, 10, List.of(state(1)), 0));
 
         assertThat(groups).containsOnlyKeys(1L);
         assertThat(groups.get(1L)).containsExactlyElementsOf(candidates(1, 2));
@@ -84,8 +85,8 @@ class CompetencyAllocationTest {
         List<QuizQuestionPoolCandidateDTO> reordered = new ArrayList<>(candidates);
         Collections.shuffle(reordered, new Random(42));
 
-        var groups = CompetencyAllocation.groupByCompetency(new PracticeQuestionSelectionInput(candidates, 10, List.of(state(1), state(2)), 0));
-        var reorderedGroups = CompetencyAllocation.groupByCompetency(new PracticeQuestionSelectionInput(reordered, 10, List.of(state(2), state(1)), 0));
+        var groups = CompetencyAllocation.groupByCompetency(input(candidates, 10, List.of(state(1), state(2)), 0));
+        var reorderedGroups = CompetencyAllocation.groupByCompetency(input(reordered, 10, List.of(state(2), state(1)), 0));
 
         assertThat(reorderedGroups).isEqualTo(groups);
         assertThat(groups.get(1L)).containsExactlyElementsOf(candidates(1, 5));
