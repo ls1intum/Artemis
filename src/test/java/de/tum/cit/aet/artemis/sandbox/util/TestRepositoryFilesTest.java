@@ -1,0 +1,1211 @@
+package de.tum.cit.aet.artemis.sandbox.util;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.apache.commons.io.FileUtils;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.FileMode;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectInserter;
+import org.eclipse.jgit.lib.TreeFormatter;
+import org.eclipse.jgit.revwalk.RevTree;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.sandbox.domain.AresApiUse;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
+import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
+import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
+import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReason;
+import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
+
+/**
+ * Tests how {@link TestRepositoryFiles} reads the Ares setup of an exercise-tests repository from the content of its files.
+ */
+class TestRepositoryFilesTest {
+
+    private static final String TEST_CLASS = """
+            package %s;
+
+            import org.junit.jupiter.api.Test;
+
+            import de.tum.cit.ase.ares.api.jupiter.Public;
+
+            @Public
+            @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+            class %s {
+
+                @Test
+                void runs() {
+                }
+            }
+            """;
+
+    /** An annotation type of the package of the test classes with the simple name of the Ares policy annotation. */
+    private static final String SAME_PACKAGE_POLICY = "package de.example;\n\npublic @interface Policy {\n    String value();\n}\n";
+
+    /** {@link #SAME_PACKAGE_POLICY} as one line of a {@link CsvSource}, whose line breaks the test restores. */
+    private static final String SAME_PACKAGE_POLICY_IN_ONE_LINE = "package de.example;\\n\\npublic @interface Policy {\\n    String value();\\n}\\n";
+
+    /** A test class with a {@code @Policy}, whose header and test method markers the tests fill in. */
+    private static final String TEST_CLASS_WITH_MARKERS = """
+            package de.example;
+
+            import org.junit.jupiter.api.Test;
+
+            %s
+
+            %s@de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+            class %s {
+
+                @Test
+                %s
+                void runs() {
+                }
+            }
+            """;
+
+    /** The supertypes the tests extend: one declares its own annotation named like the Ares test marker, one declares none. */
+    private static final Map<String, String> SUPERTYPES = Map.of("test/de/example/Base.java",
+            "package de.example;\n\npublic class Base {\n\n    public @interface PublicTest {\n    }\n}\n", "test/de/example/Markers.java",
+            "package de.example;\n\npublic interface Markers {\n\n    @interface HiddenTest {\n    }\n}\n", "test/de/example/Plain.java",
+            "package de.example;\n\npublic class Plain {\n}\n");
+
+    private static final String POLICY = """
+            thisPolicyFileCompliesToThePolicyVersion: 1
+            regardingTheSupervisedCode:
+              theFollowingProgrammingLanguageConfigurationIsUsed: JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ
+              theSupervisedCodeUsesTheFollowingPackage: "de.example"
+              theFollowingClassesAreTestClasses:
+                - "de.example.SortingTest"
+              theFollowingResourceAccessesArePermitted:
+                regardingFileSystemInteractions: [ ]
+                regardingNetworkConnections: [ ]
+                regardingCommandExecutions: [ ]
+                regardingThreadCreations: [ ]
+                regardingPackageImports: [ ]
+                regardingTimeouts: [ ]
+            """;
+
+    @TempDir
+    private Path root;
+
+    private void writeBuildFile() throws IOException {
+        FileUtils.writeStringToFile(root.resolve("build.gradle").toFile(), "ext {\n    aresVersion = '2.2.1'\n}\n", StandardCharsets.UTF_8);
+    }
+
+    private void writeSource(String relativePath, String source) throws IOException {
+        FileUtils.writeStringToFile(root.resolve(relativePath).toFile(), source, StandardCharsets.UTF_8);
+    }
+
+    private void writeTestClass(String relativePath, String packageName, String className) throws IOException {
+        FileUtils.writeStringToFile(root.resolve(relativePath).toFile(), TEST_CLASS.formatted(packageName, className), StandardCharsets.UTF_8);
+    }
+
+    private void assertUnsupported(UnsupportedReasonType type, String location) {
+        SandboxState state = evaluateFiles();
+        assertThat(state.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(state.unsupportedReasons()).contains(new UnsupportedReason(location, type));
+    }
+
+    private static SandboxState evaluate(Map<String, String> sources, BuildFiles buildFiles) {
+        return TestRepositoryFiles.evaluate(sources, _ -> PolicyFileContent.of(POLICY), buildFiles);
+    }
+
+    /**
+     * Evaluates the files written to {@link #root} from their content, the way {@link TestRepositoryCommitFiles} evaluates a commit.
+     */
+    private SandboxState evaluateFiles() {
+        try (Stream<Path> paths = Files.walk(root)) {
+            Set<String> files = paths.filter(Files::isRegularFile).map(path -> root.relativize(path).toString().replace('\\', '/')).collect(Collectors.toSet());
+            Map<String, String> sources = new TreeMap<>();
+            for (String file : files) {
+                if (TestRepositoryFiles.isJavaSourcePath(file, files::contains)) {
+                    sources.put(file, readFile(file));
+                }
+            }
+            return TestRepositoryFiles.evaluate(sources, path -> files.contains(path) ? PolicyFileContent.of(readFile(path)) : PolicyFileContent.failed(PolicyFileProblem.MISSING),
+                    new BuildFiles(files.contains("build.gradle") ? readFile("build.gradle") : null, files.contains("pom.xml") ? readFile("pom.xml") : null));
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private String readFile(String path) {
+        try {
+            return Files.readString(root.resolve(path));
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void skipsBuildOutputInTheSameWayForCheckoutsAndCommittedTrees() {
+        Set<String> files = Set.of("build.gradle", "module/pom.xml", "build/generated/GeneratedTest.java", "module/target/generated/ModuleTest.java",
+                "test/de/example/build/BuildTest.java", "test/de/example/target/TargetTest.java", "other/build/OtherTest.java", ".gradle/cache/CachedTest.java",
+                "test/de/example/SortingTest.java");
+
+        assertThat(files.stream().filter(path -> TestRepositoryFiles.isJavaSourcePath(path, files::contains)).sorted()).containsExactly("other/build/OtherTest.java",
+                "test/de/example/SortingTest.java", "test/de/example/build/BuildTest.java", "test/de/example/target/TargetTest.java");
+    }
+
+    @Test
+    void anEmptySegmentOfAPathNeitherHidesNorShiftsABuildOutputDirectory() {
+        Set<String> files = Set.of("build.gradle");
+
+        // An empty name between two slashes names no directory, so the build directory after it still lies next to the root build file.
+        assertThat(TestRepositoryFiles.isJavaSourcePath("/build/generated/GeneratedTest.java", files::contains)).isFalse();
+        assertThat(TestRepositoryFiles.isJavaSourcePath("test//de/example/SortingTest.java", files::contains)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "class SortingTest {|    @de.tum.cit.ase.ares.api.Policy\n    @Test\n    void sorts() {\n    }\n}",
+            "class SortingTest {|    @Test\n    void runs() {\n    }\n\n" + "    @de.tum.cit.ase.ares.api.Policy\n    static class Nested {\n    }\n}" })
+    void policiesOnMembersAreUnsupported(String classAndBody) throws IOException {
+        writeBuildFile();
+        String[] parts = classAndBody.split("\\|");
+        writeSource("test/de/example/SortingTest.java", "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\n@de.tum.cit.ase.ares.api.jupiter.Public\n"
+                + "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n" + parts[0] + "\n" + parts[1] + "\n");
+
+        assertUnsupported(UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE, "test/de/example/SortingTest.java");
+    }
+
+    @Test
+    void severalTestTypesInOneFileAreUnsupported() throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest") + TEST_CLASS.formatted("de.example", "OtherTest")
+                .replace("package de.example;\n", "").replace("import org.junit.jupiter.api.Test;\n", "").replace("import de.tum.cit.ase.ares.api.jupiter.Public;\n", ""));
+
+        assertUnsupported(UnsupportedReasonType.MULTIPLE_TOP_LEVEL_TYPES, "test/de/example/SortingTest.java");
+    }
+
+    @Test
+    void aTestClassWithoutItsOwnPolicyIsUnsupported() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/HiddenTest.java", TEST_CLASS.formatted("de.example", "HiddenTest").replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n", "")
+                .replace("jupiter.Public;", "jupiter.Hidden;").replace("@Public", "@Hidden"));
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.HiddenTest");
+    }
+
+    @Test
+    void aSubclassThatOnlyInheritsThePolicyIsUnsupported() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/MoreSortingTest.java", "package de.example;\n\nclass MoreSortingTest extends SortingTest {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.MoreSortingTest");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "de.example . SortingTest", "de.example /* base */ .\n        SortingTest" })
+    void aSubclassThatNamesItsSuperclassWithSpacesAroundTheDotsIsATestClassToo(String superclass) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/MoreSortingTest.java", "package de.example;\n\nclass MoreSortingTest extends " + superclass + " {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.MoreSortingTest");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "MoreSortingTest<T extends @A({1}) Object> extends SortingTest", "MoreSortingTest extends @A({1}) SortingTest",
+            "MoreSortingTest extends de.example.@A SortingTest" })
+    void aSubclassWithAnAnnotatedHeaderIsATestClassToo(String header) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/MoreSortingTest.java", "package de.example;\n\nclass " + header + " {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.MoreSortingTest");
+    }
+
+    @Test
+    void aSubclassOfATestClassWithAUnicodeNameIsATestClassToo() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingÜTest");
+        writeSource("test/de/example/MoreSortingTest.java", "package de.example;\n\nclass MoreSortingTest extends SortingÜTest {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.MoreSortingTest");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "@de.tum.cit.ase.ares.api.jupiter.JupiterAresTest", "@Public$Tag", "@PublicÜ", "@de.tum.cit.ase.ares.api.jupiter.Public$Tag" })
+    void aTestClassThatDoesNotRegisterAresThroughItsMarkersIsUnsupported(String registration) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/OtherTest.java", TEST_CLASS.formatted("de.example", "OtherTest").replace("@Public", registration));
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "@org.junit.jupiter.api.extension.ExtendWith(de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class)",
+            "@ ExtendWith({ Other.class, de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class })",
+            "@org.junit.jupiter.api.extension.ExtendWith(de.tum.cit.ase.ares.api.jupiter . JupiterSecurityExtension.class)" })
+    void aTestClassThatRegistersTheSecurityExtensionDirectlyIsUnsupported(String registration) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/OtherTest.java", TEST_CLASS.formatted("de.example", "OtherTest").replace("@Public", registration));
+
+        // The class has no marker, and the file registers the extension itself, which the Security Framework does not manage.
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "test/de/example/OtherTest.java");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "@PublicTest$Tag", "@PublicTestÜ", "@de.tum.cit.ase.ares.api.jupiter.PublicTest$Tag" })
+    void aMethodAnnotationWhoseNameOnlyStartsWithAnAresMarkerDoesNotRegisterAres(String annotation) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/OtherTest.java", TEST_CLASS.formatted("de.example", "OtherTest").replace("jupiter.Public;", "jupiter.*;").replace("@Public\n", "")
+                .replace("@Test\n", "@Test\n    " + annotation + "\n"));
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+    }
+
+    @Test
+    void aMarkerTheFileDeclaresItselfDoesNotRegisterAres() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        // The declared annotation shadows the Ares one that the wildcard import provides.
+        writeSource("test/de/example/OtherTest.java", TEST_CLASS.formatted("de.example", "OtherTest").replace("import de.tum.cit.ase.ares.api.jupiter.Public;",
+                "import de.tum.cit.ase.ares.api.jupiter.*;\n\n@interface Public {\n}"));
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "de.example|package de.example;", "de.example|package de /* note */ . example;", "de.example|package de\\n    . example\\n;",
+            "de /* note */ . example|package de.example;" })
+    void aPolicyTypeOfTheSamePackageShadowsTheAresPolicyOfAWildcardImport(String testPackage, String policyPackage) {
+        // javac binds @Policy to de.example.Policy, because a type of the own package wins over a type-import-on-demand (JLS 6.4.1), however the package is spelt.
+        String sortingTest = TEST_CLASS.formatted(testPackage, "SortingTest").replace("@de.tum.cit.ase.ares.api.Policy(", "@Policy(")
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", "import de.tum.cit.ase.ares.api.*;\nimport de.tum.cit.ase.ares.api.jupiter.Public;");
+        String policy = SAME_PACKAGE_POLICY.replace("package de.example;", policyPackage.replace("\\n", "\n"));
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest, "test/de/example/Policy.java", policy);
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(state.unsupportedReasons()).contains(new UnsupportedReason("de.example.SortingTest", UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.*;|@de.tum.cit.ase.ares.api.Policy(|test/de/example/Policy.java|" + SAME_PACKAGE_POLICY_IN_ONE_LINE,
+            "import de.tum.cit.ase.ares.api.Policy;|@Policy(|test/de/example/Policy.java|" + SAME_PACKAGE_POLICY_IN_ONE_LINE,
+            "import de.tum.cit.ase.ares.api.*;|@Policy(|test/de/example/Markers.java|package de.example;\\n\\nclass Markers {\\n\\n    @interface Policy {\\n        String value();\\n    }\\n}\\n",
+            "import de.tum.cit.ase.ares.api.*;|@Policy(|test/de/other/Policy.java|package de.other;\\n\\npublic @interface Policy {\\n    String value();\\n}\\n" })
+    void aPolicyTypeThatDoesNotShadowTheAresPolicyKeepsItsSandbox(String importDeclaration, String annotation, String otherPath, String otherSource) {
+        // A qualified name or a single-type import wins over a type of the own package, and a member type or a type of another package shadows nothing here.
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("@de.tum.cit.ase.ares.api.Policy(", annotation)
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", importDeclaration + "\nimport de.tum.cit.ase.ares.api.jupiter.Public;");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest, otherPath, otherSource.replace("\\n", "\n"));
+
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null)).status()).isEqualTo(SandboxStatus.CONFIGURED);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "@Policy(\"Other.yaml\")\\nclass Before {\\n}\\nclass Policy {\\n}|true",
+            "class Policy {\\n}\\n@Policy(\"Other.yaml\")\\nclass After {\\n}|false" })
+    void aLocalTypeShadowsTheAresPolicyOnlyFromItsDeclarationOn(String statements, boolean unsupported) {
+        // javac binds @Policy of Before to the Ares annotation, because a local class is in scope only from its declaration on (JLS 6.3).
+        String body = statements.replace("\\n", "\n        ");
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("@de.tum.cit.ase.ares.api.Policy(", "@Policy(")
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", "import de.tum.cit.ase.ares.api.Policy;\nimport de.tum.cit.ase.ares.api.jupiter.Public;")
+                .replace("    void runs() {\n    }", "    void runs() {\n        " + body + "\n    }");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest);
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        UnsupportedReason reason = new UnsupportedReason("test/de/example/SortingTest.java", UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE);
+        if (unsupported) {
+            assertThat(state.unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        }
+    }
+
+    @Test
+    void aMemberTypeShadowsTheAresPolicyInTheWholeBodyThatDeclaresIt() {
+        // javac binds @Policy of Inner to the member type, because a member type is in scope in the whole body that declares it (JLS 6.3), also before it.
+        String members = """
+                @Policy("Other.yaml")
+                static class Inner {
+                }
+
+                @interface Policy {
+                    String value();
+                }
+
+                @Test
+                void runs() {
+                }""";
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("@de.tum.cit.ase.ares.api.Policy(", "@Policy(")
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;", "import de.tum.cit.ase.ares.api.Policy;\nimport de.tum.cit.ase.ares.api.jupiter.Public;")
+                .replace("    @Test\n    void runs() {\n    }", members);
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest);
+
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null)).status()).isEqualTo(SandboxStatus.CONFIGURED);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.jupiter.*;\\nimport org.junit.jupiter.api.extension.*;|test/de/example/ExtendWith.java|false",
+            "import de.tum.cit.ase.ares.api.jupiter.*;\\nimport org.junit.jupiter.api.extension.*;||true",
+            "import de.tum.cit.ase.ares.api.jupiter.*;\\nimport org.junit.jupiter.api.extension.ExtendWith;|test/de/example/ExtendWith.java|true" })
+    void anExtendWithTypeOfTheSamePackageRegistersNoJUnitExtension(String imports, String otherPath, boolean unsupported) {
+        // javac binds @ExtendWith to de.example.ExtendWith, which registers no JUnit extension, unless the file imports JUnit's annotation by name.
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("import de.tum.cit.ase.ares.api.jupiter.Public;", imports.replace("\\n", "\n"))
+                .replace("@Public", "@Public\n@ExtendWith(JupiterSecurityExtension.class)");
+        Map<String, String> sources = new HashMap<>(Map.of("test/de/example/SortingTest.java", sortingTest));
+        if (otherPath != null) {
+            sources.put(otherPath, "package de.example;\n\npublic @interface ExtendWith {\n    Class<?>[] value();\n}\n");
+        }
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        UnsupportedReason reason = new UnsupportedReason("test/de/example/SortingTest.java", UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES);
+        if (unsupported) {
+            assertThat(state.unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import org.junit.jupiter.api.*;|test/de/example/Test.java|false", "import org.junit.jupiter.api.*;||true",
+            "import org.junit.jupiter.api.Test;|test/de/example/Test.java|true" })
+    void aTestTypeOfTheSamePackageDeclaresNoJUnitTest(String imports, String otherPath, boolean unsupported) {
+        // javac binds @Test to de.example.Test, which declares no JUnit test, unless the file imports JUnit's annotation by name.
+        String helper = TEST_CLASS.formatted("de.example", "HelperTest").replace("import org.junit.jupiter.api.Test;", imports)
+                .replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n", "").replace("@Public\n", "").replace("import de.tum.cit.ase.ares.api.jupiter.Public;\n\n", "");
+        Map<String, String> sources = new HashMap<>(
+                Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"), "test/de/example/HelperTest.java", helper));
+        if (otherPath != null) {
+            sources.put(otherPath, "package de.example;\n\npublic @interface Test {\n}\n");
+        }
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        // Without a JUnit test the helper is no test class, so it needs no Ares marker of its own.
+        UnsupportedReason reason = new UnsupportedReason("de.example.HelperTest", UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES);
+        if (unsupported) {
+            assertThat(state.unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        }
+    }
+
+    @Test
+    void aMarkerTypeOfTheSamePackageShadowsTheAresMarkerOfAWildcardImport() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/OtherTest.java",
+                TEST_CLASS.formatted("de.example", "OtherTest").replace("import de.tum.cit.ase.ares.api.jupiter.Public;", "import de.tum.cit.ase.ares.api.jupiter.*;"));
+        writeSource("test/de/example/Public.java", "package de.example;\n\npublic @interface Public {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+    }
+
+    @Test
+    void aTestMarkerTypeOfTheSamePackageShadowsTheAresTestMarkerOfAWildcardImport() {
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest")
+                .replace("import de.tum.cit.ase.ares.api.jupiter.Public;\n\n@Public\n", "import de.tum.cit.ase.ares.api.jupiter.*;\n\n").replace("@Test\n", "@PublicTest\n");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest, "test/de/example/PublicTest.java",
+                "package de.example;\n\npublic @interface PublicTest {\n}\n");
+
+        // Without the Ares marker the method is no test, so the sandbox is not registered either.
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null)).status()).isNotEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(evaluate(Map.of("test/de/example/SortingTest.java", sortingTest), new BuildFiles("ext { aresVersion = '2.2.1' }\n", null)).status())
+                .isEqualTo(SandboxStatus.CONFIGURED);
+    }
+
+    @Test
+    void anInheritedMemberTypeDoesNotShadowAnImportedTestAnnotation() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/Base.java", "package de.example;\n\npublic class Base {\n\n    public @interface Test {\n    }\n}\n");
+        writeSource("test/de/example/Helper.java",
+                "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nclass Helper extends Base {\n\n    @Test\n    void helps() {\n    }\n}\n");
+
+        // javac binds @Test in Helper to the inherited Base.Test, but the analysis does not follow supertypes, so Helper counts as a test class without a
+        // policy; the error only ever makes the repository unsupported.
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.Helper");
+    }
+
+    private static SandboxState evaluateWithSupertypes(String imports, String classMarker, String header, String methodMarker) {
+        Map<String, String> sources = new HashMap<>(SUPERTYPES);
+        sources.put("test/de/example/SortingTest.java", TEST_CLASS_WITH_MARKERS.formatted(imports, classMarker, header, methodMarker));
+        return evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.jupiter.PublicTest;|SortingTest extends Base|@PublicTest",
+            "import de.tum.cit.ase.ares.api.jupiter.*;|SortingTest extends Base|@PublicTest",
+            "import de.tum.cit.ase.ares.api.jupiter.HiddenTest;|SortingTest implements Markers|@HiddenTest",
+            "import de.tum.cit.ase.ares.api.jupiter.PublicTest;|SortingTest extends de.library.LibraryBase|@PublicTest",
+            "import de.tum.cit.ase.ares.api.jupiter.PublicTest;|SortingTest extends Plain|@PublicTest" })
+    void aSimpleTestMarkerInAClassWithASupertypeDoesNotRegisterTheSandbox(String imports, String header, String methodMarker) {
+        // An annotation type that the class inherits from a supertype shadows the imported Ares marker in its body (JLS 6.4.1, 8.5). Whether a supertype,
+        // also one of a library, declares one is not known per file, so the simple name does not count as the Ares marker there.
+        SandboxState state = evaluateWithSupertypes(imports, "", header, methodMarker);
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(state.unsupportedReasons()).contains(new UnsupportedReason("de.example.SortingTest", UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "import de.tum.cit.ase.ares.api.jupiter.PublicTest;||SortingTest|@PublicTest",
+            "import de.tum.cit.ase.ares.api.jupiter.PublicTest;||SortingTest<X extends Comparable<X>>|@PublicTest",
+            "||SortingTest extends Base|@de.tum.cit.ase.ares.api.jupiter.PublicTest", "import de.tum.cit.ase.ares.api.jupiter.Public;|@Public\\n|SortingTest extends Base|",
+            "import de.tum.cit.ase.ares.api.jupiter.Hidden;|@Hidden\\n|SortingTest implements Markers|" })
+    void anAresMarkerThatNoInheritedTypeShadowsRegistersTheSandbox(String imports, String classMarker, String header, String methodMarker) {
+        // An annotation of the class itself lies outside its body, where no inherited member type is in scope (JLS 6.3), and a qualified name is never shadowed.
+        SandboxState state = evaluateWithSupertypes(Objects.toString(imports, ""), Objects.toString(classMarker, "").replace("\\n", "\n"), header,
+                Objects.toString(methodMarker, ""));
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+    }
+
+    @Test
+    void aTestClassThatOnlyUsesJupiterAresTestIsUnsupported() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/OtherTest.java", "package de.example;\n\n@de.tum.cit.ase.ares.api.jupiter.JupiterAresTest\nclass OtherTest {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "test/de/example/OtherTest.java");
+    }
+
+    @Test
+    void aSubclassInAnotherPackageFoundThroughAWildcardImportIsATestClass() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/other/MoreSortingTest.java", "package de.other;\n\nimport de.example.*;\n\nclass MoreSortingTest extends SortingTest {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.other.MoreSortingTest");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "import de.bücher.SortingÜTest;", "import de.bücher.*;" })
+    void aSubclassInAnotherPackageOfAnImportedTestClassWithAUnicodeNameIsATestClass(String importDeclaration) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/buecher/SortingTest.java", "de.bücher", "SortingÜTest");
+        writeSource("test/de/other/MoreSortingTest.java", "package de.other;\n\n" + importDeclaration + "\n\nclass MoreSortingTest extends SortingÜTest {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.other.MoreSortingTest");
+    }
+
+    @Test
+    void plainJUnitTestsAreUnsupported() throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/SortingTest.java",
+                "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nclass SortingTest {\n\n    @Test\n    void sorts() {\n    }\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.NO_ARES_2, "de.example.SortingTest");
+    }
+
+    @Test
+    void ares1TestsAreUnsupported() throws IOException {
+        FileUtils.writeStringToFile(root.resolve("build.gradle").toFile(), "dependencies {\n    testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.15.0'\n}\n",
+                StandardCharsets.UTF_8);
+        writeSource("test/de/example/SortingTest.java", "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nimport de.tum.in.test.api.jupiter.Public;\n\n"
+                + "@Public\nclass SortingTest {\n\n    @Test\n    void sorts() {\n    }\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.ARES_1, "build.gradle");
+        assertUnsupported(UnsupportedReasonType.NO_ARES_VERSION_PINNED, "build.gradle");
+    }
+
+    @Test
+    void testsThatUseAres1AreUnsupportedWithoutADependencyInTheBuildFile() throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/SortingTest.java", "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nimport de.tum.in.test.api.jupiter.Public;\n\n"
+                + "@Public\nclass SortingTest {\n\n    @Test\n    void sorts() {\n    }\n}\n");
+
+        // The Ares 1 sandbox of the tests runs independently of the Security Framework, so their missing Ares 2 setup is no further reason.
+        SandboxState state = evaluateFiles();
+        assertThat(state.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(state.unsupportedReasons()).contains(new UnsupportedReason("build.gradle", UnsupportedReasonType.ARES_1))
+                .noneMatch(reason -> reason.type() == UnsupportedReasonType.NO_ARES_2);
+    }
+
+    @Test
+    void twoPolicyAnnotationsOnATestClassAreUnsupported() {
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("@Public\n", "@Public\n@de.tum.cit.ase.ares.api.Policy(value = \"OtherPolicy.yaml\")\n");
+
+        SandboxState state = evaluate(Map.of("test/de/example/SortingTest.java", sortingTest), new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(state.unsupportedReasons()).contains(new UnsupportedReason("de.example.SortingTest", UnsupportedReasonType.UNEVALUABLE_ARGUMENTS));
+    }
+
+    @Test
+    void aSubclassWithItsOwnPolicyIsATestClassOnlyOnce() {
+        String moreSortingTest = TEST_CLASS.formatted("de.example", "MoreSortingTest").replace("class MoreSortingTest {", "class MoreSortingTest extends SortingTest {");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"), "test/de/example/MoreSortingTest.java",
+                moreSortingTest);
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(state.policyFiles()).singleElement().satisfies(policyFile -> {
+            assertThat(policyFile.referencedBy()).containsExactly("de.example.MoreSortingTest", "de.example.SortingTest");
+            assertThat(policyFile.missingTestClasses()).containsExactly("de.example.MoreSortingTest");
+        });
+    }
+
+    @Test
+    void aRepositoryWithoutTestClassesIsInactive() {
+        SandboxState state = evaluate(Map.of("src/de/example/Sorting.java", "package de.example;\n\nclass Sorting {\n}\n"),
+                new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.INACTIVE);
+        assertThat(state.unsupportedReasons()).isEmpty();
+    }
+
+    @Test
+    void aPolicyPathOutsideTheRepositoryMisconfiguresTheSandbox() {
+        String sortingTest = TEST_CLASS.formatted("de.example", "SortingTest").replace("\"SecurityPolicy.yaml\"", "\"../SecurityPolicy.yaml\"");
+
+        SandboxState state = evaluate(Map.of("test/de/example/SortingTest.java", sortingTest), new BuildFiles("ext { aresVersion = '2.2.1' }\n", null));
+
+        // The path is rejected before anything is read, so the reader of the test is never asked for it.
+        assertThat(state.status()).isEqualTo(SandboxStatus.MISCONFIGURED);
+        assertThat(state.policyFiles()).containsExactly(new PolicyFile("../SecurityPolicy.yaml", List.of("de.example.SortingTest"), PolicyFileProblem.INVALID_PATH, List.of()));
+    }
+
+    @Test
+    void aPolicyFileWithoutATestClassListKeepsTheSandboxConfigured() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        String policy = "regardingTheSupervisedCode:\n  theSupervisedCodeUsesTheFollowingPackage: \"de.example\"\n";
+
+        // For a version other than the verified one, any YAML mapping is a policy, so Ares runs, but the list of test classes is neither checked nor updated.
+        SandboxState state = TestRepositoryFiles.evaluate(sources, _ -> PolicyFileContent.of(policy), new BuildFiles("ext { aresVersion = '2.3.0' }\n", null));
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(state.policyFiles()).singleElement().extracting(PolicyFile::problem).isEqualTo(PolicyFileProblem.TEST_CLASS_LIST_NOT_FOUND);
+    }
+
+    private Repository createBareRepository() throws IOException {
+        Path gitDirectory = root.resolve("tests.git");
+        Repository repository = new Repository(new FileRepositoryBuilder().setBare().setGitDir(gitDirectory.toFile()).setup(), gitDirectory,
+                new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-tests"));
+        repository.create(true);
+        return repository;
+    }
+
+    @Test
+    void readsAPolicyFileOfACommitOnlyBelowDirectories() throws IOException {
+        try (Repository repository = createBareRepository(); ObjectInserter objects = repository.newObjectInserter(); RevWalk revWalk = new RevWalk(repository)) {
+            ObjectId policy = objects.insert(Constants.OBJ_BLOB, POLICY.getBytes(StandardCharsets.UTF_8));
+            TreeFormatter directory = new TreeFormatter();
+            directory.append("other.yaml", FileMode.REGULAR_FILE, policy);
+            // Git sorts the entries of a tree by name.
+            TreeFormatter tree = new TreeFormatter();
+            tree.append("dir", FileMode.TREE, objects.insert(directory));
+            tree.append("file", FileMode.REGULAR_FILE, policy);
+            tree.append("link", FileMode.SYMLINK, objects.insert(Constants.OBJ_BLOB, "dir".getBytes(StandardCharsets.UTF_8)));
+            ObjectId treeId = objects.insert(tree);
+            objects.flush();
+            RevTree commitTree = revWalk.parseTree(treeId);
+
+            assertThat(TestRepositoryCommitFiles.readPolicyFile(repository, commitTree, "dir/other.yaml").content()).isEqualTo(POLICY);
+            assertThat(TestRepositoryCommitFiles.readPolicyFile(repository, commitTree, "dir/SecurityPolicy.yaml").problem()).isEqualTo(PolicyFileProblem.MISSING);
+            assertThat(TestRepositoryCommitFiles.readPolicyFile(repository, commitTree, "absent/SecurityPolicy.yaml").problem()).isEqualTo(PolicyFileProblem.MISSING);
+            // Like in a checkout, a path below a file or a symbolic link is invalid rather than missing, so it is never repaired.
+            assertThat(TestRepositoryCommitFiles.readPolicyFile(repository, commitTree, "file/SecurityPolicy.yaml").problem()).isEqualTo(PolicyFileProblem.INVALID_PATH);
+            assertThat(TestRepositoryCommitFiles.readPolicyFile(repository, commitTree, "link/SecurityPolicy.yaml").problem()).isEqualTo(PolicyFileProblem.INVALID_PATH);
+        }
+    }
+
+    @Test
+    void aPolicyFileOfACommitWhoseContentCannotBeReadIsUnparseable() throws IOException {
+        try (Repository repository = createBareRepository(); ObjectInserter objects = repository.newObjectInserter(); RevWalk revWalk = new RevWalk(repository)) {
+            // The tree names a blob that the object database does not hold, as in a damaged repository.
+            TreeFormatter tree = new TreeFormatter();
+            tree.append(TestRepositoryFiles.POLICY_FILE_NAME, FileMode.REGULAR_FILE, ObjectId.fromString("0123456789abcdef0123456789abcdef01234567"));
+            ObjectId treeId = objects.insert(tree);
+            objects.flush();
+            RevTree commitTree = revWalk.parseTree(treeId);
+
+            assertThat(TestRepositoryCommitFiles.readPolicyFile(repository, commitTree, TestRepositoryFiles.POLICY_FILE_NAME).problem()).isEqualTo(PolicyFileProblem.UNPARSEABLE);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "../outside.yaml", "/etc/policy.yaml", ".git/config", "C:\\policy.yaml", "", "  ", "a\0b.yaml", "\\policy.yaml", ".", ".git", "..",
+            "a/../../policy.yaml", "x\\..\\.git\\config", "a\\..\\..\\policy.yaml", ".GIT/config", ".Git", "./.gIt/hooks/pre-commit.yaml" })
+    void rejectsPolicyPathsOutsideTheRepository(String path) {
+        assertThat(TestRepositoryFiles.validatePolicyPath(path)).isEmpty();
+        assertThat(TestRepositoryFiles.validatePolicyPath("./policies/../SecurityPolicy.yaml")).contains("SecurityPolicy.yaml");
+        // A backslash separates names, so the path is normalized as the checkout resolves it.
+        assertThat(TestRepositoryFiles.validatePolicyPath(".\\policies\\..\\SecurityPolicy.yaml")).contains("SecurityPolicy.yaml");
+    }
+
+    @Test
+    void readsTheAresVersionFromBuildFileContents() {
+        assertThat(TestRepositoryFiles.parseAresVersion("ext {\n    aresVersion = '2.3.0'\n}\n", null)).contains("2.3.0");
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><properties><ares.version>2.2.1</ares.version></properties></project>")).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project/>")).isEmpty();
+    }
+
+    @Test
+    void ignoresAresVersionsInComments() {
+        String gradleBuild = "// aresVersion = '2.3.0'\n/* aresVersion = \"9.9.9\" */\nrepositories { maven { url 'https://example.org/maven' } }\ndef aresVersion = '2.2.1'\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion("// aresVersion = '2.3.0'\n", null)).isEmpty();
+        assertThat(TestRepositoryFiles.parseAresVersion(null,
+                "<project><properties><!-- <ares.version>2.3.0</ares.version> -->\n<ares.version>2.2.1</ares.version></properties></project>")).contains("2.2.1");
+    }
+
+    @Test
+    void ignoresAresVersionsInGradleStrings() {
+        assertThat(TestRepositoryFiles.parseAresVersion("def example = \"aresVersion = '2.3.0'\"\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+        // A string within an interpolation is part of the string around it.
+        assertThat(TestRepositoryFiles.parseAresVersion("def example = \"${ \"aresVersion = '9.9.9'\" }\"\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "ext { aresVersion = '2.2.1' } // Replaced artemis-java-test-sandbox with Ares 2\\n||false",
+            "/* artemis-java-test-sandbox */ ext { aresVersion = '2.2.1' }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation group: 'de.tum.in.ase', name: 'artemis-java-test-sandbox' }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = \"de.tum.in.ase:artemis-java-test-sandbox:${ares1Version}\"\\ndependencies { testImplementation ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ntasks.register('hint') { doLast { println 'artemis-java-test-sandbox' } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ntasks.register('hint') { doLast { println 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ntasks.register('hint') { doLast { println hint } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(['group': 'de.tum.in.ase', 'name': 'artemis-java-test-sandbox', 'version': '1.13.0']) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = [group: 'de.tum.in.ase', name: 'artemis-java-test-sandbox']\\ndependencies { testImplementation ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1'\\n    libs = [ares: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'] }\\ndependencies { testImplementation libs.ares }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies.add('testImplementation', 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies({ testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' })\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = ('de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\ndependencies { testImplementation ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${ares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${ares1 + ''}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${'it\\'s' ? ares1 : ''}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies {\\n    testImplementation(/*note*/\"${ares1}\")\\n}\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"org.example:${'hint'}:1.0\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation 'org.example:hint:1.0' }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"org.example:\\${hint}:1.0\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"note\" ? ares1 : ''}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"\"\"${\"note\" ? ares1 : ''}\"\"\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"${ares1}\"}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"}\" ? ares1 : ''}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${({ -> '' })() + ares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${({ -> '}' })() + ares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${[1].collect { it }.isEmpty() ? '' : ares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$ares1/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$ ${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = /\\$ares1/ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/\\$ares1/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${\"x\" ? ares1 : ''}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${ /}/ + ares1 }\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${ $/}/$ + ares1 }\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\\nares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$hint/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$ares1/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$/$ares1/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$$ares1/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$${ares1}/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef note = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"note\"}:1.0\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef note = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${\"x\"} note\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"org.example:${'{'}:hint}\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"org.example:${({ -> '}' })()}:hint\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$$${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$${ares1}/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$$$${ares1}/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$$$$${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$$$$$${ares1}/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$$$ares1/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$$$$ares1/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}x$/$$$${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}x$/$$${ares1}/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$note$$${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}\\n$$${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$$${ares1}${''}/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$$ares1${''}/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/$$$$${ares1}/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = \"${ $/$$${ares1}/$ }\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${ $/${''}/$ }$$${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${ \"${''}\" }$$${ares1}/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}${ $/$$${ares1}/$ }/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}${ $/${''}$$${ares1}/$ }/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation \"${ /* 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' */ 'org.example:helper:1.0' }\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation \"${ // 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\n 'org.example:helper:1.0' }\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation \"\"\"${ /* 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' */ 'org.example:helper:1.0' }\"\"\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(/${ /* 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' */ 'org.example:helper:1.0' }/) }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation \"${ \"${ /* 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' */ 'org.example:helper:1.0' }\" }\" }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation \"${ 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation \"${ '/* x */' + 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation \"${ \"// x\" ; 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${ /* c */ ares1 }\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\nprintln name: 'artemis-java-test-sandbox'\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ntasks.register('hint') { doLast { println name: 'artemis-java-test-sandbox' } }\\n||false",
+            "('de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\next { aresVersion = '2.2.1' }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef libs = ['ares1': 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']\\ndependencies { testImplementation libs.ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = [core: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']\\ndependencies { testImplementation legacy.core }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = [core: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']\\ndependencies { testImplementation legacy }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = [core: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']\\ndef deps = [core: 'x:y:1']\\ndependencies { testImplementation deps.core }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef all = [legacy: [name: 'artemis-java-test-sandbox']]\\ndependencies { testImplementation all.legacy }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef all = [legacy: [name: 'artemis-java-test-sandbox']]\\ndef deps = [legacy: 'x:y:1']\\ndependencies { testImplementation deps.legacy }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies.add('testImplementation', /de.tum.in.ase:artemis-java-test-sandbox:1.13.0/)\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation $/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/$ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = /de.tum.in.ase:artemis-java-test-sandbox:1.13.0/\\ndependencies { testImplementation ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ntasks.register('hint') { doLast { println(/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/) } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef libs = [ares_1: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']\\ndependencies { testImplementation \"$libs.ares_1\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = /* Ares 1 */ 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${'''note''' ? ares1 : ''}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = /a$$ares1/ }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = /ares1$/ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { def label = $/${''}$$$ ares1/$ }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\n// ends at a lone carriage return\\rdependencies { testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { def note = 'see /de.tum.in.ase:artemis-java-test-sandbox:1.13.0/ for history' }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation files('libs/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/x.jar') }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(group: 'a', name: 'artemis-java-test-sandbox', version: '1') }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation('''de.tum.in.ase:artemis-java-test-sandbox:1.13.0''') }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(files($/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/helper.jar/$)) }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'"
+                    + "\\ndependencies { testImplementation((/$legacy . note/).split(' ')[0]) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\next.ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'" + "\\ndependencies { testImplementation project.ext.ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = [a: [b: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']]\\ndef other = [legacy: [a: [b: 'x:y:1']]]"
+                    + "\\ndependencies { testImplementation other.legacy.a.b }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(/${ deps . current }/) }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(/${ deps . legacy }/) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [:]\\ndeps.legacy = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'"
+                    + "\\ndependencies { testImplementation deps.legacy }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [:]\\ndeps.legacy = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'"
+                    + "\\ndependencies { testImplementation deps.current }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(/${ deps/* note */ . current }/) }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(/${ deps/* note */ . legacy }/) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = ['legacy$core': 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', legacy: [core: 'x:y:1']]"
+                    + "\\ndependencies { testImplementation deps.legacy.core }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = ['legacy.core': 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']" + "\\ndependencies { testImplementation deps }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(group: 'g', name: '''artemis-java-test-sandbox''', version: '1') }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(group: 'g', name: $/artemis-java-test-sandbox/$, version: '1') }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(deps['current']) }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0', current: 'x:y:1']"
+                    + "\\ndependencies { testImplementation(deps['legacy']) }\\n||true",
+            "|<project><properties><ares.version>2.2.1</ares.version></properties><dependencies><dependency><artifactId>other</artifactId><exclusions>"
+                    + "<exclusion><groupId>de.tum.in.ase</groupId><artifactId>artemis-java-test-sandbox</artifactId></exclusion></exclusions>"
+                    + "</dependency></dependencies></project>|false",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [current: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']"
+                    + "\\ndependencies { testImplementation(/$deps.current['note']/.tokenize('[')[0]) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { def note = 'a name: /artemis-java-test-sandbox/ b' }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = $/de.tum.in.ase:artemis-java-test-sandbox:1.13.0/$\\ndependencies { testImplementation legacy }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
+                    + "\\ndependencies { testImplementation d.b.c }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
+                    + "\\ndependencies { testImplementation d.a.c }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef d = [a: [c: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'], b: [c: 'x:y:1']]"
+                    + "\\ndependencies { testImplementation d }\\n||true",
+            "|<project><!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties></project>|false",
+            "|<project><properties><ares.version>2.2.1</ares.version></properties><dependencies><dependency><artifactId> artemis-java-test-sandbox </artifactId>"
+                    + "</dependency></dependencies></project>|true" })
+    void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        String gradle = gradleBuild == null ? null : gradleBuild.replace("\\n", "\n").replace("\\r", "\r");
+        UnsupportedReason reason = new UnsupportedReason(gradle != null ? "build.gradle" : "pom.xml", UnsupportedReasonType.ARES_1);
+
+        // A comment that mentions the library, e.g. after the migration to Ares 2, declares no dependency on it.
+        if (ares1) {
+            assertThat(evaluate(sources, new BuildFiles(gradle, mavenPom)).unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(evaluate(sources, new BuildFiles(gradle, mavenPom)).unsupportedReasons()).noneMatch(unsupported -> unsupported.type() == UnsupportedReasonType.ARES_1);
+        }
+    }
+
+    @Test
+    void readsAnEntryOfAMapHoweverLongItsOtherEntriesAre() {
+        // The entries of a map are reached in one pass over its brackets, so an unrelated entry of 1,100 characters does not hide the one after it.
+        String deps = "def deps = [current: '%s', legacy: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0']".formatted("x".repeat(1_100));
+        String gradleBuild = "ext { aresVersion = '2.2.1' }\n%s\ndependencies { testImplementation deps.legacy }\n".formatted(deps);
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+
+        assertThat(evaluate(sources, new BuildFiles(gradleBuild, null)).unsupportedReasons()).contains(new UnsupportedReason("build.gradle", UnsupportedReasonType.ARES_1));
+    }
+
+    @Test
+    @Timeout(20)
+    void readsAReferenceOfVeryManyNamesInTheSameStepsAsAShortOne() {
+        // Keeping every name of a reference from one on would need the square of its length in characters, which a build file of 80 KB is enough for.
+        String reference = "a" + ".a".repeat(40_000);
+        String gradleBuild = "ext { aresVersion = '2.2.1' }\ndef a = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\ndependencies { testImplementation %s }\n"
+                .formatted(reference);
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+
+        // The declaration reads the entry a.a.…, which names no value of the build, so it declares no dependency on Ares 1.
+        assertThat(evaluate(sources, new BuildFiles(gradleBuild, null)).unsupportedReasons()).noneMatch(unsupported -> unsupported.type() == UnsupportedReasonType.ARES_1);
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsTheAresVersionAfterALongCommentFullOfPinsQuickly() {
+        // A pin-shaped line in a comment is no assignment the build reads, so it is not followed to the end of the comment again for every such line.
+        String gradleBuild = "/*\n" + "aresVersion = '9.9.9' /*\n".repeat(10_000) + "*/\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsTheAresVersionOfABuildFileFullOfPinsQuickly() {
+        // Whether a pin declares a local variable is decided without reading the build file from its start again for every pin.
+        String pins = "ext {\n" + "    aresVersion = '2.2.1'\n".repeat(40_000) + "}\n";
+        assertThat((long) pins.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        assertThat(TestRepositoryFiles.parseAresVersion(pins, null)).contains("2.2.1");
+        String localVariables = "void helper() {\n" + "    def aresVersion = '9.9.9'\n".repeat(35_000) + "}\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(localVariables, null)).contains("2.2.1");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void findsTheSubclassesOfALongChainOfTestClassesQuickly() throws IOException {
+        // Each class is visited once from its superclass, not in another pass over all classes for every class of the chain.
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        StringBuilder chain = new StringBuilder("package de.example;\n\n");
+        for (int index = 0; index < 20_000; index++) {
+            chain.append("class C").append(index).append(" extends ").append(index == 19_999 ? "SortingTest" : "C" + (index + 1)).append(" {\n}\n");
+        }
+        assertThat((long) chain.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        writeSource("test/de/example/Chain.java", chain.toString());
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.C0");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsABuildFileFullOfAres1NotationsAndDeclarationsQuickly() {
+        // Whether a notation is declared or used by a declaration is decided without reading the declarations again for every notation.
+        String gradleBuild = "def hint = 'de.tum.in.ase:artemis-java-test-sandbox'\n".repeat(10_000) + "dependencies { testImplementation other }\n".repeat(10_000);
+        assertThat((long) gradleBuild.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(gradleBuild, null)).any()).isFalse();
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(gradleBuild + "dependencies { testImplementation hint }\n", null)).any()).isTrue();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAStringFullOfEscapedOrUnclosedInterpolationsQuickly() {
+        // Each start of an interpolation is read once, also an escaped one or one that is not closed.
+        String hint = "def hint = 'de.tum.in.ase:artemis-java-test-sandbox'\n";
+        String escaped = hint + "dependencies { testImplementation \"" + "\\${".repeat(250_000) + "hint\" }\n";
+        String unclosed = hint + "dependencies { testImplementation \"" + "$x{${".repeat(150_000) + "hint\" }\n";
+        assertThat((long) escaped.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        assertThat((long) unclosed.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(escaped, null)).any()).isFalse();
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(unclosed, null)).any()).isFalse();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsDeeplyNestedInterpolationsQuickly() {
+        // Strings within interpolations are read on a stack, without recursion, and each character once.
+        String ares1 = "def ares1 = 'de.tum.in.ase:artemis-java-test-sandbox'\n";
+        String closed = ares1 + "dependencies { testImplementation " + "\"${".repeat(150_000) + "ares1" + "}\"".repeat(150_000) + " }\n";
+        String unclosed = ares1 + "dependencies { testImplementation " + "\"${".repeat(150_000) + "ares1 }\n";
+        assertThat((long) closed.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(closed, null)).any()).isTrue();
+        assertThat(BuildFileSyntax.ares1Dependencies(new BuildFiles(unclosed, null)).any()).isFalse();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsABuildFileFullOfUnclosedSlashyStringsQuickly() {
+        // Once a slashy string is not closed, no later one of its kind is either, so the rest of the file is not read again for each of them.
+        String slashes = "x = /" + "\\/".repeat(450_000) + "\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(slashes, null)).contains("2.2.1");
+        String dollarSlashes = "x = (" + "$/(".repeat(300_000) + "\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(dollarSlashes, null)).contains("2.2.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "ext { aresVersion = '2.2.1' }\n", "ext.aresVersion = '2.2.1'; // Ares 2\n", "ext.aresVersion = \"2.2.1\" /* Ares 2 */\n", "ext.aresVersion = '2.2.1'",
+            "ext { aresVersion = '2.2.1' /* Ares 2 */ /* pinned */ }\n", "ext { aresVersion /* pinned */ = '2.2.1' }\n", "ext { aresVersion = /* pinned */ '2.2.1' }\n",
+            "ext {\n    aresVersion = // pinned\n        '2.2.1'\n}\n", "ext {aresVersion = '2.2.1'}\n" })
+    void aCompleteLiteralIsAPin(String gradleBuild) {
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
+        // The Gradle build decides the version, whatever the POM next to it pins.
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, "<project><properties><ares.version>2.3.0</ares.version></properties></project>")).contains("2.2.1");
+    }
+
+    @Test
+    void aPinKeepsTheCommentsAroundItsAssignment() {
+        assertThat(BuildFileSyntax.aresVersionPins("ext { aresVersion /* pinned */ = /* Ares 2 */ '2.2.1' }\n", BuildTool.GRADLE)).singleElement().satisfies(pin -> {
+            assertThat(pin.group(1)).isEqualTo("aresVersion /* pinned */ = /* Ares 2 */ '");
+            assertThat(pin.group(2)).isEqualTo("2.2.1");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "ext { aresVersion /* pinned */ = \"${base}.1\" }\n", "ext { aresVersion = /* pinned */ '2.2' + '.1' }\n" })
+    void anAssignmentWithACommentThatPinsNoReadableVersionDoesNotFallBackToTheMavenPin(String gradleBuild) {
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, "<project><properties><ares.version>2.3.0</ares.version></properties></project>")).isEmpty();
+    }
+
+    @Test
+    void aMavenProfileThatPinsTheAresVersionMakesTheBuildUnsupported() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        String rootPin = "<project><properties><ares.version>2.2.1</ares.version></properties>";
+        String profile = "<profiles><profile><activation><activeByDefault>true</activeByDefault></activation>"
+                + "<properties><ares.version>2.3.0</ares.version></properties></profile></profiles>";
+        var reason = new UnsupportedReason("pom.xml", UnsupportedReasonType.ARES_VERSION_IN_MAVEN_PROFILE);
+
+        // While the profile is active, Maven uses its version instead of the one of the POM, which Artemis would read and change.
+        assertThat(evaluate(sources, new BuildFiles(null, rootPin + profile)).unsupportedReasons()).containsExactly(reason);
+        assertThat(evaluate(sources, new BuildFiles(null, "<project>" + profile)).unsupportedReasons()).containsExactly(reason);
+        // XML allows whitespace before the > of a tag.
+        String spacedProfile = profile.replace("<profiles>", "<profiles >").replace("</profiles>", "</profiles\n>");
+        assertThat(evaluate(sources, new BuildFiles(null, rootPin + spacedProfile)).unsupportedReasons()).containsExactly(reason);
+        // A reference to another property replaces the version of the POM as well, e.g. with next.ares.version = 2.3.0.
+        String referencingProfile = profile.replace("<ares.version>2.3.0</ares.version>", "<ares.version>${next.ares.version}</ares.version>");
+        assertThat(evaluate(sources, new BuildFiles(null, rootPin + referencingProfile)).unsupportedReasons()).containsExactly(reason);
+        String spacedProperty = profile.replace("<ares.version>2.3.0</ares.version>", "<ares.version >2.3.0</ares.version\n>");
+        assertThat(evaluate(sources, new BuildFiles(null, rootPin + spacedProperty)).unsupportedReasons()).containsExactly(reason);
+        // A Gradle build that pins the version is the one the exercise uses, and a profile in a comment pins nothing.
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", "<project>" + profile)).unsupportedReasons()).isEmpty();
+        assertThat(evaluate(sources, new BuildFiles(null, rootPin + "<!-- " + profile + " -->")).unsupportedReasons()).isEmpty();
+        // Profiles that are not closed last to the end of the POM.
+        String unclosedProfile = profile.replace("</profiles>", "");
+        assertThat(evaluate(sources, new BuildFiles(null, rootPin + unclosedProfile)).unsupportedReasons()).containsExactly(reason);
+    }
+
+    @Test
+    void readsADependencyAndAVersionOnlyWhereTheBuildDeclaresThem() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        // A dependencyManagement only pins the version of a dependency that is declared elsewhere, so the library is no dependency of this build.
+        String managed = "<project><properties><ares.version>2.2.1</ares.version></properties><dependencyManagement><dependencies><dependency>"
+                + "<groupId>de.tum.in.ase</groupId><artifactId>artemis-java-test-sandbox</artifactId></dependency></dependencies></dependencyManagement></project>";
+        assertThat(evaluate(sources, new BuildFiles(null, managed)).unsupportedReasons()).isEmpty();
+        // The text of a CDATA section is no markup, so a tag within it opens no element and hides no property of the project.
+        String cdata = "<project><description><![CDATA[<tag>]]></description><properties><ares.version>2.2.1</ares.version></properties></project>";
+        assertThat(TestRepositoryFiles.parseAresVersion(null, cdata)).contains("2.2.1");
+        // A comment between the names of a receiver does not hide it, so the write to the map of its own still sets no project property.
+        assertThat(TestRepositoryFiles.parseAresVersion("ext { aresVersion = '2.2.1' }\nversions. /* note */ aresVersion = '2.3.0'\n", null)).contains("2.2.1");
+        // Groovy closes a string of tripled quotes with the last three quotes of a run, so the pin after it is code, in both quote styles.
+        assertThat(TestRepositoryFiles.parseAresVersion("def label = \"${\"\"\"a\"\"\"\"}\"\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion("def label = '''a''''\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+        // The delimiter of the other kind within a comment or a CDATA section is part of its text and opens no section of its own.
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><!-- <![CDATA[ --><properties><ares.version>2.2.1</ares.version></properties></project>"))
+                .contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(null,
+                "<project><description><![CDATA[<!--]]></description><properties><ares.version>2.2.1</ares.version></properties></project>")).contains("2.2.1");
+    }
+
+    @Test
+    void readsAPomWhoseRootIsAPropertiesElement() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        // The properties of a POM are the children of its project or of a profile, so an element without a parent defines none, and reading it throws nothing.
+        String rootProperties = "<properties><ares.version>2.2.1</ares.version></properties>";
+
+        assertThat(TestRepositoryFiles.parseAresVersion(null, rootProperties)).isEmpty();
+        assertThat(evaluate(sources, new BuildFiles(null, rootProperties)).unsupportedReasons())
+                .contains(new UnsupportedReason("pom.xml", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
+    }
+
+    @Test
+    @Timeout(30)
+    void readsAPomOfVeryManyCommentsInTheSameStepsAsOneOfAFew() {
+        // The next opening of each kind is searched again only once it lies behind, so the POM is read once however many comments it holds.
+        String commented = "<project>" + "<!--x-->".repeat(120_000) + "<properties><ares.version>2.2.1</ares.version></properties></project>";
+
+        assertThat(TestRepositoryFiles.parseAresVersion(null, commented)).contains("2.2.1");
+    }
+
+    @Test
+    @Timeout(30)
+    void readsAPomOfVeryManyNestedElementsInTheSameStepsAsAShallowOne() {
+        // The context of an element is kept while the elements are read, so no tag reads the ones above it again, which would be quadratic.
+        String nested = "<project><build><plugins><plugin><configuration>" + "<a>".repeat(100_000)
+                + "</configuration></plugin></plugins></build><properties><ares.version>2.2.1</ares.version></properties></project>";
+
+        // The elements that are not closed hold the properties after them, so this POM pins no version Maven would read either.
+        assertThat(TestRepositoryFiles.parseAresVersion(null, nested)).isEmpty();
+    }
+
+    @Test
+    void readsTheAresVersionOnlyWhereTheBuildReadsIt() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        // A write to a map of its own sets no project property, so it neither pins the version nor disagrees with the pin that does.
+        String ownObject = "ext { aresVersion = '2.2.1' }\ndef versions = [:]\nversions.aresVersion = '2.3.0'\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(ownObject, null)).contains("2.2.1");
+        assertThat(evaluate(sources, new BuildFiles(ownObject, null)).unsupportedReasons()).isEmpty();
+        // The project property itself counts, however it is written.
+        assertThat(TestRepositoryFiles.parseAresVersion("project.ext.aresVersion = '2.2.1'\n", null)).contains("2.2.1");
+        // The properties of a plugin configuration are the plugin's own, so an element of the same name there is no second pin.
+        String pluginProperties = "<project><properties><ares.version>2.2.1</ares.version></properties><build><plugins><plugin><configuration>"
+                + "<properties><ares.version>2.3.0</ares.version></properties></configuration></plugin></plugins></build></project>";
+        assertThat(TestRepositoryFiles.parseAresVersion(null, pluginProperties)).contains("2.2.1");
+        assertThat(evaluate(sources, new BuildFiles(null, pluginProperties)).unsupportedReasons()).isEmpty();
+    }
+
+    @Test
+    void namesTheBuildFileThatRefersToAres1OrPinsNoVersion() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        String ares1Pom = "<project><dependencies><dependency><artifactId>artemis-java-test-sandbox</artifactId></dependency></dependencies></project>";
+        String ares1Gradle = "dependencies { testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\n";
+
+        assertThat(evaluate(sources, new BuildFiles(null, ares1Pom)).unsupportedReasons()).containsExactly(new UnsupportedReason("pom.xml", UnsupportedReasonType.ARES_1),
+                new UnsupportedReason("pom.xml", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
+        assertThat(evaluate(sources, new BuildFiles(ares1Gradle, null)).unsupportedReasons()).containsExactly(new UnsupportedReason("build.gradle", UnsupportedReasonType.ARES_1),
+                new UnsupportedReason("build.gradle", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
+        assertThat(evaluate(sources, new BuildFiles(null, "<project/>")).unsupportedReasons())
+                .containsExactly(new UnsupportedReason("pom.xml", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
+        // A Gradle build that assigns the version decides it, also if Artemis cannot read it, so the pin of the POM next to it does not count.
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = \"${base}.1\" }\n", "<project><properties><ares.version>2.2.1</ares.version></properties></project>"))
+                .unsupportedReasons()).containsExactly(new UnsupportedReason("build.gradle", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
+        assertThat(evaluate(sources, new BuildFiles(null, null)).unsupportedReasons())
+                .containsExactly(new UnsupportedReason("build.gradle", UnsupportedReasonType.NO_ARES_VERSION_PINNED));
+        // Each build file that declares the library is named, so a POM that declares it next to a Gradle build that does not names the POM.
+        assertThat(evaluate(sources, new BuildFiles("ext { aresVersion = '2.2.1' }\n", ares1Pom)).unsupportedReasons())
+                .containsExactly(new UnsupportedReason("pom.xml", UnsupportedReasonType.ARES_1));
+        assertThat(evaluate(sources, new BuildFiles(ares1Gradle + "ext { aresVersion = '2.2.1' }\n", ares1Pom)).unsupportedReasons())
+                .containsExactly(new UnsupportedReason("build.gradle", UnsupportedReasonType.ARES_1), new UnsupportedReason("pom.xml", UnsupportedReasonType.ARES_1));
+    }
+
+    @Test
+    void aBlankPolicyPathNamesNoPolicyFile() {
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest").replace("SecurityPolicy.yaml", " "));
+
+        SandboxState state = evaluate(sources, new BuildFiles("ext {\n    aresVersion = '2.2.1'\n}\n", null));
+
+        assertThat(state.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(state.policyFiles()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "def example = /aresVersion = '2.3.0'/\n", "def example = $/aresVersion = '2.3.0'/$\n", "def example() {\n    return /aresVersion = '2.3.0'/\n}\n" })
+    void ignoresAresVersionsInGradleSlashyStrings(String example) {
+        assertThat(TestRepositoryFiles.parseAresVersion(example + "ext { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "def half = total / 2\n", "def half = n++ / 2\n", "def half = n-- / 2\n", "def half = this / 2\n", "def half = (total) / 2\n",
+            "def half = values[0] / 2\n", "def half = { total } / 2\n", "def half = \"total\" / 2\n" })
+    void readsAnAresVersionAfterADivision(String division) {
+        // A / after an operand divides and opens no slashy string, which would otherwise hide the pin after it.
+        assertThat(TestRepositoryFiles.parseAresVersion(division + "ext { aresVersion = '2.2.1' }\ndef third = total / 3\n", null)).contains("2.2.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "def notes = \"\"\"\naresVersion = '9.9.9'\n\"\"\"\n", "def notes = '''aresVersion = \"9.9.9\"'''\n", "def quote = 'it\\'s aresVersion = \"9.9.9\"'\n",
+            "def path = $/ $$ $/ aresVersion = '9.9.9' /$\n", "def pattern = / \\/ aresVersion = '9.9.9' /\n" })
+    void ignoresAresVersionsInGradleStringsWithEscapesAndTripleQuotes(String example) {
+        assertThat(TestRepositoryFiles.parseAresVersion(example + "ext { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "ext { aresVersion = '2.2.1' }\n/* aresVersion = '9.9.9'", "ext { aresVersion = '2.2.1' }\n// aresVersion = '9.9.9'",
+            "ext { aresVersion = '2.2.1' }\ndef notes = 'aresVersion = \"9.9.9\"", "def notes = 'unclosed\next { aresVersion = '2.2.1' }\n",
+            "def broken = + /\next { aresVersion = '2.2.1' }\n", "ext { aresVersion = '2.2.1' }\napply",
+            "ext { aresVersion = '2.2.1' }\ndef notes = \"\"\"\naresVersion = '9.9.9'\n", "ext { aresVersion = '2.2.1' }\ndef notes = \"costs $",
+            "ext { aresVersion = '2.2.1' }\ndef notes = \"$base", "ext { aresVersion = '2.2.1' }\ndef path = $/$$", "ext { aresVersion = '2.2.1' }\ndef path = $/${''}$$$" })
+    void readsTheAresVersionNextToCommentsAndStringsThatAreNotClosed(String gradleBuild) {
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(null,
+                "<project><properties><ares.version>2.2.1</ares.version>\n<!-- <ares.version>9.9.9</ares.version></properties></project>")).contains("2.2.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "def helper() {\n    def aresVersion = '2.3.0'\n    return aresVersion\n}\n", "tasks.register('notes') {\n    String aresVersion = \"2.3.0\"\n}\n",
+            "def describe = {\n    final aresVersion = '2.3.0'\n}\n", "def helper() {\n    /* local */def aresVersion = '2.3.0'\n}\n" })
+    void aLocalVariableOfAGradleMethodOrClosureIsNoPin(String helper) {
+        assertThat(TestRepositoryFiles.parseAresVersion(helper + "ext { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "ext { aresVersion = '2.2' + '.1' }\n", "ext { aresVersion = \"${base}.1\" }\n", "ext.aresVersion = '2.2.1'.trim()\n",
+            "ext { aresVersion = '2.2.1' }\next.aresVersion = \"${base}.1\"\n", "ext { aresVersion = '2.2.' /* comment */ + '1' }\n",
+            "ext.aresVersion = '2.2.' /* first */ /* multi\nline */ + '1'\n", "project.ext.aresVersion = '2.3.0'\nproject.ext.aresVersion = '2.2.1'\n",
+            "def base = '9.9.9'\next {\n    aresVersion = // note\rbase\n        '2.2.1'\n}\n" })
+    void aGradleExpressionOrPinsOfDifferentVersionsPinNoVersion(String gradleBuild) {
+        // Artemis can read neither the version of an expression nor the one of two different pins, of which the later one wins in Gradle.
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).isEmpty();
+    }
+
+    @Test
+    void pinsOfTheSameVersionAndComparisonsPinIt() {
+        assertThat(TestRepositoryFiles.parseAresVersion("project.ext.aresVersion = '2.2.1'\nproject.ext.aresVersion = '2.2.1'\n", null)).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion("ext { aresVersion = '2.2.1' }\nif (aresVersion == '2.2.1') { println 'Ares 2' }\n", null)).contains("2.2.1");
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><properties><ares.version >2.2.1</ares.version\n></properties></project>")).contains("2.2.1");
+        // A reference to another property is no pin, and next to a pin it leaves the version the build uses unknown.
+        assertThat(TestRepositoryFiles.parseAresVersion(null, "<project><properties><ares.version>${base.version}</ares.version></properties></project>")).isEmpty();
+        assertThat(TestRepositoryFiles.parseAresVersion(null,
+                "<project><properties><ares.version>2.2.1</ares.version></properties><properties><ares.version>${base.version}</ares.version></properties></project>")).isEmpty();
+    }
+
+    @Test
+    void reportsThePartsOfAresTheTestsUseBesidesTheSandbox() throws IOException {
+        writeBuildFile();
+        writeSource(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
+        writeSource("test/de/example/SortingTest.java", """
+                package de.example;
+
+                import static de.tum.cit.ase.ares.api.util.ReflectionTestUtils.*;
+
+                import org.junit.jupiter.api.Test;
+
+                import de.tum.cit.ase.ares.api.StrictTimeout;
+                import de.tum.cit.ase.ares.api.jupiter.*;
+                import de.tum.cit.ase.ares.api.structural.*;
+
+                // de.tum.cit.ase.ares.api.InAComment is no use
+                @Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                @StrictTimeout(5)
+                class SortingTest {
+
+                    private static final String TEXT = "de.tum.cit.ase.ares.api.InAString";
+
+                    @Test
+                    void runs() {
+                        de.tum.cit.ase.ares.api.structural.ClassTestProvider provider = null;
+                    }
+                }
+                """);
+        writeTestClass("test/de/example/OnlySandboxTest.java", "de.example", "OnlySandboxTest");
+
+        // The jupiter markers and the policy belong to the sandbox, and a name in a comment or a string is no use.
+        assertThat(evaluateFiles().aresApiUses()).containsExactly(new AresApiUse("test/de/example/SortingTest.java", "StrictTimeout"),
+                new AresApiUse("test/de/example/SortingTest.java", "structural.*"), new AresApiUse("test/de/example/SortingTest.java", "structural.ClassTestProvider"),
+                new AresApiUse("test/de/example/SortingTest.java", "util.ReflectionTestUtils"));
+    }
+}
