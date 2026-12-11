@@ -179,6 +179,16 @@ public class RepositoryArchiveScheduleService {
         }
     }
 
+    /** Finishes an archiving that the server did not finish before it stopped. The directory may hold a push that the ZIP does not have, so it is never just deleted. */
+    private static void recover(Path unverified) {
+        try {
+            RepositoryArchive.recover(unverified);
+        }
+        catch (IOException | RuntimeException e) {
+            log.warn("Could not finish the archiving that left {} behind, the directory is kept", unverified, e);
+        }
+    }
+
     /** Repairs and cleans up the folder of a project, and returns its repositories that are live. */
     private List<Path> prepareAndListLiveRepositories(Path projectDirectory) throws IOException {
         var live = new ArrayList<Path>();
@@ -188,6 +198,11 @@ public class RepositoryArchiveScheduleService {
                 if (STAGING_NAME.matcher(name).matches()) {
                     if (!dryRun && isStale(entry)) {
                         FileUtils.deleteQuietly(entry.toFile());
+                    }
+                }
+                else if (RepositoryArchive.isUnverifiedDirectory(entry)) {
+                    if (!dryRun) {
+                        recover(entry);
                     }
                 }
                 else if (name.endsWith(REPOSITORY_SUFFIX) && Files.isDirectory(entry)) {

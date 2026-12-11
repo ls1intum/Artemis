@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
@@ -229,11 +230,85 @@ class RepositoryArchiveTest {
         try (var git = Git.open(live.toFile())) {
             assertThat(git.getRepository().exactRef("refs/heads/pushed")).isNotNull();
         }
-        assertThat(temp.toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
+        assertThat(temp.toFile().list((_, name) -> name.contains(".staging-") || name.contains(RepositoryArchive.UNVERIFIED_INFIX))).isEmpty();
         // The repository is archived with the push the next time
         assertThat(RepositoryArchive.archive(live)).isTrue();
         try (var archived = RepositoryArchive.open(live)) {
             assertThat(archived.exactRef("refs/heads/pushed")).isNotNull();
+        }
+    }
+
+    /** The state after the server stopped between moving the directory away and comparing it to the ZIP. Returns the directory that was moved away. */
+    private Path interruptArchivingAfterTheRename(Path live, String pushedRef) throws Exception {
+        var tip = createBareRepository(live);
+        RepositoryArchive.archive(live);
+        var zipBackup = temp.resolve("backup-" + live.getFileName() + ".zip");
+        FileUtils.copyFile(RepositoryArchive.zipPath(live).toFile(), zipBackup.toFile());
+        RepositoryArchive.reopen(live);
+        FileUtils.copyFile(zipBackup.toFile(), RepositoryArchive.zipPath(live).toFile());
+        Files.delete(zipBackup);
+        if (pushedRef != null) {
+            try (var git = Git.open(live.toFile())) {
+                var update = git.getRepository().updateRef(pushedRef);
+                update.setNewObjectId(tip);
+                update.update();
+            }
+        }
+        var unverified = live.resolveSibling(live.getFileName() + RepositoryArchive.UNVERIFIED_INFIX + UUID.randomUUID());
+        Files.move(live, unverified);
+        return unverified;
+    }
+
+    @Test
+    void recoverPutsTheDirectoryBackWhenItHoldsAPushTheZipDoesNotHave() throws Exception {
+        var live = temp.resolve("stopped-with-push.git");
+        var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
+        assertThat(RepositoryArchive.isUnverifiedDirectory(unverified)).isTrue();
+
+        RepositoryArchive.recover(unverified);
+
+        assertThat(unverified).doesNotExist();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().exactRef("refs/heads/pushed")).isNotNull();
+        }
+    }
+
+    @Test
+    void recoverRemovesTheDirectoryWhenTheZipHoldsTheSame() throws Exception {
+        var live = temp.resolve("stopped.git");
+        var unverified = interruptArchivingAfterTheRename(live, null);
+
+        RepositoryArchive.recover(unverified);
+
+        assertThat(RepositoryArchive.isArchived(live)).isTrue();
+        assertThat(temp.toFile().list((_, name) -> name.contains(".staging-") || name.contains(RepositoryArchive.UNVERIFIED_INFIX))).isEmpty();
+    }
+
+    @Test
+    void recoverKeepsTheDirectoryWhenTheRepositoryWasReopenedInTheMeantime() throws Exception {
+        var live = temp.resolve("stopped-and-reopened.git");
+        var unverified = interruptArchivingAfterTheRename(live, "refs/heads/pushed");
+        RepositoryArchive.reopen(live);
+
+        assertThatThrownBy(() -> RepositoryArchive.recover(unverified)).isInstanceOf(IOException.class).hasMessageContaining("was reopened");
+
+        assertThat(live).isDirectory();
+        try (var git = Git.open(unverified.toFile())) {
+            assertThat(git.getRepository().exactRef("refs/heads/pushed")).isNotNull();
+        }
+    }
+
+    @Test
+    void aRepositoryWithALeftoverDirectoryNextToItsArchiveCountsAsArchived() throws Exception {
+        var live = temp.resolve("leftover-archived.git");
+        var tip = createBareRepository(live);
+        RepositoryArchive.archive(live);
+        Files.createDirectories(live.resolve("refs/heads"));
+
+        assertThat(RepositoryArchive.isArchived(live)).isTrue();
+        try (var archived = RepositoryArchive.open(live)) {
+            assertThat(archived.resolve(Constants.HEAD)).isEqualTo(tip);
         }
     }
 
