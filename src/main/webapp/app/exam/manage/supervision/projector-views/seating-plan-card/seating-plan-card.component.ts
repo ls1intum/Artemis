@@ -45,7 +45,7 @@ const PROJECTOR_WINDOW_FEATURES = 'popup=yes,width=1600,height=900';
  * The seating-plan card of the Projector Views page.
  *
  * The card only prepares the projector window: it chooses the identifier and the seconds per page, shows the
- * student and page counts of the selected room and opens the window in a new tab. It never fetches the plan
+ * student and page counts of the selected room and opens the projector in its own named window. It never fetches the plan
  * itself; that request belongs to the projector window, which is opened on demand.
  */
 @Component({
