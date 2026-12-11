@@ -1,7 +1,7 @@
 import { SearchFilterComponent } from 'app/shared-ui/search-filter/search-filter.component';
 import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewLazyLoadEvent, TableViewOptions } from 'app/shared-ui/table-view/table-view';
 import { buildDbQueryFromLazyEvent } from 'app/shared-ui/table-view/request-builder';
-import { Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { PROFILE_LOCALCI } from 'app/app.constants';
 import { EMPTY, Subject, Subscription, of, switchMap } from 'rxjs';
 import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
@@ -147,6 +147,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
     private readonly privacyService = inject(ParticipationPrivacyService);
     private readonly participationService = inject(ParticipationService);
     private readonly repositoryReopenService = inject(RepositoryReopenService);
+    private readonly destroyRef = inject(DestroyRef);
     private readonly alertService = inject(AlertService);
     private readonly exerciseService = inject(ExerciseService);
     private readonly programmingSubmissionService = inject(ProgrammingSubmissionService);
@@ -826,7 +827,7 @@ export class ParticipationComponent implements OnInit, OnDestroy {
         const exercise = this.exercise()!;
         // A later due date can make an archived repository writable again, so it is restored before the date is saved.
         const needsRestore = newDueDate && exercise.type === ExerciseType.PROGRAMMING && !exercise.exerciseGroup;
-        const readyToSave = needsRestore ? this.repositoryReopenService.prepareIndividualDueDate(exercise.id!, dto.participationId, newDueDate) : of(true);
+        const readyToSave = needsRestore ? this.repositoryReopenService.prepareIndividualDueDate(exercise.id!, dto.participationId, newDueDate, this.destroyRef) : of(true);
         readyToSave.pipe(switchMap((ready) => (ready ? this.participationService.updateIndividualDueDates(exercise, [participation]) : EMPTY))).subscribe({
             next: () => {
                 dto.individualDueDate = newDueDate;

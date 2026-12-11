@@ -1090,7 +1090,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         if (exercise.id === undefined || this.isExamMode() || !dueDateChanged) {
             return save();
         }
-        return this.repositoryReopenService.prepareExerciseDueDate(exercise.id, newDueDate).pipe(
+        return this.repositoryReopenService.prepareExerciseDueDate(exercise.id, newDueDate, this.destroyRef).pipe(
             switchMap((ready) => {
                 if (!ready) {
                     // The instructor declined to restore the repositories, so nothing is saved.

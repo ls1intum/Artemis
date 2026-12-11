@@ -711,7 +711,7 @@ export class CourseUpdateComponent implements OnInit {
         if (courseId !== undefined) {
             // A later end date can make archived repositories writable again, so they are restored before the date is saved.
             const endDateChanged = !!course.endDate && !course.endDate.isSame(this.originalEndDate);
-            const readyToSave = endDateChanged ? this.repositoryReopenService.prepareCourseEnd(courseId, course.endDate) : of(true);
+            const readyToSave = endDateChanged ? this.repositoryReopenService.prepareCourseEnd(courseId, course.endDate, this.destroyRef) : of(true);
             readyToSave
                 .pipe(
                     switchMap((ready) => {

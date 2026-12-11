@@ -561,7 +561,7 @@ describe('Course Management Update Component', () => {
 
                 saveWithEndDate();
 
-                expect(prepareStub).toHaveBeenCalledWith(123, newEndDate);
+                expect(prepareStub).toHaveBeenCalledWith(123, newEndDate, expect.anything());
                 expect(updateStub).toHaveBeenCalledOnce();
             });
 
