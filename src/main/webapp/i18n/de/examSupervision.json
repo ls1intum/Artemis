@@ -63,6 +63,43 @@
                 "invalidLink": "Dieser Projektor-Link ist unvollständig oder ungültig. Öffne den Sitzplan erneut über die Projektoransichten.",
                 "offline": "Verbindung getrennt. Der Plan ist pausiert und wird nach dem Verbindungsaufbau neu geladen.",
                 "back": "Zurück zu den Projektoransichten"
+            },
+            "toiletSign": {
+                "title": "Toilettenschild",
+                "open": "Toilettenschild öffnen",
+                "heading": "Toilette",
+                "syncedRooms": "Verbundene Räume",
+                "controls": "Steuerung des Toilettenschilds",
+                "occupancy": "Toilettenbelegung",
+                "statusFree": "Frei",
+                "statusOccupied": "Besetzt",
+                "statusClosed": "Geschlossen",
+                "instructionFree": "Melde dich und warte auf eine Aufsicht",
+                "instructionOccupied": "Bitte warte, bis das Schild FREI zeigt.",
+                "instructionClosed": "Toilettengänge sind nicht mehr möglich",
+                "close": "Toiletten schließen",
+                "reopen": "Toiletten wieder öffnen",
+                "lockedByOther": "{{ room }} hält die Sperre",
+                "syncLabel": "Mit Räumen synchronisieren",
+                "syncCount": "{{ synced }} von {{ rooms }} Räumen",
+                "syncSearchPlaceholder": "Räume suchen",
+                "syncNoSelection": "Keine Räume ausgewählt. Dieses Schild funktioniert allein.",
+                "syncNoMatches": "Keine Räume entsprechen \"{{ query }}\".",
+                "syncRemove": "{{ room }} aus den synchronisierten Räumen entfernen",
+                "releaseLock": "Sperre freigeben",
+                "loadError": "Das Toilettenschild konnte nicht geladen werden.",
+                "forbidden": "Du hast keinen Zugriff mehr. Frage eine Lehrperson.",
+                "roomNotFound": "Dieser Raum gehört nicht zur Klausur.",
+                "invalidLink": "Dieser Link zum Toilettenschild ist unvollständig oder ungültig. Öffne das Schild erneut über die Projektoransichten.",
+                "offline": "Verbindung getrennt. Das Schild bleibt stehen und wird nach dem Verbindungsaufbau neu geladen.",
+                "error": {
+                    "lockedByOtherRoom": "Ein anderer Raum hält die Sperre der Toiletten. Das Schild wurde neu geladen.",
+                    "toiletsClosed": "Die Toiletten sind geschlossen. Das Schild wurde neu geladen.",
+                    "groupNotFree": "Räume können ihre Gruppe nur wechseln, solange ihre Toiletten frei sind.",
+                    "toiletSignsBusy": "Die Toilettenschilder werden gerade geändert. Bitte versuche es erneut.",
+                    "roomNotInExam": "Ein synchronisierter Raum gehört nicht zu dieser Klausur.",
+                    "generic": "Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut."
+                }
             }
         }
     }
