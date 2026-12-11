@@ -2,7 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { MockPipe } from 'ng-mocks';
+import { MockComponent, MockPipe } from 'ng-mocks';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToiletSignCardComponent } from 'app/exam/manage/supervision/projector-views/toilet-sign-card/toilet-sign-card.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -10,6 +10,7 @@ import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.uti
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
 import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
 import type { ExamToiletSignGroup, ExamToiletSignGroupStatusEnum } from 'app/openapi/model/exam-toilet-sign-group';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
 /**
  * The strings the spec asserts on.
@@ -115,8 +116,8 @@ describe('ToiletSignCardComponent', () => {
             imports: [ToiletSignCardComponent],
             providers: [{ provide: ArtemisNavigationUtilService, useValue: navigationUtil }, provideHttpClient(), provideHttpClientTesting()],
         }).overrideComponent(ToiletSignCardComponent, {
-            remove: { imports: [ArtemisTranslatePipe] },
-            add: { imports: [MockPipe(ArtemisTranslatePipe, translate)] },
+            remove: { imports: [ArtemisTranslatePipe, HelpIconComponent] },
+            add: { imports: [MockPipe(ArtemisTranslatePipe, translate), MockComponent(HelpIconComponent)] },
         });
 
         httpTesting = TestBed.inject(HttpTestingController);
@@ -134,15 +135,18 @@ describe('ToiletSignCardComponent', () => {
         expect(query('toilet-sign-status')).toBeNull();
     });
 
-    it('should name the lock holder while another room holds the lock and stay silent otherwise', () => {
+    it('should name the lock holder with the release control while the group is occupied and show neither otherwise', () => {
         render({ board: OCCUPIED_BY_OTHER_BOARD });
         expect(textOf('toilet-sign-lock-note')).toBe('5602.EG.002 holds the lock');
+        expect(query('toilet-sign-release-lock')).not.toBeNull();
 
         render({ board: OCCUPIED_BY_ME_BOARD });
-        expect(query('toilet-sign-lock-note')).toBeNull();
+        expect(query('toilet-sign-lock-note')).not.toBeNull();
+        expect(query('toilet-sign-release-lock')).not.toBeNull();
 
         render({ board: SYNCED_FREE_BOARD });
         expect(query('toilet-sign-lock-note')).toBeNull();
+        expect(query('toilet-sign-release-lock')).toBeNull();
     });
 
     it('should list the other rooms of the exam in server order and leave the own room out', () => {
@@ -283,12 +287,12 @@ describe('ToiletSignCardComponent', () => {
         expect(query('toilet-sign-sync-search').componentInstance.disabled()).toBe(true);
         expect(checkboxInput(9).disabled).toBe(true);
         expect(textOf('toilet-sign-sync-hint')).toBe('Rooms can only change their group while their toilets are free.');
-        expect(query('toilet-sign-release-lock').nativeElement.disabled).toBe(true);
+        expect(query('toilet-sign-release-lock')).toBeNull();
     });
 
-    it('should only enable the release control while the group is occupied', () => {
+    it('should only offer the release control while the group is occupied', () => {
         render();
-        expect(query('toilet-sign-release-lock').nativeElement.disabled).toBe(true);
+        expect(query('toilet-sign-release-lock')).toBeNull();
 
         render({ board: OCCUPIED_BY_ME_BOARD });
         expect(query('toilet-sign-release-lock').nativeElement.disabled).toBe(false);
@@ -307,7 +311,8 @@ describe('ToiletSignCardComponent', () => {
 
         expect(query('toilet-sign-sync-search').componentInstance.disabled()).toBe(true);
         expect(checkboxInput(9).disabled).toBe(true);
-        expect(query('toilet-sign-release-lock').nativeElement.disabled).toBe(true);
+        // the release control only exists while the group is occupied; where it exists, it is disabled
+        expect(query('toilet-sign-release-lock')?.nativeElement.disabled ?? true).toBe(true);
         expect(query('toilet-sign-open').nativeElement.disabled).toBe(true);
         expect(fixture!.debugElement.queryAll(By.css('[data-testid="toilet-sign-sync-remove"] button'))).toHaveLength(0);
     });
