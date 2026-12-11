@@ -57,6 +57,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
@@ -688,25 +689,50 @@ public class GitService extends AbstractGitService {
     }
 
     /**
-     * The branch that the clone took as the head of its origin, for a repository that cannot be asked because its origin is archived.
+     * Brings the remote-tracking refs of a working copy up to date with its archived origin.
+     * <p>
+     * An archive never changes, but the working copy can be older than the last push before the repository was archived. Only then the archive is extracted and fetched
+     * from, a working copy that already has the head of the archive is left as it is.
      *
      * @param repo Local Repository Object.
-     * @return name of the branch, or null if the clone is empty
+     * @return name of the branch the head of the archive points to, or null if the archive is empty
      */
-    private String getClonedOriginHead(Repository repo) throws GitAPIException {
+    private String fetchFromArchivedOrigin(Repository repo) throws GitAPIException {
+        Path origin = Path.of(getGitUri(repo.getRemoteRepositoryUri()));
+        Path extracted = null;
         try {
-            Ref originHeadRef = repo.exactRef(Constants.R_REMOTES + REMOTE_NAME + "/" + Constants.HEAD);
-            if (originHeadRef != null && originHeadRef.isSymbolic()) {
-                String prefix = Constants.R_REMOTES + REMOTE_NAME + "/";
-                String fullName = originHeadRef.getTarget().getName();
-                return fullName.startsWith(prefix) ? fullName.substring(prefix.length()) : fullName;
+            String branch;
+            try (var archive = RepositoryArchive.open(origin)) {
+                Ref head = archive.exactRef(Constants.HEAD);
+                if (head == null || head.getObjectId() == null) {
+                    return null;
+                }
+                String fullName = head.getTarget().getName();
+                branch = fullName.startsWith(Constants.R_HEADS) ? fullName.substring(Constants.R_HEADS.length()) : fullName;
+                Ref tracked = repo.exactRef(Constants.R_REMOTES + REMOTE_NAME + "/" + branch);
+                if (tracked != null && head.getObjectId().equals(tracked.getObjectId())) {
+                    return branch;
+                }
             }
-            // Without it the clone checked out the head of the archive, which cannot have moved since
-            return repo.resolve(Constants.HEAD) == null ? null : repo.getBranch();
+            extracted = RepositoryArchive.extractForReading(origin);
+            try (Git git = new Git(repo)) {
+                fetchCommand(git).setRemote(extracted.toUri().toString()).setRefSpecs(new RefSpec("+" + Constants.R_HEADS + "*:" + Constants.R_REMOTES + REMOTE_NAME + "/*"))
+                        .setRemoveDeletedRefs(true).call();
+            }
+            return branch;
         }
         catch (IOException e) {
-            throw new JGitInternalException("Cannot read the head of the clone " + repo.getLocalPath(), e);
+            throw new JGitInternalException("Cannot read the archived origin of " + repo.getLocalPath(), e);
         }
+        finally {
+            if (extracted != null) {
+                FileUtils.deleteQuietly(extracted.toFile());
+            }
+        }
+    }
+
+    private boolean hasArchivedOrigin(Repository repo) {
+        return repo.getRemoteRepositoryUri() != null && isArchived(repo.getRemoteRepositoryUri());
     }
 
     /**
@@ -746,12 +772,23 @@ public class GitService extends AbstractGitService {
 
     private void resetToOriginHeadOrThrow(Repository repo) throws GitAPIException {
         workingCopyLocks.withLock(workingCopyPath(repo), () -> {
-            // An archive never changes and its directory is gone, the remote-tracking refs of the clone already hold its head
-            boolean archived = repo.getRemoteRepositoryUri() != null && isArchived(repo.getRemoteRepositoryUri());
-            if (!archived) {
-                fetchAll(repo);
+            String originHead;
+            if (hasArchivedOrigin(repo)) {
+                originHead = fetchFromArchivedOrigin(repo);
             }
-            var originHead = archived ? getClonedOriginHead(repo) : getOriginHead(repo);
+            else {
+                try {
+                    fetchAll(repo);
+                    originHead = getOriginHead(repo);
+                }
+                catch (GitAPIException | JGitInternalException e) {
+                    // The nightly job can archive the origin after it was found live, the fetch then fails because the directory is gone
+                    if (!hasArchivedOrigin(repo)) {
+                        throw e;
+                    }
+                    originHead = fetchFromArchivedOrigin(repo);
+                }
+            }
 
             if (originHead == null) {
                 log.error("Cannot hard reset the repo {} to origin/HEAD because it is empty.", repo.getLocalPath());
@@ -788,13 +825,19 @@ public class GitService extends AbstractGitService {
      *
      * @param repoUri     the remote repository
      * @param replacement the change of the working copy, which is run with the repository equal to the head of the remote repository
-     * @throws GitAPIException if the repository could not be checked out or reset, or if the replacement fails with it
-     * @throws IOException     if the replacement fails with it
+     * @throws GitAPIException          if the repository could not be checked out or reset, or if the replacement fails with it
+     * @throws IOException              if the replacement fails with it
+     * @throws AccessForbiddenException if the repository is archived, the replacement is not run in that case
      */
     public void replaceWorkingCopyContent(LocalVCRepositoryUri repoUri, WorkingCopyReplacement replacement) throws GitAPIException, IOException {
         Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
         try {
             workingCopyLocks.withLock(localPath, () -> {
+                // The replacement is committed in the working copy and then pushed. An archived repository refuses the push, and the commit would stay in the working
+                // copy that every later read of the repository uses.
+                if (isArchived(repoUri)) {
+                    throw new AccessForbiddenException("The repository is archived and read-only");
+                }
                 try {
                     replacement.replace(getOrCheckoutRepositoryDiscardingLocalChanges(repoUri, true));
                 }
