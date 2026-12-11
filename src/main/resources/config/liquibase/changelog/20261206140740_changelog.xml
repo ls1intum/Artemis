@@ -66,4 +66,25 @@
         </update>
         <rollback/>
     </changeSet>
+
+    <!-- original_material_changed records whether the original of a question, the question as generated and accepted, was written for an
+         earlier version of its lecture unit's material. A change of the material sets it together with material_changed; an edit or a review
+         that confirms an edited question for the current material clears only material_changed, and reverting the edit restores
+         material_changed from this column. A review of a question that is not edited confirms the original itself and clears both. Every
+         question that material_changed marks now was kept through a change of its material, so its original was written for the earlier
+         material; a question whose mark an edit already cleared cannot be told apart and starts unmarked. -->
+    <changeSet id="20261206140740-04-add-quiz-question-pool-item-original-material-changed" author="reyers">
+        <addColumn tableName="quiz_question_pool_item">
+            <column name="original_material_changed" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <update tableName="quiz_question_pool_item">
+            <column name="original_material_changed" valueBoolean="true"/>
+            <where>material_changed = TRUE</where>
+        </update>
+        <rollback>
+            <dropColumn tableName="quiz_question_pool_item" columnName="original_material_changed"/>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

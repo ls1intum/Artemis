@@ -821,6 +821,21 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(itemRepository.findByIdElseThrow(accepted.id()).isMaterialChanged()).isFalse();
         assertThat(itemRepository.findByIdElseThrow(accepted.id()).getTestedLines()).isNull();
 
+        // the original is still the one written for the earlier material: reverting the confirmed and reviewed edit tags it again and removes the
+        // review, which vouched for the edited question
+        assertThat(markReviewed(accepted.id(), true).materialChanged()).isFalse();
+        QuizQuestionPoolItemDTO revertedToOutdated = revert(accepted.id());
+        assertThat(revertedToOutdated.question()).isEqualTo(accepted.question());
+        assertThat(revertedToOutdated.materialChanged()).isTrue();
+        assertThat(revertedToOutdated.reviewedAt()).isNull();
+
+        // a review of a question that is not edited confirms the original itself, so reverting a later edit tags nothing
+        assertThat(originalMaterialChanged(reviewed.id())).isFalse();
+        putEdit(reviewed.id(), edit("Edited after the review", 0));
+        QuizQuestionPoolItemDTO revertedToConfirmed = revert(reviewed.id());
+        assertThat(revertedToConfirmed.question()).isEqualTo(reviewed.question());
+        assertThat(revertedToConfirmed.materialChanged()).isFalse();
+
         // excluding the unit is an instructor's decision and removes the edited question as well
         relevance(firstTextUnit.getId(), true);
         assertThat(itemRepository.findById(accepted.id())).isEmpty();
@@ -1153,6 +1168,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         for (QuizQuestionPoolItem kept : List.of(reviewed, unmarked)) {
             QuizQuestionPoolItem stored = itemRepository.findByIdElseThrow(kept.getId());
             assertThat(stored.isMaterialChanged()).isTrue();
+            assertThat(originalMaterialChanged(kept.getId())).isTrue();
             assertThat(stored.getReviewedAt()).isNull();
             assertThat(stored.getReviewerId()).isNull();
             assertThat(stored.getVersion()).as("a review that read the question before the change fails").isEqualTo(kept.getVersion() + 1);
@@ -2613,6 +2629,11 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     private long storedVersion(long itemId) {
         return itemRepository.findByIdElseThrow(itemId).getVersion();
+    }
+
+    /** Whether the stored item's original was written for earlier material; only the repository's queries write and read the mark. */
+    private boolean originalMaterialChanged(long itemId) {
+        return Boolean.TRUE.equals(ReflectionTestUtils.getField(itemRepository.findByIdElseThrow(itemId), "originalMaterialChanged"));
     }
 
     /** The ids of the questions a draw may take, each once. */

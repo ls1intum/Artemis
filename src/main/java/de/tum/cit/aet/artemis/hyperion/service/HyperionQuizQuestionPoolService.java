@@ -621,7 +621,8 @@ public class HyperionQuizQuestionPoolService {
      * Marks one pool question as reviewed by the current instructor, or removes the mark. Only a question the filter accepted can be marked, and
      * not while it is excluded. The mark names the version of the question the instructor reviewed and is refused when the question changed
      * since, such as by another instructor's edit, so that it never vouches for a question the instructor did not see. A question written for
-     * earlier material of its lecture unit is confirmed for the current material by the mark, which removes that tag and its tested lines.
+     * earlier material of its lecture unit is confirmed for the current material by the mark, which removes that tag and its tested lines; it
+     * confirms the original as well while the question is not edited.
      * Removing the mark always succeeds and leaves the tag as it is. Neither changes the version of the question, so an edit opened before still
      * saves, and saving it removes the mark again.
      *
@@ -724,10 +725,10 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Restores the question as generated and accepted in place of an instructor's edit, which forgets its editor. A question whose material
-     * changed after the edit stays
-     * marked as written for the earlier material, since its original was generated from that material. The revert keeps the mark that the
-     * question is reviewed: creating an edit creates no review, so reverting one removes none.
+     * Restores the question as generated and accepted in place of an instructor's edit, which forgets its editor. An original written for
+     * earlier material of the lecture unit is marked as such again, also when an edit or a review had confirmed the edited question for the
+     * current material, and loses the mark that it is reviewed. Otherwise the revert keeps that mark: creating an edit creates no review, so
+     * reverting one removes none.
      *
      * @param courseId   the course the question must belong to
      * @param questionId the pool item

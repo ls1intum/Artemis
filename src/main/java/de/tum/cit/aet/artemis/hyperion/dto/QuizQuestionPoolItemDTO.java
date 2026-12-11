@@ -36,7 +36,7 @@ public record QuizQuestionPoolItemDTO(@NotNull @Schema(description = "Id of the 
         @Schema(description = "Model that judged the question") @Nullable String judgeModel, @NotNull @Schema(description = "When the item last changed") ZonedDateTime updatedAt,
         @Schema(description = "When the question was last edited, absent while the question is as generated and accepted; the question shown is the edited one") @Nullable ZonedDateTime editedAt,
         @Schema(description = "Name of the editor or instructor who saved the last edit, absent while the question is not edited and after the editor's account was deleted") @Nullable String editorName,
-        @Schema(description = "Whether the question was written for an earlier version of its lecture unit's material: the material changed after an instructor edited or reviewed it, and no edit or review mark was saved since, also when the edit was reverted") boolean materialChanged,
+        @Schema(description = "Whether the question was written for an earlier version of its lecture unit's material: the material changed after an instructor edited or reviewed it and no edit or review mark confirmed it since, or an edit was reverted to an original written for that material") boolean materialChanged,
         @Schema(description = "Id of the lecture of the question's lecture unit") @Nullable Long lectureId,
         @Schema(description = "Title of the lecture of the question's lecture unit") @Nullable String lectureTitle,
         @NotNull @Schema(description = "The pages of the lecture unit's PDF that the question tests, from 1, ascending; absent for a text unit or a unit without a stored PDF") List<Integer> testedPages,

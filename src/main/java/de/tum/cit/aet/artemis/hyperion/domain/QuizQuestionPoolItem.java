@@ -172,10 +172,20 @@ public class QuizQuestionPoolItem extends DomainObject {
     /**
      * Whether the material of the lecture unit changed after an instructor edited or reviewed the question. A change of material deletes the
      * unit's other questions, but keeps an edited or reviewed one, which may no longer match the material since it was written for the earlier
-     * material. Saving an edit or marking the question as reviewed again confirms it for the current material and clears this.
+     * material. Saving an edit or marking the question as reviewed again confirms it for the current material and clears this; reverting an
+     * edit restores it from {@link #originalMaterialChanged}.
      */
     @Column(name = "material_changed", nullable = false)
     private boolean materialChanged;
+
+    /**
+     * Whether the original of the question, as generated and accepted, was written for an earlier version of its lecture unit's material. A
+     * change of material sets it with {@link #materialChanged}. An edit, or a review of an edited question, confirms only the edited question
+     * for the current material and leaves it, so that reverting the edit marks the restored original again; a review of a question that is not
+     * edited confirms the original itself and clears it.
+     */
+    @Column(name = "original_material_changed", nullable = false)
+    private boolean originalMaterialChanged;
 
     /** The IDs of the material lines the question tests, as the generator named them, such as {@code p4.2}; {@code null} until generated. */
     @JdbcTypeCode(SqlTypes.JSON)

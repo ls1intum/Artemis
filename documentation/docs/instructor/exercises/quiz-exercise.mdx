@@ -324,7 +324,7 @@ is unknown, such as an approval from an earlier version of Smart Quizzes or one 
 only the date and time. A reviewed question also carries the tag **Reviewed** in its folded title line, with the same text
 when you hover over it. A review is always a deliberate tick: excluding a question, saving an edit of it and a change of
 its lecture unit's material remove the tick, and the box is disabled while the question is excluded. **Revert to original** keeps the tick, since an edit is no
-review and undoing one removes none. If someone else edited the question
+review and undoing one removes none, unless it restores an original written for earlier slides (see below). If someone else edited the question
 after your page loaded it, the tick is refused and the page loads the current version, so that you review what students
 would get. The mark only matters while **Only give students reviewed questions** is on.
 
@@ -347,7 +347,9 @@ folded title line, because they were written for an earlier version of the mater
 mark, since you reviewed it against the earlier slides; while **Only give students reviewed questions** is on, students do not
 get it until you review it again. Check such a question against the current slides, then tick **Reviewed** or edit it, which
 removes the tag, or exclude or delete it. Removing the tick again does not bring the tag back. **Revert to original** is still
-offered, but the original was generated from the earlier material, so the restored question keeps the tag. Edited and reviewed
+offered, but the original was generated from the earlier material, so the restored question carries the tag again, also when
+an edit or a review had removed it, and loses its **Reviewed** mark. Reviewing a question you have not edited confirms the
+original itself. Edited and reviewed
 questions are not kept, however, when their lecture unit is no longer linked to
 any of the competencies they assess, for example because it moved to other competencies, or when none of the competencies a
 question assesses is left: no competency could draw such a question for a quiz or for practice, so the next build deletes it
