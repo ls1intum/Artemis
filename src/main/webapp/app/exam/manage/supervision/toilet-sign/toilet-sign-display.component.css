@@ -1,0 +1,276 @@
+/**
+ * Every length is relative to the viewport: 100 vh are the height and 100 vw the width of the projector window.
+ *
+ * The mockup (1920×1080) paints a 112 px header and a 128 px footer, so those rows are 10.37 vh and 11.85 vh here
+ * and the main row fills the rest. Horizontal measurements use vw shares and the state word uses per-status vw
+ * sizes, so a 4:3 or ultrawide projector keeps the composition instead of letterboxing or clipping the word.
+ */
+:host {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--tumaet-ui-content-background);
+    color: var(--tumaet-ui-text-color);
+}
+
+.toilet-sign-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: 10.37vh;
+    padding: 0 3.75vw;
+    gap: 1.667vw;
+    border-bottom: 1px solid var(--tumaet-ui-border-color);
+    background: var(--tumaet-ui-hover-background);
+}
+
+.toilet-sign-header-title {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 1.25vw;
+}
+
+.toilet-sign-badge {
+    padding: 0.556vh 0.729vw;
+    border-radius: 0.37vh;
+    font-size: 2.963vh;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.toilet-sign-heading {
+    font-size: 3.704vh;
+    font-weight: 700;
+}
+
+.toilet-sign-header-rooms {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.625vw;
+    min-width: 0;
+}
+
+.toilet-sign-synced-label {
+    font-size: 1.852vh;
+}
+
+.toilet-sign-room-chips {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 0.3125vw;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.toilet-sign-room-chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 3.148vh;
+    padding: 0 0.521vw;
+    border: 1px solid var(--tumaet-ui-control-border-color);
+    border-radius: 0.37vh;
+    font-size: 1.852vh;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The room blocking the switch stays visible on the sign, in the danger colours of the state token. */
+.toilet-sign-room-chip-holder {
+    border-color: var(--tumaet-ui-state-danger);
+    background: var(--tumaet-ui-state-danger);
+    color: var(--tumaet-ui-state-danger-contrast);
+    font-weight: 700;
+}
+
+.toilet-sign-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    min-height: 0;
+    padding: 0 3.75vw;
+    gap: 3.33vw;
+}
+
+.toilet-sign-word {
+    min-width: 0;
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+/* The per-status sizes keep the German words on the same line as the English ones (GESCHLOSSEN is the tightest). */
+.toilet-sign-word.status-free {
+    font-size: 15vw;
+}
+
+.toilet-sign-word.status-occupied {
+    font-size: 12.5vw;
+}
+
+.toilet-sign-word.status-closed {
+    font-size: 9.5vw;
+}
+
+.toilet-sign-icon {
+    flex: none;
+    font-size: 25.93vh;
+}
+
+.toilet-sign-word.status-free,
+.toilet-sign-icon.status-free {
+    color: var(--tumaet-ui-state-success-foreground);
+}
+
+.toilet-sign-word.status-occupied,
+.toilet-sign-icon.status-occupied {
+    color: var(--tumaet-ui-state-danger-foreground);
+}
+
+.toilet-sign-word.status-closed,
+.toilet-sign-icon.status-closed {
+    color: var(--tumaet-ui-state-warning-foreground);
+}
+
+.toilet-sign-badge.status-free {
+    background: var(--tumaet-ui-state-success);
+    color: var(--tumaet-ui-state-success-contrast);
+}
+
+.toilet-sign-badge.status-occupied {
+    background: var(--tumaet-ui-state-danger);
+    color: var(--tumaet-ui-state-danger-contrast);
+}
+
+.toilet-sign-badge.status-closed {
+    background: var(--tumaet-ui-state-warning);
+    color: var(--tumaet-ui-state-warning-contrast);
+}
+
+.toilet-sign-footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: 11.85vh;
+    padding: 0 3.75vw;
+    gap: 2.5vw;
+    border-top: 2px solid var(--tumaet-ui-border-color);
+}
+
+.toilet-sign-instruction {
+    min-width: 0;
+    font-size: 2.963vh;
+    line-height: 1.3;
+}
+
+.toilet-sign-controls {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 1.458vw;
+}
+
+.toilet-sign-lock-note {
+    display: flex;
+    align-items: center;
+    gap: 0.417vw;
+    font-size: 2.037vh;
+}
+
+.toilet-sign-lock-icon {
+    flex: none;
+    font-size: 2.037vh;
+}
+
+.toilet-sign-switch {
+    display: flex;
+    align-items: center;
+    gap: 0.417vw;
+}
+
+.toilet-sign-switch-button {
+    box-sizing: border-box;
+    width: 9.375vw;
+    height: 6.667vh;
+    padding: 0;
+    font-size: 2.593vh;
+}
+
+.toilet-sign-divider {
+    flex: none;
+    width: 2px;
+    height: 5.926vh;
+    background: var(--tumaet-ui-border-color);
+}
+
+.toilet-sign-action {
+    box-sizing: border-box;
+    height: 6.667vh;
+    padding: 0 1.25vw;
+    font-size: 2.407vh;
+}
+
+.toilet-sign-offline {
+    position: absolute;
+    top: 10.37vh;
+    right: 0;
+    left: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 1.111vh 3.75vw;
+    background: var(--tumaet-ui-state-warning);
+    color: var(--tumaet-ui-state-warning-contrast);
+    font-size: 2.037vh;
+    font-weight: 600;
+}
+
+.toilet-sign-action-error {
+    position: absolute;
+    right: 0;
+    bottom: 11.85vh;
+    left: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 1.111vh 3.75vw;
+    background: var(--tumaet-ui-state-danger);
+    color: var(--tumaet-ui-state-danger-contrast);
+    font-size: 2.037vh;
+    font-weight: 600;
+}
+
+.toilet-sign-state {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2.222vh;
+    padding: 0 3.75vw;
+    text-align: center;
+}
+
+.toilet-sign-state-message {
+    margin: 0;
+    font-size: 3.704vh;
+    font-weight: 700;
+}
+
+.toilet-sign-back {
+    color: var(--tumaet-ui-accent-color);
+    font-size: 2.222vh;
+}
