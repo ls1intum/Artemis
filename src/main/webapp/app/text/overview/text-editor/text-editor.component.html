@@ -120,7 +120,7 @@
             <ng-container right-body>
                 @if (textExercise()!.problemStatement) {
                     <p class="markdown-preview mb-4">
-                        <span [jhiMarkdown]="textExercise()!.problemStatement!"></span>
+                        <span jhiExerciseStatement [jhiMarkdown]="textExercise()!.problemStatement!"></span>
                     </p>
                 }
             </ng-container>

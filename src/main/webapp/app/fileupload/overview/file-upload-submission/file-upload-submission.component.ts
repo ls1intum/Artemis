@@ -4,6 +4,7 @@ import { UpperCasePipe } from '@angular/common';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { RatingComponent } from 'app/exercise/rating/rating.component';
 import dayjs from 'dayjs/esm';
@@ -44,6 +45,7 @@ import { firstValueFrom, map } from 'rxjs';
     selector: 'jhi-file-upload-submission',
     templateUrl: './file-upload-submission.component.html',
     imports: [
+        ExerciseStatementStylesDirective,
         ResizeableContainerComponent,
         TumAetUiTagComponent,
         TranslateDirective,

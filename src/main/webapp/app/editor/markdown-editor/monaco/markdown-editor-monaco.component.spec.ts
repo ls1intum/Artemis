@@ -905,6 +905,18 @@ describe('MarkdownEditorMonacoComponent', () => {
         const defaultPreview = () => fixture.nativeElement.querySelector('.markdown-preview') as HTMLElement | null;
         const isHidden = (element: HTMLElement | null) => element?.closest('.hidden') != null;
 
+        it('applies exercise styles only to the preview of an exercise statement', () => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[artemis-exercise-statement]')).toBeNull();
+
+            fixture.componentRef.setInput('exerciseStatementPreview', true);
+            fixture.detectChanges();
+
+            const styledElements = fixture.nativeElement.querySelectorAll('[artemis-exercise-statement]');
+            expect(styledElements).toHaveLength(1);
+            expect(styledElements[0]).toBe(defaultPreview());
+        });
+
         it('should attach the default preview at startup, keep it hidden in edit mode and update it while hidden', () => {
             fixture.detectChanges();
 

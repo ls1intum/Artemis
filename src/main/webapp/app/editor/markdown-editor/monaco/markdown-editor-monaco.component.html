@@ -229,7 +229,7 @@
         <div class="mt-1 mb-2 mx-2 overflow-auto" [ngClass]="{ hidden: !inPreviewMode() }">
             <ng-content class="overflow-auto p-1" select="#previewMonaco">
                 @if (showDefaultPreview()) {
-                    <div class="p-0 m-0 overflow-auto! markdown-preview" [innerHTML]="defaultPreviewHtml()"></div>
+                    <div class="p-0 m-0 overflow-auto! markdown-preview" [jhiExerciseStatement]="exerciseStatementPreview()" [innerHTML]="defaultPreviewHtml()"></div>
                 }
             </ng-content>
         </div>

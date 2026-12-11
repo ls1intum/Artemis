@@ -87,7 +87,9 @@
                 [hidden]="!fullscreenActive() || !problemStatement()?.trim()"
                 (resized)="scheduleChromePlacement()"
             >
-                <div class="markdown-preview" [jhiMarkdown]="problemStatement() ?? ''"></div>
+                @if (problemStatement(); as statement) {
+                    <div jhiExerciseStatement class="markdown-preview" [jhiMarkdown]="statement"></div>
+                }
             </jhi-apollon-rail-disclosure>
 
             <div #editorBottomCenter class="modeling-editor__bottom-center nopan nodrag nowheel" [class.modeling-editor__bottom-center--elevated]="bottomCenterElevated()">
