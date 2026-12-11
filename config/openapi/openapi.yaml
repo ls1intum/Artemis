@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Artemis Application Server API
   contact: {name: Stephan Krusche, email: krusche@tum.de}
-  version: "10.9"
+  version: "10.10"
 servers:
 - {url: 'http://localhost:8080', description: Generated server url}
 tags:
@@ -5538,6 +5538,8 @@ components:
         sessions:
           type: array
           items: {$ref: '#/components/schemas/TutorialGroupSession'}
+        averageAttendance: {type: number, format: double}
+        attendancePercentage: {type: integer, format: int32}
       required: [id, isOnline, language, sessions, title, tutorId, tutorLogin, tutorName]
     DragAndDropSubmittedAnswerFromLiveClient:
       required: [type]
@@ -7343,7 +7345,8 @@ components:
         teachingAssistantImageUrl: {type: string}
         courseTitle: {type: string}
         nextSession: {$ref: '#/components/schemas/TutorialGroupSummarySession'}
-        averageAttendance: {type: integer, format: int32}
+        averageAttendance: {type: number, format: double}
+        attendancePercentage: {type: integer, format: int32}
     LectureDetailsLectureReference:
       type: object
       properties:

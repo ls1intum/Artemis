@@ -40,5 +40,6 @@ class BuildAgentSshAuthenticationIntegrationTest extends AbstractSpringIntegrati
         DistributedMap<String, BuildAgentInformation> buildAgentInformation = provider.getMap("buildAgentInformation");
         assertThat(buildAgentInformation.values()).as("SSH public key available in the build agent map.")
                 .anyMatch(agent -> agent.publicSshKey().equals(buildAgentSSHKeyService.getPublicKeyAsString()));
+        assertThat(buildAgentSSHKeyService.getPublicKeyAsString()).as("The build agent identity is an ECDSA key on P-521.").startsWith("ecdsa-sha2-nistp521 ");
     }
 }

@@ -34,7 +34,6 @@
     // it afterwards. Override the host port with -PopenApiDatabasePort=<port> when 55432 is taken.
     def openApiDatabasePort = project.findProperty("openApiDatabasePort") ?: "55432"
     def openApiDatabaseContainer = "artemis-openapi-database-${openApiDatabasePort}".toString()
-    def openApiDatabaseImage = "postgres:${project.property('postgres_version')}${project.property('postgres_image_variant')}".toString()
 
     def openApiExec = objects.newInstance(OpenApiExecOperations).execOperations
     def openApiDatabaseId = new ByteArrayOutputStream()
@@ -42,8 +41,13 @@
     tasks.register('startOpenApiDatabase', Exec) {
         group = "openapi"
         description = "Starts the throwaway PostgreSQL database that the OpenAPI documentation server uses."
-        commandLine "docker", "run", "--rm", "--detach", "--name", openApiDatabaseContainer, "--publish", "127.0.0.1:${openApiDatabasePort}:5432".toString(),
-            "--tmpfs", "/var/lib/postgresql", "--env", "POSTGRES_DB=artemis", "--env", "POSTGRES_USER=artemis", "--env", "POSTGRES_PASSWORD=artemis", openApiDatabaseImage
+        // The image version comes from .env, which the Docker image build does not copy into its context. Resolve it when the
+        // task runs, not while the project is configured, or every build without .env fails before it reaches a task.
+        doFirst {
+            def openApiDatabaseImage = "postgres:${project.property('postgres_version')}${project.property('postgres_image_variant')}".toString()
+            commandLine "docker", "run", "--rm", "--detach", "--name", openApiDatabaseContainer, "--publish", "127.0.0.1:${openApiDatabasePort}:5432".toString(),
+                "--tmpfs", "/var/lib/postgresql", "--env", "POSTGRES_DB=artemis", "--env", "POSTGRES_USER=artemis", "--env", "POSTGRES_PASSWORD=artemis", openApiDatabaseImage
+        }
         standardOutput = openApiDatabaseId
         doLast {
             def id = openApiDatabaseId.toString().trim()
@@ -82,7 +86,7 @@
 
     // Two specifications come from the same server, one per run. ./gradlew generateOpenApiDocs writes the application
     // specification, which feeds the generated Angular client. ./gradlew generateOpenApiDocs -PopenApiGroup=agent writes the
-    // agent specification, which lists only the endpoints a personal access token can call (see
+    // agent specification, which lists only the endpoints an agent token can call (see
     // OpenAPIConfiguration#agentApi) and is published on the documentation site, so it is written there directly.
     def openApiGroup = project.findProperty("openApiGroup")
 
@@ -217,6 +221,13 @@
 
                 Map<String, Map<String, Object>> componentsMap =
                     (specificationMap.components ?: [:]) as Map<String, Map<String, Object>>
+
+                // The pruning below silently removes whatever points at a schema that is not part of the specification. For an
+                // operation that is the documented DTO-only gate, for a property of a DTO or a parameter it is a type that
+                // vanishes from the generated client without anything failing, so these fail here.
+                if (specification.forClient) {
+                    failOnDanglingReferencesOutsideOperationBodies(specificationMap, componentsMap)
+                }
 
                 Map<String, Object> prunedSpecificationMap =
                     pruneInvalidReferences(specificationMap, componentsMap)
@@ -427,6 +438,55 @@
         }.keySet().toList()
 
         emptyPathNames.each { pathsMap.remove(it) }
+    }
+
+    /**
+     * Fails when a schema or a parameter refers to a schema that is not part of the specification.
+     *
+     * <p>Only DTOs are part of the specification. An operation whose request or response body is not a DTO is dropped on purpose,
+     * see {@link #removeOperationsWithNullSchemas}. A DTO property or a parameter that refers to a non-DTO schema is different:
+     * {@code pruneInvalidReferences} would remove just that property or parameter, and the generated client would lack it with no
+     * sign of why. Fix it by letting the Java type end with {@code DTO} or by hiding the member with {@code @Hidden} or
+     * {@code @JsonIgnore}.</p>
+     */
+    private static void failOnDanglingReferencesOutsideOperationBodies(
+        Map<String, Object> specificationMap,
+        Map<String, Map<String, Object>> componentsMap
+    ) {
+        Map<String, List<String>> locationsByMissingSchema = [:].withDefault { [] }
+        Closure<Void> collect
+        collect = { Object node, String location ->
+            if (node instanceof Map) {
+                Map<String, Object> mapNode = node as Map<String, Object>
+                String reference = mapNode['$ref'] as String
+                def matcher = reference == null ? null : (reference =~ /^#\/components\/schemas\/(.+)$/)
+                if (matcher != null && matcher.matches()
+                    && !(componentsMap['schemas'] ?: [:]).containsKey(matcher.group(1))) {
+                    locationsByMissingSchema[matcher.group(1)] << location
+                }
+                mapNode.each { String key, Object value -> collect(value, "${location}.${key}".toString()) }
+            } else if (node instanceof List) {
+                (node as List).eachWithIndex { Object element, int index -> collect(element, "${location}[${index}]".toString()) }
+            }
+        }
+
+        (componentsMap['schemas'] ?: [:]).each { String name, Object schema -> collect(schema, "components.schemas.${name}".toString()) }
+        (componentsMap['parameters'] ?: [:]).each { String name, Object parameter -> collect(parameter, "components.parameters.${name}".toString()) }
+        Map<String, Map<String, Object>> pathsMap = (specificationMap.paths ?: [:]) as Map<String, Map<String, Object>>
+        pathsMap.each { String path, Map<String, Object> pathItem ->
+            collect(pathItem['parameters'], "paths.${path}.parameters".toString())
+            pathItem.findAll { String key, Object value -> value instanceof Map }.each { String method, Object operation ->
+                collect((operation as Map)['parameters'], "paths.${path}.${method}.parameters".toString())
+            }
+        }
+
+        if (!locationsByMissingSchema.isEmpty()) {
+            throw new GradleException("OpenAPI schemas or parameters that refer to a schema that is not part of the specification:\n"
+                + locationsByMissingSchema.collect { String schemaName, List<String> locations ->
+                    "  ${schemaName} (${locations.size()} reference(s)), for example at ${locations.first()}"
+                }.join('\n')
+                + "\nOnly DTOs are part of the specification: let the Java type end with DTO or hide the member with @Hidden or @JsonIgnore.")
+        }
     }
 
     /**

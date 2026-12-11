@@ -141,6 +141,24 @@ describe('ExerciseUtils', () => {
         });
 
         it.each([
+            { type: ExerciseType.PROGRAMMING, courseEndDate: dayjs().subtract(1, 'minute'), startPracticeAvailable: false },
+            { type: ExerciseType.PROGRAMMING, courseEndDate: dayjs().add(1, 'day'), startPracticeAvailable: true },
+            { type: ExerciseType.PROGRAMMING, courseEndDate: undefined, startPracticeAvailable: true },
+            { type: ExerciseType.TEXT, courseEndDate: dayjs().subtract(1, 'minute'), startPracticeAvailable: true },
+        ])('should close practice of a $type exercise at the course end only for programming', ({ type, courseEndDate, startPracticeAvailable }) => {
+            const exercise: Exercise = {
+                numberOfAssessmentsOfCorrectionRounds: [],
+                secondCorrectionEnabled: false,
+                studentAssignedTeamIdComputed: false,
+                type,
+                dueDate: dayjs().subtract(2, 'day'),
+                course: { endDate: courseEndDate },
+            };
+
+            expect(isStartPracticeAvailable(exercise)).toBe(startPracticeAvailable);
+        });
+
+        it.each([
             { type: ExerciseType.PROGRAMMING, teamMode: false },
             { type: ExerciseType.PROGRAMMING, teamMode: true },
             { type: ExerciseType.TEXT, teamMode: false },
@@ -287,6 +305,18 @@ describe('ExerciseUtils', () => {
     });
 
     describe('isResumeExerciseAvailable()', () => {
+        it('closes programming practice at the course end and keeps the graded participation on its own deadline', () => {
+            const course = { endDate: dayjs().subtract(1, 'day') };
+            const exercise = new ProgrammingExercise(course, undefined);
+            exercise.dueDate = dayjs().subtract(2, 'days');
+
+            expect(isResumeExerciseAvailable(exercise, { testRun: true })).toBe(false);
+            expect(isResumeExerciseAvailable(exercise, { individualDueDate: dayjs().add(1, 'day') })).toBe(true);
+
+            course.endDate = dayjs().add(1, 'day');
+            expect(isResumeExerciseAvailable(exercise, { testRun: true })).toBe(true);
+        });
+
         it.each([
             [{ dueDate: undefined } as Exercise, {}, true],
             [{ dueDate: dayjs().add(1, 'hour') } as Exercise, {}, true],

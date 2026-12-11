@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-07
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -280,15 +280,58 @@ the affected files and configure group inheritance on the directory. Restart ser
 group membership. Installations with extended ACLs should also verify the directory's default ACL, which new
 inodes inherit on Linux.
 
-### 10.9: Personal VCS Access Tokens Are Deprecated
+### 10.9: Breaking Server API Changes {/* #breaking-token-api-changes */}
+
+Update external server API consumers when upgrading to Artemis 10.9. This release renames several token endpoint paths and a property in credential revocation request bodies.
+
+#### Changed Endpoints
+
+Use the new paths below. The previous paths have been removed.
+
+| Method | Previous path | New path |
+| --- | --- | --- |
+| GET, PUT | `/api/account/participation-vcs-access-token` | `/api/account/student-git-token` |
+| GET, PUT | `/api/programming/repository-vcs-access-token` | `/api/programming/staff-git-token` |
+| GET | `/api/programming/vcs-access-tokens` | `/api/programming/git-tokens` |
+| DELETE | `/api/programming/vcs-access-tokens/{id}` | `/api/programming/git-tokens/{id}` |
+| GET, POST | `/api/account/personal-access-tokens` | `/api/account/agent-tokens` |
+| GET | `/api/account/personal-access-token-scopes` | `/api/account/agent-token-scopes` |
+| DELETE | `/api/account/personal-access-tokens/{tokenId}` | `/api/account/agent-tokens/{tokenId}` |
+| GET, DELETE | `/api/account/admin/users/{login}/personal-access-tokens` | `/api/account/admin/users/{login}/agent-tokens` |
+
+For `DELETE /api/programming/git-tokens/{id}`, use `tokenType=STUDENT` in place of `tokenType=PARTICIPATION` and `tokenType=STAFF` in place of `tokenType=REPOSITORY`.
+
+#### Request Body Changes
+
+- In the request body of `POST /api/account/revoke-credentials`, rename the top-level property `vcsAccessTokens` to `gitTokens`.
+- In the request body of `POST /api/account/change-password`, rename `revokeCredentials.vcsAccessTokens` to `revokeCredentials.gitTokens`.
+- In the request body of `POST /api/core/public/account/reset-password/finish`, rename `revokeCredentials.vcsAccessTokens` to `revokeCredentials.gitTokens`.
+
+#### Response Body Changes
+
+- In the response body of `GET /api/programming/git-tokens` (previously `GET /api/programming/vcs-access-tokens`), each item’s `tokenType` now uses `STUDENT` in place of `PARTICIPATION` and `STAFF` in place of `REPOSITORY`.
+
+#### Known Consumers That Need to Be Migrated
+
+- [artemis-extension](https://github.com/ls1intum/artemis-extension)
+- [Scorpio](https://github.com/EduIDE/scorpio)
+- [Artemis-Benchmarking](https://github.com/ls1intum/Artemis-Benchmarking)
+
+### 10.9: Personal VCS Tokens Are Deprecated
 
 <Callout variant={CalloutVariant.warning}>
-    The personal VCS access token of a user, one token that opens every repository of its owner, is deprecated. Users cannot create one any
+    A personal VCS token, one token that opens every repository of its owner, is deprecated. Users cannot create one any
     more (`PUT /api/account/user-vcs-access-token` is removed). Tokens that exist keep working until they expire, which is at most one year
-    after their creation, and the account page no longer sends their secret to the client. Their owners can still delete them, which is what
-    to do for a token that leaked. The access tokens of a single participation or repository replace the personal token, and the clone dialog
-    creates them. The e-mail that tells a user that a personal token has expired now says so.
+    after their creation, and the account page no longer sends their secret to the client. Their owners can still revoke them, which is what
+    to do for a token that leaked. Git tokens replace the personal VCS token, and the clone dialog creates them. The e-mail that tells a
+    user that a personal VCS token has expired now says so.
 </Callout>
+
+### Update the Exam Participation Checker before upgrading to 10.9
+
+If your institution uses the [Exam Participation Checker](/instructor/exams/participation-checker), update the app on supervisors' iPads to **3.2.2 or later** before upgrading the server.
+Artemis 10.9 sends the new practice exam mode names. Earlier app versions cannot open the exam list when it contains a practice exam.
+The server publishes the minimum and recommended app versions at `/management/info`, using the `artemis.compatible-versions.exam-attendance.min` and `.recommended` settings.
 
 ### 10.9: A Student Is Registered Once for an Exam
 
@@ -398,7 +441,7 @@ See [Rate Limiting](/admin/production-setup/security#rate-limiting).
 No data has to be migrated. The upgrade adds nullable columns to `user_recovery_key`, so the previous version keeps working after a rollback. Two behaviors change for users:
 
 - A user with an internal account changes the email address only after the owners of the current and of the new address have both followed a link in a mail. Without a configured mail server (`jhipster.mail.from` left at its default), nothing could be confirmed, so the field in the settings is disabled and only an administrator can change the address. Configure the mail server before you upgrade if users should keep changing their address themselves. The links point to `/account/confirm-email-change` on `server.url`, so that path has to reach the client.
-- A session that started before the credentials last changed, for example before a password reset, can no longer add a passkey, an SSH key or an access token. The client signs the user out and asks them to sign in again.
+- A session that started before the credentials last changed, for example before a password reset, can no longer add a passkey, an SSH key or a Git token. The client signs the user out and asks them to sign in again.
 
 See [Changing the email address](/admin/user-registration#changing-the-email-address) and [Sessions and new credentials](/admin/user-registration#sessions-and-new-credentials).
 
@@ -449,10 +492,10 @@ An account is either internal or external, never both. An internal account authe
 
 Accounts that Artemis provisioned through SAML2 before version 9.9 are stored as internal accounts, so they are offered the password form instead of the identity provider. The password such an account holds is a random one that was never given to its owner, so the owner cannot sign in until the flag is cleared. Accounts provisioned from LDAP are not affected, because they have always been stored as externally managed.
 
-Clearing the internal flag takes away everything that authenticates against a password stored in Artemis: the password form on the sign-in page, **Change password**, the password reset function, and Git over HTTPS with a password. VCS access tokens and SSH keys keep working, because neither is checked against the password, and they are what an externally managed account uses for Git.
+Clearing the internal flag takes away everything that authenticates against a password stored in Artemis: the password form on the sign-in page, **Change password**, the password reset function, and Git over HTTPS with a password. Personal VCS tokens, Git tokens and SSH keys keep working, because none is checked against the password, and they are what an externally managed account uses for Git.
 
 <Callout variant={CalloutVariant.warning}>
-  Releases up to 9.9 had a setting, `info.saml2.enablePassword`, that mailed a newly provisioned SAML2 user a link to set an Artemis password. It predates this separation, because it gave an account the identity provider manages a second credential stored in Artemis, and it has since been removed. Where an instance used it, still clear the internal flag for those accounts, and tell the affected users to sign in through the identity provider and to replace a password they used for Git with a VCS access token or an SSH key.
+  Releases up to 9.9 had a setting, `info.saml2.enablePassword`, that mailed a newly provisioned SAML2 user a link to set an Artemis password. It predates this separation, because it gave an account the identity provider manages a second credential stored in Artemis, and it has since been removed. Where an instance used it, still clear the internal flag for those accounts, and tell the affected users to sign in through the identity provider and to replace a password they used for Git with a Git token or an SSH key.
 </Callout>
 
 #### Identifying the Affected Accounts

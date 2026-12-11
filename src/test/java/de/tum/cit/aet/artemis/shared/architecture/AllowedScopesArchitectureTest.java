@@ -29,7 +29,7 @@ import io.swagger.v3.oas.annotations.Hidden;
 /**
  * Keeps {@link AllowedScopes} a narrowing of access and never a replacement for the role check.
  * <p>
- * A personal access token authenticates as its owner, so an endpoint that opts in to tokens still has to decide, like any
+ * An agent token authenticates as its owner, so an endpoint that opts in to tokens still has to decide, like any
  * other, which roles may call it. An {@code @AllowedScopes} endpoint without an {@code @EnforceAtLeast...} annotation would
  * be reachable by every authenticated user who holds the scope, whatever their role in the course.
  * <p>

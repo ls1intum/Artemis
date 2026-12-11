@@ -1,7 +1,8 @@
 import { Service } from '@angular/core';
 import { parseJson } from 'app/foundation/util/json.util';
 
-/** Earliest date on which the setup passkey modal reminds the user again. Kept across logouts, see {@link LocalStorageService.clear}. */
+/** Earliest dates on which the nudge modals remind the user again. Kept across logouts, see {@link LocalStorageService.clear}. */
+export const EARLIEST_PERSONAL_VCS_ACCESS_TOKEN_REMINDER_DATE_LOCAL_STORAGE_KEY = 'earliestPersonalVcsAccessTokenReminderDate';
 export const EARLIEST_SETUP_PASSKEY_REMINDER_DATE_LOCAL_STORAGE_KEY = 'earliestSetupPasskeyReminderDate';
 
 /** Per-user browser preferences, retained through logout without retaining authentication or exercise data. */
@@ -120,7 +121,7 @@ export class LocalStorageService {
      */
     clear() {
         // Keys that should persist across logouts (user preferences, reminders, etc.)
-        const KEYS_TO_PRESERVE = [EARLIEST_SETUP_PASSKEY_REMINDER_DATE_LOCAL_STORAGE_KEY];
+        const KEYS_TO_PRESERVE = [EARLIEST_SETUP_PASSKEY_REMINDER_DATE_LOCAL_STORAGE_KEY, EARLIEST_PERSONAL_VCS_ACCESS_TOKEN_REMINDER_DATE_LOCAL_STORAGE_KEY];
         KEYS_TO_PRESERVE.push(
             ...Object.keys(localStorage).filter(
                 (key) =>

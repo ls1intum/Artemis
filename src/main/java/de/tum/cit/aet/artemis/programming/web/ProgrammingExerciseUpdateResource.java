@@ -146,8 +146,7 @@ public class ProgrammingExerciseUpdateResource {
     @FeatureToggle(Feature.ProgrammingExercises)
     @Operation(summary = "Update a programming exercise", description = """
             Replaces the editable settings of an existing programming exercise, so send the whole exercise: omitted flags reset to false. \
-            shortName, staticCodeAnalysisEnabled, the checkout paths and the course cannot be changed. A request with a personal access \
-            token can change only an exercise that students cannot see yet (its releaseDate is in the future) and that has no student \
+            shortName, staticCodeAnalysisEnabled, the checkout paths and the course cannot be changed. An agent token can change only an exercise that students cannot see yet (its releaseDate is in the future) and that has no student \
             participations, and the change must keep releaseDate in the future. Anything else can be changed only in the Artemis web interface. \
             The submissionPolicy of the request is ignored: the submission policy of an exercise is changed only through the submission-policy \
             endpoints of the exercise (POST, PATCH, PUT to activate or deactivate, and DELETE on programming-exercises/{exerciseId}/submission-policy). \
