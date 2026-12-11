@@ -46,38 +46,21 @@ Open the announcement dialog from the exam management page to send an announceme
 
 ## Projector Views
 
-**Projector Views** hands the seating plan of a room to a projector in the hall. Open the exam in the course management
-and choose **Projector Views** in its sidebar, next to **Exercise Groups**. Everyone with at least the editor role in the
-course sees the entry, instructors included.
+Open **Projector Views** in the sidebar of an exam to show a room's seating plan on a projector. The entry is available
+to editors and instructors. Choose the room you supervise under **Your room** — Artemis remembers it per exam — then
+pick the identifier (**Name**, **Matriculation number** or **TUM ID**) and the seconds each page stays on screen.
+**Open seating plan** opens the plan in its own window, and opening another room of the same exam reuses that window.
+The button is disabled while the room has no students or while the connection to Artemis is lost.
 
 <Callout variant={CalloutVariant.info}>
 
   The page requires the **Exam supervision** feature toggle, which an administrator enables under Server
-  Administration, Feature Toggles. While it is off, the sidebar entry is missing and the page cannot be opened.
+  Administration, Feature Toggles. While it is off, the sidebar entry is hidden and the page cannot be opened.
 
 </Callout>
 
-In **Your room**, pick the room you supervise. Artemis remembers the room per exam, so reopening the page in the same
-browser lands on the same room. The **Seating plan** card below summarises how many students sit in the room and how
-many pages their plan fills.
-
-Under **Identify students by**, choose **Name**, **Matriculation number** or **TUM ID**. The plan shows only the chosen
-identifier next to the seat and sorts the students by it, so pick the one your staff can match fastest.
-
-**Seconds per page** sets how long each page stays on screen, from 5 to 600, 20 by default. A value outside that range
-is marked as invalid and corrected to the nearest allowed value when you open the plan.
-
-**Open seating plan** opens the projector in its own window, and opening another room of the same exam reuses that
-window. The button stays disabled while the room has no students and while the connection to Artemis is lost. The plan
-fills the whole window in five columns, so a 16:9, 16:10, 4:3 or ultrawide projector shows it edge to edge without
-scrollbars; press F11 for a fullscreen with no browser chrome.
-
-The plan flips through its pages on its own: each page stays for the seconds you chose, the last page wraps to the
-first, and the bar next to the page counter shows the time until the next page. A plan that fits on one page shows no
-bar, and the footer names the first and last student of the page that comes next, so the supervisors can prepare for
-them. **Previous page** and **Next page** change the page immediately and restart the countdown. **Pause** stops the
-countdown until you choose **Resume**. The countdown also pauses while the tab is hidden or the connection is lost;
-when the connection returns, the plan reloads and stays paused until you choose **Resume**.
-
-The window shows a snapshot of the plan. After seat assignments change, reopen or reload the projector tab to show the
+The plan turns its pages automatically and wraps from the last page back to the first. **Previous page** and **Next
+page** turn immediately and restart the countdown, **Pause** stops it until you choose **Resume**, and the countdown
+also pauses while the window is hidden or the connection is lost. When the connection returns, the plan reloads and
+stays paused. It is a snapshot of the plan: after seat assignments change, reopen or reload the window to show the
 new plan.
