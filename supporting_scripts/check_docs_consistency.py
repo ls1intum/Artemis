@@ -77,6 +77,11 @@ ROUTE_SEGMENT_ALLOWLIST: dict[str, str] = {
     "documentation/docs/admin/upgrade-guide.mdx: personal-access-token-scopes": "previous path for listing agent token scopes",
     "documentation/docs/instructor/integrations/coding-agents.mdx: agent": "path on the documentation site (docs.artemis.tum.de), not on an Artemis server",
     "documentation/docs/instructor/integrations/coding-agents.mdx: openapi.yaml": "file name on the documentation site, see above",
+    "documentation/docs/admin/upgrade-guide.mdx: participation-vcs-access-token": "previous token path that the 10.9 upgrade guide lists as removed",
+    "documentation/docs/admin/upgrade-guide.mdx: repository-vcs-access-token": "previous token path, see above",
+    "documentation/docs/admin/upgrade-guide.mdx: vcs-access-tokens": "previous token path, see above",
+    "documentation/docs/admin/upgrade-guide.mdx: personal-access-tokens": "previous token path, see above",
+    "documentation/docs/admin/upgrade-guide.mdx: personal-access-token-scopes": "previous token path, see above",
 }
 
 # "<page>: <command>" -> reason
