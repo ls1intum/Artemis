@@ -71,8 +71,6 @@ final class InteractiveSlidesBundleExtractor {
 
     private static final Pattern CONTROL_CHARACTERS = Pattern.compile("\\p{Cntrl}");
 
-    private static final int START_PAGE_READ_LIMIT = 2 * 1024 * 1024;
-
     private InteractiveSlidesBundleExtractor() {
     }
 
@@ -282,10 +280,9 @@ final class InteractiveSlidesBundleExtractor {
         if (!Files.isRegularFile(startPage)) {
             throw badRequest("The archive has no index.html in its root", "interactiveSlidesMissingStartPage", Map.of());
         }
-        String html;
-        try (InputStream in = Files.newInputStream(startPage)) {
-            html = new String(in.readNBytes(START_PAGE_READ_LIMIT), StandardCharsets.UTF_8);
-        }
+        // The whole page is checked, a reference behind a limit would be accepted and then load a file of Artemis itself. A page is never larger than a file that is
+        // rewritten when it is served, see unpack.
+        String html = new String(Files.readAllBytes(startPage), StandardCharsets.UTF_8);
         if (ROOT_ABSOLUTE_URL.matcher(html).find()) {
             throw badRequest("The start page loads files by an absolute path, build the slides with the base path " + BASE_PLACEHOLDER, "interactiveSlidesRootAbsoluteUrls",
                     Map.of("basePath", BASE_PLACEHOLDER));

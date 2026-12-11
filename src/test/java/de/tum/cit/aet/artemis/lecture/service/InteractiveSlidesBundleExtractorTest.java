@@ -179,6 +179,16 @@ class InteractiveSlidesBundleExtractorTest {
                 .satisfies(thrown -> assertThat(errorKey(thrown)).isEqualTo("interactiveSlidesRootAbsoluteUrls"));
     }
 
+    @Test
+    void refusesARootReferenceFarIntoTheStartPage() throws IOException {
+        // The reference follows three megabytes of other content, a check of only the beginning of the page would miss it
+        String html = "<!doctype html><html><head>" + " ".repeat(3 * 1024 * 1024) + "<script src=\"/assets/app.js\"></script></head></html>";
+        Path archive = zip(files("index.html", html));
+
+        assertThatThrownBy(() -> InteractiveSlidesBundleExtractor.extract(archive, target))
+                .satisfies(thrown -> assertThat(errorKey(thrown)).isEqualTo("interactiveSlidesRootAbsoluteUrls"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "<script src=\"assets/app.js\"></script>", "<script src=\"./assets/app.js\"></script>", "<script src=\"//cdn.example/x.js\"></script>",
             "<a href=\"https://example.org/\">x</a>", "<script src=\"/__artemis_deck__/assets/app.js\"></script>" })

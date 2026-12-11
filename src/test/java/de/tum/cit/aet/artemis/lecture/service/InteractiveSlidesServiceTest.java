@@ -76,9 +76,7 @@ class InteractiveSlidesServiceTest {
     @AfterEach
     void restoreFileUploadPath() {
         // The upload root is process-wide, so the deleted temporary directory must not stay behind as the root of later tests.
-        if (originalFileUploadPath != null) {
-            FilePathConverter.setFileUploadPath(originalFileUploadPath);
-        }
+        FilePathConverter.setFileUploadPath(originalFileUploadPath);
     }
 
     private Path bundleDirectory(String version) {
