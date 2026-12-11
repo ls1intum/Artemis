@@ -11,7 +11,7 @@ import java.util.Comparator;
 final class CompetencyRanking {
 
     /**
-     * Lowest signal first, used by {@link WeakestFirstSelectionStrategy}.
+     * Lowest signal first, used by {@link WeakestFirstSelectionStrategy} and to break ties in {@link ProportionalSelectionStrategy}.
      */
     static final Comparator<PracticeCompetencyState> WEAKEST_FIRST = bySignal(Comparator.naturalOrder());
 
