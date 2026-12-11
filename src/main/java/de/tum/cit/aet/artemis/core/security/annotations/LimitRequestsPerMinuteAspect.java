@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.core.security.annotations;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.lang.reflect.Method;
-import java.util.Locale;
 import java.util.Optional;
 
 import org.aspectj.lang.JoinPoint;
@@ -14,7 +13,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import inet.ipaddr.IPAddress;
@@ -41,11 +39,8 @@ public class LimitRequestsPerMinuteAspect {
 
     private final RateLimitService rateLimitService;
 
-    private final RateLimitConfigurationService configurationService;
-
-    public LimitRequestsPerMinuteAspect(RateLimitService rateLimitService, RateLimitConfigurationService configurationService) {
+    public LimitRequestsPerMinuteAspect(RateLimitService rateLimitService) {
         this.rateLimitService = rateLimitService;
-        this.configurationService = configurationService;
     }
 
     /**
@@ -75,12 +70,7 @@ public class LimitRequestsPerMinuteAspect {
         if (annotation.perUser()) {
             Optional<String> login = SecurityUtils.getCurrentUserLogin();
             if (login.isPresent()) {
-                // An exempt address is not limited per user either
-                if (configurationService.isExempt(rateLimitService.resolveClientId())) {
-                    return;
-                }
-                // The login is lower-cased, so that the budget of a user cannot be split over spellings of the login name
-                rateLimitService.enforceBudget("user:" + login.get().toLowerCase(Locale.ROOT), annotation.type());
+                rateLimitService.enforceBudgetOfUser(login.get(), annotation.type());
                 return;
             }
         }

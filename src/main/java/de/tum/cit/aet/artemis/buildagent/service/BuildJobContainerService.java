@@ -133,6 +133,9 @@ public class BuildJobContainerService implements EnvironmentAware {
      */
     private static final String TESTING_DIR = "testing-dir";
 
+    /** Touched right before the build script runs, so that files that existed before the build can be told apart from its results. */
+    public static final String BUILD_START_MARKER_FILE = LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + "/.build-start";
+
     /**
      * Maximum number of retry attempts for tar archive operations (creation and retrieval).
      * Operations will be retried with exponential backoff before failing permanently.
@@ -345,6 +348,29 @@ public class BuildJobContainerService implements EnvironmentAware {
     }
 
     /**
+     * Records the moment right before the build script runs. Only result files written after it are collected, see {@link #moveResultsToSpecifiedDirectory}.
+     *
+     * @param containerId the id of the container that was populated with the repositories
+     */
+    public void markBuildStart(String containerId) {
+        int exitCode = executeDockerCommand(containerId, null, true, "touch", BUILD_START_MARKER_FILE);
+        if (exitCode != 0) {
+            throw new LocalCIException("Could not record the start of the build in container " + containerId);
+        }
+    }
+
+    /**
+     * Builds the command that removes the collected files that were not written by the build, which are those that are not newer than the build start marker.
+     * Folders are kept. Without a marker nothing is removed.
+     *
+     * @param resultsDirectory the folder the result files were moved to
+     * @return the shell command
+     */
+    public static String staleResultRemovalCommand(String resultsDirectory) {
+        return "if [ -e " + BUILD_START_MARKER_FILE + " ]; then find " + resultsDirectory + " -mindepth 1 ! -type d ! -newer " + BUILD_START_MARKER_FILE + " -delete; fi";
+    }
+
+    /**
      * Moves the generated result files to a specified directory so it can easily be retrieved
      *
      * @param containerId     the id of the container which generated the files
@@ -360,6 +386,10 @@ public class BuildJobContainerService implements EnvironmentAware {
             checkPath(sourcePath);
             command = "shopt -s globstar && mv " + sourcePath + " " + destinationPath;
             executeDockerCommand(containerId, null, true, "bash", "-c", command);
+        }
+        int exitCode = executeDockerCommand(containerId, null, true, "bash", "-c", staleResultRemovalCommand(destinationPath));
+        if (exitCode != 0) {
+            throw new LocalCIException("Could not prepare the result files in container " + containerId);
         }
     }
 

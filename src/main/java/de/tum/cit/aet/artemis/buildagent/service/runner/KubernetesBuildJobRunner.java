@@ -45,6 +45,7 @@ import org.springframework.stereotype.Component;
 
 import de.tum.cit.aet.artemis.buildagent.config.KubernetesBuildRunnerProperties;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
+import de.tum.cit.aet.artemis.buildagent.service.BuildJobContainerService;
 import de.tum.cit.aet.artemis.buildagent.service.BuildLogsMap;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.localci.exception.ImagePullException;
@@ -287,12 +288,17 @@ public class KubernetesBuildJobRunner implements BuildJobRunner {
         }
 
         ByteArrayOutputStream error = new ByteArrayOutputStream();
-        String command = "set -eu; tar --no-same-owner -xpf " + INPUT_ARCHIVE_FILE + " -C " + WORKSPACE_PATH + "; rm -f " + INPUT_ARCHIVE_FILE + "; chmod -R a+rwX "
-                + WORKSPACE_PATH + "; chmod +x " + WORKSPACE_PATH + "/script.sh; touch " + INPUT_READY_FILE;
+        String command = inputPreparationCommand();
         int exitCode = exec(podName, OutputStream.nullOutputStream(), error, Duration.ofSeconds(properties.resultCollectionTimeoutSeconds()), "sh", "-c", command);
         if (exitCode != 0) {
             throw new LocalCIException("Kubernetes helper could not unpack the build input archive: " + error.toString(StandardCharsets.UTF_8));
         }
+    }
+
+    static String inputPreparationCommand() {
+        // The marker is written last, right before the builder is released: only result files newer than it are collected.
+        return "set -eu; tar --no-same-owner -xpf " + INPUT_ARCHIVE_FILE + " -C " + WORKSPACE_PATH + "; rm -f " + INPUT_ARCHIVE_FILE + "; chmod -R a+rwX " + WORKSPACE_PATH
+                + "; chmod +x " + WORKSPACE_PATH + "/script.sh; touch " + BuildJobContainerService.BUILD_START_MARKER_FILE + "; touch " + INPUT_READY_FILE;
     }
 
     private Path collectResultArchive(String podName, BuildJobQueueItem buildJob) throws IOException {
@@ -335,6 +341,7 @@ public class KubernetesBuildJobRunner implements BuildJobRunner {
             // is expanded when its own loop starts, by which point an earlier loop has already moved those files away.
             command.append(" for source in ").append(resultPath).append("; do [ -e \"$source\" ] || continue; mv -- \"$source\" /var/tmp/results/; done;");
         }
+        command.append(' ').append(BuildJobContainerService.staleResultRemovalCommand("/var/tmp/results")).append(";");
         command.append(" tar -cpf - -C /var/tmp results");
         return command.toString();
     }

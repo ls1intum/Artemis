@@ -109,6 +109,7 @@ public class DockerBuildJobRunner implements BuildJobRunner {
                     preparedBuildJob.solutionRepository(), preparedBuildJob.auxiliaryRepositories().toArray(Path[]::new),
                     buildJob.repositoryInfo().auxiliaryRepositoryCheckoutDirectories(), buildConfig.programmingLanguage(), buildConfig.assignmentCheckoutPath(),
                     buildConfig.testCheckoutPath(), buildConfig.solutionCheckoutPath());
+            buildJobContainerService.markBuildStart(container.getId());
 
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Executing build script for build job " + buildJob.id() + " ~~~~~~~~~~~~~~~~~~~~");
             int exitCode = buildJobContainerService.runScriptInContainer(container.getId(), buildJob.id());

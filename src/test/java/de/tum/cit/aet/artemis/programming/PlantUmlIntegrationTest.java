@@ -10,6 +10,8 @@ import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -170,6 +172,24 @@ class PlantUmlIntegrationTest extends AbstractProgrammingIntegrationIndependentT
         assertThat(png[1]).as("PNG should have 'P' as second byte").isEqualTo((byte) 0x50);
         assertThat(png[2]).as("PNG should have 'N' as third byte").isEqualTo((byte) 0x4E);
         assertThat(png[3]).as("PNG should have 'G' as fourth byte").isEqualTo((byte) 0x47);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "!$count = 3", "  !while $count > 0", "!procedure $draw()", "!function $name()", "!foreach $item in $items", "!include other.puml",
+            "!define NAME value", "!IF %true()", "/'c'/!$count = 3", "/' a\n comment '/ !$count = 3", "\u00A0!$count = 3", "Alice -> Bob : /'\n!$count = 3\n'/" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void generateSvg_withUnsupportedDirective_isRefused(String directive) throws Exception {
+        final var paramMap = new LinkedMultiValueMap<String, String>();
+        paramMap.setAll(Map.of("plantuml", "@startuml\n" + directive + "\nclass Person\n@enduml"));
+        request.get("/api/programming/plantuml/svg", HttpStatus.BAD_REQUEST, String.class, paramMap);
+        request.get("/api/programming/plantuml/png", HttpStatus.BAD_REQUEST, byte[].class, paramMap);
+    }
+
+    @Test
+    void generateSvg_withPragmaAndExclamationMarkInText_actualRendering() throws Exception {
+        String svg = plantUmlService.generateSvg("@startuml\n!pragma layout smetana\n/' a comment '/\nclass Person\nnote right of Person : Hello!\n@enduml", false);
+
+        assertThat(svg).contains("<svg").contains("Person").doesNotContain("Syntax Error");
     }
 
     /**

@@ -229,7 +229,7 @@ public enum RateLimitType {
     QUIZ_BATCH_JOIN(10),
 
     /**
-     * Rate limit for the manual build of a programming exercise participation, which each time starts a build job.
+     * Rate limit for the manual build of a programming exercise participation and for commits of the online code editor, which each time start a build job.
      * It is counted per signed-in user, so users on one network address do not share it.
      * <p>
      * Default: 10 requests per minute per user, overridable with

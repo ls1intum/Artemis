@@ -11,15 +11,19 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.errors.CanceledException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -32,12 +36,14 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
+import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
@@ -427,7 +433,32 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
         when(repositoryService.savePreliminaryCodeEditorAccessLog(repository, user, PARTICIPATION_ID)).thenReturn(Optional.empty());
 
         assertThat(resource.commitChanges(PARTICIPATION_ID).getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(repositoryParticipationService).checkCommitBudgetElseThrow(PARTICIPATION_ID);
         verify(localVCPushProcessingService).processNewPush(eq(null), eq(repository), eq(user), any(), any(), eq(Optional.empty()), eq("commit-hash"));
+    }
+
+    @Test
+    void commitChanges_beyondTheBudgetOfTheUser_commitsNothing() throws Exception {
+        doThrow(new RateLimitExceededException(30)).when(repositoryParticipationService).checkCommitBudgetElseThrow(PARTICIPATION_ID);
+
+        assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> resource.commitChanges(PARTICIPATION_ID));
+        verify(repositoryService, never()).commitChanges(any(), any());
+    }
+
+    @Test
+    void updateParticipationFiles_withCommitBeyondTheBudgetOfTheUser_savesTheFilesAndCommitsNothing(@TempDir Path directory) throws Exception {
+        withAccessibleParticipation();
+        doThrow(new RateLimitExceededException(30)).when(repositoryParticipationService).checkCommitBudgetElseThrow(PARTICIPATION_ID);
+        Path savedFile = directory.resolve("Main.java");
+        FileUtils.writeStringToFile(savedFile.toFile(), "old", StandardCharsets.UTF_8);
+        when(gitService.getFileByName(repository, "Main.java")).thenReturn(Optional.of(new File(savedFile, repository)));
+        var submission = new FileSubmission();
+        submission.setFileName("Main.java");
+        submission.setFileContent("new");
+
+        assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> resource.updateParticipationFiles(PARTICIPATION_ID, List.of(submission), true));
+        assertThat(savedFile).hasContent("new");
+        verify(repositoryService, never()).commitChanges(any(), any());
     }
 
     @Test

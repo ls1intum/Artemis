@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import net.sourceforge.plantuml.FileFormat;
 import net.sourceforge.plantuml.FileFormatOption;
@@ -60,6 +61,9 @@ public class PlantUmlService {
     private static final Pattern THEME_DIRECTIVE = Pattern.compile("(?m)^\\s*!theme\\b");
 
     private static final Pattern PRAGMA_LAYOUT_DIRECTIVE = Pattern.compile("(?m)^\\s*!pragma\\s+layout\\b");
+
+    /** A preprocessor directive other than the selection of a theme or a pragma. Diagrams are plain descriptions; variables, includes, loops and procedures are not supported. */
+    private static final Pattern UNSUPPORTED_DIRECTIVE = Pattern.compile("(?i)^[\\s\\p{Z}\\uFEFF]*!(?!(?:theme|pragma)\\b)");
 
     private static final Pattern START_UML_DIRECTIVE = Pattern.compile("(?im)^\\s*@startuml\\b");
 
@@ -158,6 +162,10 @@ public class PlantUmlService {
         if (plantUml.length() > 10000) {
             throw new IllegalArgumentException("Cannot parse plantUml input longer than 10.000 characters");
         }
+        // Checked with and without block comments: a comment may precede a directive on its line, and what looks like a comment may not be one for the renderer.
+        if (containsUnsupportedDirective(plantUml) || containsUnsupportedDirective(removeBlockComments(plantUml))) {
+            throw new BadRequestAlertException("Only the directives !theme and !pragma are supported in a diagram", "plantUml", "unsupportedDirective");
+        }
 
         if (!THEME_DIRECTIVE.matcher(plantUml).find()) {
             // Apply Artemis theme (which includes Smetana pragma)
@@ -169,6 +177,27 @@ public class PlantUmlService {
             return injectAfterStartUml(plantUml, SMETANA_PRAGMA);
         }
         return plantUml;
+    }
+
+    /**
+     * Removes the block comments, which may precede a directive on the same line and may span lines. An unclosed comment is kept.
+     */
+    private static String removeBlockComments(String source) {
+        StringBuilder result = new StringBuilder(source.length());
+        int position = 0;
+        while (true) {
+            int start = source.indexOf("/'", position);
+            int end = start < 0 ? -1 : source.indexOf("'/", start + 2);
+            if (end < 0) {
+                return result.append(source, position, source.length()).toString();
+            }
+            result.append(source, position, start);
+            position = end + 2;
+        }
+    }
+
+    private static boolean containsUnsupportedDirective(String source) {
+        return source.lines().anyMatch(line -> UNSUPPORTED_DIRECTIVE.matcher(line).find());
     }
 
     private String injectAfterStartUml(final String plantUml, final String contentToInject) {
