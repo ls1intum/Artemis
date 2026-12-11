@@ -225,6 +225,19 @@ const routes: Routes = [
         canActivate: [UserRouteAccessService, featureToggleGuard(FeatureToggle.ExamSupervision)],
     },
     {
+        path: 'course-management/:courseId/exams/:examId/supervision/toilet-sign',
+        loadComponent: () => import('app/exam/manage/supervision/toilet-sign/toilet-sign-window.component').then((m) => m.ToiletSignWindowComponent),
+        data: {
+            authorities: IS_AT_LEAST_EDITOR,
+            pageTitle: 'artemisApp.examSupervision.toiletSign.title',
+            showSkeleton: false,
+            usesModuleBackground: false,
+            hidePageRibbon: true,
+            hideGlobalOverlays: true,
+        },
+        canActivate: [UserRouteAccessService, featureToggleGuard(FeatureToggle.ExamSupervision)],
+    },
+    {
         path: 'course-management',
         providers: [{ provide: COURSE_MANAGEMENT_EXTENSION_ROUTES, useValue: sharingCourseRoutes }, sharingExportProvider],
         loadChildren: () => import('./course/manage/course-management.route').then((m) => m.courseManagementRoutes),
