@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -57,9 +59,39 @@ class SourceArchiveTest {
     }
 
     @Test
+    void leavesOutFilesTheParserIgnoresAndKeepsTheDirectoriesOfTheSubmissions() throws Exception {
+        var sources = Files.createDirectory(temp.resolve("sources"));
+        var student = Files.createDirectories(sources.resolve("student/src"));
+        Files.writeString(student.resolve("Main.JAVA"), "class Main {}");
+        Files.writeString(student.resolve("icon.png"), "an image");
+        var resources = Files.createDirectory(sources.resolve("student/resources"));
+        for (int index = 0; index < 20; index++) {
+            Files.writeString(resources.resolve("sprite-" + index + ".png"), "an image");
+        }
+        var archive = temp.resolve("request.zip");
+        SourceArchive.pack(sources, archive, Long.MAX_VALUE, "JAVA");
+        try (var zip = new ZipFile(archive.toFile())) {
+            assertEquals(Set.of("student/", "student/src/", "student/src/Main.JAVA", "student/resources/"), zip.stream().map(ZipEntry::getName).collect(Collectors.toSet()));
+        }
+        // A language the archive does not know keeps every file, because it cannot tell what the parser reads
+        SourceArchive.pack(sources, archive, Long.MAX_VALUE, "UNKNOWN");
+        try (var zip = new ZipFile(archive.toFile())) {
+            assertEquals(25, zip.size());
+        }
+    }
+
+    @Test
+    void stopsAtTheDeadlineEvenWhenEveryFileIsLeftOut() throws Exception {
+        var sources = Files.createDirectory(temp.resolve("sources"));
+        Files.writeString(sources.resolve("notes.txt"), "notes");
+        var archive = temp.resolve("request.zip");
+        assertThrows(SourceArchive.DeadlineExceededException.class, () -> SourceArchive.pack(sources, archive, 0, "JAVA"));
+    }
+
+    @Test
     void distinguishesPreparationTimeoutFromOtherIoErrors() throws Exception {
         var sources = Files.createDirectory(temp.resolve("sources"));
-        Files.writeString(sources.resolve("submission"), "input");
+        Files.writeString(sources.resolve("Submission.java"), "input");
         var archive = temp.resolve("request.zip");
         SourceArchive.pack(sources, archive, Long.MAX_VALUE, "JAVA");
         assertThrows(SourceArchive.DeadlineExceededException.class, () -> SourceArchive.unpack(archive, temp.resolve("unpacked"), 0));
@@ -68,7 +100,7 @@ class SourceArchiveTest {
     @Test
     void rejectsInterruptedArchiveWrites() throws Exception {
         var sources = Files.createDirectory(temp.resolve("sources"));
-        Files.writeString(sources.resolve("submission.txt"), "A student submission");
+        Files.writeString(sources.resolve("Submission.java"), "A student submission");
         var archive = temp.resolve("request.zip");
         SourceArchive.pack(sources, archive, Long.MAX_VALUE, "JAVA");
         try (var file = new RandomAccessFile(archive.toFile(), "rw")) {
@@ -80,7 +112,7 @@ class SourceArchiveTest {
     @Test
     void rejectsOversizedSourcesBeforeReadingTheirContents() throws Exception {
         var sources = Files.createDirectory(temp.resolve("sources"));
-        try (var sparse = new RandomAccessFile(sources.resolve("large.bin").toFile(), "rw")) {
+        try (var sparse = new RandomAccessFile(sources.resolve("Large.java").toFile(), "rw")) {
             sparse.setLength(512L * 1024 * 1024 + 1);
         }
         var archive = temp.resolve("request.zip");

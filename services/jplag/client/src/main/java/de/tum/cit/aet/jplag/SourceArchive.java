@@ -74,6 +74,7 @@ public final class SourceArchive {
 
                 @Override
                 public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attributes) throws IOException {
+                    checkDeadline(expiration);
                     if (!dir.equals(sources)) {
                         if (dir.getFileName().toString().equalsIgnoreCase(".git")) {
                             return FileVisitResult.SKIP_SUBTREE;
@@ -87,22 +88,23 @@ public final class SourceArchive {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                    if (attributes.isRegularFile() && !file.getFileName().toString().equalsIgnoreCase(".git")) {
-                        String relative = sources.relativize(file).toString().replace(File.separatorChar, '/');
-                        if (relative.contains("\\") && !readsFile(language, file.getFileName().toString())) {
-                            return FileVisitResult.CONTINUE;
-                        }
+                    // Checked for every file, so that a tree of files that are all left out cannot outlive the deadline either
+                    checkDeadline(expiration);
+                    // The parser only reads the files of its language. Everything else, such as the images of a project, is left out, so that it does not count
+                    // towards the limits of the archive. This also leaves out a file whose path cannot be put into the archive, unless the parser would read it.
+                    if (attributes.isRegularFile() && !file.getFileName().toString().equalsIgnoreCase(".git") && readsFile(language, file.getFileName().toString())) {
                         requireSize(attributes.size(), MAX_BYTES - bytes);
                         add(file, false);
                     }
                     return FileVisitResult.CONTINUE;
                 }
             });
+            checkDeadline(expiration);
         }
     }
 
-    // Keep the suffixes used for otherwise unrepresentable source paths in sync with the pinned worker languages.
-    // Unknown languages conservatively retain every file for validation. Ordinary paths always round-trip unchanged.
+    // Keep the suffixes in sync with the pinned worker languages, ArchiveLanguageTest of the worker compares them.
+    // Unknown languages conservatively retain every file for validation.
     private static boolean readsFile(String language, String fileName) {
         var suffixes = fileExtensions(language);
         String normalized = fileName.toLowerCase(Locale.ROOT);
