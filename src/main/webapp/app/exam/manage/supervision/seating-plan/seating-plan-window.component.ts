@@ -70,6 +70,8 @@ export class SeatingPlanWindowComponent {
     /** Empty entries for the display's error state; the error state never renders the columns. */
     protected readonly noEntries: readonly ExamSupervisionSeatingPlanEntry[] = [];
 
+    /** Whether the window shows the loading state; a refetch after a reconnect keeps the current plan on screen. */
+    protected readonly showLoading = computed(() => this.loading() && this.plan() === undefined);
     /** The 1-based page index the display shows. */
     protected readonly pageIndex = computed(() => this.currentPage() + 1);
     /** The number of pages of the plan, `0` for an empty room. */
