@@ -75,8 +75,9 @@ deck can use the fullscreen mode of the browser.
 A deck is code that runs in the browser of every student, so Artemis treats it as untrusted.
 
 - **Access:** Only users who can see the unit receive the address of the deck. The address contains a signed token
-  that is valid for two to three hours. A student who loses access to the course cannot load new files once the
-  token has expired, and a new token is issued every time the page is opened. When you replace or remove the deck,
+  that is valid for two to three hours. Artemis asks for the address every time the page is opened, and everyone who
+  asks within the same hour gets the same token with the same end. A student who loses access to the course cannot
+  get a new address and cannot load files once the token has expired. When you replace or remove the deck,
   the old tokens stop working immediately. A later release date of the unit or a removed enrollment does not end links
   that were already issued before the token expires. The token names no user.
 - **Sandbox:** The server sends every file with a content security policy that sandboxes the page. Scripts run, but

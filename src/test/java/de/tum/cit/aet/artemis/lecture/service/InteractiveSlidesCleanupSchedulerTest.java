@@ -54,9 +54,7 @@ class InteractiveSlidesCleanupSchedulerTest {
 
     @AfterEach
     void restoreFileUploadPath() {
-        if (originalFileUploadPath != null) {
-            FilePathConverter.setFileUploadPath(originalFileUploadPath);
-        }
+        FilePathConverter.setFileUploadPath(originalFileUploadPath);
     }
 
     private Path version(long unitId, String version, Instant lastModified) throws IOException {
