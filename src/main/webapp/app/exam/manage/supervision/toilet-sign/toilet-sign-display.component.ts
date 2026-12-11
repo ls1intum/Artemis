@@ -2,8 +2,8 @@ import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
-import { faCircleMinus } from '@fortawesome/free-solid-svg-icons/faCircleMinus';
 import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -39,7 +39,7 @@ const STATUS_INSTRUCTION_KEYS: Record<ExamToiletSignGroupStatusEnum, string> = {
 const STATUS_ICONS: Record<ExamToiletSignGroupStatusEnum, IconDefinition> = {
     FREE: faCheck,
     OCCUPIED: faXmark,
-    CLOSED: faCircleMinus,
+    CLOSED: faBan,
 };
 
 /** The CSS class that maps the state to its status tokens. */
@@ -153,7 +153,7 @@ export class ToiletSignDisplayComponent {
     protected readonly actionDisabled = computed(() => this.offline() || this.pending());
 
     protected readonly faLock = faLock;
-    protected readonly faCircleMinus = faCircleMinus;
+    protected readonly faBan = faBan;
 
     /** Emits `FREE` unless the sign is already free or the switch is dead. */
     protected selectFree(): void {
