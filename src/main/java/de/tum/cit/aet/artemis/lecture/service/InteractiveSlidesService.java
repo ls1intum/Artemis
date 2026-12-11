@@ -61,6 +61,12 @@ public class InteractiveSlidesService {
      */
     public static final long MAX_REWRITTEN_FILE_BYTES = 16L * 1024 * 1024;
 
+    /**
+     * How often a file may contain the base path placeholder. The address that replaces it is many times longer, so without this limit a file full of placeholders would
+     * grow to hundreds of megabytes in memory each time it is served. The limit lets a file name every file of the largest bundle once.
+     */
+    public static final int MAX_BASE_PLACEHOLDERS_PER_FILE = 5_000;
+
     private static final int MAX_ENTRY_PATH_LENGTH = 200;
 
     private static final Pattern ENTRY_PATH = Pattern.compile("[A-Za-z0-9._~\\-]+(?:/[A-Za-z0-9._~\\-]+)*");
@@ -216,7 +222,8 @@ public class InteractiveSlidesService {
     }
 
     /**
-     * Replaces the base path placeholder of a file by the address the slides run at.
+     * Replaces the base path placeholder of a file by the address the slides run at. A file with more placeholders than an upload may have is returned as it is, so that
+     * the result stays small whatever the stored file contains.
      *
      * @param content  the content of a file that can contain the placeholder
      * @param basePath the address the slides run at, with a leading and a trailing slash
@@ -224,7 +231,14 @@ public class InteractiveSlidesService {
      */
     public static byte[] rewriteBasePath(byte[] content, String basePath) {
         String text = new String(content, StandardCharsets.UTF_8);
-        if (!text.contains(BASE_PLACEHOLDER)) {
+        int placeholders = 0;
+        for (int index = text.indexOf(BASE_PLACEHOLDER); index >= 0; index = text.indexOf(BASE_PLACEHOLDER, index + BASE_PLACEHOLDER.length())) {
+            placeholders++;
+            if (placeholders > MAX_BASE_PLACEHOLDERS_PER_FILE) {
+                return content;
+            }
+        }
+        if (placeholders == 0) {
             return content;
         }
         return text.replace(BASE_PLACEHOLDER, basePath).getBytes(StandardCharsets.UTF_8);

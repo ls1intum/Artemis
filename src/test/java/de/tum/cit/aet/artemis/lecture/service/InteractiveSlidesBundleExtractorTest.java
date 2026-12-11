@@ -268,6 +268,37 @@ class InteractiveSlidesBundleExtractorTest {
     }
 
     @Test
+    void refusesAScriptWithMoreBasePathsThanCanBeReplaced() throws IOException {
+        // Each placeholder becomes an address of a few hundred characters when the file is served, so a file full of them would use far more memory than its size
+        String script = (InteractiveSlidesBundleExtractor.BASE_PLACEHOLDER + "a.js\n").repeat(InteractiveSlidesService.MAX_BASE_PLACEHOLDERS_PER_FILE + 1);
+        Path archive = zip(files("index.html", INDEX, "assets/app.js", script));
+
+        assertThatThrownBy(() -> InteractiveSlidesBundleExtractor.extract(archive, target)).satisfies(thrown -> {
+            assertThat(errorKey(thrown)).isEqualTo("interactiveSlidesTooManyBasePaths");
+            assertThat(((BadRequestAlertException) thrown).getBody().getProperties()).containsEntry("params",
+                    Map.of("path", "assets/app.js", "limit", InteractiveSlidesService.MAX_BASE_PLACEHOLDERS_PER_FILE));
+        });
+    }
+
+    @Test
+    void acceptsAScriptWithAsManyBasePathsAsCanBeReplaced() throws IOException {
+        // The script is longer than the pieces it is read in, so placeholders are split between two pieces. A doubled slash before a placeholder must not hide it.
+        String script = ("/" + InteractiveSlidesBundleExtractor.BASE_PLACEHOLDER + "assets/a-long-file-name.js\n").repeat(InteractiveSlidesService.MAX_BASE_PLACEHOLDERS_PER_FILE);
+        assertThat(script.length()).isGreaterThan(2 * 64 * 1024);
+        Path archive = zip(files("index.html", INDEX, "assets/app.js", script));
+
+        assertThat(InteractiveSlidesBundleExtractor.extract(archive, target).fileCount()).isEqualTo(2);
+    }
+
+    @Test
+    void doesNotLimitBasePathsInAFileThatIsServedAsItIs() throws IOException {
+        String text = InteractiveSlidesBundleExtractor.BASE_PLACEHOLDER.repeat(InteractiveSlidesService.MAX_BASE_PLACEHOLDERS_PER_FILE + 1);
+        Path archive = zip(files("index.html", INDEX, "assets/notes.txt", text));
+
+        assertThat(InteractiveSlidesBundleExtractor.extract(archive, target).fileCount()).isEqualTo(2);
+    }
+
+    @Test
     void refusesAFileThatIsNotAZipArchive() throws IOException {
         Path notAZip = temp.resolve("deck.zip");
         FileUtils.writeStringToFile(notAZip.toFile(), "this is not an archive", StandardCharsets.UTF_8);
