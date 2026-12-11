@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.naming.InvalidNameException;
 import javax.naming.ldap.LdapName;
@@ -50,6 +51,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
@@ -68,6 +70,7 @@ import de.tum.cit.aet.artemis.programming.domain.OnlineIdeExperienceLevel;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTimelineUpdateDTO;
 import de.tum.cit.aet.artemis.programming.dto.ReopenDateChangeDTO;
 import de.tum.cit.aet.artemis.programming.dto.ReopenIndividualDueDateDTO;
 import de.tum.cit.aet.artemis.programming.dto.ReopenIndividualDueDatesDTO;
@@ -1391,9 +1394,51 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             try (var checkout = gitServiceSpy.getOrCheckoutRepository(repositoryUri, true, false)) {
                 assertThat(checkout.resolve("HEAD").name()).isEqualTo(liveHead);
             }
-            // Replacing the content resets to the head of the archive without fetching from the directory that is gone
+            // Discarding local changes resets to the head of the archive without fetching from the directory that is gone
+            Path trackedFile;
+            byte[] archivedContent;
+            try (var checkout = gitServiceSpy.getOrCheckoutRepository(repositoryUri, false, false); var files = Files.list(checkout.getLocalPath())) {
+                trackedFile = files.filter(Files::isRegularFile).findFirst().orElseThrow();
+                archivedContent = Files.readAllBytes(trackedFile);
+                FileUtils.writeStringToFile(trackedFile.toFile(), "an edit that was never committed", StandardCharsets.UTF_8);
+            }
             try (var checkout = gitServiceSpy.getOrCheckoutRepositoryDiscardingLocalChanges(repositoryUri, false)) {
                 assertThat(checkout.resolve("HEAD").name()).isEqualTo(liveHead);
+                assertThat(trackedFile).hasBinaryContent(archivedContent);
+            }
+            // The content of an archived repository cannot be replaced, and the replacement is not even started in the working copy
+            var replaced = new AtomicBoolean();
+            assertThatThrownBy(() -> gitServiceSpy.replaceWorkingCopyContent(repositoryUri, _ -> replaced.set(true))).isInstanceOf(AccessForbiddenException.class);
+            assertThat(replaced).isFalse();
+            assertThat(repositoryPath.getParent().toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testArchivedRepository_resetBringsAnOlderCheckoutToTheHeadOfTheArchive() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-archived-stale-checkout");
+            String projectKey = exercise.getProjectKey();
+            String testsSlug = projectKey.toLowerCase(Locale.ROOT) + "-tests";
+            Path repositoryPath = pathOf(projectKey, testsSlug);
+            var repositoryUri = new LocalVCRepositoryUri(localVCBaseUri, projectKey.toUpperCase(Locale.ROOT), testsSlug);
+
+            // The server checks the repository out, then a commit is pushed that the checkout never fetches, and the repository is archived
+            String checkedOutHead;
+            try (var checkout = gitServiceSpy.getOrCheckoutRepository(repositoryUri, false, false)) {
+                checkedOutHead = checkout.resolve("HEAD").name();
+            }
+            String pushedHead;
+            try (Git client = cloneRepository(instructor1.getLogin(), projectKey, testsSlug)) {
+                commitFile(client, "pushed-before-archiving.txt");
+                testPushSuccessful(client, instructor1.getLogin(), projectKey, testsSlug);
+                pushedHead = client.getRepository().resolve("HEAD").name();
+            }
+            assertThat(pushedHead).isNotEqualTo(checkedOutHead);
+            assertThat(RepositoryArchive.archive(repositoryPath)).isTrue();
+
+            try (var checkout = gitServiceSpy.getOrCheckoutRepositoryDiscardingLocalChanges(repositoryUri, false)) {
+                assertThat(checkout.resolve("HEAD").name()).isEqualTo(pushedHead);
+                assertThat(checkout.getLocalPath().resolve("pushed-before-archiving.txt")).exists();
             }
             assertThat(repositoryPath.getParent().toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
         }
@@ -1577,6 +1622,9 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             try (Git git = cloneRepository(instructor1.getLogin(), projectKey, prefix + "-tests")) {
                 commitFile(git, "after-reopen.txt");
                 testPushSuccessful(git, instructor1.getLogin(), projectKey, prefix + "-tests");
+                // The reopened repository has the commit, a push that is refused does not always throw
+                var testsUri = new LocalVCRepositoryUri(localVCBaseUri, projectKey.toUpperCase(Locale.ROOT), prefix + "-tests");
+                assertThat(bareGitRepositoryServiceSpy.getLastCommitHash(testsUri)).isEqualTo(git.getRepository().resolve("HEAD").name());
             }
         }
 
@@ -1603,6 +1651,35 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().plusDays(2), false), HttpStatus.OK)).isEqualTo(1);
 
             assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
+            // The tests repository follows the course end and not the due date of the exercise
+            assertThat(RepositoryArchive.isArchived(pathOf(projectKey, prefix + "-tests"))).isTrue();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testSavingTheTimeline_reopensTheGradedRepositoriesWithoutAReopenRequest() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-timeline");
+            String projectKey = exercise.getProjectKey();
+            String prefix = projectKey.toLowerCase(Locale.ROOT);
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            mockDockerClientForStudentBuild();
+            request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.CREATED);
+            String gradedSlug = prefix + "-" + student1.getLogin();
+            var reloaded = programmingExerciseRepository.findById(exercise.getId()).orElseThrow();
+            reloaded.setDueDate(ZonedDateTime.now().minusDays(60));
+            reloaded = programmingExerciseRepository.save(reloaded);
+            course.setEndDate(ZonedDateTime.now().minusDays(100));
+            course = courseRepository.save(course);
+            archiveAll(projectKey, List.of(gradedSlug, prefix + "-tests"));
+            userUtilService.changeUser(TEST_PREFIX + "instructor1");
+
+            // This is what saving the dates of several exercises at once sends, and what a variant group runs for each of its programming exercises
+            var timeline = new ProgrammingExerciseTimelineUpdateDTO(exercise.getId(), reloaded.getReleaseDate(), reloaded.getStartDate(), ZonedDateTime.now().plusDays(2),
+                    reloaded.getAssessmentType(), null, null, null);
+            request.put("/api/programming/programming-exercises/timeline", timeline, HttpStatus.OK);
+
+            assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
+            assertThat(RepositoryArchive.zipPath(pathOf(projectKey, gradedSlug))).doesNotExist();
             // The tests repository follows the course end and not the due date of the exercise
             assertThat(RepositoryArchive.isArchived(pathOf(projectKey, prefix + "-tests"))).isTrue();
         }
@@ -1653,10 +1730,15 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             var participation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class,
                     HttpStatus.CREATED);
             String gradedSlug = prefix + "-" + student1.getLogin();
+            // A second student, whose repository must stay archived
+            userUtilService.changeUser(TEST_PREFIX + "student2");
+            mockDockerClientForStudentBuild();
+            request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.CREATED);
+            String otherGradedSlug = prefix + "-" + student2.getLogin();
             var reloaded = programmingExerciseRepository.findById(exercise.getId()).orElseThrow();
             reloaded.setDueDate(ZonedDateTime.now().minusDays(60));
             programmingExerciseRepository.save(reloaded);
-            archiveAll(projectKey, List.of(gradedSlug));
+            archiveAll(projectKey, List.of(gradedSlug, otherGradedSlug));
             userUtilService.changeUser(TEST_PREFIX + "instructor1");
             String url = "/api/programming/programming-exercises/" + exercise.getId() + "/repository-archive/reopen-individual";
 
@@ -1665,6 +1747,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             var changes = new ReopenIndividualDueDatesDTO(List.of(new ReopenIndividualDueDateDTO(participation.id(), ZonedDateTime.now().plusDays(2))), false);
             assertThat(reopen(url, changes, HttpStatus.OK)).isEqualTo(1);
             assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
+            assertThat(RepositoryArchive.isArchived(pathOf(projectKey, otherGradedSlug))).isTrue();
         }
 
         @Test
