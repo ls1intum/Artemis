@@ -4070,6 +4070,54 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CourseBrowserData'}
+  /api/exam/courses/{courseId}/exams/{examId}/supervision:
+    get:
+      tags: [exam-supervision]
+      operationId: getSupervisionContext
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamSupervisionContext'}
+  /api/exam/courses/{courseId}/exams/{examId}/supervision/rooms/{roomId}/seating-plan:
+    get:
+      tags: [exam-supervision]
+      operationId: getSeatingPlan
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: examId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: roomId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: identifier
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [NAME, REGISTRATION_NUMBER, LOGIN]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExamSupervisionSeatingPlan'}
   /api/calendar/subscription-token:
     get:
       tags: [calendar]
@@ -7207,6 +7255,44 @@ components:
         missing: {type: integer, format: int32, description: Questions a build with
             the stored settings would add to the pool}
       required: [missing, planned]
+    ExamSupervisionContext:
+      type: object
+      properties:
+        examId: {type: integer, format: int64}
+        title: {type: string, minLength: 1}
+        startDate: {type: string, format: date-time}
+        endDate: {type: string, format: date-time}
+        rooms:
+          type: array
+          items: {$ref: '#/components/schemas/ExamSupervisionRoom'}
+      required: [examId, title]
+    ExamSupervisionRoom:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        roomNumber: {type: string, minLength: 1}
+        name: {type: string, minLength: 1}
+        building: {type: string, minLength: 1}
+        studentCount: {type: integer, format: int32}
+      required: [building, id, name, roomNumber]
+    ExamSupervisionSeatingPlan:
+      type: object
+      properties:
+        roomId: {type: integer, format: int64}
+        roomNumber: {type: string, minLength: 1}
+        roomName: {type: string, minLength: 1}
+        identifier:
+          type: string
+          enum: [NAME, REGISTRATION_NUMBER, LOGIN]
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/ExamSupervisionSeatingPlanEntry'}
+      required: [identifier, roomId, roomName, roomNumber]
+    ExamSupervisionSeatingPlanEntry:
+      type: object
+      properties:
+        label: {type: string}
+        seat: {type: string}
     CalendarEvent:
       type: object
       properties:

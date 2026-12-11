@@ -833,6 +833,18 @@ describe('NavbarComponent', () => {
             } as MockBreadcrumb);
         });
 
+        it('should translate the projector views breadcrumb of an exam', () => {
+            router.setUrl('/course-management/1/exams/2/supervision');
+
+            fixture.detectChanges();
+
+            expect(component.breadcrumbs().at(-1)).toEqual({
+                label: 'artemisApp.examSupervision.title',
+                translate: true,
+                uri: '/course-management/1/exams/2/supervision/',
+            } as MockBreadcrumb);
+        });
+
         it('should translate the Athena settings breadcrumb', () => {
             router.setUrl('/course-management/1/athena-settings');
 

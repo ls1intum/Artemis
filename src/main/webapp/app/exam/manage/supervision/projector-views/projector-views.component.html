@@ -1,0 +1,58 @@
+<div *titleBarTitle class="projector-views-title">
+    <h5 class="projector-views-title-text">{{ 'artemisApp.examSupervision.title' | artemisTranslate }}</h5>
+</div>
+
+<ng-template titleBarActions>
+    <div class="projector-views-room">
+        <label class="projector-views-room-label" for="supervisionRoom">{{ 'artemisApp.examSupervision.yourRoom' | artemisTranslate }}</label>
+        @if (showLoading() || rooms().length > 0) {
+            <tumaet-ui-select
+                class="projector-views-room-select"
+                data-testid="supervision-room-select"
+                inputId="supervisionRoom"
+                [options]="roomOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [ngModel]="selectedRoomId()"
+                [ngModelOptions]="{ standalone: true }"
+                [disabled]="loading()"
+                (selectionChange)="selectRoom($event)"
+            />
+        }
+    </div>
+</ng-template>
+
+@if (showLoading()) {
+    <div class="projector-views-state" data-testid="projector-views-loading">
+        <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" />
+    </div>
+} @else if (loadError()) {
+    <tumaet-ui-empty-state class="projector-views-state" data-testid="projector-views-error" variant="plain" [title]="loadErrorTitleKey() | artemisTranslate">
+        @if (loadError() === 'generic' && courseId() !== undefined && examId() !== undefined) {
+            <ng-template tumAetUiEmptyStateActions>
+                <button type="button" tumAetUiButton data-testid="projector-views-retry" (click)="retry()">
+                    {{ 'artemisApp.examSupervision.retry' | artemisTranslate }}
+                </button>
+            </ng-template>
+        }
+    </tumaet-ui-empty-state>
+} @else if (rooms().length === 0) {
+    <tumaet-ui-empty-state
+        class="projector-views-state"
+        data-testid="projector-views-no-rooms"
+        variant="plain"
+        [title]="'artemisApp.examSupervision.noRooms.title' | artemisTranslate"
+        [description]="'artemisApp.examSupervision.noRooms.description' | artemisTranslate"
+    />
+} @else {
+    @if (disconnected()) {
+        <p class="projector-views-offline" data-testid="projector-views-offline">
+            {{ 'artemisApp.examSupervision.seatingPlan.offline' | artemisTranslate }}
+        </p>
+    }
+    @if (selectedRoom(); as room) {
+        <div class="projector-views-cards">
+            <jhi-seating-plan-card [courseId]="courseId()!" [examId]="examId()!" [room]="room" [offline]="disconnected()" />
+        </div>
+    }
+}

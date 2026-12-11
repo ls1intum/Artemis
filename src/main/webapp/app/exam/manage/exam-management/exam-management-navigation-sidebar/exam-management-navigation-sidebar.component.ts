@@ -7,6 +7,7 @@ import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/c
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
+import { faDisplay } from '@fortawesome/free-solid-svg-icons/faDisplay';
 import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faFlaskVial } from '@fortawesome/free-solid-svg-icons/faFlaskVial';
 import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
@@ -23,6 +24,8 @@ import { SidebarSubpageItem } from 'app/exam/manage/exam-management/exam-managem
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { Course } from 'app/course/shared/entities/course.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { FeatureToggleHideDirective } from 'app/foundation/feature-toggle/feature-toggle-hide.directive';
+import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
@@ -41,6 +44,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
         SidebarSubpageItem,
         ArtemisTranslatePipe,
         TranslateDirective,
+        FeatureToggleHideDirective,
         TumAetUiTooltipDirective,
     ],
 })
@@ -50,6 +54,7 @@ export class ExamManagementNavigationSidebarComponent {
 
     protected readonly isRealExam = isRealExam;
     protected readonly ExamMode = ExamMode;
+    protected readonly FeatureToggle = FeatureToggle;
 
     readonly isCollapsed = input<boolean>(false);
 
@@ -69,6 +74,7 @@ export class ExamManagementNavigationSidebarComponent {
     readonly faEye = faEye;
     readonly faFlaskVial = faFlaskVial;
     readonly faClipboard = faClipboard;
+    readonly faDisplay = faDisplay;
     readonly faGraduationCap = faGraduationCap;
     readonly faVial = faVial;
 

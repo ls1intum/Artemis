@@ -1,0 +1,136 @@
+@if (error()) {
+    <section class="seating-plan-state" data-testid="seating-plan-error">
+        <p class="seating-plan-state-message">{{ errorMessageKey() | artemisTranslate }}</p>
+        <a class="seating-plan-back" data-testid="seating-plan-back" routerLink="..">
+            {{ 'artemisApp.examSupervision.projector.back' | artemisTranslate }}
+        </a>
+    </section>
+} @else if (!hasPlan()) {
+    <section class="seating-plan-state" data-testid="seating-plan-empty">
+        <p class="seating-plan-state-message">{{ 'artemisApp.examSupervision.projector.emptyTitle' | artemisTranslate }}</p>
+        <a class="seating-plan-back" data-testid="seating-plan-back" routerLink="..">
+            {{ 'artemisApp.examSupervision.projector.back' | artemisTranslate }}
+        </a>
+    </section>
+} @else {
+    @if (offline()) {
+        <p class="seating-plan-offline" data-testid="seating-plan-offline" role="status">
+            {{ 'artemisApp.examSupervision.projector.offline' | artemisTranslate }}
+        </p>
+    }
+
+    <header class="seating-plan-header" data-testid="seating-plan-header">
+        <div class="seating-plan-header-titles">
+            <span class="seating-plan-header-subtitle">{{ 'artemisApp.examSupervision.seatingPlan.title' | artemisTranslate }} · {{ roomNumber() }}</span>
+            <span class="seating-plan-header-title" data-testid="seating-plan-title">
+                @if (examTitle()) {
+                    {{ examTitle() }} ·
+                }
+                {{ roomName() }}
+            </span>
+        </div>
+        <div class="seating-plan-header-end">
+            @if (pageRange(); as range) {
+                <div class="seating-plan-range" data-testid="seating-plan-range">
+                    <span class="seating-plan-range-label">{{ rangeLabelKey() | artemisTranslate }}</span>
+                    <span class="seating-plan-range-value">{{ range }}</span>
+                </div>
+            }
+            <div class="seating-plan-header-meta">
+                <span class="seating-plan-page" data-testid="seating-plan-page">
+                    {{ 'artemisApp.examSupervision.projector.page' | artemisTranslate: { page: pageIndex(), pages: pageCount() } }}
+                </span>
+                @if (pageCount() > 1) {
+                    <tumaet-ui-progress-bar
+                        class="seating-plan-progress"
+                        data-testid="seating-plan-progress"
+                        [class.seating-plan-progress-instant]="paused() || progress() === 0"
+                        [value]="progress() * 100"
+                        [showValue]="false"
+                        [ariaLabel]="'artemisApp.examSupervision.projector.progress' | artemisTranslate"
+                    />
+                }
+            </div>
+        </div>
+    </header>
+
+    <main class="seating-plan-main">
+        @for (column of columns(); track $index) {
+            <div class="seating-plan-column" data-testid="seating-plan-column">
+                <div class="seating-plan-column-header">
+                    <span class="seating-plan-column-label">{{ identifierLabelKey() | artemisTranslate }}</span>
+                    <span class="seating-plan-column-seat">{{ 'artemisApp.examSupervision.projector.seat' | artemisTranslate }}</span>
+                </div>
+                @for (entry of column; track $index) {
+                    <div class="seating-plan-row" data-testid="seating-plan-row">
+                        <span class="seating-plan-identifier">{{ entry.label || '—' }}</span>
+                        <span class="seating-plan-seat" data-testid="seating-plan-seat">{{ entry.seat || '—' }}</span>
+                    </div>
+                }
+            </div>
+        }
+    </main>
+
+    <footer class="seating-plan-footer" data-testid="seating-plan-footer">
+        <span class="seating-plan-sort-note" data-testid="seating-plan-sort-note">
+            {{ sortNoteKey() | artemisTranslate }}
+            @if (pageCount() > 1) {
+                · {{ 'artemisApp.examSupervision.projector.turnsAutomatically' | artemisTranslate }}
+            }
+        </span>
+        <div class="seating-plan-footer-meta">
+            @if (nextPageHint(); as hint) {
+                <span class="seating-plan-next" data-testid="seating-plan-next-hint">
+                    {{ 'artemisApp.examSupervision.projector.nextHint' | artemisTranslate: { range: hint } }}
+                </span>
+            }
+            <div
+                class="seating-plan-controls"
+                data-testid="seating-plan-controls"
+                role="group"
+                [attr.aria-label]="'artemisApp.examSupervision.projector.controls' | artemisTranslate"
+            >
+                <button
+                    type="button"
+                    tumAetUiButton
+                    variant="outlined"
+                    severity="secondary"
+                    class="seating-plan-control"
+                    data-testid="seating-plan-previous"
+                    [attr.aria-label]="'artemisApp.examSupervision.projector.previous' | artemisTranslate"
+                    [disabled]="offline()"
+                    (click)="previous.emit()"
+                >
+                    <fa-icon [icon]="faChevronLeft" />
+                </button>
+                <button
+                    type="button"
+                    tumAetUiButton
+                    variant="outlined"
+                    severity="secondary"
+                    class="seating-plan-control"
+                    data-testid="seating-plan-pause"
+                    [attr.aria-label]="(paused() ? 'artemisApp.examSupervision.projector.resume' : 'artemisApp.examSupervision.projector.pause') | artemisTranslate"
+                    [attr.aria-pressed]="paused()"
+                    [disabled]="offline()"
+                    (click)="togglePause.emit()"
+                >
+                    <fa-icon [icon]="paused() ? faPlay : faPause" />
+                </button>
+                <button
+                    type="button"
+                    tumAetUiButton
+                    variant="outlined"
+                    severity="secondary"
+                    class="seating-plan-control"
+                    data-testid="seating-plan-next"
+                    [attr.aria-label]="'artemisApp.examSupervision.projector.next' | artemisTranslate"
+                    [disabled]="offline()"
+                    (click)="next.emit()"
+                >
+                    <fa-icon [icon]="faChevronRight" />
+                </button>
+            </div>
+        </div>
+    </footer>
+}

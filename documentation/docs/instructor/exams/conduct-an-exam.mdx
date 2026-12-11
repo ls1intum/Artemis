@@ -2,7 +2,7 @@
 id: conduct-an-exam
 title: Conduct an Exam
 sidebar_label: Conduct an Exam
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-11
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -43,3 +43,24 @@ sitting the exam — so the correction reaches people who have already read the 
 ## Announcements
 
 Open the announcement dialog from the exam management page to send an announcement to students. The dialog also lists earlier exam-wide announcements with their timestamps, so organizers can check what has already been communicated. The history reloads after an announcement is sent and remains available when the dialog is reopened.
+
+## Projector Views
+
+Open **Projector Views** in the sidebar of an exam to show a room's seating plan on a projector. The entry is available
+to editors and instructors. Choose the room you supervise under **Your room** — Artemis remembers it per exam — then
+pick the identifier (**Name**, **Matriculation number** or **TUM ID**) and the seconds each page stays on screen.
+**Open seating plan** opens the plan in its own window, and opening another room of the same exam reuses that window.
+The button is disabled while the room has no students or while the connection to Artemis is lost.
+
+<Callout variant={CalloutVariant.info}>
+
+  The page requires the **Exam supervision** feature toggle, which an administrator enables under Server
+  Administration, Feature Toggles. While it is off, the sidebar entry is hidden and the page cannot be opened.
+
+</Callout>
+
+The plan turns its pages automatically and wraps from the last page back to the first. **Previous page** and **Next
+page** turn immediately and restart the countdown, **Pause** stops it until you choose **Resume**, and the countdown
+also pauses while the window is hidden or the connection is lost. When the connection returns, the plan reloads and
+stays paused. It is a snapshot of the plan: after seat assignments change, reopen or reload the window to show the
+new plan.

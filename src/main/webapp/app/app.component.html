@@ -17,10 +17,12 @@
     } @else {
         <router-outlet />
     }
-    <jhi-course-notification-popup-overlay />
+    @if (!hideGlobalOverlays()) {
+        <jhi-course-notification-popup-overlay />
+    }
     <!-- Only a signed-in user can ask for the popup. It is created when a request to open it arrives (the service keeps the request until the popup exists),
          and its code is prefetched when the browser is idle, so that a visitor of the sign-in page never loads it. -->
-    @if (isAuthenticated()) {
+    @if (isAuthenticated() && !hideGlobalOverlays()) {
         @defer (when isLlmSelectionModalOpen(); prefetch on idle) {
             <jhi-llm-selection-modal />
         } @error {
@@ -28,7 +30,9 @@
             <jhi-llm-selection-load-error />
         }
     }
-    <jhi-user-nudge-host />
+    @if (!hideGlobalOverlays()) {
+        <jhi-user-nudge-host />
+    }
     @if (showSkeleton() && !isShownViaLti()) {
         @if (isTestRunExam() || !isExamStarted()) {
             <jhi-footer />

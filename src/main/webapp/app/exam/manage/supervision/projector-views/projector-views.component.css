@@ -1,0 +1,56 @@
+:host {
+    display: block;
+}
+
+.projector-views-title {
+    display: flex;
+    align-items: center;
+}
+
+.projector-views-title-text {
+    margin: 0;
+}
+
+.projector-views-room {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.projector-views-room-label {
+    margin: 0;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/**
+ * The select sizes itself from its content, so an empty option list collapsed the trigger to its chevron and the
+ * option panel to the same width ("No item available" wrapping over three lines). A minimum width keeps the control
+ * readable while the context loads and whenever the room labels are short.
+ */
+.projector-views-room-select {
+    min-width: 18rem;
+    max-width: 24rem;
+}
+
+.projector-views-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 0;
+}
+
+.projector-views-offline {
+    margin: 0 0 16px;
+    padding: 12px 16px;
+    border-radius: 6px;
+    background: var(--tumaet-ui-state-warning);
+    color: var(--tumaet-ui-state-warning-contrast);
+    font-weight: 600;
+}
+
+.projector-views-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 480px));
+    gap: 16px;
+}

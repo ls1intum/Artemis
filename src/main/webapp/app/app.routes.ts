@@ -8,6 +8,8 @@ import { navbarRoute } from 'app/core/navbar/navbar.route';
 import { errorRoute } from 'app/core/layouts/error/error.route';
 import { PasskeyAuthenticationGuard } from 'app/core/auth/passkey-authentication-guard/passkey-authentication.guard';
 import { AccountService } from 'app/core/auth/account.service';
+import { featureToggleGuard } from 'app/foundation/feature-toggle/feature-toggle.guard';
+import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 
 const LAYOUT_ROUTES: Routes = [navbarRoute, ...errorRoute];
 
@@ -208,6 +210,19 @@ const routes: Routes = [
         path: 'course-management',
         pathMatch: 'full',
         redirectTo: 'courses',
+    },
+    {
+        path: 'course-management/:courseId/exams/:examId/supervision/seating-plan',
+        loadComponent: () => import('app/exam/manage/supervision/seating-plan/seating-plan-window.component').then((m) => m.SeatingPlanWindowComponent),
+        data: {
+            authorities: IS_AT_LEAST_EDITOR,
+            pageTitle: 'artemisApp.examSupervision.seatingPlan.title',
+            showSkeleton: false,
+            usesModuleBackground: false,
+            hidePageRibbon: true,
+            hideGlobalOverlays: true,
+        },
+        canActivate: [UserRouteAccessService, featureToggleGuard(FeatureToggle.ExamSupervision)],
     },
     {
         path: 'course-management',

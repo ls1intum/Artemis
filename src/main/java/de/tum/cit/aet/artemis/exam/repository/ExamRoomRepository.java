@@ -144,6 +144,28 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
     Set<ExamRoom> findAllByExamId(@Param("examId") long examId);
 
     /**
+     * Returns the basic information of the rooms assigned to an exam, without their seats.
+     *
+     * @param examId the id of the exam
+     * @return the basic information of every room assigned to the exam
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.room.ExamRoomForDistributionDTO(
+                er.id,
+                er.roomNumber,
+                er.alternativeRoomNumber,
+                er.name,
+                er.alternativeName,
+                er.building
+            )
+            FROM ExamRoom er
+                JOIN ExamRoomExamAssignment erea
+                ON er.id = erea.examRoom.id
+            WHERE erea.exam.id = :examId
+            """)
+    Set<ExamRoomForDistributionDTO> findAllForDistributionByExamId(@Param("examId") long examId);
+
+    /**
      * Finds the exam room connected to the given exam ID with the specified room number, including its layout strategies.
      *
      * @param examId     The exam id
