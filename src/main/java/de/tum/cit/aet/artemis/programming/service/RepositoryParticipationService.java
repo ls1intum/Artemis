@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.io.IOException;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -20,7 +19,6 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
@@ -61,8 +59,6 @@ public class RepositoryParticipationService {
 
     private final RateLimitService rateLimitService;
 
-    private final RateLimitConfigurationService rateLimitConfigurationService;
-
     /**
      * Constructor for the RepositoryParticipationService.
      *
@@ -74,13 +70,11 @@ public class RepositoryParticipationService {
      * @param repositoryService               the repository service used to read file contents
      * @param programmingSubmissionRepository the programming submission repository
      * @param rateLimitService                the service that counts the commits of a user
-     * @param rateLimitConfigurationService   the service that knows the exempt addresses
      */
     public RepositoryParticipationService(ParticipationRepository participationRepository, GitService gitService, UserRepository userRepository,
             RepositoryAccessService repositoryAccessService, ProgrammingExerciseRepository programmingExerciseRepository, RepositoryService repositoryService,
-            ProgrammingSubmissionRepository programmingSubmissionRepository, RateLimitService rateLimitService, RateLimitConfigurationService rateLimitConfigurationService) {
+            ProgrammingSubmissionRepository programmingSubmissionRepository, RateLimitService rateLimitService) {
         this.rateLimitService = rateLimitService;
-        this.rateLimitConfigurationService = rateLimitConfigurationService;
         this.participationRepository = participationRepository;
         this.gitService = gitService;
         this.userRepository = userRepository;
@@ -187,9 +181,6 @@ public class RepositoryParticipationService {
         if (participationRepository.findById(participationId).filter(participation -> !(participation instanceof ProgrammingExerciseStudentParticipation)).isPresent()) {
             return;
         }
-        if (rateLimitConfigurationService.isExempt(rateLimitService.resolveClientId())) {
-            return;
-        }
-        rateLimitService.enforceBudget("user:" + userRepository.getCurrentUserLogin().toLowerCase(Locale.ROOT), RateLimitType.PROGRAMMING_BUILD_TRIGGER);
+        rateLimitService.enforceBudgetOfUser(userRepository.getCurrentUserLogin(), RateLimitType.PROGRAMMING_BUILD_TRIGGER);
     }
 }
