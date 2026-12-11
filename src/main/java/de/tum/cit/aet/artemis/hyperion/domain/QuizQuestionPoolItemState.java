@@ -27,5 +27,10 @@ public enum QuizQuestionPoolItemState {
     FAILED_GENERATION,
 
     /** Filtering failed permanently; terminal unless the failure was transient. */
-    FAILED_FILTER
+    FAILED_FILTER,
+    /**
+     * Given up after a second build without a usable question; terminal. The item keeps its place in its cell, so the planner does not create
+     * it again, but it is neither planned nor used. A change of its unit's material deletes it with the unit's other unedited items.
+     */
+    ABANDONED
 }

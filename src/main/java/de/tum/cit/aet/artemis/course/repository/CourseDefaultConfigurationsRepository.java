@@ -259,7 +259,7 @@ public interface CourseDefaultConfigurationsRepository {
     @Transactional // ok because of the insert
     @Query(value = """
             INSERT INTO hyperion_course_settings (course_id, settings)
-                VALUES (:courseId, '{"poolGenerationEnabled":false,"singleChoiceQuestionsPerLectureUnit":12,"multipleChoiceEnabled":false,"multipleChoiceQuestionsPerLectureUnit":12,"multipleChoiceMinCorrectOptions":1,"multipleChoiceMaxCorrectOptions":4,"easyPercent":20,"mediumPercent":50,"hardPercent":30,"transcriptsEnabled":false,"visualAnalysisEnabled":false}')
+                VALUES (:courseId, '{"poolGenerationEnabled":false,"singleChoiceQuestionsPerTenSlides":10,"multipleChoiceEnabled":false,"multipleChoiceQuestionsPerTenSlides":10,"multipleChoiceMinCorrectOptions":1,"multipleChoiceMaxCorrectOptions":4,"easyPercent":20,"mediumPercent":50,"hardPercent":30,"transcriptsEnabled":false,"visualAnalysisEnabled":false}')
             """, nativeQuery = true)
     void initializeHyperionCourseSettings(@Param("courseId") long courseId);
 }

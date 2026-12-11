@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.llm.LlmTestCatalog.preset;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -26,7 +27,10 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -77,6 +81,8 @@ class LlmClientServiceTest {
 
     private volatile String chatResponse = RESPONSE;
 
+    private volatile String errorBody = "{\"error\":\"provider unavailable\"}";
+
     private HttpServer server;
 
     private LlmClientService factory;
@@ -106,7 +112,7 @@ class LlmClientServiceTest {
                 }
                 Integer next = statusCodes.poll();
                 int status = next == null ? 200 : next;
-                String json = status >= 400 ? "{\"error\":\"provider unavailable\"}" : uri.getPath().endsWith("/responses") ? chatResponse : EMBEDDINGS;
+                String json = status >= 400 ? errorBody : uri.getPath().endsWith("/responses") ? chatResponse : EMBEDDINGS;
                 byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.getResponseHeaders().set("Retry-After", retryAfter);
@@ -203,6 +209,63 @@ class LlmClientServiceTest {
                 {"type":"function_call_output","call_id":"call-1","output":"found"}
                 """));
         assertThat(input).isEqualTo(expected);
+    }
+
+    @Test
+    void structuredOutputOptionsSendTheSchemaAsTextFormatWithThePresetsOptions() {
+        var preset = new Preset("main", "Qwen/Qwen3.8-27B", Api.RESPONSES, null, 0.2, null, null, null, 100, null, null);
+        var service = service(Map.of("main", endpoint(EndpointType.OPENAI, "/v1", "secret")), Map.of("local", preset));
+        String schema = """
+                {"type":"object","additionalProperties":false,"required":["answer"],"properties":{"answer":{"type":"string"}}}""";
+
+        service.chatClient("local").prompt("Hello").options(service.structuredOutputOptions("local", schema)).call().chatResponse();
+
+        assertThat(requests).singleElement().satisfies(request -> {
+            assertThat(request.body().get("model").asString()).isEqualTo("Qwen/Qwen3.8-27B");
+            assertThat(request.body().get("temperature").asDouble()).isEqualTo(0.2);
+            assertThat(request.body().get("max_output_tokens").asInt()).isEqualTo(100);
+            JsonNode format = request.body().get("text").get("format");
+            assertThat(format.get("type").asString()).isEqualTo("json_schema");
+            assertThat(format.get("schema")).isEqualTo(new JsonMapper().readTree(schema));
+            assertThat(format.get("strict").asBoolean()).isTrue();
+        });
+    }
+
+    @Test
+    void aRefusedStructuredOutputIsToldApartFromOtherFailures() {
+        var service = service(Map.of("main", endpoint(EndpointType.OPENAI, "/v1", "secret")), Map.of("local", preset("main", "Qwen/Qwen3.8-27B", Api.RESPONSES)));
+        var options = service.structuredOutputOptions("local", "{\"type\":\"object\"}");
+
+        Throwable refusedSchema = failedCall(service, options,
+                "{\"object\":\"error\",\"message\":\"The provided JSON schema contains features not supported by xgrammar.\",\"type\":\"BadRequestError\",\"code\":400}");
+        Throwable refusedFormat = failedCall(service, options,
+                "{\"error\":{\"message\":\"text.format is not supported\",\"type\":\"invalid_request_error\",\"param\":\"text.format\",\"code\":null}}");
+        Throwable tooLong = failedCall(service, options,
+                "{\"error\":{\"message\":\"This model's maximum context length is 32768 tokens.\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":null}}");
+
+        assertThat(LlmClientService.isStructuredOutputRejection(refusedSchema)).isTrue();
+        assertThat(LlmClientService.isStructuredOutputRejection(refusedFormat)).isTrue();
+        assertThat(LlmClientService.isStructuredOutputRejection(tooLong)).isFalse();
+        assertThat(LlmClientService.isStructuredOutputRejection(new IllegalStateException("schema"))).isFalse();
+    }
+
+    @Test
+    void userImagesAreSentAsInputImagesAfterTheText() {
+        var service = service(Map.of("main", endpoint(EndpointType.OPENAI, "/v1", "secret")), Map.of("vision", preset("main", "Qwen/Qwen3.8-27B", Api.RESPONSES)));
+
+        service.chatClient("vision").prompt().user(user -> user.text("Describe the figure.").media(MimeTypeUtils.IMAGE_JPEG, new ByteArrayResource(new byte[] { 1, 2, 3 }))).call()
+                .chatResponse();
+
+        assertThat(requests.getFirst().body().get("input")).isEqualTo(new JsonMapper().readTree("""
+                [{"type":"message","role":"user","content":[{"type":"input_text","text":"Describe the figure."},{"type":"input_image","image_url":"data:image/jpeg;base64,AQID"}]}]
+                """));
+    }
+
+    /** Lets the provider answer the next call with HTTP 400 and the given body, and returns what the call throws. */
+    private Throwable failedCall(LlmClientService service, ChatOptions.Builder<?> options, String body) {
+        errorBody = body;
+        statusCodes.add(400);
+        return catchThrowable(() -> service.chatClient("local").prompt("Hello").options(options).call().chatResponse());
     }
 
     private ChatModel responsesModel() {

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- A quiz pool question assesses one or several competencies, which the generator names among those linked to the question's lecture unit,
+         instead of the one competency its cell was planned for. Deleting a competency removes it from the questions that assess it; the questions
+         stay. Every existing item keeps the competency it was planned for. The legacy column competency_id is no longer written: it stays,
+         nullable, so that the previous version can still read the pool after a rollback, until a later release drops it, and since it may name a
+         competency the item no longer assesses, deleting that competency clears the column instead of deleting the item. -->
+    <changeSet id="20261205193624-01-create-quiz-question-pool-item-competency" author="reyers">
+        <createTable tableName="quiz_question_pool_item_competency">
+            <column name="item_id" type="bigint">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_quiz_question_pool_item_competency"/>
+            </column>
+            <column name="competency_id" type="bigint">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_quiz_question_pool_item_competency"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseColumnNames="item_id" baseTableName="quiz_question_pool_item_competency"
+                                 constraintName="fk_quiz_question_pool_item_competency_item_id" referencedColumnNames="id"
+                                 referencedTableName="quiz_question_pool_item" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <addForeignKeyConstraint baseColumnNames="competency_id" baseTableName="quiz_question_pool_item_competency"
+                                 constraintName="fk_quiz_question_pool_item_competency_competency_id" referencedColumnNames="id"
+                                 referencedTableName="competency" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <createIndex indexName="idx_quiz_question_pool_item_competency_competency_id" tableName="quiz_question_pool_item_competency">
+            <column name="competency_id"/>
+        </createIndex>
+        <sql>
+            INSERT INTO quiz_question_pool_item_competency (item_id, competency_id)
+            SELECT id, competency_id FROM quiz_question_pool_item WHERE competency_id IS NOT NULL
+        </sql>
+        <dropNotNullConstraint tableName="quiz_question_pool_item" columnName="competency_id" columnDataType="bigint"/>
+        <dropForeignKeyConstraint baseTableName="quiz_question_pool_item" constraintName="fk_quiz_question_pool_item_competency_id"/>
+        <addForeignKeyConstraint baseColumnNames="competency_id" baseTableName="quiz_question_pool_item" constraintName="fk_quiz_question_pool_item_competency_id"
+                                 referencedColumnNames="id" referencedTableName="competency" onDelete="SET NULL" onUpdate="RESTRICT"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="quiz_question_pool_item" constraintName="fk_quiz_question_pool_item_competency_id"/>
+            <addForeignKeyConstraint baseColumnNames="competency_id" baseTableName="quiz_question_pool_item" constraintName="fk_quiz_question_pool_item_competency_id"
+                                     referencedColumnNames="id" referencedTableName="competency" onDelete="CASCADE" onUpdate="RESTRICT"/>
+            <dropTable tableName="quiz_question_pool_item_competency"/>
+        </rollback>
+    </changeSet>
+
+    <!-- What a build records about a quiz pool question and a lecture unit. Questions generated before stay without the first three.
+         - tested_lines: the IDs of the material lines the question tests, as the generator names them, such as ["p4.2", "p4.3"];
+         - section_first_page, section_last_page: the first and last page (or paragraph of a text) of the section of its lecture unit the question
+           was generated on; a build counts a question for the section that holds most of its tested lines and, when it tests no line of the
+           material, for the section that holds the middle of this one;
+         - failed_builds: the builds that ended the item without a usable question; the next build gives such an item fresh attempts once, and
+           after its second such build the item is given up (state ABANDONED) and keeps its place, so the planner does not create it again;
+         - slide_count: the number of slides of a lecture unit's material that the pool sizes the unit's questions by, the pages of its numbered
+           material or the paragraphs of a text; NULL until a build or the plan counts it, and again after the unit lost its material. -->
+    <changeSet id="20261205193624-02-add-quiz-question-pool-generation-columns" author="reyers">
+        <addColumn tableName="quiz_question_pool_item">
+            <column name="tested_lines" type="json"/>
+            <column name="section_first_page" type="int"/>
+            <column name="section_last_page" type="int"/>
+            <column name="failed_builds" type="int" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="quiz_question_pool_lecture_unit">
+            <column name="slide_count" type="int"/>
+        </addColumn>
+    </changeSet>
+
+    <!-- A quiz pool cell is a lecture unit, language, question type and difficulty; the competency is no longer part of it, and new items leave
+         competency_id empty, so the unique index of an item in its cell must not include it (empty values never collide in a unique constraint).
+         Pools planned per competency can hold the same index twice in a cell of a unit linked to two competencies, so the items of every cell are
+         numbered anew, in the order of their old index and id, before the new constraint is added. The old constraint goes first, so that the
+         renumbering never collides with it on the way. Each database renumbers with its own form of an update over a join. -->
+    <changeSet id="20261205193624-03-renumber-quiz-question-pool-items-per-unit-cell" author="reyers" dbms="postgresql">
+        <dropUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_cell_index"/>
+        <sql>
+            UPDATE quiz_question_pool_item item
+            SET item_index = numbered.cell_index
+            FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY course_id, lecture_unit_id, language, question_type, difficulty ORDER BY item_index, id) - 1 AS cell_index
+                  FROM quiz_question_pool_item) numbered
+            WHERE item.id = numbered.id AND item.item_index &lt;&gt; numbered.cell_index
+        </sql>
+        <addUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_unit_cell_index"
+                             columnNames="course_id, lecture_unit_id, language, question_type, difficulty, item_index"/>
+        <rollback>
+            <dropUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_unit_cell_index"/>
+            <addUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_cell_index"
+                                 columnNames="course_id, competency_id, lecture_unit_id, language, question_type, difficulty, item_index"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261205193624-04-renumber-quiz-question-pool-items-per-unit-cell" author="reyers" dbms="mysql">
+        <dropUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_cell_index"/>
+        <sql>
+            UPDATE quiz_question_pool_item item
+            JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY course_id, lecture_unit_id, language, question_type, difficulty ORDER BY item_index, id) - 1 AS cell_index
+                  FROM quiz_question_pool_item) numbered ON numbered.id = item.id
+            SET item.item_index = numbered.cell_index
+            WHERE item.item_index &lt;&gt; numbered.cell_index
+        </sql>
+        <addUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_unit_cell_index"
+                             columnNames="course_id, lecture_unit_id, language, question_type, difficulty, item_index"/>
+        <rollback>
+            <dropUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_unit_cell_index"/>
+            <addUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_cell_index"
+                                 columnNames="course_id, competency_id, lecture_unit_id, language, question_type, difficulty, item_index"/>
+        </rollback>
+    </changeSet>
+
+    <!-- The quiz question pool no longer asks instructors to approve questions: a question the filter accepted is used unless an instructor
+         excludes it. A change of a lecture unit's material now deletes all of the unit's questions; it used to keep the approved ones with
+         material_changed set, which were not used. Those questions are deleted here as a change of material deletes every other question; the
+         rows of quiz_question_pool_item_competency follow through their foreign key. The column flagged is no longer mapped and stays until a
+         later release drops it, so that the previous version still finds it after a rollback; material_changed is no longer
+         mapped either and stays in the table for the same reason. -->
+    <changeSet id="20261205193624-05-delete-quiz-question-pool-items-of-changed-material" author="reyers">
+        <delete tableName="quiz_question_pool_item">
+            <where>material_changed = TRUE</where>
+        </delete>
+        <rollback/>
+    </changeSet>
+
+    <!-- Approved questions are used like every question the filter accepted that no instructor excluded, which the state PENDING now means. -->
+    <changeSet id="20261205193624-06-quiz-question-pool-approved-to-pending" author="reyers">
+        <update tableName="quiz_question_pool_item">
+            <column name="review_state" value="PENDING"/>
+            <where>review_state = 'APPROVED'</where>
+        </update>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

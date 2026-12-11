@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 import org.jspecify.annotations.Nullable;
@@ -14,6 +16,9 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
@@ -30,6 +35,9 @@ class HyperionStructuredOutputsTest {
     private static final OutputShape<Claims> SHAPE = HyperionStructuredOutputs.listShapeOf(Claims.class, Claim.class, claims -> new Claims(claims, null));
 
     private static final String VALID = "{\"claims\": [{\"text\": \"PUT is idempotent\", \"correct\": true}], \"note\": \"checked\"}";
+
+    /** JSON Schema keywords that xgrammar, the grammar engine of vLLM behind Logos, rejects or misreads (plan § 9.2). */
+    private static final Set<String> UNSUPPORTED_KEYWORDS = Set.of("pattern", "maxLength", "minLength", "format", "$ref");
 
     private final List<String> repairRequests = new ArrayList<>();
 
@@ -170,6 +178,37 @@ class HyperionStructuredOutputsTest {
 
         assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"sentences\": [\"The operation is not safe\", \"It blocks the caller\", \"It is slow\"]}")).isTrue();
         assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"sentences\": [\"The operation is not safe\", \"It blocks the caller\"]}")).isFalse();
+    }
+
+    @Test
+    void poolSchemasUseOnlyKeywordsTheGrammarEngineSupports() {
+        Map<String, OutputShape<?>> shapes = Map.of("generation", HyperionQuizQuestionPoolQuestionMapper.OUTPUT, "judge", HyperionQuizQuestionFilterService.OUTPUT, "figure",
+                HyperionQuizQuestionPoolFigureService.FIGURE_OUTPUT);
+
+        shapes.forEach((name, shape) -> {
+            List<String> keywords = new ArrayList<>();
+            collectKeys(new JsonMapper().readTree(shape.jsonSchema()), keywords);
+            assertThat(keywords).as("keywords of the %s schema", name).doesNotContainAnyElementsOf(UNSUPPORTED_KEYWORDS);
+            assertThat(keywords).as("keywords of the %s schema", name).contains("type", "properties", "required", "additionalProperties");
+        });
+    }
+
+    /** Collects the keywords of a schema; the names under {@code properties} are field names, not keywords. */
+    private static void collectKeys(JsonNode node, List<String> keys) {
+        if (node.isObject()) {
+            node.properties().forEach(property -> {
+                keys.add(property.getKey());
+                if ("properties".equals(property.getKey())) {
+                    property.getValue().forEach(fieldSchema -> collectKeys(fieldSchema, keys));
+                }
+                else {
+                    collectKeys(property.getValue(), keys);
+                }
+            });
+        }
+        else if (node.isArray()) {
+            node.forEach(element -> collectKeys(element, keys));
+        }
     }
 
     private Answer<Claims> read(String text, @Nullable String repaired) {

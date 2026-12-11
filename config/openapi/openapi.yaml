@@ -676,6 +676,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/HyperionCourseSettings'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}:
+    delete:
+      tags: [hyperion-quiz-question-pool]
+      operationId: deleteQuizQuestionPoolQuestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
   /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/review:
     put:
       tags: [hyperion-quiz-question-pool]
@@ -3782,14 +3797,18 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
-      - name: competencyId
+      - name: competencyIds
         in: query
         required: false
-        schema: {type: integer, format: int64}
-      - name: flagged
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      - name: lectureUnitIds
         in: query
         required: false
-        schema: {type: boolean, default: false}
+        schema:
+          type: array
+          items: {type: integer, format: int64}
       - name: page
         in: query
         required: false
@@ -3812,10 +3831,18 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
-      - name: competencyId
+      - name: competencyIds
         in: query
         required: false
-        schema: {type: integer, format: int64}
+        schema:
+          type: array
+          items: {type: integer, format: int64}
+      - name: lectureUnitIds
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: integer, format: int64}
       responses:
         '200':
           description: OK
@@ -4990,21 +5017,6 @@ paths:
         in: path
         required: true
         schema: {type: string}
-      responses:
-        '200': {description: OK}
-  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}:
-    delete:
-      tags: [hyperion-quiz-question-pool]
-      operationId: deleteQuizQuestionPoolQuestion
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: questionId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
   /api/hyperion/admin/exercises/{exerciseId}/wedged-slot/{token}:
@@ -6333,13 +6345,22 @@ components:
             rejected}
         failed: {type: integer, format: int32, description: Items whose generation
             or filtering failed permanently}
-        buildSettings: {$ref: '#/components/schemas/HyperionCourseSettings', description: The
-            settings the running build planned its cells with; absent while no build
-            is running}
+        toRetry: {type: integer, format: int32, description: 'Planned items that are
+            not accepted, which the next build works on; with the accepted items they
+            add up to the total'}
+        givenUp: {type: integer, format: int32, description: Items given up after
+            their second build without a usable question; they keep their places but
+            are not planned}
         lastBuild: {$ref: '#/components/schemas/QuizQuestionPoolBuild', description: 'The
             most recent build, absent before the first'}
         modelConfigured: {type: boolean, description: Whether the pool has a usable
             model configuration; builds are refused without one}
+        overnightCoursesAhead: {type: integer, format: int32, description: How many
+            courses wait before this one in the running overnight run; absent when
+            the course does not wait in one}
+        nextOvernightBuild: {type: string, format: date-time, description: 'When the
+            next overnight run starts, as the schedule configures it; absent when
+            the schedule is disabled'}
     SearchResultPageDTOFeedbackDetail:
       type: object
       properties:
@@ -6928,41 +6949,6 @@ components:
         assessmentDueDate: {type: string, format: date-time}
         maxPoints: {type: number, format: double}
         course: {$ref: '#/components/schemas/Course'}
-    QuizQuestionFilterVerdict:
-      type: object
-      description: The filter's judgement of one generated quiz question on one failure
-        mode
-      properties:
-        mode:
-          type: string
-          description: The failure mode judged
-          enum: [FACTUAL_ERROR, AMBIGUOUS_CORRECT_ANSWER, OFF_TOPIC, NEAR_DUPLICATE,
-            ILL_FORMED_DISTRACTORS]
-        severity: {type: number, format: double, description: Severity of the defect
-            from 0 (absent) to 1 (severe)}
-        triggered: {type: boolean, description: Whether the defect is severe enough
-            that an instructor would reject or rewrite the question}
-        justification: {type: string, description: One-sentence justification of the
-            severity}
-        flagged: {type: boolean, description: Whether this verdict asks a reviewer
-            to look at an accepted question}
-      required: [mode]
-    QuizQuestionFilterDecision:
-      type: object
-      description: The filter's decision for one generated quiz question and the per-mode
-        verdicts behind it
-      properties:
-        accepted: {type: boolean, description: Whether the question passed the filter}
-        aggregateScore: {type: number, format: double, description: 'One minus the
-            worst severity among the gating failure modes, from 0 to 1; higher is
-            better'}
-        verdicts:
-          type: array
-          description: One verdict per failure mode
-          items: {$ref: '#/components/schemas/QuizQuestionFilterVerdict'}
-          minItems: 1
-        rationale: {type: string, description: The filter's overall rationale}
-      required: [verdicts]
     LectureDetailsTextUnit:
       allOf:
       - {$ref: '#/components/schemas/LectureUnitDetails'}
@@ -7526,13 +7512,14 @@ components:
           enum: [short-answer]
     QuizQuestionPoolItem:
       type: object
-      description: One item of a course's quiz question pool
+      description: One question of a course's quiz question pool, which the filter
+        accepted
       properties:
         id: {type: integer, format: int64, description: Id of the pool item}
-        competencyId: {type: integer, format: int64, description: Id of the competency
-            the question assesses}
-        competencyTitle: {type: string, description: Title of the competency the question
-            assesses}
+        competencies:
+          type: array
+          description: The competencies the question assesses
+          items: {$ref: '#/components/schemas/QuizQuestionPoolCompetency'}
         lectureUnitId: {type: integer, format: int64, description: Id of the lecture
             unit the question is grounded in}
         lectureUnitName: {type: string, description: Name of the lecture unit the
@@ -7549,31 +7536,22 @@ components:
           type: string
           description: Difficulty band of the question
           enum: [EASY, MEDIUM, HARD]
-        state:
-          type: string
-          description: Lifecycle state of the item
-          enum: [PENDING, GENERATING, GENERATED, FILTERING, FILTERED, FAILED_GENERATION,
-            FAILED_FILTER]
         reviewState:
           type: string
-          description: The instructor's review decision
-          enum: [PENDING, APPROVED, EXCLUDED]
-        flagged: {type: boolean, description: 'Whether the filter''s verdicts ask
-            for a review, present once the question is judged'}
-        materialChanged: {type: boolean, description: Whether the lecture unit's material
-            changed after the question was generated}
-        question: {$ref: '#/components/schemas/GeneratedQuizQuestion', description: 'The
-            generated question, present once generated'}
-        decision: {$ref: '#/components/schemas/QuizQuestionFilterDecision', description: 'The
-            filter''s decision, present once judged'}
-        failure: {type: string, description: 'Why the last attempt failed, present
-            after a failure'}
+          description: Whether an instructor excluded the question; a question that
+            is not excluded is used
+          enum: [PENDING, EXCLUDED]
+        onFigureDescription: {type: boolean, description: 'Whether the question tests
+            a line that describes a figure on a slide, which a language model wrote
+            and reviewers should check against the slide'}
+        question: {$ref: '#/components/schemas/GeneratedQuizQuestion', description: The
+            question}
         generatorModel: {type: string, description: Model that generated the question}
         judgeModel: {type: string, description: Model that judged the question}
         updatedAt: {type: string, format: date-time, description: When the item last
             changed}
-      required: [competencyId, difficulty, id, language, lectureUnitId, questionType,
-        reviewState, state, updatedAt]
+      required: [competencies, difficulty, id, language, lectureUnitId, questionType,
+        reviewState, updatedAt]
     GradingInstruction:
       type: object
       properties:
@@ -8034,12 +8012,13 @@ components:
       required: [faqText]
     QuizQuestionPoolReview:
       type: object
-      description: The review decision for one quiz question pool item
+      description: Whether an instructor excludes one quiz question pool item
       properties:
         reviewState:
           type: string
-          description: The review decision
-          enum: [PENDING, APPROVED, EXCLUDED]
+          description: EXCLUDED to exclude the question from practice and quizzes,
+            PENDING to use it again
+          enum: [PENDING, EXCLUDED]
       required: [reviewState]
     IngestionCoverage:
       type: object
@@ -8281,9 +8260,10 @@ components:
       required: [difficulty, language, numberOfQuestions, questionTypes]
     QuizQuestionPoolSelectionCandidate:
       type: object
-      description: How many questions a draw may take from one cell of the quiz question
-        pool
+      description: A question a draw may take from the quiz question pool, under one
+        competency it counts for
       properties:
+        questionId: {type: integer, format: int64, description: Id of the question}
         competencyId: {type: integer, format: int64, description: Id of the competency}
         lectureUnitId: {type: integer, format: int64, description: Id of the lecture
             unit}
@@ -8295,7 +8275,6 @@ components:
           type: string
           description: Difficulty
           enum: [EASY, MEDIUM, HARD]
-        count: {type: integer, format: int64, description: Questions a draw may take}
       required: [difficulty, questionType]
     TutorialGroupSummarySession:
       type: object
@@ -8876,14 +8855,11 @@ components:
         lectureTitle: {type: string, description: Title of the unit's lecture}
         excluded: {type: boolean, description: Whether an instructor excluded the
             unit from generation}
-        materialChanged: {type: boolean, description: Whether approved questions of
-            the unit were generated from material that has changed since}
         questionCount: {type: integer, format: int32, description: Questions the pool
             holds for the unit}
-        approvedCount: {type: integer, format: int32, description: Approved questions
-            of the unit}
-        lastBuiltAt: {type: string, format: date-time, description: 'When the unit
-            was last built, absent before the first build'}
+        slidesWithQuestions: {type: integer, format: int32, description: Slide pages
+            of the unit on which a question of the pool for use tests a line; absent
+            for a text and before a build counted the unit's slides}
         testableSlides: {type: integer, format: int32, description: Slide pages of
             the unit that hold something to test; absent for a text and before a build
             counted the unit's slides}
@@ -8934,17 +8910,16 @@ components:
       properties:
         items:
           type: array
-          description: The items of the requested page, absent when the page is empty
+          description: The questions of the requested page, absent when the page is
+            empty
           items: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
-        totalCount: {type: integer, format: int64, description: How many items match
-            the request across all pages}
+        totalCount: {type: integer, format: int64, description: How many questions
+            match the request across all pages}
         competencies:
           type: array
-          description: Every competency that has items in the pool, absent when the
-            pool is empty
+          description: Every competency that questions of the pool assess, absent
+            when the pool is empty
           items: {$ref: '#/components/schemas/QuizQuestionPoolCompetency'}
-        pendingCount: {type: integer, format: int64, description: 'For a request of
-            the flagged items, how many of them across all pages await a decision'}
       required: [competencies, items, totalCount]
     TutorialGroupStudentImportData:
       type: object
@@ -9910,14 +9885,18 @@ components:
       properties:
         poolGenerationEnabled: {type: boolean, description: Whether to generate the
             pool overnight. Omit on update to keep the current preference.}
-        singleChoiceQuestionsPerLectureUnit: {type: integer, format: int32, description: Single-choice
-            questions the pool holds per lecture unit and competency, maximum: 60,
-          minimum: 1}
+        singleChoiceQuestionsPerTenSlides: {type: integer, format: int32, description: 'Single-choice
+            questions the pool holds per 10 slides of a lecture unit, on average,
+            from 1 to 50; a text unit counts its paragraphs as slides. A unit''s target
+            is its slides times this number divided by 10, rounded up to whole generation
+            calls', maximum: 50, minimum: 1}
         multipleChoiceEnabled: {type: boolean, description: Whether the pool also
             holds multiple-choice questions}
-        multipleChoiceQuestionsPerLectureUnit: {type: integer, format: int32, description: Multiple-choice
-            questions the pool holds per lecture unit and competency while they are
-            enabled, maximum: 60, minimum: 1}
+        multipleChoiceQuestionsPerTenSlides: {type: integer, format: int32, description: 'Multiple-choice
+            questions the pool holds per 10 slides of a lecture unit, on average,
+            from 1 to 50, while they are enabled; a text unit counts its paragraphs
+            as slides. A unit''s target is its slides times this number divided by
+            10, rounded up to whole generation calls', maximum: 50, minimum: 1}
         multipleChoiceMinCorrectOptions: {type: integer, format: int32, description: The
             fewest answer options a multiple-choice question marks correct, maximum: 4,
           minimum: 1}
@@ -9947,9 +9926,9 @@ components:
             numbered from then on and keeps the existing questions. Omit on update
             to keep the current value.'}
         studentPracticeEnabled: {type: boolean, description: Whether students may
-            use Smart Quizzes in this course. Absent from generation snapshots., readOnly: true}
+            use Smart Quizzes in this course; ignored on update., readOnly: true}
       required: [easyPercent, hardPercent, mediumPercent, multipleChoiceEnabled, multipleChoiceMaxCorrectOptions,
-        multipleChoiceMinCorrectOptions, multipleChoiceQuestionsPerLectureUnit, singleChoiceQuestionsPerLectureUnit]
+        multipleChoiceMinCorrectOptions, multipleChoiceQuestionsPerTenSlides, singleChoiceQuestionsPerTenSlides]
     QuizQuestionPoolBuildStart:
       type: object
       description: Outcome of a request to build a course's quiz question pool

@@ -116,6 +116,9 @@ artemis:
             default: testchat
         agent:
             llm-preset: testgeneration
+        quiz-pool:
+            # no overnight run inside the tests: the schedule and its check every 15 minutes would start builds during tests that run at night
+            schedule-cron: "-"
     deimos:
         llm-preset: testchat
     apollon:

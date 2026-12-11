@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
@@ -13,6 +15,7 @@ import { QuizQuestionPoolItemListComponent } from './quiz-question-pool-item-lis
 import { QuizQuestionPoolSettingsDialogComponent } from './quiz-question-pool-settings-dialog/quiz-question-pool-settings-dialog.component';
 import { QuizQuestionPoolCreateQuizDialogComponent } from './quiz-question-pool-create-quiz-dialog/quiz-question-pool-create-quiz-dialog.component';
 import { QuizQuestionHandoffService } from 'app/quiz/manage/update/quiz-question-handoff.service';
+import { DeleteDialogData } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { InfiniteScrollDirective } from 'app/shared-ui/infinite-scroll/infinite-scroll.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -20,7 +23,7 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { Course } from 'app/course/shared/entities/course.model';
 import { QuizQuestionPoolComponent } from './quiz-question-pool.component';
 import { QuizQuestionPoolService } from './quiz-question-pool.service';
-import { PoolProgress, PoolQuestion, PoolQuestionPage, PoolQuestionQuery, PoolSelection, PoolSettings } from './quiz-question-pool.types';
+import { PoolLectureUnit, PoolProgress, PoolQuestion, PoolQuestionPage, PoolQuestionQuery, PoolSelection, PoolSettings } from './quiz-question-pool.types';
 
 describe('QuizQuestionPoolComponent', () => {
     let fixture: ComponentFixture<QuizQuestionPoolComponent>;
@@ -31,13 +34,26 @@ describe('QuizQuestionPoolComponent', () => {
     let router: Router;
     let handoffService: QuizQuestionHandoffService;
 
-    const progress: PoolProgress = { running: false, total: 10, toGenerate: 0, toJudge: 0, judged: 9, accepted: 7, rejected: 2, failed: 1, modelConfigured: true };
+    const progress: PoolProgress = {
+        running: false,
+        total: 10,
+        toGenerate: 0,
+        toJudge: 0,
+        judged: 9,
+        accepted: 7,
+        rejected: 2,
+        failed: 1,
+        toRetry: 3,
+        givenUp: 0,
+        modelConfigured: true,
+        built: false,
+    };
     const settings: PoolSettings = {
         studentPracticeEnabled: false,
         poolGenerationEnabled: false,
-        singleChoiceQuestionsPerLectureUnit: 12,
+        singleChoiceQuestionsPerTenSlides: 10,
         multipleChoiceEnabled: false,
-        multipleChoiceQuestionsPerLectureUnit: 12,
+        multipleChoiceQuestionsPerTenSlides: 10,
         multipleChoiceMinCorrectOptions: 1,
         multipleChoiceMaxCorrectOptions: 4,
         easyPercent: 20,
@@ -50,19 +66,15 @@ describe('QuizQuestionPoolComponent', () => {
     function question(id: number, competencyId: number, title: string): PoolQuestion {
         return {
             id,
-            competencyId,
-            competencyTitle: title,
+            competencies: [{ id: competencyId, title }],
             lectureUnitId: competencyId * 10,
             lectureUnitName: `Unit ${competencyId}`,
             language: 'en',
             questionType: 'single-choice',
             difficulty: 'MEDIUM',
-            state: 'FILTERED',
             reviewState: 'PENDING',
-            flagged: false,
             question: { id: `pool-${id}`, type: 'single-choice', title: `Q${id}`, questionText: 'Q?', options: [{ text: 'A', correct: true }] },
-            decision: { accepted: true, aggregateScore: 1, verdicts: [], rationale: 'ok' },
-            materialChanged: false,
+            onFigureDescription: false,
             updatedAt: '2026-10-13T10:00:00Z',
         };
     }
@@ -72,20 +84,118 @@ describe('QuizQuestionPoolComponent', () => {
     function page(items: PoolQuestion[], totalCount = items.length): PoolQuestionPage {
         const competencies = new Map<number, string>();
         for (const item of items) {
-            competencies.set(item.competencyId, item.competencyTitle);
+            for (const competency of item.competencies) {
+                competencies.set(competency.id, competency.title);
+            }
         }
         return { items, totalCount, competencies: [...competencies.entries()].map(([id, title]) => ({ id, title })) };
     }
 
-    /** Answers list requests like the server: the queue holds flagged pending questions, the list follows the competency filter. */
+    /** Answers list requests like the server: every page holds the questions of the pool and names all of its competencies. */
     function pagesOf(all: PoolQuestion[]): (courseId: number, query: PoolQuestionQuery) => Observable<PoolQuestionPage> {
-        return (_courseId, query) =>
-            of(page(query.flagged ? all.filter((item) => item.flagged) : all.filter((item) => query.competencyId === undefined || item.competencyId === query.competencyId)));
+        return () => of(page(all));
     }
 
-    function listCalls(spy: { mock: { calls: unknown[][] } }): unknown[][] {
-        return spy.mock.calls.filter((call) => !(call[1] as PoolQuestionQuery).flagged);
+    /** A lecture unit of the panel, with the given number of questions. */
+    function lectureUnit(competencyId: number, lectureUnitId: number, name: string, questionCount = 1, lectureTitle?: string): PoolLectureUnit {
+        return { competencyId, competencyTitle: `Competency ${competencyId}`, lectureUnitId, lectureUnitName: name, lectureTitle, excluded: false, questionCount };
     }
+
+    /** Lets the status sentence fill in its numbers, as the real translations do. */
+    function interpolateStatus(): void {
+        vi.spyOn(TestBed.inject(TranslateService), 'instant').mockImplementation((key: string | string[], params?: object) => {
+            const values = (params ?? {}) as Record<string, unknown>;
+            switch (key) {
+                case 'artemisApp.hyperion.quizQuestionPool.progress.generated':
+                    return `${values['generated']} / ${values['planned']} questions generated.`;
+                default:
+                    return key.toString();
+            }
+        });
+    }
+
+    /** The text of the open tooltip bubble, if any. */
+    function tooltipText(): string | undefined {
+        return document.querySelector('.tumaet-ui-tooltip-bubble')?.textContent ?? undefined;
+    }
+
+    /** Lets the tooltip's show delay pass and renders the overlay, which lies outside the fixture's view. */
+    function flushTooltip(): void {
+        vi.advanceTimersByTime(200);
+        TestBed.inject(ApplicationRef).tick();
+    }
+
+    /** The progress of the default pool with the given changes, as a new object. */
+    const progressWith = (changes: Partial<PoolProgress>): PoolProgress => ({ ...progress, ...changes });
+
+    /** The given number of questions of the competency Arrays, with the ids 1 to count. */
+    const arrayQuestions = (count: number): PoolQuestion[] => Array.from({ length: count }, (_, index) => question(index + 1, 9, 'Arrays'));
+
+    /** Lists the questions page by page, without filtering them. */
+    function pagedOf(all: PoolQuestion[]): (courseId: number, query: PoolQuestionQuery) => Observable<PoolQuestionPage> {
+        return (_courseId, query) => of(page(all.slice(query.page * query.size, (query.page + 1) * query.size), all.length));
+    }
+
+    /** Hovers the element and returns the text of the tooltip it shows, which it hides again. */
+    function hoverTooltip(target: Element): string | undefined {
+        vi.useFakeTimers();
+        target.dispatchEvent(new MouseEvent('mouseenter'));
+        flushTooltip();
+        const text = tooltipText();
+        target.dispatchEvent(new MouseEvent('mouseleave'));
+        flushTooltip();
+        vi.useRealTimers();
+        return text;
+    }
+
+    /** Sets the page up for an instructor with fake timers and a server that starts every build. */
+    function setupWithBuilds(enqueued = 3): void {
+        vi.useFakeTimers();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued }));
+    }
+
+    /** The first element of the page that matches the selector. */
+    function element<T extends HTMLElement = HTMLElement>(selector: string): T {
+        return fixture.nativeElement.querySelector(selector);
+    }
+
+    function byTestId<T extends HTMLElement = HTMLElement>(testId: string): T {
+        return element<T>(`[data-testid="${testId}"]`);
+    }
+
+    function confirmations(): TumAetUiConfirmationService {
+        return fixture.debugElement.injector.get(TumAetUiConfirmationService);
+    }
+
+    function acceptConfirmation(): void {
+        confirmations().request(undefined)!.accept();
+    }
+
+    /** Catches the options of the delete dialog instead of opening it; `confirm` deletes as the dialog would. */
+    function catchDeleteDialog(): { options?: DeleteDialogData; confirm: () => void } {
+        const dialog: { options?: DeleteDialogData; confirm: () => void } = { confirm: () => (dialog.options!.delete as () => void)() };
+        vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog').mockImplementation((options) => {
+            dialog.options = options;
+        });
+        return dialog;
+    }
+
+    /** Loads the given lecture units and unfolds their panel. */
+    function showUnits(units: PoolLectureUnit[]): void {
+        vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of(units));
+        component.refresh();
+        component.unitsCollapsed.set(false);
+        fixture.detectChanges();
+    }
+
+    /** Shows a course whose pool is empty and plans 12 questions. */
+    function showEmptyCourse(): void {
+        component.progress.set(progressWith({ total: 0 }));
+        component.plan.set({ planned: 12, missing: 12 });
+    }
+
+    const collapsedIds = (): number[] => [...component.collapsedQuestionIds()].sort();
 
     function setup(course: Partial<Course>, params: Observable<Record<string, string>> = of({ courseId: '1' })): void {
         TestBed.configureTestingModule({
@@ -141,7 +251,7 @@ describe('QuizQuestionPoolComponent', () => {
 
     it('should load the questions a draw may take before opening the create-quiz dialog', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
-        const candidates = [{ competencyId: 9, lectureUnitId: 90, questionType: 'single-choice' as const, difficulty: 'MEDIUM' as const, count: 2 }];
+        const candidates = [{ questionId: 1, competencyId: 9, lectureUnitId: 90, questionType: 'single-choice' as const, difficulty: 'MEDIUM' as const }];
         vi.spyOn(poolService, 'getSelectionCandidates').mockReturnValue(of(candidates));
 
         component.openCreateQuizDialog();
@@ -295,59 +405,137 @@ describe('QuizQuestionPoolComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="pool-course-access"]')).toBeNull();
     });
 
-    it('should enable student practice without starting a build or scheduling one, and confirm before disabling', () => {
+    /** Clicks one button of a shared enabled toggle: its enable or its disable button. */
+    function pressToggle(testId: string, state: 'enable' | 'disable'): void {
+        (fixture.nativeElement.querySelector(`[data-testid="${testId}-${state}"]`) as HTMLButtonElement).click();
+        fixture.detectChanges();
+    }
+
+    /** Whether the shared enabled toggle with the given test id shows the enabled state. */
+    function toggleShowsEnabled(testId: string): boolean {
+        return fixture.nativeElement.querySelector(`[data-testid="${testId}-enable"]`).getAttribute('aria-pressed') === 'true';
+    }
+
+    it('should turn student practice on with its shared toggle without starting a build, confirm before turning it off and stay on when kept on', async () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(undefined));
         const overnight = vi.spyOn(poolService, 'updateOvernightGeneration');
         const build = vi.spyOn(poolService, 'startBuild');
-        const confirmation = fixture.debugElement.injector.get(TumAetUiConfirmationService);
-        const toggle = fixture.nativeElement.querySelector('[data-testid="pool-student-practice-toggle"]') as HTMLButtonElement;
+        const confirmation = confirmations();
+        await fixture.whenStable();
+        expect(element('jhi-enabled-toggle [data-testid="pool-student-practice-toggle-enable"]')).not.toBeNull();
+        expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(false);
 
-        toggle.click();
-        fixture.detectChanges();
+        pressToggle('pool-student-practice-toggle', 'disable');
+        expect(confirmation.request(undefined)).toBeUndefined();
+        expect(access).not.toHaveBeenCalled();
+
+        pressToggle('pool-student-practice-toggle', 'enable');
+        await fixture.whenStable();
         expect(access).toHaveBeenCalledWith(1, true);
         expect(component.settings()).toEqual({ ...settings, studentPracticeEnabled: true });
+        expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
         expect(confirmation.request(undefined)).toBeUndefined();
 
-        toggle.click();
-        expect(access).toHaveBeenCalledTimes(1);
+        pressToggle('pool-student-practice-toggle', 'disable');
+        expect(access).toHaveBeenCalledOnce();
+        const keep = confirmation.request(undefined)!;
         confirmation.close(undefined);
+        keep.reject?.();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
         expect(component.settings()?.studentPracticeEnabled).toBe(true);
-        toggle.click();
-        confirmation.request(undefined)!.accept();
+
+        pressToggle('pool-student-practice-toggle', 'disable');
+        acceptConfirmation();
+        fixture.detectChanges();
+        await fixture.whenStable();
 
         expect(access).toHaveBeenLastCalledWith(1, false);
         expect(component.settings()).toEqual(settings);
+        expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(false);
         expect(overnight).not.toHaveBeenCalled();
         expect(build).not.toHaveBeenCalled();
     });
 
-    it('should schedule overnight generation with practice off and restore the switch when a change fails', async () => {
+    it('should keep showing student practice off when turning it on fails', async () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(alertService, 'error');
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(throwError(() => new Error('failed')));
+        await fixture.whenStable();
+
+        pressToggle('pool-student-practice-toggle', 'enable');
+        await fixture.whenStable();
+
+        expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(false);
+        expect(component.settings()?.studentPracticeEnabled).toBe(false);
+        expect(alertService.error).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.settings.saveFailed');
+    });
+
+    it.each([
+        ['student-practice', 'artemisApp.hyperion.quizQuestionPool.access.disabledDescription'],
+        ['overnight', 'artemisApp.hyperion.quizQuestionPool.access.overnightDescription'],
+    ])('should describe the %s option through the shared help icon after its title, on hover and on keyboard focus', (option, descriptionKey) => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const icon = byTestId(`pool-${option}-info`);
+        const info = icon.querySelector('span[tabindex="0"]') as HTMLElement;
+
+        expect(icon.tagName).toBe('JHI-HELP-ICON');
+        expect(icon.previousElementSibling?.id).toBe(`pool-${option}-title`);
+        // The description no longer shows as a paragraph of the card.
+        expect(element('[data-testid="pool-course-access"] p.text-muted-color')).toBeNull();
+
+        vi.useFakeTimers();
+        info.dispatchEvent(new MouseEvent('mouseenter'));
+        flushTooltip();
+        expect(tooltipText()).toContain(descriptionKey);
+        // The tooltip describes the icon while it is shown.
+        expect(info.getAttribute('aria-describedby')).toMatch(/^tumaet-ui-tooltip-/);
+        info.dispatchEvent(new MouseEvent('mouseleave'));
+        flushTooltip();
+        expect(tooltipText()).toBeUndefined();
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+        info.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        flushTooltip();
+        expect(tooltipText()).toContain(descriptionKey);
+        info.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        flushTooltip();
+        expect(tooltipText()).toBeUndefined();
+    });
+
+    it('should describe student practice by its current state', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        component.settings.set({ ...settings, studentPracticeEnabled: true });
+        fixture.detectChanges();
+
+        expect(hoverTooltip(element('[data-testid="pool-student-practice-info"] span[tabindex="0"]'))).toContain('artemisApp.hyperion.quizQuestionPool.access.enabledDescription');
+    });
+
+    it('should schedule overnight generation with practice off and keep showing the stored state when a change fails', async () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(alertService, 'error');
         const schedule = vi
             .spyOn(poolService, 'updateOvernightGeneration')
             .mockReturnValueOnce(of(undefined))
             .mockReturnValueOnce(throwError(() => new Error('failed')));
         const access = vi.spyOn(poolService, 'updateStudentPracticeAccess');
-        const alert = vi.spyOn(alertService, 'error');
-        const toggle = fixture.nativeElement.querySelector('#pool-generation-enabled') as HTMLInputElement;
         await fixture.whenStable();
 
-        toggle.click();
-        fixture.detectChanges();
+        pressToggle('pool-overnight-toggle', 'enable');
         await fixture.whenStable();
         expect(schedule).toHaveBeenCalledWith(1, true);
         expect(component.settings()).toEqual({ ...settings, poolGenerationEnabled: true });
-        expect(toggle.checked).toBe(true);
-        expect(toggle.disabled).toBe(false);
-        toggle.click();
-        fixture.detectChanges();
+        expect(toggleShowsEnabled('pool-overnight-toggle')).toBe(true);
+        expect(byTestId<HTMLButtonElement>('pool-overnight-toggle-disable').disabled).toBe(false);
+        pressToggle('pool-overnight-toggle', 'disable');
         await fixture.whenStable();
 
         expect(schedule).toHaveBeenLastCalledWith(1, false);
-        expect(toggle.checked).toBe(true);
+        expect(toggleShowsEnabled('pool-overnight-toggle')).toBe(true);
         expect(component.settings()?.poolGenerationEnabled).toBe(true);
-        expect(alert).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.settings.saveFailed');
+        expect(alertService.error).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.settings.saveFailed');
         expect(access).not.toHaveBeenCalled();
     });
 
@@ -357,8 +545,8 @@ describe('QuizQuestionPoolComponent', () => {
         const pending = new Subject<void>();
         const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
         params.next({ courseId: '1' });
-        component.toggleStudentPractice();
-        component.toggleStudentPractice();
+        component.setStudentPractice(true);
+        component.setStudentPractice(true);
         expect(access).toHaveBeenCalledOnce();
         expect(component.isSavingSettings()).toBe(true);
 
@@ -368,70 +556,148 @@ describe('QuizQuestionPoolComponent', () => {
         expect(component.settings()?.studentPracticeEnabled).toBe(false);
     });
 
-    it('should group questions by competency and lecture unit and filter by the selected competency', () => {
+    it('should group questions by lecture unit', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
 
-        expect(component.competencyOptions()).toEqual([
-            { id: 9, title: 'Arrays' },
-            { id: 10, title: 'Loops' },
+        expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { page: 0, size: 20 });
+        expect(component.groups().map((unit) => [unit.id, unit.name, unit.questions.length])).toEqual([
+            [90, 'Unit 9', 2],
+            [100, 'Unit 10', 1],
         ]);
-        expect(component.groups().map((group) => [group.id, group.units.map((unit) => [unit.id, unit.name, unit.questions.length])])).toEqual([
-            [9, [[90, 'Unit 9', 2]]],
-            [10, [[100, 'Unit 10', 1]]],
-        ]);
-
-        component.selectCompetency(10);
-        expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { competencyId: 10, page: 0, size: 20 });
-        expect(component.groups().map((group) => group.id)).toEqual([10]);
-
-        component.selectCompetency(undefined);
-        expect(component.groups()).toHaveLength(2);
     });
 
-    it('should drop the old list at once when the competency changes and not append to it while the new one loads', () => {
+    it('should show every question collapsed at first and expand and collapse them all with one button in the toolbar of the list', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const all = Array.from({ length: 60 }, (_, index) => question(index + 1, 9, 'Arrays'));
-        const firstPage = new Subject<PoolQuestionPage>();
-        const listSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => {
-            if (query.flagged) {
-                return of(page([]));
-            }
-            if (query.competencyId === 10) {
-                return firstPage.asObservable();
-            }
-            return of(page(all.slice(query.page * query.size, (query.page + 1) * query.size), all.length));
-        });
+        fixture.detectChanges();
+        const toolbar = byTestId('pool-list-toolbar');
+        const toggleAll = () => byTestId('pool-toggle-collapse-all');
+        const collapsedOfLists = () =>
+            fixture.debugElement
+                .queryAll(By.directive(QuizQuestionPoolItemListComponent))
+                .map((list) => [...(list.componentInstance as QuizQuestionPoolItemListComponent).collapsedIds()].sort());
+
+        expect(toolbar.contains(toggleAll())).toBe(true);
+        expect(collapsedIds()).toEqual([1, 2, 3]);
+        expect(component.allQuestionsCollapsed()).toBe(true);
+        expect(toggleAll().textContent).toContain('artemisApp.hyperion.quizQuestionPool.list.expandAll');
+        expect(collapsedOfLists()).toEqual([
+            [1, 2, 3],
+            [1, 2, 3],
+        ]);
+
+        toggleAll().click();
+        fixture.detectChanges();
+
+        expect(collapsedIds()).toEqual([]);
+        expect(component.allQuestionsCollapsed()).toBe(false);
+        expect(toggleAll().textContent).toContain('artemisApp.hyperion.quizQuestionPool.list.collapseAll');
+
+        toggleAll().click();
+        fixture.detectChanges();
+
+        expect(collapsedIds()).toEqual([1, 2, 3]);
+        expect(toggleAll().textContent).toContain('artemisApp.hyperion.quizQuestionPool.list.expandAll');
+    });
+
+    it('should unfold a single question on request and let collapse all and expand all override the single choices', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        fixture.detectChanges();
+        const [firstList] = fixture.debugElement.queryAll(By.directive(QuizQuestionPoolItemListComponent));
+
+        firstList.triggerEventHandler('toggleCollapsed', 2);
+        expect(collapsedIds()).toEqual([1, 3]);
+        expect(component.allQuestionsCollapsed()).toBe(false);
+
+        // Not everything is folded, so the button collapses all again, including the question unfolded on its own.
+        component.toggleAllQuestionsCollapsed();
+        expect(collapsedIds()).toEqual([1, 2, 3]);
+
+        component.toggleAllQuestionsCollapsed();
+        expect(collapsedIds()).toEqual([]);
+        component.toggleQuestionCollapsed(1);
+        expect(collapsedIds()).toEqual([1]);
+        expect(component.allQuestionsCollapsed()).toBe(false);
+
+        component.toggleAllQuestionsCollapsed();
+        component.toggleQuestionCollapsed(3);
+        component.toggleQuestionCollapsed(3);
+        expect(collapsedIds()).toEqual([1, 2, 3]);
+    });
+
+    it('should collapse questions loaded later until expand all is chosen', () => {
+        const all = [question(1, 9, 'Arrays'), question(2, 9, 'Arrays')];
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'getQuestions').mockImplementation(pagesOf(all));
         component.refresh();
-        component.loadMoreQuestions();
-        expect(component.questions()).toHaveLength(40);
+        fixture.detectChanges();
 
-        component.selectCompetency(10);
-        expect(component.questions()).toHaveLength(0);
-        const callsBefore = listCalls(listSpy).length;
-        component.loadMoreQuestions();
-        expect(listCalls(listSpy)).toHaveLength(callsBefore);
+        all.push(question(4, 9, 'Arrays'));
+        component.refresh();
+        fixture.detectChanges();
+        expect(collapsedIds()).toEqual([1, 2, 4]);
+        expect(component.allQuestionsCollapsed()).toBe(true);
 
-        firstPage.next(
-            page(
-                all.slice(0, 20).map((item) => ({ ...item, competencyId: 10, competencyTitle: 'Loops' })),
-                60,
-            ),
-        );
-        firstPage.complete();
-        component.loadMoreQuestions();
+        byTestId('pool-toggle-collapse-all').click();
+        all.push(question(5, 9, 'Arrays'));
+        component.refresh();
+        fixture.detectChanges();
 
-        expect(listCalls(listSpy).at(-1)).toEqual([1, { competencyId: 10, page: 1, size: 20 }]);
+        expect(collapsedIds()).toEqual([]);
+    });
+
+    it('should offer no collapse button while no question is listed', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'getQuestions').mockImplementation(pagesOf([]));
+        component.refresh();
+        fixture.detectChanges();
+
+        expect(component.allQuestionsCollapsed()).toBe(false);
+        expect(byTestId('pool-toggle-collapse-all')).toBeNull();
+    });
+
+    it('should show the status card and the course options side by side on wide screens, status first, and keep the dialogs out of the column of sections', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        fixture.detectChanges();
+        const column = element(':scope > div.flex-col');
+        const row = byTestId('pool-status-row');
+        const status = row.querySelector('[data-testid="pool-progress-card"]') as HTMLElement;
+        const access = row.querySelector('[data-testid="pool-course-access"]') as HTMLElement;
+
+        // Outside the column, the empty hosts of the dialogs add no gap.
+        expect(column).not.toBeNull();
+        expect(element('jhi-quiz-question-pool-settings-dialog')).not.toBeNull();
+        expect(column.querySelector('jhi-quiz-question-pool-settings-dialog, jhi-quiz-question-pool-create-quiz-dialog')).toBeNull();
+        for (const card of ['pool-course-access', 'pool-progress-card']) {
+            expect(column.querySelector(`[data-testid="${card}"]`)?.classList).toContain('border');
+        }
+        expect(row.classList).toContain('grid');
+        expect(row.classList).toContain('xl:grid-cols-[minmax(0,3fr)_minmax(max-content,2fr)]');
+        // The switch rows sit in the middle of the card, which is as high as the status card.
+        expect(access.classList).toContain('[&_.tumaet-ui-card-body]:justify-center');
+        expect([...row.children]).toEqual([status, access]);
+        // Each switch keeps its fixed-width wrapper, which moves below the title when the card is too narrow for both.
+        for (const toggle of ['pool-student-practice-toggle', 'pool-overnight-toggle']) {
+            const wrapper = access.querySelector(`[data-testid="${toggle}-enable"]`)!.closest('jhi-enabled-toggle')!.parentElement!;
+            expect(wrapper.classList).toContain('w-60');
+            expect(wrapper.parentElement?.classList).toContain('flex-wrap');
+        }
+    });
+
+    it('should give the status card the whole width for an editor, who sees no course options', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+        fixture.detectChanges();
+        const row = fixture.nativeElement.querySelector('[data-testid="pool-status-row"]') as HTMLElement;
+
+        expect(row.querySelector('[data-testid="pool-course-access"]')).toBeNull();
+        expect(row.classList).not.toContain('xl:grid-cols-[minmax(0,3fr)_minmax(max-content,2fr)]');
     });
 
     it('should load the next page on request and append it', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const all = Array.from({ length: 250 }, (_, index) => question(index + 1, 9, 'Arrays'));
-        const listSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => {
-            if (query.flagged) {
-                return of(page([]));
-            }
-            return of(page(all.slice(query.page * query.size, (query.page + 1) * query.size), all.length));
-        });
+        const listSpy = vi
+            .spyOn(poolService, 'getQuestions')
+            .mockImplementation((_courseId, query) => of(page(all.slice(query.page * query.size, (query.page + 1) * query.size), all.length)));
         component.refresh();
         expect(component.questions()).toHaveLength(20);
         expect(component.totalQuestionCount()).toBe(250);
@@ -439,345 +705,10 @@ describe('QuizQuestionPoolComponent', () => {
 
         component.loadMoreQuestions();
 
-        expect(listCalls(listSpy).at(-1)).toEqual([1, { competencyId: undefined, page: 1, size: 20 }]);
+        expect(listSpy.mock.calls.at(-1)).toEqual([1, { page: 1, size: 20 }]);
         expect(component.questions()).toHaveLength(40);
         expect(component.questions().at(-1)?.id).toBe(40);
         expect(component.remainingQuestions()).toBe(210);
-    });
-
-    it('should keep the review queue as the user folded it when the page refreshes', () => {
-        const all = [{ ...question(1, 9, 'Arrays'), flagged: true }, question(2, 9, 'Arrays')];
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        vi.spyOn(poolService, 'getQuestions').mockImplementation(pagesOf(all));
-        component.refresh();
-        expect(component.queueCollapsed()).toBe(false);
-
-        component.queueCollapsed.set(true);
-        all.push({ ...question(3, 10, 'Loops'), flagged: true });
-        component.refresh();
-
-        expect(component.needsReviewQuestions().map((item) => item.id)).toEqual([1, 3]);
-        expect(component.queueCollapsed()).toBe(true);
-    });
-
-    it('should show flagged questions as a queue that folds once every one of them is reviewed', () => {
-        const flagged = { ...question(1, 9, 'Arrays'), flagged: true };
-        const all = [flagged, question(2, 9, 'Arrays'), question(3, 10, 'Loops')];
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        vi.spyOn(poolService, 'getQuestions').mockImplementation(pagesOf(all));
-        component.refresh();
-
-        fixture.detectChanges();
-        expect(component.showNeedsReviewQueue()).toBe(true);
-        expect(component.needsReviewQuestions().map((item) => item.id)).toEqual([1]);
-        expect(component.pendingInQueue()).toBe(1);
-        expect(component.queueCollapsed()).toBe(false);
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-needs-review-queue"]')).not.toBeNull();
-
-        vi.spyOn(poolService, 'review').mockImplementation(() => {
-            all[0] = { ...flagged, reviewState: 'APPROVED' };
-            return of(all[0]);
-        });
-        component.review({ questionId: 1, reviewState: 'APPROVED' });
-        fixture.detectChanges();
-
-        expect(component.needsReviewQuestions().map((item) => item.reviewState)).toEqual(['APPROVED']);
-        expect(component.pendingInQueue()).toBe(0);
-        expect(component.allFlaggedReviewed()).toBe(true);
-        expect(component.queueCollapsed()).toBe(true);
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-needs-review-done"]')).not.toBeNull();
-        expect(component.questions().find((item) => item.id === 1)?.reviewState).toBe('APPROVED');
-
-        component.selectCompetency(9);
-        expect(component.showNeedsReviewQueue()).toBe(false);
-    });
-
-    it('should count the pending flagged questions of the whole queue, not only the loaded ones', () => {
-        const loaded = Array.from({ length: 20 }, (_, index) => ({ ...question(index + 1, 9, 'Arrays'), flagged: true }));
-        const approved = new Set<number>();
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) =>
-            of(
-                query.flagged
-                    ? {
-                          ...page(
-                              loaded.map((item) => (approved.has(item.id) ? { ...item, reviewState: 'APPROVED' as const } : item)),
-                              40,
-                          ),
-                          pendingCount: 40 - approved.size,
-                      }
-                    : page(questions()),
-            ),
-        );
-        component.refresh();
-        expect(component.pendingInQueue()).toBe(40);
-
-        for (const item of loaded) {
-            vi.spyOn(poolService, 'review').mockImplementation(() => {
-                approved.add(item.id);
-                return of({ ...item, reviewState: 'APPROVED' });
-            });
-            component.review({ questionId: item.id, reviewState: 'APPROVED' });
-        }
-
-        expect(component.pendingInQueue()).toBe(20);
-        expect(component.allFlaggedReviewed()).toBe(false);
-        expect(component.queueCollapsed()).toBe(false);
-        expect(component.remainingNeedsReview()).toBe(20);
-    });
-
-    it('should not count a decision twice when a queue response requested before it already includes it', () => {
-        const first = { ...question(1, 9, 'Arrays'), flagged: true };
-        const second = { ...question(2, 9, 'Arrays'), flagged: true };
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        let approved = false;
-        const delayedQueue = new Subject<PoolQuestionPage>();
-        let queueRequests = 0;
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => {
-            if (!query.flagged) {
-                return of(page(questions()));
-            }
-            queueRequests++;
-            if (queueRequests === 2) {
-                return delayedQueue.asObservable();
-            }
-            return of({ ...page(approved ? [{ ...first, reviewState: 'APPROVED' as const }, second] : [first, second]), pendingCount: approved ? 1 : 2 });
-        });
-        component.refresh();
-        expect(component.pendingInQueue()).toBe(2);
-
-        component.refresh();
-        vi.spyOn(poolService, 'review').mockImplementation(() => {
-            approved = true;
-            return of({ ...first, reviewState: 'APPROVED' });
-        });
-        component.review({ questionId: 1, reviewState: 'APPROVED' });
-        delayedQueue.next({ ...page([{ ...first, reviewState: 'APPROVED' }, second]), pendingCount: 1 });
-
-        expect(component.pendingInQueue()).toBe(1);
-        expect(component.allFlaggedReviewed()).toBe(false);
-        expect(component.queueCollapsed()).toBe(false);
-    });
-
-    it('should take the count of a queue reloaded after a decision, including questions flagged meanwhile', () => {
-        const known = { ...question(1, 9, 'Arrays'), flagged: true };
-        const discovered = { ...question(2, 9, 'Arrays'), flagged: true };
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        let built = false;
-        let approved = false;
-        const delayedQueue = new Subject<PoolQuestionPage>();
-        let queueRequests = 0;
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => {
-            if (!query.flagged) {
-                return of(page(questions()));
-            }
-            queueRequests++;
-            if (queueRequests === 2) {
-                return delayedQueue.asObservable();
-            }
-            const first = approved ? { ...known, reviewState: 'APPROVED' as const } : known;
-            const items = built ? [discovered, first] : [first];
-            return of({ ...page(items), pendingCount: items.filter((item) => item.reviewState === 'PENDING').length });
-        });
-        component.refresh();
-        expect(component.pendingInQueue()).toBe(1);
-
-        component.refresh();
-        built = true;
-        vi.spyOn(poolService, 'review').mockImplementation(() => {
-            approved = true;
-            return of({ ...known, reviewState: 'APPROVED' });
-        });
-        component.review({ questionId: 1, reviewState: 'APPROVED' });
-        delayedQueue.next({ ...page([discovered, { ...known, reviewState: 'APPROVED' }]), pendingCount: 1 });
-
-        expect(component.pendingInQueue()).toBe(1);
-        expect(component.needsReviewQuestions().map((item) => item.id)).toEqual([2, 1]);
-        expect(component.allFlaggedReviewed()).toBe(false);
-        expect(component.queueCollapsed()).toBe(false);
-    });
-
-    it('should reach the undecided questions behind a reviewed first page with Load more', () => {
-        const all = Array.from({ length: 40 }, (_, index) => ({ ...question(index + 1, 9, 'Arrays'), flagged: true }));
-        const decided = new Set<number>();
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const questionsSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => {
-            if (!query.flagged) {
-                return of(page(questions()));
-            }
-            const ordered = [...all.filter((item) => !decided.has(item.id)), ...all.filter((item) => decided.has(item.id))].map((item) =>
-                decided.has(item.id) ? { ...item, reviewState: 'APPROVED' as const } : item,
-            );
-            return of({ ...page(ordered.slice(query.page * query.size, (query.page + 1) * query.size), 40), pendingCount: 40 - decided.size });
-        });
-        component.refresh();
-        for (const item of component.needsReviewQuestions()) {
-            decided.add(item.id);
-            vi.spyOn(poolService, 'review').mockReturnValue(of({ ...item, reviewState: 'APPROVED' }));
-            component.review({ questionId: item.id, reviewState: 'APPROVED' });
-        }
-
-        component.loadMoreNeedsReview();
-
-        expect(questionsSpy).toHaveBeenLastCalledWith(1, { flagged: true, page: 0, size: 40 });
-        expect(component.needsReviewQuestions()).toHaveLength(40);
-        expect(component.needsReviewQuestions().filter((item) => item.reviewState === 'PENDING')).toHaveLength(20);
-        expect(component.pendingInQueue()).toBe(20);
-    });
-
-    it('should reach unseen undecided questions past the largest reloadable range', () => {
-        const all = Array.from({ length: 520 }, (_, index) => ({ ...question(index + 1, 9, 'Arrays'), flagged: true }));
-        const decided = new Set<number>();
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const questionsSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => {
-            if (!query.flagged) {
-                return of(page(questions()));
-            }
-            const ordered = [...all.filter((item) => !decided.has(item.id)), ...all.filter((item) => decided.has(item.id))].map((item) =>
-                decided.has(item.id) ? { ...item, reviewState: 'APPROVED' as const } : item,
-            );
-            return of({ ...page(ordered.slice(query.page * query.size, (query.page + 1) * query.size), 520), pendingCount: 520 - decided.size });
-        });
-        component.refresh();
-        while (component.needsReviewQuestions().length < 500) {
-            component.loadMoreNeedsReview();
-        }
-        for (const item of component.needsReviewQuestions().slice(0, 20)) {
-            decided.add(item.id);
-            vi.spyOn(poolService, 'review').mockReturnValue(of({ ...item, reviewState: 'APPROVED' }));
-            component.review({ questionId: item.id, reviewState: 'APPROVED' });
-        }
-
-        expect(questionsSpy).toHaveBeenLastCalledWith(1, { flagged: true, page: 0, size: 500 });
-        expect(component.needsReviewQuestions().every((item) => item.reviewState === 'PENDING')).toBe(true);
-        expect(component.needsReviewQuestions().map((item) => item.id)).toContain(501);
-
-        component.loadMoreNeedsReview();
-
-        expect(questionsSpy).toHaveBeenLastCalledWith(1, { flagged: true, page: 25, size: 20 });
-        expect(component.needsReviewQuestions()).toHaveLength(520);
-        expect(
-            component
-                .needsReviewQuestions()
-                .slice(500)
-                .every((item) => item.reviewState === 'APPROVED'),
-        ).toBe(true);
-        expect(component.remainingNeedsReview()).toBe(0);
-        expect(component.pendingInQueue()).toBe(500);
-    });
-
-    it('should reach the decided questions of a fully decided queue past the largest reloadable range', () => {
-        const all = Array.from({ length: 520 }, (_, index) => ({ ...question(index + 1, 9, 'Arrays'), flagged: true, reviewState: 'APPROVED' as const }));
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const questionsSpy = vi
-            .spyOn(poolService, 'getQuestions')
-            .mockImplementation((_courseId, query) =>
-                of(query.flagged ? { ...page(all.slice(query.page * query.size, (query.page + 1) * query.size), 520), pendingCount: 0 } : page(questions())),
-            );
-        component.refresh();
-        while (component.needsReviewQuestions().length < 500) {
-            component.loadMoreNeedsReview();
-        }
-
-        component.loadMoreNeedsReview();
-
-        expect(questionsSpy).toHaveBeenLastCalledWith(1, { flagged: true, page: 25, size: 20 });
-        expect(component.needsReviewQuestions()).toHaveLength(520);
-        expect(component.remainingNeedsReview()).toBe(0);
-    });
-
-    it('should discard an appended queue page requested before a decision and count from the reloaded queue', () => {
-        const all = Array.from({ length: 520 }, (_, index) => ({ ...question(index + 1, 9, 'Arrays'), flagged: true }));
-        let approvedCount = 0;
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const appended = new Subject<PoolQuestionPage>();
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => {
-            if (!query.flagged) {
-                return of(page(questions()));
-            }
-            if (query.page === 25) {
-                return appended.asObservable();
-            }
-            return of({ ...page(all.slice(query.page * query.size, (query.page + 1) * query.size), 520), pendingCount: 520 - approvedCount });
-        });
-        component.refresh();
-        while (component.needsReviewQuestions().length < 500) {
-            component.loadMoreNeedsReview();
-        }
-        component.loadMoreNeedsReview();
-        vi.spyOn(poolService, 'review').mockImplementation(() => {
-            approvedCount++;
-            return of({ ...all[0], reviewState: 'APPROVED' });
-        });
-        component.review({ questionId: 1, reviewState: 'APPROVED' });
-        expect(component.pendingInQueue()).toBe(519);
-
-        appended.next({ ...page(all.slice(500), 520), pendingCount: 520 });
-        appended.complete();
-
-        expect(component.needsReviewQuestions()).toHaveLength(500);
-        expect(component.pendingInQueue()).toBe(519);
-        expect(component.isLoadingMoreNeedsReview()).toBe(false);
-    });
-
-    it('should recount the queue when a flagged question outside the loaded queue is reviewed', () => {
-        const queued = { ...question(1, 9, 'Arrays'), flagged: true, reviewState: 'APPROVED' as const };
-        const unloaded = { ...question(21, 9, 'Arrays'), flagged: true, reviewState: 'APPROVED' as const };
-        let pending = 0;
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const questionsSpy = vi
-            .spyOn(poolService, 'getQuestions')
-            .mockImplementation((_courseId, query) => of(query.flagged ? { ...page([queued], 2), pendingCount: pending } : page([queued, unloaded])));
-        component.refresh();
-        expect(component.allFlaggedReviewed()).toBe(true);
-        const queueCallsBefore = questionsSpy.mock.calls.filter((call) => call[1].flagged).length;
-
-        pending = 1;
-        vi.spyOn(poolService, 'review').mockReturnValue(of({ ...unloaded, reviewState: 'PENDING' }));
-        component.review({ questionId: 21, reviewState: 'PENDING' });
-
-        expect(questionsSpy.mock.calls.filter((call) => call[1].flagged)).toHaveLength(queueCallsBefore + 1);
-        expect(component.pendingInQueue()).toBe(1);
-        expect(component.allFlaggedReviewed()).toBe(false);
-    });
-
-    it('should keep the newest review queue when an older queue response arrives later', () => {
-        const flagged = { ...question(1, 9, 'Arrays'), flagged: true };
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const older = new Subject<PoolQuestionPage>();
-        const newer = new Subject<PoolQuestionPage>();
-        const queueResponses = [older, newer];
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => (query.flagged ? queueResponses.shift()!.asObservable() : of(page(questions()))));
-        component.refresh();
-        component.refresh();
-
-        newer.next({ ...page([flagged]), pendingCount: 1 });
-        newer.complete();
-        older.next({ ...page([]), pendingCount: 0 });
-        older.complete();
-
-        expect(component.needsReviewQuestions().map((item) => item.id)).toEqual([1]);
-        expect(component.pendingInQueue()).toBe(1);
-    });
-
-    it('should fold and unfold the review queue from anywhere in its header row except the toggle button', () => {
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const header = document.createElement('div');
-        header.className = 'tumaet-ui-panel-header';
-        const title = document.createElement('span');
-        const toggler = document.createElement('button');
-        toggler.className = 'tumaet-ui-panel-toggler';
-        header.append(title, toggler);
-        const content = document.createElement('div');
-        const clickOn = (target: Element) => component.toggleQueueFromHeader({ target } as unknown as MouseEvent);
-
-        clickOn(title);
-        expect(component.queueCollapsed()).toBe(true);
-        clickOn(header);
-        expect(component.queueCollapsed()).toBe(false);
-        clickOn(toggler);
-        clickOn(content);
-        expect(component.queueCollapsed()).toBe(false);
     });
 
     it('should drop the previous course and its polling when the route moves to another course', () => {
@@ -786,10 +717,9 @@ describe('QuizQuestionPoolComponent', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params.asObservable());
         const progressSpy = vi.spyOn(poolService, 'getProgress').mockReturnValue(of({ ...progress, running: true }));
         params.next({ courseId: '1' });
-        component.selectCompetency(9);
         component.openSettingsDialog();
         expect(component.courseId()).toBe(1);
-        expect(component.questions()).toHaveLength(2);
+        expect(component.questions()).toHaveLength(3);
         expect(component.isRunning()).toBe(true);
         const pollsOfFirstCourse = progressSpy.mock.calls.filter((call) => call[0] === 1).length;
 
@@ -800,7 +730,6 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(component.courseId()).toBe(2);
         expect(component.questions()).toEqual([]);
-        expect(component.selectedCompetencyId()).toBeUndefined();
         expect(component.settingsDialogVisible()).toBe(false);
         expect(component.isRunning()).toBe(false);
         expect(progressSpy.mock.calls.filter((call) => call[0] === 1)).toHaveLength(pollsOfFirstCourse);
@@ -839,52 +768,18 @@ describe('QuizQuestionPoolComponent', () => {
         vi.spyOn(poolService, 'updateSettings').mockReturnValue(lateSave.asObservable());
         component.startBuild();
         component.openSettingsDialog();
-        component.saveSettings({ ...settings, singleChoiceQuestionsPerLectureUnit: 30 });
+        component.saveSettings({ ...settings, singleChoiceQuestionsPerTenSlides: 30 });
 
         params.next({ courseId: '2' });
         const pollsOfFirstCourse = progressSpy.mock.calls.filter((call) => call[0] === 1).length;
         lateStart.next({ started: true, enqueued: 12 });
         lateStart.complete();
-        lateSave.next({ ...settings, poolGenerationEnabled: true, singleChoiceQuestionsPerLectureUnit: 30 });
+        lateSave.next({ ...settings, poolGenerationEnabled: true, singleChoiceQuestionsPerTenSlides: 30 });
         lateSave.complete();
         vi.advanceTimersByTime(6000);
 
         expect(progressSpy.mock.calls.filter((call) => call[0] === 1)).toHaveLength(pollsOfFirstCourse);
         expect(component.settings()).toEqual(settings);
-    });
-
-    it('should keep polling after a decision until a queue response requested after it is applied', () => {
-        vi.useFakeTimers();
-        const known = { ...question(1, 9, 'Arrays'), flagged: true };
-        const discovered = { ...question(2, 9, 'Arrays'), flagged: true };
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        let queueResponse: () => Observable<PoolQuestionPage> = () => of({ ...page([known]), pendingCount: 1 });
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => (query.flagged ? queueResponse() : of(page(questions()))));
-        component.refresh();
-        vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
-        const progressSpy = vi.spyOn(poolService, 'getProgress').mockReturnValue(of({ ...progress, running: false }));
-        const finalQueue = new Subject<PoolQuestionPage>();
-        queueResponse = () => finalQueue.asObservable();
-        component.startBuild();
-        vi.advanceTimersByTime(3000);
-
-        queueResponse = () => throwError(() => new Error('network'));
-        vi.spyOn(poolService, 'review').mockReturnValue(of({ ...known, reviewState: 'APPROVED' }));
-        component.review({ questionId: 1, reviewState: 'APPROVED' });
-        finalQueue.next({ ...page([discovered, { ...known, reviewState: 'APPROVED' }]), pendingCount: 1 });
-        finalQueue.complete();
-        expect(component.pendingInQueue()).toBe(0);
-
-        queueResponse = () => of({ ...page([discovered, { ...known, reviewState: 'APPROVED' }]), pendingCount: 1 });
-        const pollsBefore = progressSpy.mock.calls.length;
-        vi.advanceTimersByTime(3000);
-        expect(progressSpy.mock.calls.length).toBe(pollsBefore + 1);
-        expect(component.pendingInQueue()).toBe(1);
-        expect(component.queueCollapsed()).toBe(false);
-
-        const pollsAfterStop = progressSpy.mock.calls.length;
-        vi.advanceTimersByTime(6000);
-        expect(progressSpy.mock.calls.length).toBe(pollsAfterStop);
     });
 
     it('should neither cancel a build nor save settings of a course that is no longer shown when the confirmation is accepted', () => {
@@ -904,7 +799,7 @@ describe('QuizQuestionPoolComponent', () => {
         cancelConfirmation.accept();
 
         component.progress.set({ ...progress, running: true });
-        component.saveSettings({ ...settings, singleChoiceQuestionsPerLectureUnit: 30 });
+        component.saveSettings({ ...settings, singleChoiceQuestionsPerTenSlides: 30 });
         const saveConfirmation = confirmationService.request(undefined)!;
         params.next({ courseId: '1' });
         saveConfirmation.accept();
@@ -962,14 +857,80 @@ describe('QuizQuestionPoolComponent', () => {
         expect(progressSpy.mock.calls.length).toBe(callsAtStart + 3);
     });
 
+    it('should reuse the rendered groups when a page is appended or a refresh returns the same questions', () => {
+        setupWithBuilds(0);
+        const all = arrayQuestions(30);
+        vi.spyOn(poolService, 'getQuestions').mockImplementation(pagedOf(all));
+        component.refresh();
+        fixture.detectChanges();
+        const group = () => byTestId('pool-unit-90');
+        const list = () => fixture.debugElement.query(By.directive(QuizQuestionPoolItemListComponent)).componentInstance;
+        const renderedGroup = group();
+        const renderedList = list();
+
+        component.loadMoreQuestions();
+        fixture.detectChanges();
+        expect(component.questions()).toHaveLength(30);
+        expect(group()).toBe(renderedGroup);
+        expect(list()).toBe(renderedList);
+
+        vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
+        component.startBuild();
+        vi.advanceTimersByTime(3000);
+        fixture.detectChanges();
+        expect(component.questions().map((item) => item.id)).toEqual(all.map((item) => item.id));
+        expect(group()).toBe(renderedGroup);
+        expect(list()).toBe(renderedList);
+    });
+
+    it('should keep the loaded questions that a running build pushed beyond the refreshed range instead of dropping them', () => {
+        setupWithBuilds(0);
+        // more questions than the refreshes reload, so that questions remain beyond the refreshed range
+        const pool = arrayQuestions(45);
+        const listSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation(pagedOf(pool));
+        component.refresh();
+        vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
+        // the build accepted question 100 within the loaded range, which pushes question 20 out of the reloaded twenty
+        pool.splice(1, 0, question(100, 9, 'Arrays'));
+
+        component.startBuild();
+        vi.advanceTimersByTime(3000);
+
+        expect(component.questions().map((item) => item.id)).toEqual([1, 100, ...Array.from({ length: 18 }, (_, index) => index + 2), 20]);
+
+        // the next refresh reloads as many questions as are loaded, rounded up to whole pages, and a question missing before the last one is gone
+        pool.splice(
+            pool.findIndex((item) => item.id === 5),
+            1,
+        );
+        vi.advanceTimersByTime(3000);
+        expect(listSpy).toHaveBeenLastCalledWith(1, { page: 0, size: 40 });
+        expect(component.questions().map((item) => item.id)).not.toContain(5);
+        expect(component.questions().map((item) => item.id)).toContain(20);
+    });
+
+    it('should drop the loaded questions a refresh that holds the whole pool lacks, such as those of a unit the build deleted', () => {
+        setupWithBuilds(0);
+        const loaded = [question(1, 9, 'Arrays'), question(2, 10, 'Loops')];
+        const listSpy = vi.spyOn(poolService, 'getQuestions').mockReturnValue(of(page(loaded)));
+        component.refresh();
+        vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
+        listSpy.mockReturnValue(of(page([loaded[0]])));
+
+        component.startBuild();
+        vi.advanceTimersByTime(3000);
+
+        expect(component.questions().map((item) => item.id)).toEqual([1]);
+    });
+
     it('should keep polling until the final question list arrives', () => {
         vi.useFakeTimers();
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
         const progressSpy = vi.spyOn(poolService, 'getProgress').mockReturnValue(of({ ...progress, running: false }));
         let failedOnce = false;
-        const questionsSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => {
-            if (!query.flagged && !failedOnce) {
+        const questionsSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation(() => {
+            if (!failedOnce) {
                 failedOnce = true;
                 return throwError(() => new Error('network'));
             }
@@ -977,36 +938,12 @@ describe('QuizQuestionPoolComponent', () => {
         });
         component.startBuild();
         const progressCallsAtStart = progressSpy.mock.calls.length;
-        const questionCallsAtStart = listCalls(questionsSpy).length;
+        const questionCallsAtStart = questionsSpy.mock.calls.length;
 
         vi.advanceTimersByTime(3000);
-        expect(listCalls(questionsSpy).length).toBe(questionCallsAtStart + 1);
+        expect(questionsSpy.mock.calls.length).toBe(questionCallsAtStart + 1);
         vi.advanceTimersByTime(3000);
-        expect(listCalls(questionsSpy).length).toBe(questionCallsAtStart + 2);
-        expect(progressSpy.mock.calls.length).toBe(progressCallsAtStart + 2);
-        vi.advanceTimersByTime(6000);
-
-        expect(progressSpy.mock.calls.length).toBe(progressCallsAtStart + 2);
-    });
-
-    it('should keep polling until the final review queue arrives as well', () => {
-        vi.useFakeTimers();
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
-        const progressSpy = vi.spyOn(poolService, 'getProgress').mockReturnValue(of({ ...progress, running: false }));
-        let queueFailedOnce = false;
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => {
-            if (query.flagged && !queueFailedOnce) {
-                queueFailedOnce = true;
-                return throwError(() => new Error('network'));
-            }
-            return of(page(questions()));
-        });
-        component.startBuild();
-        const progressCallsAtStart = progressSpy.mock.calls.length;
-
-        vi.advanceTimersByTime(3000);
-        vi.advanceTimersByTime(3000);
+        expect(questionsSpy.mock.calls.length).toBe(questionCallsAtStart + 2);
         expect(progressSpy.mock.calls.length).toBe(progressCallsAtStart + 2);
         vi.advanceTimersByTime(6000);
 
@@ -1044,7 +981,7 @@ describe('QuizQuestionPoolComponent', () => {
         vi.advanceTimersByTime(3000);
 
         const finalList = new Subject<PoolQuestionPage>();
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => (query.flagged ? of(page([])) : finalList.asObservable()));
+        vi.spyOn(poolService, 'getQuestions').mockReturnValue(finalList.asObservable());
         progressSpy.mockReturnValue(of({ ...progress, running: false }));
         vi.advanceTimersByTime(3000);
 
@@ -1078,12 +1015,16 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(component.plannedCount()).toBe(40);
         expect(component.progressPercent()).toBe(25);
-        expect(component.missingInNextBuild()).toBe(30);
+        // the next build adds the missing questions and retries the planned ones that are not accepted
+        expect(component.missingInNextBuild()).toBe(33);
+        expect(progress.accepted + component.missingInNextBuild()).toBe(component.plannedCount());
         expect(fixture.nativeElement.querySelector('[data-testid="pool-next-build-missing"]')).not.toBeNull();
 
         component.plan.set({ planned: 4, missing: 0 });
         expect(component.plannedCount()).toBe(10);
         expect(component.progressPercent()).toBe(100);
+        expect(component.missingInNextBuild()).toBe(3);
+        expect(progress.accepted + component.missingInNextBuild()).toBe(component.plannedCount());
 
         component.plan.set({ planned: 40, missing: 30 });
         fixture.detectChanges();
@@ -1095,6 +1036,45 @@ describe('QuizQuestionPoolComponent', () => {
         expect(component.plannedCount()).toBe(10);
         expect(component.missingInNextBuild()).toBe(0);
         expect(fixture.nativeElement.querySelector('[data-testid="pool-next-build-missing"]')).toBeNull();
+    });
+
+    it('should name the courses ahead in the running overnight run, or the next overnight run while overnight generation is on and questions are missing', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const next = '2026-12-06T21:00:00Z';
+        const queued = () => byTestId('pool-overnight-queued');
+        const nextRun = () => byTestId('pool-next-overnight-build');
+        component.settings.set({ ...settings, poolGenerationEnabled: true });
+        component.plan.set({ planned: 40, missing: 30 });
+        component.progress.set(progressWith({ nextOvernightBuild: next }));
+        fixture.detectChanges();
+
+        expect(component.nextOvernightBuild()).toBe(next);
+        expect(nextRun()?.textContent).toContain('artemisApp.hyperion.quizQuestionPool.progress.nextOvernightBuild');
+        expect(queued()).toBeNull();
+
+        component.progress.set(progressWith({ nextOvernightBuild: next, overnightCoursesAhead: 0 }));
+        fixture.detectChanges();
+
+        expect(component.nextOvernightBuild()).toBeUndefined();
+        expect(queued()?.getAttribute('jhiTranslate')).toBe('artemisApp.hyperion.quizQuestionPool.progress.overnightQueued');
+        expect(nextRun()).toBeNull();
+
+        component.progress.set(progressWith({ nextOvernightBuild: next }));
+        component.plan.set({ planned: 10, missing: 0 });
+        // the next run retries the questions that are not accepted yet
+        expect(component.nextOvernightBuild()).toBe(next);
+        component.progress.set(progressWith({ accepted: 10, rejected: 0, failed: 0, toRetry: 0, nextOvernightBuild: next }));
+        expect(component.nextOvernightBuild()).toBeUndefined();
+
+        component.plan.set({ planned: 40, missing: 30 });
+        component.settings.set({ ...settings, poolGenerationEnabled: false });
+        expect(component.nextOvernightBuild()).toBeUndefined();
+
+        component.settings.set({ ...settings, poolGenerationEnabled: true });
+        component.progress.set(progressWith({ running: true, nextOvernightBuild: next }));
+        fixture.detectChanges();
+        expect(component.nextOvernightBuild()).toBeUndefined();
+        expect(nextRun()).toBeNull();
     });
 
     it('should reload the plan once a build ends and after settings are saved', () => {
@@ -1212,44 +1192,38 @@ describe('QuizQuestionPoolComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="pool-model-missing"]')).not.toBeNull();
     });
 
-    it('should show the settings summary to instructors', () => {
+    it('should show the progress bar, the generated against the planned questions in one sentence without failures and the build state in the status card', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        interpolateStatus();
+        component.progress.set(progressWith({ accepted: 6 }));
+        fixture.detectChanges();
+        const card = byTestId('pool-progress-card');
 
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-settings-summary"]')).not.toBeNull();
+        expect(card.querySelector('tumaet-ui-progress-bar')).not.toBeNull();
+        expect(card.querySelector('dl')).toBeNull();
+        expect(card.querySelector('[data-testid="pool-progress-generated"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+            `6 / ${component.plannedCount()} questions generated.`,
+        );
+        expect(card.textContent).toContain('artemisApp.hyperion.quizQuestionPool.progress.idle');
     });
 
-    it('should hide the settings summary from editors', () => {
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
-
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-settings-summary"]')).toBeNull();
-    });
-
-    it('sets up an empty course with its saved generation parameters and starts the first build', () => {
+    it('sets up an empty course with its saved generation parameters, starts the first build and opens practice', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const overnight = vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
         const pending = new Subject<void>();
         const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
         const saveParameters = vi.spyOn(poolService, 'updateSettings');
         const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 24 }));
-        component.progress.set({ ...progress, total: 0 });
+        component.progress.set(progressWith({ total: 0 }));
         component.plan.set({ planned: 24, missing: 24 });
-        const unit = {
-            lectureUnitId: 7,
-            lectureUnitName: 'Sorting',
-            competencyId: 1,
-            competencyTitle: 'Lists',
-            excluded: false,
-            materialChanged: false,
-            questionCount: 0,
-            approvedCount: 0,
-        };
+        const unit = lectureUnit(1, 7, 'Sorting', 0);
         component.lectureUnits.set([unit, { ...unit, competencyId: 2 }, { ...unit, lectureUnitId: 8, excluded: true }]);
         fixture.detectChanges();
 
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-estimate"]').textContent.trim()).toBe('24');
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-sources"]').textContent.trim()).toBe('1');
+        expect(byTestId('pool-setup-estimate').textContent?.trim()).toBe('24');
+        expect(byTestId('pool-setup-sources').textContent?.trim()).toBe('1');
         expect(component.lectureUnitCount()).toBe(2);
-        fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]').click();
+        byTestId('pool-setup-button').click();
         component.setupSmartQuizzes();
         expect(overnight).toHaveBeenCalledExactlyOnceWith(1, true);
         expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
@@ -1261,32 +1235,38 @@ describe('QuizQuestionPoolComponent', () => {
         expect(build).toHaveBeenCalledExactlyOnceWith(1);
         expect(component.settings()).toEqual({ ...settings, studentPracticeEnabled: true, poolGenerationEnabled: true });
         expect(saveParameters).not.toHaveBeenCalled();
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup"]')).toBeNull();
+        expect(byTestId('pool-setup')).toBeNull();
     });
 
-    it('allows a private first build without changing access or scheduling', () => {
+    it('offers only setup and the generation settings before setup, without separate switches or a one-time build, and says what setup does', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
-        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess');
-        const overnight = vi.spyOn(poolService, 'updateOvernightGeneration');
-        component.progress.set({ ...progress, total: 0 });
-        component.plan.set({ planned: 12, missing: 12 });
+        showEmptyCourse();
         fixture.detectChanges();
-        const manual = fixture.nativeElement.querySelector('[data-testid="pool-manual-options"]');
-        manual.querySelector('summary').click();
-        manual.querySelector('[data-testid="pool-manual-build-button"]').click();
-        expect(build).toHaveBeenCalledExactlyOnceWith(1);
-        expect(access).not.toHaveBeenCalled();
-        expect(overnight).not.toHaveBeenCalled();
+
+        expect(byTestId('pool-setup-button')).not.toBeNull();
+        expect(byTestId('pool-settings-button')).not.toBeNull();
+        expect(byTestId('pool-manual-options')).toBeNull();
+        expect(byTestId('pool-manual-build-button')).toBeNull();
+        expect(byTestId('pool-course-access')).toBeNull();
+        expect(element('jhi-enabled-toggle')).toBeNull();
+        expect(byTestId('pool-setup').textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.effects');
+    });
+
+    it('keeps the ordinary build controls for a pool that was built before and is empty again', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        component.progress.set(progressWith({ total: 0, built: true }));
         fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]')).toBeNull();
+
+        expect(component.needsSetup()).toBe(false);
+        expect(byTestId('pool-setup')).toBeNull();
+        expect(byTestId('pool-progress-empty')).not.toBeNull();
     });
 
     it('waits for the new plan after changing question counts before offering setup', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         component.progress.set({ ...progress, total: 0 });
         component.plan.set({ planned: 12, missing: 12 });
-        const updated = { ...settings, singleChoiceQuestionsPerLectureUnit: 6 };
+        const updated = { ...settings, singleChoiceQuestionsPerTenSlides: 5 };
         vi.spyOn(poolService, 'updateSettings').mockReturnValue(of(updated));
         const pending = new Subject<{ planned: number; missing: number }>();
         vi.mocked(poolService.getPlan).mockReturnValue(pending);
@@ -1393,7 +1373,7 @@ describe('QuizQuestionPoolComponent', () => {
 
     it('should open the settings dialog, store the edited settings and close it', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const changed = { ...settings, poolGenerationEnabled: true, singleChoiceQuestionsPerLectureUnit: 30 };
+        const changed = { ...settings, poolGenerationEnabled: true, singleChoiceQuestionsPerTenSlides: 30 };
         const updateSpy = vi.spyOn(poolService, 'updateSettings').mockReturnValue(of(changed));
         const successSpy = vi.spyOn(alertService, 'success');
 
@@ -1410,7 +1390,7 @@ describe('QuizQuestionPoolComponent', () => {
 
     it('should ask for confirmation before storing settings while a build runs', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const changed = { ...settings, singleChoiceQuestionsPerLectureUnit: 6 };
+        const changed = { ...settings, singleChoiceQuestionsPerTenSlides: 5 };
         const updateSpy = vi.spyOn(poolService, 'updateSettings').mockReturnValue(of(changed));
         const confirmationService = fixture.debugElement.injector.get(TumAetUiConfirmationService);
         component.progress.set({ ...progress, running: true });
@@ -1421,25 +1401,6 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(updateSpy).toHaveBeenCalledWith(1, changed);
         expect(component.settings()).toEqual(changed);
-    });
-
-    it('should list the settings of the running build above the stored ones while they differ', () => {
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const buildSettings = { ...settings, singleChoiceQuestionsPerLectureUnit: 5, multipleChoiceEnabled: true };
-        component.progress.set({ ...progress, running: true, buildSettings });
-        fixture.detectChanges();
-
-        expect(component.runningBuildSettings()).toEqual(buildSettings);
-        expect(component.runningBuildFacts().map((fact) => fact.values['count'])).toEqual([10, 5, 12, undefined]);
-        expect(component.settingsFacts().map((fact) => fact.changed)).toEqual([false, true, true, false]);
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-build-settings-summary"]')).not.toBeNull();
-        expect(fixture.nativeElement.querySelectorAll('[data-testid="pool-settings-summary"] [data-changed]')).toHaveLength(2);
-
-        component.progress.set({ ...progress, running: true, buildSettings: settings });
-        fixture.detectChanges();
-
-        expect(component.runningBuildSettings()).toBeUndefined();
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-build-settings-summary"]')).toBeNull();
     });
 
     it('should keep the settings dialog open while a save is pending and after it fails', () => {
@@ -1461,32 +1422,41 @@ describe('QuizQuestionPoolComponent', () => {
         expect(errorSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.settings.saveFailed');
     });
 
-    it('should replace a question once its review decision is saved', () => {
+    it('should replace a question once its exclusion is saved and reload the lecture units with their counts', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
-        const reviewed = { ...question(1, 9, 'Arrays'), reviewState: 'APPROVED' as const };
-        const reviewSpy = vi.spyOn(poolService, 'review').mockReturnValue(of(reviewed));
+        const excluded = { ...question(1, 9, 'Arrays'), reviewState: 'EXCLUDED' as const };
+        const reviewSpy = vi.spyOn(poolService, 'review').mockReturnValue(of(excluded));
+        const unitsSpy = vi.mocked(poolService.getLectureUnits);
+        const unitCallsBefore = unitsSpy.mock.calls.length;
 
-        component.review({ questionId: 1, reviewState: 'APPROVED' });
+        component.review({ questionId: 1, reviewState: 'EXCLUDED' });
 
-        expect(reviewSpy).toHaveBeenCalledWith(1, 1, 'APPROVED');
-        expect(component.questions().find((q) => q.id === 1)?.reviewState).toBe('APPROVED');
+        expect(reviewSpy).toHaveBeenCalledWith(1, 1, 'EXCLUDED');
+        expect(component.questions().find((item) => item.id === 1)?.reviewState).toBe('EXCLUDED');
         expect(component.busyQuestionIds().has(1)).toBe(false);
+        expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+
+        reviewSpy.mockReturnValue(of({ ...excluded, reviewState: 'PENDING' }));
+        component.review({ questionId: 1, reviewState: 'PENDING' });
+
+        expect(reviewSpy).toHaveBeenLastCalledWith(1, 1, 'PENDING');
+        expect(component.questions().find((item) => item.id === 1)?.reviewState).toBe('PENDING');
     });
 
-    it('should keep a review decision stored after a question list request started', () => {
+    it('should keep an exclusion stored after a question list request started', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const staleList = new Subject<PoolQuestionPage>();
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => (query.flagged ? of(page([])) : staleList.asObservable()));
+        vi.spyOn(poolService, 'getQuestions').mockReturnValue(staleList.asObservable());
         component.refresh();
-        const reviewed = { ...questions()[0], reviewState: 'APPROVED' as const };
-        vi.spyOn(poolService, 'review').mockReturnValue(of(reviewed));
-        component.review({ questionId: 1, reviewState: 'APPROVED' });
-        expect(component.questions().find((question) => question.id === 1)?.reviewState).toBe('APPROVED');
+        const excluded = { ...questions()[0], reviewState: 'EXCLUDED' as const };
+        vi.spyOn(poolService, 'review').mockReturnValue(of(excluded));
+        component.review({ questionId: 1, reviewState: 'EXCLUDED' });
+        expect(component.questions().find((question) => question.id === 1)?.reviewState).toBe('EXCLUDED');
 
         staleList.next(page(questions()));
         staleList.complete();
 
-        expect(component.questions().find((question) => question.id === 1)?.reviewState).toBe('APPROVED');
+        expect(component.questions().find((question) => question.id === 1)?.reviewState).toBe('EXCLUDED');
         expect(component.questions().find((question) => question.id === 2)?.reviewState).toBe('PENDING');
     });
 
@@ -1495,43 +1465,18 @@ describe('QuizQuestionPoolComponent', () => {
         const first = new Subject<PoolQuestionPage>();
         const second = new Subject<PoolQuestionPage>();
         const lists = [first, second];
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => (query.flagged ? of(page([])) : lists.shift()!.asObservable()));
+        vi.spyOn(poolService, 'getQuestions').mockImplementation(() => lists.shift()!.asObservable());
         component.refresh();
         component.refresh();
-        const judged = questions();
-        const generating = judged.map((question) => ({ ...question, state: 'GENERATING' as const, question: undefined, decision: undefined }));
+        const newest = questions();
+        const older = newest.map((question) => ({ ...question, reviewState: 'EXCLUDED' as const }));
 
-        second.next(page(judged));
+        second.next(page(newest));
         second.complete();
-        first.next(page(generating));
+        first.next(page(older));
         first.complete();
 
-        expect(component.questions().map((question) => question.state)).toEqual(['FILTERED', 'FILTERED', 'FILTERED']);
-    });
-
-    it('should show the last build with its trigger, counts and failure', () => {
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        component.progress.set({
-            ...progress,
-            lastBuild: {
-                id: 3,
-                trigger: 'SCHEDULED',
-                startedAt: '2026-11-02T02:00:00Z',
-                finishedAt: '2026-11-02T02:10:00Z',
-                enqueued: 12,
-                generated: 14,
-                judged: 12,
-                accepted: 10,
-                rejected: 2,
-                failed: 0,
-                failure: 'model unavailable',
-            },
-        });
-        fixture.detectChanges();
-
-        expect(component.triggerLabelKey('SCHEDULED')).toBe('artemisApp.hyperion.quizQuestionPool.progress.trigger.SCHEDULED');
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-last-build"]')).not.toBeNull();
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-last-build-failure"]')).not.toBeNull();
+        expect(component.questions().map((question) => question.reviewState)).toEqual(['PENDING', 'PENDING', 'PENDING']);
     });
 
     it('should list the lecture units per competency and exclude one only after confirmation', () => {
@@ -1542,9 +1487,7 @@ describe('QuizQuestionPoolComponent', () => {
                 lectureUnitId: 4,
                 lectureUnitName: 'Arrays in Java',
                 excluded: false,
-                materialChanged: true,
                 questionCount: 12,
-                approvedCount: 3,
             },
             {
                 competencyId: 9,
@@ -1552,9 +1495,7 @@ describe('QuizQuestionPoolComponent', () => {
                 lectureUnitId: 6,
                 lectureUnitName: 'Arrays, continued',
                 excluded: true,
-                materialChanged: false,
                 questionCount: 0,
-                approvedCount: 0,
             },
             {
                 competencyId: 10,
@@ -1562,9 +1503,7 @@ describe('QuizQuestionPoolComponent', () => {
                 lectureUnitId: 4,
                 lectureUnitName: 'Arrays in Java',
                 excluded: false,
-                materialChanged: true,
                 questionCount: 12,
-                approvedCount: 3,
             },
         ];
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
@@ -1579,7 +1518,6 @@ describe('QuizQuestionPoolComponent', () => {
             [10, 1],
         ]);
         expect(component.excludedUnitCount()).toBe(1);
-        expect(component.changedUnitCount()).toBe(1);
 
         component.toggleLectureUnit(units[0]);
         expect(relevanceSpy).not.toHaveBeenCalled();
@@ -1590,30 +1528,67 @@ describe('QuizQuestionPoolComponent', () => {
         expect(relevanceSpy).toHaveBeenLastCalledWith(1, 6, false);
     });
 
-    it('should show how many slides of a numbered slide unit hold something to test, and nothing for a text', () => {
-        const unit = {
-            competencyId: 9,
-            competencyTitle: 'Arrays',
-            lectureUnitName: 'Arrays in Java',
-            excluded: false,
-            materialChanged: false,
-            questionCount: 12,
-            approvedCount: 0,
-        };
+    it('should show the name, the lecture and the slide coverage in a lecture unit row, whose text wraps beside a button that keeps its place, and no coverage for a text unit', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(
-            of([
-                { ...unit, lectureUnitId: 4, testableSlides: 17 },
-                { ...unit, lectureUnitId: 6 },
-            ]),
-        );
-        component.refresh();
-        component.unitsCollapsed.set(false);
-        fixture.detectChanges();
+        const unit: PoolLectureUnit = {
+            ...lectureUnit(9, 4, 'Arrays in Java, with a long name that needs more than one line on a narrow screen', 12, 'Lecture 1'),
+            slideCoverage: { covered: 14, testable: 18, percent: 78 },
+        };
+        const translateSpy = vi.spyOn(TestBed.inject(TranslateService), 'get');
+        showUnits([unit, lectureUnit(9, 6, 'Arrays, as a text', 12)]);
 
-        const testable = fixture.nativeElement.querySelector('[data-testid="pool-unit-testable-slides-4"]');
-        expect(testable?.getAttribute('jhiTranslate')).toBe('artemisApp.hyperion.quizQuestionPool.units.testableSlides');
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-unit-testable-slides-6"]')).toBeNull();
+        expect(byTestId('pool-unit-slide-coverage-4').textContent).toBe('artemisApp.hyperion.quizQuestionPool.units.slideCoverage');
+        // units of two lectures may share a name, so the row names the lecture
+        expect(byTestId('pool-unit-lecture-4').textContent?.trim()).toBe('· Lecture 1');
+        expect(byTestId('pool-unit-lecture-6')).toBeNull();
+        expect(translateSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.units.slideCoverage', { covered: 14, testable: 18, percent: 78 });
+        expect(byTestId('pool-unit-row-9-6')).not.toBeNull();
+        expect(byTestId('pool-unit-slide-coverage-6')).toBeNull();
+
+        const row = byTestId('pool-unit-row-9-4');
+        const info = byTestId('pool-unit-info-9-4');
+        const button = byTestId('pool-unit-toggle-9-4');
+        // on phones the button sits below the text, which keeps the width of the row; from sm on beside it
+        expect(row.classList).toContain('flex');
+        expect(row.classList).toContain('sm:flex-row');
+        expect(row.classList).toContain('sm:items-center');
+        expect(row.classList).not.toContain('flex-wrap');
+        expect(row.contains(info) && row.contains(button)).toBe(true);
+        expect(info.classList).toContain('flex-1');
+        expect(info.classList).toContain('min-w-0');
+        expect(info.contains(button)).toBe(false);
+        expect(button.parentElement?.classList).toContain('shrink-0');
+        expect(info.textContent?.replace(/\s+/g, ' ').trim()).toBe(`${unit.lectureUnitName} · Lecture 1 · artemisApp.hyperion.quizQuestionPool.units.slideCoverage`);
+    });
+
+    it.each([false, true])('should block excluding and including a lecture unit (excluded: %s) while a build runs and say why', (excluded) => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        showUnits([{ ...lectureUnit(9, 4, 'Arrays'), excluded }]);
+        component.progress.set(progressWith({ running: true }));
+        fixture.detectChanges();
+        const button = byTestId<HTMLButtonElement>('pool-unit-toggle-9-4');
+
+        expect(button.disabled).toBe(true);
+        expect(hoverTooltip(button.parentElement!)).toContain('artemisApp.hyperion.quizQuestionPool.units.changeBlocked');
+
+        component.progress.set(progress);
+        fixture.detectChanges();
+        expect(button.disabled).toBe(false);
+    });
+
+    it('should separate the competencies of the lecture units panel from each other but not the units within one', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        showUnits([lectureUnit(9, 4, 'Arrays'), lectureUnit(9, 6, 'Arrays, continued'), lectureUnit(10, 8, 'Loops')]);
+
+        const first = byTestId('pool-units-competency-9');
+        const second = byTestId('pool-units-competency-10');
+        expect(first.parentElement).toBe(second.parentElement);
+        expect(first.parentElement?.classList).toContain('divide-y');
+        const rows = Array.from(first.querySelectorAll('[data-testid^="pool-unit-row-"]'));
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+            expect([...row.classList].some((name) => name.startsWith('border'))).toBe(false);
+        }
     });
 
     it('should not exclude a lecture unit of a course that is no longer shown when the confirmation is accepted', () => {
@@ -1630,9 +1605,7 @@ describe('QuizQuestionPoolComponent', () => {
             lectureUnitId: 4,
             lectureUnitName: 'Arrays in Java',
             excluded: false,
-            materialChanged: false,
             questionCount: 12,
-            approvedCount: 0,
         });
         const confirmation = confirmationService.request(undefined)!;
         params.next({ courseId: '2' });
@@ -1654,9 +1627,7 @@ describe('QuizQuestionPoolComponent', () => {
             lectureUnitId: 4,
             lectureUnitName: 'Arrays in Java',
             excluded: false,
-            materialChanged: false,
             questionCount: 1,
-            approvedCount: 0,
         });
         confirmationService.request(undefined)!.accept();
 
@@ -1681,12 +1652,15 @@ describe('QuizQuestionPoolComponent', () => {
         const deleteSpy = vi.spyOn(poolService, 'deleteQuestion').mockReturnValue(of(undefined));
         const successSpy = vi.spyOn(alertService, 'success');
         const confirmationService = fixture.debugElement.injector.get(TumAetUiConfirmationService);
+        const unitReads = vi.mocked(poolService.getLectureUnits).mock.calls.length;
 
         component.confirmDeleteQuestion(2);
         expect(deleteSpy).not.toHaveBeenCalled();
         confirmationService.request(undefined)!.accept();
 
         expect(deleteSpy).toHaveBeenCalledWith(1, 2);
+        // the slide coverage of the question's unit is read again
+        expect(vi.mocked(poolService.getLectureUnits).mock.calls.length).toBeGreaterThan(unitReads);
         expect(component.questions().map((question) => question.id)).toEqual([1, 3]);
         expect(component.totalQuestionCount()).toBe(2);
         expect(successSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.deleted');
@@ -1695,9 +1669,7 @@ describe('QuizQuestionPoolComponent', () => {
     it('should not let a list response requested before a deletion bring the deleted question back', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const pendingList = new Subject<PoolQuestionPage>();
-        const pendingQueue = new Subject<PoolQuestionPage>();
-        const flaggedTwo = { ...question(2, 9, 'Arrays'), flagged: true };
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) => (query.flagged ? pendingQueue.asObservable() : pendingList.asObservable()));
+        vi.spyOn(poolService, 'getQuestions').mockReturnValue(pendingList.asObservable());
         component.refresh();
         vi.spyOn(poolService, 'deleteQuestion').mockReturnValue(of(undefined));
         const confirmationService = fixture.debugElement.injector.get(TumAetUiConfirmationService);
@@ -1705,33 +1677,8 @@ describe('QuizQuestionPoolComponent', () => {
         component.confirmDeleteQuestion(2);
         confirmationService.request(undefined)!.accept();
         pendingList.next(page(questions()));
-        pendingQueue.next({ ...page([flaggedTwo]), pendingCount: 1 });
 
         expect(component.questions().map((item) => item.id)).not.toContain(2);
-        expect(component.needsReviewQuestions().map((item) => item.id)).not.toContain(2);
-    });
-
-    it('should refill the review queue when its last loaded question is deleted and more remain', () => {
-        const flagged = Array.from({ length: 40 }, (_, index) => ({ ...question(index + 1, 9, 'Arrays'), flagged: true }));
-        let remaining = flagged;
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        vi.spyOn(poolService, 'getQuestions').mockImplementation((_courseId, query) =>
-            of(query.flagged ? { ...page(remaining.slice(0, query.size), remaining.length), pendingCount: remaining.length } : page(questions())),
-        );
-        vi.spyOn(poolService, 'deleteQuestion').mockReturnValue(of(undefined));
-        const confirmationService = fixture.debugElement.injector.get(TumAetUiConfirmationService);
-        component.refresh();
-        expect(component.needsReviewQuestions()).toHaveLength(20);
-
-        for (const item of flagged.slice(0, 20)) {
-            remaining = remaining.filter((candidate) => candidate.id !== item.id);
-            component.confirmDeleteQuestion(item.id);
-            confirmationService.request(undefined)!.accept();
-        }
-
-        expect(component.needsReviewQuestions().map((item) => item.id)).toEqual(flagged.slice(20).map((item) => item.id));
-        expect(component.showNeedsReviewQueue()).toBe(true);
-        expect(component.pendingInQueue()).toBe(20);
     });
 
     it('should not delete a question of a course that is no longer shown when the confirmation is accepted', () => {
@@ -1785,58 +1732,10 @@ describe('QuizQuestionPoolComponent', () => {
         expect(component.questions()).toHaveLength(3);
     });
 
-    it('should delete the questions of the selected competency after the course title was typed', () => {
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true, title: 'Programming' });
-        const deleteDialogService = TestBed.inject(DeleteDialogService);
-        let dialogOptions: { entityTitle?: string; deleteQuestion?: string; translateValues: Record<string, unknown>; delete: unknown } | undefined;
-        vi.spyOn(deleteDialogService, 'openDeleteDialog').mockImplementation((options) => {
-            dialogOptions = options;
-        });
-        const deleteSpy = vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(of(2));
-        const successSpy = vi.spyOn(alertService, 'success');
-        component.selectCompetency(9);
-
+    it('should offer the delete button only to instructors', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
         fixture.detectChanges();
-        fixture.nativeElement.querySelector('[data-testid="pool-delete-competency-9"]').click();
-
-        expect(dialogOptions?.entityTitle).toBe('Programming');
-        expect(dialogOptions?.deleteQuestion).toBe('artemisApp.hyperion.quizQuestionPool.deleteDialog.questionCompetency');
-        expect(dialogOptions?.translateValues).toEqual({ competency: 'Arrays' });
-        (dialogOptions!.delete as () => void)();
-
-        expect(deleteSpy).toHaveBeenCalledWith(1, 9);
-        expect(successSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.deleteDialog.deleted', { count: 2 });
-        expect(component.selectedCompetencyId()).toBeUndefined();
-        expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { flagged: true, page: 0, size: 20 });
-        expect(component.questions()).toHaveLength(3);
-    });
-
-    it('should delete the whole pool from the title bar action with the pool total in the question', () => {
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true, title: 'Programming' });
-        const deleteDialogService = TestBed.inject(DeleteDialogService);
-        let dialogOptions: { deleteQuestion?: string; translateValues: Record<string, unknown>; delete: unknown } | undefined;
-        vi.spyOn(deleteDialogService, 'openDeleteDialog').mockImplementation((options) => {
-            dialogOptions = options;
-        });
-        const deleteSpy = vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(of(10));
-
-        component.confirmDeleteQuestions();
-        (dialogOptions!.delete as () => void)();
-
-        expect(dialogOptions?.deleteQuestion).toBe('artemisApp.hyperion.quizQuestionPool.deleteDialog.questionAll');
-        expect(dialogOptions?.translateValues).toEqual({ count: 10 });
-        expect(deleteSpy).toHaveBeenCalledWith(1, undefined);
-    });
-
-    it('should fall back to all competencies when the selected one has no questions left', () => {
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const remaining = [question(3, 10, 'Loops')];
-        vi.spyOn(poolService, 'getQuestions').mockImplementation(pagesOf(remaining));
-
-        component.selectCompetency(9);
-
-        expect(component.selectedCompetencyId()).toBeUndefined();
-        expect(component.questions().map((item) => item.id)).toEqual([3]);
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-delete-questions"]')).toBeNull();
     });
 
     it('should report a failed review decision', () => {
@@ -1880,8 +1779,8 @@ describe('QuizQuestionPoolComponent', () => {
 
         const pending = new Subject<void>();
         vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
-        component.toggleStudentPractice();
-        const externalGeneration = { ...external, singleChoiceQuestionsPerLectureUnit: 6 };
+        component.setStudentPractice(true);
+        const externalGeneration = { ...external, singleChoiceQuestionsPerTenSlides: 5 };
         vi.mocked(poolService.getSettings).mockReturnValueOnce(of(externalGeneration));
         component.refresh();
         component.refresh();
@@ -1892,7 +1791,7 @@ describe('QuizQuestionPoolComponent', () => {
         expect(component.settings()).toEqual(enabled);
 
         component.refresh();
-        const generation = { ...enabled, singleChoiceQuestionsPerLectureUnit: 30 };
+        const generation = { ...enabled, singleChoiceQuestionsPerTenSlides: 30 };
         vi.spyOn(poolService, 'updateSettings').mockReturnValue(of(generation));
         component.saveSettings(generation);
         slow.next(settings);
@@ -1905,6 +1804,48 @@ describe('QuizQuestionPoolComponent', () => {
         component.refresh();
 
         expect(poolService.getProgress).toHaveBeenCalledTimes(2);
-        expect(listCalls(poolService.getQuestions as unknown as { mock: { calls: unknown[][] } })).toHaveLength(2);
+        expect(poolService.getQuestions).toHaveBeenCalledTimes(2);
+    });
+
+    describe('delete button', () => {
+        function setupForDeletion(): void {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true, title: 'Programming' });
+            fixture.detectChanges();
+        }
+
+        it('should say that it deletes every question of the course', () => {
+            setupForDeletion();
+
+            expect(element('#pool-delete-scope-help').textContent?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteScope.all');
+        });
+
+        it('should delete every question of the course after the course title was typed and reload the whole list', () => {
+            setupForDeletion();
+            vi.spyOn(alertService, 'success');
+            const dialog = catchDeleteDialog();
+            const deleteSpy = vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(of(3));
+
+            byTestId('pool-delete-questions').click();
+
+            expect(dialog.options?.entityTitle).toBe('Programming');
+            expect(dialog.options?.deleteQuestion).toBe('artemisApp.hyperion.quizQuestionPool.deleteDialog.questionAll');
+            expect(dialog.options?.translateValues).toEqual({ count: 3 });
+            dialog.confirm();
+
+            expect(deleteSpy).toHaveBeenCalledWith(1);
+            expect(alertService.success).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.deleteDialog.deleted', { count: 3 });
+            expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { page: 0, size: 20 });
+            expect(component.questions()).toHaveLength(3);
+        });
+
+        it('should explain in its tooltip that nothing can be deleted while a build runs', () => {
+            setupForDeletion();
+            component.progress.set(progressWith({ running: true }));
+            fixture.detectChanges();
+            const button = byTestId<HTMLButtonElement>('pool-delete-questions');
+
+            expect(button.disabled).toBe(true);
+            expect(hoverTooltip(button.parentElement!)?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteBlocked');
+        });
     });
 });

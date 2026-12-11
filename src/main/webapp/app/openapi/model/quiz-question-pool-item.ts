@@ -8,19 +8,17 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { QuizQuestionPoolCompetency } from './quiz-question-pool-competency';
 import type { GeneratedQuizQuestion } from './generated-quiz-question';
-import type { QuizQuestionFilterDecision } from './quiz-question-filter-decision';
 
 /**
- * One item of a course\'s quiz question pool
+ * One question of a course\'s quiz question pool, which the filter accepted
  */
 export interface QuizQuestionPoolItem {
     /** Id of the pool item */
     id: number;
-    /** Id of the competency the question assesses */
-    competencyId: number;
-    /** Title of the competency the question assesses */
-    competencyTitle?: string;
+    /** The competencies the question assesses */
+    competencies: Array<QuizQuestionPoolCompetency>;
     /** Id of the lecture unit the question is grounded in */
     lectureUnitId: number;
     /** Name of the lecture unit the question is grounded in */
@@ -31,20 +29,12 @@ export interface QuizQuestionPoolItem {
     questionType: QuizQuestionPoolItemQuestionTypeEnum;
     /** Difficulty band of the question */
     difficulty: QuizQuestionPoolItemDifficultyEnum;
-    /** Lifecycle state of the item */
-    state: QuizQuestionPoolItemStateEnum;
-    /** The instructor\'s review decision */
+    /** Whether an instructor excluded the question; a question that is not excluded is used */
     reviewState: QuizQuestionPoolItemReviewStateEnum;
-    /** Whether the filter\'s verdicts ask for a review, present once the question is judged */
-    flagged?: boolean;
-    /** Whether the lecture unit\'s material changed after the question was generated */
-    materialChanged?: boolean;
-    /** The generated question, present once generated */
+    /** Whether the question tests a line that describes a figure on a slide, which a language model wrote and reviewers should check against the slide */
+    onFigureDescription?: boolean;
+    /** The question */
     question?: GeneratedQuizQuestion;
-    /** The filter\'s decision, present once judged */
-    decision?: QuizQuestionFilterDecision;
-    /** Why the last attempt failed, present after a failure */
-    failure?: string;
     /** Model that generated the question */
     generatorModel?: string;
     /** Model that judged the question */
@@ -82,26 +72,11 @@ export const QuizQuestionPoolItemDifficultyEnum = {
 
 export const QuizQuestionPoolItemDifficultyEnumValues = ['EASY', 'MEDIUM', 'HARD'] as const;
 
-export type QuizQuestionPoolItemStateEnum = 'PENDING' | 'GENERATING' | 'GENERATED' | 'FILTERING' | 'FILTERED' | 'FAILED_GENERATION' | 'FAILED_FILTER';
-
-export const QuizQuestionPoolItemStateEnum = {
-    Pending: 'PENDING' as const,
-    Generating: 'GENERATING' as const,
-    Generated: 'GENERATED' as const,
-    Filtering: 'FILTERING' as const,
-    Filtered: 'FILTERED' as const,
-    FailedGeneration: 'FAILED_GENERATION' as const,
-    FailedFilter: 'FAILED_FILTER' as const,
-} as const;
-
-export const QuizQuestionPoolItemStateEnumValues = ['PENDING', 'GENERATING', 'GENERATED', 'FILTERING', 'FILTERED', 'FAILED_GENERATION', 'FAILED_FILTER'] as const;
-
-export type QuizQuestionPoolItemReviewStateEnum = 'PENDING' | 'APPROVED' | 'EXCLUDED';
+export type QuizQuestionPoolItemReviewStateEnum = 'PENDING' | 'EXCLUDED';
 
 export const QuizQuestionPoolItemReviewStateEnum = {
     Pending: 'PENDING' as const,
-    Approved: 'APPROVED' as const,
     Excluded: 'EXCLUDED' as const,
 } as const;
 
-export const QuizQuestionPoolItemReviewStateEnumValues = ['PENDING', 'APPROVED', 'EXCLUDED'] as const;
+export const QuizQuestionPoolItemReviewStateEnumValues = ['PENDING', 'EXCLUDED'] as const;

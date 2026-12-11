@@ -66,6 +66,13 @@ final class HyperionStructuredOutputs {
     /** A number outside a string literal, such as {@code 3}, {@code -0.5} or {@code 1E-3}. */
     private static final Pattern NUMBER = Pattern.compile("(?<![\\w.])-?\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?(?![\\w.])", Pattern.CASE_INSENSITIVE);
 
+    /**
+     * The {@code format} the schema generator adds to numbers ({@code "type" : "integer", "format" : "int32"}). Grammar engines such as
+     * xgrammar, behind vLLM, support only some formats, and these carry nothing the type does not, so they are removed from schemas sent to an
+     * endpoint.
+     */
+    private static final Pattern NUMBER_FORMAT = Pattern.compile("\\s*,\\s*\"format\"\\s*:\\s*\"(?:int32|int64|float|double)\"");
+
     /** The finish reason of an answer that stopped at the output token limit. */
     private static final String FINISH_REASON_LENGTH = "length";
 
@@ -79,19 +86,21 @@ final class HyperionStructuredOutputs {
      * @param <T>  the output type
      * @return a converter backed by the lenient mapper
      */
-    static <T> BeanOutputConverter<T> converterFor(Class<T> type) {
+    private static <T> BeanOutputConverter<T> converterFor(Class<T> type) {
         return new BeanOutputConverter<>(type, LENIENT_MAPPER);
     }
 
     /**
-     * The output a call asks for: its type, the format description its prompt carries, and how a bare JSON array is read as that output.
+     * The output a call asks for: its type, the format description its prompt carries, the JSON schema its answer is constrained to, and
+     * how a bare JSON array is read as that output.
      *
      * @param type          the class the answer is deserialised into
      * @param format        the format instructions for the prompt
+     * @param jsonSchema    the JSON schema derived from the type, as sent to the endpoint
      * @param fromBareArray reads a bare array as the output, empty when the array is not one
      * @param <T>           the output type
      */
-    record OutputShape<T>(Class<T> type, String format, Function<String, Optional<T>> fromBareArray) {
+    record OutputShape<T>(Class<T> type, String format, String jsonSchema, Function<String, Optional<T>> fromBareArray) {
     }
 
     /**
@@ -103,7 +112,7 @@ final class HyperionStructuredOutputs {
      */
     static <T> OutputShape<T> shapeOf(Class<T> type) {
         BeanOutputConverter<T> converter = converterFor(type);
-        return new OutputShape<>(type, converter.getFormat(), text -> readSingleElement(text, type));
+        return new OutputShape<>(type, converter.getFormat(), endpointSchema(converter), text -> readSingleElement(text, type));
     }
 
     /**
@@ -119,7 +128,12 @@ final class HyperionStructuredOutputs {
      */
     static <T, I> OutputShape<T> listShapeOf(Class<T> type, Class<I> itemType, Function<List<I>, T> wrap) {
         BeanOutputConverter<T> converter = converterFor(type);
-        return new OutputShape<>(type, converter.getFormat(), text -> readSingleElement(text, type).or(() -> readList(text, itemType).map(wrap)));
+        return new OutputShape<>(type, converter.getFormat(), endpointSchema(converter), text -> readSingleElement(text, type).or(() -> readList(text, itemType).map(wrap)));
+    }
+
+    /** The converter's JSON schema without the number formats grammar engines may reject; the schema in the prompt keeps them. */
+    private static String endpointSchema(BeanOutputConverter<?> converter) {
+        return NUMBER_FORMAT.matcher(converter.getJsonSchema()).replaceAll("");
     }
 
     /**

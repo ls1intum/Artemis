@@ -1,6 +1,7 @@
 <div *titleBarTitle class="flex items-center">
     <jhi-course-title-bar-title title="artemisApp.hyperion.quizQuestionPool.title" />
 </div>
+<!-- Below lg, the actions show only their icons, as on the exercises page; their labels stay the names of the buttons. -->
 <ng-template titleBarActions>
     @if (isInstructor() && progress() && !needsSetup()) {
         @if (isRunning()) {
@@ -16,19 +17,22 @@
                 [disabled]="isCancelling()"
                 (click)="confirmCancelBuild()"
             >
-                <fa-icon [icon]="faStop" class="me-1" />
-                <span [jhiTranslate]="isCancelling() ? 'artemisApp.hyperion.quizQuestionPool.progress.cancelling' : 'artemisApp.hyperion.quizQuestionPool.progress.cancel'"></span>
+                <fa-icon [icon]="faStop" class="lg:me-1" />
+                <span
+                    class="max-lg:sr-only"
+                    [jhiTranslate]="isCancelling() ? 'artemisApp.hyperion.quizQuestionPool.progress.cancelling' : 'artemisApp.hyperion.quizQuestionPool.progress.cancel'"
+                ></span>
             </button>
         } @else {
             <button tumAetUiButton type="button" size="small" data-testid="pool-build-button" [disabled]="isStartingBuild() || isModelMissing()" (click)="startBuild()">
-                <fa-icon [icon]="faPlay" class="me-1" />
-                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.build"></span>
+                <fa-icon [icon]="faPlay" class="lg:me-1" />
+                <span class="max-lg:sr-only" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.build"></span>
             </button>
         }
     }
     <button tumAetUiButton type="button" size="small" severity="secondary" variant="outlined" data-testid="pool-refresh-button" [disabled]="isLoading()" (click)="refresh()">
-        <fa-icon [icon]="faRotate" class="me-1" />
-        <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.refresh"></span>
+        <fa-icon [icon]="faRotate" class="lg:me-1" />
+        <span class="max-lg:sr-only" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.refresh"></span>
     </button>
     @if (canReview() && progress() && !needsSetup()) {
         <button
@@ -41,8 +45,8 @@
             [disabled]="isLoadingCandidates() || !lectureUnits().length"
             (click)="openCreateQuizDialog()"
         >
-            <fa-icon [icon]="faListCheck" class="me-1" />
-            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.button"></span>
+            <fa-icon [icon]="faListCheck" class="lg:me-1" />
+            <span class="max-lg:sr-only" jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.button"></span>
         </button>
     }
     @if (isInstructor() && settings() && progress() && !needsSetup()) {
@@ -56,34 +60,36 @@
             [disabled]="isSavingSettings()"
             (click)="openSettingsDialog()"
         >
-            <fa-icon [icon]="faGear" class="me-1" />
-            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.open"></span>
+            <fa-icon [icon]="faGear" class="lg:me-1" />
+            <span class="max-lg:sr-only" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.open"></span>
         </button>
-    }
-    @if (isInstructor() && progress() && !needsSetup()) {
-        <span
-            class="inline-flex"
-            [tumAetUiTooltip]="isRunning() ? ('artemisApp.hyperion.quizQuestionPool.list.deleteBlocked' | artemisTranslate) : ''"
-            tumAetUiTooltipPlacement="bottom"
-        >
-            <button
-                tumAetUiButton
-                type="button"
-                size="small"
-                severity="danger"
-                variant="outlined"
-                data-testid="pool-delete-questions-button"
-                [disabled]="isRunning() || isDeleting() || !progress()?.total"
-                (click)="confirmDeleteQuestions()"
-            >
-                <fa-icon [icon]="faTrash" class="me-1" />
-                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.deleteAll"></span>
-            </button>
-        </span>
     }
 </ng-template>
 
 <tumaet-ui-confirm-dialog />
+<!-- The longer tooltips are templates, which the tooltip gives the width of a paragraph rather than that of a short hint. -->
+<ng-template #deleteBlockedTooltip>
+    <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.list.deleteBlocked' | artemisTranslate }}</p>
+</ng-template>
+<ng-template #unitChangeBlockedTooltip>
+    <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.units.changeBlocked' | artemisTranslate }}</p>
+</ng-template>
+<!-- The dialogs render in an overlay; outside the column of sections, their empty hosts add no gap between the sections. -->
+@if (isInstructor() && settings(); as settingsValue) {
+    <jhi-quiz-question-pool-settings-dialog [(visible)]="settingsDialogVisible" [settings]="settingsValue" [saving]="isSavingSettings()" (save)="saveSettings($event)" />
+}
+
+@if (canReview()) {
+    <jhi-quiz-question-pool-create-quiz-dialog
+        [visible]="createQuizDialogVisible()"
+        (visibleChange)="setCreateQuizDialogVisible($event)"
+        [competencies]="quizCompetencies()"
+        [lectureUnits]="lectureUnits()"
+        [candidates]="selectionCandidates()"
+        [busy]="isCreatingQuiz()"
+        (create)="createQuiz($event)"
+    />
+}
 
 <div class="flex flex-col gap-6">
     <p class="m-0 text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.intro"></p>
@@ -98,7 +104,7 @@
             [jhiTranslate]="setupDetailsFailed() ? 'artemisApp.hyperion.quizQuestionPool.setup.unavailable' : 'artemisApp.hyperion.quizQuestionPool.setup.loading'"
         ></p>
     } @else if (needsSetup()) {
-        <tumaet-ui-card data-testid="pool-setup">
+        <tumaet-ui-card class="border border-border" data-testid="pool-setup">
             <section class="flex flex-col items-start gap-4" aria-labelledby="pool-setup-title">
                 <h2 id="pool-setup-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.title"></h2>
                 @if (isInstructor()) {
@@ -173,246 +179,134 @@
             </section>
         </tumaet-ui-card>
     }
-    @if (isInstructor() && progress() && settings(); as courseSettings) {
-        <ng-template #courseOptions>
-            <section aria-labelledby="pool-student-practice-title">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 id="pool-student-practice-title" class="m-0 text-lg font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate }}</h2>
-                    <tumaet-ui-tag [severity]="courseSettings.studentPracticeEnabled ? 'success' : 'secondary'" aria-live="polite">
-                        <span
-                            [jhiTranslate]="
-                                courseSettings.studentPracticeEnabled ? 'artemisApp.hyperion.quizQuestionPool.access.on' : 'artemisApp.hyperion.quizQuestionPool.access.off'
-                            "
-                        ></span>
-                    </tumaet-ui-tag>
-                </div>
-                <p
-                    class="my-2 text-muted-color"
-                    [jhiTranslate]="
-                        courseSettings.studentPracticeEnabled
-                            ? 'artemisApp.hyperion.quizQuestionPool.access.enabledDescription'
-                            : 'artemisApp.hyperion.quizQuestionPool.access.disabledDescription'
-                    "
-                ></p>
-                <button
-                    tumAetUiButton
-                    type="button"
-                    size="small"
-                    data-testid="pool-student-practice-toggle"
-                    [severity]="courseSettings.studentPracticeEnabled ? 'danger' : 'success'"
-                    [variant]="needsSetup() || courseSettings.studentPracticeEnabled ? 'outlined' : 'solid'"
-                    [disabled]="isSavingSettings() || isStartingBuild()"
-                    (click)="toggleStudentPractice()"
-                >
-                    <span
-                        [jhiTranslate]="
-                            courseSettings.studentPracticeEnabled ? 'artemisApp.hyperion.quizQuestionPool.access.disable' : 'artemisApp.hyperion.quizQuestionPool.access.enable'
-                        "
-                    ></span>
-                </button>
-            </section>
-            <section class="mt-4 border-t border-border pt-4" aria-labelledby="pool-overnight-title">
-                <div class="flex items-center justify-between gap-3">
-                    <h2 id="pool-overnight-title" class="m-0 text-lg font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.access.overnight' | artemisTranslate }}</h2>
-                    <div class="flex items-center gap-2">
-                        <span
-                            class="text-sm text-muted-color"
-                            aria-hidden="true"
-                            [jhiTranslate]="
-                                courseSettings.poolGenerationEnabled ? 'artemisApp.hyperion.quizQuestionPool.access.on' : 'artemisApp.hyperion.quizQuestionPool.access.off'
-                            "
-                        ></span>
-                        <tumaet-ui-toggle-switch
-                            #overnightSwitch
-                            inputId="pool-generation-enabled"
-                            ariaLabelledBy="pool-overnight-title"
-                            [ngModel]="courseSettings.poolGenerationEnabled"
-                            (ngModelChange)="setOvernightGeneration($event)"
-                            [disabled]="isSavingSettings() || isStartingBuild()"
-                        />
-                    </div>
-                </div>
-                <p class="mt-2 mb-0 text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.access.overnightDescription"></p>
-            </section>
-        </ng-template>
-        <tumaet-ui-card data-testid="pool-course-access">
-            @if (needsSetup()) {
-                <details data-testid="pool-manual-options">
-                    <summary class="cursor-pointer font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.manualOptions"></summary>
-                    <div class="mt-4">
-                        <ng-container [ngTemplateOutlet]="courseOptions" />
-                        <section class="mt-4 border-t border-border pt-4" aria-labelledby="pool-manual-build-title">
-                            <h2 id="pool-manual-build-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.manualTitle"></h2>
-                            <p class="my-2 text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.manualDescription"></p>
-                            <button
-                                tumAetUiButton
-                                type="button"
-                                size="small"
-                                severity="secondary"
-                                variant="outlined"
-                                data-testid="pool-manual-build-button"
-                                [disabled]="!plan()?.missing || isStartingBuild() || isSavingSettings() || isModelMissing()"
-                                (click)="startBuild()"
-                            >
-                                <fa-icon [icon]="faPlay" />
-                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.setup.manualStart"></span>
-                            </button>
-                        </section>
-                    </div>
-                </details>
-            } @else {
-                <ng-container [ngTemplateOutlet]="courseOptions" />
-            }
-        </tumaet-ui-card>
-    }
+    @let courseOptionsShown = isInstructor() && !!settings();
     @if (!needsSetup() && progress(); as progressValue) {
-        <tumaet-ui-card [header]="'artemisApp.hyperion.quizQuestionPool.progress.title' | artemisTranslate" data-testid="pool-progress-card">
-            @if (progressValue.total > 0) {
-                <div class="flex flex-col gap-4">
-                    <tumaet-ui-progress-bar
-                        class="block"
-                        [value]="progressPercent()"
-                        [showValue]="true"
-                        [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.progress.title' | artemisTranslate"
-                    />
-                    <dl class="m-0 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-                        <div class="flex min-w-0 flex-col" data-testid="pool-progress-total">
-                            <dt class="text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.total"></dt>
-                            <dd class="m-0 text-2xl font-semibold tabular-nums">{{ plannedCount() }}</dd>
-                        </div>
-                        <div class="flex min-w-0 flex-col" data-testid="pool-progress-ready">
-                            <dt class="text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.ready"></dt>
-                            <dd class="m-0 text-2xl font-semibold tabular-nums">{{ progressValue.accepted }}</dd>
-                        </div>
-                        <div class="flex min-w-0 flex-col" data-testid="pool-progress-pending">
-                            <dt class="text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.pending"></dt>
-                            <dd class="m-0 text-2xl font-semibold tabular-nums">{{ progressValue.toGenerate + progressValue.toJudge }}</dd>
-                        </div>
-                        <div class="flex min-w-0 flex-col" data-testid="pool-progress-failed">
-                            <dt class="text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.failed"></dt>
-                            <dd class="m-0 text-2xl font-semibold tabular-nums">{{ progressValue.rejected + progressValue.failed }}</dd>
-                        </div>
-                    </dl>
-                    <p class="m-0">
-                        @if (isRunning()) {
-                            <tumaet-ui-tag severity="info" data-testid="pool-running">
-                                <fa-icon [icon]="faRotate" class="me-1" animation="spin" />
-                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.running"></span>
-                            </tumaet-ui-tag>
-                        } @else {
-                            <span class="text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.idle"></span>
-                            @if (missingInNextBuild() > 0) {
-                                <span
-                                    class="ms-1 text-sm text-muted-color"
-                                    data-testid="pool-next-build-missing"
-                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.nextBuildMissing"
-                                    [translateValues]="{ count: missingInNextBuild() }"
-                                ></span>
-                            }
-                        }
-                    </p>
-                    @if (lastBuild(); as build) {
-                        <p class="m-0 flex flex-wrap gap-x-1 text-sm text-muted-color" data-testid="pool-last-build">
-                            <span class="font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.lastBuild"></span>
-                            <span [jhiTranslate]="triggerLabelKey(build.trigger)"></span>
-                            @if (build.finishedAt) {
-                                <span
-                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.lastBuildFinished"
-                                    [translateValues]="{ time: build.finishedAt | artemisDate: 'short' }"
-                                ></span>
+        <!--
+            The status and the course options sit side by side from xl on, with the same height, and stack below that, status first. The
+            columns share the width about 3:2, but the course options get at least the width of their rows, so a switch never moves below its
+            title there; at lg, that width would leave the status too narrow.
+        -->
+        <div [class]="courseOptionsShown ? 'grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(max-content,2fr)]' : 'grid grid-cols-1 gap-6'" data-testid="pool-status-row">
+            <tumaet-ui-card
+                class="h-full border border-border"
+                [header]="'artemisApp.hyperion.quizQuestionPool.progress.title' | artemisTranslate"
+                data-testid="pool-progress-card"
+            >
+                @if (progressValue.total > 0) {
+                    <div class="flex flex-col gap-4">
+                        <tumaet-ui-progress-bar
+                            class="block"
+                            [value]="progressPercent()"
+                            [showValue]="true"
+                            [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.progress.title' | artemisTranslate"
+                        />
+                        <p class="m-0" data-testid="pool-progress-generated">
+                            {{ 'artemisApp.hyperion.quizQuestionPool.progress.generated' | artemisTranslate: { generated: progressValue.accepted, planned: plannedCount() } }}
+                        </p>
+                        <p class="m-0">
+                            @if (isRunning()) {
+                                <tumaet-ui-tag severity="info" data-testid="pool-running">
+                                    <fa-icon [icon]="faRotate" class="me-1" animation="spin" />
+                                    <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.running"></span>
+                                </tumaet-ui-tag>
                             } @else {
-                                <span
-                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.lastBuildRunning"
-                                    [translateValues]="{ time: build.startedAt | artemisDate: 'short' }"
-                                ></span>
-                            }
-                            <span
-                                jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.lastBuildCounts"
-                                [translateValues]="{
-                                    enqueued: build.enqueued,
-                                    generated: build.generated,
-                                    accepted: build.accepted,
-                                    rejected: build.rejected,
-                                    failed: build.failed,
-                                }"
-                            ></span>
-                            @if (build.failure) {
-                                <span class="text-state-danger" data-testid="pool-last-build-failure">
-                                    <fa-icon [icon]="faTriangleExclamation" class="me-1" />
-                                    <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.lastBuildFailure" [translateValues]="{ failure: build.failure }"></span>
-                                </span>
+                                <span class="text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.idle"></span>
+                                @if (missingInNextBuild() > 0) {
+                                    <span
+                                        class="ms-1 text-sm text-muted-color"
+                                        data-testid="pool-next-build-missing"
+                                        jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.nextBuildMissing"
+                                        [translateValues]="{ count: missingInNextBuild() }"
+                                    ></span>
+                                }
+                                @if (progressValue.overnightCoursesAhead !== undefined) {
+                                    <span
+                                        class="ms-1 text-sm text-muted-color"
+                                        data-testid="pool-overnight-queued"
+                                        jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.overnightQueued"
+                                        [translateValues]="{ count: progressValue.overnightCoursesAhead }"
+                                    ></span>
+                                } @else if (nextOvernightBuild(); as nextOvernight) {
+                                    <span class="ms-1 text-sm text-muted-color" data-testid="pool-next-overnight-build">{{
+                                        'artemisApp.hyperion.quizQuestionPool.progress.nextOvernightBuild' | artemisTranslate: { date: nextOvernight | artemisDate: 'short' }
+                                    }}</span>
+                                }
                             }
                         </p>
-                    }
-                </div>
-            } @else if (isRunning()) {
-                <p class="m-0" role="status" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.running"></p>
-            } @else {
-                <tumaet-ui-empty-state
-                    variant="plain"
-                    data-testid="pool-progress-empty"
-                    [title]="'artemisApp.hyperion.quizQuestionPool.progress.emptyTitle' | artemisTranslate"
-                    [description]="
-                        (isInstructor() ? 'artemisApp.hyperion.quizQuestionPool.progress.empty' : 'artemisApp.hyperion.quizQuestionPool.setup.editor') | artemisTranslate
-                    "
-                >
-                    <ng-container tumAetUiEmptyStateActions>
-                        @if (isInstructor()) {
-                            <button tumAetUiButton type="button" size="small" [disabled]="isStartingBuild() || isRunning() || isModelMissing()" (click)="startBuild()">
-                                <fa-icon [icon]="faPlay" class="me-1" />
-                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.build"></span>
-                            </button>
-                        }
-                    </ng-container>
-                </tumaet-ui-empty-state>
-            }
-            @if (isInstructor() && settings()) {
-                @if (runningBuildSettings()) {
-                    <p class="mt-4 mb-0 flex flex-wrap gap-x-2 text-sm text-muted-color" data-testid="pool-build-settings-summary">
-                        <span class="font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.summaryRunningBuild"></span>
-                        @for (fact of runningBuildFacts(); track fact.key; let last = $last) {
-                            <span [jhiTranslate]="fact.key" [translateValues]="fact.values"></span>
-                            @if (!last) {
-                                <span aria-hidden="true">·</span>
+                    </div>
+                } @else if (isRunning()) {
+                    <p class="m-0" role="status" jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.running"></p>
+                } @else {
+                    <tumaet-ui-empty-state
+                        variant="plain"
+                        data-testid="pool-progress-empty"
+                        [title]="'artemisApp.hyperion.quizQuestionPool.progress.emptyTitle' | artemisTranslate"
+                        [description]="
+                            (isInstructor() ? 'artemisApp.hyperion.quizQuestionPool.progress.empty' : 'artemisApp.hyperion.quizQuestionPool.setup.editor') | artemisTranslate
+                        "
+                    >
+                        <ng-container tumAetUiEmptyStateActions>
+                            @if (isInstructor()) {
+                                <button tumAetUiButton type="button" size="small" [disabled]="isStartingBuild() || isRunning() || isModelMissing()" (click)="startBuild()">
+                                    <fa-icon [icon]="faPlay" class="me-1" />
+                                    <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.build"></span>
+                                </button>
                             }
-                        }
-                    </p>
+                        </ng-container>
+                    </tumaet-ui-empty-state>
                 }
-                <p
-                    class="mb-0 flex flex-wrap gap-x-2 text-sm text-muted-color"
-                    [class.mt-4!]="!runningBuildSettings()"
-                    [class.mt-1]="runningBuildSettings()"
-                    data-testid="pool-settings-summary"
-                >
-                    @if (runningBuildSettings()) {
-                        <span class="font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.summaryNextBuild"></span>
+            </tumaet-ui-card>
+            @if (courseOptionsShown) {
+                <!-- Student practice and overnight generation, each with its description in the tooltip of a help icon after its title. -->
+                <!-- The switch rows sit in the middle of the card, which is as high as the status card. -->
+                <tumaet-ui-card class="h-full border border-border [&_.tumaet-ui-card-body]:flex-1 [&_.tumaet-ui-card-body]:justify-center" data-testid="pool-course-access">
+                    @if (settings(); as courseSettings) {
+                        @let practiceDescriptionKey =
+                            courseSettings.studentPracticeEnabled
+                                ? 'artemisApp.hyperion.quizQuestionPool.access.enabledDescription'
+                                : 'artemisApp.hyperion.quizQuestionPool.access.disabledDescription';
+                        <section aria-labelledby="pool-student-practice-title">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex min-w-0 items-center gap-2">
+                                    <h2 id="pool-student-practice-title" class="m-0 text-lg font-semibold">
+                                        {{ 'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate }}
+                                    </h2>
+                                    <jhi-help-icon class="shrink-0" [text]="practiceDescriptionKey" data-testid="pool-student-practice-info" />
+                                </div>
+                                <div class="w-60 max-w-full shrink-0">
+                                    <jhi-enabled-toggle
+                                        [enabled]="courseSettings.studentPracticeEnabled"
+                                        [disabled]="isSavingSettings() || isStartingBuild()"
+                                        [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate"
+                                        testId="pool-student-practice-toggle"
+                                        (enabledChange)="setStudentPractice($event)"
+                                    />
+                                </div>
+                            </div>
+                        </section>
+                        <section class="mt-4 border-t border-border pt-4" aria-labelledby="pool-overnight-title">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex min-w-0 items-center gap-2">
+                                    <h2 id="pool-overnight-title" class="m-0 text-lg font-semibold">
+                                        {{ 'artemisApp.hyperion.quizQuestionPool.access.overnight' | artemisTranslate }}
+                                    </h2>
+                                    <jhi-help-icon class="shrink-0" text="artemisApp.hyperion.quizQuestionPool.access.overnightDescription" data-testid="pool-overnight-info" />
+                                </div>
+                                <div class="w-60 max-w-full shrink-0">
+                                    <jhi-enabled-toggle
+                                        [enabled]="courseSettings.poolGenerationEnabled"
+                                        [disabled]="isSavingSettings() || isStartingBuild()"
+                                        [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.overnight' | artemisTranslate"
+                                        testId="pool-overnight-toggle"
+                                        (enabledChange)="setOvernightGeneration($event)"
+                                    />
+                                </div>
+                            </div>
+                        </section>
                     }
-                    @for (fact of settingsFacts(); track fact.key; let last = $last) {
-                        <span [jhiTranslate]="fact.key" [translateValues]="fact.values" [class.font-semibold]="fact.changed" [attr.data-changed]="fact.changed || null"></span>
-                        @if (!last) {
-                            <span aria-hidden="true">·</span>
-                        }
-                    }
-                </p>
+                </tumaet-ui-card>
             }
-        </tumaet-ui-card>
-    }
-
-    @if (isInstructor() && settings(); as settingsValue) {
-        <jhi-quiz-question-pool-settings-dialog [(visible)]="settingsDialogVisible" [settings]="settingsValue" [saving]="isSavingSettings()" (save)="saveSettings($event)" />
-    }
-
-    @if (canReview()) {
-        <jhi-quiz-question-pool-create-quiz-dialog
-            [visible]="createQuizDialogVisible()"
-            (visibleChange)="setCreateQuizDialogVisible($event)"
-            [competencies]="quizCompetencies()"
-            [lectureUnits]="lectureUnits()"
-            [candidates]="selectionCandidates()"
-            [initialCompetencyId]="selectedCompetencyId()"
-            [busy]="isCreatingQuiz()"
-            (create)="createQuiz($event)"
-        />
+        </div>
     }
 
     @if (lectureUnits().length > 0) {
@@ -431,238 +325,168 @@
                         <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.excludedCount" [translateValues]="{ count: excludedUnitCount() }"></span>
                     </tumaet-ui-tag>
                 }
-                @if (changedUnitCount() > 0) {
-                    <tumaet-ui-tag severity="warn" size="sm" data-testid="pool-units-changed-count">
-                        <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.changedCount" [translateValues]="{ count: changedUnitCount() }"></span>
-                    </tumaet-ui-tag>
-                }
             </div>
-            <div class="flex flex-col gap-6">
+            <div class="flex flex-col gap-4">
                 <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.hint"></p>
-                @for (group of lectureUnitGroups(); track group.competencyId) {
-                    <section class="flex flex-col" [attr.data-testid]="'pool-units-competency-' + group.competencyId">
-                        <p class="m-0 mb-1 font-semibold">{{ group.competencyTitle }}</p>
-                        @for (unit of group.units; track unit.lectureUnitId) {
-                            <div
-                                class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border py-2 last:border-b-0"
-                                [class.opacity-60]="unit.excluded"
-                                [attr.data-testid]="'pool-unit-row-' + group.competencyId + '-' + unit.lectureUnitId"
-                            >
-                                <span class="min-w-0">
-                                    {{ unit.lectureUnitName }}
-                                    @if (unit.lectureTitle) {
-                                        <span class="text-sm text-muted-color">· {{ unit.lectureTitle }}</span>
+                <!-- A line separates the competencies; the units of one competency follow each other without one. -->
+                <div class="flex flex-col divide-y divide-border">
+                    @for (group of lectureUnitGroups(); track group.competencyId) {
+                        <section class="flex flex-col gap-1 py-3 first:pt-0 last:pb-0" [attr.data-testid]="'pool-units-competency-' + group.competencyId">
+                            <p class="m-0 mb-1 font-semibold">{{ group.competencyTitle }}</p>
+                            @for (unit of group.units; track unit.lectureUnitId) {
+                                <div
+                                    class="flex flex-col items-start gap-2 py-1 sm:flex-row sm:items-center sm:gap-3"
+                                    [class.opacity-60]="unit.excluded"
+                                    [attr.data-testid]="'pool-unit-row-' + group.competencyId + '-' + unit.lectureUnitId"
+                                >
+                                    <!-- The text takes the remaining width and wraps as it needs; the button keeps its place at the right. -->
+                                    <p class="m-0 min-w-0 flex-1" [attr.data-testid]="'pool-unit-info-' + group.competencyId + '-' + unit.lectureUnitId">
+                                        {{ unit.lectureUnitName }}
+                                        <!-- Units of two lectures may share a name, such as "Introduction"; the lecture tells them apart. -->
+                                        @if (unit.lectureTitle) {
+                                            <span class="text-sm text-muted-color" [attr.data-testid]="'pool-unit-lecture-' + unit.lectureUnitId">· {{ unit.lectureTitle }}</span>
+                                        }
+                                        @if (unit.slideCoverage; as coverage) {
+                                            <span class="text-sm text-muted-color">
+                                                ·
+                                                <span
+                                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.slideCoverage"
+                                                    [translateValues]="{ covered: coverage.covered, testable: coverage.testable, percent: coverage.percent }"
+                                                    [attr.data-testid]="'pool-unit-slide-coverage-' + unit.lectureUnitId"
+                                                ></span>
+                                            </span>
+                                        }
+                                        @if (unit.excluded) {
+                                            <tumaet-ui-tag class="ms-1 align-middle" severity="contrast" size="sm" [attr.data-testid]="'pool-unit-excluded-' + unit.lectureUnitId">
+                                                <fa-icon [icon]="faBan" class="me-1" />
+                                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.excludedTag"></span>
+                                            </tumaet-ui-tag>
+                                        }
+                                    </p>
+                                    @if (isInstructor()) {
+                                        <span class="inline-flex shrink-0" [tumAetUiTooltip]="isRunning() ? unitChangeBlockedTooltip : undefined" tumAetUiTooltipPlacement="top">
+                                            <button
+                                                tumAetUiButton
+                                                type="button"
+                                                size="small"
+                                                severity="secondary"
+                                                variant="outlined"
+                                                [disabled]="busyLectureUnitIds().has(unit.lectureUnitId) || isRunning()"
+                                                [attr.data-testid]="'pool-unit-toggle-' + group.competencyId + '-' + unit.lectureUnitId"
+                                                (click)="toggleLectureUnit(unit)"
+                                            >
+                                                <span
+                                                    [jhiTranslate]="
+                                                        unit.excluded ? 'artemisApp.hyperion.quizQuestionPool.units.include' : 'artemisApp.hyperion.quizQuestionPool.units.exclude'
+                                                    "
+                                                ></span>
+                                            </button>
+                                        </span>
                                     }
-                                </span>
-                                <span
-                                    class="text-sm text-muted-color"
-                                    jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.counts"
-                                    [translateValues]="{ count: unit.questionCount, approved: unit.approvedCount }"
-                                ></span>
-                                @if (unit.testableSlides !== undefined) {
-                                    <span
-                                        class="text-sm text-muted-color"
-                                        jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.testableSlides"
-                                        [translateValues]="{ count: unit.testableSlides }"
-                                        [attr.data-testid]="'pool-unit-testable-slides-' + unit.lectureUnitId"
-                                    ></span>
-                                }
-                                @if (unit.lastBuiltAt) {
-                                    <span
-                                        class="text-sm text-muted-color"
-                                        jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.lastBuilt"
-                                        [translateValues]="{ time: unit.lastBuiltAt | artemisDate: 'short' }"
-                                    ></span>
-                                } @else {
-                                    <span class="text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.neverBuilt"></span>
-                                }
-                                @if (unit.excluded) {
-                                    <tumaet-ui-tag severity="contrast" size="sm" [attr.data-testid]="'pool-unit-excluded-' + unit.lectureUnitId">
-                                        <fa-icon [icon]="faBan" class="me-1" />
-                                        <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.excludedTag"></span>
-                                    </tumaet-ui-tag>
-                                }
-                                @if (unit.materialChanged) {
-                                    <span
-                                        class="inline-flex"
-                                        [tumAetUiTooltip]="'artemisApp.hyperion.quizQuestionPool.units.materialChangedHint' | artemisTranslate"
-                                        tumAetUiTooltipPlacement="top"
-                                    >
-                                        <tumaet-ui-tag severity="warn" size="sm" [attr.data-testid]="'pool-unit-material-changed-' + unit.lectureUnitId">
-                                            <fa-icon [icon]="faTriangleExclamation" class="me-1" />
-                                            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.materialChanged"></span>
-                                        </tumaet-ui-tag>
-                                    </span>
-                                }
-                                @if (isInstructor()) {
-                                    <span
-                                        class="ms-auto inline-flex"
-                                        [tumAetUiTooltip]="isRunning() && !unit.excluded ? ('artemisApp.hyperion.quizQuestionPool.units.excludeBlocked' | artemisTranslate) : ''"
-                                        tumAetUiTooltipPlacement="top"
-                                    >
-                                        <button
-                                            tumAetUiButton
-                                            type="button"
-                                            size="small"
-                                            severity="secondary"
-                                            variant="outlined"
-                                            [disabled]="busyLectureUnitIds().has(unit.lectureUnitId) || (isRunning() && !unit.excluded)"
-                                            [attr.data-testid]="'pool-unit-toggle-' + group.competencyId + '-' + unit.lectureUnitId"
-                                            (click)="toggleLectureUnit(unit)"
-                                        >
-                                            <span
-                                                [jhiTranslate]="
-                                                    unit.excluded ? 'artemisApp.hyperion.quizQuestionPool.units.include' : 'artemisApp.hyperion.quizQuestionPool.units.exclude'
-                                                "
-                                            ></span>
-                                        </button>
-                                    </span>
-                                }
-                            </div>
-                        }
-                    </section>
-                }
+                                </div>
+                            }
+                        </section>
+                    }
+                </div>
             </div>
         </tumaet-ui-panel>
     }
 
-    @if (showNeedsReviewQueue()) {
-        <tumaet-ui-panel
-            class="[&_.tumaet-ui-panel-header]:cursor-pointer"
-            [toggleable]="true"
-            [(collapsed)]="queueCollapsed"
-            (click)="toggleQueueFromHeader($event)"
-            [toggleAriaLabel]="'artemisApp.hyperion.quizQuestionPool.list.needsReviewToggle' | artemisTranslate"
-            data-testid="pool-needs-review-queue"
-        >
-            <div tumAetUiPanelHeader class="flex items-center gap-2">
-                @if (allFlaggedReviewed()) {
-                    <fa-icon [icon]="faCircleCheck" class="text-state-success" />
-                    <span class="font-semibold" data-testid="pool-needs-review-done" jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.allReviewed"></span>
-                } @else {
-                    <span class="font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.needsReview" [translateValues]="{ count: pendingInQueue() }"></span>
-                }
-            </div>
-            <div class="flex flex-col gap-4 pt-1">
-                <jhi-quiz-question-pool-item-list
-                    [questions]="needsReviewQuestions()"
-                    [canReview]="canReview()"
-                    [canDelete]="canDelete()"
-                    [deletionBlocked]="isRunning()"
-                    [busyQuestionIds]="busyQuestionIds()"
-                    [showContext]="true"
-                    [showSectionHeadings]="false"
-                    (review)="review($event)"
-                    (delete)="confirmDeleteQuestion($event)"
-                />
-                @if (remainingNeedsReview() > 0) {
-                    <div>
+    @if (questions().length > 0 || canDeleteQuestions()) {
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="pool-list-toolbar">
+            @if (questions().length > 0) {
+                <button
+                    tumAetUiButton
+                    type="button"
+                    size="small"
+                    severity="secondary"
+                    variant="outlined"
+                    data-testid="pool-toggle-collapse-all"
+                    (click)="toggleAllQuestionsCollapsed()"
+                >
+                    <fa-icon [icon]="allQuestionsCollapsed() ? faAnglesDown : faAnglesUp" />
+                    <span
+                        [jhiTranslate]="allQuestionsCollapsed() ? 'artemisApp.hyperion.quizQuestionPool.list.expandAll' : 'artemisApp.hyperion.quizQuestionPool.list.collapseAll'"
+                    ></span>
+                </button>
+            }
+            <!-- The button deletes every question of the course. It only says "Delete"; its tooltip and the visually hidden description it is described by say so. -->
+            @if (canDeleteQuestions()) {
+                <ng-template #deleteScopeText>{{ 'artemisApp.hyperion.quizQuestionPool.list.deleteScope.all' | artemisTranslate }}</ng-template>
+                <span
+                    class="inline-flex"
+                    [tumAetUiTooltip]="isRunning() ? deleteBlockedTooltip : deleteScopeTooltip"
+                    [tumAetUiTooltipDescribesHost]="false"
+                    tumAetUiTooltipPlacement="top"
+                >
+                    <button
+                        tumAetUiButton
+                        type="button"
+                        size="small"
+                        severity="danger"
+                        variant="outlined"
+                        data-testid="pool-delete-questions"
+                        aria-describedby="pool-delete-scope-help"
+                        [disabled]="isRunning() || isDeleting() || !(progress()?.total || progress()?.givenUp)"
+                        (click)="confirmDeleteQuestions()"
+                    >
+                        <fa-icon [icon]="faTrash" class="me-1" />
+                        <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.delete"></span>
+                    </button>
+                    <span id="pool-delete-scope-help" class="sr-only" data-testid="pool-delete-scope-help"><ng-container [ngTemplateOutlet]="deleteScopeText" /></span>
+                </span>
+                <ng-template #deleteScopeTooltip>
+                    <p class="m-0"><ng-container [ngTemplateOutlet]="deleteScopeText" /></p>
+                </ng-template>
+            }
+        </div>
+    }
+
+    <!--
+        The infinite scroll inserts its sentinels as first and last children of its host; outside the column of groups, they add no gap above the
+        first group.
+    -->
+    <div infiniteScroll [infiniteScrollDisabled]="isLoadingMore() || remainingQuestions() === 0" (scrolled)="loadMoreQuestions()" data-testid="pool-question-list">
+        <div class="flex flex-col gap-6">
+            @for (unit of groups(); track unit.id) {
+                <section class="flex flex-col gap-2" [attr.data-testid]="'pool-unit-' + unit.id">
+                    <p class="m-0 font-semibold">
+                        <span class="text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.lectureUnit"></span>
+                        {{ unit.name }}
+                    </p>
+                    <jhi-quiz-question-pool-item-list
+                        [questions]="unit.questions"
+                        [canReview]="canReview()"
+                        [canDelete]="canDelete()"
+                        [deletionBlocked]="isRunning()"
+                        [busyQuestionIds]="busyQuestionIds()"
+                        [collapsedIds]="collapsedQuestionIds()"
+                        (toggleCollapsed)="toggleQuestionCollapsed($event)"
+                        (review)="review($event)"
+                        (delete)="confirmDeleteQuestion($event)"
+                    />
+                </section>
+            }
+
+            @if (questions().length > 0) {
+                <div class="flex flex-wrap items-center gap-4 text-sm text-muted-color" data-testid="pool-question-count">
+                    <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.loaded" [translateValues]="{ loaded: questions().length, total: totalQuestionCount() }"></span>
+                    @if (remainingQuestions() > 0) {
                         <button
                             tumAetUiButton
                             type="button"
                             severity="secondary"
                             variant="outlined"
                             size="small"
-                            data-testid="pool-load-more-needs-review"
-                            [disabled]="isLoadingMoreNeedsReview()"
-                            (click)="loadMoreNeedsReview()"
+                            data-testid="pool-load-more"
+                            [disabled]="isLoadingMore()"
+                            (click)="loadMoreQuestions()"
                         >
-                            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.loadMore" [translateValues]="{ count: remainingNeedsReview() }"></span>
+                            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.loadMore" [translateValues]="{ count: remainingQuestions() }"></span>
                         </button>
-                    </div>
-                }
-            </div>
-        </tumaet-ui-panel>
-    }
-
-    @if (competencyOptions().length > 1) {
-        <div class="flex flex-wrap items-center gap-2">
-            <label for="pool-competency-filter" class="m-0 font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.filter.competency' | artemisTranslate }}</label>
-            <tumaet-ui-select
-                inputId="pool-competency-filter"
-                class="w-72 max-w-full"
-                [options]="competencyOptions()"
-                optionLabel="title"
-                optionValue="id"
-                [ngModel]="selectedCompetencyId()"
-                (ngModelChange)="selectCompetency($event)"
-                [showClear]="true"
-                [placeholder]="'artemisApp.hyperion.quizQuestionPool.filter.allCompetencies' | artemisTranslate"
-            />
-        </div>
-    }
-
-    <div
-        class="flex flex-col gap-6"
-        infiniteScroll
-        [infiniteScrollDisabled]="isLoadingMore() || remainingQuestions() === 0"
-        (scrolled)="loadMoreQuestions()"
-        data-testid="pool-question-list"
-    >
-        @for (group of groups(); track group.id) {
-            <section class="flex flex-col gap-4" [attr.data-testid]="'pool-group-' + group.id">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h6 class="m-0">{{ group.title }}</h6>
-                    @if (isInstructor()) {
-                        <span
-                            class="inline-flex"
-                            [tumAetUiTooltip]="isRunning() ? ('artemisApp.hyperion.quizQuestionPool.list.deleteBlocked' | artemisTranslate) : ''"
-                            tumAetUiTooltipPlacement="top"
-                        >
-                            <button
-                                tumAetUiButton
-                                type="button"
-                                size="small"
-                                severity="danger"
-                                variant="outlined"
-                                [attr.data-testid]="'pool-delete-competency-' + group.id"
-                                [disabled]="isRunning() || isDeleting()"
-                                (click)="confirmDeleteQuestions(group.id)"
-                            >
-                                <fa-icon [icon]="faTrash" class="me-1" />
-                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.deleteCompetency"></span>
-                            </button>
-                        </span>
                     }
                 </div>
-                @for (unit of group.units; track unit.id) {
-                    <section class="flex flex-col gap-2" [attr.data-testid]="'pool-unit-' + unit.id">
-                        <p class="m-0 font-semibold">
-                            <span class="text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.lectureUnit"></span>
-                            {{ unit.name }}
-                        </p>
-                        <jhi-quiz-question-pool-item-list
-                            [questions]="unit.questions"
-                            [canReview]="canReview()"
-                            [canDelete]="canDelete()"
-                            [deletionBlocked]="isRunning()"
-                            [busyQuestionIds]="busyQuestionIds()"
-                            (review)="review($event)"
-                            (delete)="confirmDeleteQuestion($event)"
-                        />
-                    </section>
-                }
-            </section>
-        }
-
-        @if (questions().length > 0) {
-            <div class="flex flex-wrap items-center gap-4 text-sm text-muted-color" data-testid="pool-question-count">
-                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.loaded" [translateValues]="{ loaded: questions().length, total: totalQuestionCount() }"></span>
-                @if (remainingQuestions() > 0) {
-                    <button
-                        tumAetUiButton
-                        type="button"
-                        severity="secondary"
-                        variant="outlined"
-                        size="small"
-                        data-testid="pool-load-more"
-                        [disabled]="isLoadingMore()"
-                        (click)="loadMoreQuestions()"
-                    >
-                        <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.loadMore" [translateValues]="{ count: remainingQuestions() }"></span>
-                    </button>
-                }
-            </div>
-        }
+            }
+        </div>
     </div>
 </div>

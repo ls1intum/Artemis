@@ -1,7 +1,8 @@
 package de.tum.cit.aet.artemis.hyperion.domain;
 
 /**
- * Defects the quiz question filter judges a generated question on, each against the material the question was generated from.
+ * Defects the quiz question filter judges a generated question on, each against the material the question was generated from. The current filter
+ * judges every mode except {@link #NEAR_DUPLICATE}, which decisions of the earlier filter still carry.
  */
 public enum QuizQuestionFailureMode {
 
@@ -18,5 +19,11 @@ public enum QuizQuestionFailureMode {
     NEAR_DUPLICATE,
 
     /** The distractors give the answer away by form, plausibility or overlap. */
-    ILL_FORMED_DISTRACTORS
+    ILL_FORMED_DISTRACTORS,
+    /** The explanation of the question or of an option is wrong, or names an option by its position. */
+    EXPLANATION,
+    /** The question needs code, data or definitions it does not contain, or refers to slides, figures or the lecture. */
+    STANDALONE,
+    /** The question demands a different level of work than its requested difficulty, by more than one level. */
+    DIFFICULTY
 }

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeExer
 import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeInput;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -17,6 +18,7 @@ import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -87,6 +89,12 @@ final class HyperionQuizQuestionPoolMaterial {
      * numbers on almost every page.
      */
     private static final Pattern STANDALONE_NUMBER = Pattern.compile("(?<![\\p{L}\\d])\\d{1,5}(?![\\p{L}\\d])");
+
+    /**
+     * The ID of a line of a slide page, of the description of its figure or of the speech attached to it, such as {@code p14.3}, {@code p14.i1}
+     * or {@code p14.t2}, with its page as the first group.
+     */
+    private static final Pattern SLIDE_LINE_ID = Pattern.compile("p(\\d{1,6})\\.[it]?\\d{1,6}");
 
     /** The ID of a sentence of the description of a figure, such as {@code p11.i1}. */
     private static final Pattern FIGURE_LINE_ID = Pattern.compile("p\\d{1,6}\\.i\\d{1,6}");
@@ -414,6 +422,19 @@ final class HyperionQuizQuestionPoolMaterial {
     }
 
     /**
+     * Returns the slide page a line ID names, such as 14 for {@code p14.3}, for {@code p14.i1}, the description of the figure on page 14, or for
+     * {@code p14.t2}, the speech the lecturer gave about page 14.
+     *
+     * @param lineId the ID of a line, as {@link #numberSlides} or {@link #numberText} gave it
+     * @return the page, or {@code null} for a line of a text, such as {@code l7}, or an ID of no slide line
+     */
+    @Nullable
+    static Integer slidePageOf(String lineId) {
+        Matcher matcher = SLIDE_LINE_ID.matcher(lineId);
+        return matcher.matches() ? Integer.valueOf(matcher.group(1)) : null;
+    }
+
+    /**
      * Returns the IDs of the lines from one line to another, both included, in the order of the material; reversed ends are swapped.
      *
      * @param lines the numbered material
@@ -561,6 +582,155 @@ final class HyperionQuizQuestionPoolMaterial {
         }
         int end = Character.isLowSurrogate(text.charAt(length)) ? length - 1 : length;
         return text.substring(0, Math.max(0, end));
+    }
+
+    /**
+     * Cuts the material into consecutive ranges of whole pages (or paragraphs) with about the same number of testable lines, the lines that count by
+     * {@link #countedLines}: not counting speech attached to a page or the description of a figure on a page with lines to test of its own, so that
+     * the ranges are the same with and without transcripts and visual analysis. Every range holds at least {@code minTestableLines} testable lines,
+     * and at least one; of the cuts that give every range that many, the one whose ends lie nearest to the even shares of the testable lines is
+     * taken. When no cut into {@code count} ranges gives every range its floor, such as when the testable lines lie on fewer pages than ranges,
+     * the material is cut into fewer ranges. Pages without testable lines, such as a title page or a page the screening marked, belong to the
+     * range of a neighbouring page, so no range consists of them alone.
+     *
+     * @param lines            the numbered lines
+     * @param notAssessable    why lines hold nothing to test, by line ID
+     * @param count            how many ranges to cut at most, at least one
+     * @param minTestableLines the fewest testable lines a range holds when the material is cut into more than one range
+     * @return the ranges in order, each with its lines in order; empty when there are no lines
+     */
+    static List<List<MaterialLine>> pageRanges(List<MaterialLine> lines, Map<String, String> notAssessable, int count, int minTestableLines) {
+        List<List<MaterialLine>> pages = pagesOf(lines);
+        if (pages.isEmpty()) {
+            return List.of();
+        }
+        Set<String> counted = countedLines(lines, notAssessable);
+        // cumulative[page] holds the testable lines of the pages before that page
+        int[] cumulative = new int[pages.size() + 1];
+        for (int index = 0; index < pages.size(); index++) {
+            cumulative[index + 1] = cumulative[index] + (int) pages.get(index).stream().filter(line -> counted.contains(line.id())).count();
+        }
+        int floor = Math.max(1, minTestableLines);
+        // no cut into more ranges than the most that can each hold the floor is tried, which bounds the search for large, uneven material
+        for (int ranges = Math.min(Math.min(count, pages.size()), mostRanges(cumulative, floor)); ranges > 1; ranges--) {
+            int[] ends = rangeEnds(cumulative, ranges, floor);
+            if (ends != null) {
+                List<List<MaterialLine>> result = new ArrayList<>();
+                int start = 0;
+                for (int end : ends) {
+                    result.add(pages.subList(start, end).stream().flatMap(List::stream).toList());
+                    start = end;
+                }
+                return result;
+            }
+        }
+        return List.of(lines);
+    }
+
+    /**
+     * The most ranges a cut can give at least {@code floor} testable lines each: closing a range as soon as it holds the floor gives the most, the
+     * lines after the last such range joining it.
+     *
+     * @param cumulative the testable lines before every page, and the total at the end
+     * @param floor      the fewest testable lines of a range, at least one
+     * @return the number of ranges, at least one
+     */
+    private static int mostRanges(int[] cumulative, int floor) {
+        int ranges = 0;
+        int start = 0;
+        for (int end = 1; end < cumulative.length; end++) {
+            if (cumulative[end] - cumulative[start] >= floor) {
+                ranges++;
+                start = end;
+            }
+        }
+        return Math.max(1, ranges);
+    }
+
+    /**
+     * Finds where the ranges of a cut into the given number of ranges end such that every range holds at least {@code floor} testable lines and
+     * the ends lie as near as they can to the even shares of the testable lines, summed over all ends; of equal cuts, the one with the earlier ends.
+     *
+     * @param cumulative the testable lines before every page, and the total at the end
+     * @param ranges     the number of ranges, at least two
+     * @param floor      the fewest testable lines of a range
+     * @return the index of the page after the last page of every range, the last range's being the number of pages; {@code null} when no cut gives
+     *         every range its floor
+     */
+    private static int @Nullable [] rangeEnds(int[] cumulative, int ranges, int floor) {
+        int pages = cumulative.length - 1;
+        double total = cumulative[pages];
+        // cost[cut][end]: the smallest summed distance of the first cut + 1 ends from their shares when range cut ends before page end; NaN when impossible
+        double[][] cost = new double[ranges][pages + 1];
+        int[][] previous = new int[ranges][pages + 1];
+        for (double[] row : cost) {
+            Arrays.fill(row, Double.NaN);
+        }
+        for (int end = 1; end <= pages; end++) {
+            if (cumulative[end] >= floor) {
+                cost[0][end] = Math.abs(cumulative[end] - total / ranges);
+            }
+        }
+        for (int cut = 1; cut < ranges; cut++) {
+            double share = (cut + 1) * total / ranges;
+            for (int end = cut + 1; end <= pages; end++) {
+                double distance = cut == ranges - 1 ? 0 : Math.abs(cumulative[end] - share);
+                int start = bestStart(cost[cut - 1], cumulative, floor, cut, end, distance);
+                if (start >= 0) {
+                    cost[cut][end] = cost[cut - 1][start] + distance;
+                    previous[cut][end] = start;
+                }
+            }
+        }
+        if (Double.isNaN(cost[ranges - 1][pages])) {
+            return null;
+        }
+        return endsOf(previous, pages);
+    }
+
+    /**
+     * The page before which the range of a cut that ends before page {@code end} starts in the cheapest cut, see {@link #rangeEnds}: of the starts
+     * after which the earlier ranges can end and that leave the range its floor, the one with the smallest summed distance, the earlier one on a tie.
+     *
+     * @param costsBefore the smallest summed distance of the earlier ends by the page the earlier range ends before; NaN when impossible
+     * @param cut         the index of the range, from 1
+     * @param distance    the distance of this range's end from its share
+     * @return the start, or -1 when no start gives the range its floor
+     */
+    private static int bestStart(double[] costsBefore, int[] cumulative, int floor, int cut, int end, double distance) {
+        int best = -1;
+        double bestCost = Double.NaN;
+        for (int start = cut; start < end; start++) {
+            if (!Double.isNaN(costsBefore[start]) && cumulative[end] - cumulative[start] >= floor) {
+                double candidate = costsBefore[start] + distance;
+                if (Double.isNaN(bestCost) || candidate < bestCost) {
+                    bestCost = candidate;
+                    best = start;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** The ends of the ranges of the cheapest cut, traced back from the end of the material, see {@link #rangeEnds}. */
+    private static int[] endsOf(int[][] previous, int pages) {
+        int ranges = previous.length;
+        int[] ends = new int[ranges];
+        ends[ranges - 1] = pages;
+        for (int cut = ranges - 1; cut > 0; cut--) {
+            ends[cut - 1] = previous[cut][ends[cut]];
+        }
+        return ends;
+    }
+
+    /**
+     * Counts the pages of the material as {@link #pageRanges} cuts it: the slide pages that hold a line, or the paragraphs of a text.
+     *
+     * @param lines the numbered lines
+     * @return the number of pages; 0 when there are no lines
+     */
+    static int pageCount(List<MaterialLine> lines) {
+        return pagesOf(lines).size();
     }
 
     /** The lines grouped by page (or paragraph), in order. */

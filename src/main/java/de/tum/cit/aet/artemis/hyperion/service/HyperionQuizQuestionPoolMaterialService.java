@@ -212,6 +212,29 @@ public class HyperionQuizQuestionPoolMaterialService {
     }
 
     /**
+     * The slides of a unit's material as one read counted them, with the fingerprint of exactly the sources that read used, so that a count is
+     * stored only for the material it was counted from.
+     *
+     * @param slides      the number of slides; 0 when the unit has no material this service can read
+     * @param fingerprint the fingerprint of the sources the slides were counted from, in the form of {@link #fingerprintOf}
+     */
+    record SlideCount(int slides, String fingerprint) {
+    }
+
+    /**
+     * Counts the slides the pool sizes a unit's questions by: the pages of its numbered material (see {@link #numberedMaterial}), that is the
+     * slide pages of its PDF that hold text, the paragraphs of a text unit, or the paragraphs of the transcript of a unit without slides or whose
+     * PDF cannot be read. Neither the lecturer's speech nor the descriptions of figures change the count.
+     *
+     * @param unit the unit
+     * @return the number of slides with the fingerprint of the material they were counted from
+     */
+    public SlideCount slideCount(LectureUnit unit) {
+        NumberedMaterial material = numberedMaterial(unit);
+        return new SlideCount(HyperionQuizQuestionPoolMaterial.pageCount(material.lines()), material.fingerprint());
+    }
+
+    /**
      * Adds the lecturer's speech to the slides of an attachment video unit whose transcription is completed: about one line per minute of
      * speech, after the lines of the slide page it is most similar to, see {@link HyperionQuizQuestionPoolTranscript#attach}. A unit without
      * slides already has its transcript as its material and is left as it is. The fingerprint of the unit's material does not depend on it.

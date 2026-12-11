@@ -1,11 +1,15 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
+import java.util.ArrayList;
+import java.util.IntSummaryStatistics;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
@@ -32,27 +36,31 @@ final class HyperionQuizQuestionChecks {
 
     /**
      * Length limits under which a question can be stored in a quiz: the quiz editor accepts titles below 250 characters, and a quiz
-     * question stores up to 5,000 characters of text and 2,000 of explanation, and an answer option 500 characters of explanation. They must not
-     * exceed the columns of the quiz question and the answer option; option texts keep the limit of {@code GeneratedQuizAnswerOptionDTO}.
+     * question stores up to 5,000 characters of text. The explanations of the question and of each answer option are bound by
+     * {@link Constants#MAX_QUIZ_EXPLANATION_LENGTH}, the limit Artemis applies to both; option texts keep the limit of
+     * {@code GeneratedQuizAnswerOptionDTO}.
      */
     private static final int MAX_QUESTION_TITLE_LENGTH = 249;
 
     private static final int MAX_QUESTION_TEXT_LENGTH = 5_000;
 
-    private static final int MAX_EXPLANATION_LENGTH = 2_000;
-
     private static final int MAX_OPTION_TEXT_LENGTH = 2_000;
 
-    private static final int MAX_OPTION_EXPLANATION_LENGTH = 500;
+    /**
+     * The share of the shortest option of the longer group by which the correct options must all be longer, or all shorter, than the wrong ones
+     * before their length counts as giving the answer away; a smaller difference is not visible.
+     */
+    static final double MIN_LENGTH_GAP = 0.1;
+
+    /**
+     * The characters by which the correct options must all be longer, or all shorter, than the wrong ones before their length counts as giving
+     * the answer away; on short options such as numbers or signatures, {@link #MIN_LENGTH_GAP} alone is a difference of two or three characters
+     * that no student notices.
+     */
+    static final int MIN_LENGTH_GAP_CHARACTERS = 10;
 
     /** Options a multiple-choice question may mark correct at most when the caller names no bound. */
     private static final int MAX_CORRECT_OPTIONS_MULTIPLE_CHOICE = 3;
-
-    /** Minimum absolute length excess before the correct option counts as conspicuously long. */
-    private static final int MAX_CORRECT_OPTION_LENGTH_MARGIN = 20;
-
-    /** Minimum proportional length excess before the correct option counts as conspicuously long. */
-    private static final double MIN_CORRECT_OPTION_LENGTH_RATIO = 1.15;
 
     /**
      * Options that refer to the option set instead of the subject matter: "all of the above", "none of these options",
@@ -92,6 +100,52 @@ final class HyperionQuizQuestionChecks {
     /** Options referring to statements of the question text from which on the question counts as listing its options there. */
     private static final int MIN_STATEMENT_REFERENCES = 2;
 
+    /** A German ordinal of an option's position with its ending, such as "erste", "letzten" or "vorherige", and the whitespace after it. */
+    private static final String GERMAN_POSITION = "\\b(?:erst|zweit|dritt|viert|letzt|vorherig|vorig|nächst|obig)(?:e|en|er|es|em)\\s+";
+
+    /** A German noun for an answer option after an ordinal, such as "Option", "Antwortmöglichkeit" or "Auswahl". */
+    private static final String GERMAN_OPTION = "(?:option|antwort(?:option|möglichkeit)?|auswahl(?:möglichkeit)?|möglichkeit)\\b";
+
+    /** An English ordinal of an option's position with its noun, such as "the second option" or "the previous answer". */
+    private static final String ENGLISH_POSITION = "\\b(?:first|second|third|fourth|last|previous|next)\\s+(?:option|answer|choice)\\b";
+
+    /** "Option" with a number from 1 to 4, such as "Option 3" or "option (2)". */
+    private static final String OPTION_NUMBER = "\\boption\\s+\\(?[1-4]\\)?(?![\\p{L}\\p{N}])";
+
+    /**
+     * A noun for an answer option with a capital letter from A to D, such as "Option B" or "Antwort (C)". The letter alone is matched with case:
+     * case-insensitivity is turned off from the letter to the end of the pattern, so this part comes last.
+     */
+    private static final String OPTION_LETTER = "\\b(?:option|antwort(?:option|möglichkeit)?|answer|choice)\\s+\\(?(?-i)[A-D]\\)?(?![\\p{L}\\p{N}])";
+
+    /**
+     * A reference to an answer option by its position, letter or number, which the shuffled order of the options makes wrong: "die erste Option",
+     * "der letzten Antwort", "die vorherige Antwortmöglichkeit", "Option B", "Antwort 3", "the second option", "answer C". A letter counts only in
+     * capitals, and a number only after "Option", so that "die Antwort 4" naming a value is no reference. An umlaut matches both as one character and
+     * as a letter followed by a combining mark.
+     */
+    private static final Pattern POSITION_REFERENCE = Pattern.compile(GERMAN_POSITION + GERMAN_OPTION + "|" + ENGLISH_POSITION + "|" + OPTION_NUMBER + "|" + OPTION_LETTER,
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.CANON_EQ);
+
+    /** A German ordinal of one of the first four or the last position with its ending, such as "erste" or "letzten", and the whitespace after it. */
+    private static final String GERMAN_STEM_POSITION = "\\b(?:erst|zweit|dritt|viert|letzt)(?:e|en|er|es|em)\\s+";
+
+    /** A complement after a German noun for an option that makes it an option of what the question asks about, as in "die erste Option von". */
+    private static final String GERMAN_COMPLEMENT = "(?!\\s+(?:von|des|der|im|in|aus)\\b)";
+
+    /** An English ordinal before "option" or "answer" without a complement, as in "the second answer" but not "the first option of the form". */
+    private static final String ENGLISH_STEM_POSITION = "\\b(?:first|second|third|fourth|last)\\s+(?:option|answer)\\b(?!\\s+(?:of|in|from|on|for)\\b)";
+
+    /**
+     * A reference of the question text to an answer option by its position, which the shuffled order of the options makes wrong: "the second
+     * answer", "die erste Antwort". Only ordinals before "option" or "answer" count, and not when a complement follows, as in "the first option of
+     * the form", since the text may name the options of what it asks about. An umlaut matches both as one character and as a letter
+     * followed by a combining mark.
+     */
+    private static final Pattern STEM_POSITION_REFERENCE = Pattern.compile(
+            GERMAN_STEM_POSITION + "(?:option|antwort(?:option|möglichkeit)?)\\b" + GERMAN_COMPLEMENT + "|" + ENGLISH_STEM_POSITION,
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.CANON_EQ);
+
     /** A LaTeX command such as {@code \leq} or {@code \frac}. */
     private static final Pattern LATEX_COMMAND = Pattern.compile("\\\\[A-Za-z]{2,}");
 
@@ -106,8 +160,12 @@ final class HyperionQuizQuestionChecks {
      * Why a generated question was discarded before the filter judged it.
      */
     enum Defect {
-        /** The model's output could not be mapped onto a question at all. */
+        /** The model's answer could not be read as output of the requested format, not even after a repair. */
+        UNPARSEABLE,
+        /** The model's question for this item could not be read as a question at all. */
         UNMAPPABLE,
+        /** The model's answer holds fewer questions than the call asked for and none for this item. */
+        MISSING,
         /** The question carries a type the request did not ask for. */
         TYPE_NOT_REQUESTED,
         /** The title or the question text is empty. */
@@ -132,8 +190,12 @@ final class HyperionQuizQuestionChecks {
         CONTAINED_OPTION,
         /** The number of options marked correct is wrong for the question type. */
         CORRECT_COUNT,
-        /** The correct option is conspicuously longer than the distractors. */
-        CONSPICUOUS_LENGTH
+        /** The lengths of the options separate the correct from the wrong ones, so they give the answer away, and evening them out failed. */
+        CONSPICUOUS_LENGTH,
+        /** An option or an explanation names an option by its position, letter or number, which the shuffled order of the options makes wrong. */
+        POSITION_REFERENCE,
+        /** The question names lines of the material, but none of the section its call asked about, so it cannot count for that section. */
+        OUTSIDE_SECTION
     }
 
     /**
@@ -157,33 +219,76 @@ final class HyperionQuizQuestionChecks {
      * @return the first defect found, empty when the question is usable
      */
     static Optional<Defect> defectOf(GeneratedQuizQuestionDTO question, Set<QuizQuestionGenerationType> allowedTypes, int maxCorrectOptions) {
+        return defectOf(question, allowedTypes, 1, maxCorrectOptions);
+    }
+
+    /**
+     * Validates a question against the rules every question of a filtered generation must satisfy, with a range of correct options for a
+     * multiple-choice question, as an instructor's edit of a pool question must keep the course's range.
+     *
+     * @param question          the question
+     * @param allowedTypes      question types the question may have
+     * @param minCorrectOptions the fewest options a multiple-choice question may mark correct
+     * @param maxCorrectOptions the most options a multiple-choice question may mark correct
+     * @return the first defect found, empty when the question is usable
+     */
+    static Optional<Defect> defectOf(GeneratedQuizQuestionDTO question, Set<QuizQuestionGenerationType> allowedTypes, int minCorrectOptions, int maxCorrectOptions) {
         if (!allowedTypes.contains(question.type())) {
             return Optional.of(Defect.TYPE_NOT_REQUESTED);
         }
         if (isBlank(question.title()) || isBlank(question.questionText())) {
             return Optional.of(Defect.BLANK_TEXT);
         }
-        if (question.title().length() > MAX_QUESTION_TITLE_LENGTH || question.questionText().length() > MAX_QUESTION_TEXT_LENGTH
-                || (question.explanation() != null && question.explanation().length() > MAX_EXPLANATION_LENGTH)
-                || question.options().stream().anyMatch(option -> option.explanation() != null && option.explanation().length() > MAX_OPTION_EXPLANATION_LENGTH)) {
+        if (hasTooLongText(question)) {
             return Optional.of(Defect.TEXT_TOO_LONG);
         }
         if (DANGLING_REFERENCE.matcher(question.questionText()).find() && !question.questionText().contains("\n")) {
             return Optional.of(Defect.DANGLING_REFERENCE);
         }
-        Optional<Defect> optionDefect = optionDefectOf(question, maxCorrectOptions);
+        Optional<Defect> optionDefect = optionDefectOf(question, minCorrectOptions, maxCorrectOptions);
         if (optionDefect.isPresent()) {
             return optionDefect;
         }
         if (listsOptionsInQuestionText(question)) {
             return Optional.of(Defect.OPTIONS_IN_QUESTION_TEXT);
         }
-        if (hasUndelimitedMath(question.questionText())
-                || question.options().stream().anyMatch(option -> hasUndelimitedMath(option.text()) || (option.explanation() != null && hasUndelimitedMath(option.explanation())))
-                || (question.explanation() != null && hasUndelimitedMath(question.explanation()))) {
+        if (hasUndelimitedMathInAnyText(question)) {
             return Optional.of(Defect.UNDELIMITED_MATH);
         }
+        if (namesAnOptionByPosition(question)) {
+            return Optional.of(Defect.POSITION_REFERENCE);
+        }
         return Optional.empty();
+    }
+
+    /** Detects a title, question text or explanation longer than its column allows. */
+    private static boolean hasTooLongText(GeneratedQuizQuestionDTO question) {
+        return question.title().length() > MAX_QUESTION_TITLE_LENGTH || question.questionText().length() > MAX_QUESTION_TEXT_LENGTH
+                || (question.explanation() != null && question.explanation().length() > Constants.MAX_QUIZ_EXPLANATION_LENGTH)
+                || question.options().stream().anyMatch(option -> option.explanation() != null && option.explanation().length() > Constants.MAX_QUIZ_EXPLANATION_LENGTH);
+    }
+
+    /** Detects math outside delimiters in the question text, an option or an explanation (see {@link #hasUndelimitedMath(String)}). */
+    private static boolean hasUndelimitedMathInAnyText(GeneratedQuizQuestionDTO question) {
+        return hasUndelimitedMath(question.questionText())
+                || question.options().stream().anyMatch(option -> hasUndelimitedMath(option.text()) || (option.explanation() != null && hasUndelimitedMath(option.explanation())))
+                || (question.explanation() != null && hasUndelimitedMath(question.explanation()));
+    }
+
+    /**
+     * Detects an option or an explanation that names an option by its position, letter or number, outside code and math. The title and the
+     * question text are checked only for an ordinal before "option" or "answer" (see {@link #STEM_POSITION_REFERENCE}), since they come before the
+     * options and may name lines or variants.
+     */
+    private static boolean namesAnOptionByPosition(GeneratedQuizQuestionDTO question) {
+        List<String> texts = new ArrayList<>();
+        for (GeneratedQuizAnswerOptionDTO option : question.options()) {
+            texts.add(option.text());
+            texts.add(option.explanation());
+        }
+        texts.add(question.explanation());
+        return texts.stream().filter(Objects::nonNull).anyMatch(text -> POSITION_REFERENCE.matcher(CODE_OR_MATH.matcher(text).replaceAll(" ")).find())
+                || STEM_POSITION_REFERENCE.matcher(CODE_OR_MATH.matcher(question.questionText()).replaceAll(" ")).find();
     }
 
     /**
@@ -217,7 +322,7 @@ final class HyperionQuizQuestionChecks {
     }
 
     /** The first defect of the question's answer options, empty when they are usable. */
-    private static Optional<Defect> optionDefectOf(GeneratedQuizQuestionDTO question, int maxCorrectOptions) {
+    private static Optional<Defect> optionDefectOf(GeneratedQuizQuestionDTO question, int minCorrectOptions, int maxCorrectOptions) {
         List<GeneratedQuizAnswerOptionDTO> options = question.options();
         int requiredOptions = optionCountFor(question.type());
         if (options == null || options.size() != requiredOptions) {
@@ -242,13 +347,10 @@ final class HyperionQuizQuestionChecks {
         long correct = options.stream().filter(GeneratedQuizAnswerOptionDTO::correct).count();
         boolean correctCountValid = switch (question.type()) {
             case SINGLE_CHOICE, TRUE_FALSE -> correct == 1;
-            case MULTIPLE_CHOICE -> correct >= 1 && correct <= maxCorrectOptions;
+            case MULTIPLE_CHOICE -> correct >= minCorrectOptions && correct <= maxCorrectOptions;
         };
         if (!correctCountValid) {
             return Optional.of(Defect.CORRECT_COUNT);
-        }
-        if (correctOptionIsConspicuouslyLong(options)) {
-            return Optional.of(Defect.CONSPICUOUS_LENGTH);
         }
         return Optional.empty();
     }
@@ -264,18 +366,46 @@ final class HyperionQuizQuestionChecks {
     }
 
     /**
-     * Detects the correct option being so much longer than every distractor that its length gives it away.
+     * Detects option lengths that separate the correct from the wrong options, so that a student can pick the answer by length in either
+     * direction: every correct option is longer than every wrong one, or every correct option is shorter, by at least
+     * {@link #MIN_LENGTH_GAP} of the shortest option of the longer group and at least {@link #MIN_LENGTH_GAP_CHARACTERS} characters. Smaller
+     * differences are not visible, and lengths that overlap give
+     * nothing away. True-false questions are not checked, since their options are "True" and "False", and a question without a wrong option has
+     * nothing to compare with.
      *
-     * @return {@code true} when the longest correct option exceeds the longest distractor by at least {@link #MAX_CORRECT_OPTION_LENGTH_MARGIN}
-     *         characters and by more than {@link #MIN_CORRECT_OPTION_LENGTH_RATIO} in proportion
+     * @param question a question whose options passed the other checks
+     * @return {@code true} when the lengths of the options separate the correct from the wrong ones
      */
-    private static boolean correctOptionIsConspicuouslyLong(List<GeneratedQuizAnswerOptionDTO> options) {
-        int correct = options.stream().filter(GeneratedQuizAnswerOptionDTO::correct).mapToInt(option -> option.text().strip().length()).max().orElse(0);
-        int longestDistractor = options.stream().filter(option -> !option.correct()).mapToInt(option -> option.text().strip().length()).max().orElse(0);
-        if (longestDistractor == 0) {
+    static boolean optionLengthsGiveAnswerAway(GeneratedQuizQuestionDTO question) {
+        if (question.type() == QuizQuestionGenerationType.TRUE_FALSE) {
             return false;
         }
-        return correct - longestDistractor >= MAX_CORRECT_OPTION_LENGTH_MARGIN && (double) correct / longestDistractor > MIN_CORRECT_OPTION_LENGTH_RATIO;
+        IntSummaryStatistics correct = optionLengths(question, true);
+        IntSummaryStatistics wrong = optionLengths(question, false);
+        if (correct.getCount() == 0 || wrong.getCount() == 0) {
+            return false;
+        }
+        if (correct.getMin() > wrong.getMax()) {
+            return isVisibleGap(correct.getMin(), wrong.getMax());
+        }
+        return correct.getMax() < wrong.getMin() && isVisibleGap(wrong.getMin(), correct.getMax());
+    }
+
+    /** Whether the shortest option of the longer group is visibly longer than the longest option of the shorter group. */
+    private static boolean isVisibleGap(int shortestOfLonger, int longestOfShorter) {
+        int gap = shortestOfLonger - longestOfShorter;
+        return gap >= MIN_LENGTH_GAP_CHARACTERS && gap >= MIN_LENGTH_GAP * shortestOfLonger;
+    }
+
+    /**
+     * Returns the lengths of the question's correct or wrong options, without surrounding whitespace.
+     *
+     * @param question the question
+     * @param correct  whether to measure the correct or the wrong options
+     * @return the count, shortest and longest length of those options
+     */
+    static IntSummaryStatistics optionLengths(GeneratedQuizQuestionDTO question, boolean correct) {
+        return question.options().stream().filter(option -> option.correct() == correct).mapToInt(option -> option.text().strip().length()).summaryStatistics();
     }
 
     /**

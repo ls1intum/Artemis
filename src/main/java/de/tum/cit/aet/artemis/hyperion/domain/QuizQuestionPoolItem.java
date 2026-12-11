@@ -1,8 +1,13 @@
 package de.tum.cit.aet.artemis.hyperion.domain;
 
 import java.time.ZonedDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -27,12 +32,14 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 /**
  * One intended question of a course's quiz question pool.
  * <p>
- * The pool is a grid of cells, one per combination of competency, lecture unit linked to that competency, language, question type
- * and difficulty, and each cell holds a fixed number of items numbered by {@code itemIndex}. An item is created in state {@link QuizQuestionPoolItemState#PENDING} and
- * carries its generated question once generated and the filter's decision once judged.
- * When the lecture unit's material changes after generation, unreviewed items are deleted and approved ones are kept with
- * {@code materialChanged} set, so they no longer count towards the cell's target. Drawing an approved question into a quiz increments
- * {@code selectionCount} and sets {@code lastSelectedAt}.
+ * The pool is a grid of cells, one per combination of lecture unit, language, question type and difficulty, and each cell holds a fixed
+ * number of items, each with an {@code itemIndex} unique within its cell. An item is created in state {@link QuizQuestionPoolItemState#PENDING}
+ * and carries its generated question, with the lines it tests and the section of the unit it was generated on, once generated and the filter's
+ * decision once judged. The generator names the competencies a question assesses among
+ * those linked to its lecture unit, so a question belongs to one or several competencies.
+ * A judged question is used in practice and quizzes when the filter accepted it, unless an instructor excluded it ({@code reviewState}).
+ * When the lecture unit's material changes after generation, the unit's items are deleted and generated anew. Drawing a question into a quiz
+ * increments {@code selectionCount} and sets {@code lastSelectedAt}.
  */
 @Entity
 @Table(name = "quiz_question_pool_item")
@@ -43,8 +50,14 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Parent
     private Course course;
 
+    /**
+     * The competencies the question assesses, chosen by the generator among those linked to the lecture unit; empty until the question is
+     * generated. Read them through {@code QuizQuestionPoolItemRepository#findCompetencyIdsByItemIds}, since the collection is loaded lazily.
+     */
+    @ElementCollection
+    @CollectionTable(name = "quiz_question_pool_item_competency", joinColumns = @JoinColumn(name = "item_id"))
     @Column(name = "competency_id", nullable = false)
-    private Long competencyId;
+    private Set<Long> competencyIds = new HashSet<>();
 
     @Column(name = "lecture_unit_id", nullable = false)
     private Long lectureUnitId;
@@ -72,9 +85,6 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Column(name = "review_state", nullable = false)
     private QuizQuestionReviewState reviewState = QuizQuestionReviewState.PENDING;
 
-    @Column(name = "material_changed", nullable = false)
-    private boolean materialChanged;
-
     /** How often the question was drawn into a quiz; draws prefer the lowest count. */
     @Column(name = "selection_count", nullable = false)
     private int selectionCount;
@@ -88,6 +98,13 @@ public class QuizQuestionPoolItem extends DomainObject {
 
     @Column(name = "filter_attempts", nullable = false)
     private int filterAttempts;
+
+    /**
+     * The builds the item ended without a usable question: failed for good or rejected by the filter. The next build gives it fresh attempts
+     * once; after its second such build it is given up.
+     */
+    @Column(name = "failed_builds", nullable = false)
+    private int failedBuilds;
 
     /** Why the last generation or filter attempt produced nothing usable; {@code null} while no attempt failed. */
     @Column(name = "failure")
@@ -107,6 +124,26 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Nullable
     private GeneratedQuizQuestionDTO question;
 
+    /** The IDs of the material lines the question tests, as the generator named them, such as {@code p4.2}; {@code null} until generated. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "tested_lines", columnDefinition = "json")
+    @Nullable
+    private List<String> testedLines;
+
+    /**
+     * The first page (or paragraph of a text) of the section of its lecture unit the question was generated on; {@code null} until generated
+     * and for questions generated before the pool recorded sections. A build counts a question for the section that holds most of its tested
+     * lines, and for the section that holds the middle of this one when it tests no line of the material.
+     */
+    @Column(name = "section_first_page")
+    @Nullable
+    private Integer sectionFirstPage;
+
+    /** The last page (or paragraph of a text) of the section the question was generated on; see {@link #sectionFirstPage}. */
+    @Column(name = "section_last_page")
+    @Nullable
+    private Integer sectionLastPage;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "decision", columnDefinition = "json")
     @Nullable
@@ -116,10 +153,6 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Column(name = "accepted")
     @Nullable
     private Boolean accepted;
-
-    /** Whether the filter's verdicts ask a reviewer to look at the question; {@code null} until the question is judged. */
-    @Column(name = "flagged")
-    private Boolean flagged;
 
     @Column(name = "claimed_at")
     @Nullable
@@ -144,12 +177,35 @@ public class QuizQuestionPoolItem extends DomainObject {
         this.course = course;
     }
 
-    public Long getCompetencyId() {
-        return competencyId;
+    public void setCompetencyIds(Set<Long> competencyIds) {
+        this.competencyIds = new HashSet<>(competencyIds);
     }
 
-    public void setCompetencyId(Long competencyId) {
-        this.competencyId = competencyId;
+    @Nullable
+    public List<String> getTestedLines() {
+        return testedLines;
+    }
+
+    public void setTestedLines(@Nullable List<String> testedLines) {
+        this.testedLines = testedLines;
+    }
+
+    @Nullable
+    public Integer getSectionFirstPage() {
+        return sectionFirstPage;
+    }
+
+    public void setSectionFirstPage(@Nullable Integer sectionFirstPage) {
+        this.sectionFirstPage = sectionFirstPage;
+    }
+
+    @Nullable
+    public Integer getSectionLastPage() {
+        return sectionLastPage;
+    }
+
+    public void setSectionLastPage(@Nullable Integer sectionLastPage) {
+        this.sectionLastPage = sectionLastPage;
     }
 
     public Long getLectureUnitId() {
@@ -208,14 +264,6 @@ public class QuizQuestionPoolItem extends DomainObject {
         this.reviewState = reviewState;
     }
 
-    public boolean isMaterialChanged() {
-        return materialChanged;
-    }
-
-    public void setMaterialChanged(boolean materialChanged) {
-        this.materialChanged = materialChanged;
-    }
-
     public int getSelectionCount() {
         return selectionCount;
     }
@@ -247,6 +295,14 @@ public class QuizQuestionPoolItem extends DomainObject {
 
     public void setFilterAttempts(int filterAttempts) {
         this.filterAttempts = filterAttempts;
+    }
+
+    public int getFailedBuilds() {
+        return failedBuilds;
+    }
+
+    public void setFailedBuilds(int failedBuilds) {
+        this.failedBuilds = failedBuilds;
     }
 
     @Nullable
@@ -301,14 +357,6 @@ public class QuizQuestionPoolItem extends DomainObject {
 
     public void setAccepted(@Nullable Boolean accepted) {
         this.accepted = accepted;
-    }
-
-    public @Nullable Boolean getFlagged() {
-        return flagged;
-    }
-
-    public void setFlagged(@Nullable Boolean flagged) {
-        this.flagged = flagged;
     }
 
     @Nullable
