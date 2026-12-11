@@ -18,6 +18,8 @@ import de.tum.cit.aet.artemis.atlas.domain.LearningObject;
 import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyExerciseMasteryCalculationDTO;
 import de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO;
+import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyInfoDTO;
+import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeExerciseScoreDTO;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -134,6 +136,56 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
             GROUP BY e.id, e.maxPoints, e.difficulty, TYPE(e), el.weight, sS.lastScore, tS.lastScore, sS.lastPoints, tS.lastPoints, sS.lastModifiedDate, tS.lastModifiedDate
             """)
     Set<CompetencyExerciseMasteryCalculationDTO> findAllExerciseInfoByCompetencyIdAndUser(@Param("competencyId") long competencyId, @Param("user") User user);
+
+    /**
+     * Fetches what practice question selection needs to know about each competency of a course, in one query.
+     *
+     * @param courseId the ID of the course
+     * @return one entry per competency of the course, with the release information of its linked lecture units
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.atlas.dto.practice.PracticeCompetencyInfoDTO(
+                c.id,
+                c.masteryThreshold,
+                c.softDueDate,
+                MIN(lu.releaseDate),
+                SUM(CASE WHEN lu.id IS NOT NULL AND lu.releaseDate IS NULL THEN 1 ELSE 0 END)
+            )
+            FROM CourseCompetency c
+                LEFT JOIN c.lectureUnitLinks lul
+                LEFT JOIN lul.lectureUnit lu
+            WHERE c.course.id = :courseId
+            GROUP BY c.id, c.masteryThreshold, c.softDueDate
+            """)
+    List<PracticeCompetencyInfoDTO> findAllPracticeCompetencyInfoByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Fetches the latest score of a user in every exercise linked to a competency of a course, for practice question selection.
+     * Only scores with a score, points and a modification date are returned, as in the confidence calculation of the competency progress.
+     *
+     * @param courseId the ID of the course
+     * @param user     the user whose scores to fetch, alone or as a team member
+     * @return one entry per competency and linked exercise the user has a score in
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.atlas.dto.practice.PracticeExerciseScoreDTO(
+                c.id,
+                e.id,
+                el.weight,
+                COALESCE(sS.lastScore, tS.lastScore),
+                COALESCE(sS.lastModifiedDate, tS.lastModifiedDate)
+            )
+            FROM CourseCompetency c
+                JOIN c.exerciseLinks el
+                JOIN el.exercise e
+                LEFT JOIN StudentScore sS ON sS.exercise = e AND sS.user = :user
+                LEFT JOIN TeamScore tS ON tS.exercise = e AND :user MEMBER OF tS.team.students
+            WHERE c.course.id = :courseId
+                AND COALESCE(sS.lastScore, tS.lastScore) IS NOT NULL
+                AND COALESCE(sS.lastPoints, tS.lastPoints) IS NOT NULL
+                AND COALESCE(sS.lastModifiedDate, tS.lastModifiedDate) IS NOT NULL
+            """)
+    List<PracticeExerciseScoreDTO> findAllPracticeExerciseScoresByCourseIdAndUser(@Param("courseId") long courseId, @Param("user") User user);
 
     /**
      * Fetches all information related to the calculation of the mastery for lecture units in a competency.
