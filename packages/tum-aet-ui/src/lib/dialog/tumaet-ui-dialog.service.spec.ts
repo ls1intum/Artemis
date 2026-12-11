@@ -98,6 +98,16 @@ describe('TumAetUiDialogService', () => {
         expect(values).toEqual(['saved']);
     });
 
+    it('handles a rejected close value when the opener only observes onClose', async () => {
+        const ref = service.open<DialogContentComponent, Promise<string>>(DialogContentComponent, { header: 'Result', inputValues: { label: 'Review' } });
+        const failure = new Error('save failed');
+        const value = Promise.reject<string>(failure);
+        ref.onClose.subscribe((closed) => void closed?.catch(() => {}));
+        ref.close(value);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        await expect(ref.result).rejects.toBe(failure);
+    });
+
     it('dismisses on Escape and reports cancellation to both observable and promise consumers', async () => {
         const ref = service.open(DialogContentComponent, { header: 'Cancel', inputValues: { label: 'Review' } });
         const dismissed: unknown[] = [];
