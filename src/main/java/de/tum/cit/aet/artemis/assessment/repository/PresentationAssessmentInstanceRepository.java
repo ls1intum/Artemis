@@ -111,8 +111,9 @@ public interface PresentationAssessmentInstanceRepository
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.assessment.dto.StudentPresentationAssessmentDTO(
-                instance.id, assessment.id, assessment.title, assessment.description, assessment.gradingMethod, assessment.maxPoints,
-                exercise.id, exercise.title, instance.presentationDate, instance.resultPoints, instance.passed, instance.rubricScore,
+                assessment.id, assessment.title, assessment.description, assessment.gradingMethod, assessment.maxPoints,
+                assessment.course.id, exercise.id, exercise.title,
+                instance.id, instance.presentationDate, instance.resultPoints, instance.passed, instance.rubricScore,
                 instance.language, instance.mode, instance.location, instance.meetingLink, instance.remark)
             FROM PresentationAssessmentInstance instance
                 JOIN instance.presentationAssessment assessment

@@ -470,13 +470,17 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
 
     /** Stores an instance of the setup presentation for student1 with 5 points directly, like the other concurrency tests. */
     private PresentationAssessmentInstance saveInstanceForStudent1() {
+        return saveInstanceForStudent("student1");
+    }
+
+    private PresentationAssessmentInstance saveInstanceForStudent(String studentSuffix) {
         PresentationAssessmentInstance instance = new PresentationAssessmentInstance();
         instance.setPresentationAssessment(presentationAssessment);
         instance.setPresentationDate(FIXED_DATE);
         instance.setResultPoints(5.0);
         instance.setLanguage("en");
         instance.setMode(PresentationAssessmentMode.IN_PERSON);
-        instance.setStudent(userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        instance.setStudent(userUtilService.getUserByLogin(TEST_PREFIX + studentSuffix));
         return presentationAssessmentInstanceRepository.save(instance);
     }
 
@@ -657,22 +661,15 @@ class PresentationAssessmentIntegrationTest extends AbstractSpringIntegrationInd
         PresentationAssessmentInstance ownInstance = saveInstanceForStudent1();
         ownInstance.setRemark("Clear structure, speak a bit slower");
         presentationAssessmentInstanceRepository.save(ownInstance);
-        PresentationAssessmentInstance otherStudentInstance = new PresentationAssessmentInstance();
-        otherStudentInstance.setPresentationAssessment(presentationAssessment);
-        otherStudentInstance.setPresentationDate(FIXED_DATE);
-        otherStudentInstance.setResultPoints(9.0);
-        otherStudentInstance.setLanguage("en");
-        otherStudentInstance.setMode(PresentationAssessmentMode.ONLINE);
-        otherStudentInstance.setStudent(userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
-        presentationAssessmentInstanceRepository.save(otherStudentInstance);
+        saveInstanceForStudent("student2");
 
         List<StudentPresentationAssessmentDTO> result = request.getList(getBaseUrl(course) + "/for-student", HttpStatus.OK, StudentPresentationAssessmentDTO.class);
 
         assertThat(result).singleElement().satisfies(presentation -> {
             assertThat(presentation.instanceId()).isEqualTo(ownInstance.getId());
-            assertThat(presentation.assessmentId()).isEqualTo(presentationAssessment.getId());
-            assertThat(presentation.title()).isEqualTo(presentationAssessment.getTitle());
-            assertThat(presentation.maxPoints()).isEqualTo(presentationAssessment.getMaxPoints());
+            assertThat(presentation.presentationAssessment().id()).isEqualTo(presentationAssessment.getId());
+            assertThat(presentation.presentationAssessment().title()).isEqualTo(presentationAssessment.getTitle());
+            assertThat(presentation.presentationAssessment().maxPoints()).isEqualTo(presentationAssessment.getMaxPoints());
             assertThat(presentation.resultPoints()).isEqualTo(ownInstance.getResultPoints());
             assertThat(presentation.mode()).isEqualTo(PresentationAssessmentMode.IN_PERSON);
             assertThat(presentation.remark()).isEqualTo("Clear structure, speak a bit slower");
