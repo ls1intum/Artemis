@@ -35,7 +35,7 @@ const STATUS_INSTRUCTION_KEYS: Record<ExamToiletSignGroupStatusEnum, string> = {
     CLOSED: 'artemisApp.examSupervision.toiletSign.instructionClosed',
 };
 
-/** The icon beside the word; the state is word and icon, never colour alone (NFR-02). */
+/** The icon beside the word; the state is word and icon, never colour alone. */
 const STATUS_ICONS: Record<ExamToiletSignGroupStatusEnum, IconDefinition> = {
     FREE: faCheck,
     OCCUPIED: faXmark,
@@ -56,7 +56,7 @@ const ERROR_MESSAGE_KEYS: Record<ToiletSignDisplayError, string> = {
     roomNotFound: 'artemisApp.examSupervision.toiletSign.roomNotFound',
 };
 
-/** Maps an action failure to the inline message of §3. */
+/** Maps an action failure to the inline message the client shows. */
 const ACTION_ERROR_KEYS: Record<ToiletSignActionError, string> = {
     lockedByOtherRoom: 'artemisApp.examSupervision.toiletSign.error.lockedByOtherRoom',
     toiletsClosed: 'artemisApp.examSupervision.toiletSign.error.toiletsClosed',
@@ -131,7 +131,7 @@ export class ToiletSignDisplayComponent {
         return actionError === undefined ? undefined : ACTION_ERROR_KEYS[actionError];
     });
 
-    /** True while another room of the group holds the lock; its switch is dead for this room (FR-05). */
+    /** True while another room of the group holds the lock; its switch is dead for this room. */
     protected readonly lockedByOther = computed(() => isLockedByOtherRoom(this.group(), this.ownRoomId()));
     /** The label of the room holding the lock, for the lock note; an unknown room falls back to its number. */
     protected readonly holderLabel = computed(() => {

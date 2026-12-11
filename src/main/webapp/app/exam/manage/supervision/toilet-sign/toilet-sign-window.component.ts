@@ -122,7 +122,7 @@ export class ToiletSignWindowComponent {
      *
      * The request is `pending`-guarded so a double click cannot race itself; on success the returned board replaces
      * the shown one, and on failure the inline message of the server error is shown and the board refetched, because
-     * a 409 is a lost race and the refetch displays the winning state (D41).
+     * a 409 is a lost race and the refetch displays the winning state.
      */
     protected setStatus(status: ExamToiletSignStatusUpdateStatusEnum): void {
         const courseId = this.courseId();
@@ -246,7 +246,7 @@ export class ToiletSignWindowComponent {
         this.loadContext();
     }
 
-    /** Fetches the supervision context silently for the room labels of the chips and the lock note (D40). */
+    /** Fetches the supervision context silently for the room labels of the chips and the lock note. */
     private loadContext(): void {
         const courseId = this.courseId();
         const examId = this.examId();
@@ -268,14 +268,14 @@ export class ToiletSignWindowComponent {
         });
     }
 
-    /** Replaces the shown board only when it is not older than what the window already has (D37). */
+    /** Replaces the shown board only when it is not older than what the window already has. */
     private applyBoard(board: ExamToiletSignBoard): void {
         if (shouldAcceptBoard(this.board(), board)) {
             this.board.set(board);
         }
     }
 
-    /** Refetches the board after a rejected action, so the winning state of the race is shown (D41). */
+    /** Refetches the board after a rejected action, so the winning state of the race is shown. */
     private refetchBoard(): void {
         const courseId = this.courseId();
         const examId = this.examId();
