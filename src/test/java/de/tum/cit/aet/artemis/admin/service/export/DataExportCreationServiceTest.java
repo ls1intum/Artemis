@@ -370,6 +370,15 @@ class DataExportCreationServiceTest extends AbstractSpringIntegrationJenkinsLoca
 
     private Exam prepareExamDataWithResultPublicationDateInTheFuture() throws Exception {
         var exam = prepareExamDataForDataExportCreation("examNoResults");
+        // the automatic result of a programming exercise follows the release date of the results as well
+        long userId = userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
+        var programmingSubmissions = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam.getId()).getExerciseGroups().stream()
+                .flatMap(group -> group.getExercises().stream()).filter(ProgrammingExercise.class::isInstance)
+                .flatMap(exercise -> studentParticipationTestRepository.findByExerciseIdAndStudentIdWithEagerSubmissionsResultsAndFeedbacks(exercise.getId(), userId).stream())
+                .flatMap(participation -> participation.getSubmissions().stream()).toList();
+        assertThat(programmingSubmissions).isNotEmpty();
+        programmingSubmissions
+                .forEach(submission -> participationUtilService.addResultToSubmission(submission, AssessmentType.AUTOMATIC, null, 80.0, true, ZonedDateTime.now().minusMinutes(1)));
         exam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
         return examRepository.save(exam);
     }
@@ -609,9 +618,14 @@ class DataExportCreationServiceTest extends AbstractSpringIntegrationJenkinsLoca
         Path extractedZipDirPath = zipFileTestUtilService.extractZipFileRecursively(dataExportFromDb.getFilePath());
         var courseDirPath = getCourseOrExamDirectoryPath(extractedZipDirPath, exam.getCourse().getShortName());
         assertCommunicationDataCsvFile(courseDirPath);
-        assertThat(courseDirPath).isDirectoryContaining(path -> path.getFileName().toString().startsWith("exam"));
-        var examDirPath = getCourseOrExamDirectoryPath(courseDirPath, "exam");
-        getExerciseDirectoryPaths(examDirPath).forEach(this::assertNoResultsFile);
+        var examsDirPath = courseDirPath.resolve("exams");
+        assertThat(courseDirPath).isDirectoryContaining(examsDirPath::equals);
+        var examDirPath = getCourseOrExamDirectoryPath(examsDirPath, "exam");
+        var exerciseDirPaths = getExerciseDirectoryPaths(examDirPath);
+        var programmingExerciseTitles = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam.getId()).getExerciseGroups().stream()
+                .flatMap(group -> group.getExercises().stream()).filter(ProgrammingExercise.class::isInstance).map(Exercise::getSanitizedExerciseTitle).toList();
+        assertThat(exerciseDirPaths).anyMatch(path -> programmingExerciseTitles.stream().anyMatch(title -> path.getFileName().toString().endsWith(title)));
+        exerciseDirPaths.forEach(this::assertNoResultsFile);
 
         RepositoryExportTestUtil.safeDeleteDirectory(extractedZipDirPath);
         org.apache.commons.io.FileUtils.delete(Path.of(dataExportFromDb.getFilePath()).toFile());

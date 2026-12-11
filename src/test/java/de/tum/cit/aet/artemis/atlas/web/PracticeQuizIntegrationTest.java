@@ -156,12 +156,15 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         // An instructor approval overrides the filter's rejection
         QuizQuestionPoolItem approvedRejected = createPoolItem(7, "Approved after rejection", "Text", competency.getId(), lectureUnit.getId());
         approvedRejected.setAccepted(false);
-        quizQuestionPoolItemRepository.saveAll(List.of(flaggedPending, materialChanged, excluded, acceptedPending, approvedRejected));
+        // A question that was drawn for a quiz exercise is no practice question any more
+        QuizQuestionPoolItem drawnForQuiz = createPoolItem(8, "Drawn for a quiz", "Text", competency.getId(), lectureUnit.getId());
+        drawnForQuiz.setSelectionCount(1);
+        quizQuestionPoolItemRepository.saveAll(List.of(flaggedPending, materialChanged, excluded, acceptedPending, approvedRejected, drawnForQuiz));
 
         List<Long> eligibleIds = quizQuestionPoolItemRepository.findAllPracticeEligibleCandidatesByCourseId(course.getId()).stream().map(QuizQuestionPoolCandidateDTO::id).toList();
 
         assertThat(eligibleIds).contains(poolItem1.getId(), acceptedPending.getId(), approvedRejected.getId()).doesNotContain(flaggedPending.getId(), materialChanged.getId(),
-                excluded.getId(), poolItemUnreleased.getId());
+                excluded.getId(), poolItemUnreleased.getId(), drawnForQuiz.getId());
     }
 
     @Test
