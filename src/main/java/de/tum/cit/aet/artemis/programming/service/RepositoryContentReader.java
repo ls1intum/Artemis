@@ -66,6 +66,34 @@ final class RepositoryContentReader {
     }
 
     /**
+     * Lists the files of a commit with the ids of their content, without reading the content. Symbolic links and submodules are left out.
+     *
+     * @param repository the repository to read from
+     * @param commitId   the commit whose tree is listed
+     * @return a map with the repository-relative path as key and the id of the file content as value
+     * @throws IOException              if the commit cannot be read
+     * @throws IllegalArgumentException if the tree has more entries than {@link #MAX_TREE_ENTRIES}
+     */
+    static Map<String, ObjectId> readBlobIds(Repository repository, @NonNull ObjectId commitId) throws IOException {
+        Map<String, ObjectId> blobIds = new HashMap<>();
+        try (RevWalk revWalk = new RevWalk(repository); TreeWalk treeWalk = new TreeWalk(repository)) {
+            treeWalk.addTree(revWalk.parseCommit(commitId).getTree());
+            treeWalk.setRecursive(true);
+            treeWalk.setFilter(new EntryLimitTreeFilter(TreeFilter.ALL, MAX_TREE_ENTRIES));
+            while (treeWalk.next()) {
+                FileMode fileMode = treeWalk.getFileMode(0);
+                if (fileMode != FileMode.SYMLINK && fileMode.getObjectType() == Constants.OBJ_BLOB) {
+                    blobIds.put(treeWalk.getPathString(), treeWalk.getObjectId(0));
+                }
+            }
+        }
+        catch (EntryLimitTreeFilter.LimitExceededException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
+        return blobIds;
+    }
+
+    /**
      * Like the method above, with a path filter (applied before sizes are counted) and an optional collector for paths skipped because of their size.
      *
      * @param pathFilter   accepts the paths to read, or null to read all

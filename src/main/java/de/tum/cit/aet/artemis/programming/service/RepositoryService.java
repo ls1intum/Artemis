@@ -27,12 +27,10 @@ import org.apache.commons.text.StringEscapeUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevWalk;
-import org.eclipse.jgit.treewalk.TreeWalk;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -251,7 +249,7 @@ public class RepositoryService {
         try (Repository bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false);
                 Repository bareTemplateRepository = bareGitRepositoryService.getBareRepository(templateParticipation.getVcsRepositoryUri(), false)) {
             ObjectId templateCommitId = bareTemplateRepository.resolve(Constants.HEAD + "^{commit}");
-            Map<String, ObjectId> templateBlobIds = templateCommitId == null ? Map.of() : getBlobIdsAtCommit(bareTemplateRepository, templateCommitId);
+            Map<String, ObjectId> templateBlobIds = templateCommitId == null ? Map.of() : RepositoryContentReader.readBlobIds(bareTemplateRepository, templateCommitId);
             Map<String, Boolean> filesWithInformationAboutChange = new HashMap<>();
             getBlobIdsAtCommit(bareRepository, commitId).forEach((path, blobId) -> filesWithInformationAboutChange.put(path, !blobId.equals(templateBlobIds.get(path))));
             return filesWithInformationAboutChange;
@@ -270,22 +268,7 @@ public class RepositoryService {
         if (commitObjectId == null) {
             throw new EntityNotFoundException("Commit", commitId);
         }
-        return getBlobIdsAtCommit(bareRepository, commitObjectId);
-    }
-
-    private Map<String, ObjectId> getBlobIdsAtCommit(Repository bareRepository, ObjectId commitObjectId) throws IOException {
-        Map<String, ObjectId> blobIds = new HashMap<>();
-        try (RevWalk revWalk = new RevWalk(bareRepository); TreeWalk treeWalk = new TreeWalk(bareRepository)) {
-            treeWalk.addTree(revWalk.parseCommit(commitObjectId).getTree());
-            treeWalk.setRecursive(true);
-            while (treeWalk.next()) {
-                FileMode fileMode = treeWalk.getFileMode(0);
-                if (fileMode != FileMode.SYMLINK && fileMode.getObjectType() == Constants.OBJ_BLOB) {
-                    blobIds.put(treeWalk.getPathString(), treeWalk.getObjectId(0));
-                }
-            }
-        }
-        return blobIds;
+        return RepositoryContentReader.readBlobIds(bareRepository, commitObjectId);
     }
 
     /**
