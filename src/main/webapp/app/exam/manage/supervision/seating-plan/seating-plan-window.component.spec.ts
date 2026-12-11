@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink, convertToParamMap } from '@angular/router';
 import { MockDirective, MockPipe } from 'ng-mocks';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { SeatingPlanDisplayComponent } from 'app/exam/manage/supervision/seating-plan/seating-plan-display.component';
@@ -313,6 +313,20 @@ describe('SeatingPlanWindowComponent', () => {
         await vi.advanceTimersByTimeAsync(20_000);
         fixture!.detectChanges();
         expect(text('seating-plan-page')).toBe('Page 1 / 2');
+    });
+
+    it('should keep the plan on screen while the refetch after a reconnect runs', async () => {
+        await createComponent();
+        const refetch = new Subject<ExamSupervisionSeatingPlan>();
+        api.getSeatingPlan.mockReturnValue(refetch);
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(query('seating-plan-loading')).toBeNull();
+        expect(query('seating-plan-header')).not.toBeNull();
     });
 
     it('should clamp the page to the last page when a refetch returns fewer pages', async () => {
