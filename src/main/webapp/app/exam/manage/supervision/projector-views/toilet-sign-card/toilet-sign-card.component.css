@@ -29,26 +29,6 @@
     font-weight: 600;
 }
 
-.toilet-sign-card-status {
-    flex: none;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.toilet-sign-card-status.status-free {
-    color: var(--tumaet-ui-state-success-foreground);
-}
-
-.toilet-sign-card-status.status-occupied {
-    color: var(--tumaet-ui-state-danger-foreground);
-}
-
-.toilet-sign-card-status.status-closed {
-    color: var(--tumaet-ui-state-warning-foreground);
-}
-
 .toilet-sign-card-sync {
     display: flex;
     flex-direction: column;
