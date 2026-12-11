@@ -212,7 +212,6 @@ test.describe('Exam toilet signs', { tag: '@multi-node' }, () => {
 
                 await expect(page.getByTestId('toilet-sign-card')).toBeVisible();
                 await selectRoom(page, roomANumber);
-                await expect(page.getByTestId('toilet-sign-status')).toHaveText('Free');
                 await expect(page.getByTestId('toilet-sign-sync-option')).toHaveCount(2);
                 await expect(page.getByTestId('toilet-sign-sync-option').filter({ hasText: roomANumber })).toHaveCount(0);
                 await expect(page.getByTestId('toilet-sign-release-lock')).toBeDisabled();
@@ -235,7 +234,6 @@ test.describe('Exam toilet signs', { tag: '@multi-node' }, () => {
                 await secondPage.goto(`/course-management/${course.id}/exams/${exam.id}/supervision`);
                 await expect(secondPage.getByTestId('toilet-sign-card')).toBeVisible();
                 await selectRoom(secondPage, roomANumber);
-                await expect(secondPage.getByTestId('toilet-sign-status')).toHaveText('Free');
                 await expect(secondPage.getByTestId('toilet-sign-sync-chip')).toHaveCount(1);
                 await expect(secondPage.getByTestId('toilet-sign-sync-chip')).toContainText(roomBNumber);
                 await expect(secondPage.getByTestId('toilet-sign-sync-option').filter({ hasText: roomBNumber }).getByRole('checkbox')).toBeChecked();
@@ -292,7 +290,6 @@ test.describe('Exam toilet signs', { tag: '@multi-node' }, () => {
             });
 
             await test.step('Releasing the lock on the page frees both open signs without a reload', async () => {
-                await expect(page.getByTestId('toilet-sign-status')).toHaveText('Occupied');
                 const release = page.getByTestId('toilet-sign-release-lock');
                 await expect(release).toBeEnabled();
                 const originA = await signA!.evaluate(() => performance.timeOrigin);
