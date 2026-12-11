@@ -64,6 +64,13 @@ export class ToiletSignWindowComponent {
     protected readonly actionError = signal<ToiletSignActionError | undefined>(undefined);
 
     private readonly board = signal<ExamToiletSignBoard | undefined>(undefined);
+    /**
+     * Whether the next loaded board replaces the shown one whatever its revision.
+     *
+     * Set by a reconnect: a restarted server, or one whose board expired, counts the revision from zero again, so its
+     * board would look older than the one on screen and be dropped together with every later push.
+     */
+    private replaceBoardOnLoad = false;
     private readonly rooms = signal<ExamSupervisionRoom[]>([]);
 
     protected readonly courseId = signal<number | undefined>(undefined);
@@ -230,7 +237,12 @@ export class ToiletSignWindowComponent {
             this.error.set('roomNotFound');
             return;
         }
-        this.applyBoard(board);
+        if (this.replaceBoardOnLoad) {
+            this.replaceBoardOnLoad = false;
+            this.board.set(board);
+        } else {
+            this.applyBoard(board);
+        }
         this.loadContext();
     }
 
@@ -306,6 +318,7 @@ export class ToiletSignWindowComponent {
         const wasOffline = this.offline();
         this.offline.set(offline);
         if (!offline && wasOffline) {
+            this.replaceBoardOnLoad = true;
             this.load();
         }
     }
