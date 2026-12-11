@@ -1010,7 +1010,7 @@ describe('ParticipationComponent', () => {
 
                 component.saveIndividualDueDate(sampleDto);
 
-                expect(prepareStub).toHaveBeenCalledWith(exercise.id, sampleDto.participationId, expect.anything());
+                expect(prepareStub).toHaveBeenCalledWith(exercise.id, sampleDto.participationId, expect.anything(), expect.anything());
                 expect(updateStub).toHaveBeenCalledOnce();
             });
 

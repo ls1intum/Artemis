@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DestroyRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -16,10 +17,30 @@ describe('RepositoryReopenService', () => {
     let http: HttpTestingController;
     let dialogClosed: Subject<{ confirmed: boolean } | undefined>;
     let openDialog: ReturnType<typeof vi.fn>;
+    let closeDialog: ReturnType<typeof vi.fn>;
+    let owner: DestroyRef;
+    let destroyOwner: () => void;
 
     beforeEach(() => {
         dialogClosed = new Subject();
-        openDialog = vi.fn().mockReturnValue({ onClose: dialogClosed });
+        closeDialog = vi.fn(() => dialogClosed.next(undefined));
+        openDialog = vi.fn().mockReturnValue({ onClose: dialogClosed, close: closeDialog });
+        // The page that saves the date, with the two members of a DestroyRef that the service uses
+        let destroyed = false;
+        const callbacks = new Set<() => void>();
+        owner = {
+            get destroyed() {
+                return destroyed;
+            },
+            onDestroy: (callback: () => void) => {
+                callbacks.add(callback);
+                return () => callbacks.delete(callback);
+            },
+        } as DestroyRef;
+        destroyOwner = () => {
+            destroyed = true;
+            callbacks.forEach((callback) => callback());
+        };
         TestBed.configureTestingModule({
             providers: [
                 provideHttpClient(),
@@ -38,7 +59,7 @@ describe('RepositoryReopenService', () => {
 
     it('should allow saving without a dialog when no repository is archived', () => {
         let ready: boolean | undefined;
-        service.prepareExerciseDueDate(7, newDate).subscribe((value) => (ready = value));
+        service.prepareExerciseDueDate(7, newDate, owner).subscribe((value) => (ready = value));
 
         const dryRun = http.expectOne(url);
         expect(dryRun.request.body).toEqual({ newDate: newDate.toJSON(), dryRun: true });
@@ -50,7 +71,7 @@ describe('RepositoryReopenService', () => {
 
     it('should restore the repositories after the instructor confirmed', () => {
         let ready: boolean | undefined;
-        service.prepareExerciseDueDate(7, newDate).subscribe((value) => (ready = value));
+        service.prepareExerciseDueDate(7, newDate, owner).subscribe((value) => (ready = value));
         http.expectOne(url).flush({ repositories: 3 });
 
         expect(openDialog).toHaveBeenCalledOnce();
@@ -65,7 +86,7 @@ describe('RepositoryReopenService', () => {
 
     it('should not restore anything when the instructor declined', () => {
         let ready: boolean | undefined;
-        service.prepareExerciseDueDate(7, newDate).subscribe((value) => (ready = value));
+        service.prepareExerciseDueDate(7, newDate, owner).subscribe((value) => (ready = value));
         http.expectOne(url).flush({ repositories: 3 });
 
         dialogClosed.next(undefined);
@@ -73,8 +94,42 @@ describe('RepositoryReopenService', () => {
         expect(ready).toBe(false);
     });
 
+    it('should not open the prompt when the page is gone before the server answered', () => {
+        let ready: boolean | undefined;
+        service.prepareExerciseDueDate(7, newDate, owner).subscribe((value) => (ready = value));
+        destroyOwner();
+        http.expectOne(url).flush({ repositories: 3 });
+
+        expect(openDialog).not.toHaveBeenCalled();
+        expect(ready).toBe(false);
+    });
+
+    it('should close the prompt with the page and restore nothing', () => {
+        let ready: boolean | undefined;
+        service.prepareExerciseDueDate(7, newDate, owner).subscribe((value) => (ready = value));
+        http.expectOne(url).flush({ repositories: 3 });
+
+        destroyOwner();
+
+        expect(closeDialog).toHaveBeenCalledOnce();
+        expect(ready).toBe(false);
+    });
+
+    it('should finish restoring the repositories when the page is gone after the instructor confirmed', () => {
+        let ready: boolean | undefined;
+        service.prepareExerciseDueDate(7, newDate, owner).subscribe((value) => (ready = value));
+        http.expectOne(url).flush({ repositories: 3 });
+        dialogClosed.next({ confirmed: true });
+
+        destroyOwner();
+        http.expectOne(url).flush({ repositories: 3 });
+
+        expect(closeDialog).not.toHaveBeenCalled();
+        expect(ready).toBe(true);
+    });
+
     it('should send the end date of a course to the course endpoint', () => {
-        service.prepareCourseEnd(5, newDate).subscribe();
+        service.prepareCourseEnd(5, newDate, owner).subscribe();
 
         const request = http.expectOne('api/programming/courses/5/repository-archive/reopen');
         expect(request.request.body).toEqual({ newDate: newDate.toJSON(), dryRun: true });
@@ -82,7 +137,7 @@ describe('RepositoryReopenService', () => {
     });
 
     it('should send an individual due date as a change of one participation', () => {
-        service.prepareIndividualDueDate(7, 42, newDate).subscribe();
+        service.prepareIndividualDueDate(7, 42, newDate, owner).subscribe();
 
         const request = http.expectOne('api/programming/programming-exercises/7/repository-archive/reopen-individual');
         expect(request.request.body).toEqual({ changes: [{ participationId: 42, dueDate: newDate.toJSON() }], dryRun: true });

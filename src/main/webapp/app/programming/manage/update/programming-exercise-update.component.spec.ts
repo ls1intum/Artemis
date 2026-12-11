@@ -679,7 +679,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
                 comp.save();
 
-                expect(prepareStub).toHaveBeenCalledWith(123, entity.dueDate);
+                expect(prepareStub).toHaveBeenCalledWith(123, entity.dueDate, expect.anything());
                 expect(programmingExerciseService.update).toHaveBeenCalledOnce();
             });
 
