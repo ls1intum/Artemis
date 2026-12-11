@@ -2,7 +2,7 @@
 id: quiz-exercise
 title: Quiz Exercise
 sidebar_label: Quiz Exercise
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-05
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -237,6 +237,22 @@ Each included lecture unit contributes questions for every competency it is link
 keeps questions that have already been generated from unchanged material.
 
 <Image src={smartQuizzesGenerationSettings} alt="Generation settings with question targets, optional multiple-choice questions and a difficulty mix" size={ImageSize.large} caption="The question target applies separately to each competency linked to a lecture unit." />
+
+The generation settings also hold two switches, both off by default:
+
+- **Add lecture transcripts to the material**: for a lecture unit with slides and a completed transcription, what the
+  lecturer says in the lecture video is added to the slide it is most similar to, about one line per minute of speech,
+  so questions can also test what was only said. A lecture unit without slides always uses its transcript.
+- **Describe the figures on slides**: a language model describes what the figure on each slide shows beyond its text,
+  so questions can also test what only a diagram, chart or screenshot shows. Image analysis can produce occasional
+  inaccuracies, so check questions about a diagram against the slide. Slides whose PDF holds no text at all, such as
+  scanned slides, are not described; a lecture unit with such slides uses its transcript if it has one.
+
+The two switches apply to the material that the next build reads, and switching them deletes no question.
+
+The **Lecture units** panel lists the lecture units under each competency. For a lecture unit with slides it shows how many
+of its slides hold something to test; slides that only repeat an earlier slide, title slides, outlines and similar slides
+without content to test do not count.
 
 To withdraw access, choose **Disable student practice** and confirm. Students lose access to ongoing quizzes and
 their history. Re-enabling practice restores access to saved attempts. Your question pool and scheduled builds are kept.

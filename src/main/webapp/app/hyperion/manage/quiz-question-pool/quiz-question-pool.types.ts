@@ -95,6 +95,8 @@ export interface PoolLectureUnit {
     questionCount: number;
     approvedCount: number;
     lastBuiltAt?: string;
+    /** Slide pages of the unit that hold something to test; absent for a text and before a build numbered the unit's slides. */
+    testableSlides?: number;
 }
 
 /** The lecture units of one competency, as the lecture units panel lists them. */
@@ -123,6 +125,10 @@ export interface PoolSettings {
     easyPercent: number;
     mediumPercent: number;
     hardPercent: number;
+    /** Whether the material of a lecture unit with slides and a completed transcription also holds what the lecturer said, attached to the slides it explains. */
+    transcriptsEnabled: boolean;
+    /** Whether the material of a lecture unit with slides also holds what the figure on each slide shows beyond its text, as a language model describes it. */
+    visualAnalysisEnabled: boolean;
 }
 
 /** One fact of the settings summary: its label key, the label's values and whether the running build was planned with another value. */

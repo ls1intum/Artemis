@@ -257,6 +257,7 @@ export class QuizQuestionPoolService {
             questionCount: unit.questionCount ?? 0,
             approvedCount: unit.approvedCount ?? 0,
             lastBuiltAt: unit.lastBuiltAt ?? undefined,
+            testableSlides: unit.testableSlides ?? undefined,
         };
     }
 
@@ -272,6 +273,8 @@ export class QuizQuestionPoolService {
             easyPercent: settings.easyPercent,
             mediumPercent: settings.mediumPercent,
             hardPercent: settings.hardPercent,
+            transcriptsEnabled: !!settings.transcriptsEnabled,
+            visualAnalysisEnabled: !!settings.visualAnalysisEnabled,
         };
     }
 

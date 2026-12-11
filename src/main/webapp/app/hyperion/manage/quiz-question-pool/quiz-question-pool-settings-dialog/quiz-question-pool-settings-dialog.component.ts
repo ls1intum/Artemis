@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -21,13 +22,22 @@ const MAX_CORRECT_OPTIONS = 4;
 
 /**
  * Lets an instructor edit the pool settings of a course in a dialog: the single-choice count per lecture unit, the optional
- * multiple-choice count with its range of correct options, and the difficulty mix. Edits stay in the dialog's
- * draft until it emits them to save.
+ * multiple-choice count with its range of correct options, the difficulty mix, and whether the material includes lecture transcripts and
+ * descriptions of slide figures. Edits stay in the dialog's draft until it emits them to save.
  */
 @Component({
     selector: 'jhi-quiz-question-pool-settings-dialog',
     templateUrl: './quiz-question-pool-settings-dialog.component.html',
-    imports: [FormsModule, TumAetUiButtonDirective, TumAetUiDialogComponent, TumAetUiInputNumberComponent, TumAetUiToggleSwitchComponent, TranslateDirective, ArtemisTranslatePipe],
+    imports: [
+        FormsModule,
+        TumAetUiButtonDirective,
+        TumAetUiDialogComponent,
+        TumAetUiInputNumberComponent,
+        TumAetUiTagComponent,
+        TumAetUiToggleSwitchComponent,
+        TranslateDirective,
+        ArtemisTranslatePipe,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class QuizQuestionPoolSettingsDialogComponent {
@@ -120,6 +130,16 @@ export class QuizQuestionPoolSettingsDialogComponent {
 
     setHardPercent(percent: number | undefined): void {
         this.change({ hardPercent: percent ?? 0 });
+    }
+
+    /** Sets whether the material of lecture units with slides includes their transcripts, for material read from the next build on. */
+    setTranscriptsEnabled(enabled: boolean): void {
+        this.change({ transcriptsEnabled: enabled });
+    }
+
+    /** Sets whether the material of lecture units with slides includes descriptions of their figures, for material read from the next build on. */
+    setVisualAnalysisEnabled(enabled: boolean): void {
+        this.change({ visualAnalysisEnabled: enabled });
     }
 
     submit(): void {

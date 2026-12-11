@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.hyperion.repository;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -15,6 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 
 /**
  * Spring Data repository for what the quiz question pool records per lecture unit.
@@ -33,6 +37,33 @@ public interface QuizQuestionPoolLectureUnitRepository extends ArtemisJpaReposit
     List<QuizQuestionPoolLectureUnit> findAllByCourseId(@Param("courseId") long courseId);
 
     /**
+     * Returns what the lecture units panel shows of the course's unit records, without their screening.
+     *
+     * @param courseId the course
+     * @return the summary of every unit record of the course
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO(unit.lectureUnitId, unit.excluded, unit.lastBuiltAt, unit.testablePages)
+            FROM QuizQuestionPoolLectureUnit unit
+            WHERE unit.course.id = :courseId
+            """)
+    List<QuizQuestionPoolLectureUnitSummaryDTO> findSummariesByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Returns the lecture units of the course that are excluded from generation.
+     *
+     * @param courseId the course
+     * @return the IDs of the excluded lecture units
+     */
+    @Query("""
+            SELECT unit.lectureUnitId
+            FROM QuizQuestionPoolLectureUnit unit
+            WHERE unit.course.id = :courseId
+                AND unit.excluded = TRUE
+            """)
+    Set<Long> findExcludedLectureUnitIds(@Param("courseId") long courseId);
+
+    /**
      * Stores what a build saw of a lecture unit, leaving whether the unit is excluded untouched.
      *
      * @param courseId      the course
@@ -49,6 +80,80 @@ public interface QuizQuestionPoolLectureUnitRepository extends ArtemisJpaReposit
             WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId
             """)
     int updateBuildState(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("fingerprint") @Nullable String fingerprint,
+            @Param("builtAt") ZonedDateTime builtAt);
+
+    @Query("""
+            SELECT unit
+            FROM QuizQuestionPoolLectureUnit unit
+            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId
+            """)
+    Optional<QuizQuestionPoolLectureUnit> findByCourseIdAndLectureUnitId(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
+
+    /**
+     * Stores the screening of a lecture unit's material, leaving everything else untouched. The screening is stored only while the unit's record
+     * names the material it was made from, so that a build that read earlier material, such as one that lost its lease, cannot store its
+     * screening for material that changed since.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @param fingerprint   the fingerprint of the material that was screened
+     * @param screening     the screening
+     * @param updatedAt     when the screening was stored
+     * @return the number of updated rows, 0 when the record names other material
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolLectureUnit unit
+            SET unit.screening = :screening, unit.updatedAt = :updatedAt
+            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId AND unit.fingerprint = :fingerprint
+            """)
+    int updateScreening(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("fingerprint") String fingerprint,
+            @Param("screening") QuizQuestionPoolScreening screening, @Param("updatedAt") ZonedDateTime updatedAt);
+
+    /**
+     * Stores which slide pages of a lecture unit's material hold something to test, leaving everything else untouched; like
+     * {@link #updateScreening}, only while the unit's record names the material they were counted from.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @param fingerprint   the fingerprint of the material the pages were counted from
+     * @param testablePages the slide pages with a line to test, in ascending order; {@code null} for a text
+     * @param updatedAt     when the pages were stored
+     * @return the number of updated rows, 0 when the record names other material
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolLectureUnit unit
+            SET unit.testablePages = :testablePages, unit.updatedAt = :updatedAt
+            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId AND unit.fingerprint = :fingerprint
+            """)
+    int updateTestablePages(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("fingerprint") String fingerprint,
+            @Param("testablePages") @Nullable List<Integer> testablePages, @Param("updatedAt") ZonedDateTime updatedAt);
+
+    /**
+     * Stores what a build saw of a lecture unit whose material changed, or that lost it, and clears in the same statement what builds read from
+     * the earlier material: its screening and its testable slide pages, so that the next build screens and counts the current material. A build
+     * still at work on the earlier material stores its analysis only on that material's fingerprint (see {@link #updateScreening}), so none of
+     * it reaches the record once this statement ran. Whether the unit is excluded stays untouched. The descriptions of the figures of the
+     * earlier material are deleted afterwards, see {@link QuizQuestionPoolFigureDescriptionRepository#deleteAllOfOtherMaterial}.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @param fingerprint   the fingerprint of the unit's current material, or {@code null} when the unit has no readable material
+     * @param builtAt       when the build reconciled the unit
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolLectureUnit unit
+            SET unit.fingerprint = :fingerprint, unit.screening = NULL, unit.testablePages = NULL, unit.lastBuiltAt = :builtAt,
+                unit.updatedAt = :builtAt
+            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId
+            """)
+    int replaceMaterial(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("fingerprint") @Nullable String fingerprint,
             @Param("builtAt") ZonedDateTime builtAt);
 
     /**

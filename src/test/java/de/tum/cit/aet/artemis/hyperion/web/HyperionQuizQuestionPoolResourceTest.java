@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
@@ -52,8 +53,13 @@ import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescription;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Category;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Range;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
@@ -73,7 +79,9 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolToggleDTO;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolFigureDescriptionRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolBuildService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolService;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
@@ -138,6 +146,12 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Autowired
     private QuizQuestionPoolItemRepository itemRepository;
+
+    @Autowired
+    private QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
+
+    @Autowired
+    private QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository;
 
     private long courseId;
 
@@ -512,6 +526,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(questionsOfUnit(slideDeckUnit.getId())).isEmpty();
         assertThat(request.getList("/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units", HttpStatus.OK, QuizQuestionPoolLectureUnitDTO.class))
                 .filteredOn(unit -> unit.lectureUnitId().equals(slideDeckUnit.getId())).singleElement().satisfies(unit -> assertThat(unit.excluded()).isTrue());
+        assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/plan", HttpStatus.OK, QuizQuestionPoolPlanDTO.class))
+                .isEqualTo(new QuizQuestionPoolPlanDTO(EXPECTED_ITEMS - EXPECTED_ITEMS / 3, 0));
 
         request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.enqueued").value(0));
@@ -520,6 +536,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
         request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units/" + slideDeckUnit.getId() + "/relevance",
                 new QuizQuestionPoolLectureUnitRelevanceDTO(false), QuizQuestionPoolLectureUnitRelevanceDTO.class, HttpStatus.OK);
+        assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/plan", HttpStatus.OK, QuizQuestionPoolPlanDTO.class))
+                .isEqualTo(new QuizQuestionPoolPlanDTO(EXPECTED_ITEMS, EXPECTED_ITEMS / 3));
         request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.enqueued").value(EXPECTED_ITEMS / 3));
         awaitBuild();
@@ -637,6 +655,71 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldStoreTheAnalysisOfALectureUnitOnlyOnTheMaterialItWasMadeFrom() {
+        QuizQuestionPoolLectureUnit poolUnit = new QuizQuestionPoolLectureUnit();
+        poolUnit.setCourse(courseRepository.findByIdElseThrow(courseId));
+        poolUnit.setLectureUnitId(firstTextUnit.getId());
+        poolUnit.setFingerprint("text:current");
+        lectureUnitRepository.save(poolUnit);
+        long unitId = firstTextUnit.getId();
+        QuizQuestionPoolScreening screening = new QuizQuestionPoolScreening(List.of(new Range("l1", "l1", Category.TITLE, "The title.")));
+        ZonedDateTime now = ZonedDateTime.now();
+
+        // a build that read the material before it changed stores nothing on the record of the current material
+        assertThat(lectureUnitRepository.updateScreening(courseId, unitId, "text:earlier", screening, now)).isZero();
+        assertThat(lectureUnitRepository.updateTestablePages(courseId, unitId, "text:earlier", List.of(1), now)).isZero();
+        QuizQuestionPoolLectureUnit untouched = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
+        assertThat(untouched.getScreening()).isNull();
+        assertThat(untouched.getTestablePages()).isNull();
+
+        assertThat(lectureUnitRepository.updateScreening(courseId, unitId, "text:current", screening, now)).isEqualTo(1);
+        assertThat(lectureUnitRepository.updateTestablePages(courseId, unitId, "text:current", List.of(1), now)).isEqualTo(1);
+        QuizQuestionPoolLectureUnit stored = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
+        assertThat(stored.getScreening()).isEqualTo(screening);
+        assertThat(stored.getTestablePages()).containsExactly(1);
+
+        // the material changes: the record takes the new fingerprint and loses the analysis of the earlier material in one statement
+        assertThat(lectureUnitRepository.replaceMaterial(courseId, unitId, "text:changed", now)).isEqualTo(1);
+        QuizQuestionPoolLectureUnit cleared = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
+        assertThat(cleared.getScreening()).isNull();
+        assertThat(cleared.getTestablePages()).isNull();
+        assertThat(cleared.getFingerprint()).isEqualTo("text:changed");
+        assertThat(lectureUnitRepository.updateScreening(courseId, unitId, "text:current", screening, now)).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldKeepTheFigureDescriptionsOfALectureUnitOnlyForTheMaterialItsRecordNames() {
+        Course course = courseRepository.findByIdElseThrow(courseId);
+        long unitId = slideDeckUnit.getId();
+        QuizQuestionPoolLectureUnit poolUnit = new QuizQuestionPoolLectureUnit();
+        poolUnit.setCourse(course);
+        poolUnit.setLectureUnitId(unitId);
+        poolUnit.setFingerprint("video:current");
+        lectureUnitRepository.save(poolUnit);
+        figureDescriptionRepository.save(new QuizQuestionPoolFigureDescription(course, unitId, "video:current", 1, List.of("A loop runs three times.")));
+        figureDescriptionRepository.save(new QuizQuestionPoolFigureDescription(course, unitId, "video:current", 2, List.of()));
+        // a page that a build which read the material before it changed described after the change
+        figureDescriptionRepository.save(new QuizQuestionPoolFigureDescription(course, unitId, "video:earlier", 1, List.of("An old figure.")));
+
+        // a build reads back only the pages of the material it read
+        assertThat(figureDescriptionRepository.findAllByMaterial(courseId, unitId, "video:current"))
+                .extracting(QuizQuestionPoolFigureDescription::getPageNumber, QuizQuestionPoolFigureDescription::getSentences)
+                .containsExactlyInAnyOrder(tuple(1, List.of("A loop runs three times.")), tuple(2, List.of()));
+
+        // only the pages of other material than the one the record names are deleted
+        assertThat(figureDescriptionRepository.deleteAllOfOtherMaterial(courseId, unitId)).isOne();
+        assertThat(figureDescriptionRepository.findAllByMaterial(courseId, unitId, "video:earlier")).isEmpty();
+        assertThat(figureDescriptionRepository.findAllByMaterial(courseId, unitId, "video:current")).hasSize(2);
+
+        // the material changes, and then the pages of the earlier material go as well
+        lectureUnitRepository.replaceMaterial(courseId, unitId, "video:changed", ZonedDateTime.now());
+        assertThat(figureDescriptionRepository.deleteAllOfOtherMaterial(courseId, unitId)).isEqualTo(2);
+        assertThat(figureDescriptionRepository.findAllByMaterial(courseId, unitId, "video:current")).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldClaimAnItemOnlyWithItsCurrentVersion() {
         QuizQuestionPoolItem item = savePendingItem(courseId);
         ZonedDateTime now = ZonedDateTime.now();
@@ -657,11 +740,11 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
         HyperionCourseSettingsDTO defaults = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
-        assertThat(defaults).isEqualTo(new HyperionCourseSettingsDTO(false, 12, false, 12, 1, 4, 20, 50, 30, false));
+        assertThat(defaults).isEqualTo(new HyperionCourseSettingsDTO(false, 12, false, 12, 1, 4, 20, 50, 30, false, false, false));
 
         HyperionCourseSettingsDTO updated = request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings",
-                new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, null), HyperionCourseSettingsDTO.class, HttpStatus.OK);
-        assertThat(updated).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false));
+                new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, null, null, null), HyperionCourseSettingsDTO.class, HttpStatus.OK);
+        assertThat(updated).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false, false, false));
 
         HyperionCourseSettingsDTO reloaded = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
         assertThat(reloaded).isEqualTo(updated);
@@ -678,16 +761,16 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         request.put(pool + "/overnight-generation", enabled, HttpStatus.NO_CONTENT);
 
         // A form opened before the changes saves its generation parameters. Its student access field must be ignored.
-        HyperionCourseSettingsDTO form = new HyperionCourseSettingsDTO(null, 30, true, 10, 1, 4, 25, 50, 25, false);
+        HyperionCourseSettingsDTO form = new HyperionCourseSettingsDTO(null, 30, true, 10, 1, 4, 25, 50, 25, false, false, false);
         HyperionCourseSettingsDTO stored = request.putWithResponseBody(pool + "/settings", form, HyperionCourseSettingsDTO.class, HttpStatus.OK);
-        assertThat(stored).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, true));
+        assertThat(stored).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false, false, true));
 
         request.put(pool + "/student-practice", new QuizQuestionPoolToggleDTO(false), HttpStatus.NO_CONTENT);
         assertThat(request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class))
-                .isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false));
+                .isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false, false, false));
         request.put(pool + "/overnight-generation", new QuizQuestionPoolToggleDTO(false), HttpStatus.NO_CONTENT);
         assertThat(request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class))
-                .isEqualTo(new HyperionCourseSettingsDTO(false, 30, true, 10, 1, 4, 25, 50, 25, false));
+                .isEqualTo(new HyperionCourseSettingsDTO(false, 30, true, 10, 1, 4, 25, 50, 25, false, false, false));
     }
 
     @Test
@@ -717,7 +800,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldRejectACorrectOptionRangeThatIsOutOfOrder() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
-        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, true, 12, 3, 2, 20, 50, 30, null),
+        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, true, 12, 3, 2, 20, 50, 30, null, null, null),
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -751,7 +834,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldRejectADifficultyMixThatDoesNotAddUpToOneHundredPercent() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
-        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, false, 12, 1, 4, 30, 50, 30, null),
+        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, false, 12, 1, 4, 30, 50, 30, null, null, null),
                 HttpStatus.BAD_REQUEST);
     }
 
