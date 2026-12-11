@@ -69,7 +69,8 @@ public class InteractiveSlidesService {
 
     private static final int MAX_ENTRY_PATH_LENGTH = 200;
 
-    private static final Pattern ENTRY_PATH = Pattern.compile("[A-Za-z0-9._~\\-]+(?:/[A-Za-z0-9._~\\-]+)*");
+    // Possessive quantifiers: a segment cannot contain a slash, so nothing is given back, and the engine matches the path without recursion.
+    private static final Pattern ENTRY_PATH = Pattern.compile("[A-Za-z0-9._~\\-]++(?:/[A-Za-z0-9._~\\-]++)*+");
 
     private static final Pattern VERSION = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 

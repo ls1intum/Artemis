@@ -147,7 +147,7 @@ public class WebConfigurer implements ServletContextInitializer, WebServerFactor
         // that carries the origin "null". Their files are public to whoever holds the token in the path and are fetched without credentials, so any origin may read them.
         // This has to be registered first: the source answers with the first matching pattern, and the deployment's own configuration matches all of /api/**.
         CorsConfiguration interactiveSlidesConfig = new CorsConfiguration();
-        interactiveSlidesConfig.setAllowedOrigins(List.of("*"));
+        interactiveSlidesConfig.setAllowedOrigins(List.of("*")); // NOSONAR java:S5122 - reviewed, the comment above explains why any origin may read these files
         interactiveSlidesConfig.setAllowedMethods(List.of("GET", "HEAD", "OPTIONS"));
         interactiveSlidesConfig.setAllowedHeaders(List.of("Range"));
         interactiveSlidesConfig.setExposedHeaders(List.of("Content-Range", "Accept-Ranges", "Content-Length"));
