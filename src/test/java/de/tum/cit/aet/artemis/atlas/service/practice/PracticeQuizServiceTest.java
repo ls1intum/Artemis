@@ -39,12 +39,12 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionReviewDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionSummaryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSubmissionDTO;
-import de.tum.cit.aet.artemis.atlas.repository.PracticeLogRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionInput;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeSelectionStrategyType;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.WeakestFirstSelectionStrategy;
+import de.tum.cit.aet.artemis.atlas.test_repository.PracticeLogTestRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -66,7 +66,7 @@ class PracticeQuizServiceTest {
     private PracticeSessionRepository practiceSessionRepository;
 
     @Mock
-    private PracticeLogRepository practiceLogRepository;
+    private PracticeLogTestRepository practiceLogRepository;
 
     @Mock
     private QuizQuestionPoolApi quizQuestionPoolApi;
