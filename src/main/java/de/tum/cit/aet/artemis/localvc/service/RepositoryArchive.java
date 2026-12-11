@@ -42,10 +42,13 @@ import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
  * <ul>
  * <li>only the directory {@code X.git} exists: the repository is live</li>
  * <li>only {@code X.git.zip} exists: the repository is archived and served from the ZIP, see {@link ArchivedGitRepository}</li>
- * <li>both exist: an archiving or a reopening was interrupted, the content is the same, the directory is used and {@link #repair(Path)} cleans up</li>
+ * <li>both exist: an archiving or a reopening was interrupted, the directory is used and {@link #repair(Path)} cleans up</li>
  * </ul>
  * The ZIP only contains what a clone needs: HEAD, config, packed-refs and the pack files, which are stored uncompressed so that they can be read in place.
  * A garbage collection before archiving puts all objects into packs. The ZIP becomes visible with one rename after it was read back and compared to the repository.
+ * <p>
+ * Because there is no lock, a push that was let in before the ZIP became visible can still be running. The directory is therefore compared to the ZIP once more after it
+ * was renamed, when nothing can change it anymore, and the archiving is taken back if a ref moved, see {@link #removeArchivedDirectory}.
  */
 public final class RepositoryArchive {
 
@@ -112,8 +115,7 @@ public final class RepositoryArchive {
                 return false;
             }
             force(zip.getParent());
-            removeDirectory(live);
-            return true;
+            return removeArchivedDirectory(live, zip);
         }
         finally {
             Files.deleteIfExists(staging);
@@ -128,6 +130,7 @@ public final class RepositoryArchive {
      */
     public static void reopen(Path live) throws IOException {
         var zip = zipPath(live);
+        discardIfNotARepository(live, zip);
         if (!Files.exists(live)) {
             if (!Files.exists(zip)) {
                 return;
@@ -151,7 +154,8 @@ public final class RepositoryArchive {
     }
 
     /**
-     * Cleans up after an interrupted archiving or reopening: if the directory and the ZIP agree, the archiving is finished, otherwise the ZIP is dropped.
+     * Cleans up after an interrupted archiving or reopening: if the directory and the ZIP agree, the archiving is finished, otherwise the ZIP is dropped. A directory that
+     * is not a repository is removed instead, and the ZIP stays.
      *
      * @param live the repository directory
      * @throws IOException if the file system fails
@@ -161,8 +165,12 @@ public final class RepositoryArchive {
         if (!Files.exists(live) || !Files.exists(zip)) {
             return;
         }
+        discardIfNotARepository(live, zip);
+        if (!Files.exists(live)) {
+            return;
+        }
         if (matchesRepository(live, zip)) {
-            removeDirectory(live);
+            removeArchivedDirectory(live, zip);
         }
         else {
             Files.delete(zip);
@@ -307,13 +315,54 @@ public final class RepositoryArchive {
     }
 
     /**
-     * Removes the live directory of an archived repository. It is renamed first, because deleting it file by file can stop half way and a partial directory next to the
-     * complete ZIP would be mistaken for the repository. After the rename the repository is archived, and what the delete leaves behind is a staging directory that the
+     * Removes the live directory of a repository whose ZIP is visible, and takes the archiving back if the directory changed after it was compared to the ZIP.
+     * <p>
+     * The directory is renamed first. Deleting it file by file can stop half way, and a partial directory next to the complete ZIP would be mistaken for the repository.
+     * After the rename nothing can write to the directory anymore: a push that is still running fails, because its files are gone. A push that finished between the
+     * comparison and the rename moved a ref, so the renamed directory is compared to the ZIP again. If they differ, the directory is put back and the ZIP is dropped, and
+     * the repository is archived with that push another night. Otherwise the repository is archived, and what the delete leaves behind is a staging directory that the
      * nightly job removes.
+     *
+     * @param live the repository directory
+     * @param zip  the visible ZIP of the repository
+     * @return true if the repository is archived now, false if it changed and stays live
+     * @throws IOException if the file system fails
      */
-    private static void removeDirectory(Path live) throws IOException {
+    static boolean removeArchivedDirectory(Path live, Path zip) throws IOException {
         var trash = live.resolveSibling(live.getFileName() + STAGING_INFIX + UUID.randomUUID());
-        if (TempFileUtilService.publishIfAbsent(live, trash)) {
+        if (!TempFileUtilService.publishIfAbsent(live, trash)) {
+            throw new IOException("Cannot move " + live + " away");
+        }
+        if (matchesRepository(trash, zip)) {
+            deleteDirectory(trash);
+            return true;
+        }
+        // What a running push created at the old place after the rename is not a repository and is in the way
+        discard(live);
+        if (!TempFileUtilService.publishIfAbsent(trash, live)) {
+            throw new IOException("Cannot put " + live + " back, the repository is in " + trash);
+        }
+        Files.delete(zip);
+        return false;
+    }
+
+    /**
+     * Removes a directory next to a ZIP that is not a repository, so that it is not taken for the repository and the ZIP dropped in its favor. A push that was running
+     * while the repository was archived fails, but first creates the folders for the lock of its ref at the place where the directory was.
+     */
+    private static void discardIfNotARepository(Path live, Path zip) throws IOException {
+        if (Files.exists(live) && Files.exists(zip) && !Files.isRegularFile(live.resolve(HEAD))) {
+            discard(live);
+        }
+    }
+
+    /** Moves a directory out of the way and deletes it, so that it is gone at once even if deleting it takes time or stops. */
+    private static void discard(Path directory) throws IOException {
+        if (!Files.exists(directory)) {
+            return;
+        }
+        var trash = directory.resolveSibling(directory.getFileName() + STAGING_INFIX + UUID.randomUUID());
+        if (TempFileUtilService.publishIfAbsent(directory, trash)) {
             deleteDirectory(trash);
         }
     }
