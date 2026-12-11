@@ -208,7 +208,7 @@ export class ProjectorViewsComponent {
      * Subscribes once to the exam's toilet-sign topic, torn down with the page.
      *
      * Subscribing alone receives nothing (STOMP does not replay), so the board is fetched beside the context on open
-     * and on every reconnect; the subscription only carries the changes made in between (D37). The ids are validated
+     * and on every reconnect; the subscription only carries the changes made in between. The ids are validated
      * before this runs, so the page never subscribes to a topic it cannot name.
      */
     private subscribeToiletSigns(examId: number): void {
@@ -311,7 +311,7 @@ export class ProjectorViewsComponent {
         }
     }
 
-    /** Replaces the shown board only when it is not older than what the page already has (D37). */
+    /** Replaces the shown board only when it is not older than what the page already has. */
     private applyToiletBoard(board: ExamToiletSignBoard): void {
         if (shouldAcceptBoard(this.toiletBoard(), board)) {
             this.toiletBoard.set(board);
@@ -323,7 +323,7 @@ export class ProjectorViewsComponent {
      *
      * The answer is applied through the revision guard, so a stale answer cannot overwrite a newer board. A rejected
      * action clears `pending` first, shows the standard Artemis alert of the server error and refetches the board, because a
-     * conflict is a lost race and the refetch displays the winning state (D41).
+     * conflict is a lost race and the refetch displays the winning state.
      */
     private runToiletAction(request: (courseId: number, examId: number, roomId: number) => Observable<ExamToiletSignBoard>): void {
         const courseId = this.courseId();
@@ -350,7 +350,7 @@ export class ProjectorViewsComponent {
         });
     }
 
-    /** The silent options every toilet-sign request passes, so the inline page states are the only failure UI (D41). */
+    /** The silent options every toilet-sign request passes, so the inline page states are the only failure UI. */
     private silentOptions(): { context: HttpContext } {
         return { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) };
     }
