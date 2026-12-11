@@ -1,0 +1,96 @@
+<tumaet-ui-card class="toilet-sign-card" data-testid="toilet-sign-card">
+    <div class="toilet-sign-card-content">
+        <div class="toilet-sign-card-header">
+            <h4 class="toilet-sign-card-title">{{ 'artemisApp.examSupervision.toiletSign.title' | artemisTranslate }}</h4>
+            @if (statusWordKey(); as wordKey) {
+                <span class="toilet-sign-card-status {{ statusClass() }}" data-testid="toilet-sign-status">{{ wordKey | artemisTranslate }}</span>
+            }
+        </div>
+
+        <div class="toilet-sign-card-sync" role="group" aria-labelledby="toiletSignSyncLabel">
+            <div class="toilet-sign-card-sync-head">
+                <span id="toiletSignSyncLabel" class="toilet-sign-card-sync-title">{{ 'artemisApp.examSupervision.toiletSign.syncLabel' | artemisTranslate }}</span>
+                <span class="toilet-sign-card-sync-count" data-testid="toilet-sign-sync-count" aria-live="polite">
+                    {{ 'artemisApp.examSupervision.toiletSign.syncCount' | artemisTranslate: { synced: syncedCount(), rooms: options().length } }}
+                </span>
+            </div>
+
+            @if (groupNotFree()) {
+                <p class="toilet-sign-card-hint" data-testid="toilet-sign-sync-hint">{{ 'artemisApp.examSupervision.toiletSign.error.groupNotFree' | artemisTranslate }}</p>
+            }
+
+            @if (syncedRooms().length > 0) {
+                <ul class="toilet-sign-card-chips">
+                    @for (chip of syncedRooms(); track chip.id) {
+                        <li class="toilet-sign-card-chip" data-testid="toilet-sign-sync-chip">
+                            <tumaet-ui-chip
+                                data-testid="toilet-sign-sync-remove"
+                                [label]="chip.label"
+                                [removable]="!syncDisabled()"
+                                [removeAriaLabel]="'artemisApp.examSupervision.toiletSign.syncRemove' | artemisTranslate: { room: chip.label }"
+                                (removed)="removeRoom(chip.id)"
+                            />
+                        </li>
+                    }
+                </ul>
+            } @else if (board() !== undefined) {
+                <p class="toilet-sign-card-selection" data-testid="toilet-sign-sync-no-selection">
+                    {{ 'artemisApp.examSupervision.toiletSign.syncNoSelection' | artemisTranslate }}
+                </p>
+            }
+
+            <div class="toilet-sign-card-picker">
+                <div class="toilet-sign-card-search-row">
+                    <tumaet-ui-search-field
+                        data-testid="toilet-sign-sync-search"
+                        [placeholder]="searchPlaceholderKey"
+                        [value]="searchTerm()"
+                        [disabled]="syncDisabled()"
+                        (valueChange)="searchTerm.set($event)"
+                    />
+                </div>
+
+                @if (noMatches()) {
+                    <p class="toilet-sign-card-no-matches" data-testid="toilet-sign-sync-no-matches">
+                        {{ 'artemisApp.examSupervision.toiletSign.syncNoMatches' | artemisTranslate: { query: searchTerm() } }}
+                    </p>
+                } @else {
+                    <ul class="toilet-sign-card-options">
+                        @for (option of filteredOptions(); track option.id) {
+                            <li class="toilet-sign-card-option" data-testid="toilet-sign-sync-option">
+                                <tumaet-ui-checkbox
+                                    #checkbox
+                                    [inputId]="'toiletSignSyncRoom-' + option.id"
+                                    [checked]="isSynced(option.id)"
+                                    [disabled]="syncDisabled()"
+                                    (changed)="toggleRoom(option.id, $event, checkbox)"
+                                />
+                                <label class="toilet-sign-card-option-label" [for]="'toiletSignSyncRoom-' + option.id">
+                                    <span class="toilet-sign-card-option-name">{{ option.roomNumber }} · {{ option.name }}</span>
+                                    <span class="toilet-sign-card-option-building">{{ option.building }}</span>
+                                </label>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+
+        @if (lockedByOther()) {
+            <p class="toilet-sign-card-lock-note" data-testid="toilet-sign-lock-note">
+                <fa-icon class="toilet-sign-card-lock-icon" [icon]="faLock" aria-hidden="true" />
+                {{ 'artemisApp.examSupervision.toiletSign.lockedByOther' | artemisTranslate: { room: holderLabel() } }}
+            </p>
+        }
+
+        <div class="toilet-sign-card-actions">
+            <button type="button" tumAetUiButton variant="outlined" severity="secondary" data-testid="toilet-sign-release-lock" [disabled]="releaseDisabled()" (click)="release()">
+                {{ 'artemisApp.examSupervision.toiletSign.releaseLock' | artemisTranslate }}
+            </button>
+            <button type="button" tumAetUiButton class="toilet-sign-card-open" data-testid="toilet-sign-open" [disabled]="openDisabled()" (click)="open()">
+                <fa-icon [icon]="faArrowUpRightFromSquare" />
+                <span>{{ 'artemisApp.examSupervision.toiletSign.open' | artemisTranslate }}</span>
+            </button>
+        </div>
+    </div>
+</tumaet-ui-card>
