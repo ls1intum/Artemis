@@ -2438,7 +2438,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(items.getValue()).hasSize(UNIT_SLIDES).allSatisfy(item -> {
             assertThat(item.getLectureUnitId()).isEqualTo(4L);
         });
-        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).deleteUneditedUnreviewedByLectureUnit(anyLong(), anyLong());
     }
 
     @Test
@@ -2457,7 +2457,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         // and marked as edited before the change, the others are deleted first, so that a question edited in between is either gone or marked; the
         // figure descriptions of the earlier material go last, and builds never read them meanwhile
         InOrder order = inOrder(lectureUnitRepository, itemRepository, figureDescriptionRepository);
-        order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
+        order.verify(itemRepository).deleteUneditedUnreviewedByLectureUnit(5L, 4L);
         order.verify(itemRepository).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
         order.verify(figureDescriptionRepository).deleteAllOfOtherMaterial(5L, 4L);
@@ -2479,7 +2479,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(anyLong(), anyLong());
         service.enqueue(course, "lease");
 
-        verify(itemRepository, times(2)).deleteUneditedByLectureUnit(5L, 4L);
+        verify(itemRepository, times(2)).deleteUneditedUnreviewedByLectureUnit(5L, 4L);
         verify(itemRepository, times(2)).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
     }
@@ -2495,7 +2495,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         service.enqueue(course, "lease");
 
         InOrder order = inOrder(lectureUnitRepository, itemRepository);
-        order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
+        order.verify(itemRepository).deleteUneditedUnreviewedByLectureUnit(5L, 4L);
         order.verify(itemRepository).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
         verify(lectureUnitRepository, never()).updateBuildState(anyLong(), anyLong(), any(), any(), any());
@@ -2513,15 +2513,15 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(created).isZero();
         // the questions an instructor edited are kept and marked as edited before the change
         InOrder order = inOrder(lectureUnitRepository, itemRepository, figureDescriptionRepository);
-        order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
+        order.verify(itemRepository).deleteUneditedUnreviewedByLectureUnit(5L, 4L);
         order.verify(itemRepository).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), isNull(), isNull(), any(ZonedDateTime.class));
         order.verify(figureDescriptionRepository).deleteAllOfOtherMaterial(5L, 4L);
         verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
         verify(lectureUnitRepository, never()).replaceMaterial(eq(5L), eq(6L), any(), any(), any());
         verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(5L, 6L);
-        verify(itemRepository, never()).deleteUneditedByLectureUnit(5L, 6L);
-        verify(itemRepository, never()).deleteUneditedByLectureUnit(5L, 7L);
+        verify(itemRepository, never()).deleteUneditedUnreviewedByLectureUnit(5L, 6L);
+        verify(itemRepository, never()).deleteUneditedUnreviewedByLectureUnit(5L, 7L);
     }
 
     @Test
@@ -2584,7 +2584,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(created).isZero();
         verify(materialService, never()).slideCount(any());
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-1"), eq(20), any(ZonedDateTime.class));
-        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).deleteUneditedUnreviewedByLectureUnit(anyLong(), anyLong());
         verify(itemRepository, never()).markMaterialChangedOfRemainingItems(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
         verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(anyLong(), anyLong());
@@ -2600,7 +2600,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         service.enqueue(course, "lease");
 
-        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).deleteUneditedUnreviewedByLectureUnit(anyLong(), anyLong());
         verify(itemRepository, never()).markMaterialChangedOfRemainingItems(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
         verify(figureDescriptionRepository, never()).deleteAllOfOtherMaterial(anyLong(), anyLong());
@@ -2620,7 +2620,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         assertThat(created).isZero();
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-1"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
-        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).deleteUneditedUnreviewedByLectureUnit(anyLong(), anyLong());
     }
 
     @Test
@@ -2674,7 +2674,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         assertThat(created).isZero();
         verify(itemRepository).deleteAllByLectureUnit(5L, 4L);
-        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).deleteUneditedUnreviewedByLectureUnit(anyLong(), anyLong());
     }
 
     @Test

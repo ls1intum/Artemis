@@ -742,13 +742,14 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void shouldReplaceTheQuestionsOfAUnitWhoseMaterialChangedButKeepAnEditedOne() throws Exception {
+    void shouldReplaceTheQuestionsOfAUnitWhoseMaterialChangedButKeepAnEditedAndAReviewedOne() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         build();
         List<QuizQuestionPoolItemDTO> before = questionsOfUnit(firstTextUnit.getId());
         assertThat(before).as("the unit's questions but the one the filter rejected").hasSize(TEXT_UNIT_ITEMS - 1);
         QuizQuestionPoolItemDTO accepted = before.getFirst();
         QuizQuestionPoolItemDTO excluded = before.get(1);
+        QuizQuestionPoolItemDTO reviewed = before.get(2);
         // a question the pool gave up goes with the others, which gives its place a fresh start
         QuizQuestionPoolItem givenUp = itemsOfUnit(firstTextUnit.getId()).stream().filter(item -> Boolean.FALSE.equals(item.getAccepted())).findFirst().orElseThrow();
         givenUp.setState(QuizQuestionPoolItemState.ABANDONED);
@@ -758,30 +759,49 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(questionsOfUnit(firstTextUnit.getId())).filteredOn(item -> item.reviewState() == QuizQuestionReviewState.EXCLUDED).singleElement()
                 .satisfies(item -> assertThat(item.id()).isEqualTo(excluded.id()));
         putEdit(accepted.id(), edit("Edited before the change", 0));
+        markReviewed(reviewed.id(), true);
+        withTestedLines(itemRepository.findByIdElseThrow(reviewed.id()), "l1");
 
         TextUnit changed = textUnitRepository.findByIdElseThrow(firstTextUnit.getId());
         changed.setContent("Loops repeat a block of statements while a condition holds.");
         textUnitRepository.save(changed);
-        // the edited question stays in its cell and counts towards the cell's target
-        build(TEXT_UNIT_ITEMS - 1);
+        // the edited and the reviewed question stay in their cells and count towards the cells' targets
+        build(TEXT_UNIT_ITEMS - 2);
 
         List<QuizQuestionPoolItemDTO> after = questionsOfUnit(firstTextUnit.getId());
         assertThat(itemRepository.findById(givenUp.getId())).isEmpty();
-        assertThat(after).as("the edited question and the new ones the filter accepted; the excluded question goes with the others").hasSize(TEXT_UNIT_ITEMS - 1);
+        assertThat(after).as("the edited and the reviewed question and the new ones the filter accepted; the excluded question goes with the others").hasSize(TEXT_UNIT_ITEMS - 1);
         assertThat(after).filteredOn(item -> item.id().equals(accepted.id())).singleElement().satisfies(item -> {
             assertThat(item.question().title()).isEqualTo("Edited before the change");
             assertThat(item.editedAt()).isNotNull();
             assertThat(item.materialChanged()).isTrue();
         });
-        assertThat(after).filteredOn(item -> !item.id().equals(accepted.id())).as("the other questions are generated anew")
+        // the reviewed question stays as it was, tagged as written for the earlier material, and its review, which vouched for it against that
+        // material, is removed
+        assertThat(after).filteredOn(item -> item.id().equals(reviewed.id())).singleElement().satisfies(item -> {
+            assertThat(item.question()).isEqualTo(reviewed.question());
+            assertThat(item.editedAt()).isNull();
+            assertThat(item.reviewedAt()).isNull();
+            assertThat(item.materialChanged()).isTrue();
+        });
+        assertThat(after).filteredOn(item -> !item.id().equals(accepted.id()) && !item.id().equals(reviewed.id())).as("the other questions are generated anew")
                 .allMatch(item -> before.stream().noneMatch(old -> old.id().equals(item.id()))).allSatisfy(item -> {
                     assertThat(item.editedAt()).isNull();
                     assertThat(item.materialChanged()).isFalse();
                     assertThat(item.reviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
                 });
         assertThat(lectureUnit(firstTextUnit.getId()).questionCount()).isEqualTo(TEXT_UNIT_ITEMS);
-        assertThat(select(List.of(firstTextUnit.getId()), TEXT_UNIT_ITEMS).questions()).as("the edited question stays in use")
-                .anySatisfy(item -> assertThat(item.id()).isEqualTo(accepted.id()));
+        assertThat(select(List.of(firstTextUnit.getId()), TEXT_UNIT_ITEMS).questions()).as("the edited and the reviewed question stay in use")
+                .anySatisfy(item -> assertThat(item.id()).isEqualTo(accepted.id())).anySatisfy(item -> assertThat(item.id()).isEqualTo(reviewed.id()));
+
+        // a new review confirms the question for the current material: it clears the tag, and the lines of the earlier material go with it
+        QuizQuestionPoolItemDTO confirmed = markReviewed(reviewed.id(), true);
+        assertThat(confirmed.reviewedAt()).isNotNull();
+        assertThat(confirmed.materialChanged()).isFalse();
+        assertThat(itemRepository.findByIdElseThrow(reviewed.id()).isMaterialChanged()).isFalse();
+        assertThat(itemRepository.findByIdElseThrow(reviewed.id()).getTestedLines()).isNull();
+        // removing the mark again does not bring the tag back
+        assertThat(markReviewed(reviewed.id(), false).materialChanged()).isFalse();
 
         // the original can be restored, and since it was generated from the earlier material, it stays marked as written for that material
         QuizQuestionPoolItemDTO reverted = revert(accepted.id());
@@ -1102,7 +1122,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolItem edited = saveItemInUse(SINGLE_CHOICE, 1);
         itemRepository.updateEditedQuestion(edited.getId(), edited.getVersion(), edited.getQuestion(), edited.getQuestion(), edited.getTestedLines(),
                 userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId(), ZonedDateTime.now());
-        itemRepository.deleteUneditedByLectureUnit(courseId, firstTextUnit.getId());
+        itemRepository.deleteUneditedUnreviewedByLectureUnit(courseId, firstTextUnit.getId());
         // the instructor reverts the edit before the questions left are marked
         edited = itemRepository.findByIdElseThrow(edited.getId());
         assertThat(itemRepository.revertEditedQuestion(edited.getId(), edited.getVersion(), edited.getOriginalQuestion(), ZonedDateTime.now())).isEqualTo(1);
@@ -1111,6 +1131,33 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
         assertThat(itemRepository.findById(unedited.getId())).isEmpty();
         assertThat(itemRepository.findByIdElseThrow(edited.getId()).isMaterialChanged()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldKeepTheReviewedQuestionsOfAUnitWhoseQuestionsAreReplacedAndRemoveTheirReview() {
+        long instructorId = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId();
+        QuizQuestionPoolItem unreviewed = saveItemInUse(SINGLE_CHOICE, 0);
+        QuizQuestionPoolItem reviewed = saveItemInUse(SINGLE_CHOICE, 1);
+        QuizQuestionPoolItem unmarked = saveItemInUse(SINGLE_CHOICE, 2);
+        assertThat(itemRepository.markReviewed(reviewed.getId(), reviewed.getVersion(), instructorId, ZonedDateTime.now())).isEqualTo(1);
+        assertThat(itemRepository.markReviewed(unmarked.getId(), unmarked.getVersion(), instructorId, ZonedDateTime.now())).isEqualTo(1);
+        itemRepository.deleteUneditedUnreviewedByLectureUnit(courseId, firstTextUnit.getId());
+        // a review of a deleted question finds nothing to mark, and the instructor removes a review before the questions left are marked
+        assertThat(itemRepository.markReviewed(unreviewed.getId(), unreviewed.getVersion(), instructorId, ZonedDateTime.now())).isZero();
+        itemRepository.clearReview(unmarked.getId(), ZonedDateTime.now());
+
+        itemRepository.markMaterialChangedOfRemainingItems(courseId, firstTextUnit.getId(), ZonedDateTime.now());
+
+        assertThat(itemRepository.findById(unreviewed.getId())).isEmpty();
+        for (QuizQuestionPoolItem kept : List.of(reviewed, unmarked)) {
+            QuizQuestionPoolItem stored = itemRepository.findByIdElseThrow(kept.getId());
+            assertThat(stored.isMaterialChanged()).isTrue();
+            assertThat(stored.getReviewedAt()).isNull();
+            assertThat(stored.getReviewerId()).isNull();
+            assertThat(stored.getVersion()).as("a review that read the question before the change fails").isEqualTo(kept.getVersion() + 1);
+        }
+        assertThat(itemRepository.markReviewedForCurrentMaterial(reviewed.getId(), reviewed.getVersion(), instructorId, ZonedDateTime.now())).isZero();
     }
 
     @Test

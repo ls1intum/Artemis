@@ -42,8 +42,9 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
  * question clears that mark.
  * An instructor can edit a question the filter accepted: {@code question} then holds the edited version, {@code originalQuestion} the question
  * as generated and accepted, {@code editedAt} the time of the last edit and {@code editorId} who saved it; reverting restores the original.
- * When the lecture unit's material changes after generation, the unit's items are deleted and generated anew, except edited questions, which
- * are kept with {@code materialChanged} set. Drawing a question into a quiz increments {@code selectionCount} and sets {@code lastSelectedAt}.
+ * When the lecture unit's material changes after generation, the unit's items are deleted and generated anew, except edited and reviewed
+ * questions, which are kept with {@code materialChanged} set and their review mark cleared. Drawing a question into a quiz increments {@code selectionCount} and sets
+ * {@code lastSelectedAt}.
  */
 @Entity
 @Table(name = "quiz_question_pool_item")
@@ -100,7 +101,7 @@ public class QuizQuestionPoolItem extends DomainObject {
 
     /**
      * When an instructor marked the question as reviewed; {@code null} while it is not marked. A question is reviewed exactly when this is set,
-     * whether or not its reviewer is still known. Excluding the question and saving an edit of it clear the mark.
+     * whether or not its reviewer is still known. Excluding the question, saving an edit of it and a change of its unit's material clear the mark.
      */
     @Column(name = "reviewed_at")
     @Nullable
@@ -169,8 +170,9 @@ public class QuizQuestionPoolItem extends DomainObject {
     private Long editorId;
 
     /**
-     * Whether the material of the lecture unit changed after an instructor edited the question. A change of material deletes the unit's other
-     * questions, but keeps an edited one, which may no longer match the material and whose original was generated from the earlier material.
+     * Whether the material of the lecture unit changed after an instructor edited or reviewed the question. A change of material deletes the
+     * unit's other questions, but keeps an edited or reviewed one, which may no longer match the material since it was written for the earlier
+     * material. Saving an edit or marking the question as reviewed again confirms it for the current material and clears this.
      */
     @Column(name = "material_changed", nullable = false)
     private boolean materialChanged;

@@ -322,8 +322,8 @@ Beside **Exclude**, tick **Reviewed** once you have checked a question; untick i
 to see who reviewed the question and when, such as "Reviewed by Ada Lovelace on 08.12.2026 at 10:30". A review whose reviewer
 is unknown, such as an approval from an earlier version of Smart Quizzes or one whose reviewer's account was deleted, shows
 only the date and time. A reviewed question also carries the tag **Reviewed** in its folded title line, with the same text
-when you hover over it. A review is always a deliberate tick: excluding a question and saving an edit of it remove the
-tick, and the box is disabled while the question is excluded. **Revert to original** keeps the tick, since an edit is no
+when you hover over it. A review is always a deliberate tick: excluding a question, saving an edit of it and a change of
+its lecture unit's material remove the tick, and the box is disabled while the question is excluded. **Revert to original** keeps the tick, since an edit is no
 review and undoing one removes none. If someone else edited the question
 after your page loaded it, the tick is refused and the page loads the current version, so that you review what students
 would get. The mark only matters while **Only give students reviewed questions** is on.
@@ -341,11 +341,14 @@ tag to see who saved the last edit and when, such as "Edited by Ada Lovelace on 
 Smart Quizzes recorded editors, or one whose editor's account was deleted, shows only the date and time. **Revert to original** restores the question as the pool generated it, after a confirmation.
 
 When the material of a lecture unit changes, the next build deletes the unit's questions, the excluded ones included, and
-generates new ones from the current material. Edited questions are kept, so your corrections survive a new upload of the
-slides: they stay in use, count towards the unit's questions and carry the tag **Outdated**, because they were written for an
-earlier version of the material. Check such a question against the current slides and edit it again or delete it; saving an
-edit removes the tag. **Revert to original** is still offered, but the original was generated from the earlier material, so
-the restored question keeps the tag. Edited questions are not kept, however, when their lecture unit is no longer linked to
+generates new ones from the current material. Questions you edited or marked as **Reviewed** are kept, so your work survives
+a new upload of the slides: they stay in use, count towards the unit's questions and carry the tag **Outdated**, also in their
+folded title line, because they were written for an earlier version of the material. A kept question loses its **Reviewed**
+mark, since you reviewed it against the earlier slides; while **Only give students reviewed questions** is on, students do not
+get it until you review it again. Check such a question against the current slides, then tick **Reviewed** or edit it, which
+removes the tag, or exclude or delete it. Removing the tick again does not bring the tag back. **Revert to original** is still
+offered, but the original was generated from the earlier material, so the restored question keeps the tag. Edited and reviewed
+questions are not kept, however, when their lecture unit is no longer linked to
 any of the competencies they assess, for example because it moved to other competencies, or when none of the competencies a
 question assesses is left: no competency could draw such a question for a quiz or for practice, so the next build deletes it
 and generates its place anew.

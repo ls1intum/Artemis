@@ -184,7 +184,7 @@
                     "onFigureDescription": "Built on a figure description",
                     "onFigureDescriptionHint": "This question tests a sentence that a language model wrote to describe a figure on a slide. Such descriptions are now and then wrong, so check the question against the slide.",
                     "outdated": "Outdated",
-                    "outdatedHint": "Written for an earlier version of the lecture material. Check it against the current slides.",
+                    "outdatedHint": "Written for an earlier version of the lecture material. Check it against the current slides, then mark it as reviewed or edit it.",
                     "showSlide": "Show slide",
                     "slide": "slide {{ pages }}",
                     "slides": "slides {{ pages }}"

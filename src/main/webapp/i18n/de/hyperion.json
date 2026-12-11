@@ -184,7 +184,7 @@
                     "onFigureDescription": "Beruht auf einer Abbildungsbeschreibung",
                     "onFigureDescriptionHint": "Diese Frage prüft einen Satz, den ein Sprachmodell zur Beschreibung einer Abbildung auf einer Folie geschrieben hat. Solche Beschreibungen sind gelegentlich falsch; gleiche die Frage deshalb mit der Folie ab.",
                     "outdated": "Veraltet",
-                    "outdatedHint": "Für eine frühere Version des Vorlesungsmaterials geschrieben. Prüfe die Frage anhand der aktuellen Folien.",
+                    "outdatedHint": "Für eine frühere Version des Vorlesungsmaterials geschrieben. Prüfe die Frage anhand der aktuellen Folien und markiere sie dann als geprüft oder bearbeite sie.",
                     "showSlide": "Folie anzeigen",
                     "slide": "Folie {{ pages }}",
                     "slides": "Folien {{ pages }}"

@@ -731,6 +731,27 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int markReviewed(@Param("itemId") long itemId, @Param("version") long version, @Param("reviewerId") long reviewerId, @Param("now") ZonedDateTime now);
 
     /**
+     * Marks one item that was written for earlier material of its lecture unit as reviewed by an instructor, under the conditions of
+     * {@link #markReviewed}: the review confirms the question for the current material, so the item loses that mark and the tested lines, which
+     * name lines of the earlier material. Like {@link #markReviewed}, it does not change the version.
+     *
+     * @param itemId     the item
+     * @param version    the item's version as the instructor saw it, when it was marked as written for earlier material
+     * @param reviewerId the instructor
+     * @param now        the time of the review
+     * @return 1 when the mark was stored, 0 when the item is excluded, changed or no longer exists
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.reviewerId = :reviewerId, item.reviewedAt = :now, item.materialChanged = FALSE, item.testedLines = NULL, item.updatedAt = :now
+            WHERE item.id = :itemId AND item.version = :version
+                AND item.reviewState <> de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.EXCLUDED
+            """)
+    int markReviewedForCurrentMaterial(@Param("itemId") long itemId, @Param("version") long version, @Param("reviewerId") long reviewerId, @Param("now") ZonedDateTime now);
+
+    /**
      * Removes the mark that one item is reviewed, together with its reviewer.
      *
      * @param itemId the item
@@ -839,8 +860,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int deleteAllByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
 
     /**
-     * Deletes the items of a lecture unit that no instructor edited, as when its material changed: an edited question is the instructor's work and
-     * is kept.
+     * Deletes the items of a lecture unit that no instructor edited or marked as reviewed, as when its material changed: an edited or reviewed
+     * question is the instructor's work and is kept.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
@@ -850,15 +871,17 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Transactional // ok because of the delete
     @Query("""
             DELETE FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.editedAt IS NULL
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.editedAt IS NULL AND item.reviewedAt IS NULL
             """)
-    int deleteUneditedByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
+    int deleteUneditedUnreviewedByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
 
     /**
-     * Records on the questions a lecture unit keeps after its unedited ones were deleted (see {@link #deleteUneditedByLectureUnit}) that the
-     * unit's material changed: the edited questions, and a question whose edit was reverted in between, whose original was generated from the
-     * earlier material as well. The version is incremented, so that an edit or revert that read the item before the change fails, and the
-     * instructor sees that the question was written for the earlier material.
+     * Records on the questions a lecture unit keeps after the others were deleted (see {@link #deleteUneditedUnreviewedByLectureUnit}) that the
+     * unit's material changed: the edited and the reviewed questions, and a question whose edit was reverted or whose review mark was removed in
+     * between, which was written for the earlier material as well. Their review marks are removed, since they vouch for the question against the
+     * earlier material: marking a question as reviewed again confirms it for the current one. The version is incremented, so that an edit,
+     * revert or review mark that read the item before the change fails, and the instructor sees that the question was written for the earlier
+     * material.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
@@ -869,7 +892,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolItem item
-            SET item.materialChanged = TRUE, item.updatedAt = :now, item.version = item.version + 1
+            SET item.materialChanged = TRUE, item.reviewerId = NULL, item.reviewedAt = NULL, item.updatedAt = :now, item.version = item.version + 1
             WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId
             """)
     int markMaterialChangedOfRemainingItems(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("now") ZonedDateTime now);

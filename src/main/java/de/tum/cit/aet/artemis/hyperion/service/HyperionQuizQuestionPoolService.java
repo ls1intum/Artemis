@@ -620,8 +620,10 @@ public class HyperionQuizQuestionPoolService {
     /**
      * Marks one pool question as reviewed by the current instructor, or removes the mark. Only a question the filter accepted can be marked, and
      * not while it is excluded. The mark names the version of the question the instructor reviewed and is refused when the question changed
-     * since, such as by another instructor's edit, so that it never vouches for a question the instructor did not see. Removing the mark always
-     * succeeds. Neither changes the version of the question, so an edit opened before still saves, and saving it removes the mark again.
+     * since, such as by another instructor's edit, so that it never vouches for a question the instructor did not see. A question written for
+     * earlier material of its lecture unit is confirmed for the current material by the mark, which removes that tag and its tested lines.
+     * Removing the mark always succeeds and leaves the tag as it is. Neither changes the version of the question, so an edit opened before still
+     * saves, and saving it removes the mark again.
      *
      * @param courseId   the course the question must belong to
      * @param questionId the pool item
@@ -640,11 +642,20 @@ public class HyperionQuizQuestionPoolService {
             if (item.getReviewState() == QuizQuestionReviewState.EXCLUDED) {
                 throw new BadRequestAlertException("An excluded question cannot be marked as reviewed", "QuizQuestionPool", "excluded");
             }
-            if (!Long.valueOf(version).equals(item.getVersion()) || itemRepository.markReviewed(questionId, version, reviewerId, now) == 0) {
+            // The version also covers the tag: only a change of the material sets it, which increments the version.
+            boolean forCurrentMaterial = item.isMaterialChanged();
+            if (!Long.valueOf(version).equals(item.getVersion()) || (forCurrentMaterial ? itemRepository.markReviewedForCurrentMaterial(questionId, version, reviewerId, now)
+                    : itemRepository.markReviewed(questionId, version, reviewerId, now)) == 0) {
                 throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
             }
-            item.setReviewerId(reviewerId);
-            item.setReviewedAt(now);
+            if (forCurrentMaterial) {
+                // the review also cleared the marks of the earlier material and its tested lines, which only the repository's queries write
+                item = itemRepository.findByIdElseThrow(questionId);
+            }
+            else {
+                item.setReviewerId(reviewerId);
+                item.setReviewedAt(now);
+            }
         }
         else {
             itemRepository.clearReview(questionId, now);
