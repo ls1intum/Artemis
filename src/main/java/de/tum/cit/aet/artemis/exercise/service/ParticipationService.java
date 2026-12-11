@@ -64,7 +64,7 @@ import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.vcs.SetupCommit;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -115,7 +115,7 @@ public class ParticipationService {
 
     private final UriService uriService;
 
-    private final ParticipationVcsAccessTokenService participationVCSAccessTokenService;
+    private final StudentGitTokenService studentGitTokenService;
 
     private final ResultRepository resultRepository;
 
@@ -132,7 +132,7 @@ public class ParticipationService {
     public ParticipationService(Optional<ContinuousIntegrationService> continuousIntegrationService, Optional<VersionControlService> versionControlService,
             ParticipationRepository participationRepository, StudentParticipationRepository studentParticipationRepository,
             ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, ProgrammingExerciseRepository programmingExerciseRepository,
-            SubmissionRepository submissionRepository, TeamRepository teamRepository, UriService uriService, ParticipationVcsAccessTokenService participationVCSAccessTokenService,
+            SubmissionRepository submissionRepository, TeamRepository teamRepository, UriService uriService, StudentGitTokenService studentGitTokenService,
             ResultRepository resultRepository, TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, Optional<HyperionExerciseMutationApi> liveSaveApi,
             CourseConfigurationRepository courseConfigurationRepository, GitService gitService) {
@@ -148,7 +148,7 @@ public class ParticipationService {
         this.submissionRepository = submissionRepository;
         this.teamRepository = teamRepository;
         this.uriService = uriService;
-        this.participationVCSAccessTokenService = participationVCSAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
         this.resultRepository = resultRepository;
         this.templateProgrammingExerciseParticipationRepository = templateProgrammingExerciseParticipationRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
@@ -396,7 +396,7 @@ public class ParticipationService {
         participation = studentParticipationRepository.saveAndFlush(participation);
 
         if (exercise instanceof ProgrammingExercise && participant instanceof User user) {
-            participationVCSAccessTokenService.createParticipationVCSAccessToken(user, participation);
+            studentGitTokenService.createStudentGitToken(user, participation);
         }
 
         return participation;
@@ -594,7 +594,7 @@ public class ParticipationService {
             participation.setPracticeMode(true);
             participation = studentParticipationRepository.saveAndFlush(participation);
             if (exercise instanceof ProgrammingExercise) {
-                participationVCSAccessTokenService.createParticipationVCSAccessToken(participant, participation);
+                studentGitTokenService.createStudentGitToken(participant, participation);
             }
         }
         else {

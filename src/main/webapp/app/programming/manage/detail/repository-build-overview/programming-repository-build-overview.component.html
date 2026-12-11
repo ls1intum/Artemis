@@ -35,7 +35,7 @@
                             [repositoryUri]="status.participation!.repositoryUri!"
                             [repositoryViewLink]="['.', 'repository', panel.repositoryType]"
                             [exerciseId]="exercise.id"
-                            [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: panel.repositoryType }"
+                            [gitTokenSourceInfo]="{ tokenType: 'staff', repositoryType: panel.repositoryType }"
                         />
                         <a tumAetUiButton severity="secondary" size="small" data-testid="view-repository-button" [routerLink]="['.', 'repository', panel.repositoryType]">
                             <fa-icon [icon]="faEye" />
@@ -143,7 +143,7 @@
                     [repositoryUri]="exercise.testRepositoryUri"
                     [repositoryViewLink]="['.', 'repository', RepositoryType.TESTS]"
                     [exerciseId]="exercise.id"
-                    [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: RepositoryType.TESTS }"
+                    [gitTokenSourceInfo]="{ tokenType: 'staff', repositoryType: RepositoryType.TESTS }"
                 />
                 <a tumAetUiButton severity="secondary" size="small" data-testid="view-repository-button" [routerLink]="['.', 'repository', RepositoryType.TESTS]">
                     <fa-icon [icon]="faEye" />
@@ -179,7 +179,7 @@
                         [repositoryUri]="repository.repositoryUri"
                         [repositoryViewLink]="['.', 'repository', RepositoryType.AUXILIARY, repository.id]"
                         [exerciseId]="exercise.id"
-                        [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: RepositoryType.AUXILIARY, auxiliaryRepositoryId: repository.id }"
+                        [gitTokenSourceInfo]="{ tokenType: 'staff', repositoryType: RepositoryType.AUXILIARY, auxiliaryRepositoryId: repository.id }"
                     />
                     <a
                         tumAetUiButton
