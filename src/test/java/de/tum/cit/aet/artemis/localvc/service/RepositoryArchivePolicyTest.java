@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -83,5 +84,17 @@ class RepositoryArchivePolicyTest {
         var deadline = RepositoryArchivePolicy.deadline(courseExercise(DUE, COURSE_END), graded(individual));
         assertThat(RepositoryArchivePolicy.isEligible(deadline, NOW, MARGIN)).isFalse();
         assertThat(RepositoryArchivePolicy.isEligible(RepositoryArchivePolicy.deadline(courseExercise(DUE, COURSE_END), graded(null)), NOW, MARGIN)).isTrue();
+    }
+
+    @Test
+    void aRepositoryFolderKeepsEveryPartOfItsName() {
+        // LocalVCRepositoryUri drops the ".git" inside this login, which would hide the student and with it the individual due date
+        var dotted = new ArchiveParticipationDTO(2, "http://localhost/git/KEY/key-alice.gitlab.git", false, NOW.plusDays(5));
+        var plain = graded(null);
+
+        var students = RepositoryArchivePolicy.studentsByRepositoryFolder(List.of(dotted, plain));
+
+        assertThat(students).containsOnlyKeys("key-alice.gitlab.git", "key-student.git");
+        assertThat(RepositoryArchivePolicy.deadline(courseExercise(DUE, COURSE_END), students.get("key-alice.gitlab.git"))).isEqualTo(NOW.plusDays(5));
     }
 }

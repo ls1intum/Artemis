@@ -2,13 +2,13 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -136,7 +136,7 @@ public class RepositoryArchiveScheduleService {
                     break;
                 }
                 if (students == null) {
-                    students = studentsByRepositoryFolder(exercise.id());
+                    students = RepositoryArchivePolicy.studentsByRepositoryFolder(participationRepository.findArchiveParticipationsByExerciseId(exercise.id()));
                 }
                 var deadline = RepositoryArchivePolicy.deadline(exercise, students.get(repository.getFileName().toString()));
                 if (!RepositoryArchivePolicy.isEligible(deadline, now, margin)) {
@@ -169,6 +169,16 @@ public class RepositoryArchiveScheduleService {
         return archived;
     }
 
+    /** Whether a temporary directory is old enough to be left over. One that is removed while it is looked at belongs to a reading that just finished, and is not stale. */
+    private static boolean isStale(Path staging) throws IOException {
+        try {
+            return Files.getLastModifiedTime(staging).toInstant().isBefore(Instant.now().minus(STALE_STAGING));
+        }
+        catch (NoSuchFileException e) {
+            return false;
+        }
+    }
+
     /** Repairs and cleans up the folder of a project, and returns its repositories that are live. */
     private List<Path> prepareAndListLiveRepositories(Path projectDirectory) throws IOException {
         var live = new ArrayList<Path>();
@@ -176,13 +186,19 @@ public class RepositoryArchiveScheduleService {
             for (Path entry : entries.toList()) {
                 String name = entry.getFileName().toString();
                 if (STAGING_NAME.matcher(name).matches()) {
-                    if (!dryRun && Files.getLastModifiedTime(entry).toInstant().isBefore(Instant.now().minus(STALE_STAGING))) {
+                    if (!dryRun && isStale(entry)) {
                         FileUtils.deleteQuietly(entry.toFile());
                     }
                 }
                 else if (name.endsWith(REPOSITORY_SUFFIX) && Files.isDirectory(entry)) {
                     if (Files.exists(RepositoryArchive.zipPath(entry)) && !dryRun) {
-                        RepositoryArchive.repair(entry);
+                        try {
+                            RepositoryArchive.repair(entry);
+                        }
+                        catch (IOException | RuntimeException e) {
+                            // One repository that cannot be repaired must not stop the others of the exercise. It keeps both its directory and its archive and is skipped.
+                            log.warn("Could not repair the repository {}", entry, e);
+                        }
                     }
                     if (Files.isDirectory(entry) && !Files.exists(RepositoryArchive.zipPath(entry))) {
                         live.add(entry);
@@ -193,11 +209,4 @@ public class RepositoryArchiveScheduleService {
         return live;
     }
 
-    private Map<String, ArchiveParticipationDTO> studentsByRepositoryFolder(long exerciseId) {
-        var students = new HashMap<String, ArchiveParticipationDTO>();
-        for (ArchiveParticipationDTO participation : participationRepository.findArchiveParticipationsByExerciseId(exerciseId)) {
-            students.put(new LocalVCRepositoryUri(participation.repositoryUri()).getRelativeRepositoryPath().getFileName().toString(), participation);
-        }
-        return students;
-    }
 }

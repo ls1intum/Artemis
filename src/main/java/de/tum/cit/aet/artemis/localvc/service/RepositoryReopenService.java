@@ -9,7 +9,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -117,10 +116,7 @@ public class RepositoryReopenService {
             if (archived.isEmpty()) {
                 continue;
             }
-            var students = new HashMap<String, ArchiveParticipationDTO>();
-            for (ArchiveParticipationDTO participation : participationRepository.findArchiveParticipationsByExerciseId(exercise.id())) {
-                students.put(new LocalVCRepositoryUri(participation.repositoryUri()).getRelativeRepositoryPath().getFileName().toString(), participation);
-            }
+            var students = RepositoryArchivePolicy.studentsByRepositoryFolder(participationRepository.findArchiveParticipationsByExerciseId(exercise.id()));
             for (Path repository : archived) {
                 var student = students.get(repository.getFileName().toString());
                 if (onlyParticipations != null && (student == null || !onlyParticipations.contains(student.id()))) {
