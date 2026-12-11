@@ -31,8 +31,12 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionDTO;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
 import de.tum.cit.aet.artemis.atlas.service.practice.PracticeCompetencyStateService;
 import de.tum.cit.aet.artemis.atlas.service.practice.PracticeQuizService;
-import de.tum.cit.aet.artemis.atlas.service.practice.SignalSource;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.DecayAwareSelectionStrategy;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.NearMasterySelectionStrategy;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeSelectionSettings;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeSelectionStrategyType;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.ProportionalSelectionStrategy;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SignalSource;
 import de.tum.cit.aet.artemis.atlas.test_repository.CompetencyProgressTestRepository;
 import de.tum.cit.aet.artemis.atlas.test_repository.PracticeLogTestRepository;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -191,8 +195,10 @@ class PracticeQuizSelectionIntegrationTest extends AbstractSpringIntegrationLoca
     }
 
     private PracticeQuizService service(PracticeSelectionStrategyType strategy, SignalSource signalSource, int targetCompetencies) {
-        return new PracticeQuizService(practiceSessionRepository, practiceLogRepository, Optional.of(quizQuestionPoolApi), jsonMapper, practiceCompetencyStateService, strategy,
-                signalSource, targetCompetencies);
+        PracticeSelectionSettings settings = new PracticeSelectionSettings(signalSource, targetCompetencies, 0.9, NearMasterySelectionStrategy.DEFAULT_TARGET_COMPETENCIES,
+                ProportionalSelectionStrategy.DEFAULT_GAMMA, DecayAwareSelectionStrategy.DEFAULT_HALF_LIFE);
+        return new PracticeQuizService(practiceSessionRepository, practiceLogRepository, Optional.of(quizQuestionPoolApi), jsonMapper, practiceCompetencyStateService,
+                strategy.createStrategy(settings), settings);
     }
 
     private PracticeSessionDTO startWeakestFirst(User student, SignalSource signalSource, int targetCompetencies) {

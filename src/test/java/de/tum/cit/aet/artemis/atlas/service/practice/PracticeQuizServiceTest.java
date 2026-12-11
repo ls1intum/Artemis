@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -26,6 +25,8 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -41,9 +42,15 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionReviewDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionSummaryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSubmissionDTO;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.DecayAwareSelectionStrategy;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.NearMasterySelectionStrategy;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionInput;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeSelectionSettings;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeSelectionStrategyType;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.ProportionalSelectionStrategy;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionInputType;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SignalSource;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.WeakestFirstSelectionStrategy;
 import de.tum.cit.aet.artemis.atlas.test_repository.PracticeLogTestRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -62,6 +69,9 @@ import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerFromLiveCl
 
 @ExtendWith(MockitoExtension.class)
 class PracticeQuizServiceTest {
+
+    private static final PracticeSelectionSettings SETTINGS = new PracticeSelectionSettings(SignalSource.MASTERY, WeakestFirstSelectionStrategy.DEFAULT_TARGET_COMPETENCIES, 0.9,
+            NearMasterySelectionStrategy.DEFAULT_TARGET_COMPETENCIES, ProportionalSelectionStrategy.DEFAULT_GAMMA, DecayAwareSelectionStrategy.DEFAULT_HALF_LIFE);
 
     @Mock
     private PracticeSessionRepository practiceSessionRepository;
@@ -96,7 +106,7 @@ class PracticeQuizServiceTest {
         course = new Course();
         course.setId(20L);
         lenient().when(quizQuestionPoolApi.isStudentPracticeEnabled(course.getId())).thenReturn(true);
-        lenient().when(practiceCompetencyStateService.loadCompetencyStates(eq(course.getId()), eq(student), eq(SignalSource.MASTERY), anyBoolean()))
+        lenient().when(practiceCompetencyStateService.loadCompetencyStates(eq(course.getId()), eq(student), eq(SignalSource.MASTERY), any()))
                 .thenReturn(List.of(new PracticeCompetencyState(100L, 0, null, null)));
 
         poolItems = new ArrayList<>();
@@ -117,8 +127,8 @@ class PracticeQuizServiceTest {
     }
 
     private PracticeQuizService createService(PracticeSelectionStrategyType strategyType) {
-        return new PracticeQuizService(practiceSessionRepository, practiceLogRepository, Optional.of(quizQuestionPoolApi), jsonMapper, practiceCompetencyStateService, strategyType,
-                SignalSource.MASTERY, WeakestFirstSelectionStrategy.DEFAULT_TARGET_COMPETENCIES);
+        return new PracticeQuizService(practiceSessionRepository, practiceLogRepository, Optional.of(quizQuestionPoolApi), jsonMapper, practiceCompetencyStateService,
+                strategyType.createStrategy(SETTINGS), SETTINGS);
     }
 
     private void mockPoolForStart() {
@@ -171,7 +181,7 @@ class PracticeQuizServiceTest {
 
         practiceQuizService.startPracticeSession(student, course);
 
-        verify(practiceCompetencyStateService).loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, false);
+        verify(practiceCompetencyStateService).loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, Set.of());
         assertThat(savedLogs()).hasSize(10).allSatisfy(log -> assertThat(ReflectionTestUtils.getField(log, "isAdaptive")).isEqualTo(false));
     }
 
@@ -181,14 +191,36 @@ class PracticeQuizServiceTest {
 
         createService(PracticeSelectionStrategyType.WEAKEST_FIRST).startPracticeSession(student, course);
 
-        verify(practiceCompetencyStateService).loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, true);
+        verify(practiceCompetencyStateService).loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, Set.of(SelectionInputType.COMPETENCY_SIGNALS));
+        assertThat(savedLogs()).hasSize(10).allSatisfy(log -> assertThat(ReflectionTestUtils.getField(log, "isAdaptive")).isEqualTo(true));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PracticeSelectionStrategyType.class, names = { "THRESHOLD", "NEAR_MASTERY", "PROPORTIONAL" })
+    void testNewStrategiesLoadSignalsAndLogAdaptive(PracticeSelectionStrategyType strategyType) {
+        mockPoolForStart();
+
+        createService(strategyType).startPracticeSession(student, course);
+
+        verify(practiceCompetencyStateService).loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, Set.of(SelectionInputType.COMPETENCY_SIGNALS));
+        assertThat(savedLogs()).hasSize(10).allSatisfy(log -> assertThat(ReflectionTestUtils.getField(log, "isAdaptive")).isEqualTo(true));
+    }
+
+    @Test
+    void testDecayAwareLoadsSignalsAndLastActivityAndLogsAdaptive() {
+        mockPoolForStart();
+
+        createService(PracticeSelectionStrategyType.DECAY_AWARE).startPracticeSession(student, course);
+
+        verify(practiceCompetencyStateService).loadCompetencyStates(course.getId(), student, SignalSource.MASTERY,
+                Set.of(SelectionInputType.COMPETENCY_SIGNALS, SelectionInputType.LAST_ACTIVITY));
         assertThat(savedLogs()).hasSize(10).allSatisfy(log -> assertThat(ReflectionTestUtils.getField(log, "isAdaptive")).isEqualTo(true));
     }
 
     @Test
     void testStartPracticeSessionFailsWhenNoCandidateHasCompetencyState() {
         mockPoolForStart();
-        when(practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, false))
+        when(practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, Set.of()))
                 .thenReturn(List.of(new PracticeCompetencyState(200L, 0, null, null)));
 
         assertThatThrownBy(() -> practiceQuizService.startPracticeSession(student, course)).isInstanceOf(BadRequestAlertException.class)
@@ -390,7 +422,7 @@ class PracticeQuizServiceTest {
     @Test
     void testSubmitKeepsSessionOpenWhenPoolIsUnavailable() {
         PracticeQuizService serviceWithoutPool = new PracticeQuizService(practiceSessionRepository, practiceLogRepository, Optional.empty(), jsonMapper,
-                practiceCompetencyStateService, PracticeSelectionStrategyType.UNIFORM, SignalSource.MASTERY, WeakestFirstSelectionStrategy.DEFAULT_TARGET_COMPETENCIES);
+                practiceCompetencyStateService, PracticeSelectionStrategyType.UNIFORM.createStrategy(SETTINGS), SETTINGS);
 
         assertThatThrownBy(() -> serviceWithoutPool.submitPracticeSession(course.getId(), 100L, student, new PracticeSubmissionDTO(List.of())))
                 .isInstanceOf(AccessForbiddenException.class);
