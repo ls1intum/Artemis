@@ -57,4 +57,15 @@ public record BuildResult(String assignmentRepoBranchName, String assignmentRepo
     public List<BuildLogDTO> extractBuildLogs() {
         return buildLogEntries;
     }
+
+    /**
+     * Returns a copy of this build result that carries the given build logs instead of its own.
+     *
+     * @param buildLogs the build logs the copy should carry
+     * @return a copy of this result with the given build logs
+     */
+    public BuildResult withBuildLogs(List<BuildLogDTO> buildLogs) {
+        return new BuildResult(assignmentRepoBranchName, assignmentRepoCommitHash, testsRepoCommitHash, isBuildSuccessful, buildRunDate, jobs, buildLogs, staticCodeAnalysisReports,
+                buildLogs != null && !buildLogs.isEmpty(), buildScriptExitCode);
+    }
 }

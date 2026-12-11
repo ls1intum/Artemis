@@ -151,6 +151,22 @@ public abstract class Submission extends DomainObject implements Comparable<Subm
     }
 
     /**
+     * Returns the latest result of the submission, leaving out the result of a running multi-container build (see {@link Result#isBuildInProgress()}): it holds only the
+     * feedback of the containers that have finished and no score yet.
+     *
+     * @return the latest result of a finished build or assessment, or {@code null} if none exists
+     */
+    @Nullable
+    @JsonIgnore
+    public Result getLatestFinishedResult() {
+        Result latestResult = results.stream().filter(Objects::nonNull).filter(result -> !result.isBuildInProgress()).max(BY_ID).orElse(null);
+        if (latestResult != null) {
+            latestResult.setSubmission(this);
+        }
+        return latestResult;
+    }
+
+    /**
      * Returns the highest-id result eligible for grading selection, excluding pending and failed Athena requests.
      * Ordinary failed automatic results and manual drafts keep their existing ordering and publication checks in callers.
      * The complete result history remains available through {@link #getResults()} and {@link #getLatestResult()}.
