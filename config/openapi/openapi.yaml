@@ -635,16 +635,10 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
-      - name: whenPoolComplete
-        in: query
-        description: Whether setup asks, which opens practice once the first pool
-          is complete rather than by hand
-        required: false
-        schema: {type: boolean, default: false}
       requestBody:
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/QuizQuestionPoolToggle'}
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolStudentPractice'}
         required: true
       responses:
         '200':
@@ -2056,6 +2050,30 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizQuestionPoolSelection'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/revert:
+    post:
+      tags: [hyperion-quiz-question-pool]
+      operationId: revertQuizQuestionPoolQuestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolRevert'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/build:
     post:
       tags: [hyperion-quiz-question-pool]
@@ -5091,29 +5109,6 @@ paths:
         schema: {type: string}
       responses:
         '200': {description: OK}
-  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/edit:
-    delete:
-      tags: [hyperion-quiz-question-pool]
-      operationId: revertQuizQuestionPoolQuestion
-      parameters:
-      - name: courseId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: questionId
-        in: path
-        required: true
-        schema: {type: integer, format: int64}
-      - name: version
-        in: query
-        required: true
-        schema: {type: integer, format: int64}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
   /api/hyperion/admin/exercises/{exerciseId}/wedged-slot/{token}:
     delete:
       tags: [admin-hyperion-generation]
@@ -7214,6 +7209,17 @@ components:
       properties:
         slideId: {type: string}
         order: {type: integer, format: int32}
+    QuizQuestionPoolStudentPractice:
+      type: object
+      description: Whether students may practice using the quiz question pool of a
+        course
+      properties:
+        enabled: {type: boolean, description: Whether students may practice using
+            the pool}
+        whenPoolComplete: {type: boolean, description: 'Whether setup asks, which
+            opens practice once the first pool is complete rather than by hand; false
+            when absent'}
+      required: [enabled]
     SubmittedAnswerAfterEvaluation:
       discriminator:
         propertyName: type
@@ -9388,6 +9394,14 @@ components:
           description: Requested competencies for which the pool holds no eligible
             question
           items: {type: integer, format: int64}
+    QuizQuestionPoolRevert:
+      type: object
+      description: The version of an edited quiz question pool item to revert
+      properties:
+        version: {type: integer, format: int64, description: 'The version of the item
+            the instructor confirmed to revert; reverting a question that changed
+            since, such as by a second edit, is refused'}
+      required: [version]
     EntityIdRef:
       type: object
       properties:

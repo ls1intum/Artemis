@@ -341,7 +341,7 @@ describe('QuizQuestionPoolService', () => {
         let stored: PoolSettings | undefined;
         service.updateStudentPracticeAccess(7, true).subscribe((settings) => (stored = settings));
         const access = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/student-practice' });
-        expect(access.request.body).toEqual({ enabled: true });
+        expect(access.request.body).toEqual({ enabled: true, whenPoolComplete: false });
         // Without a question in use, the server lets practice wait for the first complete pool.
         access.flush({ studentPracticeEnabled: false, openStudentPracticeWhenComplete: true, singleChoiceQuestionsPerTenSlides: 10, multipleChoiceQuestionsPerTenSlides: 10 });
         expect(stored?.studentPracticeEnabled).toBe(false);
@@ -349,8 +349,8 @@ describe('QuizQuestionPoolService', () => {
 
         // setup asks to open practice once the first pool is complete rather than by hand
         service.updateStudentPracticeAccess(7, true, true).subscribe();
-        const setupRequest = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/student-practice?whenPoolComplete=true' });
-        expect(setupRequest.request.body).toEqual({ enabled: true });
+        const setupRequest = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/student-practice' });
+        expect(setupRequest.request.body).toEqual({ enabled: true, whenPoolComplete: true });
         setupRequest.flush({
             studentPracticeEnabled: false,
             openStudentPracticeWhenComplete: true,
@@ -450,7 +450,9 @@ describe('QuizQuestionPoolService', () => {
     });
 
     it('should revert an edit without the error alert and map the restored item', () => {
-        const response = call(service.revertQuestion(7, 11, 4), 'DELETE', '/questions/11/edit?version=4', { ...item, materialChanged: false });
+        const response = call(service.revertQuestion(7, 11, 4), 'POST', '/questions/11/revert', { ...item, materialChanged: false });
+
+        expect(response.request.body).toEqual({ version: 4 });
 
         expect(response.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         expect(response.value!.editedAt).toBeUndefined();

@@ -25,6 +25,7 @@ import { QuizQuestionPoolPage } from '../model/quiz-question-pool-page';
 import { QuizQuestionPoolSelectionCandidate } from '../model/quiz-question-pool-selection-candidate';
 import { HyperionCourseSettings } from '../model/hyperion-course-settings';
 import { QuizQuestionPoolSetupMaterial } from '../model/quiz-question-pool-setup-material';
+import { QuizQuestionPoolRevert } from '../model/quiz-question-pool-revert';
 import { QuizQuestionPoolSelection } from '../model/quiz-question-pool-selection';
 import { QuizQuestionPoolSelectionRequest } from '../model/quiz-question-pool-selection-request';
 import { QuizQuestionPoolBuildStart } from '../model/quiz-question-pool-build-start';
@@ -32,6 +33,7 @@ import { QuizQuestionPoolToggle } from '../model/quiz-question-pool-toggle';
 import { QuizQuestionPoolLectureUnitRelevance } from '../model/quiz-question-pool-lecture-unit-relevance';
 import { QuizQuestionPoolReview } from '../model/quiz-question-pool-review';
 import { QuizQuestionPoolReviewed } from '../model/quiz-question-pool-reviewed';
+import { QuizQuestionPoolStudentPractice } from '../model/quiz-question-pool-student-practice';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -184,15 +186,12 @@ export class HyperionQuizQuestionPoolApi {
      *
      * @param courseId
      * @param questionId
-     * @param version
+     * @param quizQuestionPoolRevert
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    revertQuizQuestionPoolQuestion(courseId: number, questionId: number, version: number, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolItem> {
-        const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'version', version);
-        const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions/${questionId}/edit${queryString ? `?${queryString}` : ''}`;
-        return this.http.delete<QuizQuestionPoolItem>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    revertQuizQuestionPoolQuestion(courseId: number, questionId: number, quizQuestionPoolRevert: QuizQuestionPoolRevert, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolItem> {
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions/${questionId}/revert`;
+        return this.http.post<QuizQuestionPoolItem>(url, quizQuestionPoolRevert, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -285,16 +284,12 @@ export class HyperionQuizQuestionPoolApi {
      *
      *
      * @param courseId
-     * @param quizQuestionPoolToggle
-     * @param whenPoolComplete Whether setup asks, which opens practice once the first pool is complete rather than by hand
+     * @param quizQuestionPoolStudentPractice
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    updateStudentPracticeAccess(courseId: number, quizQuestionPoolToggle: QuizQuestionPoolToggle, whenPoolComplete?: boolean, options?: import('./request-options').RequestOptions): Observable<HyperionCourseSettings> {
-        const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'whenPoolComplete', whenPoolComplete);
-        const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/student-practice${queryString ? `?${queryString}` : ''}`;
-        return this.http.put<HyperionCourseSettings>(url, quizQuestionPoolToggle, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    updateStudentPracticeAccess(courseId: number, quizQuestionPoolStudentPractice: QuizQuestionPoolStudentPractice, options?: import('./request-options').RequestOptions): Observable<HyperionCourseSettings> {
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/student-practice`;
+        return this.http.put<HyperionCourseSettings>(url, quizQuestionPoolStudentPractice, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }

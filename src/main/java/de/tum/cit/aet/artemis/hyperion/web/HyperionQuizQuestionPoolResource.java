@@ -47,12 +47,14 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitRelevanceD
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolRevertDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewedDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSetupMaterialDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStudentPracticeDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolToggleDTO;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolService;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -233,17 +235,16 @@ public class HyperionQuizQuestionPoolResource {
      * instead; turned off, it also stops waiting for that. While the course gives students only reviewed questions, turning practice on opens it
      * at once, and only setup's request waits, without effect until the course uses every question again.
      *
-     * @param courseId         the course
-     * @param toggle           whether students may practice using its pool
-     * @param whenPoolComplete whether setup asks, which opens practice once the first pool is complete rather than by hand
+     * @param courseId the course
+     * @param access   whether students may practice using its pool, and whether setup asks, which opens practice once the first pool is complete
+     *                     rather than by hand
      * @return the stored settings, with the student access and whether practice waits for the first complete pool
      */
     @EnforceAtLeastInstructorInCourse
     @PutMapping("courses/{courseId}/quiz-question-pool/student-practice")
-    public ResponseEntity<HyperionCourseSettingsDTO> updateStudentPracticeAccess(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolToggleDTO toggle,
-            @Parameter(description = "Whether setup asks, which opens practice once the first pool is complete rather than by hand") @RequestParam(defaultValue = "false") boolean whenPoolComplete) {
+    public ResponseEntity<HyperionCourseSettingsDTO> updateStudentPracticeAccess(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolStudentPracticeDTO access) {
         courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(poolService.updateStudentPracticeAccess(courseId, toggle.enabled(), whenPoolComplete));
+        return ResponseEntity.ok(poolService.updateStudentPracticeAccess(courseId, access.enabled(), Boolean.TRUE.equals(access.whenPoolComplete())));
     }
 
     /**
@@ -357,20 +358,21 @@ public class HyperionQuizQuestionPoolResource {
     }
 
     /**
-     * DELETE /courses/{courseId}/quiz-question-pool/questions/{questionId}/edit : Revert an edited pool question to the question as generated.
+     * POST /courses/{courseId}/quiz-question-pool/questions/{questionId}/revert : Revert an edited pool question to the question as generated.
      * A question whose material changed after the edit stays marked as written for the earlier material.
      *
      * @param courseId   the id of the course
      * @param questionId the id of the pool item
-     * @param version    the version of the item the instructor confirmed to revert
+     * @param revert     the version of the item the instructor confirmed to revert
      * @return the updated item; 400 when the question is not edited, 409 when the item changed since that version
      */
     @EnforceAtLeastEditorInCourse
-    @DeleteMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}/edit")
-    public ResponseEntity<QuizQuestionPoolItemDTO> revertQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId, @RequestParam long version) {
+    @PostMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}/revert")
+    public ResponseEntity<QuizQuestionPoolItemDTO> revertQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId,
+            @Valid @RequestBody QuizQuestionPoolRevertDTO revert) {
         log.debug("REST request to revert the edit of quiz question pool item [{}] of course [{}]", questionId, courseId);
         courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(poolService.revertQuestion(courseId, questionId, version));
+        return ResponseEntity.ok(poolService.revertQuestion(courseId, questionId, revert.version()));
     }
 
     /**

@@ -172,7 +172,7 @@ export class QuizQuestionPoolService {
      * @returns the stored settings
      */
     updateStudentPracticeAccess(courseId: number, enabled: boolean, whenPoolComplete = false): Observable<PoolSettings> {
-        return this.api.updateStudentPracticeAccess(courseId, { enabled }, whenPoolComplete || undefined).pipe(map((stored) => this.toSettings(stored)));
+        return this.api.updateStudentPracticeAccess(courseId, { enabled, whenPoolComplete }).pipe(map((stored) => this.toSettings(stored)));
     }
 
     /** Changes scheduling independently of the generation parameters and student access. */
@@ -228,7 +228,7 @@ export class QuizQuestionPoolService {
      * @returns the updated question
      */
     revertQuestion(courseId: number, questionId: number, version: number): Observable<PoolQuestion> {
-        return this.api.revertQuizQuestionPoolQuestion(courseId, questionId, version, { context: this.withoutErrorAlert() }).pipe(map((item) => this.toPoolQuestion(item)));
+        return this.api.revertQuizQuestionPoolQuestion(courseId, questionId, { version }, { context: this.withoutErrorAlert() }).pipe(map((item) => this.toPoolQuestion(item)));
     }
 
     /**
