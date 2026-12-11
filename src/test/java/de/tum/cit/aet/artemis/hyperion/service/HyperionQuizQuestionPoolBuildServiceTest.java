@@ -323,7 +323,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-1");
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, UNIT_SLIDES)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-1", false, UNIT_SLIDES)));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(List.of(cellOfUnitFour(2, 11)));
 
         // two items are left of a cell whose others were deleted one by one, so the new ones take the indices above the highest
@@ -1257,7 +1257,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     void build_cutsTheUnitIntoTheRangesOfTheTargetThePlanGaveItsStoredSlides() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         List<Prompt> prompts = stubItemOfUnitFourWithTwoParagraphsOfThirtyLines();
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, 16)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-1", false, 16)));
 
         service.build(5L, 7L, service.tryStart(5L));
 
@@ -1271,7 +1271,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         List<Prompt> prompts = stubItemOfUnitFourWithTwoParagraphsOfThirtyLines();
         // the plan counted 16 slides of an earlier version of the unit, which an instructor edited after the build planned it
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-0", false, 16)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-0", false, 16)));
 
         service.build(5L, 7L, service.tryStart(5L));
 
@@ -1604,7 +1604,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
             when(materialService.fingerprintOf(any(LectureUnit.class), any())).thenReturn("fp-1");
             when(materialService.maxMaterialCharacters()).thenReturn(60_000);
             when(lectureUnitRepository.findAllByCourseId(5L))
-                    .thenAnswer(invocation -> units.stream().map(unit -> record(unit.getId(), "fp-1", false, paragraphs.get(unit.getId()))).toList());
+                    .thenAnswer(invocation -> units.stream().map(unit -> poolUnit(unit.getId(), "fp-1", false, paragraphs.get(unit.getId()))).toList());
             when(settingsService.getSettings(5L)).thenAnswer(invocation -> settings.get());
             stubItemRepository();
             stubModels();
@@ -2378,12 +2378,12 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(created).isEqualTo(UNIT_SLIDES);
         ArgumentCaptor<Collection<QuizQuestionPoolLectureUnit>> records = ArgumentCaptor.captor();
         verify(lectureUnitRepository).saveAll(records.capture());
-        assertThat(records.getValue()).singleElement().satisfies(record -> {
-            assertThat(record.getLectureUnitId()).isEqualTo(4L);
-            assertThat(record.getFingerprint()).isEqualTo("fp-1");
-            assertThat(record.getSlideCount()).isEqualTo(UNIT_SLIDES);
-            assertThat(record.isExcluded()).isFalse();
-            assertThat(record.getLastBuiltAt()).isNotNull();
+        assertThat(records.getValue()).singleElement().satisfies(poolUnit -> {
+            assertThat(poolUnit.getLectureUnitId()).isEqualTo(4L);
+            assertThat(poolUnit.getFingerprint()).isEqualTo("fp-1");
+            assertThat(poolUnit.getSlideCount()).isEqualTo(UNIT_SLIDES);
+            assertThat(poolUnit.isExcluded()).isFalse();
+            assertThat(poolUnit.getLastBuiltAt()).isNotNull();
         });
         ArgumentCaptor<List<QuizQuestionPoolItem>> items = ArgumentCaptor.captor();
         verify(itemRepository).saveAll(items.capture());
@@ -2398,8 +2398,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-2");
-        QuizQuestionPoolLectureUnit record = record(4L, "fp-1", false, 40);
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record));
+        QuizQuestionPoolLectureUnit poolUnit = poolUnit(4L, "fp-1", false, 40);
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit));
 
         int created = service.enqueue(course, "lease");
 
@@ -2419,7 +2419,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-2");
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-1", false)));
         when(itemRepository.deleteAllByLectureUnit(5L, 4L)).thenThrow(new IllegalStateException("database unavailable")).thenReturn(1);
 
         assertThatThrownBy(() -> service.enqueue(course, "lease")).isInstanceOf(IllegalStateException.class);
@@ -2437,7 +2437,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency(9L)));
         when(settingsService.getSettings(5L)).thenReturn(HyperionCourseSettings.defaultSettings());
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false), record(6L, "fp-1", true), record(7L, null, false)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-1", false), poolUnit(6L, "fp-1", true), poolUnit(7L, null, false)));
 
         int created = service.enqueue(course, "lease");
 
@@ -2463,8 +2463,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(materialService.fingerprintOf(eq(includedUnit), any())).thenReturn("fp-1");
         when(materialService.slideCount(includedUnit)).thenReturn(new SlideCount(UNIT_SLIDES, "fp-1"));
         when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false));
-        QuizQuestionPoolLectureUnit excluded = record(4L, "fp-1", true);
-        QuizQuestionPoolLectureUnit included = record(6L, "fp-1", false);
+        QuizQuestionPoolLectureUnit excluded = poolUnit(4L, "fp-1", true);
+        QuizQuestionPoolLectureUnit included = poolUnit(6L, "fp-1", false);
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(excluded, included));
 
         service.enqueue(course, "lease");
@@ -2484,7 +2484,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-1");
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, UNIT_SLIDES)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-1", false, UNIT_SLIDES)));
         // the unit moved from competency 8 to 9: item 7 assesses only 8, item 8 assesses 9, item 9 both
         when(itemRepository.findCompetenciesOfItemsByCourseId(5L))
                 .thenReturn(List.of(new QuizQuestionPoolItemUnitCompetencyDTO(7L, 4L, 8L), new QuizQuestionPoolItemUnitCompetencyDTO(8L, 4L, 9L),
@@ -2502,7 +2502,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-1");
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, 20)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-1", false, 20)));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(List.of(cellOfUnitFour(24, 23)));
 
         int created = service.enqueue(course, "lease");
@@ -2522,7 +2522,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-current");
         when(materialService.isEarlierFingerprint("fp-earlier", "fp-current")).thenReturn(true);
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-earlier", false, 20)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-earlier", false, 20)));
 
         service.enqueue(course, "lease");
 
@@ -2538,7 +2538,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-1");
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-1", false)));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(List.of(cellOfUnitFour(UNIT_SLIDES, 15)));
 
         int created = service.enqueue(course, "lease");
@@ -2554,7 +2554,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-1");
         // the PDF could not be read when the unit was first counted, and its fingerprint has not changed since
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, 0)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-1", false, 0)));
 
         int created = service.enqueue(course, "lease");
 
@@ -2574,7 +2574,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         // the PDF of both units cannot be read for now, so the count falls back to their transcripts
         when(materialService.slideCount(any(LectureUnit.class))).thenReturn(new SlideCount(UNIT_SLIDES, "fp-transcript"));
         when(settingsService.getSettings(5L)).thenReturn(TEN_MEDIUM_SINGLE_CHOICE);
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-slides", false)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-slides", false)));
 
         int created = service.enqueue(course, "lease");
 
@@ -2582,9 +2582,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-slides"), isNull(), any(ZonedDateTime.class));
         ArgumentCaptor<Collection<QuizQuestionPoolLectureUnit>> inserted = ArgumentCaptor.captor();
         verify(lectureUnitRepository).saveAll(inserted.capture());
-        assertThat(inserted.getValue()).singleElement().satisfies(record -> {
-            assertThat(record.getFingerprint()).isEqualTo("fp-slides");
-            assertThat(record.getSlideCount()).as("counted again by the next build").isNull();
+        assertThat(inserted.getValue()).singleElement().satisfies(poolUnit -> {
+            assertThat(poolUnit.getFingerprint()).isEqualTo("fp-slides");
+            assertThat(poolUnit.getSlideCount()).as("counted again by the next build").isNull();
         });
     }
 
@@ -2593,7 +2593,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-1");
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", true)));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(poolUnit(4L, "fp-1", true)));
 
         int created = service.enqueue(course, "lease");
 
@@ -2828,20 +2828,20 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         return unit;
     }
 
-    private QuizQuestionPoolLectureUnit record(long lectureUnitId, String fingerprint, boolean excluded) {
-        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
-        record.setId(lectureUnitId * 100);
-        record.setCourse(course);
-        record.setLectureUnitId(lectureUnitId);
-        record.setFingerprint(fingerprint);
-        record.setExcluded(excluded);
-        return record;
+    private QuizQuestionPoolLectureUnit poolUnit(long lectureUnitId, String fingerprint, boolean excluded) {
+        QuizQuestionPoolLectureUnit poolUnit = new QuizQuestionPoolLectureUnit();
+        poolUnit.setId(lectureUnitId * 100);
+        poolUnit.setCourse(course);
+        poolUnit.setLectureUnitId(lectureUnitId);
+        poolUnit.setFingerprint(fingerprint);
+        poolUnit.setExcluded(excluded);
+        return poolUnit;
     }
 
-    private QuizQuestionPoolLectureUnit record(long lectureUnitId, String fingerprint, boolean excluded, int slides) {
-        QuizQuestionPoolLectureUnit record = record(lectureUnitId, fingerprint, excluded);
-        record.setSlideCount(slides);
-        return record;
+    private QuizQuestionPoolLectureUnit poolUnit(long lectureUnitId, String fingerprint, boolean excluded, int slides) {
+        QuizQuestionPoolLectureUnit poolUnit = poolUnit(lectureUnitId, fingerprint, excluded);
+        poolUnit.setSlideCount(slides);
+        return poolUnit;
     }
 
     private static QuizQuestionPoolItem item(long id, QuizQuestionGenerationType type) {

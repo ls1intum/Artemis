@@ -383,4 +383,21 @@ public class QuizQuestionPoolItem extends DomainObject {
     public void setVersion(Long version) {
         this.version = version;
     }
+
+    /**
+     * Equal when both are the same row, as {@link DomainObject} defines it. An item stays the same item while its question, its review and its version change, so its fields take
+     * no part.
+     */
+    @Override
+    public boolean equals(Object obj) {
+        return super.equals(obj);
+    }
+
+    /**
+     * The hash code of the row's id, consistent with {@link #equals(Object)}.
+     */
+    @Override
+    public int hashCode() {
+        return super.hashCode();
+    }
 }
