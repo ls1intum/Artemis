@@ -31,6 +31,7 @@ const sidebars: SidebarsConfig = {
                 'production-setup/additional-tips',
                 'production-setup/programming-exercise-adjustments',
                 'production-setup/multiple-artemis-instances',
+                'production-setup/jplag-worker',
                 'production-setup/distributed-data',
             ],
         },

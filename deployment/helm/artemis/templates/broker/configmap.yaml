@@ -1,0 +1,11 @@
+{{- if .Values.broker.deploy }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "artemis.brokerName" . }}-policy
+  labels:
+    {{- include "artemis.labels" . | nindent 4 }}
+data:
+  jplag-broker.properties: |-
+    {{- .Files.Get "files/jplag-broker.properties" | nindent 4 }}
+{{- end }}

@@ -211,7 +211,7 @@ if [ "$SKIP_BUILD" = false ] && [ "$SKIP_UP" = false ]; then
     docker compose "${COMPOSE_ARGS[@]}" build \
         --build-arg WAR_FILE_STAGE=external_builder \
         --pull \
-        artemis-app-node-1 artemis-app-node-2 artemis-app-node-3
+        artemis-app-node-1 artemis-app-node-2 artemis-app-node-3 artemis-app-jplag
     echo -e "${GREEN}Image built${NC}"
 else
     echo ""
@@ -226,7 +226,7 @@ if [ "$SKIP_UP" = false ]; then
     echo -e "${BLUE}Step 3: Starting multi-node stack (postgres + redis + broker + 3 Artemis nodes + nginx)...${NC}"
     # Start everything except the playwright container; we run it separately so we can capture logs.
     docker compose "${COMPOSE_ARGS[@]}" up -d \
-        postgres redis activemq-broker \
+        postgres redis activemq-broker artemis-app-jplag \
         artemis-app-node-1 artemis-app-node-2 artemis-app-node-3 \
         nginx
 

@@ -1,0 +1,16 @@
+plugins {
+    id 'java-library'
+}
+
+def artemisVersion = '2.57.0'
+dependencies {
+    implementation("org.apache.artemis:artemis-core-client:${artemisVersion}") {
+        // Core nodes and workers connect to a configured TCP acceptor. They do not use JGroups discovery.
+        exclude group: 'org.jgroups', module: 'jgroups'
+    }
+
+    testImplementation "org.apache.artemis:artemis-server:${artemisVersion}"
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}

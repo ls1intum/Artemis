@@ -15,16 +15,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,28 +29,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.util.FileSystemUtils;
 
-import de.jplag.JPlag;
-import de.jplag.JPlagResult;
-import de.jplag.Language;
-import de.jplag.c.CLanguage;
-import de.jplag.clustering.ClusteringOptions;
-import de.jplag.cpp.CPPLanguage;
-import de.jplag.csharp.CSharpLanguage;
-import de.jplag.golang.GoLanguage;
-import de.jplag.java.JavaLanguage;
-import de.jplag.javascript.JavaScriptLanguage;
-import de.jplag.kotlin.KotlinLanguage;
-import de.jplag.options.JPlagOptions;
-import de.jplag.python3.PythonLanguage;
-import de.jplag.reporting.reportobject.ReportObjectFactory;
-import de.jplag.rlang.RLanguage;
-import de.jplag.rust.RustLanguage;
-import de.jplag.swift.SwiftLanguage;
-import de.jplag.typescript.TypeScriptLanguage;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
-import de.tum.cit.aet.artemis.core.service.FileService;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
@@ -70,8 +50,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExportService;
-import de.tum.cit.aet.artemis.programming.service.UriService;
 
 @Conditional(PlagiarismEnabled.class)
 @Lazy
@@ -83,7 +61,7 @@ public class ProgrammingPlagiarismDetectionService {
 
     private static final Logger log = LoggerFactory.getLogger(ProgrammingPlagiarismDetectionService.class);
 
-    private final FileService fileService;
+    private final TempFileUtilService tempFileUtilService;
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
@@ -93,28 +71,23 @@ public class ProgrammingPlagiarismDetectionService {
 
     private final StudentParticipationRepository studentParticipationRepository;
 
-    private final ScheduledExecutorService executor = Executors.newScheduledThreadPool(Runtime.getRuntime().availableProcessors());
-
-    private final ProgrammingExerciseExportService programmingExerciseExportService;
+    private final JPlagService jplagService;
 
     private final PlagiarismWebsocketService plagiarismWebsocketService;
 
     private final PlagiarismCacheService plagiarismCacheService;
 
-    private final UriService uriService;
-
-    public ProgrammingPlagiarismDetectionService(FileService fileService, ProgrammingExerciseRepository programmingExerciseRepository, PlagiarismService plagiarismService,
-            GitService gitService, StudentParticipationRepository studentParticipationRepository, ProgrammingExerciseExportService programmingExerciseExportService,
-            PlagiarismWebsocketService plagiarismWebsocketService, PlagiarismCacheService plagiarismCacheService, UriService uriService) {
-        this.fileService = fileService;
+    public ProgrammingPlagiarismDetectionService(TempFileUtilService tempFileUtilService, ProgrammingExerciseRepository programmingExerciseRepository,
+            PlagiarismService plagiarismService, GitService gitService, StudentParticipationRepository studentParticipationRepository, JPlagService jplagService,
+            PlagiarismWebsocketService plagiarismWebsocketService, PlagiarismCacheService plagiarismCacheService) {
+        this.tempFileUtilService = tempFileUtilService;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.plagiarismService = plagiarismService;
         this.gitService = gitService;
         this.studentParticipationRepository = studentParticipationRepository;
-        this.programmingExerciseExportService = programmingExerciseExportService;
+        this.jplagService = jplagService;
         this.plagiarismWebsocketService = plagiarismWebsocketService;
         this.plagiarismCacheService = plagiarismCacheService;
-        this.uriService = uriService;
     }
 
     /**
@@ -144,15 +117,13 @@ public class ProgrammingPlagiarismDetectionService {
 
         try {
             Map<Long, String> comparedCommitHashes = new ConcurrentHashMap<>();
-            JPlagResult jPlagResult = computeJPlagResult(programmingExercise, similarityThreshold, minimumScore, minimumSize, comparedCommitHashes);
-            log.info("JPlag programming comparison finished with {} comparisons for programming exercise {}", jPlagResult.getAllComparisons().size(), programmingExerciseId);
-            PlagiarismResult textPlagiarismResult = new PlagiarismResult();
-            textPlagiarismResult.convertJPlagResult(jPlagResult, programmingExercise);
-            assignComparedCommitHashes(textPlagiarismResult, comparedCommitHashes);
+            var result = withRepositories(programmingExercise, minimumScore, minimumSize, comparedCommitHashes,
+                    (sources, template) -> jplagService.compare(programmingExercise, sources, programmingExercise.getProgrammingLanguage().name(), similarityThreshold, template));
+            assignComparedCommitHashes(result, comparedCommitHashes);
 
             log.info("JPlag programming comparison done in {}", TimeLogUtil.formatDurationFrom(start));
             plagiarismWebsocketService.notifyInstructorAboutPlagiarismState(topic, PlagiarismCheckState.COMPLETED, List.of());
-            return textPlagiarismResult;
+            return result;
         }
         finally {
             plagiarismCacheService.finishPlagiarismCheck(courseId);
@@ -169,138 +140,48 @@ public class ProgrammingPlagiarismDetectionService {
      * @return a zip file that can be returned to the client
      */
     public File checkPlagiarismWithJPlagReport(long programmingExerciseId, float similarityThreshold, int minimumScore, int minimumSize) {
-        long start = System.nanoTime();
-
-        final var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExerciseId);
-        JPlagResult result = computeJPlagResult(programmingExercise, similarityThreshold, minimumScore, minimumSize, new ConcurrentHashMap<>());
-
-        log.info("JPlag programming comparison finished with {} comparisons in {}", result.getAllComparisons().size(), TimeLogUtil.formatDurationFrom(start));
-        return generateJPlagReportZip(result, programmingExercise);
+        var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(programmingExerciseId);
+        return withRepositories(exercise, minimumScore, minimumSize, new ConcurrentHashMap<>(),
+                (sources, template) -> jplagService.report(exercise, sources, similarityThreshold, template));
     }
 
-    /**
-     * Checks for plagiarism and returns a JPlag result
-     *
-     * @param programmingExercise the programming exercise to check
-     * @param similarityThreshold the similarity threshold (in % between 0 and 100)
-     * @param minimumScore        the minimum score
-     * @return the JPlag result
-     * @throws BadRequestAlertException if there are not enough valid submissions to compare
-     */
-    @NonNull
-    private JPlagResult computeJPlagResult(ProgrammingExercise programmingExercise, float similarityThreshold, int minimumScore, int minimumSize,
-            Map<Long, String> comparedCommitHashes) {
-        // TODO: Move minimumSize to configuration parameter in next refactoring
-        long programmingExerciseId = programmingExercise.getId();
-        final var targetPath = createTemporaryTargetDirectory("jplag-repos-", 60);
-        List<ProgrammingExerciseParticipation> participations = findStudentParticipationsForComparison(programmingExercise, minimumScore);
-        log.info("Download repositories for JPlag for programming exercise {} to compare {} participations", programmingExerciseId, participations.size());
-
+    private <T> T withRepositories(ProgrammingExercise exercise, int minimumScore, int minimumSize, Map<Long, String> comparedCommitHashes, BiFunction<Path, String, T> compare) {
+        var participations = findStudentParticipationsForComparison(exercise, minimumScore);
         if (participations.size() < 2) {
             throw new BadRequestAlertException("Insufficient amount of valid submissions available for comparison after applying minimum score filter", "Plagiarism Check",
                     "notEnoughSubmissions");
         }
 
-        List<Repository> repositories = downloadRepositories(programmingExercise, participations, targetPath, minimumSize, comparedCommitHashes);
-        log.info("Downloading repositories done for programming exercise {}", programmingExerciseId);
-
-        // Check if we have enough repositories after filtering
-        if (repositories.size() < 2) {
-            throw new BadRequestAlertException(
-                    "Insufficient amount of valid and long enough submissions available for comparison after applying minimum score and minimum size filters", "Plagiarism Check",
-                    "notEnoughSubmissions");
-        }
-
-        final var projectKey = programmingExercise.getProjectKey();
-        final var repoFolder = targetPath.resolve(projectKey).toFile();
-        final var programmingLanguage = getJPlagProgrammingLanguage(programmingExercise);
-        final var templateRepoName = uriService.getRepositorySlugFromRepositoryUri(programmingExercise.getTemplateParticipation().getVcsRepositoryUri());
-
-        JPlagOptions options = new JPlagOptions(programmingLanguage, Set.of(repoFolder), Set.of())
-                // JPlag expects a value between 0.0 and 1.0
-                .withSimilarityThreshold(similarityThreshold / 100.0).withClusteringOptions(new ClusteringOptions().withEnabled(false));
-        if (templateRepoName != null) {
-            var templateFolder = targetPath.resolve(projectKey).resolve(templateRepoName).toFile();
-            options = options.withBaseCodeSubmissionDirectory(templateFolder);
-        }
-
-        log.info("Start JPlag programming comparison for programming exercise {}", programmingExerciseId);
-        var topic = plagiarismWebsocketService.getProgrammingExercisePlagiarismCheckTopic(programmingExerciseId);
-        plagiarismWebsocketService.notifyInstructorAboutPlagiarismState(topic, PlagiarismCheckState.RUNNING, List.of("Running JPlag..."));
-
-        JPlagResult result;
+        final Path target;
         try {
-            result = JPlag.run(options);
+            target = tempFileUtilService.createTempDirectory(repoDownloadClonePath, "jplag-repos-");
         }
-        catch (Exception e) {
-            // Handling small or invalid base codes
-            log.error(e.getMessage(), e);
-            log.warn("Retrying JPlag Plagiarism Check without BaseCode");
-            try {
-                options = options.withBaseCodeSubmissionDirectory(null);
-                result = JPlag.run(options);
+        catch (IOException ex) {
+            throw new InternalServerErrorException("Could not create the working directory for the plagiarism check", ex);
+        }
+
+        List<Repository> repositories = new ArrayList<>();
+        try {
+            var template = cloneTemplateRepository(exercise, target);
+            template.ifPresent(repositories::add);
+            var students = downloadStudentRepositories(exercise, participations, target, minimumSize, comparedCommitHashes);
+            repositories.addAll(students);
+            if (students.size() < 2) {
+                throw new BadRequestAlertException(
+                        "Insufficient amount of valid and long enough submissions available for comparison after applying minimum score and minimum size filters",
+                        "Plagiarism Check", "notEnoughSubmissions");
             }
-            catch (Exception ex) {
-                log.info("FAILED: Retrying JPlag Plagiarism Check without BaseCode");
-                log.error(ex.getMessage(), ex);
-                throw new BadRequestAlertException(ex.getMessage(), "Plagiarism Check", "jplagException");
-            }
+
+            var topic = plagiarismWebsocketService.getProgrammingExercisePlagiarismCheckTopic(exercise.getId());
+            plagiarismWebsocketService.notifyInstructorAboutPlagiarismState(topic, PlagiarismCheckState.RUNNING, List.of("Running JPlag..."));
+            return compare.apply(target.resolve(exercise.getProjectKey()), template.map(repo -> repo.getLocalPath().getFileName().toString()).orElse(null));
         }
         finally {
-            cleanupResourcesAsync(programmingExercise, repositories, targetPath);
-        }
-
-        return result;
-    }
-
-    /**
-     * Generates a JPlag report and zips it.
-     *
-     * @param jPlagResult         The JPlag result
-     * @param programmingExercise the programming exercise
-     * @return the zip file
-     */
-    public File generateJPlagReportZip(JPlagResult jPlagResult, ProgrammingExercise programmingExercise) {
-        final var targetPath = createTemporaryTargetDirectory("jplag-report-", 5);
-        final var reportFolder = targetPath.resolve(programmingExercise.getProjectKey() + "-JPlag-Report.zip");
-
-        try {
-            // Write JPlag report result to the file.
-            log.info("Write JPlag report into folder {} and zip it", reportFolder);
-
-            ReportObjectFactory reportObjectFactory = new ReportObjectFactory(reportFolder.toFile());
-            reportObjectFactory.createAndSaveReport(jPlagResult);
-            // JPlag automatically zips the report
-        }
-        catch (IOException e) {
-            log.error("Failed to write JPlag report to file: {}", reportFolder, e);
-        }
-        fileService.schedulePathForDeletion(reportFolder.toAbsolutePath(), 1);
-        return reportFolder.toFile();
-    }
-
-    /**
-     * Creates the working directory for a plagiarism check below the repository download path. Failing to create it means
-     * the check cannot run at all, which the callers surface as a server error rather than as an unsupported language or a
-     * bad request.
-     */
-    private Path createTemporaryTargetDirectory(String prefix, long deleteDelayInMinutes) {
-        try {
-            return fileService.createTemporaryDirectory(repoDownloadClonePath, prefix, deleteDelayInMinutes);
-        }
-        catch (IOException e) {
-            throw new InternalServerErrorException("Could not create the working directory for the plagiarism check: " + e.getMessage());
-        }
-    }
-
-    private void cleanupResourcesAsync(final ProgrammingExercise programmingExercise, final List<Repository> repositories, final Path targetPath) {
-        executor.schedule(() -> {
-            log.info("Will delete local repositories for programming exercise {} after plagiarism check", programmingExercise.getId());
             deleteLocalRepositories(repositories);
-            // delete project root folder in the repos download folder
-            programmingExerciseExportService.deleteReposDownloadProjectRootDirectory(programmingExercise, targetPath);
-            log.info("Delete local repositories done for programming exercise {} after plagiarism check", programmingExercise.getId());
-        }, 10, TimeUnit.SECONDS);
+            if (!FileSystemUtils.deleteRecursively(target.toFile())) {
+                log.warn("Could not delete JPlag working directory {}", target);
+            }
+        }
     }
 
     private void deleteLocalRepositories(List<Repository> repositories) {
@@ -331,33 +212,6 @@ public class ProgrammingPlagiarismDetectionService {
                 log.warn("Could not delete temporary repository {}: {}", repository.getLocalPath().toString(), ex.getMessage());
             }
         }
-    }
-
-    /**
-     * * Returns the JPlag programming language based on the programming exercise's programming language.
-     *
-     * @param programmingExercise The programming exercise to get the programming language for
-     * @return the JPlag Language object corresponding to the programming exercise's programming language
-     * @throws BadRequestAlertException if the programming language is not supported for plagiarism check
-     */
-    @NonNull
-    public static Language getJPlagProgrammingLanguage(ProgrammingExercise programmingExercise) {
-        return switch (programmingExercise.getProgrammingLanguage()) {
-            case C -> new CLanguage();
-            case C_PLUS_PLUS -> new CPPLanguage();
-            case C_SHARP -> new CSharpLanguage();
-            case GO -> new GoLanguage();
-            case JAVA -> new JavaLanguage();
-            case JAVASCRIPT -> new JavaScriptLanguage();
-            case KOTLIN -> new KotlinLanguage();
-            case PYTHON -> new PythonLanguage();
-            case R -> new RLanguage();
-            case RUST -> new RustLanguage();
-            case SWIFT -> new SwiftLanguage();
-            case TYPESCRIPT -> new TypeScriptLanguage();
-            case EMPTY, PHP, DART, HASKELL, ASSEMBLER, OCAML, SQL, MATLAB, BASH, VHDL, RUBY, POWERSHELL, ADA -> throw new BadRequestAlertException(
-                    "Programming language " + programmingExercise.getProgrammingLanguage() + " not supported for plagiarism check.", "ProgrammingExercise", "notSupported");
-        };
     }
 
     /**
@@ -417,17 +271,14 @@ public class ProgrammingPlagiarismDetectionService {
         }
     }
 
-    private List<Repository> downloadRepositories(ProgrammingExercise programmingExercise, List<ProgrammingExerciseParticipation> participations, Path targetPath,
+    private List<Repository> downloadStudentRepositories(ProgrammingExercise programmingExercise, List<ProgrammingExerciseParticipation> participations, Path targetPath,
             int minimumTokenSize, Map<Long, String> comparedCommitHashes) {
         // Used for sending progress notifications
         var topic = plagiarismWebsocketService.getProgrammingExercisePlagiarismCheckTopic(programmingExercise.getId());
 
-        int maxRepositories = participations.size() + 1;
-        List<Repository> downloadedRepositories = new ArrayList<>();
+        int maxRepositories = participations.size();
 
         plagiarismWebsocketService.notifyInstructorAboutPlagiarismState(topic, PlagiarismCheckState.RUNNING, List.of("Downloading repositories: 0/" + maxRepositories));
-        var templateRepo = cloneTemplateRepository(programmingExercise, targetPath);
-        templateRepo.ifPresent(downloadedRepositories::add);
 
         List<Repository> studentRepositories = participations.parallelStream().map(participation -> {
             try {
@@ -471,16 +322,14 @@ public class ProgrammingPlagiarismDetectionService {
             }
         }).filter(Objects::nonNull).toList();
 
-        downloadedRepositories.addAll(studentRepositories);
-
         // Update progress message
-        var progressMessage = "Processing repositories: " + downloadedRepositories.size() + " valid out of " + maxRepositories + " total";
+        var progressMessage = "Processing repositories: " + studentRepositories.size() + " valid out of " + maxRepositories + " total";
         plagiarismWebsocketService.notifyInstructorAboutPlagiarismState(topic, PlagiarismCheckState.RUNNING, List.of(progressMessage));
 
-        log.info("Downloaded and filtered {} repositories out of {} participations for exercise {} (minimum token size: {} tokens)", downloadedRepositories.size(),
+        log.info("Downloaded and filtered {} repositories out of {} participations for exercise {} (minimum token size: {} tokens)", studentRepositories.size(),
                 participations.size(), programmingExercise.getId(), minimumTokenSize);
 
-        return downloadedRepositories;
+        return studentRepositories;
     }
 
     /**

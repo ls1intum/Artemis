@@ -1,0 +1,2 @@
+rootProject.name = 'jplag'
+include 'client', 'worker'

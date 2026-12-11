@@ -2,7 +2,7 @@
 id: multiple-artemis-instances
 title: Multiple Artemis Instances
 sidebar_label: Multiple Artemis Instances
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -641,3 +641,5 @@ Keep these shared values in that file rather than in `node1.env`, so every core 
     ```
 
 3. You can now access artemis on `http(s)://localhost`.
+
+For text and programming plagiarism checks, core nodes and workers can share the same private broker. See [Deploying the JPlag Worker](/admin/production-setup/jplag-worker).
