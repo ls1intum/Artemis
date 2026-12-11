@@ -24,6 +24,9 @@
 }
 
 .toilet-sign-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0;
     font-size: 20px;
     font-weight: 600;
@@ -45,6 +48,9 @@
 }
 
 .toilet-sign-card-sync-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: 16px;
     font-weight: 600;
 }
@@ -159,12 +165,10 @@
     border: 1px solid var(--tumaet-ui-border-color);
     border-radius: var(--tumaet-ui-radius-md);
     background: var(--tumaet-ui-hover-background);
-    color: var(--tumaet-ui-state-danger-foreground);
     font-weight: 600;
 }
 
-.toilet-sign-card-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+.toilet-sign-card-release {
+    flex: none;
+    margin-left: auto;
 }

@@ -214,7 +214,7 @@ test.describe('Exam toilet signs', { tag: '@multi-node' }, () => {
                 await selectRoom(page, roomANumber);
                 await expect(page.getByTestId('toilet-sign-sync-option')).toHaveCount(2);
                 await expect(page.getByTestId('toilet-sign-sync-option').filter({ hasText: roomANumber })).toHaveCount(0);
-                await expect(page.getByTestId('toilet-sign-release-lock')).toBeDisabled();
+                await expect(page.getByTestId('toilet-sign-release-lock')).toHaveCount(0);
                 await expect(page.getByTestId('toilet-sign-open')).toBeEnabled();
                 await pageSubscriptions.waitFor('/supervision/toilet-signs');
             });
@@ -280,7 +280,7 @@ test.describe('Exam toilet signs', { tag: '@multi-node' }, () => {
                 expect(await signA!.evaluate(() => performance.timeOrigin), 'the acting sign flips without a reload').toBe(originA);
                 expect(await signB.evaluate(() => performance.timeOrigin), 'the other window flips without a reload').toBe(originB);
 
-                // The holder may still free the group, but the switch of every other room is dead (FR-05) and says why.
+                // The holder may still free the group, but the switch of every other room is dead and says why.
                 await expect(signA!.getByTestId('toilet-sign-free')).toBeEnabled();
                 await expect(signB.getByTestId('toilet-sign-free')).toBeDisabled();
                 await expect(signB.getByTestId('toilet-sign-occupied')).toBeDisabled();
