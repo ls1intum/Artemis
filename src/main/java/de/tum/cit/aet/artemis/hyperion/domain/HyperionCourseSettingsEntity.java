@@ -33,8 +33,30 @@ public class HyperionCourseSettingsEntity {
     @Column(name = "student_practice_enabled", nullable = false)
     private boolean studentPracticeEnabled;
 
+    /**
+     * Whether student practice opens on its own once the course's first pool is complete: set by the setup of Smart Quizzes, cleared when a
+     * build ends with nothing left to generate or judge and opens practice, or when an instructor turns practice on or off by hand.
+     */
+    @Column(name = "open_student_practice_when_complete", nullable = false)
+    private boolean openStudentPracticeWhenComplete;
+
+    /**
+     * Whether the course uses only the pool questions an instructor marked as reviewed, in student practice and in quizzes created from the pool.
+     * A column rather than part of the JSON payload, so that the condition under which a question is in use can read it.
+     */
+    @Column(name = "only_reviewed_questions", nullable = false)
+    private boolean onlyReviewedQuestions;
+
     public boolean isStudentPracticeEnabled() {
         return studentPracticeEnabled;
+    }
+
+    public boolean isOpenStudentPracticeWhenComplete() {
+        return openStudentPracticeWhenComplete;
+    }
+
+    public boolean isOnlyReviewedQuestions() {
+        return onlyReviewedQuestions;
     }
 
     public Long getCourseId() {

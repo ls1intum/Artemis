@@ -23,7 +23,21 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { Course } from 'app/course/shared/entities/course.model';
 import { QuizQuestionPoolComponent } from './quiz-question-pool.component';
 import { QuizQuestionPoolService } from './quiz-question-pool.service';
-import { PoolLectureUnit, PoolProgress, PoolQuestion, PoolQuestionPage, PoolQuestionQuery, PoolSelection, PoolSettings } from './quiz-question-pool.types';
+import {
+    PoolLectureUnit,
+    PoolProgress,
+    PoolQuestion,
+    PoolQuestionPage,
+    PoolQuestionQuery,
+    PoolSelection,
+    PoolSettings,
+    PoolSetupMaterial,
+    PoolUnlinkedUnit,
+} from './quiz-question-pool.types';
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
+import { MODULE_FEATURE_ATLAS, MODULE_FEATURE_ATLASLLM } from 'app/app.constants';
+import { CompetencyOrchestrationResultDTO, CompetencyOrchestrationStatus } from 'app/atlas/shared/dto/competency-orchestration-dto';
 
 describe('QuizQuestionPoolComponent', () => {
     let fixture: ComponentFixture<QuizQuestionPoolComponent>;
@@ -50,6 +64,7 @@ describe('QuizQuestionPoolComponent', () => {
     };
     const settings: PoolSettings = {
         studentPracticeEnabled: false,
+        openStudentPracticeWhenComplete: false,
         poolGenerationEnabled: false,
         singleChoiceQuestionsPerTenSlides: 10,
         multipleChoiceEnabled: false,
@@ -59,8 +74,10 @@ describe('QuizQuestionPoolComponent', () => {
         easyPercent: 20,
         mediumPercent: 50,
         hardPercent: 30,
+        explanationsEnabled: false,
         transcriptsEnabled: false,
         visualAnalysisEnabled: false,
+        onlyReviewedQuestions: false,
     };
 
     function question(id: number, competencyId: number, title: string): PoolQuestion {
@@ -75,7 +92,9 @@ describe('QuizQuestionPoolComponent', () => {
             reviewState: 'PENDING',
             question: { id: `pool-${id}`, type: 'single-choice', title: `Q${id}`, questionText: 'Q?', options: [{ text: 'A', correct: true }] },
             onFigureDescription: false,
+            testedPages: [],
             updatedAt: '2026-10-13T10:00:00Z',
+            version: 2,
         };
     }
 
@@ -91,14 +110,38 @@ describe('QuizQuestionPoolComponent', () => {
         return { items, totalCount, competencies: [...competencies.entries()].map(([id, title]) => ({ id, title })) };
     }
 
-    /** Answers list requests like the server: every page holds the questions of the pool and names all of its competencies. */
+    /** Answers list requests like the server: the list follows the competency and lecture unit filters, and every page names all competencies of the pool. */
     function pagesOf(all: PoolQuestion[]): (courseId: number, query: PoolQuestionQuery) => Observable<PoolQuestionPage> {
-        return () => of(page(all));
+        return (_courseId, query) => {
+            const items = all.filter(
+                (item) =>
+                    (!query.competencyIds?.length || item.competencies.some((competency) => query.competencyIds!.includes(competency.id))) &&
+                    (!query.lectureUnitIds?.length || query.lectureUnitIds.includes(item.lectureUnitId)),
+            );
+            return of({ ...page(items), competencies: page(all).competencies });
+        };
     }
 
     /** A lecture unit of the panel, with the given number of questions. */
     function lectureUnit(competencyId: number, lectureUnitId: number, name: string, questionCount = 1, lectureTitle?: string): PoolLectureUnit {
         return { competencyId, competencyTitle: `Competency ${competencyId}`, lectureUnitId, lectureUnitName: name, lectureTitle, excluded: false, questionCount };
+    }
+
+    /** Lets the translation of the names of the delete button's scope fill in its values, as the real translations do. */
+    function interpolateNames(): void {
+        vi.spyOn(TestBed.inject(TranslateService), 'instant').mockImplementation((key: string | string[], params?: object) => {
+            const values = (params ?? {}) as Record<string, unknown>;
+            switch (key) {
+                case 'artemisApp.hyperion.quizQuestionPool.filter.quoted':
+                    return `“${values['name']}”`;
+                case 'artemisApp.hyperion.quizQuestionPool.filter.or':
+                    return 'or';
+                case 'artemisApp.hyperion.quizQuestionPool.filter.competencyCount':
+                    return `any of ${values['count']} competencies`;
+                default:
+                    return key.toString();
+            }
+        });
     }
 
     /** Lets the status sentence fill in its numbers, as the real translations do. */
@@ -127,6 +170,9 @@ describe('QuizQuestionPoolComponent', () => {
 
     /** The progress of the default pool with the given changes, as a new object. */
     const progressWith = (changes: Partial<PoolProgress>): PoolProgress => ({ ...progress, ...changes });
+
+    /** The material of a course whose units with material a competency links, every one of them. */
+    const linkedMaterial: PoolSetupMaterial = { competencyCount: 2, unitsWithMaterial: 3, unlinkedUnits: [] };
 
     /** The given number of questions of the competency Arrays, with the ids 1 to count. */
     const arrayQuestions = (count: number): PoolQuestion[] => Array.from({ length: count }, (_, index) => question(index + 1, 9, 'Arrays'));
@@ -239,6 +285,7 @@ describe('QuizQuestionPoolComponent', () => {
         vi.spyOn(poolService, 'getSettings').mockReturnValue(of(settings));
         vi.spyOn(poolService, 'getPlan').mockReturnValue(of({ planned: 10, missing: 0 }));
         vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of([]));
+        vi.spyOn(poolService, 'getSetupMaterial').mockReturnValue(of(linkedMaterial));
         fixture = TestBed.createComponent(QuizQuestionPoolComponent);
         component = fixture.componentInstance;
         fixture.detectChanges();
@@ -418,7 +465,7 @@ describe('QuizQuestionPoolComponent', () => {
 
     it('should turn student practice on with its shared toggle without starting a build, confirm before turning it off and stay on when kept on', async () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(undefined));
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockImplementation((_courseId, enabled) => of({ ...settings, studentPracticeEnabled: enabled }));
         const overnight = vi.spyOn(poolService, 'updateOvernightGeneration');
         const build = vi.spyOn(poolService, 'startBuild');
         const confirmation = confirmations();
@@ -539,10 +586,29 @@ describe('QuizQuestionPoolComponent', () => {
         expect(access).not.toHaveBeenCalled();
     });
 
+    it('should take only whether practice is open or waits from the answer of a practice update', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const pending = new Subject<PoolSettings>();
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
+        component.setStudentPractice(true);
+        // a refresh reads the settings another instructor stored after the update was sent
+        component.settings.set({ ...settings, explanationsEnabled: true, singleChoiceQuestionsPerTenSlides: 30 });
+
+        pending.next({ ...settings, studentPracticeEnabled: false, openStudentPracticeWhenComplete: true });
+
+        expect(component.settings()).toEqual({
+            ...settings,
+            explanationsEnabled: true,
+            singleChoiceQuestionsPerTenSlides: 30,
+            studentPracticeEnabled: false,
+            openStudentPracticeWhenComplete: true,
+        });
+    });
+
     it('should keep course changes independent from a pending practice update', () => {
         const params = new Subject<Record<string, string>>();
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
-        const pending = new Subject<void>();
+        const pending = new Subject<PoolSettings>();
         const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
         params.next({ courseId: '1' });
         component.setStudentPractice(true);
@@ -551,22 +617,36 @@ describe('QuizQuestionPoolComponent', () => {
         expect(component.isSavingSettings()).toBe(true);
 
         params.next({ courseId: '2' });
-        pending.next();
+        pending.next({ ...settings, studentPracticeEnabled: true });
         expect(component.isSavingSettings()).toBe(false);
         expect(component.settings()?.studentPracticeEnabled).toBe(false);
     });
 
-    it('should group questions by lecture unit', () => {
+    it('should group questions by lecture unit and filter by the selected competency', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
 
-        expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { page: 0, size: 20 });
+        expect(component.competencyOptions()).toEqual([
+            { id: 9, title: 'Arrays' },
+            { id: 10, title: 'Loops' },
+        ]);
         expect(component.groups().map((unit) => [unit.id, unit.name, unit.questions.length])).toEqual([
             [90, 'Unit 9', 2],
             [100, 'Unit 10', 1],
         ]);
+
+        component.selectCompetencies([10]);
+        expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { competencyIds: [10], lectureUnitIds: [], page: 0, size: 20 });
+        expect(component.groups().map((unit) => unit.id)).toEqual([100]);
+
+        component.selectCompetencies([9, 10]);
+        expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { competencyIds: [9, 10], lectureUnitIds: [], page: 0, size: 20 });
+        expect(component.groups()).toHaveLength(2);
+
+        component.selectCompetencies([]);
+        expect(component.groups()).toHaveLength(2);
     });
 
-    it('should show every question collapsed at first and expand and collapse them all with one button in the toolbar of the list', () => {
+    it('should show every question collapsed at first and expand and collapse them all with one button beside the competency filter', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         fixture.detectChanges();
         const toolbar = byTestId('pool-list-toolbar');
@@ -576,6 +656,7 @@ describe('QuizQuestionPoolComponent', () => {
                 .queryAll(By.directive(QuizQuestionPoolItemListComponent))
                 .map((list) => [...(list.componentInstance as QuizQuestionPoolItemListComponent).collapsedIds()].sort());
 
+        expect(toolbar.querySelector('jhi-searchable-multi-select')).not.toBeNull();
         expect(toolbar.contains(toggleAll())).toBe(true);
         expect(collapsedIds()).toEqual([1, 2, 3]);
         expect(component.allQuestionsCollapsed()).toBe(true);
@@ -624,12 +705,15 @@ describe('QuizQuestionPoolComponent', () => {
         expect(collapsedIds()).toEqual([1, 2, 3]);
     });
 
-    it('should collapse questions loaded later until expand all is chosen', () => {
+    it('should collapse questions loaded later until expand all is chosen and offer the button even without a competency filter', () => {
         const all = [question(1, 9, 'Arrays'), question(2, 9, 'Arrays')];
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         vi.spyOn(poolService, 'getQuestions').mockImplementation(pagesOf(all));
         component.refresh();
         fixture.detectChanges();
+
+        expect(component.competencyOptions()).toHaveLength(1);
+        expect(element('#pool-competency-filter')).toBeNull();
 
         all.push(question(4, 9, 'Arrays'));
         component.refresh();
@@ -692,6 +776,96 @@ describe('QuizQuestionPoolComponent', () => {
         expect(row.classList).not.toContain('xl:grid-cols-[minmax(0,3fr)_minmax(max-content,2fr)]');
     });
 
+    it('should keep the old list, dimmed, until the list of the new filters arrives, ignore an older answer and append nothing to the old list', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const all = arrayQuestions(60);
+        const filteredPage = new Subject<PoolQuestionPage>();
+        const staleList = new Subject<PoolQuestionPage>();
+        let answerSlowly = false;
+        const listSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation((courseId, listQuery) => {
+            if (listQuery.competencyIds?.includes(10)) {
+                return filteredPage;
+            }
+            return answerSlowly ? staleList : pagedOf(all)(courseId, listQuery);
+        });
+        component.refresh();
+        component.loadMoreQuestions();
+        expect(component.questions()).toHaveLength(40);
+        const list = () => byTestId('pool-question-list');
+        const loadedIds = () => component.questions().map((item) => item.id);
+        const oldIds = all.slice(0, 40).map((item) => item.id);
+        // A refresh with the old filters is still pending when the filters change.
+        answerSlowly = true;
+        component.refresh();
+
+        component.selectCompetencies([10]);
+        fixture.detectChanges();
+
+        expect(loadedIds()).toEqual(oldIds);
+        expect(component.pendingFilterChange()).toBeDefined();
+        expect(list().getAttribute('aria-busy')).toBe('true');
+        expect(list().classList).toContain('opacity-50');
+        const callsBefore = listSpy.mock.calls.length;
+        component.loadMoreQuestions();
+        expect(listSpy.mock.calls).toHaveLength(callsBefore);
+
+        staleList.next(page(all.slice(40, 60), all.length));
+        staleList.complete();
+        expect(loadedIds()).toEqual(oldIds);
+        expect(component.pendingFilterChange()).toBeDefined();
+
+        filteredPage.next(
+            page(
+                all.slice(0, 20).map((item) => ({ ...item, competencies: [{ id: 10, title: 'Loops' }] })),
+                60,
+            ),
+        );
+        filteredPage.complete();
+        fixture.detectChanges();
+
+        expect(component.questions()).toHaveLength(20);
+        expect(component.pendingFilterChange()).toBeUndefined();
+        expect(list().getAttribute('aria-busy')).toBe('false');
+        expect(list().classList).not.toContain('opacity-50');
+        component.loadMoreQuestions();
+        expect(listSpy.mock.calls.at(-1)).toEqual([1, { competencyIds: [10], lectureUnitIds: [], page: 1, size: 20 }]);
+    });
+
+    it('should send the selected competencies and lecture units with the next page and with the refresh while a build runs', () => {
+        setupWithBuilds();
+        const listSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation(pagedOf(arrayQuestions(30)));
+        vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of([lectureUnit(9, 90, 'Unit 9', 30)]));
+        component.refresh();
+        component.selectCompetencies([9]);
+        component.selectLectureUnits([90]);
+        expect(component.questions()).toHaveLength(20);
+
+        component.loadMoreQuestions();
+
+        expect(listSpy).toHaveBeenLastCalledWith(1, { competencyIds: [9], lectureUnitIds: [90], page: 1, size: 20 });
+        expect(component.questions()).toHaveLength(30);
+
+        vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
+        component.startBuild();
+        listSpy.mockClear();
+        vi.advanceTimersByTime(3000);
+
+        expect(listSpy).toHaveBeenCalledExactlyOnceWith(1, { competencyIds: [9], lectureUnitIds: [90], page: 0, size: 40 });
+        expect(component.questions()).toHaveLength(30);
+    });
+
+    it('should drop the old list when the list of the new filters cannot be loaded', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(alertService, 'error');
+        vi.spyOn(poolService, 'getQuestions').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+        component.selectCompetencies([10]);
+
+        expect(component.questions()).toEqual([]);
+        expect(component.pendingFilterChange()).toBeUndefined();
+        expect(alertService.error).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.errors.loadFailed');
+    });
+
     it('should load the next page on request and append it', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const all = Array.from({ length: 250 }, (_, index) => question(index + 1, 9, 'Arrays'));
@@ -705,7 +879,7 @@ describe('QuizQuestionPoolComponent', () => {
 
         component.loadMoreQuestions();
 
-        expect(listSpy.mock.calls.at(-1)).toEqual([1, { page: 1, size: 20 }]);
+        expect(listSpy.mock.calls.at(-1)).toEqual([1, { competencyIds: [], lectureUnitIds: [], page: 1, size: 20 }]);
         expect(component.questions()).toHaveLength(40);
         expect(component.questions().at(-1)?.id).toBe(40);
         expect(component.remainingQuestions()).toBe(210);
@@ -717,9 +891,10 @@ describe('QuizQuestionPoolComponent', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params.asObservable());
         const progressSpy = vi.spyOn(poolService, 'getProgress').mockReturnValue(of({ ...progress, running: true }));
         params.next({ courseId: '1' });
+        component.selectCompetencies([9]);
         component.openSettingsDialog();
         expect(component.courseId()).toBe(1);
-        expect(component.questions()).toHaveLength(3);
+        expect(component.questions()).toHaveLength(2);
         expect(component.isRunning()).toBe(true);
         const pollsOfFirstCourse = progressSpy.mock.calls.filter((call) => call[0] === 1).length;
 
@@ -730,10 +905,29 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(component.courseId()).toBe(2);
         expect(component.questions()).toEqual([]);
+        expect(component.selectedCompetencyIds()).toEqual([]);
         expect(component.settingsDialogVisible()).toBe(false);
         expect(component.isRunning()).toBe(false);
         expect(progressSpy.mock.calls.filter((call) => call[0] === 1)).toHaveLength(pollsOfFirstCourse);
         expect(progressSpy).toHaveBeenCalledWith(2);
+    });
+
+    it('should ignore a question list requested during an earlier visit of the same course', () => {
+        const params = new Subject<Record<string, string>>();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params.asObservable());
+        const earlier = new Subject<PoolQuestionPage>();
+        const getQuestions = vi.spyOn(poolService, 'getQuestions').mockReturnValue(earlier.asObservable());
+        params.next({ courseId: '1' });
+        component.selectCompetencies([9]);
+        getQuestions.mockReturnValue(new Subject<PoolQuestionPage>().asObservable());
+
+        params.next({ courseId: '2' });
+        params.next({ courseId: '1' });
+        // the list of the competency filter of the earlier visit arrives while the course is shown again without filters
+        earlier.next(page([question(1, 9, 'Arrays'), question(2, 9, 'Arrays')]));
+
+        expect(component.questions()).toEqual([]);
+        expect(component.totalQuestionCount()).toBe(0);
     });
 
     it('should drop a draw started during an earlier visit of the same course', () => {
@@ -904,7 +1098,7 @@ describe('QuizQuestionPoolComponent', () => {
             1,
         );
         vi.advanceTimersByTime(3000);
-        expect(listSpy).toHaveBeenLastCalledWith(1, { page: 0, size: 40 });
+        expect(listSpy).toHaveBeenLastCalledWith(1, { competencyIds: [], lectureUnitIds: [], page: 0, size: 40 });
         expect(component.questions().map((item) => item.id)).not.toContain(5);
         expect(component.questions().map((item) => item.id)).toContain(20);
     });
@@ -1207,11 +1401,15 @@ describe('QuizQuestionPoolComponent', () => {
         expect(card.textContent).toContain('artemisApp.hyperion.quizQuestionPool.progress.idle');
     });
 
-    it('sets up an empty course with its saved generation parameters, starts the first build and opens practice', () => {
+    it('sets up an empty course with its saved generation parameters, starts the first build and opens practice only once the pool is complete', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const overnight = vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
-        const pending = new Subject<void>();
+        const pending = new Subject<PoolSettings>();
+        // Without a question in use, the server lets practice wait for the first complete pool.
         const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
+        const waiting = { ...settings, openStudentPracticeWhenComplete: true, poolGenerationEnabled: true };
+        // The page reads the stored settings again once the build it polls has ended.
+        vi.mocked(poolService.getSettings).mockReturnValue(of(waiting));
         const saveParameters = vi.spyOn(poolService, 'updateSettings');
         const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 24 }));
         component.progress.set(progressWith({ total: 0 }));
@@ -1226,19 +1424,128 @@ describe('QuizQuestionPoolComponent', () => {
         byTestId('pool-setup-button').click();
         component.setupSmartQuizzes();
         expect(overnight).toHaveBeenCalledExactlyOnceWith(1, true);
-        expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, true, true);
         expect(build).not.toHaveBeenCalled();
-        pending.next();
+        pending.next(waiting);
         pending.complete();
         fixture.detectChanges();
 
         expect(build).toHaveBeenCalledExactlyOnceWith(1);
-        expect(component.settings()).toEqual({ ...settings, studentPracticeEnabled: true, poolGenerationEnabled: true });
+        expect(component.settings()).toEqual(waiting);
         expect(saveParameters).not.toHaveBeenCalled();
         expect(byTestId('pool-setup')).toBeNull();
     });
 
-    it('offers only setup and the generation settings before setup, without separate switches or a one-time build, and says what setup does', () => {
+    it('should keep the settings a refresh read during setup and take only the course options from what setup stored', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
+        const stored = { ...settings, singleChoiceQuestionsPerTenSlides: 10, openStudentPracticeWhenComplete: true, poolGenerationEnabled: true };
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(stored));
+        const build = new Subject<{ started: boolean; enqueued: number }>();
+        vi.spyOn(poolService, 'startBuild').mockReturnValue(build);
+        component.progress.set(progressWith({ total: 0 }));
+        component.plan.set({ planned: 24, missing: 24 });
+        fixture.detectChanges();
+
+        component.setupSmartQuizzes();
+        // a refresh reads the settings after setup stored the course options and before the build answers; a later read is still under way
+        const refreshed = { ...stored, singleChoiceQuestionsPerTenSlides: 30 };
+        vi.mocked(poolService.getSettings).mockReturnValue(new Subject<PoolSettings>());
+        component.settings.set(refreshed);
+        build.next({ started: true, enqueued: 24 });
+        build.complete();
+
+        expect(component.settings()).toEqual(refreshed);
+    });
+
+    it('should keep the course options a refresh read after setup stored them, such as overnight generation another instructor turned off', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
+        const stored = { ...settings, openStudentPracticeWhenComplete: true, poolGenerationEnabled: true };
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(stored));
+        const build = new Subject<{ started: boolean; enqueued: number }>();
+        vi.spyOn(poolService, 'startBuild').mockReturnValue(build);
+        component.progress.set(progressWith({ total: 0 }));
+        component.plan.set({ planned: 24, missing: 24 });
+        fixture.detectChanges();
+
+        component.setupSmartQuizzes();
+        const turnedOff = { ...stored, poolGenerationEnabled: false };
+        vi.mocked(poolService.getSettings).mockReturnValue(of(turnedOff));
+        component.refresh();
+        build.next({ started: true, enqueued: 24 });
+        build.complete();
+
+        expect(component.settings()).toEqual(turnedOff);
+    });
+
+    it('should take the course options setup stored when a refresh read after them fails', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
+        const stored = { ...settings, openStudentPracticeWhenComplete: true, poolGenerationEnabled: true };
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(stored));
+        const build = new Subject<{ started: boolean; enqueued: number }>();
+        vi.spyOn(poolService, 'startBuild').mockReturnValue(build);
+        component.progress.set(progressWith({ total: 0 }));
+        component.plan.set({ planned: 24, missing: 24 });
+        fixture.detectChanges();
+
+        component.setupSmartQuizzes();
+        vi.mocked(poolService.getSettings).mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        component.refresh();
+        build.next({ started: true, enqueued: 24 });
+        build.complete();
+
+        expect(component.settings()?.poolGenerationEnabled).toBe(true);
+        expect(component.settings()?.openStudentPracticeWhenComplete).toBe(true);
+    });
+
+    it('should show practice that the server lets wait for the first complete pool as enabled with a note, and stop waiting without asking when it is turned off', async () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const waiting = { ...settings, openStudentPracticeWhenComplete: true };
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValueOnce(of(waiting)).mockReturnValueOnce(of(settings));
+        const note = () => byTestId('pool-student-practice-pending');
+        await fixture.whenStable();
+
+        pressToggle('pool-student-practice-toggle', 'enable');
+
+        expect(component.settings()).toEqual(waiting);
+        expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
+        expect(note().textContent).toContain('artemisApp.hyperion.quizQuestionPool.access.opensWhenComplete');
+
+        // the settings read again show that practice still waits
+        vi.mocked(poolService.getSettings).mockReturnValue(of(waiting));
+        pressToggle('pool-student-practice-toggle', 'disable');
+
+        expect(confirmations().request(undefined)).toBeUndefined();
+        expect(access).toHaveBeenLastCalledWith(1, false);
+        expect(component.settings()).toEqual(settings);
+        expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(false);
+        expect(note()).toBeNull();
+
+        component.settings.set({ ...settings, studentPracticeEnabled: true });
+        fixture.detectChanges();
+
+        expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
+        expect(note()).toBeNull();
+    });
+
+    it('should ask before turning off practice shown as waiting that a build opened since the settings were read', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(settings));
+        component.settings.set({ ...settings, openStudentPracticeWhenComplete: true });
+        const opened = { ...settings, studentPracticeEnabled: true };
+        vi.mocked(poolService.getSettings).mockReturnValue(of(opened));
+
+        component.setStudentPractice(false);
+
+        expect(component.settings()).toEqual(opened);
+        expect(access).not.toHaveBeenCalled();
+        acceptConfirmation();
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, false);
+    });
+
+    it('offers only setup and the generation settings before setup, without separate switches or a one-time build, and says that setup opens practice once the pool is complete', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         showEmptyCourse();
         fixture.detectChanges();
@@ -1250,6 +1557,81 @@ describe('QuizQuestionPoolComponent', () => {
         expect(byTestId('pool-course-access')).toBeNull();
         expect(element('jhi-enabled-toggle')).toBeNull();
         expect(byTestId('pool-setup').textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.effects');
+    });
+
+    describe('student practice while only reviewed questions are used', () => {
+        it('should neither show a stored request to open practice as waiting nor explain it, since no build opens practice then', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            component.settings.set({ ...settings, openStudentPracticeWhenComplete: true, onlyReviewedQuestions: true });
+            fixture.detectChanges();
+
+            expect(component.practiceWaitsForPool()).toBe(false);
+            expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(false);
+            expect(byTestId('pool-student-practice-pending')).toBeNull();
+
+            // once the course uses every question again, the stored request waits for the first complete pool as before
+            component.settings.set({ ...settings, openStudentPracticeWhenComplete: true });
+            fixture.detectChanges();
+
+            expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
+            expect(byTestId('pool-student-practice-pending')).not.toBeNull();
+        });
+
+        it('should open practice by hand at once, also while a stored request would otherwise show it as waiting', async () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of({ ...settings, onlyReviewedQuestions: true, studentPracticeEnabled: true }));
+            component.settings.set({ ...settings, openStudentPracticeWhenComplete: true, onlyReviewedQuestions: true });
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            pressToggle('pool-student-practice-toggle', 'enable');
+
+            expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+            expect(component.settings()?.studentPracticeEnabled).toBe(true);
+            expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
+            expect(byTestId('pool-student-practice-pending')).toBeNull();
+        });
+
+        it('should not load the settings again when a build ends, since no build opens practice then', () => {
+            setupWithBuilds();
+            component.settings.set({ ...settings, openStudentPracticeWhenComplete: true, onlyReviewedQuestions: true });
+            const progressSpy = vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
+            component.startBuild();
+            vi.advanceTimersByTime(3000);
+            vi.mocked(poolService.getSettings).mockClear();
+
+            progressSpy.mockReturnValue(of(progress));
+            vi.advanceTimersByTime(3000);
+
+            expect(poolService.getSettings).not.toHaveBeenCalled();
+            expect(component.settings()?.studentPracticeEnabled).toBe(false);
+        });
+
+        it('should say before setup that practice does not open by itself', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            showEmptyCourse();
+            component.settings.set({ ...settings, onlyReviewedQuestions: true });
+            fixture.detectChanges();
+
+            expect(byTestId('pool-setup-effects').textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.effectsOnlyReviewed');
+        });
+    });
+
+    it('loads the settings again when a build ends while practice waits for the first complete pool, so that the opened practice shows', () => {
+        setupWithBuilds();
+        component.settings.set({ ...settings, openStudentPracticeWhenComplete: true });
+        const progressSpy = vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
+        component.startBuild();
+        vi.advanceTimersByTime(3000);
+        vi.mocked(poolService.getSettings).mockClear();
+        vi.mocked(poolService.getSettings).mockReturnValue(of({ ...settings, studentPracticeEnabled: true }));
+
+        progressSpy.mockReturnValue(of(progress));
+        vi.advanceTimersByTime(3000);
+
+        expect(poolService.getSettings).toHaveBeenCalledExactlyOnceWith(1);
+        expect(component.settings()?.studentPracticeEnabled).toBe(true);
+        expect(component.settings()?.openStudentPracticeWhenComplete).toBe(false);
     });
 
     it('keeps the ordinary build controls for a pool that was built before and is empty again', () => {
@@ -1279,6 +1661,200 @@ describe('QuizQuestionPoolComponent', () => {
         fixture.detectChanges();
         expect(button.disabled).toBe(false);
         expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-estimate"]').textContent.trim()).toBe('6');
+    });
+
+    describe('setup card', () => {
+        const unit = (id: number, atlasReadable = true): PoolUnlinkedUnit => ({ lectureUnitId: id, name: `Unit ${id}`, lectureTitle: 'Lecture', atlasReadable });
+        const withoutCompetencies: PoolSetupMaterial = { competencyCount: 0, unitsWithMaterial: 3, unlinkedUnits: [unit(41), unit(42), unit(43, false)] };
+        const partlyUnlinked: PoolSetupMaterial = { competencyCount: 2, unitsWithMaterial: 5, unlinkedUnits: [unit(41), unit(42, false)] };
+        const success: CompetencyOrchestrationResultDTO = { status: CompetencyOrchestrationStatus.Success };
+
+        /** Shows the setup card of a course with the given material and plan, with Atlas's AI features available or not. */
+        function showSetup(material: PoolSetupMaterial, options: { atlas?: boolean; missing?: number; agentToggle?: boolean } = {}): void {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            const atlas = options.atlas ?? false;
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockImplementation(
+                (feature) => atlas && (feature === MODULE_FEATURE_ATLAS || feature === MODULE_FEATURE_ATLASLLM),
+            );
+            TestBed.inject(FeatureToggleService).initializeFeatureToggles(options.agentToggle === false ? [] : [FeatureToggle.AtlasAgent]);
+            component.progress.set(progressWith({ total: 0 }));
+            const missing = options.missing ?? 0;
+            component.plan.set({ planned: missing, missing });
+            component.setupMaterial.set(material);
+            fixture.detectChanges();
+        }
+
+        const text = (testId: string): string => byTestId(testId)?.textContent ?? '';
+
+        it('keeps the general message and the link to the lectures when no lecture unit has material', () => {
+            showSetup({ competencyCount: 2, unitsWithMaterial: 0, unlinkedUnits: [] }, { atlas: true });
+
+            expect(component.setupGap()).toBe('noMaterial');
+            expect(text('pool-setup-no-material')).toContain('artemisApp.hyperion.quizQuestionPool.setup.noMaterial');
+            expect(element('[data-testid="pool-setup-no-material"] a').getAttribute('href')).toBe('/course-management/1/lectures');
+            expect(byTestId('pool-setup-link-units')).toBeNull();
+        });
+
+        it('asks for competencies when units have material but the course has none, and links to competency management', () => {
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+            showSetup(withoutCompetencies);
+
+            expect(component.setupGap()).toBe('noCompetencies');
+            expect(text('pool-setup-gap')).toContain('artemisApp.hyperion.quizQuestionPool.setup.noCompetencies');
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.noCompetencies', { count: 3 });
+            expect(byTestId('pool-setup-create-competencies').getAttribute('href')).toBe('/course-management/1/competency-management');
+            expect(byTestId('pool-setup-link-lectures')).toBeNull();
+            expect(byTestId('pool-setup-link-atlas')).toBeNull();
+            expect(byTestId('pool-setup-no-material')).toBeNull();
+        });
+
+        it('names the units no competency links and links to the lectures when the course has competencies', () => {
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+            showSetup(partlyUnlinked);
+
+            expect(component.setupGap()).toBe('unlinkedUnits');
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits', { count: 2 });
+            expect(byTestId('pool-setup-link-lectures').getAttribute('href')).toBe('/course-management/1/lectures');
+            expect(byTestId('pool-setup-create-competencies')).toBeNull();
+        });
+
+        it('names the units no competency links next to the estimate when the linked ones give the pool questions', () => {
+            showSetup(partlyUnlinked, { missing: 12 });
+
+            expect(text('pool-setup-estimate')).toContain('12');
+            expect(text('pool-setup-gap')).toContain('artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits');
+            expect(byTestId('pool-setup-link-lectures')).not.toBeNull();
+        });
+
+        it.each([
+            ['no competencies', withoutCompetencies, 1],
+            ['unlinked units', partlyUnlinked, 1],
+        ])('offers one button that links with Atlas instead of the manual one when Atlas can link (%s)', (_case, material, unreadable) => {
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+            showSetup(material, { atlas: true });
+
+            expect(byTestId('pool-setup-link-atlas').textContent).toContain('artemisApp.hyperion.quizQuestionPool.setup.linkWithAtlas');
+            expect(byTestId('pool-setup-create-competencies')).toBeNull();
+            expect(byTestId('pool-setup-link-lectures')).toBeNull();
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasUnreadable', { count: unreadable });
+        });
+
+        it.each([
+            ['without the Atlas module features', { atlas: false }],
+            ['while the AtlasAgent toggle is off', { atlas: true, agentToggle: false }],
+        ])('offers the manual button %s', (_case, options) => {
+            showSetup(withoutCompetencies, options);
+
+            expect(byTestId('pool-setup-link-atlas')).toBeNull();
+            expect(byTestId('pool-setup-create-competencies')).not.toBeNull();
+        });
+
+        it('offers the manual button when Atlas could read none of the unlinked units', () => {
+            showSetup({ competencyCount: 2, unitsWithMaterial: 4, unlinkedUnits: [unit(42, false)] }, { atlas: true });
+
+            expect(byTestId('pool-setup-link-atlas')).toBeNull();
+            expect(byTestId('pool-setup-atlas-unreadable')).toBeNull();
+            expect(byTestId('pool-setup-link-lectures')).not.toBeNull();
+        });
+
+        it('links the units one after another with progress, counts a failed run, and reloads the material, the plan and the lecture units afterwards', () => {
+            const material: PoolSetupMaterial = { competencyCount: 0, unitsWithMaterial: 3, unlinkedUnits: [unit(41), unit(42), unit(43)] };
+            showSetup(material, { atlas: true });
+            const runs = new Map<number, Subject<CompetencyOrchestrationResultDTO>>([41, 42, 43].map((id) => [id, new Subject<CompetencyOrchestrationResultDTO>()]));
+            const link = vi.spyOn(poolService, 'linkWithAtlas').mockImplementation((id) => runs.get(id)!.asObservable());
+            // afterwards a competency links the first and the last unit; the run on the second one failed
+            vi.mocked(poolService.getSetupMaterial).mockReturnValue(of({ competencyCount: 2, unitsWithMaterial: 3, unlinkedUnits: [unit(42)] }));
+            vi.mocked(poolService.getPlan).mockReturnValue(of({ planned: 20, missing: 20 }));
+            const planReads = vi.mocked(poolService.getPlan).mock.calls.length;
+            const unitReads = vi.mocked(poolService.getLectureUnits).mock.calls.length;
+            const translate = vi.spyOn(MockTranslateService.prototype, 'get');
+
+            byTestId<HTMLButtonElement>('pool-setup-link-atlas').click();
+            fixture.detectChanges();
+
+            expect(link).toHaveBeenCalledExactlyOnceWith(41);
+            expect(component.atlasLinking()).toEqual({ current: 1, total: 3 });
+            expect(text('pool-setup-atlas-progress')).toContain('artemisApp.hyperion.quizQuestionPool.setup.atlasProgress');
+            expect(translate).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.atlasProgress', { current: 1, total: 3 });
+            expect(byTestId('pool-setup-link-atlas')).toBeNull();
+            expect(byTestId<HTMLButtonElement>('pool-setup-button').disabled).toBe(true);
+
+            runs.get(41)!.next(success);
+            runs.get(41)!.complete();
+            expect(link).toHaveBeenLastCalledWith(42);
+            expect(component.atlasLinking()).toEqual({ current: 2, total: 3 });
+
+            runs.get(42)!.error(new HttpErrorResponse({ status: 502 }));
+            expect(link).toHaveBeenLastCalledWith(43);
+            runs.get(43)!.next(success);
+            runs.get(43)!.complete();
+            fixture.detectChanges();
+
+            expect(component.atlasLinking()).toBeUndefined();
+            expect(component.atlasLinkResult()).toEqual({ total: 3, linked: 2, failed: 1 });
+            expect(text('pool-setup-atlas-result')).toContain('artemisApp.hyperion.quizQuestionPool.setup.atlasFailed');
+            expect(element('[data-testid="pool-setup-review-competencies"]').getAttribute('href')).toBe('/course-management/1/competency-management');
+            expect(vi.mocked(poolService.getPlan).mock.calls.length).toBe(planReads + 1);
+            expect(vi.mocked(poolService.getLectureUnits).mock.calls.length).toBe(unitReads + 1);
+            expect(text('pool-setup-estimate')).toContain('20');
+            // the unit still unlinked stays named, and Atlas can be tried on it again
+            expect(text('pool-setup-gap')).toContain('artemisApp.hyperion.quizQuestionPool.setup.unlinkedUnits');
+            expect(byTestId('pool-setup-link-atlas')).not.toBeNull();
+            expect(byTestId<HTMLButtonElement>('pool-setup-button').disabled).toBe(false);
+        });
+
+        it('stops after the current unit when another course is shown, leaving the other units unlinked', () => {
+            const params = new Subject<Record<string, string>>();
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
+            params.next({ courseId: '1' });
+            vi.spyOn(TestBed.inject(ProfileService), 'isModuleFeatureActive').mockReturnValue(true);
+            TestBed.inject(FeatureToggleService).initializeFeatureToggles([FeatureToggle.AtlasAgent]);
+            component.progress.set(progressWith({ total: 0 }));
+            component.plan.set({ planned: 0, missing: 0 });
+            component.setupMaterial.set(withoutCompetencies);
+            const run = new Subject<CompetencyOrchestrationResultDTO>();
+            const link = vi.spyOn(poolService, 'linkWithAtlas').mockReturnValue(run.asObservable());
+
+            component.linkWithAtlas();
+            params.next({ courseId: '2' });
+            run.next(success);
+            run.complete();
+
+            expect(link).toHaveBeenCalledExactlyOnceWith(41);
+            expect(component.atlasLinking()).toBeUndefined();
+            expect(component.atlasLinkResult()).toBeUndefined();
+        });
+
+        it('reads the material once while the course needs setup, and only for instructors', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            const reads = vi.mocked(poolService.getSetupMaterial);
+            reads.mockClear();
+            vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ total: 0 })));
+
+            component.refresh();
+            component.refresh();
+
+            expect(reads).toHaveBeenCalledExactlyOnceWith(1);
+            expect(component.setupMaterial()).toEqual(linkedMaterial);
+            expect(component.setupGap()).toBeUndefined();
+        });
+
+        it('does not read the material for an editor', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ total: 0 })));
+
+            component.refresh();
+
+            expect(poolService.getSetupMaterial).not.toHaveBeenCalled();
+        });
+
+        it('does not read the material for a course that does not need setup', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+
+            component.refresh();
+
+            expect(poolService.getSetupMaterial).not.toHaveBeenCalled();
+        });
     });
 
     it('distinguishes an unavailable plan from an empty plan, retries, and leaves setup to instructors', () => {
@@ -1313,10 +1889,10 @@ describe('QuizQuestionPoolComponent', () => {
         vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
         vi.spyOn(poolService, 'updateStudentPracticeAccess')
             .mockReturnValueOnce(throwError(() => new Error('offline')))
-            .mockReturnValue(of(undefined));
+            .mockReturnValue(of({ ...settings, poolGenerationEnabled: true, openStudentPracticeWhenComplete: true }));
         vi.mocked(poolService.getSettings)
             .mockReturnValueOnce(of({ ...settings, poolGenerationEnabled: true }))
-            .mockReturnValue(of({ ...settings, poolGenerationEnabled: true, studentPracticeEnabled: true }));
+            .mockReturnValue(of({ ...settings, poolGenerationEnabled: true, openStudentPracticeWhenComplete: true }));
         const build = vi
             .spyOn(poolService, 'startBuild')
             .mockReturnValueOnce(throwError(() => new Error('unavailable')))
@@ -1343,13 +1919,13 @@ describe('QuizQuestionPoolComponent', () => {
         component.plan.set({ planned: 12, missing: 12 });
         const pending = new Subject<void>();
         vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(pending);
-        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(undefined));
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of({ ...settings, openStudentPracticeWhenComplete: true }));
         const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
         component.setupSmartQuizzes();
         params.next({ courseId: '2' });
         pending.next();
         pending.complete();
-        expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, true, true);
         expect(build).toHaveBeenCalledExactlyOnceWith(1);
         expect(component.settings()).toEqual(settings);
         expect(component.isStartingBuild()).toBe(false);
@@ -1719,6 +2295,96 @@ describe('QuizQuestionPoolComponent', () => {
         expect(warningSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.deleteCourseChanged');
     });
 
+    it('should show a question as the editor saved it and keep it against a list response requested before', () => {
+        setup({ isAtLeastEditor: true });
+        const pendingList = new Subject<PoolQuestionPage>();
+        vi.spyOn(poolService, 'getQuestions').mockReturnValue(pendingList.asObservable());
+        component.refresh();
+        const successSpy = vi.spyOn(alertService, 'success');
+        const edited: PoolQuestion = { ...question(2, 9, 'Arrays'), editedAt: '2026-12-06T12:00:00Z' };
+
+        component.applyEditedQuestion(edited);
+        pendingList.next(page(questions()));
+
+        expect(component.questions().find((item) => item.id === 2)!.editedAt).toBe('2026-12-06T12:00:00Z');
+        expect(successSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.edit.saved');
+    });
+
+    it('should revert an edited question after the editor confirms', () => {
+        setup({ isAtLeastEditor: true });
+        vi.spyOn(alertService, 'success');
+        const revertSpy = vi.spyOn(poolService, 'revertQuestion').mockReturnValue(of(question(2, 9, 'Arrays')));
+        component.applyEditedQuestion({ ...question(2, 9, 'Arrays'), editedAt: '2026-12-06T12:00:00Z' });
+
+        component.confirmRevertQuestion(2);
+        expect(revertSpy).not.toHaveBeenCalled();
+        acceptConfirmation();
+
+        expect(revertSpy).toHaveBeenCalledWith(1, 2, 2);
+        expect(component.questions().find((item) => item.id === 2)!.editedAt).toBeUndefined();
+        expect(alertService.success).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.edit.reverted');
+    });
+
+    it('should revert the version of the question shown when the editor asked, so the server refuses a revert of an edit saved meanwhile', () => {
+        setup({ isAtLeastEditor: true });
+        const revertSpy = vi.spyOn(poolService, 'revertQuestion').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+        component.applyEditedQuestion({ ...question(2, 9, 'Arrays'), editedAt: '2026-12-06T12:00:00Z' });
+
+        component.confirmRevertQuestion(2);
+        // another editor saved a newer edit, which a refresh shows while the confirmation is open
+        component.applyEditedQuestion({ ...question(2, 9, 'Arrays, edited elsewhere'), editedAt: '2026-12-06T13:00:00Z', version: 3 });
+        acceptConfirmation();
+
+        expect(revertSpy).toHaveBeenCalledWith(1, 2, 2);
+    });
+
+    it('should load the questions again when an exclusion answers with an earlier version than the page shows', () => {
+        setup({ isAtLeastEditor: true });
+        // another editor saved version 3, which a refresh shows before the exclusion, stored on version 3, answers with version 2
+        const later: PoolQuestion = { ...question(2, 9, 'Arrays, edited elsewhere'), version: 3 };
+        const getQuestions = vi.spyOn(poolService, 'getQuestions').mockReturnValue(of(page(questions().map((item) => (item.id === 2 ? later : item)))));
+        component.refresh();
+        const requests = getQuestions.mock.calls.length;
+        vi.spyOn(poolService, 'review').mockReturnValue(of({ ...question(2, 9, 'Arrays'), reviewState: 'EXCLUDED' as const }));
+
+        component.review({ questionId: 2, reviewState: 'EXCLUDED' });
+
+        expect(component.questions().find((item) => item.id === 2)?.version).toBe(3);
+        expect(getQuestions.mock.calls.length).toBeGreaterThan(requests);
+    });
+
+    it('should keep a later version a refresh showed when the response of an earlier edit or revert of the question arrives', () => {
+        setup({ isAtLeastEditor: true });
+        const pendingRevert = new Subject<PoolQuestion>();
+        vi.spyOn(poolService, 'revertQuestion').mockReturnValue(pendingRevert);
+        component.confirmRevertQuestion(2);
+        acceptConfirmation();
+        // another editor saved version 4, which a refresh shows before the responses of this page's earlier edit and revert arrive
+        const later: PoolQuestion = { ...question(2, 9, 'Arrays, edited elsewhere'), editedAt: '2026-12-06T13:00:00Z', version: 4 };
+        vi.spyOn(poolService, 'getQuestions').mockReturnValue(of(page(questions().map((item) => (item.id === 2 ? later : item)))));
+        component.refresh();
+
+        component.applyEditedQuestion({ ...question(2, 9, 'Arrays'), editedAt: '2026-12-06T12:00:00Z', version: 3 });
+        pendingRevert.next({ ...question(2, 9, 'Arrays'), version: 3 });
+
+        expect(component.questions().find((item) => item.id === 2)).toEqual(later);
+    });
+
+    it.each([
+        [new HttpErrorResponse({ status: 400, error: { errorKey: 'notEdited' } }), 'artemisApp.hyperion.quizQuestionPool.edit.errors.notEdited'],
+        [new HttpErrorResponse({ status: 409 }), 'artemisApp.hyperion.quizQuestionPool.edit.errors.conflict'],
+        [new HttpErrorResponse({ status: 500 }), 'artemisApp.hyperion.quizQuestionPool.edit.errors.revertFailed'],
+    ])('should explain a refused revert (%#) with %s', (refusal, key) => {
+        setup({ isAtLeastEditor: true });
+        vi.spyOn(alertService, 'error');
+        vi.spyOn(poolService, 'revertQuestion').mockReturnValue(throwError(() => refusal));
+
+        component.confirmRevertQuestion(2);
+        acceptConfirmation();
+
+        expect(alertService.error).toHaveBeenCalledWith(key);
+    });
+
     it('should explain a refused deletion while a build runs', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         vi.spyOn(poolService, 'deleteQuestion').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
@@ -1736,6 +2402,187 @@ describe('QuizQuestionPoolComponent', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="pool-delete-questions"]')).toBeNull();
+    });
+
+    it('should drop a selected competency that has no questions left and keep the others', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'getQuestions').mockImplementation(pagesOf([question(3, 10, 'Loops')]));
+
+        component.selectCompetencies([9, 10]);
+        expect(component.selectedCompetencyIds()).toEqual([10]);
+
+        component.selectCompetencies([9]);
+        expect(component.selectedCompetencyIds()).toEqual([]);
+        expect(component.questions().map((item) => item.id)).toEqual([3]);
+    });
+
+    describe('reviewed mark', () => {
+        const reviewed = (): PoolQuestion => ({ ...question(1, 9, 'Arrays'), reviewedAt: '2026-12-08T10:30:00Z', reviewerName: 'Ada Lovelace' });
+
+        it('should mark a question as reviewed on the version shown, keep it busy meanwhile and show the stored question', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            const pending = new Subject<PoolQuestion>();
+            const markSpy = vi.spyOn(poolService, 'markReviewed').mockReturnValue(pending.asObservable());
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(markSpy).toHaveBeenCalledWith(1, 1, true, 2);
+            expect(component.busyQuestionIds().has(1)).toBe(true);
+            // a second click while the first one is saved sends nothing
+            component.markReviewed({ questionId: 1, reviewed: false, version: 2 });
+            expect(markSpy).toHaveBeenCalledOnce();
+
+            pending.next(reviewed());
+            pending.complete();
+
+            expect(component.questions().find((item) => item.id === 1)).toEqual(reviewed());
+            expect(component.busyQuestionIds().has(1)).toBe(false);
+        });
+
+        it('should reload the slide coverage after a review unless the course uses every question', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(of(reviewed()));
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+
+            // the course uses every question, so a review leaves the questions in use and their coverage as they are
+            let unitCallsBefore = unitsSpy.mock.calls.length;
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore);
+
+            component.settings.set({ ...settings, onlyReviewedQuestions: true });
+            unitCallsBefore = unitsSpy.mock.calls.length;
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+        });
+
+        it('should reload the slide coverage after a review for an editor, who does not read the settings', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(of(reviewed()));
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            const unitCallsBefore = unitsSpy.mock.calls.length;
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+        });
+
+        it('should explain a mark refused because the question changed meanwhile and load the questions again', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+            const errorSpy = vi.spyOn(alertService, 'error');
+            const getQuestions = vi.mocked(poolService.getQuestions);
+            const requests = getQuestions.mock.calls.length;
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 1 });
+
+            expect(errorSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.reviewedConflict');
+            expect(getQuestions.mock.calls.length).toBeGreaterThan(requests);
+            expect(component.busyQuestionIds().has(1)).toBe(false);
+        });
+
+        it('should report any other failed mark and leave the question as it was', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { errorKey: 'excluded' } })));
+            const errorSpy = vi.spyOn(alertService, 'error');
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(errorSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.reviewFailed');
+            expect(component.questions().find((item) => item.id === 1)?.reviewedAt).toBeUndefined();
+            expect(component.busyQuestionIds().has(1)).toBe(false);
+        });
+
+        it('should load the questions again when a mark answers with an earlier version than the page shows', () => {
+            setup({ isAtLeastEditor: true });
+            // another editor saved version 3, which a refresh shows before the mark, stored on version 2, answers
+            const later: PoolQuestion = { ...question(1, 9, 'Arrays, edited elsewhere'), version: 3 };
+            const getQuestions = vi.spyOn(poolService, 'getQuestions').mockReturnValue(of(page(questions().map((item) => (item.id === 1 ? later : item)))));
+            component.refresh();
+            const requests = getQuestions.mock.calls.length;
+            vi.spyOn(poolService, 'markReviewed').mockReturnValue(of(reviewed()));
+
+            component.markReviewed({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(component.questions().find((item) => item.id === 1)?.version).toBe(3);
+            expect(getQuestions.mock.calls.length).toBeGreaterThan(requests);
+        });
+
+        it('should reload the slide coverage once the setting for reviewed questions changes, and only then', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            const updateSpy = vi.spyOn(poolService, 'updateSettings').mockReturnValue(of({ ...settings, singleChoiceQuestionsPerTenSlides: 20 }));
+
+            let unitCallsBefore = unitsSpy.mock.calls.length;
+            component.saveSettings({ ...settings, singleChoiceQuestionsPerTenSlides: 20 });
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore);
+
+            updateSpy.mockReturnValue(of({ ...settings, onlyReviewedQuestions: true }));
+            unitCallsBefore = unitsSpy.mock.calls.length;
+            component.saveSettings({ ...settings, onlyReviewedQuestions: true });
+            expect(component.settings()?.onlyReviewedQuestions).toBe(true);
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+        });
+
+        it('should reload the slide coverage after a saved edit, which removes the review, unless the course uses every question', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            vi.spyOn(alertService, 'success');
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            component.settings.set({ ...settings, onlyReviewedQuestions: true });
+            component.questions.update((questions) => questions.map((item) => (item.id === 1 ? reviewed() : item)));
+
+            let unitCallsBefore = unitsSpy.mock.calls.length;
+            component.applyEditedQuestion({ ...question(1, 9, 'Arrays, edited'), editedAt: '2026-12-08T11:00:00Z', version: 3 });
+            expect(component.questions().find((item) => item.id === 1)?.reviewedAt).toBeUndefined();
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+
+            // a course that uses every question keeps its coverage, so nothing loads again
+            component.settings.set({ ...settings, onlyReviewedQuestions: false });
+            unitCallsBefore = unitsSpy.mock.calls.length;
+            component.applyEditedQuestion({ ...question(1, 9, 'Arrays, edited again'), editedAt: '2026-12-08T12:00:00Z', version: 4 });
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore);
+        });
+
+        it('should reload the slide coverage after a saved edit for an editor, who does not read the settings', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            vi.spyOn(alertService, 'success');
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            const unitCallsBefore = unitsSpy.mock.calls.length;
+
+            component.applyEditedQuestion({ ...question(1, 9, 'Arrays, edited'), editedAt: '2026-12-08T11:00:00Z', version: 3 });
+
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore + 1);
+        });
+
+        it('should keep the review and the slide coverage when an edit is reverted', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            vi.spyOn(alertService, 'success');
+            component.settings.set({ ...settings, onlyReviewedQuestions: true });
+            const editedAndReviewed: PoolQuestion = { ...reviewed(), editedAt: '2026-12-08T09:00:00Z' };
+            component.questions.update((questions) => questions.map((item) => (item.id === 1 ? editedAndReviewed : item)));
+            vi.spyOn(poolService, 'revertQuestion').mockReturnValue(of({ ...reviewed(), version: 3 }));
+            const unitsSpy = vi.mocked(poolService.getLectureUnits);
+            const unitCallsBefore = unitsSpy.mock.calls.length;
+
+            component.confirmRevertQuestion(1);
+            acceptConfirmation();
+
+            const reverted = component.questions().find((item) => item.id === 1)!;
+            expect(reverted.editedAt).toBeUndefined();
+            expect(reverted.reviewedAt).toBe('2026-12-08T10:30:00Z');
+            expect(reverted.reviewerName).toBe('Ada Lovelace');
+            expect(unitsSpy.mock.calls).toHaveLength(unitCallsBefore);
+        });
+
+        it('should pass the marks of the question lists on to the page', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
+            fixture.detectChanges();
+            const markSpy = vi.spyOn(poolService, 'markReviewed').mockReturnValue(of(reviewed()));
+            const list = fixture.debugElement.query(By.directive(QuizQuestionPoolItemListComponent)).componentInstance as QuizQuestionPoolItemListComponent;
+
+            list.markReviewed.emit({ questionId: 1, reviewed: true, version: 2 });
+
+            expect(markSpy).toHaveBeenCalledWith(1, 1, true, 2);
+        });
     });
 
     it('should report a failed review decision', () => {
@@ -1777,14 +2624,15 @@ describe('QuizQuestionPoolComponent', () => {
         slow.next(settings);
         expect(component.settings()).toEqual(external);
 
-        const pending = new Subject<void>();
+        const pending = new Subject<PoolSettings>();
         vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
         component.setStudentPractice(true);
         const externalGeneration = { ...external, singleChoiceQuestionsPerTenSlides: 5 };
         vi.mocked(poolService.getSettings).mockReturnValueOnce(of(externalGeneration));
         component.refresh();
         component.refresh();
-        pending.next();
+        // The server answers with every stored setting, including the generation changed elsewhere.
+        pending.next({ ...externalGeneration, studentPracticeEnabled: true });
         pending.complete();
         slow.next(settings);
         const enabled = { ...externalGeneration, studentPracticeEnabled: true };
@@ -1807,45 +2655,528 @@ describe('QuizQuestionPoolComponent', () => {
         expect(poolService.getQuestions).toHaveBeenCalledTimes(2);
     });
 
-    describe('delete button', () => {
-        function setupForDeletion(): void {
-            setup({ isAtLeastEditor: true, isAtLeastInstructor: true, title: 'Programming' });
+    describe('filter bar', () => {
+        /** The panel's units: unit 90 is listed under both competencies, unit 110 has no questions. */
+        const units = (): PoolLectureUnit[] => [
+            lectureUnit(9, 90, 'Unit 9', 2, 'Week 1'),
+            lectureUnit(10, 100, 'Unit 10', 1, 'Week 2'),
+            lectureUnit(10, 90, 'Unit 9', 2, 'Week 1'),
+            lectureUnit(10, 110, 'Unit 11', 0, 'Week 3'),
+        ];
+
+        function setupWithUnits(course: Partial<Course> = { isAtLeastEditor: true, isAtLeastInstructor: true, title: 'Programming' }): void {
+            setup(course);
+            vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of(units()));
+            component.refresh();
             fixture.detectChanges();
         }
 
-        it('should say that it deletes every question of the course', () => {
-            setupForDeletion();
+        /** The rows of the open select panel's options, which the overlay renders outside the fixture. */
+        function optionRows(): HTMLElement[] {
+            return Array.from(document.querySelectorAll('[data-testid="searchable-multi-select-option"]'));
+        }
 
-            expect(element('#pool-delete-scope-help').textContent?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteScope.all');
+        /** The labels of the open select panel's options. */
+        function optionLabels(): string[] {
+            return optionRows().map((option) => option.textContent?.trim() ?? '');
+        }
+
+        it('should keep a selected lecture unit that a superseded read of the lecture units does not have', () => {
+            setupWithUnits();
+            const older = new Subject<PoolLectureUnit[]>();
+            // the first read is answered last; every later read already offers the new unit 120
+            vi.spyOn(poolService, 'getLectureUnits')
+                .mockReturnValue(of([...units(), lectureUnit(10, 120, 'Unit 12')]))
+                .mockReturnValueOnce(older);
+            component.refresh();
+            component.refresh();
+            component.selectLectureUnits([120]);
+
+            older.next(units());
+
+            expect(component.selectedLectureUnitIds()).toEqual([120]);
         });
 
-        it('should delete every question of the course after the course title was typed and reload the whole list', () => {
-            setupForDeletion();
-            vi.spyOn(alertService, 'success');
+        it('should name both filter fields for screen readers by their filter', () => {
+            setupWithUnits();
+
+            const names = ['#pool-competency-filter', '#pool-lecture-unit-filter'].map((selector) => {
+                const nameId = element(selector).getAttribute('aria-labelledby')?.split(' ')[0] ?? '';
+                return document.getElementById(nameId)?.textContent?.trim();
+            });
+
+            expect(names).toEqual(['artemisApp.hyperion.quizQuestionPool.filter.competency', 'artemisApp.hyperion.quizQuestionPool.filter.lectureUnit']);
+        });
+
+        it('should offer every lecture unit with questions once, named with its lecture, and load the questions of the selected one', () => {
+            setupWithUnits();
+
+            expect(component.lectureUnitOptions()).toEqual([
+                { id: 90, title: 'Unit 9 (Week 1)' },
+                { id: 100, title: 'Unit 10 (Week 2)' },
+            ]);
+            expect(element('label[for="pool-lecture-unit-filter"]').textContent?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.filter.lectureUnit');
+            const order = Array.from(
+                byTestId('pool-list-toolbar').querySelectorAll(
+                    '#pool-competency-filter, #pool-lecture-unit-filter, [data-testid="pool-toggle-collapse-all"], [data-testid="pool-delete-questions"]',
+                ),
+            ).map((item) => item.id || item.getAttribute('data-testid'));
+            expect(order).toEqual(['pool-competency-filter', 'pool-lecture-unit-filter', 'pool-toggle-collapse-all', 'pool-delete-questions']);
+            // The title bar has no delete action of its own.
+            expect(fixture.nativeElement.querySelectorAll('[data-testid="pool-delete-questions"]')).toHaveLength(1);
+
+            component.selectLectureUnits([100]);
+            fixture.detectChanges();
+
+            expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { competencyIds: [], lectureUnitIds: [100], page: 0, size: 20 });
+            expect(component.groups().map((unit) => unit.id)).toEqual([100]);
+
+            component.selectLectureUnits([90, 100]);
+            expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { competencyIds: [], lectureUnitIds: [90, 100], page: 0, size: 20 });
+            expect(component.groups().map((unit) => unit.id)).toEqual([90, 100]);
+
+            component.selectLectureUnits([]);
+            expect(component.groups().map((unit) => unit.id)).toEqual([90, 100]);
+        });
+
+        it('should list the lecture units linked to any selected competency and the competencies linked to any selected unit, always with the selected ones', () => {
+            setupWithUnits();
+            // Unit 120 is linked to competency 9 only.
+            vi.mocked(poolService.getLectureUnits).mockReturnValue(of([...units(), lectureUnit(9, 120, 'Unit 12', 1, 'Week 4')]));
+            component.refresh();
+            const shownUnits = () => component.shownLectureUnitOptions().map((option) => option.id);
+            const shownCompetencies = () => component.shownCompetencyOptions().map((option) => option.id);
+            expect(shownUnits()).toEqual([90, 100, 120]);
+            expect(shownCompetencies()).toEqual([9, 10]);
+
+            component.selectCompetencies([9]);
+            expect(shownUnits()).toEqual([90, 120]);
+            component.selectCompetencies([10]);
+            expect(shownUnits()).toEqual([90, 100]);
+            component.selectCompetencies([9, 10]);
+            expect(shownUnits()).toEqual([90, 100, 120]);
+
+            component.selectCompetencies([]);
+            component.selectLectureUnits([100]);
+            expect(shownCompetencies()).toEqual([10]);
+            component.selectLectureUnits([120]);
+            expect(shownCompetencies()).toEqual([9]);
+            component.selectLectureUnits([100, 120]);
+            expect(shownCompetencies()).toEqual([9, 10]);
+
+            component.selectLectureUnits([100]);
+            component.selectCompetencies([9]);
+            expect(shownCompetencies()).toEqual([9, 10]);
+            expect(shownUnits()).toEqual([90, 100, 120]);
+        });
+
+        it('should combine both filters and say so when no question matches them', () => {
+            setupWithUnits();
+
+            component.selectCompetencies([9]);
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+            expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { competencyIds: [9], lectureUnitIds: [90], page: 0, size: 20 });
+            expect(component.questions().map((item) => item.id)).toEqual([1, 2]);
+            expect(byTestId('pool-filter-no-match')).toBeNull();
+
+            component.selectCompetencies([9, 10]);
+            component.selectLectureUnits([90, 100]);
+            expect(component.questions().map((item) => item.id)).toEqual([1, 2, 3]);
+
+            component.selectCompetencies([10]);
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+            expect(component.questions()).toHaveLength(0);
+            expect(byTestId('pool-filter-no-match').textContent).toContain('artemisApp.hyperion.quizQuestionPool.filter.noMatch');
+        });
+
+        it('should offer no lecture unit filter while at most one lecture unit has questions', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of([lectureUnit(9, 90, 'Unit 9', 3), lectureUnit(10, 100, 'Unit 10', 0)]));
+            component.refresh();
+            fixture.detectChanges();
+
+            expect(element('#pool-lecture-unit-filter')).toBeNull();
+        });
+
+        it('should keep a filter that holds a selection when only one option remains, so that the selection can be cleared', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of([lectureUnit(9, 90, 'Unit 9', 3), lectureUnit(10, 100, 'Unit 10', 2)]));
+            component.refresh();
+            component.selectLectureUnits([90]);
+            // the other unit was excluded and lost its questions, so the filter offers only the selected unit
+            vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of([lectureUnit(9, 90, 'Unit 9', 3), lectureUnit(10, 100, 'Unit 10', 0)]));
+            component.refresh();
+            fixture.detectChanges();
+
+            expect(component.selectedLectureUnitIds()).toEqual([90]);
+            expect(element('#pool-lecture-unit-filter')).not.toBeNull();
+        });
+
+        it.each([
+            ['pool-competency-filter', 'selectCompetencies', ['Arrays', 'Loops'], [9, 10]],
+            ['pool-lecture-unit-filter', 'selectLectureUnits', ['Unit 9 (Week 1)', 'Unit 10 (Week 2)'], [90, 100]],
+        ] as const)('should let the instructor choose several options of %s with their checkboxes', (filterId, method, labels, ids) => {
+            setupWithUnits();
+            const selectSpy = vi.spyOn(component, method);
+            const trigger = element(`#${filterId}`);
+            expect(trigger.tagName).toBe('BUTTON');
+
+            trigger.click();
+            fixture.detectChanges();
+            expect(optionLabels()).toEqual(labels);
+            const checkboxes = () => optionRows().map((option) => option.querySelector('input[type="checkbox"]') as HTMLInputElement);
+            checkboxes()[0].click();
+            fixture.detectChanges();
+            checkboxes()[1].click();
+            fixture.detectChanges();
+
+            expect(selectSpy).toHaveBeenLastCalledWith([...ids]);
+            expect(checkboxes().map((checkbox) => checkbox.checked)).toEqual([true, true]);
+        });
+
+        it('should let the instructor search the lecture unit filter by name', () => {
+            setupWithUnits();
+            element('#pool-lecture-unit-filter').click();
+            fixture.detectChanges();
+            const search = document.querySelector('[data-testid="searchable-multi-select-search"]') as HTMLInputElement;
+
+            search.value = 'week 2';
+            search.dispatchEvent(new Event('input'));
+            fixture.detectChanges();
+
+            expect(optionLabels()).toEqual(['Unit 10 (Week 2)']);
+        });
+
+        it.each([
+            [[], [], 'all'],
+            [[9, 10], [90, 100], 'competenciesInUnits'],
+            [[], [90], 'units'],
+            [[9], [], 'competencies'],
+            [[9], [90], 'competenciesInUnits'],
+        ] as const)(
+            'should describe the deletion for competencies %j and lecture units %j as %s, only a filter without a selection restricting nothing',
+            (competencyIds, unitIds, kind) => {
+                setupWithUnits();
+                component.selectCompetencies([...competencyIds]);
+                component.selectLectureUnits([...unitIds]);
+                fixture.detectChanges();
+
+                expect(component.deleteScope().kind).toBe(kind);
+                expect(element('#pool-delete-scope-help').textContent?.trim()).toBe(`artemisApp.hyperion.quizQuestionPool.list.deleteScope.${kind}`);
+            },
+        );
+
+        it.each([
+            {
+                scope: 'every question of the course while nothing is selected',
+                competencyIds: [],
+                unitIds: [],
+                question: 'questionAll',
+                names: { competencies: '', units: '' },
+                count: 3,
+            },
+            {
+                scope: 'the questions of the selected competencies',
+                competencyIds: [9],
+                unitIds: [],
+                question: 'questionCompetencies',
+                names: { competencies: '“Arrays”', units: '' },
+                count: 2,
+            },
+            {
+                scope: 'the questions of the selected lecture units alone',
+                competencyIds: [],
+                unitIds: [90],
+                question: 'questionUnits',
+                names: { competencies: '', units: '“Unit 9 (Week 1)”' },
+                count: 2,
+            },
+        ])(
+            'should delete $scope after the course title was typed, name them in the confirmation and reload the whole list',
+            ({ competencyIds, unitIds, question, names, count }) => {
+                setupWithUnits();
+                vi.spyOn(alertService, 'success');
+                interpolateNames();
+                const dialog = catchDeleteDialog();
+                const deleteSpy = vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(of(count));
+                component.selectCompetencies(competencyIds);
+                component.selectLectureUnits(unitIds);
+                fixture.detectChanges();
+
+                byTestId('pool-delete-questions').click();
+
+                expect(dialog.options?.entityTitle).toBe('Programming');
+                expect(dialog.options?.deleteQuestion).toBe(`artemisApp.hyperion.quizQuestionPool.deleteDialog.${question}`);
+                expect(dialog.options?.translateValues).toEqual({ ...names, count });
+                // the dialog asks for the course title before it deletes
+                expect(dialog.options?.requireConfirmationOnlyForAdditionalChecks).toBe(false);
+                dialog.confirm();
+
+                expect(deleteSpy).toHaveBeenCalledWith(1, competencyIds, unitIds);
+                expect(alertService.success).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.deleteDialog.deleted', { count });
+                expect(component.selectedCompetencyIds()).toEqual([]);
+                expect(component.selectedLectureUnitIds()).toEqual([]);
+                expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { competencyIds: [], lectureUnitIds: [], page: 0, size: 20 });
+                expect(component.questions()).toHaveLength(3);
+            },
+        );
+
+        it('should keep a lecture unit filter chosen while a deletion of other units ran', () => {
+            setupWithUnits();
+            interpolateNames();
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+            const dialog = catchDeleteDialog();
+            const deleted = new Subject<number>();
+            vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(deleted.asObservable());
+
+            byTestId('pool-delete-questions').click();
+            dialog.confirm();
+            component.selectLectureUnits([100]);
+            deleted.next(2);
+            deleted.complete();
+
+            expect(component.selectedLectureUnitIds()).toEqual([100]);
+        });
+
+        it('should request the list of a filter change again that a single deletion made stale', () => {
+            setupWithUnits();
+            const staleList = new Subject<PoolQuestionPage>();
+            const getQuestions = vi.spyOn(poolService, 'getQuestions').mockReturnValueOnce(staleList.asObservable());
+            vi.spyOn(poolService, 'deleteQuestion').mockReturnValue(of(undefined));
+            component.selectLectureUnits([90]);
+
+            component.confirmDeleteQuestion(2);
+            fixture.debugElement.injector.get(TumAetUiConfirmationService).request(undefined)!.accept();
+            staleList.next(page(questions()));
+
+            expect(component.pendingFilterChange()).toBeUndefined();
+            expect(getQuestions).toHaveBeenLastCalledWith(1, { competencyIds: [], lectureUnitIds: [90], page: 0, size: 20 });
+        });
+
+        it('should not offer to delete after a response drops a selected competency the pool no longer offers until the list without it arrives', () => {
+            setupWithUnits();
+            const unfiltered = new Subject<PoolQuestionPage>();
+            // the list of competency 9 is empty, and the pool no longer offers competency 9
+            vi.spyOn(poolService, 'getQuestions')
+                .mockReturnValueOnce(of(page([])))
+                .mockReturnValueOnce(unfiltered.asObservable());
+            const openDialog = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog');
+
+            component.selectCompetencies([9]);
+            fixture.detectChanges();
+
+            expect(component.selectedCompetencyIds()).toEqual([]);
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+            component.confirmDeleteQuestions();
+            expect(openDialog).not.toHaveBeenCalled();
+
+            unfiltered.next(page(questions()));
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
+        });
+
+        it('should not offer to delete after the list of a new filter failed to load, since its count is unknown', () => {
+            setupWithUnits();
+            vi.spyOn(poolService, 'getQuestions').mockReturnValue(throwError(() => new Error('boom')));
+            const openDialog = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog');
+
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+            component.confirmDeleteQuestions();
+            expect(openDialog).not.toHaveBeenCalled();
+        });
+
+        it('should not offer to delete again until the list of the filters a deletion cleared has arrived', () => {
+            setupWithUnits();
+            interpolateNames();
+            component.selectCompetencies([9]);
+            fixture.detectChanges();
+            const dialog = catchDeleteDialog();
+            vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(of(2));
+            const unfiltered = new Subject<PoolQuestionPage>();
+            vi.spyOn(poolService, 'getQuestions').mockReturnValue(unfiltered.asObservable());
+
+            byTestId('pool-delete-questions').click();
+            dialog.confirm();
+            fixture.detectChanges();
+
+            expect(component.selectedCompetencyIds()).toEqual([]);
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+
+            unfiltered.next(page(questions()));
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
+        });
+
+        it('should not offer to delete while the list of a new filter has not arrived, since the count would name the earlier list', () => {
+            setupWithUnits();
+            const pendingList = new Subject<PoolQuestionPage>();
+            vi.spyOn(poolService, 'getQuestions').mockReturnValue(pendingList.asObservable());
+
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+
+            pendingList.next(page(questions()));
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
+        });
+
+        it('should delete only the questions of the selected options when every offered option is selected', () => {
+            setupWithUnits();
+            interpolateNames();
             const dialog = catchDeleteDialog();
             const deleteSpy = vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(of(3));
+            component.selectCompetencies([9, 10]);
+            component.selectLectureUnits([90, 100]);
+            fixture.detectChanges();
 
             byTestId('pool-delete-questions').click();
 
-            expect(dialog.options?.entityTitle).toBe('Programming');
-            expect(dialog.options?.deleteQuestion).toBe('artemisApp.hyperion.quizQuestionPool.deleteDialog.questionAll');
-            expect(dialog.options?.translateValues).toEqual({ count: 3 });
+            // a question of a lecture unit the filter no longer offers keeps out of the deletion, so the confirmation names what is sent
+            expect(dialog.options?.deleteQuestion).toBe('artemisApp.hyperion.quizQuestionPool.deleteDialog.questionCompetenciesInUnits');
+            expect(dialog.options?.translateValues).toEqual({ competencies: component.deleteScopeNames().competencies, units: component.deleteScopeNames().units, count: 3 });
             dialog.confirm();
+            expect(deleteSpy).toHaveBeenCalledWith(1, [9, 10], [90, 100]);
+        });
 
-            expect(deleteSpy).toHaveBeenCalledWith(1);
-            expect(alertService.success).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.deleteDialog.deleted', { count: 3 });
-            expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { page: 0, size: 20 });
-            expect(component.questions()).toHaveLength(3);
+        it('should show the delete button only once the pool holds a question, not for planned, rejected, failed or given-up items alone', () => {
+            setupWithUnits();
+            component.progress.set(progressWith({ accepted: 0, rejected: 2, failed: 3, givenUp: 1, toRetry: 10 }));
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[data-testid="pool-delete-questions"]')).toBeNull();
+
+            // the accepted questions include the excluded ones, which the list shows as well
+            component.progress.set(progressWith({ accepted: 1, rejected: 2, failed: 3, givenUp: 1 }));
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
+        });
+
+        it('should show the delete button while a build runs only once the pool holds a question, then disabled with its tooltip', () => {
+            setupWithUnits();
+            component.progress.set(progressWith({ running: true, accepted: 0, toRetry: 10 }));
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('[data-testid="pool-delete-questions"]')).toBeNull();
+
+            component.progress.set(progressWith({ running: true, accepted: 1 }));
+            fixture.detectChanges();
+            const button = byTestId<HTMLButtonElement>('pool-delete-questions');
+            expect(button.disabled).toBe(true);
+            expect(hoverTooltip(button.parentElement!)?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteBlocked');
+        });
+
+        it('should not offer to delete when the filters match no question', () => {
+            setupWithUnits();
+            vi.spyOn(poolService, 'getQuestions').mockReturnValue(
+                of({
+                    items: [],
+                    totalCount: 0,
+                    competencies: [
+                        { id: 9, title: 'Arrays' },
+                        { id: 10, title: 'Loops' },
+                    ],
+                }),
+            );
+            const openDialog = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog');
+
+            component.selectCompetencies([10]);
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+
+            expect(component.selectedCompetencyIds()).toEqual([10]);
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+            component.confirmDeleteQuestions();
+            expect(openDialog).not.toHaveBeenCalled();
         });
 
         it('should explain in its tooltip that nothing can be deleted while a build runs', () => {
-            setupForDeletion();
+            setupWithUnits();
             component.progress.set(progressWith({ running: true }));
             fixture.detectChanges();
             const button = byTestId<HTMLButtonElement>('pool-delete-questions');
 
             expect(button.disabled).toBe(true);
             expect(hoverTooltip(button.parentElement!)?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteBlocked');
+        });
+
+        it('should delete the questions of the selected competencies in the selected lecture units only and name both in its tooltip and confirmation', () => {
+            setupWithUnits();
+            interpolateNames();
+            const dialog = catchDeleteDialog();
+            const deleteSpy = vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(of(2));
+            const button = () => byTestId('pool-delete-questions');
+            const scopeHelp = () => element('#pool-delete-scope-help').textContent?.trim();
+            component.selectCompetencies([9]);
+            fixture.detectChanges();
+            // The button only says "Delete"; what it deletes is its tooltip and its description.
+            expect(button().textContent?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.delete');
+            expect(button().getAttribute('aria-describedby')).toBe('pool-delete-scope-help');
+            expect(scopeHelp()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteScope.competencies');
+            expect(hoverTooltip(button().parentElement!)?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteScope.competencies');
+
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+            expect(button().textContent?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.delete');
+            expect(scopeHelp()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteScope.competenciesInUnits');
+            expect(component.deleteScopeNames()).toEqual({ competencies: '“Arrays”', units: '“Unit 9 (Week 1)”' });
+            expect(hoverTooltip(button().parentElement!)?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.deleteScope.competenciesInUnits');
+
+            button().click();
+            expect(dialog.options?.entityTitle).toBe('Programming');
+            expect(dialog.options?.deleteConfirmationText).toBe('artemisApp.hyperion.quizQuestionPool.deleteDialog.typeCourseTitle');
+            expect(dialog.options?.deleteQuestion).toBe('artemisApp.hyperion.quizQuestionPool.deleteDialog.questionCompetenciesInUnits');
+            expect(dialog.options?.translateValues).toEqual({ competencies: '“Arrays”', units: '“Unit 9 (Week 1)”', count: 2 });
+            dialog.confirm();
+
+            expect(deleteSpy).toHaveBeenCalledWith(1, [9], [90]);
+            // The competencies keep their questions in other lecture units, so only the lecture units leave the filter.
+            expect(component.selectedCompetencyIds()).toEqual([9]);
+            expect(component.selectedLectureUnitIds()).toEqual([]);
+        });
+
+        it('should name the selected competencies and lecture units in the current language', () => {
+            setupWithUnits();
+            const translateService = TestBed.inject(TranslateService);
+            vi.spyOn(translateService, 'instant').mockImplementation((key: string | string[], params?: object) => {
+                const name = (params as { name?: string } | undefined)?.name;
+                const quotes = translateService.getCurrentLang() === 'de' ? ['„', '“'] : ['“', '”'];
+                return name === undefined ? key.toString() : `${quotes[0]}${name}${quotes[1]}`;
+            });
+            component.selectCompetencies([9]);
+            expect(component.deleteScopeNames().competencies).toBe('“Arrays”');
+
+            translateService.use('de');
+
+            expect(component.deleteScopeNames().competencies).toBe('„Arrays“');
+        });
+
+        it('should give the number of the selected competencies instead of their names once there are more than three', () => {
+            setupWithUnits();
+            interpolateNames();
+            component.competencyOptions.set([1, 2, 3, 4, 5].map((id) => ({ id, title: `Competency ${id}` })));
+
+            component.selectedCompetencyIds.set([1, 2, 3]);
+            expect(component.deleteScopeNames().competencies).toBe('“Competency 1”, “Competency 2” or “Competency 3”');
+
+            component.selectedCompetencyIds.set([1, 2, 3, 4]);
+            expect(component.deleteScopeNames().competencies).toBe('any of 4 competencies');
+        });
+
+        it('should drop a selected lecture unit from the filter once it has no questions left', () => {
+            setupWithUnits();
+            component.selectLectureUnits([90, 100]);
+            expect(component.selectedLectureUnitIds()).toEqual([90, 100]);
+
+            vi.mocked(poolService.getLectureUnits).mockReturnValue(of([lectureUnit(9, 90, 'Unit 9', 2), lectureUnit(10, 100, 'Unit 10', 0), lectureUnit(10, 120, 'Unit 12', 1)]));
+            component.refresh();
+
+            expect(component.selectedLectureUnitIds()).toEqual([90]);
+            expect(poolService.getQuestions).toHaveBeenLastCalledWith(1, { competencyIds: [], lectureUnitIds: [90], page: 0, size: 20 });
         });
     });
 });

@@ -40,16 +40,21 @@ import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildStartDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolDeletionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolEditDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitRelevanceDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolRevertDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewedDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSetupMaterialDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStudentPracticeDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolToggleDTO;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolService;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -135,6 +140,23 @@ public class HyperionQuizQuestionPoolResource {
     }
 
     /**
+     * GET /courses/{courseId}/quiz-question-pool/setup-material : What the setup of Smart Quizzes finds in the course: how many competencies it
+     * has, how many lecture units carry material the pool can read, and which of those no competency links, so that the setup can say why the
+     * pool has nothing to generate from.
+     *
+     * @param courseId the id of the course
+     * @return the competencies and the units with material
+     */
+    @EnforceAtLeastInstructorInCourse
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @GetMapping("courses/{courseId}/quiz-question-pool/setup-material")
+    public ResponseEntity<QuizQuestionPoolSetupMaterialDTO> getQuizQuestionPoolSetupMaterial(@PathVariable long courseId) {
+        log.debug("REST request for the material the setup of the Hyperion quiz question pool of course [{}] finds", courseId);
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(poolService.getSetupMaterial(courseId));
+    }
+
+    /**
      * GET /courses/{courseId}/quiz-question-pool/progress : How far the course's pool has come, how many courses wait before it in the running
      * overnight run and when the next overnight run starts.
      *
@@ -152,7 +174,8 @@ public class HyperionQuizQuestionPoolResource {
 
     /**
      * GET /courses/{courseId}/quiz-question-pool/questions : One page of the questions of the course's pool, in pool order: those the filter
-     * accepted, in use or excluded. Questions the filter rejected and questions still being generated or judged are left out.
+     * accepted, in use or not, so also the excluded ones and, while the course uses only reviewed questions, the unreviewed ones. Questions the
+     * filter rejected and questions still being generated or judged are left out.
      *
      * @param courseId       the id of the course
      * @param competencyIds  restricts the page to the questions that assess at least one of these competencies when given
@@ -208,17 +231,20 @@ public class HyperionQuizQuestionPoolResource {
     }
 
     /**
+     * Turns student practice on or off. Turned on while the pool holds no question in use, practice opens once the first pool is complete
+     * instead; turned off, it also stops waiting for that. While the course gives students only reviewed questions, turning practice on opens it
+     * at once, and only setup's request waits, without effect until the course uses every question again.
+     *
      * @param courseId the course
-     * @param toggle   whether students may practice using its pool
-     * @return no content after saving the course preference
+     * @param access   whether students may practice using its pool, and whether setup asks, which opens practice once the first pool is complete
+     *                     rather than by hand
+     * @return the stored settings, with the student access and whether practice waits for the first complete pool
      */
     @EnforceAtLeastInstructorInCourse
     @PutMapping("courses/{courseId}/quiz-question-pool/student-practice")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public ResponseEntity<Void> updateStudentPracticeAccess(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolToggleDTO toggle) {
+    public ResponseEntity<HyperionCourseSettingsDTO> updateStudentPracticeAccess(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolStudentPracticeDTO access) {
         courseRepository.findByIdElseThrow(courseId);
-        poolService.updateStudentPracticeAccess(courseId, toggle.enabled());
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(poolService.updateStudentPracticeAccess(courseId, access.enabled(), Boolean.TRUE.equals(access.whenPoolComplete())));
     }
 
     /**
@@ -276,7 +302,7 @@ public class HyperionQuizQuestionPoolResource {
 
     /**
      * PUT /courses/{courseId}/quiz-question-pool/questions/{questionId}/review : Exclude one pool question the filter accepted from practice
-     * and quizzes ({@code EXCLUDED}), or use it again ({@code PENDING}).
+     * and quizzes ({@code EXCLUDED}), or use it again ({@code PENDING}). Excluding removes the mark that the question is reviewed.
      *
      * @param courseId   the id of the course
      * @param questionId the id of the pool item
@@ -290,6 +316,63 @@ public class HyperionQuizQuestionPoolResource {
         log.debug("REST request to review quiz question pool item [{}] of course [{}]", questionId, courseId);
         courseRepository.findByIdElseThrow(courseId);
         return ResponseEntity.ok(poolService.updateReviewState(courseId, questionId, review.reviewState()));
+    }
+
+    /**
+     * PUT /courses/{courseId}/quiz-question-pool/questions/{questionId}/reviewed : Mark one pool question the filter accepted as reviewed by the
+     * current user, or remove the mark. A course that uses only reviewed questions uses a question in practice and quizzes only while it is marked.
+     *
+     * @param courseId   the id of the course
+     * @param questionId the id of the pool item
+     * @param reviewed   whether the question is marked as reviewed, with the version of the item the user reviewed
+     * @return the updated item; 400 when the filter has not accepted the question or a question to mark is excluded, 409 when a question to mark
+     *         changed since that version
+     */
+    @EnforceAtLeastEditorInCourse
+    @PutMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}/reviewed")
+    public ResponseEntity<QuizQuestionPoolItemDTO> updateQuizQuestionPoolReviewed(@PathVariable long courseId, @PathVariable long questionId,
+            @Valid @RequestBody QuizQuestionPoolReviewedDTO reviewed) {
+        log.debug("REST request to mark quiz question pool item [{}] of course [{}] as reviewed: {}", questionId, courseId, reviewed.reviewed());
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(poolService.updateReviewed(courseId, questionId, reviewed.reviewed(), reviewed.version(), userRepository.getUserIdElseThrow()));
+    }
+
+    /**
+     * PUT /courses/{courseId}/quiz-question-pool/questions/{questionId} : Replace one pool question the filter accepted with an edited version,
+     * which practice and quizzes use from then on. The question keeps its type, its tested lines and its competencies; the first edit keeps the
+     * question as generated, so that the edit can be reverted.
+     *
+     * @param courseId   the id of the course
+     * @param questionId the id of the pool item
+     * @param edit       the edited title, text, options and explanations, with the version of the item the edit was made on
+     * @return the updated item; 400 when the filter has not accepted the question or the edited question fails a check, 409 when the item
+     *         changed since the version the edit was made on
+     */
+    @EnforceAtLeastEditorInCourse
+    @PutMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}")
+    public ResponseEntity<QuizQuestionPoolItemDTO> editQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId,
+            @Valid @RequestBody QuizQuestionPoolEditDTO edit) {
+        log.debug("REST request to edit quiz question pool item [{}] of course [{}]", questionId, courseId);
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(poolService.editQuestion(courseId, questionId, edit, userRepository.getUserIdElseThrow()));
+    }
+
+    /**
+     * POST /courses/{courseId}/quiz-question-pool/questions/{questionId}/revert : Revert an edited pool question to the question as generated.
+     * A question whose material changed after the edit stays marked as written for the earlier material.
+     *
+     * @param courseId   the id of the course
+     * @param questionId the id of the pool item
+     * @param revert     the version of the item the instructor confirmed to revert
+     * @return the updated item; 400 when the question is not edited, 409 when the item changed since that version
+     */
+    @EnforceAtLeastEditorInCourse
+    @PostMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}/revert")
+    public ResponseEntity<QuizQuestionPoolItemDTO> revertQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId,
+            @Valid @RequestBody QuizQuestionPoolRevertDTO revert) {
+        log.debug("REST request to revert the edit of quiz question pool item [{}] of course [{}]", questionId, courseId);
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(poolService.revertQuestion(courseId, questionId, revert.version()));
     }
 
     /**

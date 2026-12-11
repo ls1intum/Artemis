@@ -1,9 +1,8 @@
 <tumaet-ui-dialog [(visible)]="visible" [header]="'artemisApp.hyperion.quizQuestionPool.createQuiz.title' | artemisTranslate" size="medium">
-    <div class="pool-create-quiz" data-testid="pool-create-quiz-dialog">
-        <p class="pool-create-quiz-intro" jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.intro"></p>
+    <div class="flex flex-col gap-4" data-testid="pool-create-quiz-dialog">
+        <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.intro"></p>
 
-        <div class="pool-create-quiz-field">
-            <label for="pool-quiz-competencies" jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.competencies"></label>
+        <tumaet-ui-form-field [label]="'artemisApp.hyperion.quizQuestionPool.createQuiz.competencies' | artemisTranslate" controlId="pool-quiz-competencies">
             <tumaet-ui-multi-select
                 inputId="pool-quiz-competencies"
                 data-testid="pool-quiz-competencies"
@@ -14,10 +13,9 @@
                 (ngModelChange)="setCompetencies($event)"
                 [placeholder]="'artemisApp.hyperion.quizQuestionPool.createQuiz.competenciesPlaceholder' | artemisTranslate"
             />
-        </div>
+        </tumaet-ui-form-field>
 
-        <div class="pool-create-quiz-field">
-            <label for="pool-quiz-lecture-units" jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.lectureUnits"></label>
+        <tumaet-ui-form-field [label]="'artemisApp.hyperion.quizQuestionPool.createQuiz.lectureUnits' | artemisTranslate" controlId="pool-quiz-lecture-units">
             <tumaet-ui-multi-select
                 inputId="pool-quiz-lecture-units"
                 data-testid="pool-quiz-lecture-units"
@@ -29,11 +27,10 @@
                 [placeholder]="'artemisApp.hyperion.quizQuestionPool.createQuiz.lectureUnitsPlaceholder' | artemisTranslate"
                 [disabled]="!unitOptions().length"
             />
-        </div>
+        </tumaet-ui-form-field>
 
-        <div class="pool-create-quiz-row">
-            <div class="pool-create-quiz-field">
-                <label for="pool-quiz-count" jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.count"></label>
+        <div class="flex flex-wrap gap-4">
+            <tumaet-ui-form-field class="flex-[1_1_10rem]" [label]="'artemisApp.hyperion.quizQuestionPool.createQuiz.count' | artemisTranslate" controlId="pool-quiz-count">
                 <tumaet-ui-input-number
                     inputId="pool-quiz-count"
                     [ngModel]="count()"
@@ -45,9 +42,8 @@
                     [step]="1"
                     [fluid]="true"
                 />
-            </div>
-            <div class="pool-create-quiz-field">
-                <label for="pool-quiz-types" jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.questionTypes"></label>
+            </tumaet-ui-form-field>
+            <tumaet-ui-form-field class="flex-[1_1_10rem]" [label]="'artemisApp.hyperion.quizQuestionPool.createQuiz.questionTypes' | artemisTranslate" controlId="pool-quiz-types">
                 <tumaet-ui-multi-select
                     inputId="pool-quiz-types"
                     [options]="typeOptions()"
@@ -57,9 +53,12 @@
                     (ngModelChange)="selectedTypes.set($event ?? [])"
                     [placeholder]="'artemisApp.hyperion.quizQuestionPool.createQuiz.questionTypesPlaceholder' | artemisTranslate"
                 />
-            </div>
-            <div class="pool-create-quiz-field">
-                <label for="pool-quiz-difficulties" jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.difficulties"></label>
+            </tumaet-ui-form-field>
+            <tumaet-ui-form-field
+                class="flex-[1_1_10rem]"
+                [label]="'artemisApp.hyperion.quizQuestionPool.createQuiz.difficulties' | artemisTranslate"
+                controlId="pool-quiz-difficulties"
+            >
                 <tumaet-ui-multi-select
                     inputId="pool-quiz-difficulties"
                     [options]="difficultyOptions()"
@@ -69,12 +68,13 @@
                     (ngModelChange)="selectedDifficulties.set($event ?? [])"
                     [placeholder]="'artemisApp.hyperion.quizQuestionPool.createQuiz.difficultiesPlaceholder' | artemisTranslate"
                 />
-            </div>
+            </tumaet-ui-form-field>
         </div>
 
         <p
-            class="pool-create-quiz-available"
-            [class.pool-create-quiz-available-none]="availableCount() === 0"
+            class="m-0"
+            [class.text-muted-color]="availableCount() > 0"
+            [class.text-state-danger]="availableCount() === 0"
             data-testid="pool-create-quiz-available"
             jhiTranslate="artemisApp.hyperion.quizQuestionPool.createQuiz.available"
             [translateValues]="{ count: availableCount() }"

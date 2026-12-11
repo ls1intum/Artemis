@@ -215,24 +215,48 @@ This kind of question is composed of a statement and spots to fill them out by t
 
 Smart Quizzes gives students ungraded practice questions based on the course's lecture material. Open
 **Course management → Smart Quizzes** to see how many questions the first build plans to generate.
-Link a lecture unit with text, PDF material or a transcript to a competency if the course has no eligible material yet.
+Smart Quizzes generates questions per competency, from the lecture units linked to it that hold text, a PDF or a transcript.
+When the page finds nothing to generate from, it says why:
 
-Choose **Set up Smart Quizzes** to start generation immediately, keep the pool up to date overnight, and open the
-**Smart Quizzes** tab to students, or **Customize generation** to adjust the settings first.
+- No lecture unit holds such material yet: **Manage lectures** opens the lectures, where you add it.
+- Lecture units hold material, but the course has no competencies yet: **Create competencies** opens the competency
+  management, where **Generate Competencies** suggests competencies from the course description.
+- Competencies exist, but some lecture units with material are not linked to any of them: **Link lecture units** opens the
+  lectures, where you link each unit to its competencies. The page names these units also when the linked ones already give
+  an estimate, since Smart Quizzes skips them.
+
+When the Atlas AI features are available in your Artemis instance, the page offers **Link with Atlas** instead of the
+manual button. It runs the Atlas competency orchestrator on every unlinked unit, one after another, shows which unit it
+works on ("Linking 3 of 15 …") and then says how many units are linked now and how many runs failed, with a link to review
+the competencies in the competency management. Atlas links a unit to fitting competencies and creates competencies where
+none fits, so review them before you set up Smart Quizzes. Atlas reads the text of a text unit and the description of a unit
+with slides, not its PDF: link units without a description by hand. If you leave the page during the run, the units not
+linked yet stay unlinked, and the page offers them again on your next visit.
+
+Choose **Set up Smart Quizzes** to start generation immediately and keep the pool up to date overnight, or
+**Customize generation** to adjust the settings first. The **Smart Quizzes** tab opens to students automatically once
+the first question pool is complete, so they never see a half-built pool; until then, **Student practice** shows
+**Enabled** with the note "Not active yet: opens for students once the first question pool is complete". A later gap,
+such as a new lecture, does not close it again.
 
 <Image src={smartQuizzesCourseAccess} alt="First Smart Quizzes setup with 48 questions planned across four lecture units" size={ImageSize.large} caption="Check the first build estimate before starting generation." />
 
 Students can start an ungraded quiz once the pool contains eligible questions from released lecture units.
 Questions need no approval: every question the automated review accepts is used unless you exclude it, and a question
-the review rejects is never used. Students who open
+the review rejects is never used. If you turn on **Only give students reviewed questions**, a question is used only once it
+was marked as **Reviewed**. Students who open
 the tab before questions are ready see a waiting message. For attachment units, students can practice once both the unit and the
 attachment are available. Practice withholds questions from the entire unit while any slide is hidden or the attachment
 has a separate student PDF, because the pool uses the original PDF to generate questions.
 
 After setup, **Student practice** and **Overnight generation** sit beside the status card; their **Enabled** and **Disabled**
 buttons change student access and the overnight builds independently, and the help icon after each title explains the option.
-**Enabled** opens practice at once. **Disabled** closes practice after a confirmation. To look through the first questions privately, choose **Disabled** for **Student practice** right after setup
-and **Enabled** once you have excluded what you do not want students to see.
+**Enabled** opens practice at once when the pool holds a question in use; otherwise practice opens once the first question pool
+is complete. While **Only give students reviewed questions** is on, practice opens only when you choose **Enabled**, which opens it
+at once, also before you have reviewed a question; setup and builds do not open it then. **Disabled** closes practice, after a confirmation when students can already practice, and also cancels the
+automatic opening. To look through the first questions privately, choose **Disabled** for **Student practice** right after setup
+and **Enabled** once you have excluded what you do not want students to see, or turn on **Only give students reviewed questions**
+so that students see only the questions you have marked as reviewed.
 While overnight generation is on and the pool still misses questions, the status card shows when the next overnight build
 starts; during the overnight build it shows how many courses are ahead of yours.
 
@@ -254,8 +278,17 @@ has the fewest for its slides, and the questions stay spread over the whole deck
 
 <Image src={smartQuizzesGenerationSettings} alt="Generation settings with question targets, optional multiple-choice questions and a difficulty mix" size={ImageSize.large} caption="The questions per 10 slides apply to each included lecture unit." />
 
-The advanced settings also hold two switches, both off by default:
+The advanced settings also hold four switches, all off by default:
 
+- **Show explanations to students**: every question is generated with an explanation of the question and of each
+  answer option, and you always see them while reviewing. Students see them in quizzes created from the pool and in
+  practice only when this is on.
+- **Only give students reviewed questions**: practice and **Create quiz from pool** use only the questions
+  marked as **Reviewed**, and the create-quiz dialog counts only those. Unreviewed questions are held back while this is
+  on and stay listed on the page, so you can review them there. While this is on, student practice opens only when you turn
+  it on by hand; until a question is reviewed, students who open it see that no practice questions are available yet.
+  Turning it off uses every question that is not excluded again, and a request from setup to open practice once the first
+  pool is complete applies again.
 - **Add lecture transcripts to the material**: for a lecture unit with slides and a completed transcription, what the
   lecturer says in the lecture video is added to the slide it is most similar to, about one line per minute of speech,
   so questions can also test what was only said. A lecture unit without slides always uses its transcript.
@@ -270,25 +303,70 @@ The two material switches apply to the material that the next build reads, and s
 On the **Smart Quizzes** page, questions are grouped by lecture unit and shown folded to their title; **Expand all**
 or the arrow before a title unfolds them. An unfolded question looks as it does to a student after answering in practice:
 its correct options are marked, and hovering over **Explanation** shows an explanation. The points and the request to
-choose an answer that students see are left out. The list shows the questions of the pool: those the automated review accepted.
+choose an answer that students see are left out. **Show slide** at the end of its tags opens the
+slides the question tests, at the first of them. The list shows the questions of the pool: those the automated review accepted.
 Questions the review rejected and questions still being generated or checked are not listed; the status card counts them.
 Each question shows the competencies it assesses as tags, together with **Built on a figure description** when it tests a
 sentence of a figure description.
+
+The **Competencies** and **Lecture units** filters above the list show only the questions that assess any of the chosen
+competencies, only the questions of any of the chosen lecture units, or both. Tick the options in a filter's list, or type part of
+a name into the search field at the top of the list to find an option; untick them all to show everything again. The lecture unit filter offers the lecture units that have questions, and while competencies are
+chosen only those linked to one of them; the competency filter likewise follows the chosen lecture units.
 
 Choose **Exclude** on a question that should not be used, in quizzes created from the pool or in student practice.
 An excluded question stays in its place in the list, dimmed and tagged **Excluded**, and **Include again** puts it back
 into use. Instructors can also delete a question; the next build generates a new question for its place.
 
+Beside **Exclude**, tick **Reviewed** once you have checked a question; untick it to take the mark back. Hover over the box
+to see who reviewed the question and when, such as "Reviewed by Ada Lovelace on 08.12.2026 at 10:30". A review whose reviewer
+is unknown, such as an approval from an earlier version of Smart Quizzes or one whose reviewer's account was deleted, shows
+only the date and time. A reviewed question also carries the tag **Reviewed** in its folded title line, with the same text
+when you hover over it. A review is always a deliberate tick: excluding a question, saving an edit of it and a change of
+its lecture unit's material remove the tick, and the box is disabled while the question is excluded. **Revert to original** keeps the tick, since an edit is no
+review and undoing one removes none, unless it restores an original written for earlier slides (see below). If someone else edited the question
+after your page loaded it, the tick is refused and the page loads the current version, so that you review what students
+would get. The mark only matters while **Only give students reviewed questions** is on.
+
+To correct a question, in use or excluded, unfold it and choose **Edit**. The question is
+replaced by a form with its title, its text, the four answer options with their explanations and the
+explanation of the question. The text and the explanation of the question have the Markdown editor of the quiz editor,
+with its format bar and a preview. Mark the correct option with the radio buttons of a single-choice question, or every correct
+option with the checkboxes of a multiple-choice question; the number of correct options has to lie within the range of the
+generation settings. **Save** checks the edited question like a generated one, for example for empty or duplicate options or
+an option such as "all of the above", and shows at the form what to fix; **Cancel** discards the changes. The question keeps
+its type and the competencies it assesses, and quizzes created from the pool and student practice use the edited version
+from then on. An edited question carries the tag **Edited**, also in its folded title line; hover over the
+tag to see who saved the last edit and when, such as "Edited by Ada Lovelace on 08.12.2026 at 10:30". An edit whose editor's
+account was deleted shows only the date and time. **Revert to original** restores the question as the pool generated it, after a confirmation.
+
 When the material of a lecture unit changes, the next build deletes the unit's questions, the excluded ones included, and
-generates new ones from the current material.
+generates new ones from the current material. Questions you edited or marked as **Reviewed** are kept, so your work survives
+a new upload of the slides: they stay in use, count towards the unit's questions and carry the tag **Outdated**, also in their
+folded title line, because they were written for an earlier version of the material. A kept question loses its **Reviewed**
+mark, since you reviewed it against the earlier slides; while **Only give students reviewed questions** is on, students do not
+get it until you review it again. Check such a question against the current slides, then tick **Reviewed** or edit it, which
+removes the tag, or exclude or delete it. Removing the tick again does not bring the tag back. **Revert to original** is still
+offered, but the original was generated from the earlier material, so the restored question carries the tag again, also when
+an edit or a review had removed it, and loses its **Reviewed** mark. Reviewing a question you have not edited confirms the
+original itself. Edited and reviewed
+questions are not kept, however, when their lecture unit is no longer linked to
+any of the competencies they assess, for example because it moved to other competencies, or when none of the competencies a
+question assesses is left: no competency could draw such a question for a quiz or for practice, so the next build deletes it
+and generates its place anew.
 
 The **Lecture units** panel lists the lecture units under each competency and shows for a lecture unit with slides how many
 of its slides with something to test have questions in use, as "*n* of *m* slides with questions (*p* %)". Slides that only repeat an earlier slide, title slides, outlines and similar
-slides without content to test do not count. Excluding a lecture unit there deletes its questions
+slides without content to test do not count. Excluding a lecture unit there deletes its questions, edited ones included,
 and skips it in later builds until you include it again. Neither is possible while a build runs.
 
-Instructors delete every question of the course with **Delete** above the list and type the course title to confirm; the
-confirmation says how many questions the list shows. Questions the list does not show, such as rejected ones, are deleted as well. The next build generates the deleted questions anew. To remove every question of a lecture unit for
+Once the pool holds at least one question, excluded ones included, instructors delete questions with **Delete** after the filters
+and type the course title to confirm. Without a filter it
+deletes every question of the course; with lecture units chosen, their questions; with competencies chosen, every question that
+assesses one of them, including questions that also assess other competencies; with both, only the questions of the chosen
+competencies in the chosen lecture units. Hover over the button or focus it to see what it deletes; the confirmation names the
+chosen competencies and lecture units and how many questions the list shows. Questions that are still being generated, that
+the filter rejected or whose generation failed go along with them. The next build generates the deleted questions anew. To remove every question of a lecture unit for
 good, exclude the unit in the **Lecture units** panel instead. Nothing can be deleted while a build runs.
 
 To withdraw access, choose **Disabled** for **Student practice** and confirm. Students lose access to ongoing quizzes and

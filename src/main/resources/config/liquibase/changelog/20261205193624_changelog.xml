@@ -106,25 +106,17 @@
         </rollback>
     </changeSet>
 
-    <!-- The quiz question pool no longer asks instructors to approve questions: a question the filter accepted is used unless an instructor
-         excludes it. A change of a lecture unit's material now deletes all of the unit's questions; it used to keep the approved ones with
-         material_changed set, which were not used. Those questions are deleted here as a change of material deletes every other question; the
-         rows of quiz_question_pool_item_competency follow through their foreign key. The column flagged is no longer mapped and stays until a
-         later release drops it, so that the previous version still finds it after a rollback; material_changed is no longer
-         mapped either and stays in the table for the same reason. -->
+    <!-- The quiz question pool no longer requires instructors to approve questions: a question the filter accepted is used unless an instructor
+         excludes it. The approvals given so far are not lost: 20261206140740-03 carries them over into the mark of a reviewed question, which a
+         course can require before it uses a question. A change of a lecture unit's material now deletes all of the unit's questions; it used to
+         keep the approved ones with material_changed set, which were not used. Those questions are deleted here as a change of material deletes
+         every other question; the rows of quiz_question_pool_item_competency follow through their foreign key. The column flagged is no longer
+         mapped and stays until a later release drops it, so that the previous version still finds it after a rollback; material_changed is
+         mapped again by the edits of 20261206140740-01, where it marks an edited question whose material changed after the edit. -->
     <changeSet id="20261205193624-05-delete-quiz-question-pool-items-of-changed-material" author="reyers">
         <delete tableName="quiz_question_pool_item">
             <where>material_changed = TRUE</where>
         </delete>
-        <rollback/>
-    </changeSet>
-
-    <!-- Approved questions are used like every question the filter accepted that no instructor excluded, which the state PENDING now means. -->
-    <changeSet id="20261205193624-06-quiz-question-pool-approved-to-pending" author="reyers">
-        <update tableName="quiz_question_pool_item">
-            <column name="review_state" value="PENDING"/>
-            <where>review_state = 'APPROVED'</where>
-        </update>
         <rollback/>
     </changeSet>
 </databaseChangeLog>

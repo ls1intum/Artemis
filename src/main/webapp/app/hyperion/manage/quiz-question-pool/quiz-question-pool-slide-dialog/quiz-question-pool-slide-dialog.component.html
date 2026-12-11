@@ -1,0 +1,9 @@
+<tumaet-ui-dialog [(visible)]="visible" [header]="header()" size="large">
+    <div class="flex flex-col gap-3" data-testid="pool-slide-dialog">
+        @if (loadFailed()) {
+            <tumaet-ui-message severity="error" data-testid="pool-slide-load-failed" [text]="'artemisApp.attachmentVideoUnit.pdfViewer.loadFailed' | artemisTranslate" />
+        } @else if (pdfUrl(); as url) {
+            <jhi-pdf-viewer [pdfUrl]="url" [initialPage]="firstPage()" [version]="question().slidesVersion" (loadError)="onLoadError($event)" (downloadRequested)="download()" />
+        }
+    </div>
+</tumaet-ui-dialog>

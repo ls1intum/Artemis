@@ -1,6 +1,9 @@
 package de.tum.cit.aet.artemis.atlas.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.ZonedDateTime;
 import java.util.Collections;
@@ -27,6 +30,7 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
+import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionFailureMode;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
@@ -165,6 +169,39 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
 
         assertThat(eligibleIds).contains(poolItem1.getId(), flagged.getId(), repaired.getId()).doesNotContain(excluded.getId(), rejected.getId(), notJudged.getId(),
                 poolItemUnreleased.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void practiceUsesOnlyReviewedQuestionsWhileTheCourseAsksForThemAndNeverNamesTheReviewerOrTheEditor() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
+        String practice = "/api/atlas/courses/" + course.getId() + "/smart-quizzes";
+        User reviewer = userUtilService.createAndSaveUser(TEST_PREFIX + "reviewer");
+        User editor = userUtilService.createAndSaveUser(TEST_PREFIX + "poolEditor");
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
+
+        settingsRepository.updateOnlyReviewedQuestions(course.getId(), true);
+        // no question is reviewed yet, so nothing is left to practice
+        assertThat(quizQuestionPoolItemRepository.findAllPracticeEligibleCandidatesByCourseId(course.getId())).isEmpty();
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
+        request.post(practice + "/start", null, HttpStatus.BAD_REQUEST);
+
+        // the question was edited before it was reviewed, since an edit removes the review
+        QuizQuestionPoolItem stored = quizQuestionPoolItemRepository.findByIdElseThrow(poolItem1.getId());
+        quizQuestionPoolItemRepository.updateEditedQuestion(stored.getId(), stored.getVersion(), stored.getQuestion(), stored.getQuestion(), stored.getTestedLines(),
+                editor.getId(), ZonedDateTime.now());
+        quizQuestionPoolItemRepository.markReviewed(poolItem1.getId(), quizQuestionPoolItemRepository.findByIdElseThrow(poolItem1.getId()).getVersion(), reviewer.getId(),
+                ZonedDateTime.now());
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
+        String started = request.performMvcRequest(post(practice + "/start")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        PracticeSessionDTO session = request.get(practice + "/current", HttpStatus.OK, PracticeSessionDTO.class);
+        assertThat(session.questions()).extracting(PracticeQuestionDTO::id).containsExactly(poolItem1.getId());
+
+        request.postWithResponseBody(practice + "/sessions/" + session.id() + "/submit", new PracticeSubmissionDTO(List.of()), PracticeSessionReviewDTO.class, HttpStatus.OK);
+        String reviewed = request.performMvcRequest(get(practice + "/sessions/" + session.id())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        // what students receive names neither the reviewer nor the editor, nor when the question was reviewed or edited
+        assertThat(List.of(started, reviewed)).allSatisfy(json -> assertThat(json).doesNotContain("reviewer", "reviewedAt", reviewer.getLogin(), reviewer.getLastName(), "editor",
+                "editedAt", editor.getLogin(), editor.getLastName()));
     }
 
     @Test
@@ -367,15 +404,20 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         assertThat(reviewDTO.id()).isEqualTo(sessionId);
         assertThat(reviewDTO.completedAt()).isNotNull();
         assertThat(reviewDTO.questions()).isNotEmpty();
-        // Verify question explanation is exposed in review DTO
-        assertThat(reviewDTO.questions().getFirst().question().explanation()).isEqualTo("Overall Explanation");
+        // The course shows students no explanations (the default), so the review leaves them out
+        assertThat(reviewDTO.questions().getFirst().question().explanation()).isNull();
+        assertThat(reviewDTO.questions().getFirst().question().answerOptions()).allSatisfy(option -> assertThat(option.explanation()).isNull());
 
         // 4b. A second submission of the completed session is rejected, and it can no longer be resumed
         request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/smart-quizzes/sessions/" + sessionId + "/submit", submission, PracticeSessionReviewDTO.class,
                 HttpStatus.BAD_REQUEST);
         request.get("/api/atlas/courses/" + course.getId() + "/smart-quizzes/sessions/" + sessionId + "/resume", HttpStatus.BAD_REQUEST, PracticeSessionDTO.class);
 
-        // 5. Verify review endpoint
+        // 5. Verify review endpoint; once the course shows explanations, the review includes them
+        settingsRepository.editSettings(course.getId(),
+                settings -> new HyperionCourseSettings(settings.poolGenerationEnabled(), settings.singleChoiceQuestionsPerTenSlides(), settings.multipleChoiceEnabled(),
+                        settings.multipleChoiceQuestionsPerTenSlides(), settings.multipleChoiceMinCorrectOptions(), settings.multipleChoiceMaxCorrectOptions(),
+                        settings.easyPercent(), settings.mediumPercent(), settings.hardPercent(), true, false, false));
         PracticeSessionReviewDTO fetchedReview = request.get("/api/atlas/courses/" + course.getId() + "/smart-quizzes/sessions/" + sessionId, HttpStatus.OK,
                 PracticeSessionReviewDTO.class);
         assertThat(fetchedReview).isNotNull();

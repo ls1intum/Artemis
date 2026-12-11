@@ -638,10 +638,14 @@ paths:
       requestBody:
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/QuizQuestionPoolToggle'}
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolStudentPractice'}
         required: true
       responses:
-        '204': {description: No Content}
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HyperionCourseSettings'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/settings:
     get:
       tags: [hyperion-quiz-question-pool]
@@ -677,6 +681,29 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/HyperionCourseSettings'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: editQuizQuestionPoolQuestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolEdit'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
     delete:
       tags: [hyperion-quiz-question-pool]
       operationId: deleteQuizQuestionPoolQuestion
@@ -691,6 +718,30 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/reviewed:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: updateQuizQuestionPoolReviewed
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolReviewed'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/review:
     put:
       tags: [hyperion-quiz-question-pool]
@@ -1999,6 +2050,30 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizQuestionPoolSelection'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/revert:
+    post:
+      tags: [hyperion-quiz-question-pool]
+      operationId: revertQuizQuestionPoolQuestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolRevert'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/build:
     post:
       tags: [hyperion-quiz-question-pool]
@@ -3849,6 +3924,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizQuestionPoolDeletion'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/setup-material:
+    get:
+      tags: [hyperion-quiz-question-pool]
+      operationId: getQuizQuestionPoolSetupMaterial
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolSetupMaterial'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/progress:
     get:
       tags: [hyperion-quiz-question-pool]
@@ -7119,6 +7209,17 @@ components:
       properties:
         slideId: {type: string}
         order: {type: integer, format: int32}
+    QuizQuestionPoolStudentPractice:
+      type: object
+      description: Whether students may practice using the quiz question pool of a
+        course
+      properties:
+        enabled: {type: boolean, description: Whether students may practice using
+            the pool}
+        whenPoolComplete: {type: boolean, description: 'Whether setup asks, which
+            opens practice once the first pool is complete rather than by hand; false
+            when absent'}
+      required: [enabled]
     SubmittedAnswerAfterEvaluation:
       discriminator:
         propertyName: type
@@ -7539,8 +7640,16 @@ components:
         reviewState:
           type: string
           description: Whether an instructor excluded the question; a question that
-            is not excluded is used
+            is not excluded is used, while the course uses only reviewed questions
+            only once it is reviewed
           enum: [PENDING, EXCLUDED]
+        reviewedAt: {type: string, format: date-time, description: 'When an instructor
+            marked the question as reviewed, absent while it is not reviewed; excluding
+            or editing the question removes the mark'}
+        reviewerName: {type: string, description: 'Name of the instructor who marked
+            the question as reviewed, absent while it is not reviewed and when the
+            reviewer is unknown, as for an approval carried over from an earlier version
+            or after the reviewer''s account was deleted'}
         onFigureDescription: {type: boolean, description: 'Whether the question tests
             a line that describes a figure on a slide, which a language model wrote
             and reviewers should check against the slide'}
@@ -7550,8 +7659,60 @@ components:
         judgeModel: {type: string, description: Model that judged the question}
         updatedAt: {type: string, format: date-time, description: When the item last
             changed}
+        editedAt: {type: string, format: date-time, description: 'When the question
+            was last edited, absent while the question is as generated and accepted;
+            the question shown is the edited one'}
+        editorName: {type: string, description: 'Name of the editor or instructor
+            who saved the last edit, absent while the question is not edited and after
+            the editor''s account was deleted'}
+        materialChanged: {type: boolean, description: 'Whether the question was written
+            for an earlier version of its lecture unit''s material: the material changed
+            after an instructor edited it, and no edit was saved since, also when
+            the edit was reverted'}
+        lectureId: {type: integer, format: int64, description: Id of the lecture of
+            the question's lecture unit}
+        lectureTitle: {type: string, description: Title of the lecture of the question's
+            lecture unit}
+        testedPages:
+          type: array
+          description: The pages of the lecture unit's PDF that the question tests,
+            from 1, ascending; absent for a text unit or a unit without a stored PDF
+          items: {type: integer, format: int32}
+        slidesLink: {type: string, description: 'The link of the lecture unit''s stored
+            PDF, present when the question tests pages of it'}
+        slidesVersion: {type: integer, format: int32, description: 'The version of
+            the lecture unit''s stored PDF, present when the question tests pages
+            of it'}
+        version: {type: integer, format: int64, description: 'The version of the item,
+            which an edit names, so that the edit of a question that changed since
+            it was loaded is refused'}
       required: [competencies, difficulty, id, language, lectureUnitId, questionType,
-        reviewState, updatedAt]
+        reviewState, testedPages, updatedAt, version]
+    QuizQuestionPoolEdit:
+      type: object
+      description: An instructor's edit of one quiz question pool item; the question
+        keeps its type
+      properties:
+        title: {type: string, description: Question title}
+        questionText: {type: string, description: Question text in Markdown}
+        options:
+          type: array
+          description: The answer options in the order the question shows them
+          items: {$ref: '#/components/schemas/QuizQuestionPoolEditOption'}
+        explanation: {type: string, description: Explanation of the question}
+        version: {type: integer, format: int64, description: 'The version of the item
+            the edit was made on, as the item named it; the edit is refused when the
+            item changed since'}
+      required: [options, questionText, title, version]
+    QuizQuestionPoolEditOption:
+      type: object
+      description: One answer option of an instructor's edit of a quiz question pool
+        item
+      properties:
+        text: {type: string, description: Answer option text}
+        correct: {type: boolean, description: Whether this option is correct}
+        explanation: {type: string, description: Why the option is correct or wrong}
+      required: [correct, text]
     GradingInstruction:
       type: object
       properties:
@@ -8020,6 +8181,46 @@ components:
             PENDING to use it again
           enum: [PENDING, EXCLUDED]
       required: [reviewState]
+    QuizQuestionPoolReviewed:
+      type: object
+      description: Whether an instructor marks one quiz question pool item as reviewed
+      properties:
+        reviewed: {type: boolean, description: 'true to mark the question as reviewed,
+            false to remove the mark'}
+        version: {type: integer, format: int64, description: 'The version of the item
+            the instructor reviewed; marking a question that changed since, such as
+            by an edit, is refused'}
+      required: [reviewed, version]
+    QuizQuestionPoolUnlinkedUnit:
+      type: object
+      description: A lecture unit with material that no competency of its course links
+      properties:
+        lectureUnitId: {type: integer, format: int64, description: Id of the lecture
+            unit}
+        name: {type: string, description: Name of the lecture unit}
+        lectureTitle: {type: string, description: Title of the lecture of the unit}
+        atlasReadable: {type: boolean, description: 'Whether the Atlas orchestrator
+            can link the unit to competencies: it reads the content of a text unit
+            and the description of an attachment video unit, but neither its PDF nor
+            its transcript'}
+      required: [lectureUnitId]
+    QuizQuestionPoolSetupMaterial:
+      type: object
+      description: 'What the setup of Smart Quizzes finds in a course: its competencies
+        and the lecture units with material that no competency links'
+      properties:
+        competencyCount: {type: integer, format: int32, description: Competencies
+            of the course}
+        unitsWithMaterial: {type: integer, format: int32, description: 'Lecture units
+            of the course with material the pool can read: the content of a text unit,
+            the stored PDF or the transcript of an attachment video unit, linked to
+            a competency or not'}
+        unlinkedUnits:
+          type: array
+          description: The lecture units with material that no competency of the course
+            links, in the order of the course; absent when there are none
+          items: {$ref: '#/components/schemas/QuizQuestionPoolUnlinkedUnit'}
+      required: [competencyCount, unitsWithMaterial, unlinkedUnits]
     IngestionCoverage:
       type: object
       properties:
@@ -9193,6 +9394,14 @@ components:
           description: Requested competencies for which the pool holds no eligible
             question
           items: {type: integer, format: int64}
+    QuizQuestionPoolRevert:
+      type: object
+      description: The version of an edited quiz question pool item to revert
+      properties:
+        version: {type: integer, format: int64, description: 'The version of the item
+            the instructor confirmed to revert; reverting a question that changed
+            since, such as by a second edit, is refused'}
+      required: [version]
     EntityIdRef:
       type: object
       properties:
@@ -9204,9 +9413,11 @@ components:
         uploadUrl: {type: string}
     QuizQuestionPoolDeletion:
       type: object
-      description: The result of deleting quiz question pool items
+      description: The result of deleting questions of the quiz question pool
       properties:
-        deleted: {type: integer, format: int64, description: How many items were deleted}
+        deleted: {type: integer, format: int64, description: 'How many questions of
+            the pool were deleted, those the pool page lists; the pending, rejected,
+            failed and given-up items deleted with them are not counted'}
       required: [deleted]
     QuizBatchCreation:
       type: object
@@ -9912,6 +10123,10 @@ components:
         hardPercent: {type: integer, format: int32, description: 'Share of each lecture
             unit''s questions generated at the hard difficulty, in percent; the three
             shares add up to 100', maximum: 100, minimum: 0}
+        explanationsEnabled: {type: boolean, description: Whether students see the
+            explanations of the question and of every option in quizzes and practice;
+            the explanations are always generated. Omit on update to keep the current
+            value.}
         transcriptsEnabled: {type: boolean, description: 'Whether the material of
             a lecture unit with slides and a completed transcription also holds what
             the lecturer said, about one line per minute of speech attached to the
@@ -9925,8 +10140,15 @@ components:
             should check questions built on one against the slide. Applies to material
             numbered from then on and keeps the existing questions. Omit on update
             to keep the current value.'}
+        onlyReviewedQuestions: {type: boolean, description: 'Whether students get
+            only the questions an instructor marked as reviewed, in practice and in
+            quizzes created from the pool; unreviewed questions are held back while
+            it is on. Omit on update to keep the current value.'}
         studentPracticeEnabled: {type: boolean, description: Whether students may
             use Smart Quizzes in this course; ignored on update., readOnly: true}
+        openStudentPracticeWhenComplete: {type: boolean, description: 'Whether student
+            practice opens on its own once the course''s first pool is complete, as
+            setup asks; ignored on update.', readOnly: true}
       required: [easyPercent, hardPercent, mediumPercent, multipleChoiceEnabled, multipleChoiceMaxCorrectOptions,
         multipleChoiceMinCorrectOptions, multipleChoiceQuestionsPerTenSlides, singleChoiceQuestionsPerTenSlides]
     QuizQuestionPoolBuildStart:

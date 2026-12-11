@@ -37,9 +37,14 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
  * and carries its generated question, with the lines it tests and the section of the unit it was generated on, once generated and the filter's
  * decision once judged. The generator names the competencies a question assesses among
  * those linked to its lecture unit, so a question belongs to one or several competencies.
- * A judged question is used in practice and quizzes when the filter accepted it, unless an instructor excluded it ({@code reviewState}).
- * When the lecture unit's material changes after generation, the unit's items are deleted and generated anew. Drawing a question into a quiz
- * increments {@code selectionCount} and sets {@code lastSelectedAt}.
+ * A judged question is used in practice and quizzes when the filter accepted it, unless an instructor excluded it ({@code reviewState}); a
+ * course that uses only reviewed questions also requires an instructor to have marked it as reviewed ({@code reviewedAt}). Excluding or editing a
+ * question clears that mark.
+ * An instructor can edit a question the filter accepted: {@code question} then holds the edited version, {@code originalQuestion} the question
+ * as generated and accepted, {@code editedAt} the time of the last edit and {@code editorId} who saved it; reverting restores the original.
+ * When the lecture unit's material changes after generation, the unit's items are deleted and generated anew, except edited and reviewed
+ * questions, which are kept with {@code materialChanged} set and their review mark cleared. Drawing a question into a quiz increments {@code selectionCount} and sets
+ * {@code lastSelectedAt}.
  */
 @Entity
 @Table(name = "quiz_question_pool_item")
@@ -85,6 +90,23 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Column(name = "review_state", nullable = false)
     private QuizQuestionReviewState reviewState = QuizQuestionReviewState.PENDING;
 
+    /**
+     * The account of the instructor who marked the question as reviewed; {@code null} while it is not marked, for a review carried over from the
+     * earlier approval, which recorded no reviewer, and after that account was deleted, which detaches it. A plain id, with a foreign key to the
+     * account in the database, rather than an association, so that the question is not loaded with its reviewer.
+     */
+    @Column(name = "reviewer_id")
+    @Nullable
+    private Long reviewerId;
+
+    /**
+     * When an instructor marked the question as reviewed; {@code null} while it is not marked. A question is reviewed exactly when this is set,
+     * whether or not its reviewer is still known. Excluding the question, saving an edit of it and a change of its unit's material clear the mark.
+     */
+    @Column(name = "reviewed_at")
+    @Nullable
+    private ZonedDateTime reviewedAt;
+
     /** How often the question was drawn into a quiz; draws prefer the lowest count. */
     @Column(name = "selection_count", nullable = false)
     private int selectionCount;
@@ -123,6 +145,47 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Column(name = "question", columnDefinition = "json")
     @Nullable
     private GeneratedQuizQuestionDTO question;
+
+    /**
+     * The question as generated and as the filter accepted or repaired it, kept when an instructor first edits the question so that the edit can be
+     * reverted; {@code null} while the question is not edited.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "original_question", columnDefinition = "json")
+    @Nullable
+    private GeneratedQuizQuestionDTO originalQuestion;
+
+    /** When an instructor last edited the question; {@code null} while the question is as generated. */
+    @Column(name = "edited_at")
+    @Nullable
+    private ZonedDateTime editedAt;
+
+    /**
+     * The account of the editor or instructor who saved the last edit; {@code null} while the question is not edited, for an edit saved before
+     * editors were recorded, and after that account was deleted, which detaches it. A plain id, with a foreign key to the account in the
+     * database, rather than an association, so that the question is not loaded with its editor.
+     */
+    @Column(name = "editor_id")
+    @Nullable
+    private Long editorId;
+
+    /**
+     * Whether the material of the lecture unit changed after an instructor edited or reviewed the question. A change of material deletes the
+     * unit's other questions, but keeps an edited or reviewed one, which may no longer match the material since it was written for the earlier
+     * material. Saving an edit or marking the question as reviewed again confirms it for the current material and clears this; reverting an
+     * edit restores it from {@link #originalMaterialChanged}.
+     */
+    @Column(name = "material_changed", nullable = false)
+    private boolean materialChanged;
+
+    /**
+     * Whether the original of the question, as generated and accepted, was written for an earlier version of its lecture unit's material. A
+     * change of material sets it with {@link #materialChanged}. An edit, or a review of an edited question, confirms only the edited question
+     * for the current material and leaves it, so that reverting the edit marks the restored original again; a review of a question that is not
+     * edited confirms the original itself and clears it.
+     */
+    @Column(name = "original_material_changed", nullable = false)
+    private boolean originalMaterialChanged;
 
     /** The IDs of the material lines the question tests, as the generator named them, such as {@code p4.2}; {@code null} until generated. */
     @JdbcTypeCode(SqlTypes.JSON)
@@ -264,6 +327,24 @@ public class QuizQuestionPoolItem extends DomainObject {
         this.reviewState = reviewState;
     }
 
+    @Nullable
+    public Long getReviewerId() {
+        return reviewerId;
+    }
+
+    public void setReviewerId(@Nullable Long reviewerId) {
+        this.reviewerId = reviewerId;
+    }
+
+    @Nullable
+    public ZonedDateTime getReviewedAt() {
+        return reviewedAt;
+    }
+
+    public void setReviewedAt(@Nullable ZonedDateTime reviewedAt) {
+        this.reviewedAt = reviewedAt;
+    }
+
     public int getSelectionCount() {
         return selectionCount;
     }
@@ -339,6 +420,25 @@ public class QuizQuestionPoolItem extends DomainObject {
 
     public void setQuestion(@Nullable GeneratedQuizQuestionDTO question) {
         this.question = question;
+    }
+
+    @Nullable
+    public GeneratedQuizQuestionDTO getOriginalQuestion() {
+        return originalQuestion;
+    }
+
+    @Nullable
+    public ZonedDateTime getEditedAt() {
+        return editedAt;
+    }
+
+    @Nullable
+    public Long getEditorId() {
+        return editorId;
+    }
+
+    public boolean isMaterialChanged() {
+        return materialChanged;
     }
 
     @Nullable

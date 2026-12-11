@@ -23,13 +23,14 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
+import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUnitCompetencyDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUserDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO;
@@ -66,7 +67,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             """;
 
     /**
-     * The condition under which a question belongs to the pool, whether it is in use or an instructor excluded it: the filter judged it and
+     * The condition under which a question belongs to the pool, whether it is in use or not, such as when an instructor excluded it or, while
+     * its course uses only reviewed questions, nobody marked it as reviewed: the filter judged it and
      * accepted it, which includes a question it repaired, and it has a question. Questions the filter rejected and questions still being
      * generated or judged stay stored but are not part of the pool.
      */
@@ -77,11 +79,16 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             """;
 
     /**
-     * The condition under which a pool question is used, in student practice and in quizzes: it belongs to the pool (see {@link #IN_POOL})
-     * and no instructor excluded it. A change of a unit's material deletes the unit's questions.
+     * The condition under which a pool question is used, in student practice and in quizzes: it belongs to the pool (see {@link #IN_POOL}),
+     * no instructor excluded it and, while its course uses only reviewed questions ({@code onlyReviewedQuestions} of its Hyperion settings), an
+     * instructor marked it as reviewed. A course without a settings row uses every question, as its default settings say. An instructor's edit
+     * replaces the question that is used. A change of a unit's material deletes the unit's questions, except those an instructor edited, which
+     * stay in use marked as written for the earlier material, also after their edit is reverted.
      */
     String IN_USE = IN_POOL + """
                 AND item.reviewState <> de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.EXCLUDED
+                AND (item.reviewedAt IS NOT NULL OR NOT EXISTS (SELECT settings.courseId FROM HyperionCourseSettingsEntity settings
+                    WHERE settings.courseId = item.course.id AND settings.onlyReviewedQuestions = TRUE))
             """;
 
     String PRACTICE_ELIGIBLE_ITEMS = VISIBLE_PRACTICE_ITEMS + IN_USE;
@@ -98,7 +105,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             """;
 
     /**
-     * Returns one page of the questions of a course's pool (see {@link #IN_POOL}), in use or excluded, in pool order: those that assess at least
+     * Returns one page of the questions of a course's pool (see {@link #IN_POOL}), in use or not, in pool order: those that assess at least
      * one of the given competencies and belong to one of the given lecture units. An empty collection restricts nothing.
      *
      * @param courseId       the course
@@ -241,6 +248,49 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             @Param("lectureUnitIds") @Nullable Collection<Long> lectureUnitIds);
 
     /**
+     * Finds the items of the given lecture units that assess no competency: pending items, which assess none yet, items whose generation failed,
+     * and items given up after such failures.
+     *
+     * @param courseId       the course
+     * @param lectureUnitIds the lecture units
+     * @return the ids of the items
+     */
+    @Query("""
+            SELECT item.id
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+                AND item.lectureUnitId IN :lectureUnitIds
+                AND item.competencyIds IS EMPTY
+            """)
+    List<Long> findIdsWithoutCompetenciesOfLectureUnits(@Param("courseId") long courseId, @Param("lectureUnitIds") Collection<Long> lectureUnitIds);
+
+    /**
+     * Counts the questions of a course's pool (see {@link #IN_POOL}), in use or not.
+     *
+     * @param courseId the course
+     * @return the number of questions
+     */
+    @Query("""
+            SELECT COUNT(item)
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+            """ + IN_POOL)
+    long countPoolQuestionsForCourse(@Param("courseId") long courseId);
+
+    /**
+     * Counts the questions of the pool (see {@link #IN_POOL}) among the given items.
+     *
+     * @param itemIds the items
+     * @return the number of questions among them
+     */
+    @Query("""
+            SELECT COUNT(item)
+            FROM QuizQuestionPoolItem item
+            WHERE item.id IN :itemIds
+            """ + IN_POOL)
+    long countPoolQuestionsAmong(@Param("itemIds") Collection<Long> itemIds);
+
+    /**
      * Deletes the given items.
      *
      * @param itemIds the items
@@ -315,7 +365,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
 
     /**
      * Lists the items of the given lecture units that hold a generated question but assess no competency, as after the only competency they
-     * assessed was deleted. Pending items, which assess no competency yet, hold no question.
+     * assessed was deleted, edited questions included, since no competency can draw them. Pending items, which assess no competency yet, hold no
+     * question.
      *
      * @param courseId       the course
      * @param lectureUnitIds the lecture units
@@ -580,6 +631,24 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             @Param("now") ZonedDateTime now);
 
     /**
+     * Returns whether a course holds items whose last attempt failed on a model call or an unusable verdict, which the next build revives (see
+     * {@link #reviveTransientFailures}), so the pool is not complete while they wait.
+     *
+     * @param courseId       the course
+     * @param callFailed     the failure of a failed generation call
+     * @param filterUnusable the failure of an unusable verdict
+     * @return whether such an item exists
+     */
+    @Query("""
+            SELECT COUNT(item) > 0
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+                AND ((item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_GENERATION AND item.failure = :callFailed)
+                    OR (item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_FILTER AND item.failure = :filterUnusable))
+            """)
+    boolean hasTransientFailures(@Param("courseId") long courseId, @Param("callFailed") String callFailed, @Param("filterUnusable") String filterUnusable);
+
+    /**
      * Finds the items of a course that ended the build that just ran without a usable question, see {@link #FAILED_FOR_GOOD}.
      *
      * @param courseId       the course
@@ -609,21 +678,156 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     List<QuizQuestionPoolStateCountDTO> countByStateForCourse(@Param("courseId") long courseId);
 
     /**
-     * Records whether an instructor excluded one item.
+     * Records that an instructor excluded one item. Excluding clears the mark that the item is reviewed, so that using it again needs a new review.
      *
-     * @param itemId      the item
-     * @param reviewState {@link QuizQuestionReviewState#EXCLUDED} to exclude the item, {@link QuizQuestionReviewState#PENDING} to use it again
-     * @param now         the time of the decision
+     * @param itemId the item
+     * @param now    the time of the decision
      * @return the number of updated rows
      */
     @Modifying
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolItem item
-            SET item.reviewState = :reviewState, item.updatedAt = :now
+            SET item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.EXCLUDED, item.reviewerId = NULL, item.reviewedAt = NULL,
+                item.updatedAt = :now
             WHERE item.id = :itemId
             """)
-    int updateReviewState(@Param("itemId") long itemId, @Param("reviewState") QuizQuestionReviewState reviewState, @Param("now") ZonedDateTime now);
+    int exclude(@Param("itemId") long itemId, @Param("now") ZonedDateTime now);
+
+    /**
+     * Records that an instructor uses an excluded item again. The item stays unreviewed, as excluding it left it.
+     *
+     * @param itemId the item
+     * @param now    the time of the decision
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING, item.updatedAt = :now
+            WHERE item.id = :itemId
+            """)
+    int includeAgain(@Param("itemId") long itemId, @Param("now") ZonedDateTime now);
+
+    /**
+     * Marks one item as reviewed by an instructor, unless it is excluded or another write changed it since the instructor saw it, such as an edit.
+     * Like an exclusion, the mark does not change the version, so an edit opened before it can still be saved, and saving it clears the mark.
+     *
+     * @param itemId     the item
+     * @param version    the item's version as the instructor saw it
+     * @param reviewerId the instructor
+     * @param now        the time of the review
+     * @return 1 when the mark was stored, 0 when the item is excluded, changed or no longer exists
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.reviewerId = :reviewerId, item.reviewedAt = :now, item.updatedAt = :now
+            WHERE item.id = :itemId AND item.version = :version
+                AND item.reviewState <> de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.EXCLUDED
+            """)
+    int markReviewed(@Param("itemId") long itemId, @Param("version") long version, @Param("reviewerId") long reviewerId, @Param("now") ZonedDateTime now);
+
+    /**
+     * Marks one item that was written for earlier material of its lecture unit as reviewed by an instructor, under the conditions of
+     * {@link #markReviewed}: the review confirms the question for the current material, so the item loses that mark and the tested lines, which
+     * name lines of the earlier material. While the question is not edited, the review confirms its original as well; the original of an edited
+     * question stays marked, so that reverting the edit marks it again. Like {@link #markReviewed}, it does not change the version.
+     *
+     * @param itemId     the item
+     * @param version    the item's version as the instructor saw it, when it was marked as written for earlier material
+     * @param reviewerId the instructor
+     * @param now        the time of the review
+     * @return 1 when the mark was stored, 0 when the item is excluded, changed or no longer exists
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.reviewerId = :reviewerId, item.reviewedAt = :now, item.materialChanged = FALSE, item.testedLines = NULL,
+                item.originalMaterialChanged = CASE WHEN item.editedAt IS NULL THEN FALSE ELSE item.originalMaterialChanged END, item.updatedAt = :now
+            WHERE item.id = :itemId AND item.version = :version
+                AND item.reviewState <> de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.EXCLUDED
+            """)
+    int markReviewedForCurrentMaterial(@Param("itemId") long itemId, @Param("version") long version, @Param("reviewerId") long reviewerId, @Param("now") ZonedDateTime now);
+
+    /**
+     * Removes the mark that one item is reviewed, together with its reviewer.
+     *
+     * @param itemId the item
+     * @param now    the update time
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.reviewerId = NULL, item.reviewedAt = NULL, item.updatedAt = :now
+            WHERE item.id = :itemId
+            """)
+    int clearReview(@Param("itemId") long itemId, @Param("now") ZonedDateTime now);
+
+    /**
+     * Lists the names of the instructors who marked the given items as reviewed. An item that is not reviewed, whose review was carried over
+     * from an approval without a reviewer, or whose reviewer's account was deleted is absent.
+     *
+     * @param itemIds the items
+     * @return one entry per item whose reviewer is known
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUserDTO(item.id, reviewer.firstName, reviewer.lastName, reviewer.login)
+            FROM QuizQuestionPoolItem item
+                JOIN User reviewer ON reviewer.id = item.reviewerId
+            WHERE item.id IN :itemIds
+                AND item.reviewedAt IS NOT NULL
+                AND reviewer.deleted = FALSE
+            """)
+    List<QuizQuestionPoolItemUserDTO> findReviewersByItemIds(@Param("itemIds") Collection<Long> itemIds);
+
+    /**
+     * Returns the display names of the instructors who marked the given items as reviewed, see {@link #findReviewersByItemIds}.
+     *
+     * @param itemIds the items
+     * @return the reviewer's name by item id, for every item whose reviewer is known
+     */
+    default Map<Long, String> findReviewerNamesPerItem(Collection<Long> itemIds) {
+        if (itemIds.isEmpty()) {
+            return Map.of();
+        }
+        return findReviewersByItemIds(itemIds).stream().collect(Collectors.toMap(QuizQuestionPoolItemUserDTO::itemId, QuizQuestionPoolItemUserDTO::name, (first, second) -> first));
+    }
+
+    /**
+     * Lists the names of the editors and instructors who saved the last edit of the given items. An item that is not edited or whose editor's account
+     * was deleted is absent.
+     *
+     * @param itemIds the items
+     * @return one entry per item whose editor is known
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUserDTO(item.id, editor.firstName, editor.lastName, editor.login)
+            FROM QuizQuestionPoolItem item
+                JOIN User editor ON editor.id = item.editorId
+            WHERE item.id IN :itemIds
+                AND item.editedAt IS NOT NULL
+                AND editor.deleted = FALSE
+            """)
+    List<QuizQuestionPoolItemUserDTO> findEditorsByItemIds(@Param("itemIds") Collection<Long> itemIds);
+
+    /**
+     * Returns the display names of the editors and instructors who saved the last edit of the given items, see {@link #findEditorsByItemIds}.
+     *
+     * @param itemIds the items
+     * @return the editor's name by item id, for every item whose editor is known
+     */
+    default Map<Long, String> findEditorNamesPerItem(Collection<Long> itemIds) {
+        if (itemIds.isEmpty()) {
+            return Map.of();
+        }
+        return findEditorsByItemIds(itemIds).stream().collect(Collectors.toMap(QuizQuestionPoolItemUserDTO::itemId, QuizQuestionPoolItemUserDTO::name, (first, second) -> first));
+    }
 
     /**
      * Records a draw into a quiz on the given items: increments their selection count and sets their last selection and update time. Every
@@ -643,7 +847,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int recordSelection(@Param("itemIds") Collection<Long> itemIds, @Param("now") ZonedDateTime now);
 
     /**
-     * Deletes every item of a lecture unit, as when an instructor excluded it or its material changed.
+     * Deletes every item of a lecture unit, edited questions included, as when an instructor excluded it.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
@@ -656,6 +860,99 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId
             """)
     int deleteAllByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
+
+    /**
+     * Deletes the items of a lecture unit that no instructor edited or marked as reviewed, as when its material changed: an edited or reviewed
+     * question is the instructor's work and is kept.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @return the number of deleted items
+     */
+    @Modifying
+    @Transactional // ok because of the delete
+    @Query("""
+            DELETE FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.editedAt IS NULL AND item.reviewedAt IS NULL
+            """)
+    int deleteUneditedUnreviewedByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
+
+    /**
+     * Records on the questions a lecture unit keeps after the others were deleted (see {@link #deleteUneditedUnreviewedByLectureUnit}) that the
+     * unit's material changed: the edited and the reviewed questions, and a question whose edit was reverted or whose review mark was removed in
+     * between, which was written for the earlier material as well. Their originals are marked as well, since they were written for the earlier
+     * material, whether a question is edited or not. Their review marks are removed, since they vouch for the question against the earlier
+     * material: marking a question as reviewed again confirms it for the current one. The version is incremented, so that an edit,
+     * revert or review mark that read the item before the change fails, and the instructor sees that the question was written for the earlier
+     * material.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @param now           the update time
+     * @return the number of questions kept
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.materialChanged = TRUE, item.originalMaterialChanged = TRUE, item.reviewerId = NULL, item.reviewedAt = NULL, item.updatedAt = :now,
+                item.version = item.version + 1
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId
+            """)
+    int markMaterialChangedOfRemainingItems(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("now") ZonedDateTime now);
+
+    /**
+     * Stores the edit of a question and who saved it, unless another write changed the item since the caller read it. The edit is written against
+     * the current material, so it clears the mark that the question was written for earlier material. An edit is no review, so it also clears
+     * the mark that the question is reviewed: the edited question needs a review of its own.
+     *
+     * @param itemId           the item
+     * @param version          the item's version as the caller read it
+     * @param question         the edited question
+     * @param originalQuestion the question as generated and accepted: the stored question on the first edit, the stored original on later ones
+     * @param testedLines      the lines the question tests, {@code null} when they belong to earlier material
+     * @param editorId         the editor or instructor who saved the edit
+     * @param now              the time of the edit
+     * @return 1 when the edit was stored, 0 when the item had changed or no longer exists
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.question = :question, item.originalQuestion = :originalQuestion, item.testedLines = :testedLines, item.editedAt = :now, item.editorId = :editorId,
+                item.materialChanged = FALSE, item.reviewerId = NULL, item.reviewedAt = NULL, item.updatedAt = :now, item.version = item.version + 1
+            WHERE item.id = :itemId AND item.version = :version
+            """)
+    int updateEditedQuestion(@Param("itemId") long itemId, @Param("version") long version, @Param("question") GeneratedQuizQuestionDTO question,
+            @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion, @Param("testedLines") @Nullable List<String> testedLines, @Param("editorId") long editorId,
+            @Param("now") ZonedDateTime now);
+
+    /**
+     * Restores the question as generated and accepted in place of an instructor's edit, unless another write changed the item since the caller
+     * read it, and forgets the edit with its editor. The restored question is marked as written for earlier material exactly when its original
+     * is ({@code originalMaterialChanged}), also when an edit or a review had confirmed the edited question for the current material. The mark
+     * that the question is reviewed stays as it is, since creating an edit creates no review and reverting one removes none, unless the restored
+     * question is marked as written for earlier material: no review vouches for a question against that material.
+     *
+     * @param itemId           the item
+     * @param version          the item's version as the caller read it
+     * @param originalQuestion the stored original question
+     * @param now              the update time
+     * @return 1 when the original was restored, 0 when the item had changed or no longer exists
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.question = :originalQuestion, item.originalQuestion = NULL, item.editedAt = NULL, item.editorId = NULL,
+                item.materialChanged = item.originalMaterialChanged,
+                item.reviewerId = CASE WHEN item.originalMaterialChanged = TRUE THEN NULL ELSE item.reviewerId END,
+                item.reviewedAt = CASE WHEN item.originalMaterialChanged = TRUE THEN NULL ELSE item.reviewedAt END, item.updatedAt = :now,
+                item.version = item.version + 1
+            WHERE item.id = :itemId AND item.version = :version
+            """)
+    int revertEditedQuestion(@Param("itemId") long itemId, @Param("version") long version, @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion,
+            @Param("now") ZonedDateTime now);
 
     /**
      * Lists the items a draw may take, the items in use (see {@link #IN_USE}), with their lecture unit, question type and difficulty: once per
@@ -688,7 +985,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
 
     /**
      * Finds the material lines that the questions in use (see {@link #IN_USE}) of a course's pool test. Questions generated before the pool
-     * recorded tested lines are left out.
+     * recorded tested lines are left out, and so are questions marked as written for earlier material of their unit, since their lines belong
+     * to that material.
      *
      * @param courseId the course
      * @return the tested lines of every such question, with its lecture unit
@@ -696,7 +994,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Query("""
             SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO(item.lectureUnitId, item.testedLines)
             FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.testedLines IS NOT NULL
+            WHERE item.course.id = :courseId AND item.testedLines IS NOT NULL AND item.materialChanged = FALSE
             """ + IN_USE)
     List<QuizQuestionPoolTestedLinesDTO> findTestedLinesOfItemsForUseByCourseId(@Param("courseId") long courseId);
 }

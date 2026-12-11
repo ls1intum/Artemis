@@ -16,19 +16,24 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { QuizQuestionPoolDeletion } from '../model/quiz-question-pool-deletion';
+import { QuizQuestionPoolEdit } from '../model/quiz-question-pool-edit';
+import { QuizQuestionPoolItem } from '../model/quiz-question-pool-item';
 import { QuizQuestionPoolLectureUnit } from '../model/quiz-question-pool-lecture-unit';
 import { QuizQuestionPoolPlan } from '../model/quiz-question-pool-plan';
 import { QuizQuestionPoolProgress } from '../model/quiz-question-pool-progress';
 import { QuizQuestionPoolPage } from '../model/quiz-question-pool-page';
 import { QuizQuestionPoolSelectionCandidate } from '../model/quiz-question-pool-selection-candidate';
 import { HyperionCourseSettings } from '../model/hyperion-course-settings';
+import { QuizQuestionPoolSetupMaterial } from '../model/quiz-question-pool-setup-material';
+import { QuizQuestionPoolRevert } from '../model/quiz-question-pool-revert';
 import { QuizQuestionPoolSelection } from '../model/quiz-question-pool-selection';
 import { QuizQuestionPoolSelectionRequest } from '../model/quiz-question-pool-selection-request';
 import { QuizQuestionPoolBuildStart } from '../model/quiz-question-pool-build-start';
 import { QuizQuestionPoolToggle } from '../model/quiz-question-pool-toggle';
 import { QuizQuestionPoolLectureUnitRelevance } from '../model/quiz-question-pool-lecture-unit-relevance';
 import { QuizQuestionPoolReview } from '../model/quiz-question-pool-review';
-import { QuizQuestionPoolItem } from '../model/quiz-question-pool-item';
+import { QuizQuestionPoolReviewed } from '../model/quiz-question-pool-reviewed';
+import { QuizQuestionPoolStudentPractice } from '../model/quiz-question-pool-student-practice';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -74,6 +79,19 @@ export class HyperionQuizQuestionPoolApi {
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions${queryString ? `?${queryString}` : ''}`;
         return this.http.delete<QuizQuestionPoolDeletion>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param questionId
+     * @param quizQuestionPoolEdit
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    editQuizQuestionPoolQuestion(courseId: number, questionId: number, quizQuestionPoolEdit: QuizQuestionPoolEdit, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolItem> {
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions/${questionId}`;
+        return this.http.put<QuizQuestionPoolItem>(url, quizQuestionPoolEdit, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -156,6 +174,30 @@ export class HyperionQuizQuestionPoolApi {
      *
      *
      * @param courseId
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getQuizQuestionPoolSetupMaterial(courseId: number, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolSetupMaterial> {
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/setup-material`;
+        return this.http.get<QuizQuestionPoolSetupMaterial>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
+     * @param questionId
+     * @param quizQuestionPoolRevert
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    revertQuizQuestionPoolQuestion(courseId: number, questionId: number, quizQuestionPoolRevert: QuizQuestionPoolRevert, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolItem> {
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions/${questionId}/revert`;
+        return this.http.post<QuizQuestionPoolItem>(url, quizQuestionPoolRevert, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
      * @param quizQuestionPoolSelectionRequest
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
@@ -217,6 +259,19 @@ export class HyperionQuizQuestionPoolApi {
      *
      *
      * @param courseId
+     * @param questionId
+     * @param quizQuestionPoolReviewed
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    updateQuizQuestionPoolReviewed(courseId: number, questionId: number, quizQuestionPoolReviewed: QuizQuestionPoolReviewed, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolItem> {
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions/${questionId}/reviewed`;
+        return this.http.put<QuizQuestionPoolItem>(url, quizQuestionPoolReviewed, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param courseId
      * @param hyperionCourseSettings
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
@@ -229,12 +284,12 @@ export class HyperionQuizQuestionPoolApi {
      *
      *
      * @param courseId
-     * @param quizQuestionPoolToggle
+     * @param quizQuestionPoolStudentPractice
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    updateStudentPracticeAccess(courseId: number, quizQuestionPoolToggle: QuizQuestionPoolToggle, options?: import('./request-options').RequestOptions): Observable<void> {
+    updateStudentPracticeAccess(courseId: number, quizQuestionPoolStudentPractice: QuizQuestionPoolStudentPractice, options?: import('./request-options').RequestOptions): Observable<HyperionCourseSettings> {
         const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/student-practice`;
-        return this.http.put<void>(url, quizQuestionPoolToggle, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+        return this.http.put<HyperionCourseSettings>(url, quizQuestionPoolStudentPractice, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
 }

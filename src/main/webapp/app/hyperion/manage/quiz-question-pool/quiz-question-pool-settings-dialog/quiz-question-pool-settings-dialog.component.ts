@@ -11,7 +11,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { PoolSettings } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
+import { PoolSettings, PoolSettingsUpdate } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
 /** Bounds of the questions of one type per 10 slides, a whole number, matching the server's validation. */
 const MIN_QUESTIONS_PER_TEN_SLIDES = 1;
@@ -26,8 +26,10 @@ const MAX_CORRECT_OPTIONS = 4;
 /**
  * Lets an instructor edit the pool settings of a course in a dialog: the single-choice questions per 10 slides and the optional multiple-choice
  * questions per 10 slides, and in a folded section of advanced settings the range of correct options of a multiple-choice question, the difficulty
- * mix and whether the material includes lecture transcripts and descriptions of slide figures. Each setting
- * explains itself in the tooltip of a help icon. Edits stay in the dialog's draft until it emits them to save.
+ * mix, whether students see explanations, whether students get only reviewed questions and whether the material includes lecture transcripts and
+ * descriptions of slide figures. Each setting explains itself in the tooltip of a help icon. Edits stay in the dialog's draft until it emits them to
+ * save; whether students see explanations and whether they get only reviewed questions are emitted only when the instructor changed them in the
+ * dialog, so that saving the other settings keeps a change another instructor made meanwhile.
  */
 @Component({
     selector: 'jhi-quiz-question-pool-settings-dialog',
@@ -51,7 +53,7 @@ export class QuizQuestionPoolSettingsDialogComponent {
     readonly visible = model.required<boolean>();
     readonly settings = input.required<PoolSettings>();
     readonly saving = input(false);
-    readonly save = output<PoolSettings>();
+    readonly save = output<PoolSettingsUpdate>();
 
     readonly minQuestionsPerTenSlides = MIN_QUESTIONS_PER_TEN_SLIDES;
     readonly maxQuestionsPerTenSlides = MAX_QUESTIONS_PER_TEN_SLIDES;
@@ -60,11 +62,17 @@ export class QuizQuestionPoolSettingsDialogComponent {
     readonly minCorrectOptions = MIN_CORRECT_OPTIONS;
     readonly maxCorrectOptions = MAX_CORRECT_OPTIONS;
 
-    /** The settings as edited in the dialog; starts from the stored settings each time the dialog opens. */
-    readonly draft = linkedSignal<PoolSettings>(() => {
+    /**
+     * A snapshot of the stored settings as the dialog opened with them. It is taken anew each time the dialog opens or closes, also when the parent
+     * passes the same settings object again, so that the draft of a cancelled edit is not kept; a refresh while the dialog is open changes neither.
+     */
+    private readonly opened = linkedSignal<PoolSettings>(() => {
         this.visible();
         return deepClone(untracked(this.settings));
     });
+
+    /** The settings as edited in the dialog; starts from the stored settings each time the dialog opens. */
+    readonly draft = linkedSignal<PoolSettings>(() => deepClone(this.opened()));
 
     /** The difficulty shares added up; the draft is valid only when this is 100. */
     readonly difficultyPercentSum = computed(() => {
@@ -108,6 +116,15 @@ export class QuizQuestionPoolSettingsDialogComponent {
 
     setSingleChoiceQuestionsPerTenSlides(questionsPerTenSlides: number | undefined): void {
         this.change({ singleChoiceQuestionsPerTenSlides: questionsPerTenSlides ?? 0 });
+    }
+
+    setExplanationsEnabled(enabled: boolean): void {
+        this.change({ explanationsEnabled: enabled });
+    }
+
+    /** Sets whether students get only the questions marked as reviewed, in practice and in quizzes created from the pool. */
+    setOnlyReviewedQuestions(enabled: boolean): void {
+        this.change({ onlyReviewedQuestions: enabled });
     }
 
     /** Sets whether the material of lecture units with slides includes their transcripts, for material read from the next build on. */
@@ -160,9 +177,19 @@ export class QuizQuestionPoolSettingsDialogComponent {
         this.change({ hardPercent: percent ?? 0 });
     }
 
+    /** Emits the draft to save, without the switches for students that the instructor left as they were when the dialog opened. */
     submit(): void {
         if (this.isValid() && !this.saving()) {
-            this.save.emit(this.draft());
+            const { explanationsEnabled, onlyReviewedQuestions, ...generation } = this.draft();
+            const opened = this.opened();
+            const update: PoolSettingsUpdate = generation;
+            if (explanationsEnabled !== opened.explanationsEnabled) {
+                update.explanationsEnabled = explanationsEnabled;
+            }
+            if (onlyReviewedQuestions !== opened.onlyReviewedQuestions) {
+                update.onlyReviewedQuestions = onlyReviewedQuestions;
+            }
+            this.save.emit(update);
         }
     }
 

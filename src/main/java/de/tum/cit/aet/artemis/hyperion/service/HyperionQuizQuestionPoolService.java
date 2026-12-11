@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -44,11 +45,15 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
+import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildStartDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolDeletionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolEditDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
@@ -59,18 +64,24 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSetupMaterialDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolUnlinkedUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
+import de.tum.cit.aet.artemis.lecture.domain.Attachment;
+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
+import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
+import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
 /**
  * Starts pool builds and answers what the pool page shows: progress with the last build and the course's place in the overnight run, the
- * questions of the pool with their exclusion and lecture units, the lecture units themselves with their counts and exclusion, and the course's
- * settings.
+ * questions of the pool with their exclusion, review and lecture units, the lecture units themselves with their counts and exclusion, and the
+ * course's settings. It also stores an instructor's edit of a question and reverts it, and marks a question as reviewed.
  */
 @Service
 @Lazy
@@ -303,6 +314,37 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
+     * Tells what the setup of Smart Quizzes finds in the course, so that it can say why the pool has nothing to generate from: how many
+     * competencies the course has, how many of its lecture units carry material the pool can read, and which of those no competency links, with
+     * whether the Atlas orchestrator could link them.
+     *
+     * @param courseId the course
+     * @return the competencies and the units with material, the unlinked ones in the order of the course
+     */
+    public QuizQuestionPoolSetupMaterialDTO getSetupMaterial(long courseId) {
+        List<Long> competencyIds = courseCompetencyApi.map(api -> api.findAllForCourse(courseId).stream().map(CourseCompetency::getId).toList()).orElse(List.of());
+        List<LectureUnit> units = materialService.findGroundableUnitsOfCourse(courseId);
+        Set<Long> linkedUnitIds = materialService.findLinkedUnitIds(competencyIds).values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        List<QuizQuestionPoolUnlinkedUnitDTO> unlinked = units.stream().filter(unit -> !linkedUnitIds.contains(unit.getId())).map(
+                unit -> new QuizQuestionPoolUnlinkedUnitDTO(unit.getId(), unit.getName(), unit.getLecture() == null ? null : unit.getLecture().getTitle(), isReadableByAtlas(unit)))
+                .toList();
+        return new QuizQuestionPoolSetupMaterialDTO(competencyIds.size(), units.size(), unlinked);
+    }
+
+    /**
+     * Whether the Atlas orchestrator can link the unit to competencies, as Atlas decides for its manual runs: it reads the content of a text unit and
+     * the description of an attachment video unit, but neither its PDF nor its transcript.
+     */
+    private static boolean isReadableByAtlas(LectureUnit unit) {
+        String text = switch (unit) {
+            case TextUnit textUnit -> textUnit.getContent();
+            case AttachmentVideoUnit videoUnit -> videoUnit.getDescription();
+            default -> null;
+        };
+        return text != null && !text.isBlank();
+    }
+
+    /**
      * The slide pages that the questions the pool holds for use test, by lecture unit: the pages of the lines each question names. Lines of a
      * text name no page, so text units are absent.
      */
@@ -383,8 +425,9 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Returns one page of the questions of the course's pool, those the filter accepted, in use or excluded, with their competency titles and
-     * lecture unit names. Questions the filter rejected and questions still being generated or judged are left out. A question matches when it
+     * Returns one page of the questions of the course's pool, those the filter accepted, in use or not, so also the excluded ones and, while the
+     * course uses only reviewed questions, the unreviewed ones, with their competency titles, lecture unit names and reviewers. Questions the
+     * filter rejected and questions still being generated or judged are left out. A question matches when it
      * assesses at least one of the given competencies and belongs to one of the given lecture units; no competency or no lecture unit means no
      * restriction. The competencies the page names are those of the whole pool, whatever the filters.
      *
@@ -402,14 +445,15 @@ public class HyperionQuizQuestionPoolService {
         }
         Page<QuizQuestionPoolItem> items = itemRepository.findPoolPageForCourse(courseId, competencyIds, lectureUnitIds, PageRequest.of(page, size));
         Map<Long, String> titles = competencyTitles(courseId);
-        List<QuizQuestionPoolItemDTO> dtos = toDTOs(items.getContent(), titles);
+        List<QuizQuestionPoolItemDTO> dtos = toDTOs(items.getContent(), QuizQuestionPoolItem::getQuestion, titles);
         List<QuizQuestionPoolCompetencyDTO> competencies = itemRepository.findPoolCompetencyIdsForCourse(courseId).stream()
                 .map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList();
         return new QuizQuestionPoolPageDTO(dtos, items.getTotalElements(), competencies);
     }
 
     /**
-     * Draws questions in use from the pool for a new quiz and records the draw.
+     * Draws questions in use from the pool for a new quiz and records the draw. The questions keep their explanations only when the course
+     * shows them to students, since the quiz editor takes the questions as they are drawn.
      *
      * @param courseId the course
      * @param request  the competencies, lecture units, count, question types and difficulties to draw
@@ -417,7 +461,9 @@ public class HyperionQuizQuestionPoolService {
      */
     public QuizQuestionPoolSelectionDTO selectQuestions(long courseId, QuizQuestionPoolSelectionRequestDTO request) {
         HyperionQuizQuestionPoolSelectionService.Selection selection = selectionService.select(courseId, request);
-        List<QuizQuestionPoolItemDTO> questions = toDTOs(selection.items(), competencyTitles(courseId));
+        boolean explanationsShown = settingsService.getSettings(courseId).explanationsEnabled();
+        List<QuizQuestionPoolItemDTO> questions = toDTOs(selection.items(), item -> explanationsShown ? item.getQuestion() : withoutExplanations(item.getQuestion()),
+                competencyTitles(courseId));
         return new QuizQuestionPoolSelectionDTO(questions, request.count(), selection.competencyIdsWithoutQuestions());
     }
 
@@ -431,18 +477,34 @@ public class HyperionQuizQuestionPoolService {
         return selectionService.candidates(courseId);
     }
 
-    private Map<Long, String> unitNamesOf(List<QuizQuestionPoolItem> items) {
+    /**
+     * What the page shows of the lecture unit of a question: its name, its lecture and, for a unit whose slides are a stored PDF, the link and
+     * version of that PDF, whose pages the line IDs of the pool's material number from 1.
+     *
+     * @param name          the name of the unit
+     * @param lectureId     the lecture of the unit
+     * @param lectureTitle  the title of that lecture
+     * @param slidesLink    the link of the unit's stored PDF, or {@code null} for a unit without one
+     * @param slidesVersion the version of that PDF
+     */
+    private record UnitInfo(@Nullable String name, @Nullable Long lectureId, @Nullable String lectureTitle, @Nullable String slidesLink, @Nullable Integer slidesVersion) {
+    }
+
+    private Map<Long, UnitInfo> unitInfosOf(List<QuizQuestionPoolItem> items) {
         Set<Long> unitIds = items.stream().map(QuizQuestionPoolItem::getLectureUnitId).collect(Collectors.toSet());
         if (unitIds.isEmpty() || lectureUnitApi.isEmpty()) {
             return Map.of();
         }
-        Map<Long, String> names = new HashMap<>();
+        Map<Long, UnitInfo> infos = new HashMap<>();
         for (LectureUnit unit : lectureUnitApi.get().findAllByIds(unitIds)) {
-            if (unit.getName() != null) {
-                names.put(unit.getId(), unit.getName());
-            }
+            Attachment slides = unit instanceof AttachmentVideoUnit videoUnit && videoUnit.getAttachment() != null && videoUnit.getAttachment().isStoredPdf()
+                    ? videoUnit.getAttachment()
+                    : null;
+            Lecture lecture = unit.getLecture();
+            infos.put(unit.getId(), new UnitInfo(unit.getName(), lecture == null ? null : lecture.getId(), lecture == null ? null : lecture.getTitle(),
+                    slides == null ? null : slides.getLink(), slides == null ? null : slides.getVersion()));
         }
-        return names;
+        return infos;
     }
 
     /**
@@ -456,13 +518,21 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Replaces the course's Hyperion settings.
+     * Replaces the course's Hyperion settings. Whether the course uses only reviewed questions is stored apart from the generation settings and
+     * kept when the request omits it.
      *
      * @param courseId the course
      * @param settings the settings to store
      * @return the stored settings
      */
     public HyperionCourseSettingsDTO updateSettings(long courseId, HyperionCourseSettingsDTO settings) {
+        Boolean onlyReviewedQuestions = settings.onlyReviewedQuestions();
+        if (onlyReviewedQuestions != null && onlyReviewedQuestions != settingsService.usesOnlyReviewedQuestions(courseId)) {
+            settingsService.setOnlyReviewedQuestions(courseId, onlyReviewedQuestions);
+            if (log.isInfoEnabled()) {
+                log.info("Quiz question pool of course [{}]: {} set using only reviewed questions to {}", courseId, currentUser(), onlyReviewedQuestions);
+            }
+        }
         HyperionCourseSettings previous = settingsService.getSettings(courseId);
         HyperionCourseSettingsDTO updated = settingsService.updateSettings(courseId, settings::toSettings);
         HyperionCourseSettings stored = updated.toSettings(previous);
@@ -474,14 +544,34 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * @param courseId the course
-     * @param enabled  whether students may practice using the course's pool
+     * Turns student practice on or off. Turning it off also cancels opening it once the first pool is complete. Turning it on opens practice at
+     * once when the pool holds a question students can practice; without one, students would find nothing to practice, so practice opens once the
+     * first pool is complete instead, as setup asks. Practice that is open already stays open. While the course gives students only reviewed
+     * questions, no build opens practice: turning it on by hand opens it at once, also before any question is reviewed, and setup
+     * ({@code whenPoolComplete}) only records its request, which applies once the course uses every question again.
+     *
+     * @param courseId         the course
+     * @param enabled          whether students may practice using the course's pool
+     * @param whenPoolComplete whether setup asks, which opens practice once the first pool is complete rather than by hand
+     * @return the stored settings, with the student access and whether practice waits for the first complete pool
      */
-    public void updateStudentPracticeAccess(long courseId, boolean enabled) {
-        settingsService.setStudentPracticeEnabled(courseId, enabled);
-        if (log.isInfoEnabled()) {
-            log.info("Quiz question pool of course [{}]: {} set student practice access to {}", courseId, currentUser(), enabled);
+    public HyperionCourseSettingsDTO updateStudentPracticeAccess(long courseId, boolean enabled, boolean whenPoolComplete) {
+        HyperionCourseSettingsDTO current = settingsService.getManagementSettings(courseId);
+        boolean opening = enabled && !Boolean.TRUE.equals(current.studentPracticeEnabled());
+        boolean onlyReviewed = Boolean.TRUE.equals(current.onlyReviewedQuestions());
+        boolean waitForPool = opening && (onlyReviewed ? whenPoolComplete : !itemRepository.hasPracticeEligibleQuestions(courseId));
+        if (waitForPool) {
+            settingsService.setOpenStudentPracticeWhenComplete(courseId, true);
         }
+        else {
+            settingsService.setStudentPracticeEnabled(courseId, enabled);
+        }
+        if (log.isInfoEnabled()) {
+            String waiting = onlyReviewed ? "; the request to open it once the first pool is complete waits while only reviewed questions are used"
+                    : "; it opens once the first pool is complete";
+            log.info("Quiz question pool of course [{}]: {} set student practice access to {}{}", courseId, currentUser(), enabled, waitForPool ? waiting : "");
+        }
+        return settingsService.getManagementSettings(courseId);
     }
 
     /**
@@ -497,7 +587,8 @@ public class HyperionQuizQuestionPoolService {
 
     /**
      * Excludes one pool question from practice and quizzes, or uses it again. Only a question the filter accepted can be excluded: a question
-     * it rejected is never used.
+     * it rejected is never used. Excluding a question removes the mark that it is reviewed, so a question used again needs a new review before
+     * a course that uses only reviewed questions uses it.
      *
      * @param courseId    the course the question must belong to
      * @param questionId  the pool item
@@ -507,12 +598,16 @@ public class HyperionQuizQuestionPoolService {
      * @throws BadRequestAlertException if the filter has not judged the item yet or rejected it
      */
     public QuizQuestionPoolItemDTO updateReviewState(long courseId, long questionId, QuizQuestionReviewState reviewState) {
-        QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
-        if (item.getState() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.getAccepted())) {
-            throw new BadRequestAlertException("Only questions the filter accepted can be excluded", "QuizQuestionPool", "notAccepted");
-        }
+        QuizQuestionPoolItem item = findAcceptedItemOfCourse(courseId, questionId, "Only questions the filter accepted can be excluded");
         ZonedDateTime now = ZonedDateTime.now();
-        itemRepository.updateReviewState(questionId, reviewState, now);
+        if (reviewState == QuizQuestionReviewState.EXCLUDED) {
+            itemRepository.exclude(questionId, now);
+            item.setReviewerId(null);
+            item.setReviewedAt(null);
+        }
+        else {
+            itemRepository.includeAgain(questionId, now);
+        }
         item.setReviewState(reviewState);
         item.setUpdatedAt(now);
         if (log.isInfoEnabled()) {
@@ -520,6 +615,170 @@ public class HyperionQuizQuestionPoolService {
                     questionId);
         }
         return toDTO(courseId, item);
+    }
+
+    /**
+     * Marks one pool question as reviewed by the current instructor, or removes the mark. Only a question the filter accepted can be marked, and
+     * not while it is excluded. The mark names the version of the question the instructor reviewed and is refused when the question changed
+     * since, such as by another instructor's edit, so that it never vouches for a question the instructor did not see. A question written for
+     * earlier material of its lecture unit is confirmed for the current material by the mark, which removes that tag and its tested lines; it
+     * confirms the original as well while the question is not edited.
+     * Removing the mark always succeeds and leaves the tag as it is. Neither changes the version of the question, so an edit opened before still
+     * saves, and saving it removes the mark again.
+     *
+     * @param courseId   the course the question must belong to
+     * @param questionId the pool item
+     * @param reviewed   whether the question is marked as reviewed
+     * @param version    the version of the item the instructor reviewed
+     * @param reviewerId the instructor
+     * @return the updated item
+     * @throws EntityNotFoundException  if no such item exists in the course
+     * @throws BadRequestAlertException if the filter has not accepted the question, or the question is excluded
+     * @throws ConflictException        if the question changed since that version, also while the mark was stored
+     */
+    public QuizQuestionPoolItemDTO updateReviewed(long courseId, long questionId, boolean reviewed, long version, long reviewerId) {
+        QuizQuestionPoolItem item = findAcceptedItemOfCourse(courseId, questionId, "Only questions the filter accepted can be marked as reviewed");
+        ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
+        if (reviewed) {
+            if (item.getReviewState() == QuizQuestionReviewState.EXCLUDED) {
+                throw new BadRequestAlertException("An excluded question cannot be marked as reviewed", "QuizQuestionPool", "excluded");
+            }
+            // The version also covers the tag: only a change of the material sets it, which increments the version.
+            boolean forCurrentMaterial = item.isMaterialChanged();
+            if (!Long.valueOf(version).equals(item.getVersion()) || (forCurrentMaterial ? itemRepository.markReviewedForCurrentMaterial(questionId, version, reviewerId, now)
+                    : itemRepository.markReviewed(questionId, version, reviewerId, now)) == 0) {
+                throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
+            }
+            if (forCurrentMaterial) {
+                // the review also cleared the marks of the earlier material and its tested lines, which only the repository's queries write
+                item = itemRepository.findByIdElseThrow(questionId);
+            }
+            else {
+                item.setReviewerId(reviewerId);
+                item.setReviewedAt(now);
+            }
+        }
+        else {
+            itemRepository.clearReview(questionId, now);
+            item.setReviewerId(null);
+            item.setReviewedAt(null);
+        }
+        item.setUpdatedAt(now);
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} {} question [{}]", courseId, currentUser(), reviewed ? "marked as reviewed" : "removed the review mark of", questionId);
+        }
+        return toDTO(courseId, item);
+    }
+
+    /**
+     * Replaces a question the filter accepted, in use or excluded, with an instructor's edit, which practice, quiz draws and quiz creation use
+     * from then on. The question keeps its type, its tested lines and its competencies, and must pass the checks of a generated question
+     * ({@link HyperionQuizQuestionChecks#defectOf}) with the course's range of correct options for a multiple-choice question; neither the filter
+     * nor the check of the option lengths judges an instructor's edit. The edit names the version of the item it was made on, and an edit of an
+     * item that changed since, such as by another instructor's edit, is refused, so that it overwrites nothing it did not show. The first edit
+     * keeps the question as generated and accepted, so that the edit can be reverted, and every edit records who saved it. An edit is written
+     * against the current material, so it clears the mark that the question was
+     * written for earlier material. An edit is no review: it also removes the mark that the question is reviewed. An edit that changes nothing
+     * leaves the question as it is, reviewed or not. Pool questions carry no hints, and the edit has none.
+     *
+     * @param courseId   the course the question must belong to
+     * @param questionId the pool item
+     * @param edit       the edited question
+     * @param editorId   the editor or instructor who saves the edit
+     * @return the updated item
+     * @throws EntityNotFoundException  if no such item exists in the course
+     * @throws BadRequestAlertException if the filter has not accepted the question, or the edited question fails a check, which the error names
+     *                                      as {@code defect} with the course's range of correct options
+     * @throws ConflictException        if the item changed since the version the edit was made on, also while the edit was checked
+     */
+    public QuizQuestionPoolItemDTO editQuestion(long courseId, long questionId, QuizQuestionPoolEditDTO edit, long editorId) {
+        QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
+        if (!item.getVersion().equals(edit.version())) {
+            throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
+        }
+        GeneratedQuizQuestionDTO current = item.getQuestion();
+        if (item.getState() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.getAccepted()) || current == null) {
+            throw new BadRequestAlertException("Only questions the filter accepted can be edited", "QuizQuestionPool", "notAccepted");
+        }
+        GeneratedQuizQuestionDTO edited = editedQuestion(current.type(), edit);
+        HyperionCourseSettings settings = settingsService.getSettings(courseId);
+        int minCorrect = settings.multipleChoiceMinCorrectOptions();
+        int maxCorrect = settings.multipleChoiceMaxCorrectOptions();
+        Optional<HyperionQuizQuestionChecks.Defect> defect = HyperionQuizQuestionChecks.defectOf(edited, Set.of(current.type()), minCorrect, maxCorrect);
+        if (defect.isPresent()) {
+            throw new BadRequestAlertException("The edited question fails the check " + defect.get(), "QuizQuestionPool", "invalidQuestion",
+                    Map.of("defect", defect.get().name(), "minCorrectOptions", minCorrect, "maxCorrectOptions", maxCorrect));
+        }
+        if (edited.equals(current)) {
+            return toDTO(courseId, item);
+        }
+        GeneratedQuizQuestionDTO original = item.getOriginalQuestion() != null ? item.getOriginalQuestion() : current;
+        // the edit clears the mark of earlier material, so the lines a question of earlier material named, which number that material, go with it
+        List<String> testedLines = item.isMaterialChanged() ? null : item.getTestedLines();
+        if (itemRepository.updateEditedQuestion(questionId, edit.version(), edited, original, testedLines, editorId, ZonedDateTime.now(ZoneId.systemDefault())) == 0) {
+            throw new ConflictException("The question changed while it was edited", "QuizQuestionPool", "questionChanged");
+        }
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} edited question [{}]", courseId, currentUser(), questionId);
+        }
+        return toDTO(courseId, itemRepository.findByIdElseThrow(questionId));
+    }
+
+    /**
+     * Restores the question as generated and accepted in place of an instructor's edit, which forgets its editor. An original written for
+     * earlier material of the lecture unit is marked as such again, also when an edit or a review had confirmed the edited question for the
+     * current material, and loses the mark that it is reviewed. Otherwise the revert keeps that mark: creating an edit creates no review, so
+     * reverting one removes none.
+     *
+     * @param courseId   the course the question must belong to
+     * @param questionId the pool item
+     * @param version    the version of the item the instructor confirmed to revert; an edit saved since then is not discarded
+     * @return the updated item
+     * @throws EntityNotFoundException  if no such item exists in the course
+     * @throws BadRequestAlertException if the question is not edited
+     * @throws ConflictException        if the item changed since that version
+     */
+    public QuizQuestionPoolItemDTO revertQuestion(long courseId, long questionId, long version) {
+        QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
+        if (!Long.valueOf(version).equals(item.getVersion())) {
+            throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
+        }
+        GeneratedQuizQuestionDTO original = item.getOriginalQuestion();
+        if (item.getEditedAt() == null || original == null) {
+            throw new BadRequestAlertException("The question is not edited", "QuizQuestionPool", "notEdited");
+        }
+        if (itemRepository.revertEditedQuestion(questionId, version, original, ZonedDateTime.now(ZoneId.systemDefault())) == 0) {
+            throw new ConflictException("The question changed while it was reverted", "QuizQuestionPool", "questionChanged");
+        }
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} reverted question [{}] to the generated one", courseId, currentUser(), questionId);
+        }
+        return toDTO(courseId, itemRepository.findByIdElseThrow(questionId));
+    }
+
+    /** The question of an instructor's edit, of the type of the question it replaces, with explanations left blank dropped. */
+    private static GeneratedQuizQuestionDTO editedQuestion(QuizQuestionGenerationType type, QuizQuestionPoolEditDTO edit) {
+        List<GeneratedQuizAnswerOptionDTO> options = edit.options().stream()
+                .map(option -> new GeneratedQuizAnswerOptionDTO(option.text().strip(), option.correct(), null, blankToNull(option.explanation()))).toList();
+        return new GeneratedQuizQuestionDTO(type, edit.title().strip(), edit.questionText(), options, null, blankToNull(edit.explanation()));
+    }
+
+    private static @Nullable String blankToNull(@Nullable String text) {
+        return text == null || text.isBlank() ? null : text.strip();
+    }
+
+    /**
+     * Loads one item of the course's pool that holds a question the filter accepted.
+     *
+     * @throws EntityNotFoundException  if no such item exists in the course
+     * @throws BadRequestAlertException if the filter has not judged the item yet or rejected it, with the given message
+     */
+    private QuizQuestionPoolItem findAcceptedItemOfCourse(long courseId, long questionId, String refusal) {
+        QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
+        if (item.getState() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.getAccepted())) {
+            throw new BadRequestAlertException(refusal, "QuizQuestionPool", "notAccepted");
+        }
+        return item;
     }
 
     /**
@@ -552,13 +811,17 @@ public class HyperionQuizQuestionPoolService {
 
     /**
      * Deletes the items of the course's pool, in every state, that assess at least one of the given competencies, including items that also
-     * assess others, and belong to one of the given lecture units; no competency and no lecture unit means every item. The next build generates
-     * them anew.
+     * assess others, and belong to one of the given lecture units; no competency and no lecture unit means every item. The items that assess no
+     * competency, those whose generation failed or was given up after it, and the pending ones, go with the competencies their lecture unit is
+     * linked to, so that a deletion leaves no failed item of its competencies behind. The next build generates the deleted items anew.
+     * <p>
+     * The result counts the questions of the pool that went, those the page lists (see {@link QuizQuestionPoolItemRepository#IN_POOL}): the
+     * failed, rejected, given-up and pending items go along without being counted, since the page shows none of them.
      *
      * @param courseId       the course
      * @param competencyIds  the competencies to clear, or none for every competency
      * @param lectureUnitIds the lecture units to clear, or none for every lecture unit
-     * @return how many items were deleted
+     * @return how many questions of the pool were deleted
      * @throws EntityNotFoundException if a lecture unit does not exist in the course
      * @throws ConflictException       if a build of the course is running
      */
@@ -566,20 +829,37 @@ public class HyperionQuizQuestionPoolService {
         if (!lectureUnitIds.isEmpty()) {
             requireLectureUnitsOfCourse(courseId, lectureUnitIds);
         }
-        int[] deleted = new int[1];
+        long[] questions = new long[1];
+        int[] items = new int[1];
         whileHoldingTheBuildLease(courseId, () -> {
             if (competencyIds.isEmpty() && lectureUnitIds.isEmpty()) {
-                deleted[0] = itemRepository.deleteAllForCourse(courseId);
+                questions[0] = itemRepository.countPoolQuestionsForCourse(courseId);
+                items[0] = itemRepository.deleteAllForCourse(courseId);
             }
             else {
-                List<Long> itemIds = itemRepository.findIdsForCourse(courseId, competencyIds, lectureUnitIds);
-                deleted[0] = itemIds.isEmpty() ? 0 : itemRepository.deleteAllByIdIn(itemIds);
+                Set<Long> itemIds = new HashSet<>(itemRepository.findIdsForCourse(courseId, competencyIds, lectureUnitIds));
+                if (!competencyIds.isEmpty()) {
+                    itemIds.addAll(findIdsWithoutCompetenciesOfLinkedUnits(courseId, competencyIds, lectureUnitIds));
+                }
+                questions[0] = itemIds.isEmpty() ? 0 : itemRepository.countPoolQuestionsAmong(itemIds);
+                items[0] = itemIds.isEmpty() ? 0 : itemRepository.deleteAllByIdIn(itemIds);
             }
         });
         if (log.isInfoEnabled()) {
-            log.info("Quiz question pool of course [{}]: {} deleted {} questions of {}", courseId, currentUser(), deleted[0], deletionScope(competencyIds, lectureUnitIds));
+            log.info("Quiz question pool of course [{}]: {} deleted {} questions, {} items in all, of {}", courseId, currentUser(), questions[0], items[0],
+                    deletionScope(competencyIds, lectureUnitIds));
         }
-        return new QuizQuestionPoolDeletionDTO(deleted[0]);
+        return new QuizQuestionPoolDeletionDTO(questions[0]);
+    }
+
+    /**
+     * The items that assess no competency in the lecture units linked to one of the given competencies, within the given lecture units unless
+     * there are none: pending items, which assess none yet, items whose generation failed, and items given up after such failures.
+     */
+    private List<Long> findIdsWithoutCompetenciesOfLinkedUnits(long courseId, Collection<Long> competencyIds, Collection<Long> lectureUnitIds) {
+        Set<Long> unitIds = materialService.findLinkedUnitIds(competencyIds).values().stream().flatMap(Set::stream)
+                .filter(unitId -> lectureUnitIds.isEmpty() || lectureUnitIds.contains(unitId)).collect(Collectors.toSet());
+        return unitIds.isEmpty() ? List.of() : itemRepository.findIdsWithoutCompetenciesOfLectureUnits(courseId, unitIds);
     }
 
     private static String deletionScope(Collection<Long> competencyIds, Collection<Long> lectureUnitIds) {
@@ -608,6 +888,22 @@ public class HyperionQuizQuestionPoolService {
         }
     }
 
+    /**
+     * Returns the question without the explanation of the question and of every option, as a quiz of a course that shows students no
+     * explanations takes it.
+     *
+     * @param question the stored question, or {@code null}
+     * @return the question without explanations, or {@code null}
+     */
+    static @Nullable GeneratedQuizQuestionDTO withoutExplanations(@Nullable GeneratedQuizQuestionDTO question) {
+        if (question == null) {
+            return null;
+        }
+        List<GeneratedQuizAnswerOptionDTO> options = question.options().stream()
+                .map(option -> new GeneratedQuizAnswerOptionDTO(option.text(), option.correct(), option.hint(), null)).toList();
+        return new GeneratedQuizQuestionDTO(question.type(), question.title(), question.questionText(), options, question.hint(), null);
+    }
+
     /** The titles of the course's competencies, by id. */
     private Map<Long, String> competencyTitles(long courseId) {
         return courseCompetencyApi.map(api -> api.findAllForCourse(courseId)).orElse(Set.of()).stream()
@@ -616,28 +912,53 @@ public class HyperionQuizQuestionPoolService {
 
     /** Maps one item to its DTO with the question it holds. */
     private QuizQuestionPoolItemDTO toDTO(long courseId, QuizQuestionPoolItem item) {
-        return toDTOs(List.of(item), competencyTitles(courseId)).getFirst();
+        return toDTOs(List.of(item), QuizQuestionPoolItem::getQuestion, competencyTitles(courseId)).getFirst();
     }
 
     /**
-     * Maps items to their DTOs with the competencies each assesses and the name of its lecture unit.
+     * Maps items to their DTOs with the competencies each assesses, the name of its lecture unit, the name of the instructor who reviewed it and
+     * that of the editor or instructor who saved its last edit. These DTOs go only to editors and instructors.
      *
-     * @param items  the items
-     * @param titles the titles of the course's competencies, by id
+     * @param items      the items
+     * @param questionOf the question to show of an item
+     * @param titles     the titles of the course's competencies, by id
      * @return the DTOs in the order of the items
      */
-    private List<QuizQuestionPoolItemDTO> toDTOs(List<QuizQuestionPoolItem> items, Map<Long, String> titles) {
+    private List<QuizQuestionPoolItemDTO> toDTOs(List<QuizQuestionPoolItem> items, Function<QuizQuestionPoolItem, @Nullable GeneratedQuizQuestionDTO> questionOf,
+            Map<Long, String> titles) {
         Map<Long, Set<Long>> competencyIds = itemRepository.findCompetencyIdsPerItem(items.stream().map(QuizQuestionPoolItem::getId).toList());
-        Map<Long, String> unitNames = unitNamesOf(items);
+        Map<Long, String> reviewerNames = itemRepository
+                .findReviewerNamesPerItem(items.stream().filter(item -> item.getReviewedAt() != null && item.getReviewerId() != null).map(QuizQuestionPoolItem::getId).toList());
+        Map<Long, String> editorNames = itemRepository
+                .findEditorNamesPerItem(items.stream().filter(item -> item.getEditedAt() != null && item.getEditorId() != null).map(QuizQuestionPoolItem::getId).toList());
+        Map<Long, UnitInfo> units = unitInfosOf(items);
+        UnitInfo unknown = new UnitInfo(null, null, null, null, null);
         return items.stream()
-                .map(item -> toDTO(item, competencyIds.getOrDefault(item.getId(), Set.of()).stream().map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList(),
-                        unitNames.get(item.getLectureUnitId())))
+                .map(item -> toDTO(item, questionOf.apply(item),
+                        competencyIds.getOrDefault(item.getId(), Set.of()).stream().map(id -> new QuizQuestionPoolCompetencyDTO(id, titles.get(id))).toList(),
+                        units.getOrDefault(item.getLectureUnitId(), unknown), reviewerNames.get(item.getId()), editorNames.get(item.getId())))
                 .toList();
     }
 
-    private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItem item, List<QuizQuestionPoolCompetencyDTO> competencies, @Nullable String lectureUnitName) {
-        return new QuizQuestionPoolItemDTO(item.getId(), competencies, item.getLectureUnitId(), lectureUnitName, item.getLanguage(), item.getQuestionType(), item.getDifficulty(),
-                item.getReviewState(), isOnFigureDescription(item), item.getQuestion(), item.getGeneratorModel(), item.getJudgeModel(), item.getUpdatedAt());
+    private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItem item, @Nullable GeneratedQuizQuestionDTO question, List<QuizQuestionPoolCompetencyDTO> competencies,
+            UnitInfo unit, @Nullable String reviewerName, @Nullable String editorName) {
+        // the pages a question of earlier material names number that material, not the stored PDF
+        List<Integer> testedPages = unit.slidesLink() == null || item.isMaterialChanged() ? List.of() : testedPagesOf(item);
+        return new QuizQuestionPoolItemDTO(item.getId(), competencies, item.getLectureUnitId(), unit.name(), item.getLanguage(), item.getQuestionType(), item.getDifficulty(),
+                item.getReviewState(), item.getReviewedAt(), reviewerName, isOnFigureDescription(item), question, item.getGeneratorModel(), item.getJudgeModel(),
+                item.getUpdatedAt(), item.getEditedAt(), editorName, item.isMaterialChanged(), unit.lectureId(), unit.lectureTitle(), testedPages,
+                testedPages.isEmpty() ? null : unit.slidesLink(), testedPages.isEmpty() ? null : unit.slidesVersion(), item.getVersion());
+    }
+
+    /**
+     * The pages of the unit's PDF the question tests, ascending and each once: the page of every line it names, such as 14 for {@code p14.3},
+     * the figure description {@code p14.i1} or the speech {@code p14.t2}.
+     */
+    private static List<Integer> testedPagesOf(QuizQuestionPoolItem item) {
+        if (item.getTestedLines() == null) {
+            return List.of();
+        }
+        return item.getTestedLines().stream().map(HyperionQuizQuestionPoolMaterial::slidePageOf).filter(Objects::nonNull).distinct().sorted().toList();
     }
 
     /** Whether the question tests a sentence of the description of a figure, such as {@code p11.i1}, which reviewers should check against the slide. */

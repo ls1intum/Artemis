@@ -1,0 +1,207 @@
+/* The field matches tumaet-ui-multi-select in its default size; colours come from the theme variables of TUM AET UI. */
+:host {
+    display: inline-flex;
+    max-width: 100%;
+}
+
+.jhi-sms-field {
+    position: relative;
+    display: inline-flex;
+    width: 100%;
+}
+
+/* The field is a button: its margin, font, text and appearance undo what browsers give a button, so that it renders as a plain element. */
+.jhi-sms-trigger {
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    word-spacing: inherit;
+    text-indent: inherit;
+    text-shadow: inherit;
+    text-transform: inherit;
+    appearance: none;
+    box-sizing: border-box;
+    display: flex;
+    width: 100%;
+    min-height: 2.5rem;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 2.5rem 0.375rem 0.75rem;
+    border: 1px solid var(--tumaet-ui-control-border-color);
+    border-radius: var(--tumaet-ui-radius-md);
+    background: var(--tumaet-ui-control-background);
+    color: var(--tumaet-ui-text-color);
+    cursor: pointer;
+    text-align: start;
+    transition: border-color 0.15s;
+
+    &:hover {
+        border-color: var(--tumaet-ui-control-border-hover-color);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--tumaet-ui-focus-color);
+        outline-offset: 2px;
+    }
+}
+
+.jhi-sms-trigger-open {
+    border-color: var(--tumaet-ui-primary-color);
+}
+
+.jhi-sms-trigger-disabled {
+    cursor: default;
+    background: var(--tumaet-ui-disabled-background);
+    color: var(--tumaet-ui-disabled-color);
+}
+
+.jhi-sms-placeholder,
+.jhi-sms-summary {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jhi-sms-placeholder {
+    color: var(--tumaet-ui-muted-color);
+}
+
+.jhi-sms-chevron {
+    pointer-events: none;
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: flex;
+    width: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    color: var(--tumaet-ui-muted-color);
+}
+
+/* The panel is a non-modal dialog: its position, height, margin and padding undo what browsers give a dialog. */
+.jhi-sms-panel {
+    position: static;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    width: 100%;
+    border: 1px solid var(--tumaet-ui-border-color);
+    border-radius: var(--tumaet-ui-radius-md);
+    background: var(--tumaet-ui-overlay-background);
+    color: var(--tumaet-ui-text-color);
+    box-shadow: var(--tumaet-ui-shadow-md);
+}
+
+.jhi-sms-search {
+    position: relative;
+    padding: 0.25rem;
+    border-bottom: 1px solid var(--tumaet-ui-border-color);
+}
+
+.jhi-sms-search-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 2rem;
+    padding: 0.25rem 2rem 0.25rem 0.5rem;
+    border: 1px solid var(--tumaet-ui-control-border-color);
+    border-radius: var(--tumaet-ui-radius-md);
+    background: var(--tumaet-ui-control-background);
+    color: var(--tumaet-ui-text-color);
+
+    &:focus-visible {
+        outline: 2px solid var(--tumaet-ui-focus-color);
+        outline-offset: 0;
+    }
+}
+
+.jhi-sms-clear {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0.5rem;
+    display: flex;
+    align-items: center;
+    padding: 0 0.25rem;
+    border: 0;
+    background: transparent;
+    color: var(--tumaet-ui-muted-color);
+    cursor: pointer;
+}
+
+.jhi-sms-list {
+    display: flex;
+    max-height: 15rem;
+    flex-direction: column;
+    gap: 0.125rem;
+    margin: 0;
+    padding: 0.25rem;
+    overflow-y: auto;
+    list-style: none;
+}
+
+/* The row is the label of its checkbox and fills its list item. */
+.jhi-sms-option {
+    position: relative;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--tumaet-ui-radius-md);
+    cursor: pointer;
+
+    &:hover {
+        background: var(--tumaet-ui-hover-background);
+    }
+}
+
+/* The native checkbox lies invisibly over the whole row, so that it takes every click on the row; the box beside the label draws it. */
+.jhi-sms-checkbox {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    appearance: none;
+    cursor: pointer;
+}
+
+.jhi-sms-option-active {
+    background: var(--tumaet-ui-highlight-focus-background, var(--tumaet-ui-hover-background));
+    color: var(--tumaet-ui-highlight-color, var(--tumaet-ui-text-color));
+}
+
+.jhi-sms-box {
+    display: flex;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--tumaet-ui-control-border-color);
+    border-radius: 0.25rem;
+    background: var(--tumaet-ui-control-background);
+    font-size: 0.75rem;
+}
+
+.jhi-sms-box-checked {
+    border-color: var(--tumaet-ui-primary-color);
+    background: var(--tumaet-ui-primary-color);
+    color: var(--tumaet-ui-primary-contrast-color);
+}
+
+.jhi-sms-label {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.jhi-sms-empty {
+    padding: 0.5rem 0.75rem;
+    color: var(--tumaet-ui-muted-color);
+}
