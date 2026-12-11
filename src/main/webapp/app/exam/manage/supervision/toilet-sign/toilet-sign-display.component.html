@@ -88,19 +88,22 @@
                     type="button"
                     tumAetUiButton
                     variant="solid"
-                    severity="secondary"
+                    severity="warn"
+                    data-button-intent="authoring"
+                    data-button-intent-reason="Closes the toilets of every synced room for the rest of the exam, not a dialog"
                     class="toilet-sign-action"
                     data-testid="toilet-sign-close"
                     [disabled]="actionDisabled()"
                     (click)="closeToilets()"
                 >
+                    <fa-icon [icon]="faCircleMinus" aria-hidden="true" />
                     {{ 'artemisApp.examSupervision.toiletSign.close' | artemisTranslate }}
                 </button>
             } @else {
                 <button
                     type="button"
                     tumAetUiButton
-                    variant="outlined"
+                    variant="solid"
                     severity="secondary"
                     class="toilet-sign-action"
                     data-testid="toilet-sign-reopen"

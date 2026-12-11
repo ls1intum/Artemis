@@ -75,7 +75,7 @@
                 "statusOccupied": "Besetzt",
                 "statusClosed": "Geschlossen",
                 "instructionFree": "Melde dich und warte auf eine Aufsicht",
-                "instructionOccupied": "Bitte warte, bis das Schild FREI zeigt.",
+                "instructionOccupied": "Bitte warte, bis das Schild FREI zeigt",
                 "instructionClosed": "Toilettengänge sind nicht mehr möglich",
                 "close": "Toiletten schließen",
                 "reopen": "Toiletten wieder öffnen",
