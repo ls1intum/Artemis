@@ -48,7 +48,17 @@
             <span class="text-sm text-muted-color">{{ 'artemisApp.interactiveSlides.manage.entryPathHelp' | artemisTranslate }}</span>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            <input #picker type="file" accept=".zip,application/zip" hidden data-testid="interactive-slides-file" [disabled]="isBusy()" (change)="choose(picker)" />
+            <label for="interactive-slides-file" hidden>{{ 'artemisApp.interactiveSlides.manage.chooseZip' | artemisTranslate }}</label>
+            <input
+                #picker
+                id="interactive-slides-file"
+                type="file"
+                accept=".zip,application/zip"
+                hidden
+                data-testid="interactive-slides-file"
+                [disabled]="isBusy()"
+                (change)="choose(picker)"
+            />
             @if (file(); as selected) {
                 <span class="min-w-0 break-all" data-testid="interactive-slides-file-name">
                     {{ selected.name }}
