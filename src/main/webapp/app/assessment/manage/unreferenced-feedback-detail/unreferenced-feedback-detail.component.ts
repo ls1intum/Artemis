@@ -54,6 +54,16 @@ export class UnreferencedFeedbackDetailComponent implements OnInit {
         this.onFeedbackChange.emit(feedback);
     }
 
+    updatePoints(points: number | undefined): void {
+        const feedback = this.feedback();
+        if (feedback.featureBonusPoints != undefined) {
+            feedback.featureBonusPoints = points ?? 0;
+        } else {
+            feedback.credits = points;
+        }
+        this.emitChanges();
+    }
+
     /**
      * Emits the deletion of a feedback
      */
@@ -62,9 +72,10 @@ export class UnreferencedFeedbackDetailComponent implements OnInit {
     }
 
     applyArmedInstruction(): void {
-        if (!this.readOnly() && this.structuredGradingCriterionService.applyArmedInstructionToFeedback(this.feedback())) {
-            if (this.feedback().text) {
-                this.feedback().text = Feedback.markAdaptedIfAcceptedSuggestion(this.feedback().text!);
+        const feedback = this.feedback();
+        if (!this.readOnly() && feedback.featureBonusPoints === undefined && this.structuredGradingCriterionService.applyArmedInstructionToFeedback(feedback)) {
+            if (feedback.text) {
+                feedback.text = Feedback.markAdaptedIfAcceptedSuggestion(feedback.text);
             }
             this.emitChanges();
         }
@@ -76,6 +87,9 @@ export class UnreferencedFeedbackDetailComponent implements OnInit {
             return;
         }
         const feedback = this.feedback();
+        if (feedback.featureBonusPoints != undefined) {
+            return;
+        }
         if (!this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event)) {
             return;
         }
