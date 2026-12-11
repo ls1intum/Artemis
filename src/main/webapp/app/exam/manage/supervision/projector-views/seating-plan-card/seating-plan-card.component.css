@@ -1,5 +1,13 @@
 :host {
     display: block;
+    height: 100%;
+}
+
+/** The card is a distinct square next to the toilet-sign card: full grid-cell height with its own border. */
+.seating-plan-card {
+    box-sizing: border-box;
+    height: 100%;
+    border: 1px solid var(--tumaet-ui-border-color);
 }
 
 .seating-plan-card-content {
