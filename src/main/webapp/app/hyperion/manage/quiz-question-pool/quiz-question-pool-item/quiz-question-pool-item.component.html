@@ -82,12 +82,15 @@
                             <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.excludedTag"></span>
                         </tumaet-ui-tag>
                     }
+                    <!-- The folded tags explain themselves as the unfolded ones do: the outdated tag with its hint, an edit and a review with who made it and when. -->
                     @if (question.materialChanged) {
-                        <tumaet-ui-tag severity="warn" size="sm" [attr.data-testid]="'pool-outdated-collapsed-' + question.id">
-                            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.outdated"></span>
-                        </tumaet-ui-tag>
+                        <span class="inline-flex" [tumAetUiTooltip]="outdatedTooltip" tumAetUiTooltipPlacement="top">
+                            <tumaet-ui-tag severity="warn" size="sm" [attr.data-testid]="'pool-outdated-collapsed-' + question.id">
+                                <fa-icon [icon]="faTriangleExclamation" class="me-1" />
+                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.outdated"></span>
+                            </tumaet-ui-tag>
+                        </span>
                     }
-                    <!-- The folded tags of an edit and of a review name who made it and when, as the unfolded tag and checkbox do. -->
                     @if (question.editedAt) {
                         <span class="inline-flex" [tumAetUiTooltip]="editedTooltip" tumAetUiTooltipPlacement="top">
                             <tumaet-ui-tag severity="info" size="sm" [attr.data-testid]="'pool-edited-collapsed-' + question.id">

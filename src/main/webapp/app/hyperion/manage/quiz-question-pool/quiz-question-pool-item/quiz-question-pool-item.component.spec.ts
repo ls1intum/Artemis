@@ -600,6 +600,15 @@ describe('QuizQuestionPoolItemComponent', () => {
         expect(toggle.classList).not.toContain('-ms-6');
     });
 
+    it('should explain the folded outdated tag with the hint of the unfolded one', async () => {
+        setup(view({ materialChanged: true }, { collapsed: true }), true, 1);
+
+        expect(query('pool-outdated-collapsed-7').componentInstance.severity()).toBe('warn');
+        expect(query('pool-outdated-collapsed-7').nativeElement.textContent).toContain('artemisApp.hyperion.quizQuestionPool.list.outdated');
+        // the tooltip sits on the element around the tag, as on the unfolded tag
+        expect(await tooltipOf(query('pool-outdated-collapsed-7').nativeElement.parentElement)).toContain('artemisApp.hyperion.quizQuestionPool.list.outdatedHint');
+    });
+
     it('should give the folded reviewed tag the severity of a success', () => {
         setup(view({ reviewedAt: '2026-12-08T10:30:00Z' }, { collapsed: true }), true, 1);
 
