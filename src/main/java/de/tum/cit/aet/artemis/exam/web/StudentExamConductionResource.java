@@ -164,9 +164,9 @@ public class StudentExamConductionResource {
         }
 
         // An instructor deliberately using the student URL receives the same publication gate as any other owner.
-        if (Boolean.TRUE.equals(studentExam.isSubmitted()) && !studentExam.getExam().isExamSummaryPublished() && !studentExam.isTestRun()
-                && audience != ExamReadAudience.INSTRUCTOR) {
-            throw new AccessForbiddenException("The exam content is not available after submission until the summary is published");
+        // An attempt whose time is over is treated like one that was handed in, and is not started any more.
+        if (studentExam.isContentWithheldUntilSummary() && audience != ExamReadAudience.INSTRUCTOR) {
+            throw new AccessForbiddenException("The exam content is not available after submission or after the end of the exam until the summary is published");
         }
 
         boolean newlyStarted = !Boolean.TRUE.equals(studentExam.isStarted());

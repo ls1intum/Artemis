@@ -77,6 +77,12 @@ public class StudentExamLiveEventService {
             throw new BadRequestAlertException("The working time cannot be extended to or past the submission overview publication date. Move that date first.", "studentExam",
                     "examSummaryPublicationDateConflict");
         }
+        // The example solutions must not become visible while this student is still writing either.
+        if (!studentExam.isTestRun() && exam.getExamMode().isReal() && exam.getExampleSolutionPublicationDate() != null
+                && exam.getStartDate().plusSeconds(workingTime).isAfter(exam.getExampleSolutionPublicationDate())) {
+            throw new BadRequestAlertException("The working time cannot be extended past the example solution publication date. Move that date first.", "studentExam",
+                    "exampleSolutionPublicationDateConflict");
+        }
         final ZonedDateTime originalLatestExamEndDateWithGrace = automaticAfterDueDateService.map(service -> service.getLatestExamEndDateWithGrace(exam)).orElse(null);
 
         studentExam.setWorkingTime(workingTime);

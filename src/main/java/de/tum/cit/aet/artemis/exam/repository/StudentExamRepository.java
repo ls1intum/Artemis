@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
+import de.tum.cit.aet.artemis.exam.dto.AssignedExamExerciseTimingDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
@@ -373,7 +375,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT DISTINCT se
             FROM StudentExam se
-            WHERE se.testRun = FALSE
+            WHERE (se.testRun IS NULL OR se.testRun = FALSE)
                 AND se.exam.id = :examId
                 AND se.user.id = :userId
             ORDER BY se.createdDate ASC, se.id ASC
@@ -575,6 +577,25 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 AND e.id = :exerciseId
             """)
     List<Boolean> findSubmittedFlagsOfAttemptsContainingExercise(@Param("examId") long examId, @Param("userId") long userId, @Param("exerciseId") long exerciseId);
+
+    /**
+     * Reads the working time of every attempt of the user that contains the exercise, to decide without loading the attempts whether their time is over.
+     *
+     * @param examId     the id of the exam
+     * @param userId     the id of the user
+     * @param exerciseId the id of the exercise
+     * @return the working time in seconds of each matching attempt
+     */
+    @Query("""
+            SELECT se.workingTime
+            FROM StudentExam se
+                JOIN se.exercises e
+            WHERE (se.testRun IS NULL OR se.testRun = FALSE)
+                AND se.exam.id = :examId
+                AND se.user.id = :userId
+                AND e.id = :exerciseId
+            """)
+    List<Integer> findWorkingTimesOfAttemptsContainingExercise(@Param("examId") long examId, @Param("userId") long userId, @Param("exerciseId") long exerciseId);
 
     @Query("""
             SELECT COUNT(studentExam) > 0
@@ -961,10 +982,12 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     /**
      * Returns the IDs of exercises assigned to the given user's (non-test-run) StudentExams,
      * scoped to the given course IDs. Used by global search to restrict exam exercise
-     * visibility to exercises included in the student's individual exam.
+     * visibility to exercises included in the student's individual exam. Only exams that withhold no content are covered: exams that are not real ones, and
+     * real exams without a later date for the submission overview or whose overview or results are already visible.
      *
      * @param userId    the id of the user
      * @param courseIds the course IDs to scope the query to
+     * @param now       the current time
      * @return set of exercise IDs assigned to the user's student exams
      */
     @Query("""
@@ -974,8 +997,55 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             WHERE se.user.id = :userId
                 AND se.testRun = FALSE
                 AND se.exam.course.id IN :courseIds
+                AND (
+                    se.exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                    OR se.exam.examSummaryPublicationDate IS NULL
+                    OR se.exam.examSummaryPublicationDate < :now
+                    OR se.exam.publishResultsDate < :now
+                )
             """)
-    Set<Long> findAssignedExamExerciseIdsByUserIdAndCourseIds(@Param("userId") long userId, @Param("courseIds") Collection<Long> courseIds);
+    Set<Long> findAssignedExamExerciseIdsOfExamsThatWithholdNoContent(@Param("userId") long userId, @Param("courseIds") Collection<Long> courseIds,
+            @Param("now") ZonedDateTime now);
+
+    /**
+     * Returns the exercises of the user's attempts that were not handed in, for real exams whose submission overview is not visible yet.
+     *
+     * @param userId    the id of the user
+     * @param courseIds the course IDs to scope the query to
+     * @param now       the current time
+     * @return the exercises with the timing of their attempt
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.AssignedExamExerciseTimingDTO(e.id, se.workingTime, se.exam.startDate, se.exam.gracePeriod)
+            FROM StudentExam se
+                JOIN se.exercises e
+            WHERE se.user.id = :userId
+                AND se.testRun = FALSE
+                AND se.exam.course.id IN :courseIds
+                AND se.exam.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                AND se.exam.examSummaryPublicationDate >= :now
+                AND (se.exam.publishResultsDate IS NULL OR se.exam.publishResultsDate >= :now)
+                AND (se.submitted IS NULL OR se.submitted = FALSE)
+            """)
+    List<AssignedExamExerciseTimingDTO> findAssignedExamExerciseTimingsOfOpenAttemptsInExamsThatWithholdContent(@Param("userId") long userId,
+            @Param("courseIds") Collection<Long> courseIds, @Param("now") ZonedDateTime now);
+
+    /**
+     * Returns the IDs of the exercises of the user's attempts whose content the user may currently read, see
+     * {@link #findAssignedExamExerciseIdsOfExamsThatWithholdNoContent}: in a real exam with a later date for the submission overview, only the exercises of an attempt
+     * that was not handed in and whose working time including the grace period is still running.
+     *
+     * @param userId    the id of the user
+     * @param courseIds the course IDs to scope the query to
+     * @param now       the current time
+     * @return set of exercise IDs assigned to the user's student exams
+     */
+    default Set<Long> findAssignedExamExerciseIdsByUserIdAndCourseIds(long userId, Collection<Long> courseIds, ZonedDateTime now) {
+        Set<Long> exerciseIds = new HashSet<>(findAssignedExamExerciseIdsOfExamsThatWithholdNoContent(userId, courseIds, now));
+        findAssignedExamExerciseTimingsOfOpenAttemptsInExamsThatWithholdContent(userId, courseIds, now).stream().filter(timing -> timing.isWorkingTimeRunning(now))
+                .map(AssignedExamExerciseTimingDTO::exerciseId).forEach(exerciseIds::add);
+        return exerciseIds;
+    }
 
     /**
      * Gets the longest working time of the exam with the given id
