@@ -501,6 +501,19 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     }
 
     /**
+     * Checks the commit budget of the user. Beyond the budget the files are still saved, only the commit has to wait.
+     */
+    private void checkCommitBudgetOrSaveOnlyElseThrow(Long participationId, List<FileSubmission> submissions) {
+        try {
+            repositoryParticipationService.checkCommitBudgetElseThrow(participationId);
+        }
+        catch (RateLimitExceededException e) {
+            saveFilesAndCommitChanges(participationId, submissions, false, () -> getRepositoryForFileUpdate(participationId));
+            throw e;
+        }
+    }
+
+    /**
      * Update a list of files based on the submission's content.
      *
      * @param participationId id of participation to which the files belong
@@ -514,14 +527,7 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
             @RequestParam(defaultValue = "false") boolean commit) {
         try {
             if (commit) {
-                try {
-                    repositoryParticipationService.checkCommitBudgetElseThrow(participationId);
-                }
-                catch (RateLimitExceededException e) {
-                    // the files are still saved, only the commit has to wait
-                    saveFilesAndCommitChanges(participationId, submissions, false, () -> getRepositoryForFileUpdate(participationId));
-                    throw e;
-                }
+                checkCommitBudgetOrSaveOnlyElseThrow(participationId, submissions);
             }
             return saveFilesAndCommitChanges(participationId, submissions, commit, () -> getRepositoryForFileUpdate(participationId));
         }
