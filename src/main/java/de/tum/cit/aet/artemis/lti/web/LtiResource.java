@@ -40,10 +40,13 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseService;
 import de.tum.cit.aet.artemis.lti.config.LtiEnabled;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
+import de.tum.cit.aet.artemis.lti.dto.Lti13AuthenticationResponse;
+import de.tum.cit.aet.artemis.lti.dto.LtiOidcSignInCompletionDTO;
 import de.tum.cit.aet.artemis.lti.dto.OnlineCourseConfigurationDTO;
 import de.tum.cit.aet.artemis.lti.repository.LtiPlatformConfigurationRepository;
 import de.tum.cit.aet.artemis.lti.repository.OnlineCourseConfigurationRepository;
 import de.tum.cit.aet.artemis.lti.service.DeepLinkingType;
+import de.tum.cit.aet.artemis.lti.service.Lti13Service;
 import de.tum.cit.aet.artemis.lti.service.LtiDeepLinkingService;
 import de.tum.cit.aet.artemis.lti.service.OnlineCourseConfigurationService;
 
@@ -73,6 +76,8 @@ public class LtiResource {
 
     private final CourseService courseService;
 
+    private final Lti13Service lti13Service;
+
     /**
      * Constructor for LtiResource.
      *
@@ -83,10 +88,11 @@ public class LtiResource {
      * @param onlineCourseConfigurationRepository Repository for the online course configuration of a course.
      * @param userRepository                      Repository for user data access.
      * @param courseService                       Service for course operations.
+     * @param lti13Service                        Service for LTI 1.3 launches.
      */
     public LtiResource(CourseRepository courseRepository, LtiDeepLinkingService ltiDeepLinkingService, OnlineCourseConfigurationService onlineCourseConfigurationService,
             LtiPlatformConfigurationRepository ltiPlatformConfigurationRepository, OnlineCourseConfigurationRepository onlineCourseConfigurationRepository,
-            UserRepository userRepository, CourseService courseService) {
+            UserRepository userRepository, CourseService courseService, Lti13Service lti13Service) {
         this.courseRepository = courseRepository;
         this.ltiDeepLinkingService = ltiDeepLinkingService;
         this.onlineCourseConfigurationService = onlineCourseConfigurationService;
@@ -94,6 +100,22 @@ public class LtiResource {
         this.onlineCourseConfigurationRepository = onlineCourseConfigurationRepository;
         this.userRepository = userRepository;
         this.courseService = courseService;
+        this.lti13Service = lti13Service;
+    }
+
+    /**
+     * POST lti13/oidc-sign-in/complete : Completes a launch that waited for the sign-in through the identity provider of the OIDC sign-in. The signed-in account must have the
+     * email address of the launch.
+     *
+     * @param completion the handle from the launch response
+     * @return the target of the launch and the ID token, which the client needs to show the launched content
+     */
+    @PostMapping("lti13/oidc-sign-in/complete")
+    @EnforceAtLeastStudent
+    public ResponseEntity<Lti13AuthenticationResponse> completeLaunchAfterOidcSignIn(@Valid @RequestBody LtiOidcSignInCompletionDTO completion) {
+        User user = userRepository.getUser();
+        log.debug("REST request to complete the launch for {} after the sign-in through the identity provider", user.getLogin());
+        return ResponseEntity.ok(lti13Service.completeLaunchAfterOidcSignIn(completion.handle(), user));
     }
 
     /**

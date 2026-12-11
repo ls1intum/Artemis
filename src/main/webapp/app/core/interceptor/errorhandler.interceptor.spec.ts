@@ -11,6 +11,7 @@ import { Observable, throwError } from 'rxjs';
 import { ErrorHandlerInterceptor, SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AccountService } from 'app/core/auth/account.service';
+import { EXPECTED_AUTHENTICATION_CHALLENGE } from 'app/core/interceptor/auth-expired.interceptor';
 
 describe(`ErrorHandlerInterceptor`, () => {
     let errorHandlerInterceptor: ErrorHandlerInterceptor;
@@ -63,6 +64,22 @@ describe(`ErrorHandlerInterceptor`, () => {
         errorHandlerInterceptor.intercept(request, mockHandler).subscribe({ error: () => {} });
 
         expect(eventManagerMock.broadcast).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { error: { challenge: true }, broadcast: false },
+        { error: {}, broadcast: true },
+    ])('should leave only the 401 that the caller expects to the caller', ({ error, broadcast }) => {
+        const mockHandler = {
+            handle: () => throwError(() => new HttpErrorResponse({ status: 401, error })),
+        };
+        vi.spyOn(accountServiceMock, 'isAuthenticated').mockReturnValue(true);
+        const context = new HttpContext().set(EXPECTED_AUTHENTICATION_CHALLENGE, (response: HttpErrorResponse) => !!response.error?.challenge);
+        const request = new HttpRequest('POST', '/api/lti/public/lti13/auth-login', {}, { context });
+
+        errorHandlerInterceptor.intercept(request, mockHandler).subscribe({ error: () => {} });
+
+        expect(eventManagerMock.broadcast).toHaveBeenCalledTimes(broadcast ? 1 : 0);
     });
 
     it.each([{ url: '/api/core/public/account' }, { url: '/api/account/basic-information' }])(

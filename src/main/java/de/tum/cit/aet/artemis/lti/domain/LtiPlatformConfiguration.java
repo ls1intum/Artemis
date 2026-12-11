@@ -67,6 +67,13 @@ public class LtiPlatformConfiguration extends DomainObject {
     @Column(name = "token_uri", nullable = false)
     private String tokenUri;
 
+    /**
+     * Whether people who launch from this platform sign in through the identity provider of the OIDC sign-in of Artemis, instead of getting an internal account from the
+     * launch. It only takes effect when OIDC sign-in is enabled.
+     */
+    @Column(name = "oidc_sign_in", nullable = false)
+    private boolean oidcSignIn;
+
     public String getRegistrationId() {
         return registrationId;
     }
@@ -114,6 +121,14 @@ public class LtiPlatformConfiguration extends DomainObject {
 
     public void setOriginalUrl(@Nullable String originalUrl) {
         this.originalUrl = originalUrl;
+    }
+
+    public boolean isOidcSignIn() {
+        return oidcSignIn;
+    }
+
+    public void setOidcSignIn(boolean oidcSignIn) {
+        this.oidcSignIn = oidcSignIn;
     }
 
     @Nullable

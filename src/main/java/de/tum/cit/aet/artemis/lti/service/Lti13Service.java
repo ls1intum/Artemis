@@ -42,9 +42,11 @@ import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.LtiAccountNotAcceptedException;
 import de.tum.cit.aet.artemis.core.exception.LtiEmailAlreadyInUseException;
+import de.tum.cit.aet.artemis.core.exception.LtiOidcSignInRequiredException;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
@@ -61,11 +63,13 @@ import de.tum.cit.aet.artemis.lti.domain.LtiResourceLaunch;
 import de.tum.cit.aet.artemis.lti.domain.OnlineCourseConfiguration;
 import de.tum.cit.aet.artemis.lti.dto.Claims;
 import de.tum.cit.aet.artemis.lti.dto.Lti13AgsClaim;
+import de.tum.cit.aet.artemis.lti.dto.Lti13AuthenticationResponse;
 import de.tum.cit.aet.artemis.lti.dto.Lti13LaunchRequest;
 import de.tum.cit.aet.artemis.lti.dto.Scopes;
 import de.tum.cit.aet.artemis.lti.repository.Lti13ResourceLaunchRepository;
 import de.tum.cit.aet.artemis.lti.repository.LtiPlatformConfigurationRepository;
 import de.tum.cit.aet.artemis.lti.repository.OnlineCourseConfigurationRepository;
+import de.tum.cit.aet.artemis.lti.service.LtiOidcSignInService.PendingLaunch;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 
@@ -133,6 +137,8 @@ public class Lti13Service {
 
     private final ArtemisAuthenticationProvider artemisAuthenticationProvider;
 
+    private final LtiOidcSignInService ltiOidcSignInService;
+
     private final RestClient restClient;
 
     private static final Map<String, DeepLinkingType> TARGET_LINK_PATTERNS = Map.of(COMPETENCY_PATH_PATTERN, DeepLinkingType.COMPETENCY, LEARNING_PATH_PATH_PATTERN,
@@ -143,7 +149,8 @@ public class Lti13Service {
             CourseRepository courseRepository, Lti13ResourceLaunchRepository launchRepository, LtiService ltiService, ResultGradeRepository resultGradeRepository,
             Lti13TokenRetriever tokenRetriever, OnlineCourseConfigurationService onlineCourseConfigurationService, @Qualifier("ltiRestClient") RestClient restClient,
             ArtemisAuthenticationProvider artemisAuthenticationProvider, LtiPlatformConfigurationRepository ltiPlatformConfigurationRepository,
-            OnlineCourseConfigurationRepository onlineCourseConfigurationRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+            OnlineCourseConfigurationRepository onlineCourseConfigurationRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
+            LtiOidcSignInService ltiOidcSignInService) {
         this.userRepository = userRepository;
         this.exerciseRepository = exerciseRepository;
         this.lectureRepositoryApi = lectureRepositoryApi;
@@ -158,6 +165,7 @@ public class Lti13Service {
         this.artemisAuthenticationProvider = artemisAuthenticationProvider;
         this.ltiPlatformConfigurationRepository = ltiPlatformConfigurationRepository;
         this.onlineCourseConfigurationRepository = onlineCourseConfigurationRepository;
+        this.ltiOidcSignInService = ltiOidcSignInService;
     }
 
     /**
@@ -171,27 +179,23 @@ public class Lti13Service {
         String targetLinkUrl = ltiIdToken.getClaim(Claims.TARGET_LINK_URI);
         Optional<Exercise> targetExercise = getExerciseFromTargetLink(targetLinkUrl);
         Optional<Lecture> targetLecture = getLectureFromTargetLink(targetLinkUrl);
-        Optional<Course> targetCourse = getCourseFromTargetLink(targetLinkUrl);
-
-        if (targetCourse.isEmpty()) {
-            String message = "No course to launch at " + targetLinkUrl;
-            log.error(message);
-            throw new BadRequestAlertException("Course not found", "LTI", "ltiCourseNotFound");
-        }
-
-        Course course = targetCourse.get();
-        OnlineCourseConfiguration onlineCourseConfiguration = onlineCourseConfigurationRepository.findByCourseId(course.getId()).orElse(null);
-        if (!course.isOnlineCourse() || onlineCourseConfiguration == null) {
-            String message = "LTI is not configured for course with target link URL: " + targetLinkUrl;
-            log.error(message);
-            throw new BadRequestAlertException("LTI is not configured for this course", "LTI", "ltiNotConfigured");
-        }
-
+        Course course = requireOnlineCourse(targetLinkUrl);
+        OnlineCourseConfiguration onlineCourseConfiguration = requireOnlineCourseConfiguration(course, targetLinkUrl);
         requireTargetInCourse(targetExercise, targetLecture, course, targetLinkUrl);
 
         // The email address identifies the person, so a launch without one is refused before an account is looked up or created
         if (StringUtils.isBlank(ltiIdToken.getEmail()) || !USABLE_EMAIL.matcher(ltiIdToken.getEmail()).matches()) {
             throw new InternalAuthenticationServiceException("No email address sent by launch request. Please make sure the user has an accessible email address.");
+        }
+
+        // The platform signs its people in through the identity provider of Artemis. The account then comes from that sign-in and not from the launch, which is kept
+        // until the client completes it after the sign-in. This takes precedence over requireExistingUser, which is about accounts created from a launch.
+        if (ltiOidcSignInService.isSignInRequired(clientRegistrationId, ltiIdToken.getEmail())) {
+            requireLaunchableContent(targetExercise, targetLecture, targetLinkUrl);
+            String handle = ltiOidcSignInService.keepUntilSignIn(ltiIdToken.getEmail(), launchRequestFrom(ltiIdToken, clientRegistrationId), ltiIdToken.getTokenValue());
+            // A session of another account must not be continued by a launch that is meant for somebody else
+            SecurityContextHolder.getContext().setAuthentication(null);
+            throw new LtiOidcSignInRequiredException(handle);
         }
 
         Optional<String> optionalUsername = artemisAuthenticationProvider.getUsernameForEmail(ltiIdToken.getEmail())
@@ -223,6 +227,73 @@ public class Lti13Service {
             handleLaunchRequest(launchRequest, user, null, ltiIdToken, onlineCourseConfiguration);
         }
         else {
+            log.error("No course content to launch at {}", targetLinkUrl);
+            throw new BadRequestAlertException("Content not found", "LTI", "ltiContentNotFound");
+        }
+    }
+
+    /**
+     * Completes a launch that was kept until the sign-in through the identity provider, see {@link LtiOidcSignInService}. The launch is associated with the signed-in account
+     * and, for an exercise, the account is enrolled in its course, as a launch of a signed-in person would have done.
+     *
+     * @param handle the handle from the launch response
+     * @param user   the signed-in account
+     * @return the target of the launch and the ID token, which the client needs to show the launched content
+     * @throws BadRequestAlertException      if the handle is unknown, expired or already used, or the content no longer exists
+     * @throws AccessForbiddenAlertException if the account does not have the email address of the launch, which the client explains itself
+     */
+    public Lti13AuthenticationResponse completeLaunchAfterOidcSignIn(String handle, User user) {
+        PendingLaunch pendingLaunch = ltiOidcSignInService.take(handle)
+                .orElseThrow(() -> new BadRequestAlertException("The launch has expired or was already completed", "LTI", "ltiOidcSignInExpired", true));
+        if (!LtiOidcSignInService.isLaunchFor(pendingLaunch, user)) {
+            log.warn("The account {} signed in through the identity provider, but it does not have the email address of the launch it was meant to complete", user.getLogin());
+            throw new AccessForbiddenAlertException("The signed-in account does not have the email address of the launch", "LTI", "ltiOidcSignInEmailMismatch", true);
+        }
+
+        Lti13LaunchRequest launchRequest = pendingLaunch.launchRequest();
+        String targetLinkUrl = launchRequest.targetLinkUri();
+        // The course and the content are checked again, because the course may have stopped using LTI or the content may have changed while the person signed in
+        Course course = requireOnlineCourse(targetLinkUrl);
+        requireOnlineCourseConfiguration(course, targetLinkUrl);
+        Optional<Exercise> targetExercise = getExerciseFromTargetLink(targetLinkUrl);
+        Optional<Lecture> targetLecture = getLectureFromTargetLink(targetLinkUrl);
+        requireTargetInCourse(targetExercise, targetLecture, course, targetLinkUrl);
+        requireLaunchableContent(targetExercise, targetLecture, targetLinkUrl);
+
+        createOrUpdateResourceLaunch(launchRequest, user, targetExercise.orElse(null));
+        targetExercise.ifPresent(exercise -> ltiService.onSuccessfulLtiAuthentication(user, exercise));
+        log.info("Completed the launch for {} after the sign-in through the identity provider", user.getLogin());
+        return new Lti13AuthenticationResponse(normalizeLegacyIrisTargetLink(targetLinkUrl), pendingLaunch.ltiIdToken(), launchRequest.clientRegistrationId(), null);
+    }
+
+    /**
+     * A launch opens content of a course that uses LTI.
+     */
+    private Course requireOnlineCourse(String targetLinkUrl) {
+        Course course = getCourseFromTargetLink(targetLinkUrl).orElseThrow(() -> {
+            log.error("No course to launch at {}", targetLinkUrl);
+            return new BadRequestAlertException("Course not found", "LTI", "ltiCourseNotFound");
+        });
+        if (!course.isOnlineCourse()) {
+            throw ltiNotConfigured(targetLinkUrl);
+        }
+        return course;
+    }
+
+    private OnlineCourseConfiguration requireOnlineCourseConfiguration(Course course, String targetLinkUrl) {
+        return onlineCourseConfigurationRepository.findByCourseId(course.getId()).orElseThrow(() -> ltiNotConfigured(targetLinkUrl));
+    }
+
+    private static BadRequestAlertException ltiNotConfigured(String targetLinkUrl) {
+        log.error("LTI is not configured for course with target link URL: {}", targetLinkUrl);
+        return new BadRequestAlertException("LTI is not configured for this course", "LTI", "ltiNotConfigured");
+    }
+
+    /**
+     * A launch shows an exercise or content without one, such as a lecture or the competencies of a course.
+     */
+    private void requireLaunchableContent(Optional<Exercise> targetExercise, Optional<Lecture> targetLecture, String targetLinkUrl) {
+        if (targetExercise.isEmpty() && !hasTargetLinkWithoutExercise(targetLinkUrl, targetLecture)) {
             log.error("No course content to launch at {}", targetLinkUrl);
             throw new BadRequestAlertException("Content not found", "LTI", "ltiContentNotFound");
         }
@@ -598,6 +669,16 @@ public class Lti13Service {
             String sanitizedUsername = getSanitizedUsername(optionalUsername.get());
             response.addHeader("ltiSuccessLoginRequired", sanitizedUsername);
         }
+        ltiService.prepareLogoutCookie(response);
+    }
+
+    /**
+     * Builds the response of a launch that waits for the sign-in through the identity provider. A session of another account is ended, as the launch is meant for
+     * somebody else.
+     *
+     * @param response the response to add the logout cookie to
+     */
+    public void buildOidcSignInRequiredResponse(HttpServletResponse response) {
         ltiService.prepareLogoutCookie(response);
     }
 
