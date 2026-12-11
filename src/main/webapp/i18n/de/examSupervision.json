@@ -14,19 +14,40 @@
             "retry": "Erneut versuchen",
             "seatingPlan": {
                 "title": "Sitzplan",
+                "titleHelp": "Ein Fenster, das alle Seiten des Plans für Ihren Raum durchblättert.",
                 "identifier": "Studierende erkennen an",
+                "identifierHelp": "Der Plan zeigt nur dieses Merkmal neben dem Sitzplatz und sortiert danach.",
                 "identifierName": "Name",
                 "identifierRegistrationNumber": "Matrikelnummer",
                 "identifierLogin": "TUM-ID",
                 "identifierLoginExample": "z. B. ab12xyz",
                 "seconds": "Sekunden pro Seite",
-                "summary": "Studierende: {{ students }} · Seiten: {{ pages }}",
+                "secondsHelp": "Auf dem Plan selbst können Sie pausieren und blättern.",
+                "studentCount": {
+                    "one": "{{ count }} Studierende:r",
+                    "other": "{{ count }} Studierende"
+                },
+                "pageCount": {
+                    "one": "{{ count }} Seite",
+                    "other": "{{ count }} Seiten"
+                },
                 "open": "Sitzplan öffnen",
                 "noStudents": "Keine Studierenden in diesem Raum.",
                 "offline": "Verbindung getrennt. Stelle die Verbindung wieder her, um den Sitzplan zu öffnen."
             },
             "projector": {
                 "nextHint": "Weiter: {{ range }}",
+                "range": {
+                    "name": "Nachnamen auf dieser Seite",
+                    "registrationNumber": "Matrikelnummern auf dieser Seite",
+                    "login": "TUM-IDs auf dieser Seite"
+                },
+                "sortedBy": {
+                    "name": "Sortiert nach Nachname",
+                    "registrationNumber": "Sortiert nach Matrikelnummer",
+                    "login": "Sortiert nach TUM-ID"
+                },
+                "turnsAutomatically": "Seiten wechseln automatisch",
                 "seat": "Sitz",
                 "page": "Seite {{ page }} / {{ pages }}",
                 "previous": "Vorherige Seite",
@@ -35,7 +56,6 @@
                 "resume": "Fortsetzen",
                 "controls": "Sitzplan-Steuerung",
                 "progress": "Zeit bis zur nächsten Seite",
-                "sortNote": "Sortiert nach {{ identifier }} · blättert automatisch",
                 "emptyTitle": "Keine Studierenden in diesem Raum",
                 "loadError": "Der Sitzplan konnte nicht geladen werden.",
                 "forbidden": "Du hast keinen Zugriff mehr. Frage eine Lehrperson.",

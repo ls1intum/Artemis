@@ -70,6 +70,17 @@ describe('SeatingPlanCardComponent', () => {
         expect(component().pages()).toBe(2);
     });
 
+    it.each([
+        [{ ...ROOM, studentCount: 1 }, 'studentCount.one', 'pageCount.one'],
+        [ROOM, 'studentCount.other', 'pageCount.other'],
+    ])('should pick the singular or plural summary for %#', (room, studentKey, pageKey) => {
+        render(room);
+
+        const summary = fixture!.nativeElement.querySelector('[data-testid="seating-plan-summary"]').textContent;
+        expect(summary).toContain(`artemisApp.examSupervision.seatingPlan.${studentKey}`);
+        expect(summary).toContain(`artemisApp.examSupervision.seatingPlan.${pageKey}`);
+    });
+
     it('should report zero pages and disable the open button for a room without students', () => {
         render(EMPTY_ROOM);
 

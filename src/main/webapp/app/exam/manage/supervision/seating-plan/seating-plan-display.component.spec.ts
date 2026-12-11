@@ -176,7 +176,39 @@ describe('SeatingPlanDisplayComponent', () => {
 
         const labels = [...fixture.nativeElement.querySelectorAll('.seating-plan-column-label')].map((element: HTMLElement) => element.textContent.trim());
         expect(labels).toEqual(Array(5).fill(labelKey));
-        expect(fixture.nativeElement.querySelector('.seating-plan-header-subtitle').textContent.trim()).toBe('artemisApp.examSupervision.seatingPlan.title');
+        expect(fixture.nativeElement.querySelector('.seating-plan-header-subtitle').textContent.trim()).toBe('artemisApp.examSupervision.seatingPlan.title · MI HS 1');
+    });
+
+    it('should show the exam title before the room name once it is known', () => {
+        render({ entries: entriesOf(1) });
+        expect(query('seating-plan-title').nativeElement.textContent.trim()).toBe('Main hall');
+
+        fixture.componentRef.setInput('examTitle', 'Endterm');
+        fixture.detectChanges();
+        expect(query('seating-plan-title').nativeElement.textContent.replace(/\s+/g, ' ').trim()).toBe('Endterm · Main hall');
+    });
+
+    it.each([
+        ['NAME', 'artemisApp.examSupervision.projector.range.name', 'Last 0 – Last 4', 'artemisApp.examSupervision.projector.sortedBy.name'],
+        [
+            'REGISTRATION_NUMBER',
+            'artemisApp.examSupervision.projector.range.registrationNumber',
+            'Last 0, First 0 – Last 4, First 4',
+            'artemisApp.examSupervision.projector.sortedBy.registrationNumber',
+        ],
+    ] as const)('should name the range of the page and the sort order for %s', (identifier, rangeLabel, range, sortNote) => {
+        render({ entries: entriesOf(5), identifier, pageCount: 2 });
+
+        const rangeBlock = query('seating-plan-range').nativeElement;
+        expect(rangeBlock.querySelector('.seating-plan-range-label').textContent.trim()).toBe(rangeLabel);
+        expect(rangeBlock.querySelector('.seating-plan-range-value').textContent.trim()).toBe(range);
+        expect(query('seating-plan-sort-note').nativeElement.textContent.replace(/\s+/g, ' ').trim()).toBe(`${sortNote} · artemisApp.examSupervision.projector.turnsAutomatically`);
+    });
+
+    it('should not claim that a single page turns', () => {
+        render({ entries: entriesOf(5), pageCount: 1 });
+
+        expect(query('seating-plan-sort-note').nativeElement.textContent.trim()).toBe('artemisApp.examSupervision.projector.sortedBy.name');
     });
 
     it('should emit previous, next and pause from the controls', () => {

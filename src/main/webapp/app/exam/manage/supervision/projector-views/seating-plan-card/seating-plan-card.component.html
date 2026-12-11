@@ -1,9 +1,30 @@
 <tumaet-ui-card class="seating-plan-card" data-testid="seating-plan-card">
     <div class="seating-plan-card-content">
-        <h4 class="seating-plan-card-title">{{ 'artemisApp.examSupervision.seatingPlan.title' | artemisTranslate }}</h4>
+        <div class="seating-plan-card-header">
+            <h4 class="seating-plan-card-title">
+                {{ 'artemisApp.examSupervision.seatingPlan.title' | artemisTranslate }}
+                <jhi-help-icon text="artemisApp.examSupervision.seatingPlan.titleHelp" />
+            </h4>
+            <button
+                type="button"
+                tumAetUiButton
+                severity="secondary"
+                size="small"
+                class="seating-plan-card-open"
+                data-testid="seating-plan-open"
+                [disabled]="openDisabled()"
+                (click)="open()"
+            >
+                <span>{{ 'artemisApp.examSupervision.seatingPlan.open' | artemisTranslate }}</span>
+                <fa-icon [icon]="faArrowUpRightFromSquare" />
+            </button>
+        </div>
 
         <fieldset class="seating-plan-card-fieldset">
-            <legend class="seating-plan-card-legend">{{ 'artemisApp.examSupervision.seatingPlan.identifier' | artemisTranslate }}</legend>
+            <legend class="seating-plan-card-legend">
+                {{ 'artemisApp.examSupervision.seatingPlan.identifier' | artemisTranslate }}
+                <jhi-help-icon text="artemisApp.examSupervision.seatingPlan.identifierHelp" />
+            </legend>
             <div class="seating-plan-card-options">
                 @for (option of identifierOptions; track option.value) {
                     <div class="seating-plan-card-option">
@@ -26,7 +47,10 @@
         </fieldset>
 
         <div class="seating-plan-card-seconds">
-            <label class="seating-plan-card-label" for="seatingPlanSeconds">{{ 'artemisApp.examSupervision.seatingPlan.seconds' | artemisTranslate }}</label>
+            <div class="seating-plan-card-label-row">
+                <label class="seating-plan-card-label" for="seatingPlanSeconds">{{ 'artemisApp.examSupervision.seatingPlan.seconds' | artemisTranslate }}</label>
+                <jhi-help-icon text="artemisApp.examSupervision.seatingPlan.secondsHelp" />
+            </div>
             <div class="seating-plan-card-seconds-row">
                 <div class="seating-plan-card-seconds-field">
                     <tumaet-ui-input-number
@@ -40,18 +64,21 @@
                         [invalid]="!secondsValid()"
                     />
                 </div>
-                <p class="seating-plan-card-summary">
-                    {{ 'artemisApp.examSupervision.seatingPlan.summary' | artemisTranslate: { students: students(), pages: pages() } }}
+                <p class="seating-plan-card-summary" data-testid="seating-plan-summary">
+                    {{
+                        (students() === 1 ? 'artemisApp.examSupervision.seatingPlan.studentCount.one' : 'artemisApp.examSupervision.seatingPlan.studentCount.other')
+                            | artemisTranslate: { count: students() }
+                    }}
+                    ·
+                    {{
+                        (pages() === 1 ? 'artemisApp.examSupervision.seatingPlan.pageCount.one' : 'artemisApp.examSupervision.seatingPlan.pageCount.other')
+                            | artemisTranslate: { count: pages() }
+                    }}
                 </p>
             </div>
             @if (students() === 0) {
                 <p class="seating-plan-card-empty">{{ 'artemisApp.examSupervision.seatingPlan.noStudents' | artemisTranslate }}</p>
             }
         </div>
-
-        <button type="button" tumAetUiButton class="seating-plan-card-open" data-testid="seating-plan-open" [disabled]="openDisabled()" (click)="open()">
-            <fa-icon [icon]="faArrowUpRightFromSquare" />
-            <span>{{ 'artemisApp.examSupervision.seatingPlan.open' | artemisTranslate }}</span>
-        </button>
     </div>
 </tumaet-ui-card>

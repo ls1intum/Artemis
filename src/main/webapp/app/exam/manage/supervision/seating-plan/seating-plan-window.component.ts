@@ -94,6 +94,8 @@ export class SeatingPlanWindowComponent {
     });
     /** The room number of the loaded plan, empty while a window-rendered state is shown. */
     protected readonly roomNumber = computed(() => this.plan()?.roomNumber ?? '');
+    /** The title of the exam for the header; absent until it is known or if it could not be loaded. */
+    protected readonly examTitle = signal<string | undefined>(undefined);
     /** The room name of the loaded plan, empty while a window-rendered state is shown. */
     protected readonly roomName = computed(() => this.plan()?.roomName ?? '');
     /** The translation key of a window-rendered failure, absent while the display renders the failure. */
@@ -184,6 +186,20 @@ export class SeatingPlanWindowComponent {
         this.identifier.set(parameters.value.identifier);
         this.intervalMs = parameters.value.seconds * 1000;
         this.load();
+        this.loadExamTitle();
+    }
+
+    /**
+     * Fetches the exam title for the header, silently: the plan is complete without it, so a failure only leaves the
+     * title out and never replaces the plan with an error.
+     */
+    private loadExamTitle(): void {
+        if (this.courseId === undefined || this.examId === undefined) {
+            return;
+        }
+        this.examSupervisionApi
+            .getSupervisionContext(this.courseId, this.examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) })
+            .subscribe({ next: (context) => this.examTitle.set(context.title), error: () => undefined });
     }
 
     /** Fetches the plan silently, so only the inline projector state reports a failure. */

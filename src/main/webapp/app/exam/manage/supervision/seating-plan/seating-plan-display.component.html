@@ -21,23 +21,36 @@
 
     <header class="seating-plan-header" data-testid="seating-plan-header">
         <div class="seating-plan-header-titles">
-            <span class="seating-plan-header-subtitle">{{ 'artemisApp.examSupervision.seatingPlan.title' | artemisTranslate }}</span>
-            <span class="seating-plan-header-title">{{ roomNumber() }} · {{ roomName() }}</span>
-        </div>
-        <div class="seating-plan-header-meta">
-            <span class="seating-plan-page" data-testid="seating-plan-page">
-                {{ 'artemisApp.examSupervision.projector.page' | artemisTranslate: { page: pageIndex(), pages: pageCount() } }}
+            <span class="seating-plan-header-subtitle">{{ 'artemisApp.examSupervision.seatingPlan.title' | artemisTranslate }} · {{ roomNumber() }}</span>
+            <span class="seating-plan-header-title" data-testid="seating-plan-title">
+                @if (examTitle()) {
+                    {{ examTitle() }} ·
+                }
+                {{ roomName() }}
             </span>
-            @if (pageCount() > 1) {
-                <tumaet-ui-progress-bar
-                    class="seating-plan-progress"
-                    data-testid="seating-plan-progress"
-                    [class.seating-plan-progress-instant]="paused() || progress() === 0"
-                    [value]="progress() * 100"
-                    [showValue]="false"
-                    [ariaLabel]="'artemisApp.examSupervision.projector.progress' | artemisTranslate"
-                />
+        </div>
+        <div class="seating-plan-header-end">
+            @if (pageRange(); as range) {
+                <div class="seating-plan-range" data-testid="seating-plan-range">
+                    <span class="seating-plan-range-label">{{ rangeLabelKey() | artemisTranslate }}</span>
+                    <span class="seating-plan-range-value">{{ range }}</span>
+                </div>
             }
+            <div class="seating-plan-header-meta">
+                <span class="seating-plan-page" data-testid="seating-plan-page">
+                    {{ 'artemisApp.examSupervision.projector.page' | artemisTranslate: { page: pageIndex(), pages: pageCount() } }}
+                </span>
+                @if (pageCount() > 1) {
+                    <tumaet-ui-progress-bar
+                        class="seating-plan-progress"
+                        data-testid="seating-plan-progress"
+                        [class.seating-plan-progress-instant]="paused() || progress() === 0"
+                        [value]="progress() * 100"
+                        [showValue]="false"
+                        [ariaLabel]="'artemisApp.examSupervision.projector.progress' | artemisTranslate"
+                    />
+                }
+            </div>
         </div>
     </header>
 
@@ -59,8 +72,11 @@
     </main>
 
     <footer class="seating-plan-footer" data-testid="seating-plan-footer">
-        <span class="seating-plan-sort-note">
-            {{ 'artemisApp.examSupervision.projector.sortNote' | artemisTranslate: { identifier: (identifierLabelKey() | artemisTranslate) } }}
+        <span class="seating-plan-sort-note" data-testid="seating-plan-sort-note">
+            {{ sortNoteKey() | artemisTranslate }}
+            @if (pageCount() > 1) {
+                · {{ 'artemisApp.examSupervision.projector.turnsAutomatically' | artemisTranslate }}
+            }
         </span>
         <div class="seating-plan-footer-meta">
             @if (nextPageHint(); as hint) {
