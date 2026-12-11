@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faCircleMinus } from '@fortawesome/free-solid-svg-icons/faCircleMinus';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { MockDirective, MockPipe } from 'ng-mocks';
@@ -140,7 +140,7 @@ describe('ToiletSignDisplayComponent', () => {
             group: CLOSED,
             word: 'Closed',
             instruction: 'Toilet visits are no longer possible',
-            icon: faBan,
+            icon: faCircleMinus,
             className: 'status-closed',
         },
     ])('should render the $status sign with its word, icon, instruction and badge', ({ status, group, word, instruction, icon, className }) => {

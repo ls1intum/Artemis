@@ -75,7 +75,7 @@
                 "statusOccupied": "Occupied",
                 "statusClosed": "Closed",
                 "instructionFree": "Raise your hand and wait for a supervisor",
-                "instructionOccupied": "Please wait until the sign shows FREE.",
+                "instructionOccupied": "Please wait until the sign shows FREE",
                 "instructionClosed": "Toilet visits are no longer possible",
                 "close": "Close toilets",
                 "reopen": "Reopen toilets",
