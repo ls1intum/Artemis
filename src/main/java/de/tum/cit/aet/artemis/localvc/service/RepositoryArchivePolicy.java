@@ -2,6 +2,9 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -56,5 +59,23 @@ final class RepositoryArchivePolicy {
      */
     static boolean isEligible(@Nullable ZonedDateTime deadline, ZonedDateTime now, Duration margin) {
         return deadline != null && now.isAfter(deadline.plus(margin));
+    }
+
+    /**
+     * The student participations of an exercise by the name of the folder that holds their repository.
+     * <p>
+     * The name is the last part of the address as it is stored. {@link LocalVCRepositoryUri} is not used to read it, because it drops every ".git" of the name, also the
+     * one inside a login such as "alice.gitlab". The name it returns would then not be the one on disk, and the repository would be treated as one without a student.
+     *
+     * @param participations the student participations of one exercise
+     * @return the participations by folder name, such as {@code key-student.git}
+     */
+    static Map<String, ArchiveParticipationDTO> studentsByRepositoryFolder(List<ArchiveParticipationDTO> participations) {
+        var students = new HashMap<String, ArchiveParticipationDTO>();
+        for (ArchiveParticipationDTO participation : participations) {
+            String uri = participation.repositoryUri();
+            students.put(uri.substring(uri.lastIndexOf('/') + 1), participation);
+        }
+        return students;
     }
 }
