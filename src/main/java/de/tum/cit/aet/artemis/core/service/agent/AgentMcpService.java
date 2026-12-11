@@ -52,7 +52,7 @@ import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
  * unscoped way into the application. Which tools a token sees depends on its scopes; whether a call is allowed is decided by the REST
  * endpoints it uses.
  * <p>
- * Authentication is not the authorization of the protocol, which discovers an OAuth authorization server. A personal access token is
+ * Authentication is not the authorization of the protocol, which discovers an OAuth authorization server. An agent token is
  * created in Artemis and handed to the client by the instructor, and the protocol allows servers to use their own scheme.
  */
 @Profile(PROFILE_CORE)
