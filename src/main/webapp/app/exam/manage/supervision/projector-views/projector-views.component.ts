@@ -101,6 +101,13 @@ export class ProjectorViewsComponent {
 
     /** The toilet-sign board of the exam, absent until the first board request succeeds. */
     readonly toiletBoard = signal<ExamToiletSignBoard | undefined>(undefined);
+    /**
+     * Whether the next loaded board replaces the shown one whatever its revision.
+     *
+     * Set by a reconnect: a restarted server, or one whose board expired, counts the revision from zero again, so its
+     * board would look older than the one on screen and be dropped together with every later push.
+     */
+    private replaceToiletBoardOnLoad = false;
     /** Whether a sync or release request is running, which disables the toilet-sign card's controls. */
     readonly toiletPending = signal(false);
     /** The failure of the last board request, which the toilet-sign cell explains instead of the card. */
@@ -271,7 +278,14 @@ export class ProjectorViewsComponent {
         }
         this.toiletLoadError.set(undefined);
         this.examToiletSignApi.getToiletSigns(courseId, examId, this.silentOptions()).subscribe({
-            next: (board) => this.applyToiletBoard(board),
+            next: (board) => {
+                if (this.replaceToiletBoardOnLoad) {
+                    this.replaceToiletBoardOnLoad = false;
+                    this.toiletBoard.set(board);
+                } else {
+                    this.applyToiletBoard(board);
+                }
+            },
             error: (error: HttpErrorResponse) => {
                 // A session expiry is handled by AuthExpiredInterceptor, which signs the user out; the page has
                 // no inline state for it.
@@ -352,6 +366,7 @@ export class ProjectorViewsComponent {
         const wasDisconnected = this.disconnected();
         this.disconnected.set(disconnected);
         if (!disconnected && wasDisconnected) {
+            this.replaceToiletBoardOnLoad = true;
             this.load();
         }
     }

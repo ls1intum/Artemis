@@ -353,6 +353,21 @@ describe('ProjectorViewsComponent', () => {
         expect(page().selectedRoomId()).toBe(7);
     });
 
+    it('should take the toilet-sign board loaded after a reconnect even when a restarted server counts from zero again', () => {
+        createPage();
+        boardStream.next(SYNCED_BOARD);
+        expect(page().toiletBoard()).toEqual(SYNCED_BOARD);
+
+        const restarted: ExamToiletSignBoard = { ...FREE_BOARD, revision: 0 };
+        toiletApi.getToiletSigns.mockReturnValue(of(restarted));
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+
+        expect(page().toiletBoard()).toEqual(restarted);
+    });
+
     it('should load the toilet-sign board silently beside the context and subscribe to the exam topic once', () => {
         createPage();
 

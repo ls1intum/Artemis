@@ -323,6 +323,24 @@ describe('ToiletSignWindowComponent', () => {
         expect(text('toilet-sign-word')).toBe('Occupied');
     });
 
+    it('should take the board loaded after a reconnect even when a restarted server counts from zero again', async () => {
+        await createComponent();
+        boardStream.next(boardOf(6, [groupOf('OCCUPIED', [7, 9], 7), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+        expect(text('toilet-sign-word')).toBe('Occupied');
+
+        toiletApi.getToiletSigns.mockReturnValue(of(boardOf(0, [groupOf('FREE', [7]), groupOf('FREE', [9]), groupOf('FREE', [11])])));
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+        connectionState.next(new ConnectionState(true, true));
+        fixture!.detectChanges();
+        expect(text('toilet-sign-word')).toBe('Free');
+
+        boardStream.next(boardOf(1, [groupOf('OCCUPIED', [7], 7), groupOf('FREE', [9]), groupOf('FREE', [11])]));
+        fixture!.detectChanges();
+        expect(text('toilet-sign-word')).toBe('Occupied');
+    });
+
     it('should keep the sign readable and disable the controls while offline, and refetch both loads on reconnect', async () => {
         await createComponent();
 
