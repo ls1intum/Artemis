@@ -45,6 +45,10 @@ final class SelectionTestData {
         return new PracticeCompetencyState(competencyId, signal, releaseDate, null);
     }
 
+    static PracticeCompetencyState stateWithActivity(long competencyId, double signal, Instant lastActivity) {
+        return new PracticeCompetencyState(competencyId, signal, null, lastActivity);
+    }
+
     /**
      * Creates an input at {@link #NOW}.
      */
