@@ -134,8 +134,8 @@ export class ArtemisNavigationUtilService {
      * Opens the target page in its own window, for a page that is projected instead of read in the application.
      *
      * The window is named, so opening the same target again focuses the existing window instead of piling up new
-     * ones. A browser that refuses the window (a popup blocker, or a preference to open everything in tabs) opens a
-     * tab instead, which still shows the target.
+     * ones. A browser set to open new windows in tabs shows the target in a tab. Call it from a user action: a popup
+     * blocker refuses a window that no click opened, and nothing is shown then.
      *
      * @param route the target route
      * @param windowOptions the window name, which selects the window to reuse, and the `window.open` features
