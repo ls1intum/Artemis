@@ -5,8 +5,10 @@ import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.user
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
@@ -15,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.io.IOException;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -26,6 +29,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import javax.sql.DataSource;
@@ -38,6 +42,7 @@ import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.AdditionalAnswers;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +52,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -70,6 +76,8 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationManagementDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
+import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
+import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
 import de.tum.cit.aet.artemis.exercise.test_repository.ParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
@@ -155,6 +163,9 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     private QuizSubmissionService quizSubmissionService;
 
     @Autowired
+    private ParticipationService participationService;
+
+    @Autowired
     private QuizExerciseUtilService quizExerciseUtilService;
 
     @Autowired
@@ -178,6 +189,15 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
     @BeforeEach
     void init() {
         userUtilService.addUsers(TEST_PREFIX, NUMBER_OF_STUDENTS, NUMBER_OF_TUTORS, 0, 1);
+    }
+
+    /**
+     * The index that limits a participation to one open quiz submission exists on PostgreSQL only, MySQL support is deprecated and its run skips these cases.
+     */
+    private void assumePostgres() throws SQLException {
+        try (Connection connection = dataSource.getConnection()) {
+            assumeTrue(connection.getMetaData().getDatabaseProductName().contains("PostgreSQL"));
+        }
     }
 
     @AfterEach
@@ -1388,6 +1408,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             QuizSubmission oldest = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst();
             QuizSubmission newer = new QuizSubmission();
             newer.setParticipation(participation);
+            // A participation has at most one open submission, so the second one is stored as a submitted one
+            newer.setSubmitted(true);
             newer = quizSubmissionTestRepository.save(newer);
             assertThat(newer.getId()).isGreaterThan(oldest.getId());
 
@@ -1422,6 +1444,127 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         }
 
         /**
+         * A participation has at most one submission that is not submitted yet. This is what keeps two starts of the same quiz, which a client posts together on a page
+         * load, from leaving the student with two submissions to answer in. Submitted submissions are not limited, as every attempt in practice mode is one.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testOpenQuizSubmissionsOfOneParticipation_onlyOneIsAllowed() throws SQLException {
+            assumePostgres();
+            QuizExercise quizExercise = quizExerciseService.save(setupQuizExerciseParameters());
+            String login = TEST_PREFIX + "student1";
+            QuizSubmission first = (QuizSubmission) participationUtilService.addSubmission(quizExercise, new QuizSubmission(), login);
+            StudentParticipation participation = (StudentParticipation) first.getParticipation();
+
+            QuizSubmission second = new QuizSubmission();
+            second.setParticipation(participation);
+            assertThatThrownBy(() -> quizSubmissionTestRepository.save(second)).as("a second open submission in the participation")
+                    .isInstanceOf(DataIntegrityViolationException.class);
+
+            QuizSubmission otherStudentsSubmission = (QuizSubmission) participationUtilService.addSubmission(quizExercise, new QuizSubmission(), TEST_PREFIX + "student2");
+            assertThat(otherStudentsSubmission.getId()).as("an open submission of another participation").isNotNull();
+
+            first.setSubmitted(true);
+            quizSubmissionTestRepository.save(first);
+            QuizSubmission afterSubmit = new QuizSubmission();
+            afterSubmit.setParticipation(participation);
+            afterSubmit = quizSubmissionTestRepository.save(afterSubmit);
+            assertThat(afterSubmit.getId()).as("an open submission once the first one is submitted").isNotNull();
+
+            QuizSubmission practiceAttempt = new QuizSubmission();
+            practiceAttempt.setParticipation(participation);
+            practiceAttempt.setSubmitted(true);
+            assertThat(quizSubmissionTestRepository.save(practiceAttempt).getId()).as("any number of submitted submissions").isNotNull();
+        }
+
+        /**
+         * Two starts of a quiz that overlap: the second one passed the check for a submission before the first one inserted it, and its own insert is refused by the
+         * database. It has to hand back the participation with the submission of the first start instead of failing, as the student that triggered it did nothing
+         * wrong, and the participation must still have the one submission. The participation of the second start was read before the submission existed, so the
+         * submission can only be on it if the second start took it over.
+         */
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testStartExercise_startThatLosesTheRaceForTheSubmissionTakesTheOneOfTheWinner() throws SQLException {
+            assumePostgres();
+            QuizExercise quizExercise = quizExerciseUtilService.createEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusMinutes(2), null, QuizMode.SYNCHRONIZED);
+            quizExercise.setDuration(600);
+            final QuizExercise savedQuizExercise = quizExerciseService.save(quizExercise);
+            var student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+            // The first start has created the participation, but not yet its submission
+            StudentParticipation participation = participationService.startExercise(savedQuizExercise, student, false);
+            assertThat(submissionRepository.findAllByParticipationId(participation.getId())).isEmpty();
+
+            // The second start has read the participation and now checks for the submission. It finds none, and only after that the first start inserts its own.
+            var checks = new AtomicInteger();
+            Object repository = ReflectionTestUtils.getField(participationService, "submissionRepository");
+            var delegate = AdditionalAnswers.delegatesTo(repository);
+            var repositoryOfTheLosingStart = mock(SubmissionRepository.class, invocation -> {
+                if (invocation.getMethod().getName().equals("existsByParticipationId") && checks.getAndIncrement() == 0) {
+                    Object found = delegate.answer(invocation);
+                    QuizSubmission submissionOfTheFirstStart = new QuizSubmission();
+                    submissionOfTheFirstStart.setParticipation(participation);
+                    quizSubmissionTestRepository.save(submissionOfTheFirstStart);
+                    return found;
+                }
+                return delegate.answer(invocation);
+            });
+            ReflectionTestUtils.setField(participationService, "submissionRepository", repositoryOfTheLosingStart);
+            StudentParticipation secondStart;
+            try {
+                secondStart = participationService.startExercise(savedQuizExercise, student, true);
+            }
+            finally {
+                ReflectionTestUtils.setField(participationService, "submissionRepository", repository);
+            }
+
+            assertThat(checks.get()).as("the second start did try to create a submission of its own and was refused").isGreaterThan(1);
+            var stored = submissionRepository.findAllByParticipationId(participation.getId());
+            assertThat(stored).as("the participation still has the one submission").hasSize(1);
+            assertThat(secondStart.getId()).isEqualTo(participation.getId());
+            assertThat(secondStart.getSubmissions()).as("and the second start hands back the submission of the first").singleElement()
+                    .satisfies(submission -> assertThat(submission.getId()).isEqualTo(stored.getFirst().getId()));
+        }
+
+        /**
+         * A refused insert is only the lost race of two starts when the participation of a quiz holds a submission afterwards. Any other violation has another cause and has to
+         * reach the caller instead of being taken for a start that lost the race.
+         */
+        @Test
+        void testInitializeSubmission_violationThatIsNoLostRaceReachesTheCaller() {
+            var participation = new StudentParticipation();
+            participation.setId(1L);
+            var refusedInsert = new DataIntegrityViolationException("refused");
+
+            Object repository = ReflectionTestUtils.getField(participationService, "submissionRepository");
+            var noSubmissionInTheWay = mock(SubmissionRepository.class, invocation -> {
+                if (invocation.getMethod().getName().equals("initializeSubmission")) {
+                    throw refusedInsert;
+                }
+                return false;
+            });
+            ReflectionTestUtils.setField(participationService, "submissionRepository", noSubmissionInTheWay);
+            try {
+                assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(participationService, "initializeSubmissionUnlessCreatedConcurrently", participation, new QuizExercise()))
+                        .as("a quiz without any submission was not refused because of another start").isSameAs(refusedInsert);
+
+                var submissionInTheWay = mock(SubmissionRepository.class, invocation -> {
+                    if (invocation.getMethod().getName().equals("initializeSubmission")) {
+                        throw refusedInsert;
+                    }
+                    return true;
+                });
+                ReflectionTestUtils.setField(participationService, "submissionRepository", submissionInTheWay);
+                assertThatThrownBy(
+                        () -> ReflectionTestUtils.invokeMethod(participationService, "initializeSubmissionUnlessCreatedConcurrently", participation, mock(Exercise.class)))
+                        .as("only a quiz has the constraint, so for any other exercise the violation is not a lost race").isSameAs(refusedInsert);
+            }
+            finally {
+                ReflectionTestUtils.setField(participationService, "submissionRepository", repository);
+            }
+        }
+
+        /**
          * The result calculation after the quiz grades the submission the student saved, the oldest one, and sends the student that one only: the client shows the
          * first submission of the pushed participation, which must be the one that has the result.
          */
@@ -1438,6 +1581,8 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
             QuizSubmission oldest = quizSubmissionTestRepository.findWithEagerSubmittedAnswersByParticipationId(participation.getId()).getFirst();
             QuizSubmission newer = new QuizSubmission();
             newer.setParticipation(participation);
+            // A participation has at most one open submission, so the second one is stored as a submitted one
+            newer.setSubmitted(true);
             quizSubmissionTestRepository.save(newer);
             var payload = jsonMapper.readValue(jsonMapper.writeValueAsString(QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, false, null)),
                     QuizSubmissionFromLiveClientDTO.class);

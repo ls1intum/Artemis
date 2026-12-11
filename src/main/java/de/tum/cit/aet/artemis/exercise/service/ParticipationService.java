@@ -264,7 +264,7 @@ public class ParticipationService {
             if ((optionalStudentParticipation.isEmpty() && !participationCreatedConcurrently) || !submissionRepository.existsByParticipationId(participation.getId())) {
                 // initialize a modeling, text, file upload or quiz submission
                 if (createInitialSubmission) {
-                    submissionRepository.initializeSubmission(participation, exercise, null);
+                    initializeSubmissionUnlessCreatedConcurrently(participation, exercise);
                 }
             }
         }
@@ -294,6 +294,33 @@ public class ParticipationService {
             return participation;
         }
         return studentParticipationRepository.saveAndFlush(participation);
+    }
+
+    /**
+     * Creates the initial submission of the participation, or accepts the one a concurrent start created a moment earlier.
+     * <p>
+     * The check for an existing submission and the insert are not atomic, so two starts of the same participation can both pass the check. A client that posts
+     * the start twice on a page load does exactly that. For a quiz, PostgreSQL lets only one of them insert an open submission (see the changelog of
+     * {@code uq_submission_open_quiz_participation}); the other receives a constraint violation. That start only wanted the participation to have a submission,
+     * which the first one has created, so it reads it instead of failing. Where there is no such index, MySQL, both inserts succeed, and every request of the
+     * student resolves to the oldest submission.
+     *
+     * @param participation the participation that needs an initial submission
+     * @param exercise      the exercise of the participation
+     */
+    private void initializeSubmissionUnlessCreatedConcurrently(StudentParticipation participation, Exercise exercise) {
+        try {
+            submissionRepository.initializeSubmission(participation, exercise, null);
+        }
+        catch (DataIntegrityViolationException concurrentStart) {
+            // Only a quiz has the constraint, and a violation of anything else has another cause that has to reach the caller. The same goes for a violation while
+            // there is still no submission, because then it was not the one of the other start that was in the way.
+            if (!(exercise instanceof QuizExercise) || !submissionRepository.existsByParticipationId(participation.getId())) {
+                throw concurrentStart;
+            }
+            // The participation was read before the other start inserted, so its submissions are empty or incomplete. Callers read them off the instance returned.
+            submissionRepository.findAllByParticipationId(participation.getId()).forEach(participation::addSubmission);
+        }
     }
 
     /**
