@@ -148,4 +148,21 @@ public class QuizQuestionPoolLectureUnit extends DomainObject {
     public void setUpdatedAt(ZonedDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
+
+    /**
+     * Equal when both are the same row, as {@link DomainObject} defines it. The row stays the same while each build updates the unit's fingerprint, screening and pages, so these
+     * fields take no part.
+     */
+    @Override
+    public boolean equals(Object obj) {
+        return super.equals(obj);
+    }
+
+    /**
+     * The hash code of the row's id, consistent with {@link #equals(Object)}.
+     */
+    @Override
+    public int hashCode() {
+        return super.hashCode();
+    }
 }

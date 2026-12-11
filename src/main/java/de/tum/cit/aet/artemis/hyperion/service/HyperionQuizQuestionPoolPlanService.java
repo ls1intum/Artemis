@@ -209,7 +209,7 @@ public class HyperionQuizQuestionPoolPlanService {
     public int enqueue(Course course, HyperionCourseSettings settings, int batchSize) {
         CourseCompetencyApi api = courseCompetencyApi.orElseThrow(() -> new ApiConditionNotPresentException(CourseCompetencyApi.class, "artemis.atlas.enabled"));
         List<Long> competencyIds = api.findAllForCourse(course.getId()).stream().map(CourseCompetency::getId).sorted().toList();
-        Map<Long, QuizQuestionPoolLectureUnit> records = lectureUnitRepository.findAllByCourseId(course.getId()).stream()
+        Map<Long, QuizQuestionPoolLectureUnit> poolUnits = lectureUnitRepository.findAllByCourseId(course.getId()).stream()
                 .collect(Collectors.toMap(QuizQuestionPoolLectureUnit::getLectureUnitId, Function.identity(), (first, second) -> first));
         ZonedDateTime now = ZonedDateTime.now();
         Map<Long, Integer> slidesByUnit = new TreeMap<>();
@@ -220,16 +220,16 @@ public class HyperionQuizQuestionPoolPlanService {
             for (LectureUnit unit : unitsOfCompetency.getValue()) {
                 linkedCompetencies.computeIfAbsent(unit.getId(), unitId -> new HashSet<>()).add(unitsOfCompetency.getKey());
                 if (reconciled.add(unit.getId())) {
-                    reconciliations.merge(reconcile(course, unit, records, slidesByUnit, now), 1, Integer::sum);
+                    reconciliations.merge(reconcile(course, unit, poolUnits, slidesByUnit, now), 1, Integer::sum);
                 }
             }
         }
-        for (QuizQuestionPoolLectureUnit record : records.values()) {
-            if (!reconciled.contains(record.getLectureUnitId()) && record.getId() != null && !record.isExcluded() && record.getFingerprint() != null) {
-                reconciliations.merge(reconcileRemovedMaterial(course, record.getLectureUnitId(), now), 1, Integer::sum);
+        for (QuizQuestionPoolLectureUnit poolUnit : poolUnits.values()) {
+            if (!reconciled.contains(poolUnit.getLectureUnitId()) && poolUnit.getId() != null && !poolUnit.isExcluded() && poolUnit.getFingerprint() != null) {
+                reconciliations.merge(reconcileRemovedMaterial(course, poolUnit.getLectureUnitId(), now), 1, Integer::sum);
             }
         }
-        lectureUnitRepository.saveAll(records.values().stream().filter(record -> record.getId() == null).toList());
+        lectureUnitRepository.saveAll(poolUnits.values().stream().filter(poolUnit -> poolUnit.getId() == null).toList());
         deleteItemsOfUnlinkedCompetencies(course.getId(), linkedCompetencies);
         Map<Cell, Integer> targets = planCells(slidesByUnit, languageOf(course), settings, batchSize);
         List<QuizQuestionPoolItem> created = missingItems(course, targets, countsByCell(course.getId()));
@@ -323,12 +323,12 @@ public class HyperionQuizQuestionPoolPlanService {
     private Map<Cell, Integer> targetsOf(Course course, HyperionCourseSettings settings, int batchSize) {
         CourseCompetencyApi api = courseCompetencyApi.orElseThrow(() -> new ApiConditionNotPresentException(CourseCompetencyApi.class, "artemis.atlas.enabled"));
         List<Long> competencyIds = api.findAllForCourse(course.getId()).stream().map(CourseCompetency::getId).sorted().toList();
-        Map<Long, QuizQuestionPoolLectureUnitSummaryDTO> records = lectureUnitRepository.findSummariesByCourseId(course.getId()).stream()
+        Map<Long, QuizQuestionPoolLectureUnitSummaryDTO> summaries = lectureUnitRepository.findSummariesByCourseId(course.getId()).stream()
                 .collect(Collectors.toMap(QuizQuestionPoolLectureUnitSummaryDTO::lectureUnitId, Function.identity(), (first, second) -> first));
         Map<Long, Integer> slidesByUnit = new TreeMap<>();
         for (List<LectureUnit> units : materialService.findGroundableUnits(competencyIds).values()) {
             for (LectureUnit unit : units) {
-                QuizQuestionPoolLectureUnitSummaryDTO unitRecord = records.get(unit.getId());
+                QuizQuestionPoolLectureUnitSummaryDTO unitRecord = summaries.get(unit.getId());
                 if (unitRecord == null || !unitRecord.excluded()) {
                     slidesByUnit.computeIfAbsent(unit.getId(), unitId -> recordedSlidesOf(course, unit, unitRecord));
                 }
@@ -374,7 +374,7 @@ public class HyperionQuizQuestionPoolPlanService {
 
     /**
      * Compares one lecture unit with the record of its last build and applies the consequences to the pool. A missing record is created
-     * in {@code records}, unsaved, for the caller to insert; an existing one is updated through
+     * in {@code poolUnits}, unsaved, for the caller to insert; an existing one is updated through
      * {@link QuizQuestionPoolLectureUnitRepository#updateBuildState}, or {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial} once the
      * questions of changed material are replaced, both leaving the exclusion an instructor may change meanwhile untouched.
      * The slides of a unit that is not excluded go to {@code slidesByUnit}: counted for a new unit, a unit whose material changed, a unit whose
@@ -383,40 +383,40 @@ public class HyperionQuizQuestionPoolPlanService {
      * fingerprint names; a count of other material, such as the transcript a build fell back to while the unit's PDF could not be read, plans
      * this build only, and the next build counts again.
      */
-    private Reconciliation reconcile(Course course, LectureUnit unit, Map<Long, QuizQuestionPoolLectureUnit> records, Map<Long, Integer> slidesByUnit, ZonedDateTime now) {
+    private Reconciliation reconcile(Course course, LectureUnit unit, Map<Long, QuizQuestionPoolLectureUnit> poolUnits, Map<Long, Integer> slidesByUnit, ZonedDateTime now) {
         long unitId = unit.getId();
-        QuizQuestionPoolLectureUnit record = records.get(unitId);
-        if (record == null) {
+        QuizQuestionPoolLectureUnit poolUnit = poolUnits.get(unitId);
+        if (poolUnit == null) {
             SlideCount counted = materialService.slideCount(unit);
-            record = new QuizQuestionPoolLectureUnit();
-            record.setCourse(course);
-            record.setLectureUnitId(unitId);
-            record.setFingerprint(materialService.fingerprintOf(unit, null));
-            record.setSlideCount(storedCount(counted, record.getFingerprint()));
-            record.setLastBuiltAt(now);
-            record.setUpdatedAt(now);
-            records.put(unitId, record);
+            poolUnit = new QuizQuestionPoolLectureUnit();
+            poolUnit.setCourse(course);
+            poolUnit.setLectureUnitId(unitId);
+            poolUnit.setFingerprint(materialService.fingerprintOf(unit, null));
+            poolUnit.setSlideCount(storedCount(counted, poolUnit.getFingerprint()));
+            poolUnit.setLastBuiltAt(now);
+            poolUnit.setUpdatedAt(now);
+            poolUnits.put(unitId, poolUnit);
             slidesByUnit.put(unitId, counted.slides());
             return Reconciliation.NEW;
         }
-        if (record.isExcluded()) {
+        if (poolUnit.isExcluded()) {
             itemRepository.deleteAllByLectureUnit(course.getId(), unitId);
             return Reconciliation.EXCLUDED;
         }
-        String fingerprint = materialService.fingerprintOf(unit, record.getFingerprint());
+        String fingerprint = materialService.fingerprintOf(unit, poolUnit.getFingerprint());
         Reconciliation reconciliation = Reconciliation.UNCHANGED;
-        if (record.getFingerprint() == null) {
+        if (poolUnit.getFingerprint() == null) {
             reconciliation = Reconciliation.NEW;
         }
         // a fingerprint in the form of an earlier version that still describes the unit's material is brought to the current form below
-        else if (!fingerprint.equals(record.getFingerprint()) && !materialService.isEarlierFingerprint(record.getFingerprint(), fingerprint)) {
+        else if (!fingerprint.equals(poolUnit.getFingerprint()) && !materialService.isEarlierFingerprint(poolUnit.getFingerprint(), fingerprint)) {
             reconciliation = Reconciliation.CHANGED;
         }
         int slides;
         Integer storedSlides;
         // a count is kept only beside the fingerprint it was counted under; a fingerprint brought to the current form gets its slides counted again
-        if (reconciliation == Reconciliation.UNCHANGED && fingerprint.equals(record.getFingerprint()) && hasSlides(record.getSlideCount())) {
-            slides = record.getSlideCount();
+        if (reconciliation == Reconciliation.UNCHANGED && fingerprint.equals(poolUnit.getFingerprint()) && hasSlides(poolUnit.getSlideCount())) {
+            slides = poolUnit.getSlideCount();
             storedSlides = slides;
         }
         else {
