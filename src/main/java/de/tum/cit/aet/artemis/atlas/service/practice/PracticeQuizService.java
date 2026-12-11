@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -32,6 +33,7 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionSummaryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSubmissionDTO;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeLogRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionInput;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionStrategy;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.UniformBaselineSelectionStrategy;
@@ -112,7 +114,12 @@ public class PracticeQuizService {
             throw new BadRequestAlertException("No quiz questions available in the question pool for this course", "practiceQuiz", "noQuestionsAvailable", true);
         }
 
-        PracticeQuestionSelectionInput selectionInput = new PracticeQuestionSelectionInput(availableCandidates, Math.min(DEFAULT_PRACTICE_QUIZ_SIZE, availableCandidates.size()));
+        // Neutral states for every competency with candidates, until the competency signals are loaded
+        List<PracticeCompetencyState> competencyStates = availableCandidates.stream().map(QuizQuestionPoolCandidateDTO::competencyId).filter(Objects::nonNull).distinct()
+                .map(competencyId -> new PracticeCompetencyState(competencyId, 0, null)).toList();
+        // The seed only makes a selection reproducible; it is not security relevant
+        PracticeQuestionSelectionInput selectionInput = new PracticeQuestionSelectionInput(availableCandidates, Math.min(DEFAULT_PRACTICE_QUIZ_SIZE, availableCandidates.size()),
+                competencyStates, ThreadLocalRandom.current().nextLong());
         List<QuizQuestionPoolCandidateDTO> allocatedCandidates = SELECTION_STRATEGY.select(selectionInput);
         requireValidSelection(selectionInput, allocatedCandidates);
 

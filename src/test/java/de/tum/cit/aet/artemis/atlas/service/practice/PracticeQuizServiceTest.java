@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionSummaryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSubmissionDTO;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeLogRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeQuestionSelectionInput;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -136,7 +137,7 @@ class PracticeQuizServiceTest {
     @Test
     void testRequireValidSelectionAcceptsSelectionWithinContract() {
         List<QuizQuestionPoolCandidateDTO> candidates = createCandidates(3);
-        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(candidates, 2);
+        PracticeQuestionSelectionInput input = selectionInput(candidates, 2);
 
         assertThatNoException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, List.of(candidates.get(2), candidates.get(0))));
         assertThatNoException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, List.of()));
@@ -144,7 +145,7 @@ class PracticeQuizServiceTest {
 
     @Test
     void testRequireValidSelectionRejectsMissingSelection() {
-        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(createCandidates(3), 2);
+        PracticeQuestionSelectionInput input = selectionInput(createCandidates(3), 2);
 
         assertThatIllegalStateException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, null)).withMessageContaining("no selection");
     }
@@ -152,7 +153,7 @@ class PracticeQuizServiceTest {
     @Test
     void testRequireValidSelectionRejectsMoreThanQuizSize() {
         List<QuizQuestionPoolCandidateDTO> candidates = createCandidates(3);
-        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(candidates, 2);
+        PracticeQuestionSelectionInput input = selectionInput(candidates, 2);
 
         assertThatIllegalStateException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, candidates)).withMessageContaining("quiz of size 2");
     }
@@ -160,7 +161,7 @@ class PracticeQuizServiceTest {
     @Test
     void testRequireValidSelectionRejectsDuplicates() {
         List<QuizQuestionPoolCandidateDTO> candidates = createCandidates(3);
-        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(candidates, 2);
+        PracticeQuestionSelectionInput input = selectionInput(candidates, 2);
 
         assertThatIllegalStateException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, List.of(candidates.getFirst(), candidates.getFirst())))
                 .withMessageContaining("twice");
@@ -168,10 +169,14 @@ class PracticeQuizServiceTest {
 
     @Test
     void testRequireValidSelectionRejectsCandidateNotInInput() {
-        PracticeQuestionSelectionInput input = new PracticeQuestionSelectionInput(createCandidates(3), 2);
+        PracticeQuestionSelectionInput input = selectionInput(createCandidates(3), 2);
         QuizQuestionPoolCandidateDTO foreign = new QuizQuestionPoolCandidateDTO(999L, 100L, QuizQuestionDifficulty.MEDIUM);
 
         assertThatIllegalStateException().isThrownBy(() -> PracticeQuizService.requireValidSelection(input, List.of(foreign))).withMessageContaining("not a candidate");
+    }
+
+    private static PracticeQuestionSelectionInput selectionInput(List<QuizQuestionPoolCandidateDTO> candidates, int quizSize) {
+        return new PracticeQuestionSelectionInput(candidates, quizSize, List.of(new PracticeCompetencyState(100L, 0, null)), 0);
     }
 
     private static List<QuizQuestionPoolCandidateDTO> createCandidates(int count) {
