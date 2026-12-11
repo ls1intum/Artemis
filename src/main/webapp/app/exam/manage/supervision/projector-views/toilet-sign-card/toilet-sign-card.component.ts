@@ -12,24 +12,9 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
 import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
-import type { ExamToiletSignGroupStatusEnum } from 'app/openapi/model/exam-toilet-sign-group';
 
 /** The `window.open` features of the sign window, the same popup size the seating plan opens with. */
 const PROJECTOR_WINDOW_FEATURES = 'popup=yes,width=1600,height=900';
-
-/** The translation key of the sign's status word, keyed by the generated status enum so a new status cannot be missed. */
-const STATUS_WORD_KEYS: Record<ExamToiletSignGroupStatusEnum, string> = {
-    FREE: 'artemisApp.examSupervision.toiletSign.statusFree',
-    OCCUPIED: 'artemisApp.examSupervision.toiletSign.statusOccupied',
-    CLOSED: 'artemisApp.examSupervision.toiletSign.statusClosed',
-};
-
-/** The CSS class that paints the card's status word in the status tokens. */
-const STATUS_CLASSES: Record<ExamToiletSignGroupStatusEnum, string> = {
-    FREE: 'status-free',
-    OCCUPIED: 'status-occupied',
-    CLOSED: 'status-closed',
-};
 
 /** One chip of the synced-room list: the room id and the label the context or its number provides. */
 interface SyncRoomChip {
@@ -99,18 +84,8 @@ export class ToiletSignCardComponent {
         return board === undefined ? [] : syncedRoomIds(board, this.room().id);
     });
 
-    /** The status of the own group, absent without a board. */
+    /** The status of the own group, absent without a board. The card shows no status word of its own: the state is on the sign, in the lock note and in the picker's disabled hint. */
     protected readonly status = computed(() => this.group()?.status);
-    /** The translation key of the status word shown beside the card title. */
-    protected readonly statusWordKey = computed(() => {
-        const status = this.status();
-        return status === undefined ? undefined : STATUS_WORD_KEYS[status];
-    });
-    /** The class that paints the status word in the status tokens. */
-    protected readonly statusClass = computed(() => {
-        const status = this.status();
-        return status === undefined ? '' : STATUS_CLASSES[status];
-    });
 
     /** True while another room of the group holds the lock. */
     protected readonly lockedByOther = computed(() => isLockedByOtherRoom(this.group(), this.room().id));

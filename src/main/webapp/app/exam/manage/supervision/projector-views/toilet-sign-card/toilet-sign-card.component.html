@@ -2,9 +2,10 @@
     <div class="toilet-sign-card-content">
         <div class="toilet-sign-card-header">
             <h4 class="toilet-sign-card-title">{{ 'artemisApp.examSupervision.toiletSign.title' | artemisTranslate }}</h4>
-            @if (statusWordKey(); as wordKey) {
-                <span class="toilet-sign-card-status {{ statusClass() }}" data-testid="toilet-sign-status">{{ wordKey | artemisTranslate }}</span>
-            }
+            <button type="button" tumAetUiButton size="small" data-testid="toilet-sign-open" [disabled]="openDisabled()" (click)="open()">
+                <fa-icon [icon]="faArrowUpRightFromSquare" />
+                <span>{{ 'artemisApp.examSupervision.toiletSign.open' | artemisTranslate }}</span>
+            </button>
         </div>
 
         <div class="toilet-sign-card-sync" role="group" aria-labelledby="toiletSignSyncLabel">
@@ -86,10 +87,6 @@
         <div class="toilet-sign-card-actions">
             <button type="button" tumAetUiButton variant="outlined" severity="secondary" data-testid="toilet-sign-release-lock" [disabled]="releaseDisabled()" (click)="release()">
                 {{ 'artemisApp.examSupervision.toiletSign.releaseLock' | artemisTranslate }}
-            </button>
-            <button type="button" tumAetUiButton class="toilet-sign-card-open" data-testid="toilet-sign-open" [disabled]="openDisabled()" (click)="open()">
-                <fa-icon [icon]="faArrowUpRightFromSquare" />
-                <span>{{ 'artemisApp.examSupervision.toiletSign.open' | artemisTranslate }}</span>
             </button>
         </div>
     </div>

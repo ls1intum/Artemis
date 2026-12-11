@@ -20,9 +20,6 @@ import type { ExamToiletSignGroup, ExamToiletSignGroupStatusEnum } from 'app/ope
  */
 const TRANSLATIONS: Record<string, string> = {
     'artemisApp.examSupervision.toiletSign.title': 'Toilet sign',
-    'artemisApp.examSupervision.toiletSign.statusFree': 'Free',
-    'artemisApp.examSupervision.toiletSign.statusOccupied': 'Occupied',
-    'artemisApp.examSupervision.toiletSign.statusClosed': 'Closed',
     'artemisApp.examSupervision.toiletSign.syncLabel': 'Sync with rooms',
     'artemisApp.examSupervision.toiletSign.syncCount': '{{ synced }} of {{ rooms }} rooms',
     'artemisApp.examSupervision.toiletSign.syncSearchPlaceholder': 'Search rooms',
@@ -132,18 +129,9 @@ describe('ToiletSignCardComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should show the status word of the own group and paint it with the status class', () => {
-        render({ board: SYNCED_FREE_BOARD });
-        expect(textOf('toilet-sign-status')).toBe('Free');
-        expect(query('toilet-sign-status').nativeElement.classList).toContain('status-free');
-
+    it('should not show a status word of its own in the card header', () => {
         render({ board: OCCUPIED_BY_OTHER_BOARD });
-        expect(textOf('toilet-sign-status')).toBe('Occupied');
-        expect(query('toilet-sign-status').nativeElement.classList).toContain('status-occupied');
-
-        render({ board: CLOSED_BOARD });
-        expect(textOf('toilet-sign-status')).toBe('Closed');
-        expect(query('toilet-sign-status').nativeElement.classList).toContain('status-closed');
+        expect(query('toilet-sign-status')).toBeNull();
     });
 
     it('should name the lock holder while another room holds the lock and stay silent otherwise', () => {
