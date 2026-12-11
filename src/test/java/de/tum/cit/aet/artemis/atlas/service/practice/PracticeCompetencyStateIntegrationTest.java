@@ -6,18 +6,26 @@ import static org.assertj.core.api.Assertions.within;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.StudentScore;
+import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
 import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionInputType;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SignalSource;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
@@ -37,6 +45,9 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
 
     private User otherStudent;
 
+    @Autowired
+    private StudentScoreTestRepository studentScoreRepository;
+
     @BeforeEach
     void setUp() {
         userUtilService.addUsers(TEST_PREFIX, 2, 0, 0, 0);
@@ -47,7 +58,11 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
     }
 
     private Map<Long, PracticeCompetencyState> loadStates(SignalSource signalSource, boolean withSignals) {
-        return practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, signalSource, withSignals).stream()
+        return loadStates(signalSource, withSignals ? Set.of(SelectionInputType.COMPETENCY_SIGNALS) : Set.of());
+    }
+
+    private Map<Long, PracticeCompetencyState> loadStates(SignalSource signalSource, Set<SelectionInputType> requestedInputs) {
+        return practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, signalSource, requestedInputs).stream()
                 .collect(Collectors.toMap(PracticeCompetencyState::competencyId, Function.identity()));
     }
 
@@ -133,13 +148,34 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
     }
 
     @Test
+    void testLastActivityIsTheLatestScoreChangeInLinkedExercises() {
+        Competency competency = competencyUtilService.createCompetency(course, "with scores");
+        Competency withoutScores = competencyUtilService.createCompetency(course, "without scores");
+        Exercise older = createLinkedExercise(competency);
+        Exercise newer = createLinkedExercise(competency);
+        Exercise ofOtherStudent = createLinkedExercise(withoutScores);
+        studentScoreUtilService.createStudentScore(older, student, 40);
+        studentScoreUtilService.createStudentScore(newer, student, 90);
+        studentScoreUtilService.createStudentScore(ofOtherStudent, otherStudent, 70);
+        Instant latestChange = Stream.of(older, newer).map(exercise -> studentScoreRepository.findByExercise_IdAndUser_Id(exercise.getId(), student.getId()).orElseThrow())
+                .map(StudentScore::getLastModifiedDate).max(Comparator.naturalOrder()).orElseThrow();
+
+        Map<Long, PracticeCompetencyState> states = loadStates(SignalSource.MASTERY, Set.of(SelectionInputType.LAST_ACTIVITY));
+
+        assertThat(states.get(competency.getId()).lastActivity()).isEqualTo(latestChange);
+        assertThat(states.get(withoutScores.getId()).lastActivity()).isNull();
+        assertThat(loadStates(SignalSource.MASTERY, true).get(competency.getId()).lastActivity()).isNull();
+    }
+
+    @Test
     void testReturnsOnlyCompetenciesOfTheCourse() {
         Competency ownCompetency = competencyUtilService.createCompetency(course, "own");
         Course otherCourse = courseUtilService.createCourse();
         Competency otherCompetency = competencyUtilService.createCompetency(otherCourse, "other");
         competencyProgressUtilService.createCompetencyProgress(otherCompetency, student, 80, 1);
 
-        List<PracticeCompetencyState> states = practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, SignalSource.MASTERY, true);
+        List<PracticeCompetencyState> states = practiceCompetencyStateService.loadCompetencyStates(course.getId(), student, SignalSource.MASTERY,
+                Set.of(SelectionInputType.COMPETENCY_SIGNALS));
 
         assertThat(states).extracting(PracticeCompetencyState::competencyId).containsExactly(ownCompetency.getId());
     }

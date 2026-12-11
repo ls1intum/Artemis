@@ -68,17 +68,44 @@ You choose how in the server configuration. All settings are optional; the defau
 artemis:
   atlas:
     practice:
-      selection-strategy: UNIFORM      # or WEAKEST_FIRST
+      selection-strategy: UNIFORM      # or WEAKEST_FIRST, THRESHOLD, NEAR_MASTERY, PROPORTIONAL, DECAY_AWARE
       signal-source: MASTERY           # or PROGRESS, RECENT_SCORE
       weakest-first:
         target-competencies: 2
+      threshold:
+        global-threshold: 0.9
+      near-mastery:
+        target-competencies: 2
+      proportional:
+        gamma: 1.0
+      decay-aware:
+        half-life-days: 14
 ```
+
+The strategies are:
+
+* `UNIFORM` spreads a quiz as evenly as the available questions permit across the competencies with eligible pool questions.
+* `WEAKEST_FIRST` fills a quiz from the competencies in which the student is weakest.
+* `THRESHOLD` spreads a quiz evenly across the competencies whose signal is below the threshold. Competencies at or above it get no questions, even if the quiz is then shorter.
+* `NEAR_MASTERY` fills a quiz from the competencies whose signal is closest below the threshold.
+* `PROPORTIONAL` gives each competency a share of the quiz in proportion to how much is missing, `(1 − signal)` raised to the power `gamma`. A competency with signal 1 gets no questions.
+* `DECAY_AWARE` works like `PROPORTIONAL`, but the signal of a competency halves for every half-life since the student's score in one of its linked exercises last changed,
+  so competencies the student has not worked on for a while come back.
+
+All strategies except `UNIFORM` use only the student's data from regular exercises, never the answers to Smart Quizzes.
+`THRESHOLD`, `NEAR_MASTERY` and `PROPORTIONAL` fall back to `UNIFORM` when no competency with questions is below the threshold or has anything missing.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
-| `selection-strategy` | `UNIFORM` | `UNIFORM` spreads a quiz as evenly as the available questions permit across the competencies with eligible pool questions. `WEAKEST_FIRST` fills a quiz from the competencies in which the student is weakest. |
-| `signal-source` | `MASTERY` | How `WEAKEST_FIRST` measures how strong a student is in a competency. `UNIFORM` ignores it. |
+| `selection-strategy` | `UNIFORM` | The strategy that chooses the questions. |
+| `signal-source` | `MASTERY` | How the adaptive strategies measure how strong a student is in a competency. `UNIFORM` ignores it. |
 | `weakest-first.target-competencies` | `2` | The number of competencies from which `WEAKEST_FIRST` takes questions at the same time. When one of them runs out of questions, the next one in the ranking joins, so a quiz can contain questions from more competencies. |
+| `threshold.global-threshold` | `0.9` | The threshold of `THRESHOLD` and `NEAR_MASTERY` for the signal sources `PROGRESS` and `RECENT_SCORE`, between 0 (exclusive) and 1. With `MASTERY`, the threshold is the mastery threshold of each competency, and this setting is ignored. |
+| `near-mastery.target-competencies` | `2` | The number of competencies from which `NEAR_MASTERY` takes questions at the same time, at least 1. It moves on to the next one as `WEAKEST_FIRST` does. |
+| `proportional.gamma` | `1.0` | How strongly `PROPORTIONAL` and `DECAY_AWARE` favor the weakest competencies, at least 0. With 0, every competency gets an equal share. |
+| `decay-aware.half-life-days` | `14` | The number of days after which `DECAY_AWARE` halves the signal of a competency, at least 1. |
+
+The values of the adaptive strategies are provisional. Artemis checks every value at startup, also those the selected strategy does not use, and does not start with an invalid one.
 
 The signal sources are:
 
@@ -87,7 +114,7 @@ The signal sources are:
 * `RECENT_SCORE`: a moving average of the student's latest scores in the exercises linked to the competency. The oldest score starts the average, and each newer score moves the average halfway towards itself, scaled by the link weight of its exercise.
 
 Each signal ranges from 0 to 1, and a competency in which the student has no data has the signal 0.
-`WEAKEST_FIRST` ranks the competencies by their signal rounded to a whole percent, lowest first.
-Among competencies with the same rounded signal, it prefers the one released first: a competency with a linked lecture unit that has no release date counts as released earliest,
+`WEAKEST_FIRST` ranks the competencies by their signal rounded to a whole percent, lowest first; `NEAR_MASTERY` ranks them highest first.
+Among competencies with the same rounded signal, both prefer the one released first: a competency with a linked lecture unit that has no release date counts as released earliest,
 otherwise the earliest release date of its lecture units counts, or its soft due date if it has no linked lecture units. Competencies without any of these dates come last.
 Restart the server after changing a setting.

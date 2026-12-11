@@ -1,8 +1,11 @@
 package de.tum.cit.aet.artemis.atlas.service.practice;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
@@ -20,6 +23,8 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeExerciseScoreDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CompetencyProgressRepository;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionInputType;
+import de.tum.cit.aet.artemis.atlas.service.practice.selection.SignalSource;
 
 /**
  * Loads the competency states that a practice question selection strategy receives.
@@ -41,19 +46,25 @@ public class PracticeCompetencyStateService {
     /**
      * Loads the state of every competency of a course for a student.
      *
-     * @param courseId     the ID of the course
-     * @param user         the student
-     * @param signalSource the data the signals are calculated from
-     * @param withSignals  whether to calculate the signals; if not, every signal is 0 and no student data is loaded
+     * @param courseId        the ID of the course
+     * @param user            the student
+     * @param signalSource    the data the signals are calculated from
+     * @param requestedInputs the optional inputs the strategy requested; an input it did not request holds neutral values (signal 0, no last
+     *                            activity), and no student data is loaded for it
      * @return one state per competency of the course
      */
-    public List<PracticeCompetencyState> loadCompetencyStates(long courseId, User user, SignalSource signalSource, boolean withSignals) {
+    public List<PracticeCompetencyState> loadCompetencyStates(long courseId, User user, SignalSource signalSource, Set<SelectionInputType> requestedInputs) {
         List<PracticeCompetencyInfoDTO> competencies = courseCompetencyRepository.findAllPracticeCompetencyInfoByCourseId(courseId);
-        ToDoubleFunction<PracticeCompetencyInfoDTO> signals = withSignals ? loadSignals(courseId, user, signalSource) : _ -> 0.0;
-        return competencies.stream().map(info -> new PracticeCompetencyState(info.competencyId(), signals.applyAsDouble(info), releaseDate(info))).toList();
+        boolean withSignals = requestedInputs.contains(SelectionInputType.COMPETENCY_SIGNALS);
+        boolean withLastActivity = requestedInputs.contains(SelectionInputType.LAST_ACTIVITY);
+        // The exercise scores serve both the recent score signal and the last activity, so they are loaded at most once
+        Map<Long, List<PracticeExerciseScoreDTO>> scores = withLastActivity || (withSignals && signalSource == SignalSource.RECENT_SCORE) ? loadScores(courseId, user) : Map.of();
+        ToDoubleFunction<PracticeCompetencyInfoDTO> signals = withSignals ? loadSignals(courseId, user, signalSource, scores) : _ -> 0.0;
+        return competencies.stream().map(info -> new PracticeCompetencyState(info.competencyId(), signals.applyAsDouble(info), releaseDate(info),
+                withLastActivity ? lastActivity(scores.getOrDefault(info.competencyId(), List.of())) : null)).toList();
     }
 
-    private ToDoubleFunction<PracticeCompetencyInfoDTO> loadSignals(long courseId, User user, SignalSource signalSource) {
+    private ToDoubleFunction<PracticeCompetencyInfoDTO> loadSignals(long courseId, User user, SignalSource signalSource, Map<Long, List<PracticeExerciseScoreDTO>> scores) {
         return switch (signalSource) {
             case MASTERY -> {
                 Map<Long, PracticeCompetencyProgressDTO> progress = loadProgress(courseId, user);
@@ -69,12 +80,23 @@ public class PracticeCompetencyStateService {
                     return entry == null ? 0.0 : PracticeSignalCalculator.progress(entry.progress());
                 };
             }
-            case RECENT_SCORE -> {
-                Map<Long, List<PracticeExerciseScoreDTO>> scores = courseCompetencyRepository.findAllPracticeExerciseScoresByCourseIdAndUser(courseId, user).stream()
-                        .collect(Collectors.groupingBy(PracticeExerciseScoreDTO::competencyId));
-                yield info -> PracticeSignalCalculator.recentScore(scores.getOrDefault(info.competencyId(), List.of()));
-            }
+            case RECENT_SCORE -> info -> PracticeSignalCalculator.recentScore(scores.getOrDefault(info.competencyId(), List.of()));
         };
+    }
+
+    private Map<Long, List<PracticeExerciseScoreDTO>> loadScores(long courseId, User user) {
+        return courseCompetencyRepository.findAllPracticeExerciseScoresByCourseIdAndUser(courseId, user).stream()
+                .collect(Collectors.groupingBy(PracticeExerciseScoreDTO::competencyId));
+    }
+
+    /**
+     * The last exercise activity of the student in a competency: the latest change to a score in an exercise linked to it.
+     *
+     * @param scores the scores of the student in the exercises linked to the competency
+     * @return the latest modification date, or {@code null} if there are no scores
+     */
+    static @Nullable Instant lastActivity(List<PracticeExerciseScoreDTO> scores) {
+        return scores.stream().map(PracticeExerciseScoreDTO::lastModifiedDate).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
     }
 
     private Map<Long, PracticeCompetencyProgressDTO> loadProgress(long courseId, User user) {

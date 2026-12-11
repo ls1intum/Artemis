@@ -1,12 +1,9 @@
 package de.tum.cit.aet.artemis.atlas.service.practice.selection;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
 
@@ -23,9 +20,6 @@ public final class WeakestFirstSelectionStrategy implements PracticeQuestionSele
      */
     public static final int DEFAULT_TARGET_COMPETENCIES = 2;
 
-    private static final Comparator<PracticeCompetencyState> RANKING = Comparator.<PracticeCompetencyState>comparingLong(state -> Math.round(state.signal() * 100))
-            .thenComparing(PracticeCompetencyState::releaseDate, Comparator.nullsLast(Comparator.naturalOrder())).thenComparingLong(PracticeCompetencyState::competencyId);
-
     private final int targetCompetencies;
 
     /**
@@ -34,10 +28,20 @@ public final class WeakestFirstSelectionStrategy implements PracticeQuestionSele
      * @param targetCompetencies the number of competencies a quiz focuses on, at least 1
      */
     public WeakestFirstSelectionStrategy(int targetCompetencies) {
+        this.targetCompetencies = requireValidTargetCompetencies(targetCompetencies);
+    }
+
+    /**
+     * Rejects fewer than one target competency.
+     *
+     * @param targetCompetencies the number of competencies a quiz focuses on
+     * @return the number of competencies
+     */
+    static int requireValidTargetCompetencies(int targetCompetencies) {
         if (targetCompetencies < 1) {
             throw new IllegalArgumentException("A quiz must focus on at least one competency, but targetCompetencies was " + targetCompetencies);
         }
-        this.targetCompetencies = targetCompetencies;
+        return targetCompetencies;
     }
 
     /**
@@ -49,8 +53,8 @@ public final class WeakestFirstSelectionStrategy implements PracticeQuestionSele
     @Override
     public List<QuizQuestionPoolCandidateDTO> select(PracticeQuestionSelectionInput input) {
         Map<Long, List<QuizQuestionPoolCandidateDTO>> groups = CompetencyAllocation.groupByCompetency(input);
-        Map<Long, PracticeCompetencyState> states = input.competencies().stream().collect(Collectors.toMap(PracticeCompetencyState::competencyId, Function.identity()));
-        List<Long> ranking = groups.keySet().stream().map(states::get).sorted(RANKING).map(PracticeCompetencyState::competencyId).toList();
+        Map<Long, PracticeCompetencyState> states = CompetencyAllocation.statesById(input);
+        List<Long> ranking = groups.keySet().stream().map(states::get).sorted(CompetencyRanking.WEAKEST_FIRST).map(PracticeCompetencyState::competencyId).toList();
         Map<Long, Integer> allocation = CompetencyAllocation.roundRobin(ranking, CompetencyAllocation.capacities(groups), input.quizSize(), targetCompetencies);
         return CompetencyAllocation.draw(allocation, groups, new Random(input.seed()));
     }
