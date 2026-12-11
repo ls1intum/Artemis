@@ -1,16 +1,22 @@
 <tumaet-ui-card class="toilet-sign-card" data-testid="toilet-sign-card">
     <div class="toilet-sign-card-content">
         <div class="toilet-sign-card-header">
-            <h4 class="toilet-sign-card-title">{{ 'artemisApp.examSupervision.toiletSign.title' | artemisTranslate }}</h4>
-            <button type="button" tumAetUiButton size="small" data-testid="toilet-sign-open" [disabled]="openDisabled()" (click)="open()">
-                <fa-icon [icon]="faArrowUpRightFromSquare" />
+            <h4 class="toilet-sign-card-title">
+                {{ 'artemisApp.examSupervision.toiletSign.title' | artemisTranslate }}
+                <jhi-help-icon text="artemisApp.examSupervision.toiletSign.titleHelp" />
+            </h4>
+            <button type="button" tumAetUiButton severity="secondary" size="small" data-testid="toilet-sign-open" [disabled]="openDisabled()" (click)="open()">
                 <span>{{ 'artemisApp.examSupervision.toiletSign.open' | artemisTranslate }}</span>
+                <fa-icon [icon]="faArrowUpRightFromSquare" />
             </button>
         </div>
 
         <div class="toilet-sign-card-sync" role="group" aria-labelledby="toiletSignSyncLabel">
             <div class="toilet-sign-card-sync-head">
-                <span id="toiletSignSyncLabel" class="toilet-sign-card-sync-title">{{ 'artemisApp.examSupervision.toiletSign.syncLabel' | artemisTranslate }}</span>
+                <span class="toilet-sign-card-sync-title">
+                    <span id="toiletSignSyncLabel">{{ 'artemisApp.examSupervision.toiletSign.syncLabel' | artemisTranslate }}</span>
+                    <jhi-help-icon text="artemisApp.examSupervision.toiletSign.syncHelp" />
+                </span>
                 <span class="toilet-sign-card-sync-count" data-testid="toilet-sign-sync-count" aria-live="polite">
                     {{ 'artemisApp.examSupervision.toiletSign.syncCount' | artemisTranslate: { synced: syncedCount(), rooms: options().length } }}
                 </span>
@@ -77,17 +83,29 @@
             </div>
         </div>
 
-        @if (lockedByOther()) {
-            <p class="toilet-sign-card-lock-note" data-testid="toilet-sign-lock-note">
+        @if (status() === 'OCCUPIED') {
+            <div class="toilet-sign-card-lock-note">
                 <fa-icon class="toilet-sign-card-lock-icon" [icon]="faLock" aria-hidden="true" />
-                {{ 'artemisApp.examSupervision.toiletSign.lockedByOther' | artemisTranslate: { room: holderLabel() } }}
-            </p>
+                <span class="toilet-sign-card-lock-text" data-testid="toilet-sign-lock-note">
+                    {{ 'artemisApp.examSupervision.toiletSign.lockedByOther' | artemisTranslate: { room: holderLabel() } }}
+                </span>
+                <jhi-help-icon text="artemisApp.examSupervision.toiletSign.releaseLockHelp" />
+                <button
+                    type="button"
+                    tumAetUiButton
+                    variant="outlined"
+                    severity="danger"
+                    size="small"
+                    class="toilet-sign-card-release"
+                    data-button-intent="destructive"
+                    data-button-intent-reason="Takes the lock away from the room that set the toilets to occupied"
+                    data-testid="toilet-sign-release-lock"
+                    [disabled]="releaseDisabled()"
+                    (click)="release()"
+                >
+                    {{ 'artemisApp.examSupervision.toiletSign.releaseLock' | artemisTranslate }}
+                </button>
+            </div>
         }
-
-        <div class="toilet-sign-card-actions">
-            <button type="button" tumAetUiButton variant="outlined" severity="secondary" data-testid="toilet-sign-release-lock" [disabled]="releaseDisabled()" (click)="release()">
-                {{ 'artemisApp.examSupervision.toiletSign.releaseLock' | artemisTranslate }}
-            </button>
-        </div>
     </div>
 </tumaet-ui-card>

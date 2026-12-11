@@ -12,6 +12,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
 import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
 /** The `window.open` features of the sign window, the same popup size the seating plan opens with. */
 const PROJECTOR_WINDOW_FEATURES = 'popup=yes,width=1600,height=900';
@@ -33,13 +34,14 @@ interface SyncRoomChip {
  *
  * The checked state of the picker follows the board, not the click: after a toggle the checkbox is put back to
  * what the board currently says and only a new board flips it. This keeps a racing or rejected change visible as
- * the server state instead of a locally invented one (D39).
+ * the server state instead of a locally invented one.
  */
 @Component({
     selector: 'jhi-toilet-sign-card',
     imports: [
         ArtemisTranslatePipe,
         FaIconComponent,
+        HelpIconComponent,
         TumAetUiButtonDirective,
         TumAetUiCardComponent,
         TumAetUiCheckboxComponent,
@@ -94,7 +96,7 @@ export class ToiletSignCardComponent {
         const holder = this.group()?.lockHolderRoomId;
         return holder === undefined ? undefined : (this.roomLabel(holder) ?? String(holder));
     });
-    /** True while the group is not free, which is why the picker is disabled (D39). */
+    /** True while the group is not free, which is why the picker is disabled. */
     protected readonly groupNotFree = computed(() => this.status() === 'OCCUPIED' || this.status() === 'CLOSED');
 
     /** The chips of the currently synced rooms, in board order. */
@@ -114,7 +116,7 @@ export class ToiletSignCardComponent {
     /** True when the search hides every room, so the picker can explain the empty result. */
     protected readonly noMatches = computed(() => this.searchTerm().trim() !== '' && this.filteredOptions().length === 0);
 
-    /** The picker is dead while the group is not free: syncing is refused then (D39). */
+    /** The picker is dead while the group is not free: syncing is refused then. */
     protected readonly syncDisabled = computed(() => this.offline() || this.pending() || this.board() === undefined || this.status() !== 'FREE');
     /** Releasing the lock is only meaningful while the group is occupied. */
     protected readonly releaseDisabled = computed(() => this.offline() || this.pending() || this.board() === undefined || this.status() !== 'OCCUPIED');
@@ -130,7 +132,7 @@ export class ToiletSignCardComponent {
      * Reports the full new synced list and puts the checkbox back to the board state.
      *
      * The list is always a new array and never contains the own room id. The checkbox is re-asserted from the
-     * board because the board, not the click, owns the tick (D39): until the answer or the push arrives, the
+     * board because the board, not the click, owns the tick: until the answer or the push arrives, the
      * checkbox keeps showing the state the server last confirmed.
      */
     protected toggleRoom(roomId: number, event: TumAetUiCheckboxChangeEvent, checkbox: TumAetUiCheckboxComponent): void {
