@@ -12,7 +12,9 @@ import { AfterViewInit, ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnI
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
-import { Observable, Subject, Subscription, defer, of } from 'rxjs';
+import { EMPTY, Observable, Subject, Subscription, defer, of } from 'rxjs';
+import dayjs from 'dayjs/esm';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType, resetProgrammingForImport } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
@@ -129,6 +131,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
 export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDestroy, OnInit {
     private readonly changeDetector = inject(ChangeDetectorRef);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
+    private readonly repositoryReopenService = inject(RepositoryReopenService);
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
     private readonly courseService = inject(CourseManagementService);
@@ -903,7 +906,9 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                 if (this.generationFullSaveBlocked()) return;
                 this.revalidateGenerationContents().subscribe((valid) => {
                     if (valid && !this.generationFullSaveBlocked())
-                        this.subscribeToSaveResponse(this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions));
+                        this.subscribeToSaveResponse(
+                            this.afterReopeningRepositories(() => this.programmingExerciseService.reevaluateAndUpdate(this.programmingExercise, requestOptions)),
+                        );
                 });
             },
         );
@@ -988,7 +993,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             if (this.notificationText) {
                 requestOptions.notificationText = this.notificationText;
             }
-            this.subscribeToSaveResponse(this.programmingExerciseService.update(this.programmingExercise, requestOptions));
+            this.subscribeToSaveResponse(this.afterReopeningRepositories(() => this.programmingExerciseService.update(this.programmingExercise, requestOptions)));
         } else {
             this.subscribeToSaveResponse(this.programmingExerciseService.automaticSetup(this.programmingExercise));
         }
@@ -1071,6 +1076,35 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         this.hasUnsavedChanges = false;
         this.settingsForm()?.form.markAsPristine();
         window.location.reload();
+    }
+
+    /**
+     * Saves the exercise once archived repositories that a changed due date makes writable again are restored. Exam exercises are not archived this way and need no restore.
+     * @param save starts the request that saves the exercise
+     */
+    private afterReopeningRepositories(save: () => Observable<HttpResponse<ProgrammingExercise>>): Observable<HttpResponse<ProgrammingExercise>> {
+        const exercise = this.programmingExercise;
+        const newDueDate = exercise.dueDate;
+        const oldDueDate = this.backupExercise?.dueDate;
+        const dueDateChanged = !!newDueDate !== !!oldDueDate || (!!newDueDate && !dayjs(newDueDate).isSame(dayjs(oldDueDate)));
+        if (exercise.id === undefined || this.isExamMode() || !dueDateChanged) {
+            return save();
+        }
+        return this.repositoryReopenService.prepareExerciseDueDate(exercise.id, newDueDate, this.destroyRef).pipe(
+            switchMap((ready) => {
+                if (!ready) {
+                    // The instructor declined to restore the repositories, so nothing is saved.
+                    this.isSaving.set(false);
+                    return EMPTY;
+                }
+                if (this.generationFullSaveBlocked()) {
+                    // The exercise was generated while the prompt was open, saving now would send the state from before
+                    this.isSaving.set(false);
+                    return EMPTY;
+                }
+                return save();
+            }),
+        );
     }
 
     private subscribeToSaveResponse(result: Observable<HttpResponse<ProgrammingExercise>>) {

@@ -20,6 +20,7 @@ import { SessionStorageService } from 'app/foundation/service/session-storage.se
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { Subject, map, of, throwError } from 'rxjs';
 import dayjs from 'dayjs/esm';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { ProgrammingExerciseBuildTimeWindowComponent } from 'app/programming/manage/update/update-components/build-time-window/programming-exercise-build-time-window.component';
 import { BuildTimeWindowError } from 'app/programming/shared/utils/build-time-window.utils';
 import { LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, ProgrammingExerciseUpdateComponent } from 'app/programming/manage/update/programming-exercise-update.component';
@@ -657,6 +658,53 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(programmingExerciseService.update).toHaveBeenCalledWith(entity, {});
             expect(comp.isSaving()).toBe(false);
             expect(refreshSpy).toHaveBeenCalledOnce();
+        });
+
+        describe('with a changed due date', () => {
+            let entity: ProgrammingExercise;
+
+            beforeEach(() => {
+                entity = new ProgrammingExercise(new Course(), undefined);
+                entity.id = 123;
+                entity.releaseDate = dayjs(); // We will get a warning if we do not set a release date
+                entity.dueDate = dayjs().add(10, 'days');
+                comp.programmingExercise = entity;
+                comp.backupExercise = { dueDate: dayjs().add(1, 'day') } as ProgrammingExercise;
+                comp.programmingExercise.course = course;
+            });
+
+            it('should save the exercise once archived repositories are restored', () => {
+                const prepareStub = vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareExerciseDueDate').mockReturnValue(of(true));
+                vi.spyOn(programmingExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: entity })));
+
+                comp.save();
+
+                expect(prepareStub).toHaveBeenCalledWith(123, entity.dueDate, expect.anything());
+                expect(programmingExerciseService.update).toHaveBeenCalledOnce();
+            });
+
+            it('should not save the exercise when the generation blocks saving while the restore prompt is open', () => {
+                const prepared = new Subject<boolean>();
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareExerciseDueDate').mockReturnValue(prepared);
+                const updateStub = vi.spyOn(programmingExerciseService, 'update');
+
+                comp.save();
+                comp.generationRefreshPending.set(true);
+                prepared.next(true);
+
+                expect(updateStub).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
+
+            it('should not save the exercise when the instructor declined to restore archived repositories', () => {
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareExerciseDueDate').mockReturnValue(of(false));
+                const updateStub = vi.spyOn(programmingExerciseService, 'update');
+
+                comp.save();
+
+                expect(updateStub).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
         });
 
         it('should call create service on save and refresh calendar events for new entity', () => {

@@ -2,7 +2,7 @@
 id: integrated-code-lifecycle-setup
 title: Integrated Code Lifecycle Setup
 sidebar_label: Integrated Code Lifecycle Setup
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-06
 ---
 
 import TumLiveVideo from "../../../src/components/TumLiveVideo/TumLiveVideo";
@@ -139,6 +139,41 @@ What a build sees in its container, how to use a private image registry and how 
 By default, every build runs in a Docker container on the build agent, which is what the rest of this page assumes.
 A production installation can instead let each build run as a Kubernetes Job; see
 [LocalCI Build Runners](/admin/production-setup/build-runners).
+
+## Archive Idle Repositories
+
+A server hosts many repositories that nobody writes to anymore. To keep the number of files and the used disk space small, Artemis packs such a repository into a single file every night. The repository directory `<name>.git` is replaced by `<name>.git.zip` next to it. Archived repositories stay available: students and instructors can still clone and fetch them, and Artemis reads them for its own views. A push is refused with the message that the repository is archived and read-only.
+
+The nightly job runs on the node with the `scheduling` profile. It archives a repository once its **applicable date** lies more than the **margin** in the past:
+
+| Repository                                                      | Applicable date                                                     |
+| --------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Graded student repository                                       | Individual due date, else due date of the exercise, else course end |
+| Practice, template, solution, tests and auxiliary repositories  | Course end                                                          |
+| Repository of a real exam                                       | End of the exam                                                     |
+| Repository of a test exam or a practice exam                    | Course end                                                          |
+
+A repository without an applicable date is never archived. The default margin is 30 days, so that an instructor who extends a date shortly after it has passed does not have to restore anything.
+
+| Property (below `artemis.version-control.repository-archive`) | Default       | Meaning                                                                |
+| ------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------- |
+| `enabled`                                                     | `true`        | Switches the nightly job on or off                                     |
+| `margin`                                                      | `P30D`        | How long after the applicable date a repository is archived            |
+| `cron`                                                        | `0 0 2 * * *` | When the job runs                                                      |
+| `zone`                                                        | `UTC`         | The time zone of `cron`                                                |
+| `max-duration`                                                | `PT4H`        | Time budget of one run; the next night continues where it stopped      |
+| `dry-run`                                                     | `false`       | Only log which repositories would be archived                          |
+| `reopen-threads`                                              | `8`           | Number of parallel threads that restore repositories for an instructor |
+
+Archiving needs no database changes and no locks. The state is in the file system: a directory without a ZIP is live, a ZIP without a directory is archived, and a run that was interrupted leaves both, which the next run resolves. Before it archives a repository, the job packs it, verifies the ZIP against the live repository and only then deletes the directory.
+
+<Callout variant={CalloutVariant.info}>
+
+Backups of the repository path must include the `.git.zip` files. A backup that only contains `.git` directories misses every archived repository.
+
+</Callout>
+
+If an instructor moves a course end, a due date or an individual due date into the future so that archived repositories become writable again, the client asks for confirmation and restores those repositories before the date is saved. Restoring small repositories takes a few seconds. Exam dates are not covered by this flow.
 
 ## Start Artemis with Integrated Code Lifecycle
 

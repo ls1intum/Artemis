@@ -713,6 +713,11 @@ public class LocalVCServletService {
             RepositoryActionType repositoryActionType, LocalVCRepositoryUri localVCRepositoryUri, boolean usingSSH,
             Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCForbiddenException {
 
+        // The archive of a repository is read-only for everyone, staff included. A repository is archived only after the date that closes it for students plus the margin.
+        if (repositoryActionType == RepositoryActionType.WRITE && repositoryResolver.isArchived(localVCRepositoryUri)) {
+            throw new LocalVCForbiddenException("The repository is archived and read-only");
+        }
+
         if (checkAccessToStaffRepository(exercise, repositoryTypeOrUserName, repositoryActionType, user)) {
             // For tests and auxiliary repos, no participation is needed (they don't have dedicated participations).
             // For template and solution repos, load the participation so callers can use it for access logging.

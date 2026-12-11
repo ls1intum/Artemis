@@ -131,7 +131,8 @@ public class SshGitLocationResolverService implements GitLocationResolver {
         // we cannot trust unvalidated user input
         final var localRepositoryPath = localVCRepositoryUri.getRelativeRepositoryPath().toString();
         try (Repository repo = repositoryResolver.resolveRepository(localRepositoryPath)) {
-            return repo.getDirectory().toPath();
+            // An archived repository has no directory, the command opens it from its archive
+            return repo.getDirectory() != null ? repo.getDirectory().toPath() : repositoryResolver.getRepositoryDirectory(localRepositoryPath);
         }
     }
 
