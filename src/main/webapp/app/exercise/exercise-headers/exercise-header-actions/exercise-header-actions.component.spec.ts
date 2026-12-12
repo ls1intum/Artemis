@@ -361,13 +361,13 @@ describe('ExerciseHeaderActionsComponent', () => {
             expect(fixture.componentInstance.showFeedbackPopover()).toBe(true);
         });
 
-        it('should not show the popover for a programming exercise without manual assessment enabled', () => {
+        it('should show the popover for an automatically assessed programming exercise', () => {
             const exercise = manualAssessmentProgrammingExercise();
             exercise.assessmentType = AssessmentType.AUTOMATIC;
 
             createComponent(withCourse(exercise, true));
 
-            expect(fixture.componentInstance.showFeedbackPopover()).toBe(false);
+            expect(fixture.componentInstance.showFeedbackPopover()).toBe(true);
         });
     });
 
@@ -1303,7 +1303,8 @@ describe('ExerciseHeaderActionsComponent', () => {
             );
             fixture.componentRef.setInput('onSubmitExercise', vi.fn());
             fixture.detectChanges();
-            expect((fixture.nativeElement.querySelector('#submit-exercise') as HTMLButtonElement).disabled).toBe(false);
+            // Programming exercises offer AI feedback without manual assessment, so Submit is the popover button.
+            expect((fixture.nativeElement.querySelector('[data-testid="submit-exercise-popover"]') as HTMLButtonElement).disabled).toBe(false);
         });
     });
 });
