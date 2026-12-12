@@ -8,6 +8,7 @@ import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
 
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.core.io.ClassPathResource;
@@ -17,7 +18,12 @@ import org.springframework.security.saml2.provider.service.registration.Saml2Mes
 /**
  * Guards the OpenSAML/commons-codec compatibility required when loading IdP metadata at startup.
  * XML Schema base64Binary permits whitespace and does not require a particular line length.
+ * <p>
+ * Runs isolated because Spring Security initializes OpenSAML once per JVM and a second caller returns while the first one is
+ * still configuring the parser pool. An integration test that starts its SAML2 context in parallel made this test fail with
+ * "A ParserPool must be configured".
  */
+@Isolated
 class SAML2MetadataCompatibilityTest {
 
     @ParameterizedTest(name = "certificate line length {0}, separator {1}, indented {2}")
