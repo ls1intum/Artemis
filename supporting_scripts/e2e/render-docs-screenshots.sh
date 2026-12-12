@@ -232,7 +232,7 @@ echo $! > "$STATE_DIR/gradle.pid"
 cat > "$STATE_DIR/proxy.conf.mjs" <<EOF
 export default [
     {
-        context: ['/api/', '/services/', '/management/', '^/management\$', '/swagger-resources/', '/v3/api-docs/', '/auth/', '/health/', '/public/', '/.well-known/', '/webauthn/', '/login/webauthn', '/saml2/', '/login/saml2/', '/oauth2/', '/login/oauth2/'],
+        context: ['/api/', '/services/', '/management/', '^/management\$', '/api-docs', '/scalar', '/auth/', '/health/', '/public/', '/.well-known/', '/webauthn/', '/login/webauthn', '/saml2/', '/login/saml2/', '/oauth2/', '/login/oauth2/'],
         target: 'http://localhost:${SERVER_PORT}',
         secure: false,
         // The browser of the container reaches the client as host.docker.internal. The server sees the request as the one of a browser on its own
