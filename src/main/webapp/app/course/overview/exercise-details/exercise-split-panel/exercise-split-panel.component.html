@@ -133,7 +133,17 @@
         <ng-template #irisLogoTpl>
             <jhi-iris-logo [size]="IrisLogoSize.TEXT" />
         </ng-template>
-        <ng-template jhiPanel [label]="'artemisApp.courseOverview.exerciseDetails.iris'" [iconTemplate]="irisLogoTpl" [startsCollapsed]="irisPanelStartsCollapsed()">
+        <ng-template
+            jhiPanel
+            jhiIrisPanelNotifications
+            #irisNotifications="irisPanelNotifications"
+            [label]="'artemisApp.courseOverview.exerciseDetails.iris'"
+            [iconTemplate]="irisLogoTpl"
+            [startsCollapsed]="irisPanelStartsCollapsed()"
+            [badge]="irisNotifications.unreadCount()"
+            [notice]="irisNotifications.preview()"
+            (noticeDismiss)="irisNotifications.dismissPreview()"
+        >
             @defer (on idle) {
                 <jhi-iris-base-chatbot class="h-full!" [layout]="'embedded'" [isChatHistoryAvailable]="false" />
             }
