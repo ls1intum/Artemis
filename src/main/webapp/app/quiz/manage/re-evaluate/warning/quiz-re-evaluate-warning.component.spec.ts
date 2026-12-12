@@ -66,13 +66,14 @@ describe('QuizExercise Re-evaluate Warning Component', () => {
         return quizExercise;
     };
 
-    const dialogData = {} as { quizExercise: QuizExercise; files: Map<string, File> };
+    const dialogData = {} as { quizExercise: QuizExercise; files: Map<string, File>; isCourseQuiz: boolean };
     const dialogConfig = new TumAetUiDialogConfig({ data: dialogData });
 
     beforeEach(() => {
         const quizExercise = createQuizExercise();
         const files = new Map<string, File>();
         dialogData.quizExercise = quizExercise;
+        dialogData.isCourseQuiz = true;
         dialogData.files = files;
 
         TestBed.configureTestingModule({

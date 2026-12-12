@@ -91,7 +91,7 @@ export class QuizExerciseManageButtonsComponent implements OnInit {
 
     courseId!: number; // set in ngOnInit() from route params
     examId!: number; // set in ngOnInit() from route params
-    isExamMode = false;
+    readonly isExamMode = signal(false);
 
     readonly baseUrl = signal<string>(undefined!);
     readonly isEvaluatingQuizExercise = signal(false);
@@ -131,10 +131,10 @@ export class QuizExerciseManageButtonsComponent implements OnInit {
         this.examId = Number(this.route.snapshot.paramMap.get('examId'));
         const groupId = Number(this.route.snapshot.paramMap.get('exerciseGroupId'));
         if (this.examId && groupId) {
-            this.isExamMode = true;
+            this.isExamMode.set(true);
         }
 
-        if (this.isExamMode) {
+        if (this.isExamMode()) {
             this.baseUrl.set(`/course-management/${this.courseId}/exams/${this.examId}/exercise-groups/${groupId}`);
         } else {
             this.baseUrl.set(`/course-management/${this.courseId}`);
@@ -168,7 +168,7 @@ export class QuizExerciseManageButtonsComponent implements OnInit {
      * It is not a quiz exercise: "Import from file" does not accept it.
      */
     exportQuizQuestions() {
-        (this.isExamMode || this.quizExercise().exerciseGroup
+        (this.isExamMode() || this.quizExercise().exerciseGroup
             ? this.quizExerciseService.findForExam(this.quizExercise().id!)
             : this.quizExerciseService.find(this.quizExercise().id!)
         ).subscribe((exercise) => {

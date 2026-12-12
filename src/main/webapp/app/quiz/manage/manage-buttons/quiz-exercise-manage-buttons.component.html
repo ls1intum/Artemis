@@ -171,19 +171,21 @@
 </ng-template>
 
 <ng-template #editingActions>
-    @if (quizExercise().isAtLeastEditor && !quizExercise().quizEnded) {
-        <span class="flex min-w-0" [tumAetUiTooltip]="!quizExercise().isEditable ? ('artemisApp.quizExercise.editNotPossibleDuringQuiz' | artemisTranslate) : ''">
+    <!-- After the end, the edit page of a course quiz still lets editors change its categories. -->
+    @if (quizExercise().isAtLeastEditor && (!quizExercise().quizEnded || !isExamMode())) {
+        @let canOpenEdit = quizExercise().isEditable || quizExercise().quizEnded;
+        <span class="flex min-w-0" [tumAetUiTooltip]="!canOpenEdit ? ('artemisApp.quizExercise.editNotPossibleDuringQuiz' | artemisTranslate) : ''">
             <a
                 tumAetUiButton
                 size="small"
                 severity="warn"
-                [routerLink]="quizExercise().isEditable ? [baseUrl(), 'quiz-exercises', quizExercise().id, 'edit'] : undefined"
+                [routerLink]="canOpenEdit ? [baseUrl(), 'quiz-exercises', quizExercise().id, 'edit'] : undefined"
                 [attr.aria-label]="'entity.action.edit' | artemisTranslate"
                 [tumAetUiTooltip]="'entity.action.edit' | artemisTranslate"
-                [class.opacity-60]="!quizExercise().isEditable"
-                [class.pointer-events-none]="!quizExercise().isEditable"
-                [attr.aria-disabled]="!quizExercise().isEditable"
-                [attr.tabindex]="!quizExercise().isEditable ? -1 : null"
+                [class.opacity-60]="!canOpenEdit"
+                [class.pointer-events-none]="!canOpenEdit"
+                [attr.aria-disabled]="!canOpenEdit"
+                [attr.tabindex]="!canOpenEdit ? -1 : null"
                 ><fa-icon [icon]="faWrench" /><span jhiTranslate="entity.action.edit"></span
             ></a>
         </span>

@@ -12,7 +12,7 @@ describe('toQuizExerciseReEvaluate', () => {
         const exercise = new QuizExercise(undefined, undefined);
         exercise.quizQuestions = [question];
 
-        expect(toQuizExerciseReEvaluate(exercise).quizQuestions[0].randomizeOrder).toBe(true);
+        expect(toQuizExerciseReEvaluate(exercise, true).quizQuestions[0].randomizeOrder).toBe(true);
     });
 
     it('should keep a question unshuffled when the instructor turned shuffling off', () => {
@@ -22,6 +22,14 @@ describe('toQuizExerciseReEvaluate', () => {
         const exercise = new QuizExercise(undefined, undefined);
         exercise.quizQuestions = [question];
 
-        expect(toQuizExerciseReEvaluate(exercise).quizQuestions[0].randomizeOrder).toBe(false);
+        expect(toQuizExerciseReEvaluate(exercise, true).quizQuestions[0].randomizeOrder).toBe(false);
+    });
+
+    it('should send the categories of a course quiz but leave out those of an exam quiz', () => {
+        const exercise = new QuizExercise(undefined, undefined);
+        exercise.categories = [];
+
+        expect(toQuizExerciseReEvaluate(exercise, true).categories).toEqual([]);
+        expect(toQuizExerciseReEvaluate(exercise, false).categories).toBeUndefined();
     });
 });

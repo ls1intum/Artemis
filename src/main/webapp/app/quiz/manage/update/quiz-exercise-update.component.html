@@ -9,15 +9,42 @@
                             <tumaet-ui-message severity="warn">
                                 @if (quizExercise().quizEnded) {
                                     <span jhiTranslate="artemisApp.quizExercise.edit.editNotPossibleAfterEnd"></span>
+                                    @if (canEditCategoriesAfterEnd()) {
+                                        <span jhiTranslate="artemisApp.quizExercise.edit.categoriesEditableAfterEnd"></span>
+                                    }
                                 } @else {
                                     <span jhiTranslate="artemisApp.quizExercise.edit.quizHasStarted"></span>
                                 }
                             </tumaet-ui-message>
+                            @if (canEditCategoriesAfterEnd()) {
+                                <div class="relative mt-4">
+                                    <label for="field_categories">{{ 'artemisApp.exercise.categories' | artemisTranslate }}</label>
+                                    <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
+                                    <jhi-category-selector
+                                        [categories]="exerciseCategories()"
+                                        [existingCategories]="existingCategories()"
+                                        (selectedCategories)="updateCategories($event)"
+                                    />
+                                </div>
+                            }
                             <div class="mt-4 flex gap-2">
                                 <button type="button" tumAetUiButton severity="secondary" size="small" (click)="navigateBack()">
                                     <fa-icon [icon]="faArrowLeft" class="me-1" />
                                     <span jhiTranslate="entity.action.back"></span>
                                 </button>
+                                @if (canEditCategoriesAfterEnd()) {
+                                    <button
+                                        type="button"
+                                        tumAetUiButton
+                                        severity="primary"
+                                        size="small"
+                                        [disabled]="!categoriesChangedAfterEnd() || isSaving()"
+                                        (click)="saveCategoriesAfterEnd()"
+                                    >
+                                        <fa-icon [icon]="faFloppyDisk" class="me-1" />
+                                        <span jhiTranslate="entity.action.save"></span>
+                                    </button>
+                                }
                                 @if (quizExercise().quizEnded && quizExercise().isAtLeastInstructor) {
                                     <a tumAetUiButton severity="warn" [routerLink]="reEvaluateUrl">
                                         <fa-icon [icon]="faWrench" />
@@ -70,7 +97,7 @@
                                         [isImport]="isImport()"
                                     />
                                 </form>
-                                @if (!isExamMode() && editorMode.advancedOpened()) {
+                                @if (!isExamMode() && !canEditCategoriesAfterEnd() && editorMode.advancedOpened()) {
                                     <div class="relative" [hidden]="editorMode.simple()">
                                         <label jhiTranslate="artemisApp.exercise.categories"></label>
                                         <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />

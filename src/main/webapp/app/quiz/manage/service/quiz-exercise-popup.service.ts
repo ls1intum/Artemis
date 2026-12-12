@@ -18,10 +18,10 @@ export class QuizExercisePopupService {
      * @param quizExercise the quiz exercise for which the dialog should be shown
      * @param files required for the form data upload
      */
-    open(component: Type<unknown>, quizExercise: QuizExercise, files: Map<string, File>): Promise<TumAetUiDialogRef | undefined> {
+    open(component: Type<unknown>, quizExercise: QuizExercise, files: Map<string, File>, isCourseQuiz: boolean): Promise<TumAetUiDialogRef | undefined> {
         return new Promise<TumAetUiDialogRef | undefined>((resolve) => {
             if (!this.dialogRef) {
-                this.dialogRef = this.quizExerciseDialogRef(component, quizExercise, files);
+                this.dialogRef = this.quizExerciseDialogRef(component, quizExercise, files, isCourseQuiz);
             }
             resolve(this.dialogRef);
         });
@@ -33,14 +33,14 @@ export class QuizExercisePopupService {
      * @param quizExercise the quiz exercise for which the dialog should be shown
      * @param files required for the form data upload
      */
-    quizExerciseDialogRef(component: Type<unknown>, quizExercise: QuizExercise, files: Map<string, File>): TumAetUiDialogRef | undefined {
+    quizExerciseDialogRef(component: Type<unknown>, quizExercise: QuizExercise, files: Map<string, File>, isCourseQuiz: boolean): TumAetUiDialogRef | undefined {
         const ref = this.dialogService.open(component, {
             size: 'medium',
             closeOnEscape: true,
             dismissableMask: false,
             showHeader: false,
             ariaLabel: this.translateService.instant('artemisApp.quizExercise.re-evaluate.warning.warning'),
-            data: { quizExercise, files },
+            data: { quizExercise, files, isCourseQuiz },
         });
         ref?.onClose.subscribe((result) => {
             this.dialogRef = undefined;
