@@ -33,8 +33,8 @@ export class ExamResolve implements Resolve<Exam> {
     private examManagementService = inject(ExamManagementService);
 
     /**
-     * Resolves the route by extracting the examId and returns the exam with that id if it exists
-     * or creates a new exam otherwise.
+     * Loads the exam for editing or import, or initializes a new exam with the available text templates.
+     * The new exam form keeps its built-in defaults if loading the templates fails.
      * @param route Contains the information about the route to be resolved
      */
     resolve(route: ActivatedRouteSnapshot): Observable<Exam> {
@@ -55,7 +55,20 @@ export class ExamResolve implements Resolve<Exam> {
                 map((response: HttpResponse<Exam>) => response.body!),
             );
         }
-        return of(new Exam());
+        if (!courseId) {
+            return of(new Exam());
+        }
+        return this.examManagementService.getExamTextTemplates(courseId).pipe(
+            map((templates) => {
+                const exam = new Exam();
+                exam.startText = templates.startText;
+                exam.endText = templates.endText;
+                exam.confirmationStartText = templates.confirmationStartText;
+                exam.confirmationEndText = templates.confirmationEndText;
+                return exam;
+            }),
+            catchError(() => of(new Exam())),
+        );
     }
 }
 
