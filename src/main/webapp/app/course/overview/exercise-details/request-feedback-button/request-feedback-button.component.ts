@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { Subscription, filter, firstValueFrom, skip } from 'rxjs';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -28,6 +28,9 @@ import { LLMSelectionDecision, LLM_MODAL_DISMISSED, isAcceptedLLMSelection } fro
 import { isAthenaAIResult } from 'app/exercise/result/result.utils';
 import dayjs from 'dayjs/esm';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
+
+/** The error key with which the server refuses a feedback request because the course does not offer them. */
+const FEEDBACK_REQUESTS_NOT_ENABLED_ERROR_KEY = 'feedbackRequest.notEnabled';
 
 // Mirrors the server-side default for `artemis.athena.allowed-feedback-requests`
 export const DEFAULT_ATHENA_FEEDBACK_REQUEST_LIMIT = 10;
@@ -63,7 +66,11 @@ export class RequestFeedbackButtonComponent implements OnInit, OnDestroy {
     protected readonly faPenSquare = faPenSquare;
 
     readonly athenaEnabled = signal(false);
-    readonly requestFeedbackEnabled = signal(false);
+    /**
+     * Whether the course offers AI feedback requests. The course is only loaded with the page, so a later change is noticed when the
+     * server refuses a request because of it.
+     */
+    readonly requestFeedbackEnabled = linkedSignal(() => !!this.exercise().id && (this.exercise().course?.athenaFormativeFeedbackEnabled ?? false));
     readonly isExamExercise = signal<boolean>(undefined!);
     participation?: StudentParticipation;
     readonly hasUserAcceptedLLMUsage = signal(false);
@@ -132,7 +139,6 @@ export class RequestFeedbackButtonComponent implements OnInit, OnDestroy {
         if (this.isExamExercise() || !this.exercise().id) {
             return;
         }
-        this.requestFeedbackEnabled.set(this.exercise().course?.athenaFormativeFeedbackEnabled ?? false);
         this.updateParticipation();
         this.setUserAcceptedLLMUsage();
     }
@@ -343,7 +349,15 @@ export class RequestFeedbackButtonComponent implements OnInit, OnDestroy {
                 this.alertService.success('artemisApp.exercise.feedbackRequestSent');
             },
             error: (error: HttpErrorResponse) => {
-                this.alertService.error(`artemisApp.exercise.${error.error.errorKey}`);
+                const isSameExercise = this.exercise().id === exerciseId && (this.participationId() === undefined || this.participationId() === participation?.id);
+                if (isSameExercise && error.error?.errorKey === FEEDBACK_REQUESTS_NOT_ENABLED_ERROR_KEY) {
+                    // The course turned feedback requests off after the page loaded; a late refusal must not hide another exercise's button.
+                    this.requestFeedbackEnabled.set(false);
+                }
+                // Most rejections already show the server's alert; only those that skip it need one here.
+                if (!this.alertService.showsHttpErrorAlert(error)) {
+                    this.alertService.error(`artemisApp.exercise.${error.error?.errorKey}`);
+                }
             },
         });
     }

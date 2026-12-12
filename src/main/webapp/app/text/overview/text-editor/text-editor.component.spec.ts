@@ -53,6 +53,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { RequestFeedbackButtonComponent } from 'app/course/overview/exercise-details/request-feedback-button/request-feedback-button.component';
 import { FormsModule } from '@angular/forms';
 import { Component, input } from '@angular/core';
+import { FeedbackService } from 'app/exercise/feedback/services/feedback.service';
 
 // Mock components to avoid complex dependencies
 @Component({ selector: 'jhi-request-feedback-button', template: '', standalone: true })
@@ -376,8 +377,80 @@ describe('TextEditorComponent', () => {
                 } as Feedback,
             ],
         } as Result);
+        TestBed.tick();
         const unreferencedFeedback = comp.unreferencedFeedback;
         expect(unreferencedFeedback?.length).toBe(1);
+    });
+
+    describe('long feedback', () => {
+        const preview: Feedback = { id: 7, text: 'Title', detailText: 'preview [...]', hasLongFeedbackText: true, type: FeedbackType.AUTOMATIC };
+        const full: Feedback = { id: 7, text: 'Title', detailText: 'the full text', hasLongFeedbackText: false, type: FeedbackType.AUTOMATIC };
+
+        it('should show the full text of long feedback and keep the result as the server sent it', async () => {
+            const loadLongFeedbackTexts = vi.spyOn(TestBed.inject(FeedbackService), 'loadLongFeedbackTexts').mockResolvedValue([full]);
+            const athenaResult = { id: 3, feedbacks: [preview] } as Result;
+
+            comp.result.set(athenaResult);
+            TestBed.tick();
+            expect(comp.displayedResult()).toBe(athenaResult);
+            await fixture.whenStable();
+
+            expect(loadLongFeedbackTexts).toHaveBeenCalledWith([preview]);
+            expect(comp.displayedResult()?.id).toBe(3);
+            expect(comp.displayedResult()?.feedbacks).toEqual([full]);
+            expect(comp.unreferencedFeedback).toEqual([full]);
+            expect(comp.result()).toBe(athenaResult);
+            expect(athenaResult.feedbacks).toEqual([preview]);
+        });
+
+        it('should not show the full text for a result that has been replaced while it loaded', async () => {
+            let resolveLoad!: (feedbacks: Feedback[]) => void;
+            vi.spyOn(TestBed.inject(FeedbackService), 'loadLongFeedbackTexts').mockReturnValueOnce(new Promise((resolve) => (resolveLoad = resolve)));
+            comp.result.set({ id: 3, feedbacks: [preview] } as Result);
+            TestBed.tick();
+
+            const newerResult = { id: 4, feedbacks: [] } as Result;
+            comp.result.set(newerResult);
+            TestBed.tick();
+            resolveLoad([full]);
+            await fixture.whenStable();
+
+            expect(comp.displayedResult()).toBe(newerResult);
+        });
+
+        it('should keep the preview when the full text cannot be loaded', async () => {
+            vi.spyOn(TestBed.inject(FeedbackService), 'loadLongFeedbackTexts').mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+            const athenaResult = { id: 3, feedbacks: [preview] } as Result;
+
+            comp.result.set(athenaResult);
+            TestBed.tick();
+            await fixture.whenStable();
+
+            expect(comp.displayedResult()).toBe(athenaResult);
+        });
+    });
+
+    describe('result without feedback', () => {
+        const renderReadOnly = (shownResult: Result) => {
+            comp.textExercise.set(textExercise);
+            comp.result.set(shownResult);
+            fixture.componentRef.setInput('isExamSummary', true);
+            fixture.changeDetectorRef.detectChanges();
+        };
+
+        it('should tell that AI feedback without comments is complete instead of showing it as pending', () => {
+            renderReadOnly({ id: 5, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true, feedbacks: [] } as Result);
+
+            expect(comp.isAthenaResultWithoutFeedback).toBe(true);
+            expect(fixture.debugElement.query(By.css('[data-testid="athena-result-without-feedback"]'))).not.toBeNull();
+        });
+
+        it('should still show a manual result without feedback as pending', () => {
+            renderReadOnly({ id: 6, assessmentType: AssessmentType.MANUAL, feedbacks: [] } as Result);
+
+            expect(comp.isAthenaResultWithoutFeedback).toBe(false);
+            expect(fixture.debugElement.query(By.css('[data-testid="athena-result-without-feedback"]'))).toBeNull();
+        });
     });
 
     it('should receive submission from team', () => {

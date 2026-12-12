@@ -62,9 +62,13 @@
                                 <div class="w-full lg:w-10/12 xl:w-8/12">
                                     <b class="text-base font-semibold" [jhiTranslate]="'artemisApp.textExercise.submission'">Submission:</b>
                                     <hr />
-                                    <jhi-text-result [result]="result()" [course]="course()" />
+                                    <jhi-text-result [result]="displayedResult()" [course]="course()" />
                                     <hr />
-                                    <i [jhiTranslate]="'artemisApp.textExercise.assessmentPending'">Assessment pending</i>
+                                    @if (isAthenaResultWithoutFeedback) {
+                                        <i data-testid="athena-result-without-feedback" [jhiTranslate]="'artemisApp.textExercise.athenaResultWithoutFeedback'"></i>
+                                    } @else {
+                                        <i [jhiTranslate]="'artemisApp.textExercise.assessmentPending'">Assessment pending</i>
+                                    }
                                 </div>
                             </div>
                         } @else {
@@ -81,7 +85,7 @@
                                         <tumaet-ui-tag severity="warn">{{ 'artemisApp.result.preliminary' | artemisTranslate | uppercase }}</tumaet-ui-tag>
                                     }
                                     <hr />
-                                    <jhi-text-result [result]="result()" [course]="course()" />
+                                    <jhi-text-result [result]="displayedResult()" [course]="course()" />
                                     <hr />
                                 </div>
                                 @if (unreferencedFeedback && unreferencedFeedback!.length > 0) {

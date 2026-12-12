@@ -1,5 +1,5 @@
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
-import { Component, HostListener, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -54,6 +54,7 @@ import { MarkdownDirective } from 'app/foundation/directives/markdown.directive'
 import { onTextEditorTab } from 'app/foundation/util/text.utils';
 import { TranslateService } from '@ngx-translate/core';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { FeedbackService } from 'app/exercise/feedback/services/feedback.service';
 
 @Component({
     selector: 'jhi-text-editor',
@@ -86,6 +87,7 @@ export class TextEditorComponent implements OnInit, OnDestroy, ComponentCanDeact
     private stringCountService = inject(StringCountService);
     private accountService = inject(AccountService);
     private translateService = inject(TranslateService);
+    private feedbackService = inject(FeedbackService);
 
     readonly MAX_CHARACTER_COUNT = MAX_SUBMISSION_TEXT_LENGTH;
     protected readonly Result = Result;
@@ -104,6 +106,8 @@ export class TextEditorComponent implements OnInit, OnDestroy, ComponentCanDeact
     readonly textExercise = signal<TextExercise>(undefined!);
     readonly participation = signal<StudentParticipation>(undefined!);
     readonly result = signal<Result>(undefined!);
+    /** The result as shown to the user: like {@link result}, but with the full text of each long feedback instead of its preview. */
+    readonly displayedResult = signal<Result | undefined>(undefined);
     readonly resultWithComplaint = signal<Result | undefined>(undefined);
     readonly submission = signal<TextSubmission>(undefined!);
     readonly course = signal<Course | undefined>(undefined);
@@ -146,6 +150,33 @@ export class TextEditorComponent implements OnInit, OnDestroy, ComponentCanDeact
     resultId: number | undefined;
 
     private readonly athenaResultNotificationTracker = new AthenaResultNotificationTracker();
+
+    constructor() {
+        effect(() => {
+            const result = this.result();
+            this.displayedResult.set(result);
+            void this.showLongFeedbackTexts(result);
+        });
+    }
+
+    /**
+     * Shows the given result with the full text of its long feedback once that has loaded. A result that has been
+     * replaced in the meantime is not shown again, and a failed load keeps the preview.
+     */
+    private async showLongFeedbackTexts(result: Result | undefined): Promise<void> {
+        const feedbacks = result?.feedbacks;
+        if (!result || !feedbacks?.length) {
+            return;
+        }
+        try {
+            const fullFeedbacks = await this.feedbackService.loadLongFeedbackTexts(feedbacks);
+            if (fullFeedbacks !== feedbacks && this.result() === result) {
+                this.displayedResult.set(cloneWith(result, { feedbacks: fullFeedbacks }));
+            }
+        } catch {
+            // The request has already shown an error alert; the preview stays visible.
+        }
+    }
 
     ngOnInit() {
         if (this.inputValuesArePresent()) {
@@ -448,7 +479,17 @@ export class TextEditorComponent implements OnInit, OnDestroy, ComponentCanDeact
      * Check whether or not a result exists and if, returns the unreferenced feedback of it
      */
     get unreferencedFeedback(): Feedback[] | undefined {
-        return this.result() ? getUnreferencedFeedback(this.result().feedbacks) : undefined;
+        const result = this.displayedResult();
+        return result ? getUnreferencedFeedback(result.feedbacks) : undefined;
+    }
+
+    /**
+     * Whether the result is AI feedback that contains no feedback at all. Such a result is complete, so it is not
+     * shown as a pending assessment.
+     */
+    get isAthenaResultWithoutFeedback(): boolean {
+        const result = this.result();
+        return !!result && isAthenaAIResult(result) && result.successful === true && !result.feedbacks?.length;
     }
 
     get wordCount(): number {
