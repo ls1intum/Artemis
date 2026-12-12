@@ -11,8 +11,8 @@ buildscript {
         resolutionStrategy {
             // Plugin dependencies resolve independently of the application constraint below.
             // Guava < 33.7.2 is affected by CVE-2026-102554 (deserialization memory exhaustion).
-            force "com.google.guava:guava:33.7.2-jre"
-            force "com.github.jknack:handlebars:4.5.7"
+            force "com.google.guava:guava:33.8.0-jre"
+            force "com.github.jknack:handlebars:4.6.0"
             // Force the patched Apache HttpComponents onto the build-script / plugin classpath too. The
             // org.owasp.dependencycheck and org.springframework.boot plugins drag in httpclient5 5.6.1 /
             // httpcore5 5.4.2 / httpcore5-h2 5.4, which the GitHub dependency graph reports and Dependabot flags
@@ -23,8 +23,8 @@ buildscript {
             // because every httpclient5-parent POM declares the core5 version it expects. Before bumping either
             // train, read <httpcore.version> from httpclient5-parent-<version>.pom and pin core5 to exactly that.
             // Keep each force equal to that module's project-level pin in the dependencies block below.
-            force "org.apache.httpcomponents.client5:httpclient5:5.6.5"
-            force "org.apache.httpcomponents.client5:httpclient5-cache:5.6.5"
+            force "org.apache.httpcomponents.client5:httpclient5:5.6.6"
+            force "org.apache.httpcomponents.client5:httpclient5-cache:5.6.6"
             force "org.apache.httpcomponents.core5:httpcore5:5.4.4"
             force "org.apache.httpcomponents.core5:httpcore5-h2:5.4.4"
             // Force the patched jsoup onto the build-script / plugin classpath as well. org.owasp.dependencycheck
@@ -92,10 +92,10 @@ plugins {
     id "com.github.andygoossens.modernizer" version "${modernizer_plugin_version}"
     id "io.github.ben-manes.versions" version "0.67.0"
     id "com.github.node-gradle.node" version "${gradle_node_plugin_version}"
-    id "com.google.cloud.tools.jib" version "3.5.4"
-    id "com.gorylenko.gradle-git-properties" version "4.0.1"
+    id "com.google.cloud.tools.jib" version "3.5.5"
+    id "com.gorylenko.gradle-git-properties" version "4.0.2"
     id "io.spring.dependency-management" version "1.1.7"
-    id "nebula.lint" version "21.4.1"
+    id "nebula.lint" version "21.4.2"
     id "org.liquibase.gradle" version "${liquibase_plugin_version}"
     id "org.owasp.dependencycheck" version "13.0.0"
     id "org.sonarqube" version "${sonarqube_plugin_version}"
@@ -135,7 +135,7 @@ java {
 }
 
 wrapper {
-    gradleVersion = "9.9.2"
+    gradleVersion = "9.9.4"
 }
 
 node {
@@ -454,10 +454,10 @@ configurations.configureEach {
 
 dependencies {
     // Keep the HTTP client and core on the versions expected by the client POM.
-    implementation "org.apache.httpcomponents.client5:httpclient5:5.6.5"
+    implementation "org.apache.httpcomponents.client5:httpclient5:5.6.6"
     // httpclient5-cache reaches the runtime classpath transitively (webauthn4j, helios-status-spring-starter) and
     // would otherwise sit at an older patch than httpclient5. Pinned so the whole family stays on one version.
-    implementation "org.apache.httpcomponents.client5:httpclient5-cache:5.6.5"
+    implementation "org.apache.httpcomponents.client5:httpclient5-cache:5.6.6"
     implementation "org.apache.httpcomponents.core5:httpcore5:5.4.4"
     implementation "org.apache.httpcomponents.core5:httpcore5-h2:5.4.4"
 
@@ -553,7 +553,7 @@ dependencies {
     implementation "org.apache.logging.log4j:log4j-api:2.26.1"
 
     // Used for LTI (e.g. Moodle --> Artemis)
-    implementation("uk.ac.ox.ctl:spring-security-lti13:0.3.7") {
+    implementation("uk.ac.ox.ctl:spring-security-lti13:0.4.0") {
         // Exclude jakartaee-api:10 which contains old jakarta.persistence 3.1 classes that conflict with 3.2 required by Hibernate 7
         exclude group: "jakarta.platform", module: "jakarta.jakartaee-api"
     }
@@ -592,16 +592,18 @@ dependencies {
     implementation "ch.qos.logback:logback-core"
 
     implementation "org.jsoup:jsoup:1.24.1"
-    // Shibboleth 9.2.3 decodes all Base64 with a STRICT 76-column codec. Since commons-codec 1.23.0,
+    // Shibboleth decodes all Base64 with a STRICT 76-column codec. Since commons-codec 1.23.0,
     // this rejects valid SAML metadata certificates and SAML messages with different whitespace.
-    // Update commons-codec to 1.23.0 once the OpenSAML dependency brings in shib-support 9.3.0 with the fix for
-    // https://shibboleth.atlassian.net/browse/JSSH-84, and run SAML2MetadataCompatibilityTest to verify compatibility.
+    // Still the case with shib-support 9.3.0, which OpenSAML 5.3.0 brings (SAML2MetadataCompatibilityTest fails with
+    // "Strict decoding: Invalid line separator or line length"). Update commons-codec to 1.23.0 once a shib-support
+    // release contains the fix for https://shibboleth.atlassian.net/browse/JSSH-84, and run
+    // SAML2MetadataCompatibilityTest to verify compatibility.
     implementation("commons-codec:commons-codec") {
         version { strictly "1.22.1" }
         because "Shibboleth's strict chunked Base64 decoder is incompatible with commons-codec 1.23.0"
     }
 
-    implementation "org.semver4j:semver4j:6.0.0"
+    implementation "org.semver4j:semver4j:6.1.0"
 
     implementation "com.github.docker-java:docker-java-core:${docker_java_version}"
     // Note: we explicitly use docker-java-transport-zerodep, because docker-java-transport-httpclient5 uses an outdated http5 version which is not compatible with Spring Boot >= 3.4.0
@@ -632,7 +634,10 @@ dependencies {
     // Prometheus needs protobuf-java transitively; declare it directly to force the latest version (avoids CVEs).
     // A constraint is insufficient here: a competing enforced platform pins protobuf-java to an older 4.34.x, and
     // only a direct dependency reliably wins the version conflict.
-    implementation "com.google.protobuf:protobuf-java:4.36.2"
+    implementation "com.google.protobuf:protobuf-java:4.37.0"
+    // protobuf-java-util reaches the classpath through the Weaviate client and is managed by the Spring Boot BOM on the
+    // older line; declared directly so that it stays on the version of protobuf-java above.
+    implementation "com.google.protobuf:protobuf-java-util:4.37.0"
 
     // The Jackson annotations, which never moved to the tools.jackson group and are the one part of Jackson 2 that
     // Artemis still writes against. Version supplied by the jackson-bom override (dependencyManagement block above).
@@ -714,12 +719,12 @@ dependencies {
     implementation("com.webauthn4j:webauthn4j-spring-security-core:0.12.0.RELEASE") {
         exclude group: "jakarta.servlet", module: "jakarta.servlet-api"
     }
-    implementation "com.webauthn4j:webauthn4j-core:0.32.0.RELEASE"
+    implementation "com.webauthn4j:webauthn4j-core:0.32.1.RELEASE"
 
     implementation "org.springframework.security:spring-security-messaging"
     implementation "org.springframework.security:spring-security-ldap"
     // use newest version of nimbus-jose-jwt to avoid security issues through outdated dependencies
-    implementation "com.nimbusds:nimbus-jose-jwt:10.10"
+    implementation "com.nimbusds:nimbus-jose-jwt:10.11.1"
 
     // Nullable annotations for improved static analysis
     implementation "org.jspecify:jspecify:1.0.1"
@@ -745,11 +750,11 @@ dependencies {
         // pulled in transitively, and the constraint forces a known-good version wherever it appears without
         // declaring a spurious direct dependency.
         implementation("com.google.guava:guava") {
-            version { strictly("33.7.2-jre") }
+            version { strictly("33.8.0-jre") }
             because("Force the newest guava across its many transitive users to avoid outdated-dependency CVEs")
         }
         checkstyle("com.google.guava:guava") {
-            version { strictly("33.7.2-jre") }
+            version { strictly("33.8.0-jre") }
             because("Checkstyle has a separate classpath; patch CVE-2026-102554 there as well")
         }
         implementation("org.apache.santuario:xmlsec") {
@@ -783,7 +788,7 @@ dependencies {
     // required for database connections
     // REMOVE_IN_ARTEMIS_11 (MySQL): remove the driver once MySQL support is removed
     implementation "com.mysql:mysql-connector-j:${mysql_connector_version}"
-    implementation "org.postgresql:postgresql:42.7.14"
+    implementation "org.postgresql:postgresql:42.7.15"
 
     // Charset detection for repository files and JPlag, and browser-compatible UTS #46 normalization for the image host policy.
     implementation "com.ibm.icu:icu4j:79.1"
@@ -793,9 +798,9 @@ dependencies {
     // used for testing and Java Template Upgrade Service
     implementation "org.apache.pdfbox:pdfbox:3.0.8"
     implementation "org.apache.commons:commons-csv:1.14.1"
-    implementation "org.commonmark:commonmark:0.32.0"
-    implementation "org.commonmark:commonmark-ext-gfm-tables:0.32.0"
-    implementation "org.commonmark:commonmark-ext-gfm-strikethrough:0.32.0"
+    implementation "org.commonmark:commonmark:0.33.0"
+    implementation "org.commonmark:commonmark-ext-gfm-tables:0.33.0"
+    implementation "org.commonmark:commonmark-ext-gfm-strikethrough:0.33.0"
 
     implementation "commons-fileupload:commons-fileupload:1.6.0"
 
@@ -824,16 +829,16 @@ dependencies {
     annotationProcessor "org.glassfish.jaxb:jaxb-runtime:${jaxb_runtime_version}"
     annotationProcessor "org.springframework.boot:spring-boot-configuration-processor:${spring_boot_version}"
 
-    implementation "org.mnode.ical4j:ical4j:4.4.0"
+    implementation "org.mnode.ical4j:ical4j:4.5.0"
 
 
     // ---- CHECKSTYLE DEPENDENCIES ----
 
     // use newest version of plexus to avoid security issues through outdated dependencies
     checkstyle "org.codehaus.plexus:plexus-container-default:2.1.1"
-    checkstyle "org.codehaus.plexus:plexus-classworlds:2.12.1"
+    checkstyle "org.codehaus.plexus:plexus-classworlds:2.12.2"
     // Override plexus-utils to fix Zip Slip vulnerability (GHSA-6fmv-xxpf-w3cw)
-    checkstyle "org.codehaus.plexus:plexus-utils:4.2.0"
+    checkstyle "org.codehaus.plexus:plexus-utils:4.3.0"
     checkstyle "com.puppycrawl.tools:checkstyle:${checkstyle_version}"
 
 
@@ -855,20 +860,20 @@ dependencies {
     }
     testImplementation "org.mockito:mockito-junit-jupiter:${mockito_version}"
 
-    testImplementation "io.github.classgraph:classgraph:6.0.2"
-    testImplementation "org.awaitility:awaitility:4.3.0"
+    testImplementation "io.github.classgraph:classgraph:6.0.3"
+    testImplementation "org.awaitility:awaitility:4.4.0"
     testImplementation "org.apache.maven.shared:maven-invoker:3.3.0"
-    testImplementation "org.gradle:gradle-tooling-api:9.9.2"
+    testImplementation "org.gradle:gradle-tooling-api:9.9.4"
     testImplementation "org.apache.maven.surefire:surefire-report-parser:3.6.1"
     testImplementation "io.zonky.test:embedded-database-spring-test:2.8.0"
     testImplementation "com.redis:testcontainers-redis:${testcontainers_redis_version}"
     testImplementation "org.testcontainers:testcontainers-weaviate:${testcontainers_version}"
-    testImplementation "com.icegreen:greenmail-junit5:2.1.15"
+    testImplementation "com.icegreen:greenmail-junit5:2.1.17"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
 
     // Lightweight JSON library needed for the internals of the MockRestServiceServer
     testImplementation "org.json:json:20260814"
-    structuralOracleGrader("de.tum.cit.ase:ares:2.2.1") {
+    structuralOracleGrader("de.tum.cit.ase:ares:2.2.2") {
         transitive = false
     }
 

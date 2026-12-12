@@ -72,7 +72,7 @@ jobs:
         with:
           ref: ${{ inputs.commit_sha }}
       - name: Setup Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: '${{ env.java }}'
@@ -101,7 +101,7 @@ jobs:
                   raise SystemExit(f'{name} did not run every image-gated test')
           PY
       - name: Test Report
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a  # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
         if: ${{ !cancelled() }}
         with:
           name: Hyperion Sandbox Tests
@@ -226,7 +226,7 @@ jobs:
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
               # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.0 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -235,7 +235,7 @@ jobs:
           # The planner owns diff selection; execution shards need only the tested tree.
           fetch-depth: 1
       - name: Setup Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.java }}
@@ -358,7 +358,7 @@ jobs:
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
               # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.0 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -366,7 +366,7 @@ jobs:
           ref: ${{ inputs.commit_sha }}
       - name: Setup Java
         if: ${{ needs.server-test-shards.outputs.full_suite == 'true' && needs.server-tests.result == 'success' }}
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.java }}
@@ -433,7 +433,7 @@ jobs:
           fi
       - name: Test Report
         # Renders JUnit results as a check-run with diff annotations.
-        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a  # v3.2.0
+        uses: dorny/test-reporter@cfe4f467e06cc05e761e95598cef167f4cdde525  # v3.3.1
         if: ${{ !cancelled() && inputs.pr_author != 'dependabot[bot]' }}
         with:
           name: Server Tests (PostgreSQL)
@@ -498,7 +498,7 @@ jobs:
           for dir in src/test/playwright/test-results src/test/playwright/test-reports; do
               [ -d "$dir" ] || continue
               # Through the registry proxy, never Docker Hub: it limits anonymous pulls per IP address.
-              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.24.4 chown -R "$(id -u):$(id -g)" /output
+              docker run --rm --user 0:0 --volume "$PWD/$dir:/output" harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.0 chown -R "$(id -u):$(id -g)" /output
           done
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -510,7 +510,7 @@ jobs:
       # The self-hosted runners have no usable npm on PATH; install Node first so
       # pnpm/action-setup's npm-based self-installer (v6) finds a working npm.
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Setup pnpm

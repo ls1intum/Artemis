@@ -16,7 +16,8 @@ import { IdeSettingsService } from 'app/account/user/settings/exercises/ide-pref
 import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import { User } from 'app/account/user/user.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
-import { CodeButtonComponent, type GitTokenSourceInfo, RepositoryAuthenticationMethod } from './code-button.component';
+import { CodeButtonComponent, type GitTokenSourceInfo } from './code-button.component';
+import { RepositoryAuthenticationMethod } from './repository-authentication-method.model';
 import { GetUserSshPublicKeyDTO } from 'app/account/user/settings/credentials/ssh-settings/dto/get-user-ssh-public-key.dto';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';

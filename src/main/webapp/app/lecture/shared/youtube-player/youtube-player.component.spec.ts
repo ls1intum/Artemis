@@ -297,9 +297,9 @@ describe('YouTubePlayerComponent', () => {
 
         // Drag the right edge from 500px to 600px within a 1000px wrapper (inside [300, 750]) -> 600 / 1000 = 60%.
         const handleEl = component.resizerHandle()!.nativeElement;
-        handleEl.dispatchEvent(new MouseEvent('pointerdown', { clientX: 500, button: 0, bubbles: true }));
-        videoColumnEl.dispatchEvent(new MouseEvent('pointermove', { clientX: 600, bubbles: true }));
-        videoColumnEl.dispatchEvent(new MouseEvent('pointerup', { clientX: 600, bubbles: true }));
+        handleEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: 500, button: 0, bubbles: true }));
+        videoColumnEl.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 600, bubbles: true }));
+        videoColumnEl.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 600, bubbles: true }));
 
         expect(videoColumnEl.style.flex).toBe('0 0 60%');
         expect(videoColumnEl.style.width).toBe('');

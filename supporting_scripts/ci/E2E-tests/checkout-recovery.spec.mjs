@@ -23,7 +23,7 @@ for (const job of ['server-tests', 'server-tests-report', 'client-tests']) {
             return steps[index].run;
         }
 
-        const proxyImage = 'harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.24.4';
+        const proxyImage = 'harbor.aet.cit.tum.de/dockerhub-ghr-proxy/library/alpine:3.25.0';
 
         function execute(script, outputs) {
             const directory = mkdtempSync(join(tmpdir(), 'artemis checkout recovery '));

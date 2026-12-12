@@ -465,9 +465,9 @@ describe('VideoPlayerComponent', () => {
             fixture.detectChanges();
 
             const handleEl = component.resizerHandle()!.nativeElement;
-            handleEl.dispatchEvent(new MouseEvent('pointerdown', { clientX: startWidth, button: 0, bubbles: true }));
-            videoColumnEl.dispatchEvent(new MouseEvent('pointermove', { clientX: targetClientX, bubbles: true }));
-            videoColumnEl.dispatchEvent(new MouseEvent('pointerup', { clientX: targetClientX, bubbles: true }));
+            handleEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: startWidth, button: 0, bubbles: true }));
+            videoColumnEl.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: targetClientX, bubbles: true }));
+            videoColumnEl.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: targetClientX, bubbles: true }));
             return videoColumnEl;
         }
 
@@ -486,10 +486,10 @@ describe('VideoPlayerComponent', () => {
             expect(component['isResizing']()).toBe(false);
 
             const handleEl = component.resizerHandle()!.nativeElement;
-            handleEl.dispatchEvent(new MouseEvent('pointerdown', { clientX: 500, button: 0, bubbles: true }));
+            handleEl.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientX: 500, button: 0, bubbles: true }));
             expect(component['isResizing']()).toBe(true);
 
-            videoColumnEl.dispatchEvent(new MouseEvent('pointerup', { clientX: 600, bubbles: true }));
+            videoColumnEl.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 600, bubbles: true }));
             expect(component['isResizing']()).toBe(false);
         });
 

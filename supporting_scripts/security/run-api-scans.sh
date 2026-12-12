@@ -23,8 +23,8 @@ SCHEMATHESIS_MAX_EXAMPLES="${SCHEMATHESIS_MAX_EXAMPLES:-3}"
 FAIL_ON_FINDINGS="${FAIL_ON_FINDINGS:-0}"
 
 # Pinned by digest, like the actions of the workflows. The tags are in the comments.
-SCHEMATHESIS_IMAGE="schemathesis/schemathesis@sha256:ddf8b3c9e0b3ee7edfa65dad4d0c0e05c53fb5d92f99db379d40da01883474c7" # 4.33.1
-ZAP_IMAGE="ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af"            # stable
+SCHEMATHESIS_IMAGE="schemathesis/schemathesis@sha256:2ecd870f728df128546c8515c75f37060879ba998c19913a5fd1fdfe631ae3b5" # 4.35.3
+ZAP_IMAGE="ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"            # stable
 
 REPOSITORY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # The scanner containers run as another user than the one who runs this script and write their reports into the directory. A directory that this script creates is opened
