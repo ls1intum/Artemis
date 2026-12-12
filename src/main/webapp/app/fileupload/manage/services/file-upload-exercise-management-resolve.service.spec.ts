@@ -84,7 +84,7 @@ describe('FileUploadExerciseManagementResolve', () => {
     describe('resolve with exerciseId', () => {
         it('never exposes a source exercise on a failed or superseded exam group lookup', () => {
             const source = createExercise(createCourse(1));
-            const groups = new Subject<HttpResponse<ExerciseGroup>>();
+            const groups = new Subject<ExerciseGroup>();
             vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(new HttpResponse({ body: source })));
             vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groups);
             const snapshot = new ActivatedRouteSnapshot();
@@ -162,7 +162,7 @@ describe('FileUploadExerciseManagementResolve', () => {
     describe('resolve with courseId and examId and exerciseGroupId', () => {
         it('should create new exercise for exercise group', async () => {
             const exerciseGroup = createExerciseGroup(5);
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
 
             const snapshot = {
                 params: { courseId: 123, examId: 4, exerciseGroupId: 5 },
@@ -178,7 +178,7 @@ describe('FileUploadExerciseManagementResolve', () => {
 
         it('should not call courseManagementService when exerciseGroupId is present', async () => {
             const exerciseGroup = createExerciseGroup();
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
 
             const snapshot = {
                 params: { courseId: 123, examId: 4, exerciseGroupId: 5 },
@@ -244,7 +244,7 @@ describe('FileUploadExerciseManagementResolve', () => {
 
         it('should set default file pattern for exam exercise', async () => {
             const exerciseGroup = createExerciseGroup();
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
 
             const snapshot = {
                 params: { courseId: 123, examId: 4, exerciseGroupId: 5 },
@@ -282,7 +282,7 @@ describe('FileUploadExerciseManagementResolve', () => {
 
         it('should call exerciseGroupService.find with correct IDs', async () => {
             const exerciseGroup = createExerciseGroup();
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
 
             const snapshot = {
                 params: { courseId: 111, examId: 222, exerciseGroupId: 333 },
@@ -322,7 +322,7 @@ describe('FileUploadExerciseManagementResolve', () => {
         const targetCourse = { id: 8 } as Course;
         const targetGroup = { id: 9 } as ExerciseGroup;
         vi.spyOn(TestBed.inject(CourseManagementService), 'findForManagement').mockReturnValue(of(new HttpResponse({ body: targetCourse })));
-        vi.spyOn(TestBed.inject(ExerciseGroupService), 'find').mockReturnValue(of(new HttpResponse({ body: targetGroup })));
+        vi.spyOn(TestBed.inject(ExerciseGroupService), 'find').mockReturnValue(of(targetGroup));
         snapshot.params = { exerciseId: 123, courseId: 8, ...(targetIsExam ? { examId: 7, exerciseGroupId: 9 } : {}) };
         vi.spyOn(snapshot, 'parent', 'get').mockReturnValue(null);
         snapshot.queryParams = sourceFlag === undefined ? {} : { sourceIsExamExercise: sourceFlag };

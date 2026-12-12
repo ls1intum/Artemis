@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
@@ -7,7 +7,10 @@ import { ArtemisServerDateService } from 'app/foundation/service/server-date.ser
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import dayjs from 'dayjs/esm';
 import { BehaviorSubject, EMPTY, Observable, Subject, Subscription, distinct, filter, finalize, map, of, retry, tap, throwError } from 'rxjs';
-import { convertDateFromServer } from 'app/foundation/util/date.utils';
+import { convertDateFromServer, convertDateStringFromServer } from 'app/foundation/util/date.utils';
+import { hydrate } from 'app/foundation/util/deep-clone.util';
+import { StudentExamApi } from 'app/openapi/api/student-exam-api';
+import type { GetExamLiveEvents200ResponseInner } from 'app/openapi/model/get-exam-live-events200response-inner';
 import { User } from 'app/account/user/user.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { parseJson } from 'app/foundation/util/json.util';
@@ -85,7 +88,7 @@ export class ExamParticipationLiveEventsService {
     private websocketService = inject(WebsocketService);
     private examParticipationService = inject(ExamParticipationService);
     private localStorageService = inject(LocalStorageService);
-    private httpClient = inject(HttpClient);
+    private studentExamApi = inject(StudentExamApi);
     private serverDateService = inject(ArtemisServerDateService);
 
     private courseId?: number;
@@ -399,6 +402,24 @@ export class ExamParticipationLiveEventsService {
     }
 
     /**
+     * Converts an event of the REST response into the event the client works with, with dayjs dates. An event of an unknown
+     * type is skipped: the generated model types the event type as a string, not as the known types.
+     */
+    private toExamLiveEvent(event: GetExamLiveEvents200ResponseInner): ExamLiveEvent[] {
+        const { id, createdDate, eventType, ...fields } = event;
+        const type = Object.values(ExamLiveEventType).find((known) => known === eventType);
+        if (type === undefined) {
+            return [];
+        }
+        const converted = hydrate({ id, createdDate: dayjs(createdDate), eventType: type }, fields);
+        if ('newStartDate' in event) {
+            // The dates are optional (see WorkingTimeUpdateEvent); convert them only when present and keep undefined otherwise.
+            return [hydrate(converted, { newStartDate: convertDateStringFromServer(event.newStartDate), newEndDate: convertDateStringFromServer(event.newEndDate) })];
+        }
+        return [converted];
+    }
+
+    /**
      * Tears down WebSocket subscriptions for the current student exam.
      * Called when switching to a different student exam or during cleanup.
      */
@@ -432,16 +453,14 @@ export class ExamParticipationLiveEventsService {
         // Capture the current student exam ID at request time so we can discard the response
         // if the user has since navigated to a different exam (prevents stale event contamination).
         const requestStudentExamId = this.studentExamId;
-        if (requestStudentExamId === undefined) {
+        const { courseId, examId } = this;
+        if (requestStudentExamId === undefined || courseId === undefined || examId === undefined) {
             return;
         }
         const version = ++this.historyRequestVersion;
         this.activeHistoryRequestVersion = version;
-        this.httpClient
-            .get<ExamLiveEvent[]>(`/api/exam/courses/${this.courseId}/exams/${this.examId}/student-exams/live-events`, {
-                observe: 'response',
-                params: { studentExamId: requestStudentExamId },
-            })
+        this.studentExamApi
+            .getExamLiveEvents(courseId, examId, requestStudentExamId)
             .pipe(
                 retry({
                     count: 1,
@@ -464,8 +483,7 @@ export class ExamParticipationLiveEventsService {
                 if (this.studentExamId !== requestStudentExamId || (responseStudentExamId !== null && responseStudentExamId !== String(requestStudentExamId))) {
                     return;
                 }
-                const fetchedEvents = response.body ?? [];
-                fetchedEvents.forEach((event) => this.convertEventDatesFromServer(event));
+                const fetchedEvents = (response.body ?? []).flatMap((event) => this.toExamLiveEvent(event));
                 // The history endpoint orders events by descending ID.
                 const latest = fetchedEvents.find((event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE);
                 if (version === this.historyRequestVersion) {

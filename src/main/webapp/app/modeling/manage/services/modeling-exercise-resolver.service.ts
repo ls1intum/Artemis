@@ -35,18 +35,19 @@ export class ModelingExerciseResolver implements Resolve<ModelingExercise> {
             );
         } else if (route.params['courseId']) {
             if (route.params['examId'] && route.params['exerciseGroupId']) {
-                return this.exerciseGroupService.find(route.params['courseId'], route.params['examId'], route.params['exerciseGroupId']).pipe(
-                    filter((res) => !!res.body),
-                    switchMap((exerciseGroup: HttpResponse<ExerciseGroup>) =>
-                        this.defaultDiagramType().pipe(
-                            map(
-                                (diagramType) =>
-                                    exerciseForImportFromFile<ModelingExercise>(this.router, undefined, exerciseGroup.body!) ??
-                                    new ModelingExercise(diagramType, undefined, exerciseGroup.body || undefined),
+                return this.exerciseGroupService
+                    .find(route.params['courseId'], route.params['examId'], route.params['exerciseGroupId'])
+                    .pipe(
+                        switchMap((exerciseGroup: ExerciseGroup) =>
+                            this.defaultDiagramType().pipe(
+                                map(
+                                    (diagramType) =>
+                                        exerciseForImportFromFile<ModelingExercise>(this.router, undefined, exerciseGroup) ??
+                                        new ModelingExercise(diagramType, undefined, exerciseGroup),
+                                ),
                             ),
                         ),
-                    ),
-                );
+                    );
             } else {
                 return this.courseService.findForManagement(route.params['courseId']).pipe(
                     filter((res) => !!res.body),

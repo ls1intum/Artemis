@@ -9,7 +9,7 @@ import { faTimesCircle } from '@fortawesome/free-solid-svg-icons/faTimesCircle';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isActingAsPracticeExam, isRealExam } from 'app/exam/overview/exam.utils';
 import { ExamChecklistService } from 'app/exam/manage/exams/exam-checklist-component/exam-checklist.service';
-import { ExamChecklist } from 'app/exam/shared/entities/exam-checklist.model';
+import type { ExamChecklist } from 'app/openapi/model/exam-checklist';
 import dayjs from 'dayjs/esm';
 import { round } from 'app/foundation/util/utils';
 import { Course } from 'app/course/shared/entities/course.model';
