@@ -17,6 +17,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { IndexOverview } from '../model/index-overview';
 import { IngestionCoverage } from '../model/ingestion-coverage';
+import { IngestionCoverageStatus } from '../model/ingestion-coverage-status';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -65,7 +66,7 @@ export class IngestionCoverageApi {
      * @param sort Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getStoredCoverage(status?: 'COMPLETE' | 'INCOMPLETE' | 'EMPTY', active?: boolean, search?: string, page?: number, size?: number, sort?: Array<string>, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Array<IngestionCoverage>>> {
+    getStoredCoverage(status?: IngestionCoverageStatus, active?: boolean, search?: string, page?: number, size?: number, sort?: Array<string>, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Array<IngestionCoverage>>> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'status', status);
         appendQueryParam(queryParams, 'active', active);

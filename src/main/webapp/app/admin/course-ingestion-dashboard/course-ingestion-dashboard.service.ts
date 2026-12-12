@@ -6,7 +6,8 @@ import { IngestionBrowserApi } from 'app/openapi/api/ingestion-browser-api';
 import { IngestionCoverageApi } from 'app/openapi/api/ingestion-coverage-api';
 import { IndexOverview } from 'app/openapi/model/index-overview';
 
-import { IngestionCoverage, IngestionCoverageStatusEnum } from 'app/openapi/model/ingestion-coverage';
+import { IngestionCoverage } from 'app/openapi/model/ingestion-coverage';
+import { IngestionCoverageStatus } from 'app/openapi/model/ingestion-coverage-status';
 import { CourseBrowserData } from 'app/openapi/model/course-browser-data';
 import { IndexedEntityRecord } from 'app/openapi/model/indexed-entity-record';
 import { IndexedContentObject } from 'app/openapi/model/indexed-content-object';
@@ -28,7 +29,7 @@ export interface LiveCoverageRequest extends CoveragePageRequest {
  * stored projection can answer. The search is shared because a filter and a search are one question, not two views.
  */
 export interface StoredCoverageRequest extends LiveCoverageRequest {
-    status?: IngestionCoverageStatusEnum;
+    status?: IngestionCoverageStatus;
     active?: boolean;
 }
 

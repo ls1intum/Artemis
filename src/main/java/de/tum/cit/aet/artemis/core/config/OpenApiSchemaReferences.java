@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.core.config;
 
-import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -29,7 +28,7 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
  * Decides which component schemas of the OpenAPI specification are kept and under which name, and keeps every {@code $ref} pointing at
  * them consistent.
  * <p>
- * The specification only contains DTOs, so the schemas are filtered by name. Filtering and renaming used to be spread over several
+ * The specification only contains DTOs and the enums they use, so the schemas are filtered. Filtering and renaming used to be spread over several
  * methods that each rewrote the references of one part of the document (responses, request bodies, schema properties). Whatever a
  * method did not visit kept the old name and pointed at a schema that no longer existed: query parameters, response headers, generic
  * types. Here there is one mapping from the name springdoc gave a schema to the name it has in the specification, and one walk that
@@ -41,6 +40,8 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
  * <li>A generic type has the name of its type arguments appended, so {@code SearchTermPageableSearchDTO<String>} is called
  * {@code SearchTermPageableSearchDTOString}. It contains a DTO, but does not end with the suffix, and is kept under that name. A generic
  * type that ends with a DTO, {@code SearchResultPageDTO<SimpleLectureDTO>}, is stripped like any other name.</li>
+ * <li>An enum is kept under its own name. The specification is generated with {@code enums-as-ref}, so a DTO refers to an enum it uses instead of
+ * repeating its values, and the client gets one type per enum.</li>
  * <li>Every other schema (entities, view models, helper types) is dropped. A type that a DTO needs in the specification is renamed to end with
  * {@code DTO}. A reference to a dropped schema is reported by {@link #unresolvedReferences}.</li>
  * </ul>
@@ -64,10 +65,10 @@ public final class OpenApiSchemaReferences {
     }
 
     /**
-     * Gives the name a schema has in the specification, or nothing if the schema is not part of it.
+     * Gives the name a DTO schema has in the specification, or nothing if the name is not that of a DTO.
      *
      * @param springdocName the name springdoc gave the schema
-     * @return the name in the specification, empty if the schema is dropped
+     * @return the name in the specification, empty if the schema is not a DTO
      */
     public static Optional<String> specificationName(String springdocName) {
         if (springdocName.endsWith(DTO_SUFFIX)) {
@@ -82,25 +83,29 @@ public final class OpenApiSchemaReferences {
     /**
      * Maps every schema that is part of the specification from its springdoc name to its name in the specification.
      *
-     * @param springdocNames the names springdoc gave the schemas
-     * @return the old and new names of the schemas that are kept, in the order of the given names
+     * @param schemas the schemas by the name springdoc gave them
+     * @return the old and new names of the schemas that are kept, in the order of the given schemas
      * @throws IllegalStateException if two schemas would end up with the same name, which would silently replace one of them
      */
-    public static Map<String, String> specificationNames(Collection<String> springdocNames) {
+    public static Map<String, String> specificationNames(Map<String, Schema> schemas) {
         Map<String, String> specificationNames = new LinkedHashMap<>();
         Map<String, String> springdocNameOfSpecificationName = new LinkedHashMap<>();
-        for (String springdocName : springdocNames) {
-            Optional<String> specificationName = specificationName(springdocName);
+        schemas.forEach((springdocName, schema) -> {
+            Optional<String> specificationName = specificationName(springdocName).or(() -> isEnumSchema(schema) ? Optional.of(springdocName) : Optional.empty());
             if (specificationName.isEmpty()) {
-                continue;
+                return;
             }
             String previous = springdocNameOfSpecificationName.put(specificationName.get(), springdocName);
             if (previous != null) {
                 throw new IllegalStateException("The OpenAPI schemas " + previous + " and " + springdocName + " would both be called " + specificationName.get());
             }
             specificationNames.put(springdocName, specificationName.get());
-        }
+        });
         return specificationNames;
+    }
+
+    private static boolean isEnumSchema(Schema<?> schema) {
+        return schema.getEnum() != null && !schema.getEnum().isEmpty() && schema.getProperties() == null;
     }
 
     /**
