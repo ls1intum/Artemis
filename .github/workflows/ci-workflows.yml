@@ -102,7 +102,8 @@ jobs:
             supporting_scripts/client/run-affected-tests.test.mjs supporting_scripts/trial/verify-grading.test.mjs supporting_scripts/course-scripts/setup-course/lib/http-client.test.mjs \
             supporting_scripts/ci/E2E-tests/selection.test.mjs \
             supporting_scripts/chunk-eager-loading/diff_eager_chunks.test.mjs \
-            supporting_scripts/client/check_duplicate_dependencies.test.mjs
+            supporting_scripts/client/check_duplicate_dependencies.test.mjs \
+            supporting_scripts/check-docs-freshness.test.mjs
           pnpm exec vitest run --config supporting_scripts/ci/E2E-tests/vitest.config.mjs
       - name: Setup Java for the Gradle filtering contract
         uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0

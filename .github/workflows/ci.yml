@@ -350,7 +350,8 @@ jobs:
               - 'config/pnpm/**'
               - 'supporting_scripts/generate-tum-aet-ui-reference-page.mjs'
               - 'supporting_scripts/check_docs_references.py'
-              - 'supporting_scripts/check_docs_freshness.py'
+              - 'supporting_scripts/check-docs-freshness.mjs'
+              - 'supporting_scripts/check-docs-freshness.test.mjs'
               - 'supporting_scripts/generate_architecture_diagrams.py'
             has_tum_aet_ui:
               - '.github/workflows/release-tum-aet-ui.yml'
