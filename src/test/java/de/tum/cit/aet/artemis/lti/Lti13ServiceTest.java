@@ -32,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -646,8 +647,9 @@ class Lti13ServiceTest {
         server.verify();
     }
 
-    @Test
-    void onNewResult() throws JacksonException {
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { "1|Good job. Not so good", "-1|Good job. Not so good. Shown after the due date" })
+    void onNewResult(int daysUntilDueDate, String expectedComment) throws JacksonException {
         Result result = new Result();
         double scoreGiven = 60D;
         result.setScore(scoreGiven);
@@ -668,7 +670,7 @@ class Lti13ServiceTest {
         LtiResourceLaunch launch = state.ltiResourceLaunch;
         User user = state.user();
         Exercise exercise = state.exercise();
-        exercise.setDueDate(ZonedDateTime.now().plusDays(1));
+        exercise.setDueDate(ZonedDateTime.now().plusDays(daysUntilDueDate));
         StudentParticipation participation = state.participation();
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         course.setOnlineCourse(true);
@@ -706,7 +708,7 @@ class Lti13ServiceTest {
         assertThat(body.get("activityProgress").asString()).as("Parameter missing in score publish request: activityProgress").isNotNull();
         assertThat(body.get("gradingProgress").asString()).as("Parameter missing in score publish request: gradingProgress").isNotNull();
 
-        assertThat(body.get("comment").asString()).as("Invalid parameter in score publish request: comment").isEqualTo("Good job. Not so good");
+        assertThat(body.get("comment").asString()).as("Invalid parameter in score publish request: comment").isEqualTo(expectedComment);
         assertThat(body.get("scoreGiven").asDouble()).as("Invalid parameter in score publish request: scoreGiven").isEqualTo(scoreGiven);
         assertThat(body.get("scoreMaximum").asDouble()).as("Invalid parameter in score publish request: scoreMaximum").isEqualTo(100d);
 

@@ -203,9 +203,7 @@ public class ProgrammingExerciseParticipationResource {
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.ofForStudent(participation.getProgrammingExercise(),
                 programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(participation.getProgrammingExercise().getId()));
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
-        if (!authCheckService.isAtLeastTeachingAssistantForExercise(participation.getProgrammingExercise())) {
-            response = response.withoutStaffContentOfExercise();
-        }
+        response = withExerciseContentForRequester(participation, response);
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
@@ -245,9 +243,7 @@ public class ProgrammingExerciseParticipationResource {
                 .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission, hideResults ? List.of() : mapResults(submission.getResults()))).toList();
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.of(participation.getProgrammingExercise());
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
-        if (!authCheckService.isAtLeastTeachingAssistantForExercise(participation.getProgrammingExercise())) {
-            response = response.withoutStaffContentOfExercise();
-        }
+        response = withExerciseContentForRequester(participation, response);
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
@@ -787,6 +783,13 @@ public class ProgrammingExerciseParticipationResource {
                 && !authCheckService.isAtLeastEditorForExercise(studentParticipation.getExercise())) {
             throw new AccessForbiddenException("Direct repository access is unavailable during anonymous assessment. Use the assessment dashboard.");
         }
+    }
+
+    /** Only the teaching staff of the exercise receives its staff content, such as the grading instructions. */
+    private ProgrammingExerciseStudentParticipationDTO withExerciseContentForRequester(ProgrammingExerciseStudentParticipation participation,
+            ProgrammingExerciseStudentParticipationDTO response) {
+        ProgrammingExercise exercise = participation.getProgrammingExercise();
+        return exercise != null && authCheckService.isAtLeastTeachingAssistantForExercise(exercise) ? response : response.withoutStaffContentOfExercise();
     }
 
     private boolean canSeeParticipantInformation(ProgrammingExerciseStudentParticipation participation) {
