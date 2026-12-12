@@ -2,7 +2,7 @@
 id: grade-and-publish
 title: Grade an Exam and Publish Results
 sidebar_label: Grade and Publish
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-09
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -87,7 +87,9 @@ verdicts when the exam has at least one, and plagiarism verdicts from the bonus 
 programming exercises to the students who submitted. Unlike course exercises, which each carry their own date, an
 exam publishes all of its solutions together on this one.
 
-Leave it empty — the default — and no solutions are ever published. If set, it must fall on or after both
+Leave it empty to keep solutions hidden from students. If set, it must fall on or after both
 **Visible from** and **End of working time**.
 
 <Image src={examExampleSolutionPublicationDate} alt="Example Solution Publication Date field" size={ImageSize.large} caption="Setting the example solution publication date" />
+
+For practice exams, you can separately [share example solutions with course tutors](/instructor/exams/create-an-exam#exam-solutions).

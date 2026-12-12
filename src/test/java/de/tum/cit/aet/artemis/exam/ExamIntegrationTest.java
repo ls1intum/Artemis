@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -106,6 +107,7 @@ import de.tum.cit.aet.artemis.exam.dto.LockedExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.SuspiciousExamSessionsDTO;
+import de.tum.cit.aet.artemis.exam.dto.TestExamSolutionGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.UpcomingExamDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamDateService;
@@ -124,6 +126,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseForPlagiarismCasesOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseGroupWithIdAndExamDTO;
+import de.tum.cit.aet.artemis.exercise.dto.ExerciseResponseDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
 import de.tum.cit.aet.artemis.exercise.service.SubmissionService;
@@ -135,6 +138,7 @@ import de.tum.cit.aet.artemis.exercise.util.ImportedExerciseAssertions;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.fileupload.repository.FileUploadExerciseRepository;
+import de.tum.cit.aet.artemis.fileupload.util.FileUploadExerciseFactory;
 import de.tum.cit.aet.artemis.fileupload.util.ZipFileTestUtilService;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
@@ -144,6 +148,7 @@ import de.tum.cit.aet.artemis.modeling.domain.DiagramType;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingSubmission;
 import de.tum.cit.aet.artemis.modeling.test_repository.ModelingExerciseTestRepository;
+import de.tum.cit.aet.artemis.modeling.util.ModelingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
@@ -1665,7 +1670,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
                 loaded.endDate(), loaded.publishResultsDate(), loaded.examStudentReviewStart(), loaded.examStudentReviewEnd(), loaded.gracePeriod(), loaded.workingTime(),
                 loaded.startText(), loaded.endText(), loaded.confirmationStartText(), loaded.confirmationEndText(), loaded.examMaxPoints(), loaded.randomizeExerciseOrder(),
                 loaded.numberOfExercisesInExam(), loaded.numberOfCorrectionRoundsInExam(), loaded.examiner(), loaded.moduleNumber(), loaded.courseName(),
-                loaded.exampleSolutionPublicationDate(), loaded.examSummaryPublicationDate(), loaded.channelName());
+                loaded.exampleSolutionPublicationDate(), loaded.examSummaryPublicationDate(), loaded.channelName(), loaded.exampleSolutionsVisibleToTutors());
         request.put("/api/exam/courses/" + course1.getId() + "/exams", clientRequest, HttpStatus.OK);
 
         // Re-load through the plain path and assert the round-tripped fields survived, channel name in particular.
@@ -1857,6 +1862,115 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
             assertThat(exam.getCourse().getId()).as("for exam with index %d and id %d", i, exam.getId()).isEqualTo(course1.getId());
             assertThat(exam.getNumberOfExamUsers()).as("for exam with index %d and id %d", i, exam.getId()).isNotNull();
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ExamMode.class, names = { "PRACTICE", "PRACTICE_WITH_SUPERVISED_SESSION" })
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testGetTestExamSolutions_asTutor(ExamMode examMode) throws Exception {
+        exam2.setExamMode(examMode);
+        exam2.setExampleSolutionPublicationDate(now().plusDays(1));
+        ExamFactory.generateExerciseGroupWithTitle(false, exam2, "Empty group");
+        exam2 = examRepository.save(exam2);
+        var group = exam2.getExerciseGroups().getFirst();
+        var quiz = quizExerciseRepository.save(QuizExerciseFactory.createQuizForExam(group));
+        var text = TextExerciseFactory.generateTextExerciseForExam(group);
+        text.setExampleSolution("Practice exam solution");
+        text.setGradingInstructions("Internal grading instructions");
+        textExerciseRepository.save(text);
+        var modeling = modelingExerciseRepository.save(ModelingExerciseFactory.generateModelingExerciseForExam(DiagramType.ClassDiagram, group));
+        var fileUpload = FileUploadExerciseFactory.generateFileUploadExerciseForExam("pdf", group);
+        fileUpload.setExampleSolution("Expected PDF content");
+        fileUploadExerciseRepository.save(fileUpload);
+
+        String solutionsUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/solutions";
+        String quizSolutionUrl = solutionsUrl + "/quiz-exercises/" + quiz.getId();
+        String textSolutionUrl = "/api/exercise/exercises/" + text.getId() + "/example-solution";
+
+        request.get(solutionsUrl, HttpStatus.FORBIDDEN, Void.class);
+        request.get(quizSolutionUrl, HttpStatus.FORBIDDEN, Void.class);
+        request.get(textSolutionUrl, HttpStatus.FORBIDDEN, Void.class);
+
+        exam2.setExampleSolutionsVisibleToTutors(true);
+        examRepository.save(exam2);
+
+        // The authorized solution index uses one scalar query for all groups and variants.
+        var index = assertThatDb(() -> examService.getTestExamSolutionGroups(exam2.getId())).hasBeenCalledTimes(1);
+        var groups = request.getList(solutionsUrl, HttpStatus.OK, TestExamSolutionGroupDTO.class);
+        assertThat(groups).isEqualTo(index);
+        assertThat(groups).extracting(TestExamSolutionGroupDTO::title).containsExactly(group.getTitle(), "Empty group");
+        assertThat(groups.getFirst().exercises()).extracting(TestExamSolutionGroupDTO.ExerciseReference::id).containsExactlyInAnyOrder(quiz.getId(), text.getId(), modeling.getId(),
+                fileUpload.getId());
+        assertThat(groups.getLast().exercises()).isEmpty();
+
+        var quizQuestions = request.getList(quizSolutionUrl, HttpStatus.OK, JsonNode.class);
+        assertThat(quizQuestions).extracting(question -> question.path("type").asString()).containsExactly("multiple-choice", "drag-and-drop", "short-answer");
+        assertThat(quizQuestions.getFirst().path("answerOptions").findValues("isCorrect")).anyMatch(JsonNode::asBoolean);
+        var textSolution = request.get(textSolutionUrl, HttpStatus.OK, ExerciseResponseDTO.class);
+        assertThat(textSolution.exampleSolution()).isEqualTo(text.getExampleSolution());
+        assertThat(textSolution.gradingInstructions()).isNull();
+        var modelingSolution = request.get("/api/exercise/exercises/" + modeling.getId() + "/example-solution", HttpStatus.OK, ExerciseResponseDTO.class);
+        assertThat(modelingSolution.exampleSolutionModel()).isEqualTo(modeling.getExampleSolutionModel());
+        assertThat(modelingSolution.exampleSolutionExplanation()).isEqualTo(modeling.getExampleSolutionExplanation());
+        var fileUploadSolution = request.get("/api/exercise/exercises/" + fileUpload.getId() + "/example-solution", HttpStatus.OK, ExerciseResponseDTO.class);
+        assertThat(fileUploadSolution.exampleSolution()).isEqualTo(fileUpload.getExampleSolution());
+
+        String realExamSolutions = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/solutions";
+        request.get(realExamSolutions, HttpStatus.FORBIDDEN, Void.class);
+        request.get(realExamSolutions + "/quiz-exercises/" + quiz.getId(), HttpStatus.FORBIDDEN, Void.class);
+
+        var otherExam = examUtilService.addExamWithExerciseGroup(course2, true);
+        otherExam.setExamMode(ExamMode.PRACTICE);
+        otherExam.setExampleSolutionsVisibleToTutors(true);
+        examRepository.save(otherExam);
+        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + otherExam.getId() + "/solutions/quiz-exercises/" + quiz.getId(), HttpStatus.FORBIDDEN, Void.class);
+        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/solutions", HttpStatus.CONFLICT, Void.class);
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor6");
+        request.get(solutionsUrl, HttpStatus.FORBIDDEN, Void.class);
+        request.get(quizSolutionUrl, HttpStatus.FORBIDDEN, Void.class);
+        request.get(textSolutionUrl, HttpStatus.FORBIDDEN, Void.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testTutorSolutionOptInDoesNotExposeSolutionsToEnrolledStudent() throws Exception {
+        exam2.setExamMode(ExamMode.PRACTICE);
+        exam2.setExampleSolutionsVisibleToTutors(true);
+        exam2.setExampleSolutionPublicationDate(now().plusDays(1));
+        examRepository.save(exam2);
+        var group = exam2.getExerciseGroups().getFirst();
+        var quiz = quizExerciseRepository.save(QuizExerciseFactory.createQuizForExam(group));
+        var text = textExerciseRepository.save(TextExerciseFactory.generateTextExerciseForExam(group));
+        examUtilService.addStudentExamWithUser(exam2, student1);
+
+        String solutionsUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/solutions";
+        String textSolutionUrl = "/api/exercise/exercises/" + text.getId() + "/example-solution";
+        request.get(solutionsUrl, HttpStatus.FORBIDDEN, Void.class);
+        request.get(solutionsUrl + "/quiz-exercises/" + quiz.getId(), HttpStatus.FORBIDDEN, Void.class);
+        request.get(textSolutionUrl, HttpStatus.FORBIDDEN, Void.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testInstructorCanChangeTutorSolutionAccess() throws Exception {
+        var exam = examRepository.save(ExamFactory.generatePracticeExam(course1));
+        String examsUrl = "/api/exam/courses/" + course1.getId() + "/exams";
+        assertThat(request.get(examsUrl + "/" + exam.getId(), HttpStatus.OK, ExamDTO.class).exampleSolutionsVisibleToTutors()).isFalse();
+
+        exam.setExampleSolutionsVisibleToTutors(true);
+        request.put(examsUrl, ExamUpdateDTO.of(exam), HttpStatus.OK);
+        assertThat(request.get(examsUrl + "/" + exam.getId(), HttpStatus.OK, ExamDTO.class).exampleSolutionsVisibleToTutors()).isTrue();
+
+        exam.setExampleSolutionsVisibleToTutors(false);
+        userUtilService.changeUser(TEST_PREFIX + "tutor1");
+        request.put(examsUrl, ExamUpdateDTO.of(exam), HttpStatus.FORBIDDEN);
+        request.get(examsUrl + "/" + exam.getId() + "/solutions", HttpStatus.OK, JsonNode.class);
+
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        request.put(examsUrl, ExamUpdateDTO.of(exam), HttpStatus.OK);
+        assertThat(request.get(examsUrl + "/" + exam.getId(), HttpStatus.OK, ExamDTO.class).exampleSolutionsVisibleToTutors()).isFalse();
+        request.get(examsUrl + "/" + exam.getId() + "/solutions", HttpStatus.FORBIDDEN, Void.class);
     }
 
     @Test

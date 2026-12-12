@@ -59,6 +59,14 @@
                                             [title]="'artemisApp.examManagement.exerciseGroups' | artemisTranslate"
                                         />
                                     }
+                                    @if (course().isAtLeastTutor && !isRealExam(exam) && exam.exampleSolutionsVisibleToTutors) {
+                                        <jhi-sidebar-subpage-item
+                                            [subjectId]="exam.id"
+                                            subpage="solutions"
+                                            [icon]="faEye"
+                                            [title]="'artemisApp.examManagement.solutions' | artemisTranslate"
+                                        />
+                                    }
                                     @if (course().isAtLeastInstructor) {
                                         <jhi-sidebar-subpage-item
                                             [subjectId]="exam.id"

@@ -736,6 +736,9 @@
                 }
             },
             "exerciseGroups": "Aufgabengruppen",
+            "solutions": "Beispiellösungen",
+            "exampleSolutionsVisibleToTutors": "Beispiellösungen für Tutorinnen und Tutoren anzeigen",
+            "exampleSolutionsVisibleToTutorsTooltip": "Tutorinnen und Tutoren können die in den Aufgaben der Probeklausur hinterlegten Lösungen vor der Veröffentlichung für Studierende einsehen.",
             "exerciseGroup": {
                 "create": "Aufgabengruppe erstellen",
                 "import": "Aufgabengruppe importieren",

@@ -274,8 +274,7 @@ public class ExerciseResource {
     /**
      * GET /exercises/:exerciseId/example-solution : get the exercise with example
      * solution without sensitive fields
-     * if the user is allowed to access the example solution and if the example
-     * solution is published.
+     * if the user is allowed to access the example solution.
      *
      * @param exerciseId the exerciseId of the exercise with the example solution
      * @return the ResponseEntity with status 200 (OK) and with the body of the
@@ -309,7 +308,7 @@ public class ExerciseResource {
             }
         }
 
-        exercise.filterSensitiveInformation();
+        exercise.filterSensitiveInformationForExampleSolution();
         return ResponseEntity.ok(ExerciseResponseDTO.of(exercise));
     }
 

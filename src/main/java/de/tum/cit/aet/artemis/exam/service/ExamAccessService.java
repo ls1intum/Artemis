@@ -407,9 +407,8 @@ public class ExamAccessService {
     }
 
     /**
-     * Checks if the current user is eligible to access the example solutions for the given exercise and
-     * if the example solution is published.
-     * Eligibility conditions vary based on user roles.
+     * Checks whether the user may view an exam exercise's example solution. Course tutors can view test exam
+     * solutions before publication when the instructor has enabled access.
      *
      * @param examExercise The exercise which must belong to an exam
      */
@@ -418,7 +417,11 @@ public class ExamAccessService {
             throw new ConflictException("Given exercise does not belong to an exam", "Exercise", "notExamExercise");
         }
         Exam exam = examExercise.getExerciseGroup().getExam();
-        if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.getCourse(), null)) {
+        boolean isTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.getCourse(), null);
+        if (isTutor && hasTutorSolutionAccess(exam)) {
+            return;
+        }
+        if (!isTutor) {
             checkCourseAndExamAccessForStudentElseThrow(exam.getCourse().getId(), exam.getId());
         }
         if (!examExercise.isExampleSolutionPublished()) {
@@ -441,6 +444,27 @@ public class ExamAccessService {
         else {
             checkExamBelongsToCourseElseThrow(courseId, exam.get());
         }
+    }
+
+    /**
+     * Checks that an exam belongs to the given course and has enabled tutor access to test exam solutions.
+     * The caller must enforce the course role.
+     *
+     * @param courseId the course id from the request
+     * @param examId   the exam id from the request
+     */
+    public void checkTutorSolutionAccessElseThrow(long courseId, long examId) {
+        var access = examRepository.findTestExamSolutionAccessById(examId).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME, examId));
+        if (access.courseId() != courseId) {
+            throw new ConflictException("Exercise course id does not match the stored course id", ENTITY_NAME, "cannotChangeCourseId");
+        }
+        if (access.examMode().isReal() || !access.exampleSolutionsVisibleToTutors()) {
+            throw new AccessForbiddenException("Tutor access to example solutions is disabled for this exam");
+        }
+    }
+
+    private boolean hasTutorSolutionAccess(Exam exam) {
+        return !exam.getExamMode().isReal() && exam.isExampleSolutionsVisibleToTutors();
     }
 
     private void checkExamBelongsToCourseElseThrow(Long courseId, Exam exam) {

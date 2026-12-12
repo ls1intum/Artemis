@@ -1,0 +1,56 @@
+<div *titleBarTitle>
+    <h5 class="mb-0" jhiTranslate="artemisApp.examManagement.solutions"></h5>
+</div>
+
+@if (groups.isLoading()) {
+    <p role="status" jhiTranslate="loading"></p>
+} @else if (groups.hasValue()) {
+    <div class="flex flex-col gap-6">
+        @for (group of groups.value(); track group.id) {
+            <section>
+                <h3 class="mb-2 text-base font-semibold">{{ group.title }}</h3>
+                <ul class="m-0 list-none p-0">
+                    @for (exercise of group.exercises; track exercise.id) {
+                        <li class="border-b border-border py-2">
+                            <details #solution name="test-exam-solutions" (toggle)="onSolutionToggle(exercise, solution.open)">
+                                <summary class="cursor-pointer font-medium" data-testid="test-exam-exercise-solution">{{ exercise.title }}</summary>
+                                @if (selectedExercise()?.id === exercise.id) {
+                                    <div class="mt-2">
+                                        @switch (exercise.type) {
+                                            @case (ExerciseType.PROGRAMMING) {
+                                                <jhi-programming-exercise-example-solution-repo-download
+                                                    [exerciseId]="exercise.id"
+                                                    [title]="'artemisApp.programmingExercise.export.downloadExampleSolution'"
+                                                    [displayedOnExamSummary]="true"
+                                                    [forStaff]="true"
+                                                />
+                                            }
+                                            @case (ExerciseType.QUIZ) {
+                                                @if (quiz.isLoading()) {
+                                                    <p role="status" jhiTranslate="loading"></p>
+                                                } @else if (quiz.hasValue()) {
+                                                    @if (quiz.value().quizQuestions.length) {
+                                                        <jhi-quiz-exam-summary [quizParticipation]="quiz.value()" [resultsPublished]="true" [showExampleSolution]="true" />
+                                                    } @else {
+                                                        <p jhiTranslate="artemisApp.exercise.emptyExampleSolution"></p>
+                                                    }
+                                                }
+                                            }
+                                            @default {
+                                                <jhi-example-solution [exerciseId]="exercise.id" [displayHeader]="false" />
+                                            }
+                                        }
+                                    </div>
+                                }
+                            </details>
+                        </li>
+                    } @empty {
+                        <li class="text-muted-color" jhiTranslate="artemisApp.examManagement.exerciseGroup.noExercises"></li>
+                    }
+                </ul>
+            </section>
+        } @empty {
+            <p class="text-muted-color" jhiTranslate="artemisApp.examManagement.exerciseGroup.noExerciseGroups"></p>
+        }
+    </div>
+}
