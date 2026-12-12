@@ -519,4 +519,69 @@ class TestResultXmlParserTest {
         assertThat(successfulTests).extracting(LocalCITestJobDTO::name).containsExactlyInAnyOrder("Test", "Suite.Test");
         assertThat(failedTests).isEmpty();
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void keepsTestcasesThatFollowANestedTestsuite(boolean hyperion) throws IOException {
+        // Layout written by tasty-ant-xml for testGroup "Tests" [testCase "first", testGroup "Group" [...], testCase "last"]
+        String report = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <testsuites tests="4" failures="1" errors="0">
+                    <testsuite name="Tests" tests="4">
+                        <testcase name="first"/>
+                        <testsuite name="Group" tests="2">
+                            <testcase name="inner passes"/>
+                            <testcase name="inner fails"><failure message="expected 1"/></testcase>
+                        </testsuite>
+                        <testcase name="last"/>
+                    </testsuite>
+                </testsuites>
+                """;
+
+        parseWithSelectedParser(hyperion, report);
+
+        if (hyperion) {
+            assertThat(hyperionSuccesses).extracting(TestCaseResult::name).containsExactlyInAnyOrder("first", "Group.inner passes", "last");
+            assertThat(hyperionFailures).extracting(TestCaseResult::name).containsExactly("Group.inner fails");
+        }
+        else {
+            assertThat(successfulTests).extracting(LocalCITestJobDTO::name).containsExactlyInAnyOrder("first", "Group.inner passes", "last");
+            assertThat(failedTests).extracting(LocalCITestJobDTO::name).containsExactly("Group.inner fails");
+        }
+    }
+
+    @Test
+    void keepsNestedTestsuitesThatAreSeparatedByTestcases() throws IOException {
+        String report = """
+                <testsuites>
+                    <testsuite name="Tests">
+                        <testsuite name="A"><testcase name="a"/></testsuite>
+                        <testcase name="between"><failure message="boom"/></testcase>
+                        <testsuite name="B"><testcase name="b"/></testsuite>
+                        <testsuite name="C"><testcase name="c"/></testsuite>
+                    </testsuite>
+                </testsuites>
+                """;
+
+        TestResultXmlParser.processTestResultFile(report, failedTests, successfulTests);
+
+        assertThat(successfulTests).extracting(LocalCITestJobDTO::name).containsExactlyInAnyOrder("A.a", "B.b", "C.c");
+        assertThat(failedTests).extracting(LocalCITestJobDTO::name, LocalCITestJobDTO::testMessages).containsExactly(tuple("between", List.of("boom")));
+    }
+
+    @Test
+    void keepsTopLevelTestsuitesThatAreSeparatedByOtherElements() throws IOException {
+        String report = """
+                <testsuites>
+                    <testsuite name="A"><testcase name="a"/></testsuite>
+                    <properties><property name="seed" value="1"/></properties>
+                    <testsuite name="B"><testcase name="b"/></testsuite>
+                </testsuites>
+                """;
+
+        TestResultXmlParser.processTestResultFile(report, failedTests, successfulTests);
+
+        assertThat(successfulTests).extracting(LocalCITestJobDTO::name).containsExactlyInAnyOrder("A.a", "B.b");
+        assertThat(failedTests).isEmpty();
+    }
 }
