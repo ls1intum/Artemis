@@ -36,15 +36,14 @@ export class ExamResultsPage {
     }
 
     /**
-     * Text and file upload render `jhi-general-feedback`, programming still renders `jhi-unified-feedback` behind
-     * `#additional-feedback`, and modeling the feedback list of its own assessment view there. All are matched so the
-     * same assertion serves every exercise type on the exam results page.
+     * Text, file upload and modeling render `jhi-general-feedback`, programming still renders `jhi-unified-feedback`
+     * behind `#additional-feedback`. Both are matched so the same assertion serves every exercise type on the exam results page.
      */
     async checkAdditionalFeedback(exerciseId: number, points: number, feedback: string) {
         const exercise = getExercise(this.page, exerciseId);
         const feedbackElement = exercise.locator('[data-testid="general-feedback"], #additional-feedback');
-        await expect(feedbackElement.locator('.unified-feedback-points, .feedback-row__score', { hasText: points.toString() })).toBeVisible();
-        await expect(feedbackElement.locator('.unified-feedback-text, .feedback-row__text', { hasText: feedback })).toBeVisible();
+        await expect(feedbackElement.locator('.unified-feedback-points', { hasText: points.toString() })).toBeVisible();
+        await expect(feedbackElement.locator('.unified-feedback-text', { hasText: feedback })).toBeVisible();
     }
 
     async checkProgrammingExerciseAssessments(exerciseId: number, resultType: string, count: number) {
@@ -102,11 +101,11 @@ export class ExamResultsPage {
         const exercise = getExercise(this.page, exerciseId);
         const componentFeedbacks = exercise.locator('[data-testid="component-feedback-table"]');
         const feedbackElement = componentFeedbacks
-            .locator('.unified-feedback, .feedback-row')
-            .filter({ has: this.page.locator('.unified-feedback-reference-text, .feedback-row__name', { hasText: element }) })
-            .filter({ has: this.page.locator('.unified-feedback-points, .feedback-row__score', { hasText: points.toString() }) });
+            .locator('.unified-feedback')
+            .filter({ has: this.page.locator('.unified-feedback-reference-text', { hasText: element }) })
+            .filter({ has: this.page.locator('.unified-feedback-points', { hasText: points.toString() }) });
         await expect(feedbackElement).toBeVisible({ timeout: 30000 });
-        await expect(feedbackElement.locator('.unified-feedback-text, .feedback-row__text', { hasText: feedback })).toBeVisible();
+        await expect(feedbackElement.locator('.unified-feedback-text', { hasText: feedback })).toBeVisible();
     }
 }
 
