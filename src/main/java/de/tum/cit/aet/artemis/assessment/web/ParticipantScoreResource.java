@@ -3,9 +3,11 @@ package de.tum.cit.aet.artemis.assessment.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.ResultListener;
 import de.tum.cit.aet.artemis.assessment.dto.score.ScoreDTO;
+import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
+import de.tum.cit.aet.artemis.assessment.service.CourseScoreCalculationService;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreService;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -60,14 +64,21 @@ public class ParticipantScoreResource {
 
     private final UserRepository userRepository;
 
+    private final GradingScaleRepository gradingScaleRepository;
+
+    private final CourseScoreCalculationService courseScoreCalculationService;
+
     public ParticipantScoreResource(AuthorizationCheckService authorizationCheckService, CourseRepository courseRepository, Optional<ExamRepositoryApi> examRepositoryApi,
-            ParticipantScoreService participantScoreService, StudentParticipationRepository studentParticipationRepository, UserRepository userRepository) {
+            ParticipantScoreService participantScoreService, StudentParticipationRepository studentParticipationRepository, UserRepository userRepository,
+            GradingScaleRepository gradingScaleRepository, CourseScoreCalculationService courseScoreCalculationService) {
         this.authorizationCheckService = authorizationCheckService;
         this.courseRepository = courseRepository;
         this.examRepositoryApi = examRepositoryApi;
         this.participantScoreService = participantScoreService;
         this.studentParticipationRepository = studentParticipationRepository;
         this.userRepository = userRepository;
+        this.gradingScaleRepository = gradingScaleRepository;
+        this.courseScoreCalculationService = courseScoreCalculationService;
     }
 
     /**
@@ -128,6 +139,7 @@ public class ParticipantScoreResource {
     /**
      * GET /courses/:courseId/grade-scores : get all grade information (scores) for a course
      * <p>
+     * Late submissions contribute the score assigned by a corrector once the manual assessment is complete.
      * Users who currently hold a teaching role (tutor, editor or instructor) in the course are excluded, so that the course scores view, its statistics (average,
      * median, standard deviation) and its export only contain students. Users without any role in the course (e.g. students who left it later) are kept.
      *
@@ -140,12 +152,22 @@ public class ParticipantScoreResource {
         log.info("REST request to get grade scores for Course {}", courseId);
         long start = System.nanoTime();
         Set<Long> teachingStaffIds = userRepository.findIdsOfTeachingStaffByCourseId(courseId);
-        Set<CourseGradeScoreDTO> gradeScores = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId).stream()
-                .filter(gradeScore -> !teachingStaffIds.contains(gradeScore.userId())).collect(Collectors.toSet());
+        var ratedGrades = studentParticipationRepository.findGradeScoresForAllExercisesForCourse(courseId);
+        var ratedParticipationIds = ratedGrades.stream().map(CourseGradeScoreDTO::participationId).collect(Collectors.toSet());
+        var lateGrades = studentParticipationRepository.findManuallyGradedLateSubmissionsByCourseId(courseId).stream()
+                .filter(grade -> !ratedParticipationIds.contains(grade.participationId()));
+        Set<CourseGradeScoreDTO> gradeScores = Stream.concat(ratedGrades.stream(), lateGrades).filter(grade -> !teachingStaffIds.contains(grade.userId()))
+                .collect(Collectors.toSet());
         Set<Long> userIds = gradeScores.stream().map(CourseGradeScoreDTO::userId).collect(Collectors.toSet());
         List<StudentDTO> students = userIds.isEmpty() ? List.of() : userRepository.findAllStudentsByIdIn(userIds);
         log.info("Found {} grade scores, {} students, in {}", gradeScores.size(), students.size(), TimeLogUtil.formatDurationFrom(start));
 
-        return ResponseEntity.ok().body(new CourseGradeInformationDTO(gradeScores, students));
+        if (students.isEmpty()) {
+            return ResponseEntity.ok().body(new CourseGradeInformationDTO(gradeScores, students, Map.of()));
+        }
+        var course = courseRepository.findByIdElseThrow(courseId);
+        var gradingScale = gradingScaleRepository.findByCourseId(courseId).orElse(null);
+        var studentPoints = courseScoreCalculationService.calculateInstructorCourseScores(course, gradingScale, gradeScores);
+        return ResponseEntity.ok().body(new CourseGradeInformationDTO(gradeScores, students, studentPoints));
     }
 }

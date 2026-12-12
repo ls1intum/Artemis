@@ -381,6 +381,43 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Set<CourseGradeScoreDTO> findTeamGradesByCourseId(@Param("courseId") long courseId);
 
+    /**
+     * Finds the completed manual grades for late submissions for the instructor's scores table. A corrector's submitted grade can count in this view even when Artemis marked
+     * the result unrated because the submission was late. For external submissions, the corrector's explicit rated choice still applies.
+     *
+     * @param courseId the course to display
+     * @return the manually assigned grades for late individual and team submissions
+     */
+    @Query("""
+            SELECT DISTINCT NEW de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO(p.id, COALESCE(p.student.id, teamStudent.id), ex.id, r.score, TRUE,
+                p.presentationScore, CASE TYPE(ex)
+                    WHEN ProgrammingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.PROGRAMMING
+                    WHEN ModelingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.MODELING
+                    WHEN TextExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.TEXT
+                    ELSE de.tum.cit.aet.artemis.exercise.domain.ExerciseType.FILE_UPLOAD
+                END)
+            FROM StudentParticipation p
+                LEFT JOIN p.team team
+                LEFT JOIN team.students teamStudent
+                JOIN p.exercise ex
+                JOIN p.submissions s
+                JOIN s.results r
+            WHERE ex.course.id = :courseId
+                AND TYPE(ex) <> QuizExercise
+                AND p.testRun = FALSE
+                AND (p.student IS NOT NULL OR teamStudent IS NOT NULL)
+                AND s.submitted = TRUE
+                AND s.submissionDate > FUNCTION('timestampadd', SECOND, de.tum.cit.aet.artemis.core.config.Constants.PROGRAMMING_GRACE_PERIOD_SECONDS, COALESCE(p.individualDueDate, ex.dueDate))
+                AND s.submissionDate = (SELECT MAX(s2.submissionDate) FROM Submission s2 WHERE s2.participation = p)
+                AND r.assessor IS NOT NULL
+                AND r.assessmentType IN (de.tum.cit.aet.artemis.assessment.domain.AssessmentType.MANUAL, de.tum.cit.aet.artemis.assessment.domain.AssessmentType.SEMI_AUTOMATIC)
+                AND r.score IS NOT NULL
+                AND (s.type IS NULL OR s.type <> de.tum.cit.aet.artemis.exercise.domain.SubmissionType.EXTERNAL OR r.rated = TRUE)
+                AND r.completionDate = (SELECT MAX(r2.completionDate) FROM Result r2 WHERE r2.submission = s AND r2.assessor IS NOT NULL
+                    AND r2.assessmentType IN (de.tum.cit.aet.artemis.assessment.domain.AssessmentType.MANUAL, de.tum.cit.aet.artemis.assessment.domain.AssessmentType.SEMI_AUTOMATIC))
+            """)
+    Set<CourseGradeScoreDTO> findManuallyGradedLateSubmissionsByCourseId(@Param("courseId") long courseId);
+
     @Query("""
             SELECT COUNT(p.id) > 0
             FROM StudentParticipation p

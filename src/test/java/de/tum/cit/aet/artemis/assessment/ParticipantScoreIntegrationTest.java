@@ -19,6 +19,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.TeamScore;
@@ -482,6 +483,37 @@ class ParticipantScoreIntegrationTest extends AbstractSpringIntegrationLocalCILo
         // student1 (individual and team participation) and the former student2 stay, nobody from the teaching staff is returned
         assertThat(gradeInformation.gradeScores()).extracting(CourseGradeScoreDTO::userId).containsOnly(student1.getId(), student2.getId());
         assertThat(gradeInformation.students()).extracting(StudentDTO::id).containsExactlyInAnyOrder(student1.getId(), student2.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getGradeScoresForCourse_usesCorrectorsGradeForLateSubmission() throws Exception {
+        var exercise = exerciseRepository.findByIdElseThrow(idOfIndividualTextExercise);
+        var dueDate = ZonedDateTime.now().minusHours(1);
+        exercise.setDueDate(dueDate);
+        exerciseRepository.save(exercise);
+        var participation = participationUtilService.createAndSaveParticipationForExercise(exercise, TEST_PREFIX + "student2");
+        var submission = participationUtilService.addSubmission(participation, new TextSubmission().submitted(true).submissionDate(dueDate.plusMinutes(10)));
+        long studentId = participation.getParticipant().getId();
+        String scoresUrl = "/api/assessment/courses/" + courseId + "/grade-scores";
+        var beforeAssessment = request.get(scoresUrl, HttpStatus.OK, CourseGradeInformationDTO.class);
+        assertThat(beforeAssessment.students()).extracting(StudentDTO::id).doesNotContain(studentId);
+
+        var result = participationUtilService.addResultToSubmission(participation, submission);
+        result.setAssessmentType(AssessmentType.MANUAL);
+        result.setAssessor(userTestRepository.findOneByLogin(TEST_PREFIX + "tutor1").orElseThrow());
+        result.setRated(false);
+        result.setScore(60.0);
+        result.setCompletionDate(dueDate.plusMinutes(20));
+        resultRepository.save(result);
+
+        var afterAssessment = request.get(scoresUrl, HttpStatus.OK, CourseGradeInformationDTO.class);
+        assertThat(afterAssessment.students()).extracting(StudentDTO::id).contains(studentId);
+        assertThat(afterAssessment.gradeScores()).filteredOn(grade -> grade.userId() == studentId).singleElement().satisfies(grade -> {
+            assertThat(grade.exerciseId()).isEqualTo(exercise.getId());
+            assertThat(grade.score()).isEqualTo(60.0);
+        });
+        assertThat(afterAssessment.studentPoints().get(studentId).overallPoints()).isEqualTo(0.6 * exercise.getMaxPoints());
     }
 
     @Test

@@ -3,6 +3,8 @@ package de.tum.cit.aet.artemis.assessment.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.time.Clock;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -34,6 +36,7 @@ import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
 import de.tum.cit.aet.artemis.assessment.test_repository.StudentScoreTestRepository;
 import de.tum.cit.aet.artemis.assessment.util.GradingScaleFactory;
 import de.tum.cit.aet.artemis.core.util.CourseUtilService;
+import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseDashboardDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseForDashboardDTO;
@@ -57,6 +60,8 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndependentBatchTest {
 
     private static final String TEST_PREFIX = "cscservicetest";
+
+    private static final ZonedDateTime FIXED_CALCULATION_TIME = ZonedDateTime.of(2030, 6, 1, 12, 0, 0, 0, ZoneId.of("Europe/Berlin"));
 
     @Autowired
     private StudentParticipationTestRepository studentParticipationRepository;
@@ -200,15 +205,13 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         StudentScoresDTO studentScoresDTO = courseScoreCalculationService.calculateCourseScoreForStudent(course, null, student.getId(), courseScores,
                 new MaxAndReachablePointsDTO(25.0, 5.0, 0.0), List.of(), courseExercises);
         if (withDueDate) {
-            assertThat(studentScoresDTO.absoluteScore()).isEqualTo(0.0);
-            assertThat(studentScoresDTO.relativeScore()).isEqualTo(0.0);
-            assertThat(studentScoresDTO.currentRelativeScore()).isEqualTo(0.0);
+            assertThat(studentScoresDTO.absoluteScore()).isZero();
+            assertThat(studentScoresDTO.relativeScore()).isZero();
+            assertThat(studentScoresDTO.currentRelativeScore()).isZero();
         }
         else {
             // The text participation contributes nothing because its results were deleted above. That deletion used to
-            // be a no-op: the results were an ordered list whose position column stayed at its database default for
-            // every result saved through the result repository, so the list came back with a null in it, and the null
-            // was filtered out before the delete. The expected values used to encode that.
+            // be a no-op: the ordered result list could contain a null position, which was filtered out before deletion.
             assertThat(studentScoresDTO.absoluteScore()).isEqualTo(6.0);
             assertThat(studentScoresDTO.relativeScore()).isEqualTo(24.0);
             assertThat(studentScoresDTO.currentRelativeScore()).isEqualTo(120.0);
@@ -254,15 +257,26 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getScoresAndParticipationResultsIncludesManuallyAssessedExercisePointsBeforeDueDate() {
+    void getScoresAndParticipationResultsDoesNotCountManualScoreBeforeExerciseDueDate() {
         var exercise = course.getExercises().stream().filter(TextExercise.class::isInstance).findFirst().orElseThrow();
-        exercise.setDueDate(ZonedDateTime.now().plusDays(1));
+        exercise.setReleaseDate(FIXED_CALCULATION_TIME.minusDays(2));
+        exercise.setDueDate(FIXED_CALCULATION_TIME.plusDays(1));
+        exercise.setAssessmentDueDate(FIXED_CALCULATION_TIME.minusHours(1));
         exercise.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_COMPLETELY);
-        exerciseRepository.save(exercise);
+        StudentParticipation participation = exercise.getStudentParticipations().iterator().next();
+        Result ratedResult = participation.getSubmissions().stream().flatMap(submission -> submission.getResults().stream()).filter(Result::isRated).findFirst().orElseThrow();
+        ratedResult.setCompletionDate(FIXED_CALCULATION_TIME.minusHours(2));
 
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
-        CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(course, null, student.getId());
+        TimeUtil.setClock(Clock.fixed(FIXED_CALCULATION_TIME.toInstant(), FIXED_CALCULATION_TIME.getZone()));
+        CourseForDashboardDTO courseForDashboard;
+        try {
+            courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(course, null, student.getId());
+        }
+        finally {
+            TimeUtil.resetClock();
+        }
         CourseScoresDTO textScores = courseForDashboard.textScores();
 
         assertThat(textScores.maxPoints()).isEqualTo(5.0);
@@ -324,11 +338,11 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
         CourseForDashboardDTO courseForDashboard = courseScoreCalculationService.getScoresAndParticipationResults(pastCourse, gradingScale, student.getId());
         assertThat(courseForDashboard.course()).isEqualTo(CourseDashboardDTO.of(pastCourse));
         CourseScoresDTO totalCourseScores = courseForDashboard.totalScores();
-        assertThat(totalCourseScores.maxPoints()).isEqualTo(28.0);
+        assertThat(totalCourseScores.maxPoints()).isEqualTo(40.0);
         assertThat(totalCourseScores.reachablePoints()).isEqualTo(8.0);
         assertThat(totalCourseScores.reachablePresentationPoints()).isEqualTo(3.0);
         assertThat(totalCourseScores.studentScores().absoluteScore()).isEqualTo(3.0);
-        assertThat(totalCourseScores.studentScores().relativeScore()).isEqualTo(10.7);
+        assertThat(totalCourseScores.studentScores().relativeScore()).isEqualTo(7.5);
         assertThat(totalCourseScores.studentScores().currentRelativeScore()).isEqualTo(37.5);
 
         CourseScoresDTO programmingExerciseScores = courseForDashboard.programmingScores();
@@ -591,6 +605,7 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
     /** Builds an in-memory participation for the given exercise carrying a single rated result with the given score. */
     private static StudentParticipation ratedParticipation(TextExercise exercise, double score) {
         StudentParticipation participation = new StudentParticipation();
+        // Score calculation projects persisted participation IDs, so use a stable fixture ID for this in-memory participation.
         participation.setId(exercise.getId());
         participation.setExercise(exercise);
         TextSubmission submission = new TextSubmission();

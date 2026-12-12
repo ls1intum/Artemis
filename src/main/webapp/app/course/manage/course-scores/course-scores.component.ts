@@ -58,7 +58,7 @@ import { ExportButtonComponent } from 'app/shared-ui/export/button/export-button
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CourseScoresStudentStatistics } from 'app/course/manage/course-scores/course-scores-student-statistics';
 import { ExerciseTypeStatisticsMap } from 'app/course/manage/course-scores/exercise-type-statistics-map';
-import { CourseManagementService, GradeScoreDTO, StudentGradeDTO } from 'app/course/manage/services/course-management.service';
+import { CourseManagementService, GradeScoreDTO, StudentCoursePointsDTO, StudentGradeDTO } from 'app/course/manage/services/course-management.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
@@ -304,7 +304,7 @@ export class CourseScoresComponent implements OnInit {
             this.calculateExerciseLevelStatistics();
             this.exerciseTypesWithExercises = this.filterExercisesTypesWithExercises();
 
-            this.calculateStudentLevelStatistics();
+            this.calculateStudentLevelStatistics(courseGradeInformation.studentPoints ?? {});
 
             // if grading scale exists set properties
             if (this.gradingScaleExists()) {
@@ -390,7 +390,7 @@ export class CourseScoresComponent implements OnInit {
     /**
      * Creates students and calculates the points for each exercise and exercise type.
      */
-    private calculateStudentLevelStatistics() {
+    private calculateStudentLevelStatistics(studentPoints: Record<number, StudentCoursePointsDTO>) {
         const studentsMap = this.mapStudentIdToStudentStatistics();
         const includedExercises = this.includedExercises();
         const course = this.course()!;
@@ -411,15 +411,20 @@ export class CourseScoresComponent implements OnInit {
                 this.updateStudentStatisticsWithExerciseResults(student, exercise);
             }
 
-            this.applyVariantGroupCaps(student, includedExercises);
+            const points = studentPoints[student.student.id];
+            student.overallPoints = points?.overallPoints ?? 0;
+            student.overallPointsUncapped = points?.uncappedPoints ?? 0;
+            student.presentationPoints = points?.presentationPoints ?? 0;
+            student.excessVariantPoints = roundValueSpecifiedByCourseSettings(student.overallPointsUncapped - student.overallPoints, course);
 
             for (const exerciseType of this.exerciseTypes) {
-                if (maxPointsPerType.get(exerciseType)! > 0) {
-                    student.scorePerExerciseType.set(exerciseType, (student.sumPointsPerExerciseType.get(exerciseType)! / maxPointsPerType.get(exerciseType)!) * 100);
+                const typePoints = points?.pointsByType?.[exerciseType] ?? 0;
+                student.sumPointsPerExerciseType.set(exerciseType, typePoints);
+                const maxTypePoints = maxPointsPerType.get(exerciseType) ?? 0;
+                if (maxTypePoints > 0) {
+                    student.scorePerExerciseType.set(exerciseType, (typePoints / maxTypePoints) * 100);
                 }
             }
-
-            this.addPresentationPointsForStudent(student);
         });
 
         this.studentStatistics.set(statistics);
@@ -448,28 +453,6 @@ export class CourseScoresComponent implements OnInit {
         }
 
         this.exportReady.set(true);
-    }
-
-    /**
-     * Updates the students' statistics with the presentation points. Both the credited overall points and the uncapped
-     * points receive them, so the exported relation "uncapped - excess variant points = overall" keeps holding; the
-     * excess variant points themselves are unaffected by presentations.
-     * @param studentStatistics
-     */
-    private addPresentationPointsForStudent(studentStatistics: CourseScoresStudentStatistics) {
-        const scale = this.gradingScale();
-        const presentationsNumber = scale?.presentationsNumber ?? 0;
-        const maxPresentationPoints = this.maxNumberOfPresentationPoints();
-        const course = this.course()!;
-
-        if (studentStatistics.presentationScore > 0 && presentationsNumber > 0 && maxPresentationPoints > 0) {
-            const presentationPointAvg = studentStatistics.presentationScore / presentationsNumber;
-            const presentationPoints = (maxPresentationPoints * presentationPointAvg) / 100.0;
-
-            studentStatistics.presentationPoints = roundValueSpecifiedByCourseSettings(presentationPoints, course);
-            studentStatistics.overallPoints += studentStatistics.presentationPoints;
-            studentStatistics.overallPointsUncapped += studentStatistics.presentationPoints;
-        }
     }
 
     /**
@@ -505,7 +488,9 @@ export class CourseScoresComponent implements OnInit {
         const relevantMaxPoints = exercise.maxPoints!;
         const course = this.course()!;
         const includedExercises = this.includedExercises();
-        const gradeScore = student.gradeScores.find((gradeScore) => gradeScore.exerciseId === exercise.id);
+        const gradeScore = student.gradeScores
+            .filter((gradeScore) => gradeScore.exerciseId === exercise.id)
+            .reduce<GradeScoreDTO | undefined>((best, grade) => (!best || grade.score > best.score ? grade : best), undefined);
 
         if (gradeScore) {
             // Note: It is important that we round on the individual exercise level first and then sum up.
@@ -517,9 +502,6 @@ export class CourseScoresComponent implements OnInit {
             const pointsAchievedByStudentInExercise = roundValueSpecifiedByCourseSettings((gradeScore.score * relevantMaxPoints) / 100, course);
             student.pointsPerExercise.set(exercise.id!, pointsAchievedByStudentInExercise);
             const includedIDs = includedExercises.map((includedExercise) => includedExercise.id);
-            // We only include this exercise if it is included in the exercise score.
-            // Note: overallPoints and sumPointsPerExerciseType are summed up in a separate pass (see applyVariantGroupCaps)
-            // so that the points of variants in an exercise variant group can be capped at the group's maxPoints.
             if (includedIDs.includes(exercise.id)) {
                 student.numberOfParticipatedExercises += 1;
                 exercise.numberOfParticipationsWithRatedResult! += 1;
@@ -531,40 +513,10 @@ export class CourseScoresComponent implements OnInit {
                 student.pointsPerExerciseType.setValue(exercise.type!, exercise, pointsAchievedByStudentInExercise);
             }
         } else {
-            // there is no result, the student has not participated or submitted too late
+            // No grade was returned for this exercise.
             student.pointsPerExercise.set(exercise.id!, 0);
             student.pointsPerExerciseType.setValue(exercise.type!, exercise, Number.NaN);
         }
-    }
-
-    /**
-     * Computes the per-type and overall point sums, capping each variant group at its maxPoints (mirrors the
-     * server's CourseScoreCalculationService).
-     * @param student the student whose point sums should be (re)computed
-     * @param includedExercises the exercises that are included in the course score
-     */
-    private applyVariantGroupCaps(student: CourseScoresStudentStatistics, includedExercises: Exercise[]): void {
-        const pointsAchieved = (exercise: Exercise) => student.pointsPerExercise.get(exercise.id!)!;
-        for (const exerciseType of this.exerciseTypes) {
-            const exercisesOfType = includedExercises.filter((exercise) => exercise.type === exerciseType && student.pointsPerExercise.has(exercise.id!));
-            // Non-variant exercises are summed individually.
-            const nonVariantPoints = sum(exercisesOfType.filter((exercise) => !this.isExerciseVariant(exercise)).map(pointsAchieved));
-            // Exercise variants: capped per group at the group's configured maxPoints.
-            const variantGroupPoints = this.variantGroupCappedPoints(exercisesOfType.map((exercise) => ({ exercise, value: pointsAchieved(exercise) })));
-            student.sumPointsPerExerciseType.set(exerciseType, nonVariantPoints + variantGroupPoints);
-        }
-        // The overall points cap each group as a whole across all types (summing the per-type sums would not cap
-        // cross-type groups), so compute it over all included exercises directly, mirroring the server-side total.
-        const overallExercises = includedExercises.filter((exercise) => student.pointsPerExercise.has(exercise.id!));
-        // Non-variant exercises are summed individually.
-        const nonVariantOverall = sum(overallExercises.filter((exercise) => !this.isExerciseVariant(exercise)).map(pointsAchieved));
-        // Exercise variants: capped per group (across all exercise types).
-        const variantGroupOverall = this.variantGroupCappedPoints(overallExercises.map((exercise) => ({ exercise, value: pointsAchieved(exercise) })));
-        student.overallPoints = nonVariantOverall + variantGroupOverall;
-        // The points not counting towards the grade: the uncapped achieved points minus the credited (capped) overallPoints.
-        const overallPointsUncapped = sum(overallExercises.map(pointsAchieved));
-        student.overallPointsUncapped = overallPointsUncapped;
-        student.excessVariantPoints = overallPointsUncapped - student.overallPoints;
     }
 
     /**
