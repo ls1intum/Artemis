@@ -1313,6 +1313,8 @@ describe('ModelingSubmissionComponent', () => {
             expect(title({ text: 'Missing abstraction', detailText: 'Extract an interface.' })).toBe('Missing abstraction');
             expect(title({ text: FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER + 'Missing abstraction', detailText: 'Extract an interface.' })).toBe('Missing abstraction');
             expect(title({ text: 'Missing abstraction', detailText: 'Extract an interface.', gradingInstruction: instruction })).toBe('Missing abstraction');
+            expect(title({ text: 'Missing abstraction', detailText: '' })).toBe('Missing abstraction');
+            expect(title({ text: 'Missing abstraction', detailText: '', gradingInstruction: instruction })).toBe('Missing abstraction');
             expect(title({ text: 'Looks right' })).toBeUndefined();
             expect(title({ text: 'Name the role as well.', gradingInstruction: instruction })).toBeUndefined();
             expect(title({ detailText: 'A long comment without a title' })).toBeUndefined();
@@ -1327,6 +1329,18 @@ describe('ModelingSubmissionComponent', () => {
             expect(title).toBe('Missing abstraction');
             // The row's text, as the template builds it: without `text` once the title is shown above it.
             expect(comp.buildFeedbackTextForReview(feedback, !title)).toBe('Use interfaces<br>Extract an interface.');
+        });
+
+        it.each([
+            { name: 'a title without a description', feedback: { text: 'Missing abstraction', detailText: '' }, title: 'Missing abstraction', text: '' },
+            { name: 'a legacy comment', feedback: { text: 'Looks right' }, title: undefined, text: 'Looks right' },
+        ])('lists $name once, as the row builds it', ({ feedback, title: expectedTitle, text }) => {
+            createModelingSubmissionComponent();
+
+            const title = comp['feedbackTitle'](feedback as Feedback);
+
+            expect(title).toBe(expectedTitle);
+            expect(comp.buildFeedbackTextForReview(feedback as Feedback, !title)).toBe(text);
         });
     });
 
