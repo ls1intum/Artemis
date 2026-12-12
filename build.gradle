@@ -424,6 +424,12 @@ configurations.configureEach {
 
     exclude group: "org.jasypt", module: "jasypt"
 
+    // Redisson declares RxJava for its RxJava API (RedissonClient.rxJava()), which Artemis does not use
+    exclude group: "io.reactivex.rxjava3", module: "rxjava"
+    // grpc-protobuf (Weaviate client) declares the Google API protos for io.grpc.protobuf.StatusProto, which neither the
+    // Weaviate client nor Artemis calls
+    exclude group: "com.google.api.grpc", module: "proto-google-common-protos"
+
     // required by JPlag, but not used in this project
     exclude group: "xerces", module: "xercesImpl"
     // required by JPlag, but not used in this project

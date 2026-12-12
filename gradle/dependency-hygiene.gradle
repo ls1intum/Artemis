@@ -42,6 +42,8 @@ def forbiddenRuntimeModules = [
     'com.sun.xml.bind:jaxb-impl'                   : 'Duplicates org.glassfish.jaxb:jaxb-runtime, which Hibernate brings. Exclude it where it comes from (Stanford CoreNLP).',
     'com.sun.xml.bind:jaxb-core'                   : 'Duplicates org.glassfish.jaxb:jaxb-core, which Hibernate brings. Exclude it where it comes from (Stanford CoreNLP).',
     'jakarta.servlet:jakarta.servlet-api'          : 'tomcat-embed-core (spring-boot-starter-tomcat) already contains the Servlet API. Exclude it where it is brought in (webauthn4j, Stanford CoreNLP).',
+    'io.reactivex.rxjava3:rxjava'                  : 'Only the RxJava API of Redisson needs it, and Artemis uses the synchronous API. Excluded for all configurations in build.gradle.',
+    'com.google.api.grpc:proto-google-common-protos': 'Only io.grpc.protobuf.StatusProto needs it, which neither the Weaviate client nor Artemis calls. Excluded for all configurations in build.gradle.',
 ]
 
 /**
