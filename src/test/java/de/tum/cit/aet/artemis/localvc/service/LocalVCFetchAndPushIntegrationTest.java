@@ -1551,7 +1551,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                 update.update();
             }
             Path unverified = tests.resolveSibling(tests.getFileName() + ".unverified-" + UUID.randomUUID());
-            Files.move(tests, unverified);
+            FileUtils.moveDirectory(tests.toFile(), unverified.toFile());
 
             schedule(false).archiveIdleRepositories();
 

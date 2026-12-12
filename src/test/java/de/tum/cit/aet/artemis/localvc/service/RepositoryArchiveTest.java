@@ -255,7 +255,7 @@ class RepositoryArchiveTest {
             }
         }
         var unverified = live.resolveSibling(live.getFileName() + RepositoryArchive.UNVERIFIED_INFIX + UUID.randomUUID());
-        Files.move(live, unverified);
+        FileUtils.moveDirectory(live.toFile(), unverified.toFile());
         return unverified;
     }
 
