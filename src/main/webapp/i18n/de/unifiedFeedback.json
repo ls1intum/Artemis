@@ -3,6 +3,7 @@
         "feedback": {
             "reference": "Referenz:",
             "points": "Punkte",
+            "titleLabel": "Titel des Feedbacks",
             "type": {
                 "positive": "Positiv",
                 "feedback": "Feedback",

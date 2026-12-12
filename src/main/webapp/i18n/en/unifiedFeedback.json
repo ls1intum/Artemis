@@ -3,6 +3,7 @@
         "feedback": {
             "reference": "Reference:",
             "points": "points",
+            "titleLabel": "Feedback title",
             "type": {
                 "positive": "Positive",
                 "feedback": "Feedback",

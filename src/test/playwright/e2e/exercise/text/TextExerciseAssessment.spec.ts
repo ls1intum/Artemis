@@ -110,7 +110,7 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             await login(tutor, `/course-management/${course.id}/assessment-dashboard/${cancelExercise.id!}`);
             await exerciseAssessment.clickHaveReadInstructionsButton();
             await exerciseAssessment.clickStartNewAssessment();
-            await expect(textExerciseAssessment.getInstructionsRootElement().filter({ hasText: cancelExercise.title })).toBeVisible();
+            await expect(textExerciseAssessment.getInstructionsRootElement()).toBeVisible();
 
             const cancelResponse = await textExerciseAssessment.cancelAssessment();
             expect(cancelResponse.status()).toBe(200);
@@ -118,7 +118,7 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             // The lock is gone only if the very same submission can be picked up for assessment again.
             await login(tutor, `/course-management/${course.id}/assessment-dashboard/${cancelExercise.id!}`);
             await exerciseAssessment.clickStartNewAssessment();
-            await expect(textExerciseAssessment.getInstructionsRootElement().filter({ hasText: cancelExercise.title })).toBeVisible();
+            await expect(textExerciseAssessment.getInstructionsRootElement()).toBeVisible();
         });
     });
 
@@ -127,7 +127,7 @@ test.describe('Text exercise assessment', { tag: '@slow' }, () => {
             await login(tutor, `/course-management/${course.id}/assessment-dashboard/${exercise.id!}`);
             await exerciseAssessment.clickHaveReadInstructionsButton();
             await exerciseAssessment.clickStartNewAssessment();
-            await expect(textExerciseAssessment.getInstructionsRootElement().filter({ hasText: exercise.title })).toBeVisible();
+            // Embedded in the workspace, the instructions leave out the title of the exercise
             await expect(textExerciseAssessment.getInstructionsRootElement().filter({ hasText: exercise.problemStatement! })).toBeVisible();
             await expect(textExerciseAssessment.getInstructionsRootElement().filter({ hasText: exercise.exampleSolution! })).toBeVisible();
             await expect(textExerciseAssessment.getInstructionsRootElement().filter({ hasText: exercise.gradingInstructions! })).toBeVisible();
