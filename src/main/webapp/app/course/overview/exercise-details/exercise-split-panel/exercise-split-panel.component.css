@@ -17,13 +17,24 @@
     width: 100%;
     margin: 0 !important;
     font-size: 0.8125rem;
+    white-space: normal;
 }
 
+/* A column fits the longer label ("Request more feedback"), so a narrow panel stacks the buttons instead of clipping them. */
 .assessment-feedback-section--complaint ::ng-deep .complaints-student-view__actions {
     display: grid;
     margin-top: 0.5rem !important;
     gap: 0.375rem;
-    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+/* The form and the cards split by the viewport width, which says nothing about this panel: here they take its full width. */
+.assessment-feedback-section--complaint ::ng-deep .complaints-student-view__form {
+    width: 100%;
+}
+
+.assessment-feedback-section--complaint ::ng-deep .complaints-student-view__cards {
+    grid-template-columns: minmax(0, 1fr);
 }
 
 .assessment-feedback-section--complaint ::ng-deep h3 {

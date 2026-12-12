@@ -12,7 +12,7 @@
     </div>
 }
 @if (allowDrop()) {
-    <tumaet-ui-message severity="info">
+    <tumaet-ui-message severity="info" class="mb-3">
         <fa-icon [icon]="faInfoCircle" />
         <span [jhiTranslate]="selectable() ? 'artemisApp.exercise.applyInstructionHint' : 'artemisApp.exercise.dragDropInstruction'"></span>
     </tumaet-ui-message>

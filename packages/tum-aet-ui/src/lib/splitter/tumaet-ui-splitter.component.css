@@ -49,11 +49,12 @@
         flex-direction: column;
     }
 
-    :host([data-layout='vertical']) .tumaet-ui-splitter-separator {
+    /* Keyed on the separator itself: a host selector would also reach the separator of a horizontal splitter nested inside */
+    .tumaet-ui-splitter-separator[aria-orientation='horizontal'] {
         cursor: ns-resize;
     }
 
-    :host([data-layout='vertical']) .tumaet-ui-splitter-separator::after {
+    .tumaet-ui-splitter-separator[aria-orientation='horizontal']::after {
         width: 1.5rem;
         height: 0.375rem;
         background: linear-gradient(to bottom, var(--tumaet-ui-muted-color) 0 1px, transparent 1px 4px, var(--tumaet-ui-muted-color) 4px 5px, transparent 5px);
