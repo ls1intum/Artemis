@@ -44,6 +44,13 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
     Optional<String> getTutorialGroupTitle(@Param("tutorialGroupId") Long tutorialGroupId);
 
     @Query("""
+            SELECT tutorialGroup.course.id
+            FROM TutorialGroup tutorialGroup
+            WHERE tutorialGroup.id = :tutorialGroupId
+            """)
+    Optional<Long> findCourseIdById(@Param("tutorialGroupId") Long tutorialGroupId);
+
+    @Query("""
             SELECT DISTINCT tutorialGroup.language
             FROM TutorialGroup tutorialGroup
             WHERE tutorialGroup.course.id = :courseId

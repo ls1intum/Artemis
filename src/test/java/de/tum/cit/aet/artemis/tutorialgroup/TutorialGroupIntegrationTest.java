@@ -135,6 +135,12 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         assertThat(tutorialGroupTitle).isEqualTo(firstCourseTutorialGroup1.getTitle());
     }
 
+    @Test
+    @WithMockUser(username = SECOND_COURSE_INSTRUCTOR1_LOGIN, roles = "USER")
+    void getTitle_asUserWithoutRoleInTheCourse_shouldReturnForbidden() throws Exception {
+        request.get("/api/tutorialgroup/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/title", HttpStatus.FORBIDDEN, String.class);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "registered-students", "unregistered-students?loginOrName=student&pageIndex=0&pageSize=10" })
     void getStudentLists_afterCourseRoleGrantAndRevocation_shouldUseCurrentRoleWithSameToken(String endpoint) throws Exception {
