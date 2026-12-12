@@ -49,7 +49,7 @@ catalog:
   eslint-plugin-storybook: 11.0.5
   jsdom: 31.2.0
   lodash-es: 4.18.1
-  postcss: 8.5.34
+  postcss: 8.5.35
   playwright: 1.66.0
   # Only here to satisfy Storybook's peer requirement (packages/tum-aet-ui declares it); Artemis itself is Angular.
   # Must equal the react and react-dom overrides below - see the note there.
@@ -81,25 +81,6 @@ preferFrozenLockfile: true
 
 # Allow our own pre/post lifecycle scripts (postinstall, prepare) to run.
 enablePrePostScripts: true
-
-# Tell pnpm that the Angular major this project is on is an acceptable peer for
-# packages whose published peerDependencies range still lists only older majors.
-# We already pin every relevant @angular/* dep under ng-mocks to that major via
-# the `overrides:` block below; this block just suppresses the cosmetic peer-range
-# warning that overrides do not silence on their own.
-# ng-mocks itself normally catches up quickly, so this is usually redundant for it;
-# it is kept as a safety net for any transitive package whose range still trails the
-# Angular release train. Update the versions below whenever Angular's major changes.
-peerDependencyRules:
-  allowedVersions:
-    '@angular/cdk': '22'
-    '@angular/common': '22'
-    '@angular/compiler': '22'
-    '@angular/core': '22'
-    '@angular/forms': '22'
-    '@angular/platform-browser': '22'
-    '@angular/platform-browser-dynamic': '22'
-    '@angular/router': '22'
 
 # Dependency overrides. pnpm reads overrides from this file in preference to
 # the legacy `pnpm.overrides` block in package.json. We pin a handful of
@@ -140,9 +121,6 @@ overrides:
   'ng-mocks>@angular/core': '^22.0.0'
   'ng-mocks>@angular/forms': '^22.0.0'
   'ng-mocks>@angular/platform-browser': '^22.0.0'
-  'ng-mocks>@angular/platform-browser-dynamic': '^22.0.0'
-  'ng-mocks>@angular/router': '^22.0.0'
-  'ng-mocks>rxjs': '^7.8.2'
   # @angular/animations is deprecated in favour of `animate.enter` and `animate.leave`, and nothing in this project imports it.
   # It only arrived as an optional peer of @angular/platform-browser that autoInstallPeers installed, so that edge is removed here
   # and the application closure no longer contains it. The only remaining path is the peer of @storybook/angular-vite, whose
@@ -150,10 +128,13 @@ overrides:
   # dropped until Storybook stops doing so. It is deliberately not in minimumReleaseAgeExclude below. Check with
   # `pnpm why @angular/animations`.
   '@angular/platform-browser>@angular/animations': '-'
-  'babel-plugin-istanbul>test-exclude': '8.0.0'
-  '@babel/core': '7.29.7'
-  '@babel/runtime': '7.29.10'
-  '@babel/plugin-transform-modules-systemjs': '7.29.18'
+  # @oxc-parser/binding-wasm32-wasi, an optional WebAssembly binding that no supported platform installs, pins this exact
+  # emnapi alpha, which the peer range of @napi-rs/wasm-runtime does not list. Remove both lines once the binding and the
+  # runtime agree again (`pnpm peers check` then passes without them).
+  '@napi-rs/wasm-runtime>@emnapi/core:peer': '^1.7.1 || 2.0.0-alpha.6 || 2.0.0-beta.2 || 2.0.0-beta.3'
+  '@napi-rs/wasm-runtime>@emnapi/runtime:peer': '^1.7.1 || 2.0.0-alpha.6 || 2.0.0-beta.2 || 2.0.0-beta.3'
+  '@babel/core': '7.29.19'
+  '@babel/runtime': '7.29.19'
   '@sinonjs/fake-timers': '15.5.0'
   # ESLint validates draft-04 rule options with Ajv 6. Angular tooling uses Ajv 8.
   'ajv@6': '6.15.0'
@@ -172,7 +153,6 @@ overrides:
   # and CVE-2026-75931 (host confusion / SSRF via URI normalization).
   fast-uri: '4.2.4'
   globals: '17.15.0'
-  http-proxy-middleware: '4.2.2'
   immutable: '5.2.1'
   # Moved to 5.x on 2026-11-14 although cosmiconfig asks for ^4: it is only used by stylelint and other lint tooling, which pass.
   js-yaml: '5.6.0'
@@ -188,7 +168,7 @@ overrides:
   katex: '0.19.1'
   # Must stay >= 0.2.119: 0.2.118 only fixes CVE-2026-102360, 0.2.119 also fixes CVE-2026-102521. Mend flags 0.2.117, reached through yjs,
   # y-protocols, y-monaco and @tumaet/apollon, none of which declare a patched range of their own yet.
-  lib0: '0.2.120'
+  lib0: '0.2.121'
   # less dropped the optional `image-size` dependency in 4.9.0. image-size up to 2.0.2 carries infinite-loop
   # DoS advisories (GHSA-5p2g-fcmc-qvqq, GHSA-w3rx-r6r6-pgpr), fixed in 2.0.3, which the ~0.5.0 range older
   # less releases ask for cannot reach.
@@ -202,7 +182,7 @@ overrides:
   # (checked 2026-11-14). It must stay on a patched release (GHSA: custom generators can loop indefinitely when size is zero).
   nanoid: '6.0.2'
   piscina: '5.4.0'
-  postcss: '8.5.34'
+  postcss: '8.5.35'
   punycode: '2.3.1'
   # React and react-dom must resolve to one version each, and to the same one: react-dom asserts this at import time
   # and throws "Incompatible React versions" otherwise. Only Storybook renders React here, but that is enough - the
@@ -218,11 +198,10 @@ overrides:
   react: '19.3.1'
   react-dom: '19.3.1'
   semver: '7.8.6'
-  serialize-javascript: '7.1.5'
   shell-quote: '1.12.0'
   tar: '7.5.24'
   tmp: '0.2.7'
-  tough-cookie: '6.1.0'
+  tough-cookie: '6.1.1'
   undici: '8.14.1'
   uuid: '14.0.3'
   word-wrap: '1.2.5'
@@ -247,17 +226,15 @@ patchedDependencies:
 
 # Allowlist of dependencies permitted to run install-time build / lifecycle scripts.
 # pnpm blocks build scripts by default; these are needed for native bindings
-# (@swc/core, esbuild, @parcel/watcher, lmdb, msgpackr-extract, unrs-resolver),
+# (esbuild, @parcel/watcher, lmdb, msgpackr-extract),
 # polyfill setup (core-js), or our own dev-time hooks (husky).
 allowBuilds:
   '@parcel/watcher': true
-  '@swc/core': true
   core-js: true
   esbuild: true
   husky: true
   lmdb: true
   msgpackr-extract: true
-  unrs-resolver: true
 
 minimumReleaseAgeExclude:
   - '@storybook/addon-a11y@11.0.5'

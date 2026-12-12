@@ -13,7 +13,7 @@ charset-normalizer==3.5.3
 click==8.5.1
 cryptography==51.0.1
 distro==1.9.0
-filelock==4.5.0
+filelock==4.5.2
 hvac==2.4.0
 idna==3.22
 importlib_metadata==10.2.0

@@ -92,10 +92,10 @@ plugins {
     id "com.github.andygoossens.modernizer" version "${modernizer_plugin_version}"
     id "io.github.ben-manes.versions" version "0.67.0"
     id "com.github.node-gradle.node" version "${gradle_node_plugin_version}"
-    id "com.google.cloud.tools.jib" version "3.5.5"
+    id "com.google.cloud.tools.jib" version "3.5.6"
     id "com.gorylenko.gradle-git-properties" version "4.0.2"
     id "io.spring.dependency-management" version "1.1.7"
-    id "nebula.lint" version "21.4.2"
+    id "nebula.lint" version "21.4.3"
     id "org.liquibase.gradle" version "${liquibase_plugin_version}"
     id "org.owasp.dependencycheck" version "13.0.0"
     id "org.sonarqube" version "${sonarqube_plugin_version}"
@@ -354,7 +354,7 @@ ext["hibernate.version"] = hibernate_version
 // com.fasterxml.jackson.core:jackson-annotations (that artifact never moved to the tools.jackson group) at a
 // version trailing the Jackson 2 line, and io.spring.dependency-management lets a later import override an
 // earlier one. Keeping the Jackson 2 BOM last is what stops it from dragging jackson-annotations backwards.
-// OpenTelemetry is pinned the same way. Spring Boot 4.2.0 manages 1.68.0, which equals opentelemetry_version, but an
+// OpenTelemetry is pinned the same way. Spring Boot 4.2.0 manages 1.68.0, one minor below opentelemetry_version, and an
 // older line (1.62.0 in Boot 4.1) is reported by the GitHub dependency graph (GHSA-ccrj-gw8r-854m, fixed in 1.67.0),
 // so the import stays as a floor for the Boot patch releases that follow, and the resolutionStrategy force above
 // already puts every runtime configuration on ${opentelemetry_version}.

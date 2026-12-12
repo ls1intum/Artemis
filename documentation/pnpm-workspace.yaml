@@ -12,7 +12,7 @@ autoInstallPeers: true
 # GHSA-w5hq-g745-h8pq) and align other shared transitives across the docs and
 # root pnpm projects.
 overrides:
-  '@babel/core': '7.29.7'
+  '@babel/core': '7.29.19'
   '@babel/plugin-transform-modules-systemjs': '7.29.18'
   # Node 26 is the supported runtime. Many packages ask for any @types/node (`*`, `>=18`), which would resolve to the newest major,
   # whose types may describe APIs we do not support yet. Keep this on the 26.x line, in step with the root
@@ -42,7 +42,6 @@ overrides:
   # Must stay >= 3.1.6, which fixed CVE-2026-76172, CVE-2026-75899, CVE-2026-75975
   # and CVE-2026-75931 (host confusion / SSRF via URI normalization).
   fast-uri: '4.2.4'
-  follow-redirects: '1.16.3'
   http-proxy-middleware: '4.2.2'
   # Must stay >= 2.0.3, which fixed GHSA-5p2g-fcmc-qvqq (JXL/HEIF) and GHSA-w3rx-r6r6-pgpr (ICNS): crafted images made
   # the parsers loop forever. @docusaurus/mdx-loader calls it to size every local image in the docs. Until 2.0.3 this
@@ -62,7 +61,7 @@ overrides:
   # skips escaping after a closed script or style element). Both are fixed from 8.1.1 only, with no patched 7.x release.
   # Reached through cheerio and hast-util-raw, whose ranges stop at 7.x. Build-time HTML processing only, never served.
   parse5: '8.1.1'
-  postcss: '8.5.34'
+  postcss: '8.5.35'
   # CVE-2026-9358 (DoS through uncontrolled AST recursion). Two majors are reachable
   # in the docs tree, so both lines are pinned to their patched release.
   'postcss-selector-parser@6': '6.1.6'
@@ -85,7 +84,6 @@ overrides:
   webpack: '5.113.0'
   # Kept on the 5.x line (docs' webpack tooling requires ^5; 6.x is an API break).
   webpack-dev-server: '6.2.1'
-  websocket-driver: '0.7.5'
   # Must stay >= 7.5.14 and >= 8.23.0 respectively, which fixed GHSA-37g9-w4hg-h9qr.
   'ws@>=7.0.0 <7.5.14': '7.5.15'
   'ws@>=8.0.0 <8.23.0': '8.23.2'
@@ -98,6 +96,4 @@ patchedDependencies:
 allowBuilds:
   '@swc/core': true
   core-js: true
-  core-js-pure: true
-  esbuild: true
 

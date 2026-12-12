@@ -61,7 +61,7 @@ jobs:
           distribution: 'temurin'
           java-version: ${{ env.java }}
       - name: Submit dependency snapshot
-        uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           # No workflow artifact: the snapshot is only needed by the dependency graph.
           dependency-graph: generate-and-submit

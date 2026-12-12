@@ -26,3 +26,8 @@ overrides:
 
 allowBuilds:
   esbuild: true
+
+# monocart-reporter ships agent skills that pnpm would otherwise offer for approval on every install. The tests do not use them.
+permissions:
+  monocart-reporter:
+    skills: false
