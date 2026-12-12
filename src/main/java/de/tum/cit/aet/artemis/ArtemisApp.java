@@ -48,6 +48,8 @@ public class ArtemisApp {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisApp.class);
 
+    private static final String SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY = "net.shibboleth.shared.codec.base64.sanitizeWhitespace";
+
     private final Environment env;
 
     public static final long appStart = System.nanoTime();
@@ -84,7 +86,22 @@ public class ArtemisApp {
         run(new SpringApplication(ArtemisApp.class), args);
     }
 
+    /**
+     * Lets Shibboleth, which OpenSAML uses for SAML2, remove whitespace before it decodes Base64 values.
+     * <p>
+     * Shibboleth decodes with a strict codec that expects 76-column lines. Since commons-codec 1.23.0 that codec rejects other
+     * line lengths and separators, although XML Schema base64Binary permits any whitespace, so the certificates in the metadata
+     * of many identity providers no longer load. Shibboleth reads this property once, when its codec class is loaded, which is
+     * why it is set before the application context starts. An operator can still set it to false explicitly.
+     */
+    private static void acceptWhitespaceInSaml2Base64() {
+        if (System.getProperty(SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY) == null) {
+            System.setProperty(SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY, "true");
+        }
+    }
+
     static void run(SpringApplication app, String[] args) {
+        acceptWhitespaceInSaml2Base64();
         configureApplication(app);
         // The upload root of FilePathConverter is not set here. It is set by FileUploadPathEnvironmentPostProcessor,
         // before the context is created, because ApplicationReadyEvent fires inside run() and its listeners resolve

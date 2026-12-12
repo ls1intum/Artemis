@@ -17,7 +17,9 @@ import org.springframework.security.saml2.provider.service.registration.Saml2Mes
 
 /**
  * Guards the OpenSAML/commons-codec compatibility required when loading IdP metadata at startup.
- * XML Schema base64Binary permits whitespace and does not require a particular line length.
+ * XML Schema base64Binary permits whitespace and does not require a particular line length. With commons-codec 1.23.0 or newer
+ * this only works while Shibboleth removes the whitespace first, which the system property set in {@code ArtemisApp} and in
+ * {@code gradle/test.gradle} turns on.
  * <p>
  * Runs isolated because Spring Security initializes OpenSAML once per JVM and a second caller returns while the first one is
  * still configuring the parser pool. An integration test that starts its SAML2 context in parallel made this test fail with

@@ -335,6 +335,8 @@ ext["tomcat.version"] = tomcat_version
 // Hibernate: the Spring Boot 4.2.0 BOM manages 7.4.15.Final, this is a newer patch release. The override applies to hibernate-core, hibernate-envers and the
 // annotation processors, which all read hibernate.version. Compare with the BOM on every Spring Boot bump.
 ext["hibernate.version"] = hibernate_version
+// Gson: the Spring Boot 4.2.0 BOM manages 2.14.0, JGit 8 asks for 2.15.0. Compare with the BOM on every Spring Boot bump.
+ext["gson.version"] = "2.15.0"
 
 // Pin the entire Jackson 2.x and 3.x families to releases outside every known jackson-databind vulnerable
 // range. Spring Boot / Spring AI manage older jackson BOMs as dependency-management constraints, which beat
@@ -592,15 +594,15 @@ dependencies {
     implementation "ch.qos.logback:logback-core"
 
     implementation "org.jsoup:jsoup:1.24.1"
-    // Shibboleth decodes all Base64 with a STRICT 76-column codec. Since commons-codec 1.23.0,
-    // this rejects valid SAML metadata certificates and SAML messages with different whitespace.
-    // Still the case with shib-support 9.3.0, which OpenSAML 5.3.0 brings (SAML2MetadataCompatibilityTest fails with
-    // "Strict decoding: Invalid line separator or line length"). Update commons-codec to 1.23.0 once a shib-support
-    // release contains the fix for https://shibboleth.atlassian.net/browse/JSSH-84, and run
-    // SAML2MetadataCompatibilityTest to verify compatibility.
+    // Shibboleth decodes all Base64 with a STRICT 76-column codec. Since commons-codec 1.23.0, this rejects valid SAML
+    // metadata certificates and SAML messages with different whitespace ("Strict decoding: Invalid line separator or line
+    // length"). shib-support 9.3.0, which OpenSAML 5.3.0 brings, removes the whitespace first when the system property
+    // net.shibboleth.shared.codec.base64.sanitizeWhitespace is true. ArtemisApp sets it at startup and gradle/test.gradle
+    // sets it for the tests; SAML2MetadataCompatibilityTest guards the combination. Do not lower OpenSAML below 5.3.0
+    // while commons-codec is 1.23.0 or newer.
     implementation("commons-codec:commons-codec") {
-        version { strictly "1.22.1" }
-        because "Shibboleth's strict chunked Base64 decoder is incompatible with commons-codec 1.23.0"
+        version { strictly "1.23.0" }
+        because "JGit 8 asks for 1.23.0; the strict pin keeps the version that was tested with Shibboleth's Base64 decoding"
     }
 
     implementation "org.semver4j:semver4j:6.1.0"
@@ -743,9 +745,6 @@ dependencies {
     // Token counting that bounds each global search embedding input (also used by Spring AI)
     implementation "com.knuddels:jtokkit:${jtokkit_version}"
     constraints {
-        implementation("com.google.code.gson:gson:2.14.0") {
-            because("Required by Weaviate client v6 for JSON serialization")
-        }
         // Security hardening for transitive-only dependencies. Artemis does not use these directly; each is
         // pulled in transitively, and the constraint forces a known-good version wherever it appears without
         // declaring a spurious direct dependency.
