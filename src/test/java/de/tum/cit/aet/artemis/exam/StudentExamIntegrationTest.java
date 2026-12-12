@@ -1776,12 +1776,36 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testSubmitStudentExam_practiceExamRequiresConduction() throws Exception {
+        String examUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId();
+        assertThat(studentExamRepository.findByIdElseThrow(studentExamForPracticeExam1.getId()).getStartedDate()).isNull();
+
+        request.post(examUrl + "/student-exams/submit", studentExamForPracticeExam1, HttpStatus.FORBIDDEN);
+
+        StudentExam unstartedStudentExam = studentExamRepository.findByIdElseThrow(studentExamForPracticeExam1.getId());
+        assertThat(unstartedStudentExam.isSubmitted()).isNull();
+        assertThat(unstartedStudentExam.getSubmissionDate()).isNull();
+        assertThat(unstartedStudentExam.getStartedDate()).isNull();
+
+        request.get(examUrl + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK, StudentExam.class);
+        request.postWithoutLocation(examUrl + "/student-exams/submit", studentExamForPracticeExam1, HttpStatus.OK, null);
+
+        StudentExam submittedStudentExam = studentExamRepository.findByIdElseThrow(studentExamForPracticeExam1.getId());
+        assertThat(submittedStudentExam.getStartedDate()).isNotNull();
+        assertThat(submittedStudentExam.isSubmitted()).isTrue();
+        assertThat(submittedStudentExam.getSubmissionDate()).isNotNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testSubmitStudentExam_practiceExamTriggersBuilds() throws Exception {
         ExamFactory.generateExerciseGroup(true, practiceExam1);
         practiceExam1 = examRepository.save(practiceExam1);
         ProgrammingExercise programmingExercise = programmingExerciseUtilService.addProgrammingExerciseToExam(practiceExam1, 0);
 
         studentExamForPracticeExam1.addExercise(programmingExercise);
+        // the submission window of a practice exam attempt is derived from its start date, so the attempt has to be started before it is handed in
+        studentExamForPracticeExam1.setStartedAndStartDate(ZonedDateTime.now());
         studentExamForPracticeExam1 = studentExamRepository.save(studentExamForPracticeExam1);
         var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         ProgrammingSubmission submission = new ProgrammingSubmission();
