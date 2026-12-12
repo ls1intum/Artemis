@@ -64,3 +64,21 @@ page** turn immediately and restart the countdown, **Pause** stops it until you 
 also pauses while the window is hidden or the connection is lost. When the connection returns, the plan reloads and
 stays paused. It is a snapshot of the plan: after seat assignments change, reopen or reload the window to show the
 new plan.
+
+### Toilet Signs
+
+Rooms that share toilets can show a common sign. After choosing **Your room**, the **Toilet sign** card beside the
+seating plan lets you sync the rooms that share toilets and release a lock that was forgotten. Use **Sync with rooms** to add the
+other rooms that use the same toilets; rooms can only be synced while their toilets are free. **Open toilet sign**
+shows the sign in its own window, with the status word, the synced rooms and the controls. Opening another room of the
+same exam reuses that window.
+
+Choose **Occupied** when a student leaves for the toilet and **Free** once the toilets are available again. The room
+that sets **Occupied** holds the lock: the switch is disabled in the other synced rooms until the lock is released,
+and the sign names the room that holds it. Any room of the group can release the lock with **Release lock** on the
+Projector Views page; the lock does not expire on its own. **Close toilets** ends toilet visits for all synced rooms
+and clears the lock. While the toilets are closed, only **Reopen toilets** is available, and reopening returns the
+sign to **Free**. Closing and reopening are manual; the sign never changes on a timer.
+
+Changes on one sign reach every open sign window and the Projector Views page without a reload. As with the seating
+plan, the card is available to editors and instructors and requires the **Exam supervision** feature toggle.

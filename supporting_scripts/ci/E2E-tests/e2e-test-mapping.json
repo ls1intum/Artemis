@@ -988,6 +988,19 @@
             "quiz",
             "text"
         ],
+        "e2e/exam/ExamToiletSign.spec.ts": [
+            "assessment",
+            "communication",
+            "course",
+            "exam",
+            "exam-management-client",
+            "exercise",
+            "fileupload",
+            "modeling",
+            "programming",
+            "quiz",
+            "text"
+        ],
         "e2e/exam/ExamUnsavedChangesIndicator.spec.ts": [
             "assessment",
             "communication",

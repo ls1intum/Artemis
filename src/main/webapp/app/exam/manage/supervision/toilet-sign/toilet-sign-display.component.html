@@ -1,0 +1,118 @@
+@if (errorMessageKey(); as errorKey) {
+    <section class="toilet-sign-state" data-testid="toilet-sign-error">
+        <p class="toilet-sign-state-message">{{ errorKey | artemisTranslate }}</p>
+        <a class="toilet-sign-back" data-testid="toilet-sign-back" routerLink="..">
+            {{ 'artemisApp.examSupervision.projector.back' | artemisTranslate }}
+        </a>
+    </section>
+} @else {
+    @if (offline()) {
+        <p class="toilet-sign-offline" data-testid="toilet-sign-offline" role="status">
+            {{ 'artemisApp.examSupervision.toiletSign.offline' | artemisTranslate }}
+        </p>
+    }
+
+    @if (actionErrorMessageKey(); as actionErrorKey) {
+        <p class="toilet-sign-action-error" data-testid="toilet-sign-action-error" role="alert">
+            {{ actionErrorKey | artemisTranslate }}
+        </p>
+    }
+
+    <header class="toilet-sign-header" data-testid="toilet-sign-header">
+        <div class="toilet-sign-header-title">
+            <span class="toilet-sign-badge {{ statusClass() }}" data-testid="toilet-sign-badge">WC</span>
+            <span class="toilet-sign-heading">{{ 'artemisApp.examSupervision.toiletSign.heading' | artemisTranslate }}</span>
+        </div>
+        <div class="toilet-sign-header-rooms">
+            <span class="toilet-sign-synced-label">{{ 'artemisApp.examSupervision.toiletSign.syncedRooms' | artemisTranslate }}</span>
+            <ul class="toilet-sign-room-chips" [attr.aria-label]="'artemisApp.examSupervision.toiletSign.syncedRooms' | artemisTranslate">
+                @for (chip of roomChips(); track chip.id) {
+                    <li
+                        class="toilet-sign-room-chip"
+                        [class.toilet-sign-room-chip-holder]="chip.holder"
+                        data-testid="toilet-sign-room-chip"
+                        [attr.aria-label]="chip.holder ? ('artemisApp.examSupervision.toiletSign.lockedByOther' | artemisTranslate: { room: chip.label }) : chip.label"
+                    >
+                        {{ chip.label }}
+                    </li>
+                }
+            </ul>
+        </div>
+    </header>
+
+    <main class="toilet-sign-main">
+        <span class="toilet-sign-word {{ statusClass() }}" data-testid="toilet-sign-word">{{ wordKey() | artemisTranslate }}</span>
+        <fa-icon class="toilet-sign-icon {{ statusClass() }}" data-testid="toilet-sign-icon" [icon]="statusIcon()" aria-hidden="true" />
+    </main>
+
+    <footer class="toilet-sign-footer">
+        <span class="toilet-sign-instruction" data-testid="toilet-sign-instruction">{{ instructionKey() | artemisTranslate }}</span>
+        <div class="toilet-sign-controls" data-testid="toilet-sign-controls" role="group" [attr.aria-label]="'artemisApp.examSupervision.toiletSign.controls' | artemisTranslate">
+            @if (status() !== 'CLOSED') {
+                @if (lockedByOther()) {
+                    <span class="toilet-sign-lock-note" data-testid="toilet-sign-lock-note">
+                        <fa-icon class="toilet-sign-lock-icon" [icon]="faLock" aria-hidden="true" />
+                        {{ 'artemisApp.examSupervision.toiletSign.lockedByOther' | artemisTranslate: { room: holderLabel() } }}
+                    </span>
+                }
+                <div class="toilet-sign-switch" role="group" [attr.aria-label]="'artemisApp.examSupervision.toiletSign.occupancy' | artemisTranslate">
+                    <button
+                        type="button"
+                        tumAetUiButton
+                        class="toilet-sign-switch-button"
+                        data-testid="toilet-sign-free"
+                        [variant]="status() === 'FREE' ? 'solid' : 'outlined'"
+                        [severity]="status() === 'FREE' ? 'success' : 'secondary'"
+                        [attr.aria-pressed]="status() === 'FREE'"
+                        [disabled]="switchDisabled()"
+                        (click)="selectFree()"
+                    >
+                        {{ 'artemisApp.examSupervision.toiletSign.statusFree' | artemisTranslate }}
+                    </button>
+                    <button
+                        type="button"
+                        tumAetUiButton
+                        class="toilet-sign-switch-button"
+                        data-testid="toilet-sign-occupied"
+                        [variant]="status() === 'OCCUPIED' ? 'solid' : 'outlined'"
+                        [severity]="status() === 'OCCUPIED' ? 'danger' : 'secondary'"
+                        [attr.aria-pressed]="status() === 'OCCUPIED'"
+                        [disabled]="switchDisabled()"
+                        (click)="selectOccupied()"
+                    >
+                        {{ 'artemisApp.examSupervision.toiletSign.statusOccupied' | artemisTranslate }}
+                    </button>
+                </div>
+                <span class="toilet-sign-divider" aria-hidden="true"></span>
+                <button
+                    type="button"
+                    tumAetUiButton
+                    variant="solid"
+                    severity="warn"
+                    data-button-intent="authoring"
+                    data-button-intent-reason="Closes the toilets of every synced room for the rest of the exam, not a dialog"
+                    class="toilet-sign-action"
+                    data-testid="toilet-sign-close"
+                    [disabled]="actionDisabled()"
+                    (click)="closeToilets()"
+                >
+                    <fa-icon [icon]="faBan" aria-hidden="true" />
+                    {{ 'artemisApp.examSupervision.toiletSign.close' | artemisTranslate }}
+                </button>
+            } @else {
+                <button
+                    type="button"
+                    tumAetUiButton
+                    variant="solid"
+                    severity="secondary"
+                    class="toilet-sign-action"
+                    data-testid="toilet-sign-reopen"
+                    [disabled]="actionDisabled()"
+                    (click)="reopenToilets()"
+                >
+                    {{ 'artemisApp.examSupervision.toiletSign.reopen' | artemisTranslate }}
+                </button>
+            }
+        </div>
+    </footer>
+}

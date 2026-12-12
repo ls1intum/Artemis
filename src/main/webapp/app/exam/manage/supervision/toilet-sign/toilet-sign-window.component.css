@@ -1,0 +1,38 @@
+:host {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* The window states fill whatever the projector frame gives them, in the same viewport units as the display. */
+.toilet-sign-window-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    gap: 2.222vh;
+    padding: 0 2.5vw;
+    background: var(--tumaet-ui-content-background);
+    color: var(--tumaet-ui-text-color);
+    text-align: center;
+}
+
+.toilet-sign-window-message {
+    margin: 0;
+    font-size: 3.704vh;
+    font-weight: 700;
+}
+
+.toilet-sign-window-action {
+    min-width: 11.458vw;
+    min-height: 5.185vh;
+    font-size: 2.037vh;
+}
+
+.toilet-sign-window-back {
+    color: var(--tumaet-ui-accent-color);
+    font-size: 2.222vh;
+}

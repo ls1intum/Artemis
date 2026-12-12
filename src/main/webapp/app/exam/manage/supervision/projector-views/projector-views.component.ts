@@ -3,6 +3,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { Observable } from 'rxjs';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
@@ -11,13 +12,18 @@ import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/cou
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { SeatingPlanCardComponent } from 'app/exam/manage/supervision/projector-views/seating-plan-card/seating-plan-card.component';
+import { ToiletSignCardComponent } from 'app/exam/manage/supervision/projector-views/toilet-sign-card/toilet-sign-card.component';
 import { toPositiveInteger } from 'app/exam/manage/supervision/seating-plan/seating-plan-parameters';
 import { rememberRoom, restoreRoom } from 'app/exam/manage/supervision/room-selection';
+import { mapToiletSignError, shouldAcceptBoard } from 'app/exam/manage/supervision/toilet-sign/toilet-sign-board';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { AlertService } from 'app/foundation/service/alert.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { type ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamSupervisionApi } from 'app/openapi/api/exam-supervision-api';
+import { ExamToiletSignApi } from 'app/openapi/api/exam-toilet-sign-api';
 import type { ExamSupervisionContext } from 'app/openapi/model/exam-supervision-context';
+import type { ExamToiletSignBoard } from 'app/openapi/model/exam-toilet-sign-board';
 
 /** The failures the Projector Views page can show instead of the room selection. */
 type ProjectorViewsError = 'forbidden' | 'notFound' | 'conflict' | 'generic';
@@ -30,12 +36,27 @@ const LOAD_ERROR_TITLE_KEYS: Record<ProjectorViewsError, string> = {
     generic: 'artemisApp.examSupervision.loadError',
 };
 
+/** The board failures the page explains in the toilet-sign cell; only `loadError` is retryable. */
+type ToiletBoardError = 'forbidden' | 'notFound' | 'conflict' | 'loadError';
+
+/** The translation key of each board failure; the record is exhaustive by type, as for the page's own states. */
+const TOILET_BOARD_ERROR_TITLE_KEYS: Record<ToiletBoardError, string> = {
+    forbidden: 'artemisApp.examSupervision.forbidden',
+    notFound: 'artemisApp.examSupervision.notFound',
+    conflict: 'artemisApp.examSupervision.conflict',
+    loadError: 'artemisApp.examSupervision.toiletSign.loadError',
+};
+
 /**
  * The editor-facing entry point of the exam supervision displays.
  *
  * The page loads the supervision context once, keeps the room the staff selected for this exam and hands the
  * selected room to the seating-plan card. It never requests a seating plan itself: the card only prepares the
  * projector URL and the projector window fetches the plan when it is opened.
+ *
+ * The page also owns the toilet-sign board of the exam: it loads it beside the context, keeps it live over the
+ * exam's topic and runs the sync and release requests the toilet-sign card reports. The sign window is a separate
+ * document with its own board, so the two consumers never share state.
  *
  * A room that is no longer offered falls back to the first offered room, and a lost connection only disables the
  * open button: the room list stays readable and a reconnect refetches it.
@@ -48,6 +69,7 @@ const LOAD_ERROR_TITLE_KEYS: Record<ProjectorViewsError, string> = {
         CourseTitleBarActionsDirective,
         CourseTitleBarTitleDirective,
         SeatingPlanCardComponent,
+        ToiletSignCardComponent,
         TumAetUiButtonDirective,
         TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
@@ -60,8 +82,10 @@ const LOAD_ERROR_TITLE_KEYS: Record<ProjectorViewsError, string> = {
 export class ProjectorViewsComponent {
     private readonly route = inject(ActivatedRoute);
     private readonly examSupervisionApi = inject(ExamSupervisionApi);
+    private readonly examToiletSignApi = inject(ExamToiletSignApi);
     private readonly localStorage = inject(LocalStorageService);
     private readonly websocketService = inject(WebsocketService);
+    private readonly alertService = inject(AlertService);
     private readonly destroyRef = inject(DestroyRef);
 
     /** The loaded supervision context, absent while the first request runs or after a failure. */
@@ -74,6 +98,20 @@ export class ProjectorViewsComponent {
     readonly selectedRoomId = signal<number | undefined>(undefined);
     /** Whether an existing connection was lost, which disables the open button. */
     readonly disconnected = signal(false);
+
+    /** The toilet-sign board of the exam, absent until the first board request succeeds. */
+    readonly toiletBoard = signal<ExamToiletSignBoard | undefined>(undefined);
+    /**
+     * Whether the next loaded board replaces the shown one whatever its revision.
+     *
+     * Set by a reconnect: a restarted server, or one whose board expired, counts the revision from zero again, so its
+     * board would look older than the one on screen and be dropped together with every later push.
+     */
+    private replaceToiletBoardOnLoad = false;
+    /** Whether a sync or release request is running, which disables the toilet-sign card's controls. */
+    readonly toiletPending = signal(false);
+    /** The failure of the last board request, which the toilet-sign cell explains instead of the card. */
+    readonly toiletLoadError = signal<ToiletBoardError | undefined>(undefined);
 
     /** The rooms the exam offers, in server order. */
     protected readonly rooms = computed(() => this.context()?.rooms ?? []);
@@ -92,6 +130,11 @@ export class ProjectorViewsComponent {
     protected readonly loadErrorTitleKey = computed(() => {
         const error = this.loadError();
         return error ? LOAD_ERROR_TITLE_KEYS[error] : undefined;
+    });
+    /** The translation key of the current board failure, absent while the board loads or is shown. */
+    protected readonly toiletLoadErrorTitleKey = computed(() => {
+        const error = this.toiletLoadError();
+        return error === undefined ? undefined : TOILET_BOARD_ERROR_TITLE_KEYS[error];
     });
 
     protected readonly courseId = signal<number | undefined>(undefined);
@@ -122,6 +165,25 @@ export class ProjectorViewsComponent {
         this.load();
     }
 
+    /** Repeats only the toilet-sign board request after it failed, leaving the context and the seating card alone. */
+    protected retryToiletBoard(): void {
+        this.loadToiletBoard();
+    }
+
+    /**
+     * Syncs the selected room with the rooms the card reported.
+     *
+     * The card emits the full list without the own room id (the server adds it) and never calls the API itself.
+     */
+    protected syncRooms(roomIds: number[]): void {
+        this.runToiletAction((courseId, examId, roomId) => this.examToiletSignApi.updateSyncedRooms(courseId, examId, roomId, { roomIds }, this.silentOptions()));
+    }
+
+    /** Releases the lock of the selected room's group; the server frees the group and audits the release. */
+    protected releaseLock(): void {
+        this.runToiletAction((courseId, examId, roomId) => this.examToiletSignApi.releaseToiletSignLock(courseId, examId, roomId, this.silentOptions()));
+    }
+
     /**
      * Reads the route ids once.
      *
@@ -138,7 +200,22 @@ export class ProjectorViewsComponent {
         }
         this.courseId.set(courseId);
         this.examId.set(examId);
+        this.subscribeToiletSigns(examId);
         this.load();
+    }
+
+    /**
+     * Subscribes once to the exam's toilet-sign topic, torn down with the page.
+     *
+     * Subscribing alone receives nothing (STOMP does not replay), so the board is fetched beside the context on open
+     * and on every reconnect; the subscription only carries the changes made in between. The ids are validated
+     * before this runs, so the page never subscribes to a topic it cannot name.
+     */
+    private subscribeToiletSigns(examId: number): void {
+        this.websocketService
+            .subscribe<ExamToiletSignBoard>(`/topic/exam/${examId}/supervision/toilet-signs`)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((board) => this.applyToiletBoard(board));
     }
 
     /** Fetches the context silently, so only the inline page state reports a failure. */
@@ -151,6 +228,7 @@ export class ProjectorViewsComponent {
         }
         this.loading.set(true);
         this.loadError.set(undefined);
+        this.loadToiletBoard();
         this.examSupervisionApi.getSupervisionContext(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
             next: (context) => {
                 this.context.set(context);
@@ -186,6 +264,98 @@ export class ProjectorViewsComponent {
     }
 
     /**
+     * Fetches the toilet-sign board silently, beside the context.
+     *
+     * A failed board request never touches the page-level load state: the seating card keeps working and the toilet
+     * cell explains the failure itself. Only the generic failure is retryable; the mapped 403/404/409 states are not.
+     * A reconnect refetch keeps the shown board instead of blanking the card.
+     */
+    private loadToiletBoard(): void {
+        const courseId = this.courseId();
+        const examId = this.examId();
+        if (courseId === undefined || examId === undefined) {
+            return;
+        }
+        this.toiletLoadError.set(undefined);
+        this.examToiletSignApi.getToiletSigns(courseId, examId, this.silentOptions()).subscribe({
+            next: (board) => {
+                if (this.replaceToiletBoardOnLoad) {
+                    this.replaceToiletBoardOnLoad = false;
+                    this.toiletBoard.set(board);
+                } else {
+                    this.applyToiletBoard(board);
+                }
+            },
+            error: (error: HttpErrorResponse) => {
+                // A session expiry is handled by AuthExpiredInterceptor, which signs the user out; the page has
+                // no inline state for it.
+                if (error.status === 401) {
+                    return;
+                }
+                this.toiletLoadError.set(this.mapToiletBoardError(error.status));
+            },
+        });
+    }
+
+    /** Maps the status of a rejected board request to the state that explains it, as the page's own load does. */
+    private mapToiletBoardError(status: number): ToiletBoardError {
+        switch (status) {
+            case 403:
+                return 'forbidden';
+            case 404:
+                return 'notFound';
+            case 409:
+                return 'conflict';
+            default:
+                return 'loadError';
+        }
+    }
+
+    /** Replaces the shown board only when it is not older than what the page already has. */
+    private applyToiletBoard(board: ExamToiletSignBoard): void {
+        if (shouldAcceptBoard(this.toiletBoard(), board)) {
+            this.toiletBoard.set(board);
+        }
+    }
+
+    /**
+     * Runs one toilet-sign action for the selected room, guarded by `pending`.
+     *
+     * The answer is applied through the revision guard, so a stale answer cannot overwrite a newer board. A rejected
+     * action clears `pending` first, shows the standard Artemis alert of the server error and refetches the board, because a
+     * conflict is a lost race and the refetch displays the winning state.
+     */
+    private runToiletAction(request: (courseId: number, examId: number, roomId: number) => Observable<ExamToiletSignBoard>): void {
+        const courseId = this.courseId();
+        const examId = this.examId();
+        const roomId = this.selectedRoomId();
+        if (this.toiletPending() || courseId === undefined || examId === undefined || roomId === undefined) {
+            return;
+        }
+        this.toiletPending.set(true);
+        request(courseId, examId, roomId).subscribe({
+            next: (board) => {
+                this.applyToiletBoard(board);
+                this.toiletPending.set(false);
+            },
+            error: (error: HttpErrorResponse) => {
+                this.toiletPending.set(false);
+                // A session expiry signs the tab out globally; the page has no inline state for it.
+                if (error.status === 401) {
+                    return;
+                }
+                this.alertService.error(`artemisApp.examSupervision.toiletSign.error.${mapToiletSignError(error.status, error.error?.errorKey)}`);
+                this.loadToiletBoard();
+            },
+        });
+    }
+
+    /** The silent options every toilet-sign request passes, so the inline page states are the only failure UI. */
+    private silentOptions(): { context: HttpContext } {
+        return { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) };
+    }
+
+    /**
      * Keeps the offline flag in step with the connection and refetches the context after a reconnect.
      *
      * A first load is not offline even though the websocket starts disconnected: only a connection that existed
@@ -196,6 +366,7 @@ export class ProjectorViewsComponent {
         const wasDisconnected = this.disconnected();
         this.disconnected.set(disconnected);
         if (!disconnected && wasDisconnected) {
+            this.replaceToiletBoardOnLoad = true;
             this.load();
         }
     }
