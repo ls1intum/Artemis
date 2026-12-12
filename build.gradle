@@ -154,6 +154,7 @@ apply from: "gradle/spotless.gradle"
 apply from: "gradle/sbom.gradle"
 apply from: "gradle/dependency-families.gradle"
 apply from: "gradle/dependency-hygiene.gradle"
+apply from: "gradle/icu4j.gradle"
 apply from: "gradle/sonar.gradle"
 
 // The rest of the SBOM configuration lives in gradle/sbom.gradle. Only this one property has to be set here:
@@ -786,6 +787,7 @@ dependencies {
     implementation "org.postgresql:postgresql:42.7.14"
 
     // Charset detection for repository files and JPlag, and browser-compatible UTS #46 normalization for the image host policy.
+    // The runtime classpaths get this jar without its locale data: see gradle/icu4j.gradle before using another ICU4J API.
     implementation "com.ibm.icu:icu4j:79.1"
     // Required by exam session service
     implementation "com.github.seancfoley:ipaddress:5.6.2"
