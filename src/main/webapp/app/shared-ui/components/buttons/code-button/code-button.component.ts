@@ -26,12 +26,7 @@ import { map } from 'rxjs/operators';
 import { notUndefined } from 'app/foundation/util/string-pure.utils';
 import { FeatureToggleDirective } from 'app/foundation/feature-toggle/feature-toggle.directive';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
-
-export enum RepositoryAuthenticationMethod {
-    Password = 'password',
-    Token = 'token',
-    SSH = 'ssh',
-}
+import { RepositoryAuthenticationMethod } from './repository-authentication-method.model';
 
 export type CodeButtonSize = 'small' | 'default';
 

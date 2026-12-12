@@ -21,9 +21,10 @@ test('preserves native controls and distinguishable states in forced-colors mode
     const selected = page.getByRole('button', { pressed: true });
     const unselected = page.getByRole('button', { pressed: false }).first();
     await expect(selected).toBeVisible();
-    expect(await selected.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(
-        await unselected.evaluate((element) => getComputedStyle(element).backgroundColor),
-    );
+    // The option's background changes with a transition, so a single read right after it becomes visible can still see the
+    // starting colour, which is the same for both states. Retry until the selected state has settled.
+    const unselectedBackground = await unselected.evaluate((element) => getComputedStyle(element).backgroundColor);
+    await expect.poll(() => selected.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(unselectedBackground);
 
     await openStory(page, 'feedback-progress-bar--default');
     const progress = page.getByRole('progressbar');

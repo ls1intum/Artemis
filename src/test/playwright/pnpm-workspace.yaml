@@ -11,18 +11,18 @@ overrides:
   # Node 26 is the supported runtime. Many packages ask for any @types/node (`*`, `>=18`), which would resolve to the newest major,
   # whose types may describe APIs we do not support yet. Keep this on the 26.x line, in step with the root
   # catalog in ../../../pnpm-workspace.yaml, and move it to the next major together with the Node major.
-  '@types/node': '26.6.11'
-  brace-expansion: '5.0.13'
+  '@types/node': '26.6.12'
+  brace-expansion: '5.1.4'
   # Must stay >= 7.1.0, which fixed GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files).
   'cross-spawn@>=7.0.0 <7.1.0': '7.1.2'
-  nodemailer: '10.5.0'
+  nodemailer: '10.6.6'
   lodash: '4.18.1'
   # Must stay >= 11.0.1, which fixed GHSA-g3hv-75wg-m249 (denial of service through globparts amplification).
   # The 10.x line never got the fix, and eslint and typescript-estree ask for a range that does not reach 11.
-  minimatch: '11.0.10'
+  minimatch: '11.0.12'
   shell-quote: '1.12.0'
   # Must stay >= 8.23.0, which fixed GHSA-37g9-w4hg-h9qr. Reached through monocart-coverage-reports.
-  'ws@>=8.0.0 <8.23.0': '8.23.0'
+  'ws@>=8.0.0 <8.23.0': '8.23.2'
 
 allowBuilds:
   esbuild: true

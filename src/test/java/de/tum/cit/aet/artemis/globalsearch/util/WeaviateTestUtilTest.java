@@ -204,7 +204,7 @@ class WeaviateTestUtilTest {
         assertThatThrownBy(() -> awaitIndexing(Duration.ofSeconds(1), () -> {
             attempts.incrementAndGet();
             throw new AssertionError("never indexed");
-        })).isInstanceOf(AssertionError.class).hasCauseInstanceOf(ConditionTimeoutException.class).hasMessageContaining("within 1 seconds");
+        })).isInstanceOf(AssertionError.class).hasCauseInstanceOf(ConditionTimeoutException.class).hasMessageContaining("within 1 second");
 
         Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
         assertThat(attempts).as("the failing assertion is retried before the wait gives up").hasValueGreaterThan(2);

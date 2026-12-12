@@ -18,7 +18,7 @@ set -Eeuo pipefail
 
 NETWORK="${1:-none}"
 # Pinned by digest. The tag is in the comment.
-BUSYBOX_IMAGE="busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec" # 1.37.0
+BUSYBOX_IMAGE="busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4" # 1.38.0
 LISTENER_PORT="${LISTENER_PORT:-48123}"
 SIBLING_NAME="artemis-isolation-sibling-$$"
 LISTENER_PID=""
