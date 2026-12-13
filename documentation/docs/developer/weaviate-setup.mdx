@@ -2,7 +2,7 @@
 id: weaviate-setup
 title: Weaviate Setup
 sidebar_label: Weaviate Setup
-last_reviewed: 2026-11-20
+last_reviewed: 2026-12-13
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -52,7 +52,6 @@ artemis:
         enabled: true
         http-host: localhost
         http-port: 8001
-        grpc-port: 50051
         scheme: http
         collection-prefix: Artemis_
         vectorizer-module: none
@@ -92,7 +91,6 @@ artemis:
         enabled: true
         http-host: localhost
         http-port: 8001
-        grpc-port: 50051
         scheme: http
         collection-prefix: Artemis_
         vectorizer-module: text2vec-openai

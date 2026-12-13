@@ -4,21 +4,22 @@ import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageWeaviateReadService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionConfig;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Property;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
-import io.weaviate.client6.v1.api.WeaviateClient;
-import io.weaviate.client6.v1.api.collections.Property;
-import io.weaviate.client6.v1.api.collections.VectorConfig;
 
 /**
  * Seeds the index and the database for the ingestion-coverage tests: {@code SearchableEntities} rows, objects in the four
@@ -49,7 +50,7 @@ public final class IngestionCoverageTestUtil {
         if (title != null) {
             properties.put(SearchableEntitySchema.Properties.TITLE, title);
         }
-        weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).data.insert(properties);
+        weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).data.insert(UUID.randomUUID().toString(), properties, null);
     }
 
     /** Inserts an object into an Iris content collection; a {@code null} page number leaves the property unset. */
@@ -60,20 +61,15 @@ public final class IngestionCoverageTestUtil {
         if (pageNumber != null) {
             properties.put(CONTENT_PAGE_NUMBER, pageNumber);
         }
-        weaviateService.getExternalCollection(collectionName).data.insert(properties);
+        weaviateService.getExternalCollection(collectionName).data.insert(UUID.randomUUID().toString(), properties, null);
     }
 
     /** Drops and recreates the four Iris content collections, empty. */
     public static void recreateIrisContentCollections(WeaviateClient weaviateClient) throws Exception {
         dropIrisContentCollections(weaviateClient);
         for (String name : IRIS_CONTENT_COLLECTIONS) {
-            weaviateClient.collections.create(name, collection -> {
-                collection.vectorConfig(VectorConfig.selfProvided());
-                collection.properties(Property.integer(CONTENT_COURSE_ID));
-                collection.properties(Property.integer(CONTENT_LECTURE_UNIT_ID));
-                collection.properties(Property.integer(CONTENT_PAGE_NUMBER));
-                return collection;
-            });
+            weaviateClient.collections.create(name, CollectionConfig
+                    .of(List.of(Property.of(CONTENT_COURSE_ID, "int"), Property.of(CONTENT_LECTURE_UNIT_ID, "int"), Property.of(CONTENT_PAGE_NUMBER, "int")), false, false));
         }
     }
 

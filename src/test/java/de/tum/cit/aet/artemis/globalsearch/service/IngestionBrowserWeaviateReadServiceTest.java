@@ -17,6 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,9 +29,9 @@ import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.Searchabl
 import de.tum.cit.aet.artemis.globalsearch.dto.IndexedContentObjectDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.IndexedEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.IndexedEntityRecordDTO;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
-import io.weaviate.client6.v1.api.WeaviateClient;
-import io.weaviate.client6.v1.api.collections.query.Filter;
 
 /**
  * Integration test for {@link IngestionBrowserWeaviateReadService} against a real Weaviate Testcontainer.
@@ -126,7 +127,7 @@ class IngestionBrowserWeaviateReadServiceTest extends AbstractProgrammingIntegra
         Map<String, Object> malformed = new HashMap<>();
         malformed.put(SearchableEntitySchema.Properties.COURSE_ID, COURSE_A);
         malformed.put(SearchableEntitySchema.Properties.TYPE, SearchableEntitySchema.TypeValues.LECTURE);
-        weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).data.insert(malformed);
+        weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).data.insert(UUID.randomUUID().toString(), malformed, null);
 
         await().atMost(TIMEOUT).untilAsserted(() -> {
             assertThat(browserReadService.listIndexedEntitiesForCourse(COURSE_A)).isEmpty();

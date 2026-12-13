@@ -26,14 +26,11 @@ import de.tum.cit.aet.artemis.globalsearch.repository.SearchableEntityReconcileS
 import de.tum.cit.aet.artemis.globalsearch.repository.SearchableEntitySyncStateRepository;
 import de.tum.cit.aet.artemis.globalsearch.repository.WeaviateOutboxRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityEmbeddingClient;
-import io.weaviate.client6.v1.api.WeaviateApiException;
-import io.weaviate.client6.v1.api.WeaviateClient;
-import io.weaviate.client6.v1.api.collections.Property;
-import io.weaviate.client6.v1.api.collections.VectorConfig;
-import io.weaviate.client6.v1.api.collections.query.Filter;
-import io.weaviate.client6.v1.api.collections.query.SortBy;
-import io.weaviate.client6.v1.api.collections.vectorindex.Hnsw;
-import io.weaviate.client6.v1.api.collections.vectorizers.SelfProvidedVectorizer;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionConfig;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Property;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateApiException;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 
 /**
  * Keeps the {@code SearchableEntities} collection matching the configured embedding mode and model.
@@ -192,8 +189,8 @@ public class SearchableEntityIndexRebuildService {
         long lastChannelId = Long.MIN_VALUE;
         while (true) {
             Filter page = Filter.and(withoutDate, Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).gt(lastChannelId));
-            var rows = collection.query.fetchObjects(query -> query.filters(page).sort(SortBy.property(SearchableEntitySchema.Properties.ENTITY_ID).asc()).limit(pageSize)
-                    .returnProperties(SearchableEntitySchema.Properties.ENTITY_ID)).objects();
+            var rows = collection.query.fetchObjects(query -> query.filters(page).sortAscending(SearchableEntitySchema.Properties.ENTITY_ID).limit(pageSize)
+                    .returnProperties(SearchableEntitySchema.Properties.ENTITY_ID));
             for (var row : rows) {
                 if (row.properties().get(SearchableEntitySchema.Properties.ENTITY_ID) instanceof Number channelId) {
                     rewrites.add(WeaviateOutboxEntry.forUpsert(SearchableEntitySchema.TypeValues.CHANNEL, channelId.longValue(), WeaviateOutboxOrigin.RECONCILE_DRIFT));
@@ -230,11 +227,10 @@ public class SearchableEntityIndexRebuildService {
         if (config.isEmpty()) {
             return true;
         }
-        var vectors = config.get().vectors().values();
         // Artemis provides every vector itself; a collection with a vectorizer of its own (such as text2vec-openai) comes
         // from an earlier layout and would keep calling that vectorizer on every write.
-        boolean selfProvided = vectors.stream().allMatch(vector -> vector instanceof SelfProvidedVectorizer);
-        boolean multiVector = vectors.stream().anyMatch(vector -> vector.vectorIndex() instanceof Hnsw hnsw && hnsw.multiVector() != null && hnsw.multiVector().enabled());
+        boolean selfProvided = config.get().selfProvided();
+        boolean multiVector = config.get().multiVector();
         return selfProvided && multiVector == SupportedVectorizer.TEXT2VEC_OPENAI.configValue().equals(properties.vectorizerModule());
     }
 
@@ -259,16 +255,12 @@ public class SearchableEntityIndexRebuildService {
         if (client.collections.exists(name)) {
             var config = client.collections.getConfig(name);
             if (config.isPresent() && config.get().properties().stream().noneMatch(property -> INDEX_SIGNATURE_PROPERTY.equals(property.propertyName()))) {
-                client.collections.use(name).config.addProperty(Property.text(INDEX_SIGNATURE_PROPERTY));
+                client.collections.use(name).config.addProperty(Property.of(INDEX_SIGNATURE_PROPERTY, "text"));
             }
             return false;
         }
         try {
-            client.collections.create(name, config -> {
-                config.vectorConfig(VectorConfig.selfProvided());
-                config.properties(Property.integer(SCHEMA_VERSION_PROPERTY), Property.text(INDEX_SIGNATURE_PROPERTY));
-                return config;
-            });
+            client.collections.create(name, CollectionConfig.of(List.of(Property.of(SCHEMA_VERSION_PROPERTY, "int"), Property.of(INDEX_SIGNATURE_PROPERTY, "text")), false, false));
             log.info("Created schema version collection '{}'", name);
             return true;
         }
@@ -285,17 +277,17 @@ public class SearchableEntityIndexRebuildService {
         var versionCollection = client.collections.use(properties.collectionPrefix() + VERSION_COLLECTION_BASE_NAME);
         Map<String, Object> versionProperties = Map.of(SCHEMA_VERSION_PROPERTY, INDEX_LAYOUT_VERSION, INDEX_SIGNATURE_PROPERTY, signature);
         if (versionCollection.data.exists(VERSION_OBJECT_UUID)) {
-            versionCollection.data.replace(VERSION_OBJECT_UUID, replace -> replace.properties(versionProperties));
+            versionCollection.data.replace(VERSION_OBJECT_UUID, versionProperties, null);
             return;
         }
         try {
-            versionCollection.data.insert(versionProperties, insert -> insert.uuid(VERSION_OBJECT_UUID));
+            versionCollection.data.insert(VERSION_OBJECT_UUID, versionProperties, null);
         }
         catch (WeaviateApiException exception) {
             if (!isAlreadyExists(exception)) {
                 throw exception;
             }
-            versionCollection.data.replace(VERSION_OBJECT_UUID, replace -> replace.properties(versionProperties));
+            versionCollection.data.replace(VERSION_OBJECT_UUID, versionProperties, null);
         }
     }
 

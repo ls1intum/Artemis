@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityChunker;
-import io.weaviate.client6.v1.api.collections.Vectors;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Vectors;
 
 class SearchableEntityPassagesTest {
 

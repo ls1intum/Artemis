@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -21,12 +22,12 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityAccessFilterService;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionConfig;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionHandle;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Property;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 import de.tum.cit.aet.artemis.shared.WeaviateTestContainerFactory;
-import io.weaviate.client6.v1.api.WeaviateClient;
-import io.weaviate.client6.v1.api.collections.CollectionHandle;
-import io.weaviate.client6.v1.api.collections.Property;
-import io.weaviate.client6.v1.api.collections.VectorConfig;
-import io.weaviate.client6.v1.api.collections.query.Filter;
 
 /**
  * Standalone Weaviate integration test that proves the {@code type}-discriminator tokenization leak and
@@ -92,33 +93,27 @@ class TypeTokenizationWeaviateIntegrationTest {
 
         String collectionName = "TokenizationAdminTypeFilter";
         String host = weaviate.getHost();
-        try (WeaviateClient client = WeaviateClient.connectToLocal(config -> config.host(host).port(weaviate.getMappedPort(8080)).grpcPort(weaviate.getMappedPort(50051)))) {
-            if (client.collections.exists(collectionName)) {
-                client.collections.delete(collectionName);
-            }
-            client.collections.create(collectionName, collection -> {
-                collection.vectorConfig(VectorConfig.selfProvided());
-                collection.properties(Property.text(SearchableEntitySchema.Properties.TYPE, property -> property.indexSearchable(false).indexFilterable(true)),
-                        Property.integer(SearchableEntitySchema.Properties.COURSE_ID, property -> property.indexFilterable(true)));
-                return collection;
-            });
-            var collection = client.collections.use(collectionName);
-            collection.data.insert(Map.of(SearchableEntitySchema.Properties.TYPE, "lecture", SearchableEntitySchema.Properties.COURSE_ID, 1L));
-            collection.data.insert(Map.of(SearchableEntitySchema.Properties.TYPE, "lecture_unit", SearchableEntitySchema.Properties.COURSE_ID, 1L));
-            collection.data.insert(Map.of(SearchableEntitySchema.Properties.TYPE, "lecture", SearchableEntitySchema.Properties.COURSE_ID, 2L));
-
-            await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(rows(collection, unscoped)).containsExactlyInAnyOrder("lecture@1", "lecture@2"));
-            assertThat(rows(collection, withExclusion)).containsExactly("lecture@1");
-
+        WeaviateClient client = new WeaviateClient("http://" + host + ":" + weaviate.getMappedPort(8080), null);
+        if (client.collections.exists(collectionName)) {
             client.collections.delete(collectionName);
         }
+        client.collections.create(collectionName,
+                CollectionConfig.of(List.of(Property.of(SearchableEntitySchema.Properties.TYPE, "text").withIndexSearchable(false).withIndexFilterable(true),
+                        Property.of(SearchableEntitySchema.Properties.COURSE_ID, "int").withIndexFilterable(true)), false, false));
+        var collection = client.collections.use(collectionName);
+        collection.data.insert(UUID.randomUUID().toString(), Map.of(SearchableEntitySchema.Properties.TYPE, "lecture", SearchableEntitySchema.Properties.COURSE_ID, 1L), null);
+        collection.data.insert(UUID.randomUUID().toString(), Map.of(SearchableEntitySchema.Properties.TYPE, "lecture_unit", SearchableEntitySchema.Properties.COURSE_ID, 1L), null);
+        collection.data.insert(UUID.randomUUID().toString(), Map.of(SearchableEntitySchema.Properties.TYPE, "lecture", SearchableEntitySchema.Properties.COURSE_ID, 2L), null);
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(rows(collection, unscoped)).containsExactlyInAnyOrder("lecture@1", "lecture@2"));
+        assertThat(rows(collection, withExclusion)).containsExactly("lecture@1");
+
+        client.collections.delete(collectionName);
     }
 
-    private static List<String> rows(CollectionHandle<Map<String, Object>> collection, Filter filter) {
-        return collection.query.fetchObjects(query -> query.filters(filter).limit(10)).objects().stream()
-                .map(object -> object.properties().get(SearchableEntitySchema.Properties.TYPE) + "@"
-                        + ((Number) object.properties().get(SearchableEntitySchema.Properties.COURSE_ID)).longValue())
-                .toList();
+    private static List<String> rows(CollectionHandle collection, Filter filter) {
+        return collection.query.fetchObjects(query -> query.filters(filter).limit(10)).stream().map(object -> object.properties().get(SearchableEntitySchema.Properties.TYPE) + "@"
+                + ((Number) object.properties().get(SearchableEntitySchema.Properties.COURSE_ID)).longValue()).toList();
     }
 
     /**
@@ -133,41 +128,35 @@ class TypeTokenizationWeaviateIntegrationTest {
     private void assertLeakAndGuard(String broadType, String narrowType, String collectionName) throws Exception {
         String host = weaviate.getHost();
         int httpPort = weaviate.getMappedPort(8080);
-        int grpcPort = weaviate.getMappedPort(50051);
 
-        try (WeaviateClient client = WeaviateClient.connectToLocal(config -> config.host(host).port(httpPort).grpcPort(grpcPort))) {
-            if (client.collections.exists(collectionName)) {
-                client.collections.delete(collectionName);
-            }
-            // Mirror the production schema: `type` is a filterable-only TEXT property, so it gets
-            // Weaviate's default WORD tokenization, exactly like SearchableEntitySchema.filterable(TYPE, TEXT).
-            client.collections.create(collectionName, collection -> {
-                collection.vectorConfig(VectorConfig.selfProvided());
-                collection.properties(Property.text("type", property -> property.indexSearchable(false).indexFilterable(true)));
-                return collection;
-            });
-
-            var collection = client.collections.use(collectionName);
-            collection.data.insert(Map.of("type", broadType));
-            collection.data.insert(Map.of("type", narrowType));
-
-            // WITHOUT the fix: a bare `type == broadType` filter. Under WORD tokenization the narrower value
-            // carries every token of the broader one, so this ALSO matches the narrower row.
-            await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
-                var leaked = collection.query.fetchObjects(query -> query.filters(Filter.property("type").eq(broadType)).limit(10));
-                List<String> leakedTypes = leaked.objects().stream().map(object -> (String) object.properties().get("type")).toList();
-                assertThat(leakedTypes).as("type == \"%s\" leaks the %s row under WORD tokenization", broadType, narrowType).containsExactlyInAnyOrder(broadType, narrowType);
-            });
-
-            // WITH the fix: `type == broadType AND type != narrowType`. Equal on the narrower value needs ALL
-            // of its tokens, so it matches only the narrower row; negating it drops exactly that row while
-            // keeping the genuine broader row.
-            var guarded = collection.query
-                    .fetchObjects(query -> query.filters(Filter.and(Filter.property("type").eq(broadType), Filter.property("type").eq(narrowType).not())).limit(10));
-            List<String> guardedTypes = guarded.objects().stream().map(object -> (String) object.properties().get("type")).toList();
-            assertThat(guardedTypes).as("the NotEqual guard keeps only the genuine %s row", broadType).containsExactly(broadType);
-
+        WeaviateClient client = new WeaviateClient("http://" + host + ":" + httpPort, null);
+        if (client.collections.exists(collectionName)) {
             client.collections.delete(collectionName);
         }
+        // Mirror the production schema: `type` is a filterable-only TEXT property, so it gets
+        // Weaviate's default WORD tokenization, exactly like SearchableEntitySchema.filterable(TYPE, TEXT).
+        client.collections.create(collectionName, CollectionConfig.of(List.of(Property.of("type", "text").withIndexSearchable(false).withIndexFilterable(true)), false, false));
+
+        var collection = client.collections.use(collectionName);
+        collection.data.insert(UUID.randomUUID().toString(), Map.of("type", broadType), null);
+        collection.data.insert(UUID.randomUUID().toString(), Map.of("type", narrowType), null);
+
+        // WITHOUT the fix: a bare `type == broadType` filter. Under WORD tokenization the narrower value
+        // carries every token of the broader one, so this ALSO matches the narrower row.
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            var leaked = collection.query.fetchObjects(query -> query.filters(Filter.property("type").eq(broadType)).limit(10));
+            List<String> leakedTypes = leaked.stream().map(object -> (String) object.properties().get("type")).toList();
+            assertThat(leakedTypes).as("type == \"%s\" leaks the %s row under WORD tokenization", broadType, narrowType).containsExactlyInAnyOrder(broadType, narrowType);
+        });
+
+        // WITH the fix: `type == broadType AND type != narrowType`. Equal on the narrower value needs ALL
+        // of its tokens, so it matches only the narrower row; negating it drops exactly that row while
+        // keeping the genuine broader row.
+        var guarded = collection.query
+                .fetchObjects(query -> query.filters(Filter.and(Filter.property("type").eq(broadType), Filter.property("type").eq(narrowType).not())).limit(10));
+        List<String> guardedTypes = guarded.stream().map(object -> (String) object.properties().get("type")).toList();
+        assertThat(guardedTypes).as("the NotEqual guard keeps only the genuine %s row", broadType).containsExactly(broadType);
+
+        client.collections.delete(collectionName);
     }
 }

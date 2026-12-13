@@ -48,8 +48,8 @@ import de.tum.cit.aet.artemis.globalsearch.service.IngestionBrowserWeaviateReadS
 import de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageSetLoader.ExpectedSets;
 import de.tum.cit.aet.artemis.globalsearch.service.IngestionCoverageWeaviateReadService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
-import io.weaviate.client6.v1.api.WeaviateClient;
 
 /**
  * Integration tests for {@link IngestionBrowserResource}: the admin-only per-course content browser endpoints. Verifies

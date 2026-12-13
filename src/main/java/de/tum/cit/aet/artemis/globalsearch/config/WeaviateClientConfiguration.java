@@ -16,8 +16,7 @@ import de.tum.cit.aet.artemis.core.config.llm.LlmPresetAssignment;
 import de.tum.cit.aet.artemis.core.config.llm.LlmPresetAssignments;
 import de.tum.cit.aet.artemis.globalsearch.exception.WeaviateAuthenticationException;
 import de.tum.cit.aet.artemis.globalsearch.exception.WeaviateConnectionException;
-import io.weaviate.client6.v1.api.Authentication;
-import io.weaviate.client6.v1.api.WeaviateClient;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 
 /**
  * Configuration for Weaviate client
@@ -61,23 +60,23 @@ public class WeaviateClientConfiguration implements LlmPresetAssignments {
      * @return the configured WeaviateClient instance
      * @throws WeaviateConnectionException if the connection to Weaviate fails
      */
-    @Bean(destroyMethod = "close")
+    @Bean
     @ConditionalOnProperty(name = "artemis.openapi-docs-generation", havingValue = "false", matchIfMissing = true)
     public WeaviateClient weaviateClient() {
         try {
             boolean hasApiKey = StringUtils.hasText(weaviateProperties.apiKey());
-
-            WeaviateClient client = weaviateProperties.secure() ? createSecureClient(hasApiKey) : createLocalClient(hasApiKey);
-
+            String baseUrl = weaviateProperties.scheme() + "://" + weaviateProperties.httpHost() + ":" + weaviateProperties.httpPort();
+            WeaviateClient client = new WeaviateClient(baseUrl, hasApiKey ? weaviateProperties.apiKey() : null);
             if (hasApiKey) {
                 log.debug("Configured Weaviate client with API key authentication");
             }
+            // The readiness endpoint answers without a key, so a wrong key would only show on the first search.
+            client.verifyAccess();
             verifyReadiness(client);
             return client;
         }
         catch (Exception exception) {
-            log.error("Failed to configure Weaviate client for {}://{}:{} (gRPC port: {})", weaviateProperties.scheme(), weaviateProperties.httpHost(),
-                    weaviateProperties.httpPort(), weaviateProperties.grpcPort(), exception);
+            log.error("Failed to configure Weaviate client for {}://{}:{}", weaviateProperties.scheme(), weaviateProperties.httpHost(), weaviateProperties.httpPort(), exception);
             if (isAuthenticationError(exception)) {
                 throw new WeaviateAuthenticationException("Weaviate authentication failed", exception, weaviateProperties.httpHost(), weaviateProperties.httpPort(),
                         weaviateProperties.secure());
@@ -85,37 +84,6 @@ public class WeaviateClientConfiguration implements LlmPresetAssignments {
             throw new WeaviateConnectionException("Failed to configure Weaviate client", exception, weaviateProperties.httpHost(), weaviateProperties.httpPort(),
                     weaviateProperties.grpcPort(), weaviateProperties.secure());
         }
-    }
-
-    /**
-     * Creates a Weaviate client using a custom (HTTPS/secure) connection.
-     * <p>
-     * IMPORTANT: {@code scheme()} must be called first because it auto-sets both ports
-     * (443 for https, 80 for http). {@code httpPort()} and {@code grpcPort()} are called
-     * after to override with the configured values.
-     */
-    private WeaviateClient createSecureClient(boolean hasApiKey) {
-        return WeaviateClient.connectToCustom(config -> {
-            config.scheme(weaviateProperties.scheme()).httpHost(weaviateProperties.httpHost()).httpPort(weaviateProperties.httpPort()).grpcHost(weaviateProperties.httpHost())
-                    .grpcPort(weaviateProperties.grpcPort());
-            if (hasApiKey) {
-                config.authentication(Authentication.apiKey(weaviateProperties.apiKey()));
-            }
-            return config;
-        });
-    }
-
-    /**
-     * Creates a Weaviate client using a local (non-secure) connection.
-     */
-    private WeaviateClient createLocalClient(boolean hasApiKey) {
-        return WeaviateClient.connectToLocal(config -> {
-            config.host(weaviateProperties.httpHost()).port(weaviateProperties.httpPort()).grpcPort(weaviateProperties.grpcPort());
-            if (hasApiKey) {
-                config.authentication(Authentication.apiKey(weaviateProperties.apiKey()));
-            }
-            return config;
-        });
     }
 
     /**
@@ -135,7 +103,7 @@ public class WeaviateClientConfiguration implements LlmPresetAssignments {
 
     /**
      * Verifies that the Weaviate server is ready to accept requests.
-     * The client constructor already verified liveness; this is an additional readiness check.
+     * The access check before it already reached the server; this is an additional readiness check.
      * A transient readiness failure is logged but does not destroy the client.
      */
     private void verifyReadiness(WeaviateClient client) {

@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.globalsearch;
 import static de.tum.cit.aet.artemis.globalsearch.util.WeaviateTestUtil.seedRow;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -65,7 +66,7 @@ class SearchableEntityIndexScanIntegrationTest extends AbstractProgrammingIntegr
      * every existing row and delete it before seeding this class's own {@value #SEEDED_ROWS} rows, so the
      * collection holds exactly what this test put there.
      */
-    private void clearCollection() {
+    private void clearCollection() throws IOException {
         List<String> uuids = new ArrayList<>();
         String cursor = null;
         do {
@@ -74,8 +75,9 @@ class SearchableEntityIndexScanIntegrationTest extends AbstractProgrammingIntegr
             cursor = slice.nextCursor();
         }
         while (cursor != null);
-        if (!uuids.isEmpty()) {
-            weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).data.deleteMany(uuids.toArray(new String[0]));
+        var collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
+        for (String uuid : uuids) {
+            collection.data.deleteById(uuid);
         }
     }
 

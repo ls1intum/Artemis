@@ -1,7 +1,7 @@
 package de.tum.cit.aet.artemis.globalsearch.service;
 
 import java.io.IOException;
-import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -21,20 +21,14 @@ import de.tum.cit.aet.artemis.globalsearch.config.WeaviateConfigurationPropertie
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.WeaviateCollectionSchema;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.WeaviatePropertyDefinition;
-import de.tum.cit.aet.artemis.globalsearch.config.schema.WeaviateReferenceDefinition;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.WeaviateSchemas;
 import de.tum.cit.aet.artemis.globalsearch.exception.WeaviateException;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityEmbeddingClient;
-import io.weaviate.client6.v1.api.WeaviateApiException;
-import io.weaviate.client6.v1.api.WeaviateClient;
-import io.weaviate.client6.v1.api.collections.CollectionConfig;
-import io.weaviate.client6.v1.api.collections.CollectionHandle;
-import io.weaviate.client6.v1.api.collections.Property;
-import io.weaviate.client6.v1.api.collections.ReferenceProperty;
-import io.weaviate.client6.v1.api.collections.Tokenization;
-import io.weaviate.client6.v1.api.collections.VectorConfig;
-import io.weaviate.client6.v1.api.collections.vectorindex.Hnsw;
-import io.weaviate.client6.v1.api.collections.vectorindex.MultiVector;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionConfig;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionHandle;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Property;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateApiException;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 
 /**
  * Infrastructure service for Weaviate vector database.
@@ -143,38 +137,23 @@ public class WeaviateService {
 
             log.info("Creating collection '{}' with vectorizer '{}'...", collectionName, properties.vectorizerModule());
 
-            client.collections.create(collectionName, collection -> {
-                // Artemis provides the vectors itself. With "text2vec-openai" every row carries one vector per chunk of its
-                // embedding inputs (a multi-vector scored by MaxSim, i.e. by its best chunk); with "none" rows carry no vectors
-                // and search is keyword-only.
-                if (SupportedVectorizer.TEXT2VEC_OPENAI.configValue().equals(properties.vectorizerModule())) {
-                    collection.vectorConfig(VectorConfig.selfProvided(vector -> vector
-                            .vectorIndex(Hnsw.of(hnsw -> hnsw.multiVector(MultiVector.of(multiVector -> multiVector.aggregation(MultiVector.Aggregation.MAX_SIM)))))));
-                    log.info("Configured collection '{}' with chunk vectors provided by Artemis (model '{}')", collectionName,
-                            SearchableEntityEmbeddingClient.embeddingModel(properties, llmProperties));
-                }
-                else {
-                    collection.vectorConfig(VectorConfig.selfProvided());
-                    log.info("Configured collection '{}' without vectors (keyword search only)", collectionName);
-                }
-
-                // Enable null state indexing so that properties with null values can be used in filters
-                // (e.g. release_date IS NULL, or filtering on exam properties that are null for non-exam exercises)
-                collection.invertedIndex(idx -> idx.indexNulls(true));
-
-                // Add properties
-                for (WeaviatePropertyDefinition prop : schema.properties()) {
-                    collection.properties(createProperty(prop));
-                }
-
-                // Add references
-                for (WeaviateReferenceDefinition ref : schema.references()) {
-                    collection.references(ReferenceProperty.to(ref.name(), resolveCollectionName(ref.targetCollection())));
-                }
-
-                return collection;
-            });
-
+            // Artemis provides the vectors itself. With "text2vec-openai" every row carries one vector per chunk of its
+            // embedding inputs (a multi-vector scored by MaxSim, i.e. by its best chunk); with "none" rows carry no vectors
+            // and search is keyword-only.
+            boolean multiVector = SupportedVectorizer.TEXT2VEC_OPENAI.configValue().equals(properties.vectorizerModule());
+            if (multiVector) {
+                log.info("Configuring collection '{}' with chunk vectors provided by Artemis (model '{}')", collectionName,
+                        SearchableEntityEmbeddingClient.embeddingModel(properties, llmProperties));
+            }
+            else {
+                log.info("Configuring collection '{}' without vectors (keyword search only)", collectionName);
+            }
+            // Null state indexing is enabled so that properties with null values can be used in filters
+            // (e.g. release_date IS NULL, or filtering on exam properties that are null for non-exam exercises)
+            List<Property> collectionProperties = schema.properties().stream().map(this::createProperty).toList();
+            List<CollectionConfig.Reference> references = schema.references().stream()
+                    .map(ref -> new CollectionConfig.Reference(ref.name(), resolveCollectionName(ref.targetCollection()))).toList();
+            client.collections.create(collectionName, CollectionConfig.of(collectionProperties, multiVector, true).withReferences(references));
             log.info("Successfully created collection '{}'", collectionName);
         }
         catch (IOException e) {
@@ -241,26 +220,28 @@ public class WeaviateService {
      * @return the Weaviate property
      */
     private Property createProperty(WeaviatePropertyDefinition definition) {
+        Property property = Property.of(definition.name(), switch (definition.dataType()) {
+            case INT -> "int";
+            case TEXT -> "text";
+            case TEXT_ARRAY -> "text[]";
+            case NUMBER -> "number";
+            case BOOLEAN -> "boolean";
+            case DATE -> "date";
+            case UUID -> "uuid";
+            case BLOB -> "blob";
+        });
         return switch (definition.dataType()) {
+            case BLOB -> property;
+            // Trigram tokenization indexes every 3-char sliding window of text values, enabling
+            // BM25 to match partial words and typos (e.g. "strateg" → "strategy").
+            case TEXT -> {
+                Property text = property.withIndexSearchable(definition.indexSearchable()).withIndexFilterable(definition.indexFilterable());
+                yield definition.indexSearchable() ? text.withTokenization(Property.TOKENIZATION_TRIGRAM) : text;
+            }
+            case TEXT_ARRAY -> property.withIndexSearchable(definition.indexSearchable()).withIndexFilterable(definition.indexFilterable());
             // indexSearchable is only applicable to text properties; Weaviate ignores it for numeric types
             // See https://docs.weaviate.io/weaviate/config-refs/indexing/inverted-index
-            case INT -> Property.integer(definition.name(), property -> property.indexFilterable(definition.indexFilterable()));
-            case TEXT -> Property.text(definition.name(), property -> {
-                var builder = property.indexSearchable(definition.indexSearchable()).indexFilterable(definition.indexFilterable());
-                // Trigram tokenization indexes every 3-char sliding window of text values, enabling
-                // BM25 to match partial words and typos (e.g. "strateg" → "strategy").
-                if (definition.indexSearchable()) {
-                    builder.tokenization(Tokenization.TRIGRAM);
-                }
-                return builder;
-            });
-            case TEXT_ARRAY ->
-                Property.textArray(definition.name(), property -> property.indexSearchable(definition.indexSearchable()).indexFilterable(definition.indexFilterable()));
-            case NUMBER -> Property.number(definition.name(), property -> property.indexFilterable(definition.indexFilterable()));
-            case BOOLEAN -> Property.bool(definition.name(), property -> property.indexFilterable(definition.indexFilterable()));
-            case DATE -> Property.date(definition.name(), property -> property.indexFilterable(definition.indexFilterable()));
-            case UUID -> Property.uuid(definition.name(), property -> property.indexFilterable(definition.indexFilterable()));
-            case BLOB -> Property.blob(definition.name());
+            case INT, NUMBER, BOOLEAN, DATE, UUID -> property.withIndexFilterable(definition.indexFilterable());
         };
     }
 
@@ -270,7 +251,7 @@ public class WeaviateService {
      * @param collectionName the base collection name (prefix will be applied)
      * @return the collection handle
      */
-    public CollectionHandle<Map<String, Object>> getCollection(String collectionName) {
+    public CollectionHandle getCollection(String collectionName) {
         return client.collections.use(resolveCollectionName(collectionName));
     }
 
@@ -284,7 +265,7 @@ public class WeaviateService {
      * @return the collection handle (returned even if the collection does not exist; the failure surfaces on the
      *         first read)
      */
-    public CollectionHandle<Map<String, Object>> getExternalCollection(String exactCollectionName) {
+    public CollectionHandle getExternalCollection(String exactCollectionName) {
         return client.collections.use(exactCollectionName);
     }
 

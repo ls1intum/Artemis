@@ -730,17 +730,9 @@ dependencies {
     implementation "com.bucket4j:bucket4j_jdk17-core:${bucket4j_version}"
     implementation "com.bucket4j:bucket4j_jdk17-redisson:${bucket4j_version}"
 
-    // Weaviate vector database client for semantic search
-    // client6 declares Lombok as a runtime dependency, but Lombok only does work at compile time (Artemis itself does not use it).
-    implementation("io.weaviate:client6:${weaviate_client_version}") {
-        exclude group: "org.projectlombok", module: "lombok"
-    }
     // Token counting that bounds each global search embedding input (also used by Spring AI)
     implementation "com.knuddels:jtokkit:${jtokkit_version}"
     constraints {
-        implementation("com.google.code.gson:gson:2.14.0") {
-            because("Required by Weaviate client v6 for JSON serialization")
-        }
         // Security hardening for transitive-only dependencies. Artemis does not use these directly; each is
         // pulled in transitively, and the constraint forces a known-good version wherever it appears without
         // declaring a spurious direct dependency.

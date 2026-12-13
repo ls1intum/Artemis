@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -51,6 +52,7 @@ import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityIndexRebuildS
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateUuidUtil;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateObject;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.test_repository.LectureTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
@@ -60,7 +62,6 @@ import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
-import io.weaviate.client6.v1.api.collections.query.Filter;
 
 /**
  * Integration tests for {@link de.tum.cit.aet.artemis.globalsearch.web.ExerciseWeaviateResource}
@@ -145,11 +146,17 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
     }
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         // Clean up stale entries from previous test runs to prevent duplicates accumulating
         // in the shared Weaviate collection (which persists across @BeforeEach invocations).
         var collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
-        collection.data.deleteMany(Filter.property(SearchableEntitySchema.Properties.TITLE).like(SEARCH_PREFIX + "*"));
+        String titlePrefix = SEARCH_PREFIX.toLowerCase(Locale.ROOT);
+        List<String> staleUuids = collection.paginate(1_000, null, List.of(SearchableEntitySchema.Properties.TITLE))
+                .filter(object -> object.properties().get(SearchableEntitySchema.Properties.TITLE) instanceof String title && title.toLowerCase(Locale.ROOT).contains(titlePrefix))
+                .map(WeaviateObject::uuid).toList();
+        for (String uuid : staleUuids) {
+            collection.data.deleteById(uuid);
+        }
 
         userUtilService.addUsers(TEST_PREFIX, 1, 1, 1, 1);
 
@@ -244,7 +251,7 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
 
             // Verify BM25 inverted index is ready by checking that a keyword search finds all 8 items
             var bm25Results = collection.query.bm25(SEARCH_PREFIX, b -> b.limit(10).queryProperties(SearchableEntitySchema.Properties.TITLE));
-            assertThat(bm25Results.objects()).hasSizeGreaterThanOrEqualTo(8);
+            assertThat(bm25Results).hasSizeGreaterThanOrEqualTo(8);
         });
     }
 
@@ -263,7 +270,7 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
         var collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
         awaitIndexing(() -> {
             var bm25 = collection.query.bm25(title, b -> b.limit(20).queryProperties(SearchableEntitySchema.Properties.TITLE));
-            assertThat(bm25.objects()).as("BM25 search should find '%s'", title).anyMatch(object -> title.equals(object.properties().get(SearchableEntitySchema.Properties.TITLE)));
+            assertThat(bm25).as("BM25 search should find '%s'", title).anyMatch(object -> title.equals(object.properties().get(SearchableEntitySchema.Properties.TITLE)));
         });
     }
 
@@ -1305,7 +1312,7 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
             Map<String, Object> oldFormat = new HashMap<>(queryChannelProperties(weaviateService, channel.getId()));
             oldFormat.remove(SearchableEntitySchema.Properties.RELEASE_DATE);
             weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).data
-                    .replace(WeaviateUuidUtil.deterministicUuid(SearchableEntitySchema.TypeValues.CHANNEL, channel.getId()), row -> row.properties(oldFormat));
+                    .replace(WeaviateUuidUtil.deterministicUuid(SearchableEntitySchema.TypeValues.CHANNEL, channel.getId()), oldFormat, null);
             assertThat(queryChannelProperties(weaviateService, channel.getId()).get(SearchableEntitySchema.Properties.RELEASE_DATE)).isNull();
 
             assertThat(searchChannelTitles("old-format-channel")).doesNotContain("old-format-channel");

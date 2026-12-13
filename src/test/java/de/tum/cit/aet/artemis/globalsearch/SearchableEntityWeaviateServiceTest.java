@@ -3,26 +3,17 @@ package de.tum.cit.aet.artemis.globalsearch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Mockito;
 import org.springframework.context.ApplicationEventPublisher;
 
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
@@ -36,23 +27,17 @@ import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityVectorWriter;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityEmbeddingClient;
-import io.weaviate.client6.v1.api.collections.CollectionHandle;
-import io.weaviate.client6.v1.api.collections.CollectionHandleDefaults;
-import io.weaviate.client6.v1.api.collections.WeaviateObject;
-import io.weaviate.client6.v1.api.collections.query.Bm25;
-import io.weaviate.client6.v1.api.collections.query.Filter;
-import io.weaviate.client6.v1.api.collections.query.Hybrid;
-import io.weaviate.client6.v1.api.collections.query.NearVector;
-import io.weaviate.client6.v1.api.collections.query.QueryResponse;
-import io.weaviate.client6.v1.api.collections.query.Target;
-import io.weaviate.client6.v1.api.collections.query.WeaviateQueryClient;
-import io.weaviate.client6.v1.internal.grpc.GrpcTransport;
-import io.weaviate.client6.v1.internal.orm.CollectionDescriptor;
-import io.weaviate.client6.v1.internal.rest.RestTransport;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClientTestSupport;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClientTestSupport.GraphQlRequest;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClientTestSupport.StubbedCollection;
 
 class SearchableEntityWeaviateServiceTest {
 
     private static final float[] QUERY_VECTOR = { 0.6f, 0.8f };
+
+    private static final Map<String, String> PROPERTY_TYPES = Map.of(SearchableEntitySchema.Properties.ENTITY_ID, "int", SearchableEntitySchema.Properties.TITLE, "text",
+            SearchableEntitySchema.Properties.RELEASE_DATE, "date");
 
     private static SearchableEntityWeaviateService createService(WeaviateService weaviateService, SearchableEntityEmbeddingClient embeddingClient) {
         return new SearchableEntityWeaviateService(weaviateService, mock(WeaviateOutboxRepository.class), mock(SearchableEntityResolver.class), JsonObjectMapper.get(),
@@ -67,26 +52,23 @@ class SearchableEntityWeaviateServiceTest {
         return embeddingClient;
     }
 
-    private static QueryResponse<Map<String, Object>> responseWithOneRow() {
-        Map<String, Object> properties = new HashMap<>();
-        properties.put(SearchableEntitySchema.Properties.ENTITY_ID, 23L);
-        properties.put(SearchableEntitySchema.Properties.TITLE, "Semantic exercise");
-        properties.put(SearchableEntitySchema.Properties.RELEASE_DATE, OffsetDateTime.of(2026, 10, 3, 12, 30, 0, 0, ZoneOffset.UTC));
-        return new QueryResponse<>(List.of(WeaviateObject.<Map<String, Object>>of(builder -> builder.properties(properties))), null);
+    /**
+     * The response of Weaviate with one row, as its GraphQL API returns it.
+     */
+    private static List<Map<String, Object>> responseWithOneRow() {
+        return List.of(Map.of(SearchableEntitySchema.Properties.ENTITY_ID, 23L, SearchableEntitySchema.Properties.TITLE, "Semantic exercise",
+                SearchableEntitySchema.Properties.RELEASE_DATE, "2026-10-03T12:30:00Z", "_additional", Map.of("id", "00000000-0000-0000-0000-000000000023")));
     }
 
     /**
-     * Runs the body against a real collection handle whose query client answers hybrid and keyword requests with the given
-     * stubs, so the request objects the service builds can be inspected.
+     * Lets the service work on a real collection handle whose requests are answered by the given stub, so the requests the
+     * service sends can be inspected.
      */
-    private static WeaviateQueryClient<?> withCollection(WeaviateService weaviateService, Consumer<WeaviateQueryClient<?>> stubs, Runnable body) {
-        try (var mockedQueries = Mockito.mockConstruction(WeaviateQueryClient.class, Mockito.withSettings().defaultAnswer(CALLS_REAL_METHODS), (query, _) -> stubs.accept(query))) {
-            CollectionHandle<Map<String, Object>> collection = new CollectionHandle<>(mock(RestTransport.class), mock(GrpcTransport.class),
-                    CollectionDescriptor.ofMap(SearchableEntitySchema.COLLECTION_NAME), CollectionHandleDefaults.of(CollectionHandleDefaults.none()));
-            when(weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME)).thenReturn(collection);
-            body.run();
-            return mockedQueries.constructed().getFirst();
-        }
+    private static List<GraphQlRequest> withCollection(WeaviateService weaviateService, Function<GraphQlRequest, List<Map<String, Object>>> rows, Runnable body) {
+        StubbedCollection collection = WeaviateClientTestSupport.stubbedCollection(SearchableEntitySchema.COLLECTION_NAME, PROPERTY_TYPES, rows);
+        when(weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME)).thenReturn(collection.handle());
+        body.run();
+        return collection.requests();
     }
 
     @Test
@@ -107,7 +89,7 @@ class SearchableEntityWeaviateServiceTest {
         Filter filter = Filter.property(SearchableEntitySchema.Properties.COURSE_ID).eq(42L);
         List<List<SearchableEntityWeaviateService.AnswerCandidate>> results = new ArrayList<>();
 
-        var query = withCollection(weaviateService, mockQuery -> doReturn(responseWithOneRow()).when(mockQuery).hybrid(any(Hybrid.class)), () -> {
+        var requests = withCollection(weaviateService, _ -> responseWithOneRow(), () -> {
             results.add(service.searchEntityCandidatesForAnswer("semantic question", filter, 7));
             results.add(service.searchEntityCandidatesForAnswer("fallback question", null, 3));
         });
@@ -120,12 +102,11 @@ class SearchableEntityWeaviateServiceTest {
         });
         assertThat(results.get(1)).singleElement()
                 .satisfies(candidate -> assertThat(candidate.properties()).containsEntry(SearchableEntitySchema.Properties.TITLE, "Semantic exercise"));
-        ArgumentCaptor<Hybrid> hybridQueries = ArgumentCaptor.forClass(Hybrid.class);
-        verify(query, times(2)).hybrid(hybridQueries.capture());
-        assertHybridQuery(hybridQueries.getAllValues().getFirst(), "semantic question", 7, filter);
-        assertHybridQuery(hybridQueries.getAllValues().get(1), "fallback question", 3, null);
+        assertThat(requests).hasSize(2);
+        assertHybridQuery(requests.getFirst(), "semantic question", 7, filter);
+        assertHybridQuery(requests.get(1), "fallback question", 3, null);
         verify(embeddingClient).embedQuery("semantic question");
-        verify(query, never()).bm25(any(Bm25.class));
+        assertThat(requests).noneMatch(GraphQlRequest::isKeywordSearch);
     }
 
     @Test
@@ -135,11 +116,11 @@ class SearchableEntityWeaviateServiceTest {
         var service = createService(weaviateService, embeddingClient);
         List<Map<String, Object>> results = new ArrayList<>();
 
-        var query = withCollection(weaviateService, mockQuery -> doReturn(responseWithOneRow()).when(mockQuery).bm25(any(Bm25.class)),
-                () -> results.addAll(service.searchSearchableEntities("flyweight", null, 5)));
+        var requests = withCollection(weaviateService, _ -> responseWithOneRow(), () -> results.addAll(service.searchSearchableEntities("flyweight", null, 5)));
 
         assertThat(results).singleElement().satisfies(row -> assertThat(row).containsEntry(SearchableEntitySchema.Properties.ENTITY_ID, 23L));
-        assertKeywordQuery(query, "flyweight", 5);
+        assertThat(requests).hasSize(1);
+        assertKeywordQuery(requests.getFirst(), "flyweight", 5);
         verify(embeddingClient, never()).embedQuery(any());
     }
 
@@ -151,11 +132,11 @@ class SearchableEntityWeaviateServiceTest {
         var service = createService(weaviateService, embeddingClient);
         List<Map<String, Object>> results = new ArrayList<>();
 
-        var query = withCollection(weaviateService, mockQuery -> doReturn(responseWithOneRow()).when(mockQuery).bm25(any(Bm25.class)),
-                () -> results.addAll(service.searchSearchableEntities("flyweight", null, 5)));
+        var requests = withCollection(weaviateService, _ -> responseWithOneRow(), () -> results.addAll(service.searchSearchableEntities("flyweight", null, 5)));
 
         assertThat(results).hasSize(1);
-        assertKeywordQuery(query, "flyweight", 5);
+        assertThat(requests).hasSize(1);
+        assertKeywordQuery(requests.getFirst(), "flyweight", 5);
     }
 
     @Test
@@ -164,38 +145,43 @@ class SearchableEntityWeaviateServiceTest {
         var service = createService(weaviateService, embeddingClient(true));
         List<Map<String, Object>> results = new ArrayList<>();
 
-        var query = withCollection(weaviateService, mockQuery -> {
-            doThrow(new IllegalStateException("collection has no vector index")).when(mockQuery).hybrid(any(Hybrid.class));
-            doReturn(responseWithOneRow()).when(mockQuery).bm25(any(Bm25.class));
+        var requests = withCollection(weaviateService, request -> {
+            if (request.isHybridSearch()) {
+                throw new IllegalStateException("collection has no vector index");
+            }
+            return responseWithOneRow();
         }, () -> results.addAll(service.searchSearchableEntities("flyweight", null, 5)));
 
         assertThat(results).hasSize(1);
-        verify(query).hybrid(any(Hybrid.class));
-        assertKeywordQuery(query, "flyweight", 5);
+        assertThat(requests).hasSize(2);
+        assertThat(requests.getFirst().isHybridSearch()).isTrue();
+        assertKeywordQuery(requests.get(1), "flyweight", 5);
     }
 
-    private static void assertKeywordQuery(WeaviateQueryClient<?> query, String expectedText, int expectedLimit) {
-        ArgumentCaptor<Bm25> keywordQuery = ArgumentCaptor.forClass(Bm25.class);
-        verify(query).bm25(keywordQuery.capture());
-        assertThat(keywordQuery.getValue().query()).isEqualTo(expectedText);
-        assertThat(keywordQuery.getValue().common().limit()).isEqualTo(expectedLimit);
+    private static void assertKeywordQuery(GraphQlRequest request, String expectedText, int expectedLimit) {
+        assertThat(request.isKeywordSearch()).isTrue();
+        assertThat(request.isHybridSearch()).isFalse();
+        // the search text travels as a variable, so it is never part of the query text
+        assertThat(request.query()).contains("bm25:{query:$q");
+        assertThat(request.variables()).containsEntry("q", expectedText);
+        assertThat(request.query()).contains("(limit:" + expectedLimit + ",");
     }
 
-    private static void assertHybridQuery(Hybrid query, String expectedText, int expectedLimit, Filter expectedFilter) {
-        assertThat(query.searchTarget()).isInstanceOf(Target.TextTarget.class);
-        assertThat(((Target.TextTarget) query.searchTarget()).query()).containsExactly(expectedText);
-        // Artemis provides the query vector; Weaviate must not try to vectorize the text itself.
-        assertThat(query.near()).isInstanceOf(NearVector.class);
+    private static void assertHybridQuery(GraphQlRequest request, String expectedText, int expectedLimit, Filter expectedFilter) {
+        assertThat(request.isHybridSearch()).isTrue();
+        assertThat(request.variables()).containsEntry("q", expectedText);
         // Without an explicit alpha, Weaviate weighs the vector with 0 and the search is keyword-only.
-        assertThat(query.alpha()).isEqualTo(0.75f);
-        assertThat(query.fusionType()).isEqualTo(Hybrid.FusionType.RELATIVE_SCORE);
-        assertThat(query.queryProperties()).isEmpty();
-        assertThat(query.common().limit()).isEqualTo(expectedLimit);
+        assertThat(request.query()).contains("hybrid:{query:$q,alpha:0.75,fusionType:relativeScoreFusion,");
+        // Artemis provides the query vector; Weaviate must not try to vectorize the text itself.
+        assertThat(request.query()).contains("searches:{nearVector:{vector:[[0.6,0.8]]}}");
+        // no restriction of the properties the keyword side looks at
+        assertThat(request.query()).doesNotContain("properties:");
+        assertThat(request.query()).contains("(limit:" + expectedLimit + ",");
         if (expectedFilter == null) {
-            assertThat(query.common().filters()).isNull();
+            assertThat(request.query()).doesNotContain("where:");
         }
         else {
-            assertThat(query.common().filters()).isSameAs(expectedFilter);
+            assertThat(request.query()).contains("," + WeaviateClientTestSupport.whereArgument(expectedFilter));
         }
     }
 }

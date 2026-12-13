@@ -28,10 +28,10 @@ import de.tum.cit.aet.artemis.globalsearch.domain.WeaviateOutboxOrigin;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.LectureUnitSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.repository.WeaviateOutboxRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityEmbeddingClient;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionConfig;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Property;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
-import io.weaviate.client6.v1.api.WeaviateClient;
-import io.weaviate.client6.v1.api.collections.Property;
-import io.weaviate.client6.v1.api.collections.VectorConfig;
 
 /**
  * Integration test for the bulk-delete fence on an upgraded installation: rows indexed while the collection had no
@@ -87,11 +87,7 @@ class SearchableEntityBulkDeleteFenceIntegrationTest extends AbstractProgramming
         List<Property> propertiesBeforeTheUpgrade = weaviateClient.collections
                 .getConfig(weaviateConfigurationProperties.collectionPrefix() + SearchableEntitySchema.COLLECTION_NAME).orElseThrow().properties().stream()
                 .filter(property -> !SearchableEntitySchema.Properties.SOURCE_SEQ.equals(property.propertyName())).toList();
-        weaviateClient.collections.create(COLLECTION_PREFIX + SearchableEntitySchema.COLLECTION_NAME, config -> {
-            config.vectorConfig(VectorConfig.selfProvided());
-            config.invertedIndex(index -> index.indexNulls(true));
-            return config.properties(propertiesBeforeTheUpgrade);
-        });
+        weaviateClient.collections.create(COLLECTION_PREFIX + SearchableEntitySchema.COLLECTION_NAME, CollectionConfig.of(propertiesBeforeTheUpgrade, false, true));
         var properties = weaviateConfigurationProperties;
         var weaviateService = new WeaviateService(Optional.of(weaviateClient), new WeaviateConfigurationProperties(properties.enabled(), properties.httpHost(),
                 properties.httpPort(), properties.grpcPort(), properties.scheme(), COLLECTION_PREFIX, properties.vectorizerModule(), "embedding", properties.apiKey(), null),

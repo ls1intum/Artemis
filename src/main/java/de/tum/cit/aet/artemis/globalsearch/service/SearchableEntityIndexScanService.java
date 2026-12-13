@@ -14,8 +14,8 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.exception.WeaviateException;
-import io.weaviate.client6.v1.api.collections.WeaviateObject;
-import io.weaviate.client6.v1.api.collections.query.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateObject;
 
 /**
  * Reads the {@code SearchableEntities} collection itself, a bounded slice at a time and resumably.
@@ -82,17 +82,11 @@ public class SearchableEntityIndexScanService {
         int budget = pageSize * maxPages;
         try {
             var collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
-            var paginator = collection.paginate(builder -> {
-                builder.pageSize(pageSize).returnProperties(SCANNED_PROPERTIES);
-                if (cursor != null) {
-                    builder.fromCursor(cursor);
-                }
-                return builder;
-            });
+            var paginator = collection.paginate(pageSize, cursor, List.of(SCANNED_PROPERTIES));
 
             // The paginator would happily walk the entire collection; the limit is what keeps a tick bounded, and
             // the stream is lazy, so it only fetches the pages it actually consumes.
-            List<IndexedRow> rows = paginator.stream().limit(budget).map(SearchableEntityIndexScanService::toIndexedRow).toList();
+            List<IndexedRow> rows = paginator.limit(budget).map(SearchableEntityIndexScanService::toIndexedRow).toList();
 
             // A short slice means the collection ran out, so the next tick starts a fresh cycle rather than
             // resuming at the end of the old one.
@@ -128,7 +122,7 @@ public class SearchableEntityIndexScanService {
             String[] uuids = entityIds.stream().map(id -> WeaviateUuidUtil.deterministicUuid(entityType, id)).toArray(String[]::new);
             Filter filter = Filter.uuid().containsAny(uuids);
             var result = collection.query.fetchObjects(builder -> builder.limit(entityIds.size()).returnProperties(SearchableEntitySchema.Properties.ENTITY_ID).filters(filter));
-            return result.objects().stream().map(object -> asLong(object.properties().get(SearchableEntitySchema.Properties.ENTITY_ID))).filter(Objects::nonNull)
+            return result.stream().map(object -> asLong(object.properties().get(SearchableEntitySchema.Properties.ENTITY_ID))).filter(Objects::nonNull)
                     .collect(Collectors.toCollection(LinkedHashSet::new));
         }
         catch (Exception e) {
@@ -136,7 +130,7 @@ public class SearchableEntityIndexScanService {
         }
     }
 
-    private static IndexedRow toIndexedRow(WeaviateObject<Map<String, Object>> object) {
+    private static IndexedRow toIndexedRow(WeaviateObject object) {
         Map<String, Object> properties = object.properties();
         return new IndexedRow(object.uuid(), asString(properties.get(SearchableEntitySchema.Properties.TYPE)), asLong(properties.get(SearchableEntitySchema.Properties.ENTITY_ID)),
                 asLong(properties.get(SearchableEntitySchema.Properties.SOURCE_SEQ)), asString(properties.get(SearchableEntitySchema.Properties.CONTENT_HASH)));

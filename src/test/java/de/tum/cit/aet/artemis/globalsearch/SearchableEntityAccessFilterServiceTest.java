@@ -213,7 +213,7 @@ class SearchableEntityAccessFilterServiceTest {
         String filter = result.filter().toString();
         assertThat(filter).contains("type Equal exercise");
         // The negated clause excluding course 5, not merely a mention of it.
-        assertThat(filter).containsPattern("[Nn]ot?e? Filter\\(course_id Equal 5\\)");
+        assertThat(filter).containsPattern("Not \\(?course_id Equal 5");
     }
 
     @Test
@@ -244,7 +244,7 @@ class SearchableEntityAccessFilterServiceTest {
         var result = filterService.buildSearchableItemFilter(user, null, List.of(), Set.of(SearchableEntitySchema.TypeValues.CHANNEL));
 
         String filter = result.filter().toString();
-        assertThat(filter).contains("type Equal channel").contains("release_date LessThenEqual");
+        assertThat(filter).contains("type Equal channel").contains("release_date LessThanEqual");
         assertThat(filter).doesNotContainIgnoringCase("release_date IsNull");
     }
 

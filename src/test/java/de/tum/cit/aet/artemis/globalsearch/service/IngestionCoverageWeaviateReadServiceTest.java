@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,10 +23,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
-import io.weaviate.client6.v1.api.WeaviateClient;
-import io.weaviate.client6.v1.api.collections.aggregate.GroupedBy;
-import io.weaviate.client6.v1.api.collections.query.Filter;
 
 /**
  * Integration test for {@link IngestionCoverageWeaviateReadService} against a real Weaviate Testcontainer.
@@ -164,7 +164,7 @@ class IngestionCoverageWeaviateReadServiceTest extends AbstractProgrammingIntegr
         insertContent(weaviateService, IngestionCoverageWeaviateReadService.LECTURES_COLLECTION, COURSE_A, 10L, null);
         Map<String, Object> malformedMetadata = Map.of(SearchableEntitySchema.Properties.COURSE_ID, COURSE_A, SearchableEntitySchema.Properties.TYPE,
                 SearchableEntitySchema.TypeValues.EXERCISE);
-        weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).data.insert(malformedMetadata);
+        weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).data.insert(UUID.randomUUID().toString(), malformedMetadata, null);
 
         await().atMost(TIMEOUT).untilAsserted(() -> {
             assertThat(coverageReadService.countExternalCollection(IngestionCoverageWeaviateReadService.LECTURES_COLLECTION)).hasValue(1L);
@@ -181,14 +181,14 @@ class IngestionCoverageWeaviateReadServiceTest extends AbstractProgrammingIntegr
 
     @Test
     void acceptsNumericGroupIdsReturnedAsTextAndIgnoresMalformedValues() {
-        assertThat(readGroupedId(new GroupedBy<>("course_id", 7L))).isEqualTo(7L);
-        assertThat(readGroupedId(new GroupedBy<>("course_id", "8"))).isEqualTo(8L);
-        assertThat(readGroupedId(new GroupedBy<>("course_id", "not-a-number"))).isNull();
-        assertThat(readGroupedId(new GroupedBy<>("course_id", true))).isNull();
+        assertThat(readGroupedId(7L)).isEqualTo(7L);
+        assertThat(readGroupedId("8")).isEqualTo(8L);
+        assertThat(readGroupedId("not-a-number")).isNull();
+        assertThat(readGroupedId(true)).isNull();
     }
 
-    private static Long readGroupedId(GroupedBy<?> groupedBy) {
-        return ReflectionTestUtils.invokeMethod(IngestionCoverageWeaviateReadService.class, "readGroupLong", groupedBy);
+    private static Long readGroupedId(Object groupValue) {
+        return ReflectionTestUtils.invokeMethod(IngestionCoverageWeaviateReadService.class, "readGroupLong", groupValue);
     }
 
     private void clearMetadataForTestCourses() throws Exception {

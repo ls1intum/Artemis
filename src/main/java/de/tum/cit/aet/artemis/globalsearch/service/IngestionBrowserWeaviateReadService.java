@@ -19,10 +19,9 @@ import de.tum.cit.aet.artemis.globalsearch.dto.IndexedContentObjectDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.IndexedEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.IndexedEntityRecordDTO;
 import de.tum.cit.aet.artemis.globalsearch.exception.WeaviateException;
-import io.weaviate.client6.v1.api.collections.CollectionHandle;
-import io.weaviate.client6.v1.api.collections.WeaviateObject;
-import io.weaviate.client6.v1.api.collections.query.Filter;
-import io.weaviate.client6.v1.api.collections.query.Metadata;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionHandle;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateObject;
 
 /**
  * Reads the objects one course actually has in the index, for the admin content browser.
@@ -124,19 +123,18 @@ public class IngestionBrowserWeaviateReadService {
      */
     public List<IndexedEntityDTO> listIndexedEntitiesForCourse(long courseId) {
         try {
-            CollectionHandle<Map<String, Object>> collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
+            CollectionHandle collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
             Filter filter = Filter.and(Filter.property(SearchableEntitySchema.Properties.COURSE_ID).eq(courseId),
                     Filter.property(SearchableEntitySchema.Properties.TYPE).containsAny(IngestionCoverageWeaviateReadService.METADATA_TYPES.toArray(new String[0])));
 
-            var response = collection.query
-                    .fetchObjects(builder -> builder.filters(filter).limit(ENTITY_READ_LIMIT).returnProperties(TREE_PROPERTIES).returnMetadata(Metadata.CREATION_TIME_UNIX));
-            List<WeaviateObject<Map<String, Object>>> objects = response.objects();
+            var response = collection.query.fetchObjects(builder -> builder.filters(filter).limit(ENTITY_READ_LIMIT).returnProperties(TREE_PROPERTIES).returnCreationTime());
+            List<WeaviateObject> objects = response;
             if (objects.size() >= ENTITY_READ_LIMIT) {
                 log.warn("Course {} returned the maximum {} indexed entities; the content browser is showing a truncated view.", courseId, ENTITY_READ_LIMIT);
             }
 
             List<IndexedEntityDTO> entities = new ArrayList<>(objects.size());
-            for (WeaviateObject<Map<String, Object>> object : objects) {
+            for (WeaviateObject object : objects) {
                 Map<String, Object> properties = object.properties();
                 String type = asString(properties.get(SearchableEntitySchema.Properties.TYPE));
                 Long entityId = asLong(properties.get(SearchableEntitySchema.Properties.ENTITY_ID));
@@ -168,17 +166,17 @@ public class IngestionBrowserWeaviateReadService {
      */
     public List<IndexedEntityRecordDTO> listIndexedEntityRecords(long courseId, String type) {
         try {
-            CollectionHandle<Map<String, Object>> collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
+            CollectionHandle collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
             Filter filter = Filter.and(Filter.property(SearchableEntitySchema.Properties.COURSE_ID).eq(courseId), Filter.property(SearchableEntitySchema.Properties.TYPE).eq(type));
 
-            var response = collection.query.fetchObjects(builder -> builder.filters(filter).limit(ENTITY_READ_LIMIT).returnMetadata(Metadata.CREATION_TIME_UNIX));
-            List<WeaviateObject<Map<String, Object>>> objects = response.objects();
+            var response = collection.query.fetchObjects(builder -> builder.filters(filter).limit(ENTITY_READ_LIMIT).returnCreationTime());
+            List<WeaviateObject> objects = response;
             if (objects.size() >= ENTITY_READ_LIMIT) {
                 log.warn("Course {} returned the maximum {} '{}' records; the detail pane is showing a truncated view.", courseId, ENTITY_READ_LIMIT, type);
             }
 
             List<IndexedEntityRecordDTO> records = new ArrayList<>(objects.size());
-            for (WeaviateObject<Map<String, Object>> object : objects) {
+            for (WeaviateObject object : objects) {
                 Map<String, Object> properties = object.properties();
                 // The TYPE property is word-tokenized text, so eq(type) also matches an object whose type CONTAINS
                 // that word as one of its own tokens: a "lecture_unit" row's tokens are "lecture" and "unit", so a
@@ -224,11 +222,11 @@ public class IngestionBrowserWeaviateReadService {
             if (!weaviateService.externalCollectionExists(collectionName)) {
                 return List.of();
             }
-            CollectionHandle<Map<String, Object>> collection = weaviateService.getExternalCollection(collectionName);
+            CollectionHandle collection = weaviateService.getExternalCollection(collectionName);
             Filter filter = Filter.and(Filter.property(CONTENT_COURSE_ID_PROPERTY).eq(courseId), Filter.property(CONTENT_LECTURE_UNIT_ID_PROPERTY).eq(unitId));
 
-            var response = collection.query.fetchObjects(builder -> builder.filters(filter).limit(UNIT_CONTENT_READ_LIMIT).returnMetadata(Metadata.CREATION_TIME_UNIX));
-            List<WeaviateObject<Map<String, Object>>> objects = response.objects();
+            var response = collection.query.fetchObjects(builder -> builder.filters(filter).limit(UNIT_CONTENT_READ_LIMIT).returnCreationTime());
+            List<WeaviateObject> objects = response;
             if (objects.size() >= UNIT_CONTENT_READ_LIMIT) {
                 log.warn("Lecture unit {} returned the maximum {} objects in '{}'; the content browser is showing a truncated view.", unitId, UNIT_CONTENT_READ_LIMIT,
                         collectionName);
@@ -255,7 +253,7 @@ public class IngestionBrowserWeaviateReadService {
         return populated;
     }
 
-    private static @Nullable Instant creationTime(WeaviateObject<Map<String, Object>> object) {
+    private static @Nullable Instant creationTime(WeaviateObject object) {
         Long createdAtEpochMillis = object.createdAt();
         return createdAtEpochMillis == null ? null : Instant.ofEpochMilli(createdAtEpochMillis);
     }

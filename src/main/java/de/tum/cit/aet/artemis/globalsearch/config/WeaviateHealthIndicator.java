@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
-import io.weaviate.client6.v1.api.WeaviateClient;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 
 /**
  * Health indicator for the Weaviate vector database used by the global search feature.

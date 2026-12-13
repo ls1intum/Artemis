@@ -27,7 +27,7 @@ import de.tum.cit.aet.artemis.exam.api.StudentExamApi;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
-import io.weaviate.client6.v1.api.collections.query.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
 
 /**
  * Builds the compound per-type Weaviate access filter for the unified {@code SearchableEntities}

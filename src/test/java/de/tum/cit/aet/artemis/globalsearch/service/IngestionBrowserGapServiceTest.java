@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.globalsearch.dto.IngestionTypeCountDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.MissingContentDTO;
 import de.tum.cit.aet.artemis.globalsearch.dto.MissingEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.repository.IngestionCoverageRepository;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
@@ -44,7 +45,6 @@ import de.tum.cit.aet.artemis.lecture.repository.AttachmentVideoUnitRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
-import io.weaviate.client6.v1.api.WeaviateClient;
 
 /**
  * Integration test for the browser's gap lists against a real Weaviate Testcontainer and database.

@@ -48,11 +48,9 @@ import de.tum.cit.aet.artemis.globalsearch.exception.EmbeddingFailedException;
 import de.tum.cit.aet.artemis.globalsearch.exception.WeaviateException;
 import de.tum.cit.aet.artemis.globalsearch.repository.WeaviateOutboxRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityEmbeddingClient;
-import io.weaviate.client6.v1.api.collections.CollectionHandle;
-import io.weaviate.client6.v1.api.collections.WeaviateObject;
-import io.weaviate.client6.v1.api.collections.query.Filter;
-import io.weaviate.client6.v1.api.collections.query.Hybrid;
-import io.weaviate.client6.v1.api.collections.query.NearVector;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionHandle;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateObject;
 
 /**
  * Unified service for synchronizing and searching every indexable entity type (exercise, lecture,
@@ -184,9 +182,9 @@ public class SearchableEntityWeaviateService {
      */
     public List<AnswerCandidate> searchEntityCandidatesForAnswer(String query, Filter filter, int limit) {
         try {
-            CollectionHandle<Map<String, Object>> collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
+            CollectionHandle collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
             Optional<float[]> queryVector = embedQuery(query);
-            List<WeaviateObject<Map<String, Object>>> objects = queryVector.isPresent() ? hybridOrKeyword(collection, query, queryVector.get(), filter, limit, null, true)
+            List<WeaviateObject> objects = queryVector.isPresent() ? hybridOrKeyword(collection, query, queryVector.get(), filter, limit, null, true)
                     : keyword(collection, query, filter, limit, null);
             return objects.stream().map(object -> {
                 WeaviateDateUtil.normalizeDateProperties(object.properties());
@@ -214,17 +212,10 @@ public class SearchableEntityWeaviateService {
      */
     public List<Map<String, Object>> searchSearchableEntities(String query, Filter filter, int limit) {
         try {
-            CollectionHandle<Map<String, Object>> collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
-            List<WeaviateObject<Map<String, Object>>> objects;
+            CollectionHandle collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
+            List<WeaviateObject> objects;
             if (query == null || query.isBlank()) {
-                var result = collection.query.fetchObjects(builder -> {
-                    builder.limit(limit);
-                    if (filter != null) {
-                        builder.filters(filter);
-                    }
-                    return builder;
-                });
-                objects = result.objects();
+                objects = collection.query.fetchObjects(builder -> builder.limit(limit).filters(filter));
             }
             else {
                 Optional<float[]> queryVector = embedQuery(query);
@@ -263,11 +254,11 @@ public class SearchableEntityWeaviateService {
      * chunk). If the hybrid request fails, for example while the collection is still the old single-vector one, the
      * search falls back to keyword search.
      */
-    private List<WeaviateObject<Map<String, Object>>> hybridOrKeyword(CollectionHandle<Map<String, Object>> collection, String query, float[] queryVector, Filter filter, int limit,
-            String @Nullable [] queryProperties, boolean includeVectors) {
+    private List<WeaviateObject> hybridOrKeyword(CollectionHandle collection, String query, float[] queryVector, Filter filter, int limit, String @Nullable [] queryProperties,
+            boolean includeVectors) {
         try {
             return collection.query.hybrid(query, builder -> {
-                builder.nearVector(NearVector.of(new float[][] { queryVector })).alpha(HYBRID_ALPHA).fusionType(Hybrid.FusionType.RELATIVE_SCORE).limit(limit);
+                builder.nearVector(queryVector, HYBRID_ALPHA).limit(limit);
                 if (queryProperties != null) {
                     builder.queryProperties(queryProperties);
                 }
@@ -278,7 +269,7 @@ public class SearchableEntityWeaviateService {
                     builder.includeVector();
                 }
                 return builder;
-            }).objects();
+            });
         }
         catch (RuntimeException e) {
             logKeywordFallback("the hybrid search failed", e);
@@ -286,8 +277,7 @@ public class SearchableEntityWeaviateService {
         }
     }
 
-    private List<WeaviateObject<Map<String, Object>>> keyword(CollectionHandle<Map<String, Object>> collection, String query, Filter filter, int limit,
-            String @Nullable [] queryProperties) {
+    private List<WeaviateObject> keyword(CollectionHandle collection, String query, Filter filter, int limit, String @Nullable [] queryProperties) {
         return collection.query.bm25(query, builder -> {
             builder.limit(limit);
             if (queryProperties != null) {
@@ -297,7 +287,7 @@ public class SearchableEntityWeaviateService {
                 builder.filters(filter);
             }
             return builder;
-        }).objects();
+        });
     }
 
     /**

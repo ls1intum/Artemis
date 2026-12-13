@@ -12,7 +12,7 @@ import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
-import io.weaviate.client6.v1.api.WeaviateClient;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 
 /**
  * Unit tests for {@link WeaviateHealthIndicator}.

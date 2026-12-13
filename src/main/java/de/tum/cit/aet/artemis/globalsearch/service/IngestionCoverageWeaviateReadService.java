@@ -21,12 +21,9 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.globalsearch.config.WeaviateEnabled;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.exception.WeaviateException;
-import io.weaviate.client6.v1.api.collections.CollectionHandle;
-import io.weaviate.client6.v1.api.collections.WeaviateObject;
-import io.weaviate.client6.v1.api.collections.aggregate.GroupBy;
-import io.weaviate.client6.v1.api.collections.aggregate.GroupedBy;
-import io.weaviate.client6.v1.api.collections.query.Filter;
-import io.weaviate.client6.v1.api.collections.query.Metadata;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionHandle;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateObject;
 
 /**
  * Reads the "present" side of the ingestion-coverage diff directly from Weaviate: the exact set of entity ids actually
@@ -131,9 +128,8 @@ public class IngestionCoverageWeaviateReadService {
         }
     }
 
-    private long countObjects(CollectionHandle<Map<String, Object>> collection) {
-        Long total = collection.aggregate.overAll(aggregation -> aggregation.includeTotalCount(true)).totalCount();
-        return total == null ? 0 : total;
+    private long countObjects(CollectionHandle collection) {
+        return collection.aggregate.totalCount();
     }
 
     /**
@@ -160,7 +156,7 @@ public class IngestionCoverageWeaviateReadService {
         if (courseIds.isEmpty()) {
             return new PresentMetadata(presentIds, lastIngestedAt);
         }
-        CollectionHandle<Map<String, Object>> collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
+        CollectionHandle collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
         List<String> returnProperties = List.of(SearchableEntitySchema.Properties.COURSE_ID, SearchableEntitySchema.Properties.TYPE, SearchableEntitySchema.Properties.ENTITY_ID);
 
         for (List<Long> chunk : chunk(courseIds, COURSE_CHUNK_SIZE)) {
@@ -189,13 +185,10 @@ public class IngestionCoverageWeaviateReadService {
      * the chunk is split and read again, down to a single course, which is truncated only if that course alone holds more
      * objects than one read returns.
      */
-    private void readMetadataChunk(CollectionHandle<Map<String, Object>> collection, List<Long> courseChunk, List<String> returnProperties,
-            Consumer<WeaviateObject<Map<String, Object>>> consumer) {
+    private void readMetadataChunk(CollectionHandle collection, List<Long> courseChunk, List<String> returnProperties, Consumer<WeaviateObject> consumer) {
         Filter filter = Filter.and(Filter.property(SearchableEntitySchema.Properties.COURSE_ID).containsAny(courseChunk.toArray(new Long[0])),
                 Filter.property(SearchableEntitySchema.Properties.TYPE).containsAny(METADATA_TYPES.toArray(new String[0])));
-        var objects = collection.query
-                .fetchObjects(builder -> builder.filters(filter).returnProperties(returnProperties).limit(metadataReadLimit).returnMetadata(Metadata.LAST_UPDATE_TIME_UNIX))
-                .objects();
+        var objects = collection.query.fetchObjects(builder -> builder.filters(filter).returnProperties(returnProperties).limit(metadataReadLimit).returnLastUpdateTime());
         if (objects.size() < metadataReadLimit) {
             objects.forEach(consumer);
             return;
@@ -233,7 +226,7 @@ public class IngestionCoverageWeaviateReadService {
         if (courseIds.isEmpty() || !weaviateService.externalCollectionExists(collectionName)) {
             return presentUnitsByCourse;
         }
-        CollectionHandle<Map<String, Object>> collection = weaviateService.getExternalCollection(collectionName);
+        CollectionHandle collection = weaviateService.getExternalCollection(collectionName);
         for (Long courseId : readCourseIdsHoldingContent(collection, collectionName, courseIds)) {
             Set<Long> unitIds = readDistinctContentUnitIdsForCourse(collection, collectionName, courseId);
             if (!unitIds.isEmpty()) {
@@ -256,14 +249,14 @@ public class IngestionCoverageWeaviateReadService {
      * aggregation; skipping one that holds something reports its leftovers as absent, which is the more expensive
      * mistake.
      */
-    private Set<Long> readCourseIdsHoldingContent(CollectionHandle<Map<String, Object>> collection, String collectionName, Collection<Long> courseIds) {
+    private Set<Long> readCourseIdsHoldingContent(CollectionHandle collection, String collectionName, Collection<Long> courseIds) {
         Set<Long> holdingContent = new LinkedHashSet<>();
         for (List<Long> courseChunk : chunk(courseIds, COURSE_CHUNK_SIZE)) {
             try {
                 Filter courseFilter = Filter.property(CONTENT_COURSE_ID_PROPERTY).containsAny(courseChunk.toArray(new Long[0]));
-                var grouped = collection.aggregate.overAll(aggregation -> aggregation.filters(courseFilter), new GroupBy(CONTENT_COURSE_ID_PROPERTY, CONTENT_GROUP_LIMIT));
-                for (var group : grouped.groups()) {
-                    Long courseId = readGroupLong(group.groupedBy());
+                var grouped = collection.aggregate.distinctValues(courseFilter, CONTENT_COURSE_ID_PROPERTY, CONTENT_GROUP_LIMIT);
+                for (Object group : grouped) {
+                    Long courseId = readGroupLong(group);
                     if (courseId != null) {
                         holdingContent.add(courseId);
                     }
@@ -277,13 +270,13 @@ public class IngestionCoverageWeaviateReadService {
         return holdingContent;
     }
 
-    private Set<Long> readDistinctContentUnitIdsForCourse(CollectionHandle<Map<String, Object>> collection, String collectionName, long courseId) {
+    private Set<Long> readDistinctContentUnitIdsForCourse(CollectionHandle collection, String collectionName, long courseId) {
         try {
             Filter courseFilter = Filter.property(CONTENT_COURSE_ID_PROPERTY).eq(courseId);
-            var grouped = collection.aggregate.overAll(aggregation -> aggregation.filters(courseFilter), new GroupBy(CONTENT_LECTURE_UNIT_ID_PROPERTY, CONTENT_GROUP_LIMIT));
+            var grouped = collection.aggregate.distinctValues(courseFilter, CONTENT_LECTURE_UNIT_ID_PROPERTY, CONTENT_GROUP_LIMIT);
             Set<Long> unitIds = new HashSet<>();
-            for (var group : grouped.groups()) {
-                Long unitId = readGroupLong(group.groupedBy());
+            for (Object group : grouped) {
+                Long unitId = readGroupLong(group);
                 if (unitId != null) {
                     unitIds.add(unitId);
                 }
@@ -323,16 +316,12 @@ public class IngestionCoverageWeaviateReadService {
         return value instanceof String text ? text : null;
     }
 
-    private static Long readGroupLong(GroupedBy<?> groupedBy) {
-        if (groupedBy.isInteger() && groupedBy.integer() != null) {
-            return groupedBy.integer();
-        }
-        if (groupedBy.isNumber() && groupedBy.number() != null) {
-            return groupedBy.number().longValue();
-        }
-        if (groupedBy.isText() && groupedBy.text() != null) {
-            return readLong(groupedBy.text());
-        }
-        return null;
+    private static Long readGroupLong(Object groupValue) {
+        return switch (groupValue) {
+            case Long integer -> integer;
+            case Number number -> number.longValue();
+            case String text -> readLong(text);
+            default -> null;
+        };
     }
 }

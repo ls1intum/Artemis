@@ -143,7 +143,6 @@ artemis:
         enabled: false                    # Disabled by default; set to true to enable Weaviate integration
         http-host: localhost              # Weaviate server HTTP hostname
         http-port: 8001                   # Weaviate HTTP port (avoid conflicts with main app)
-        grpc-port: 50051                  # Weaviate gRPC port for better performance
         scheme: http                      # http scheme for development (https should be used in production environments)
         collection-prefix: Artemis_       # Prefix for all Weaviate collection names to avoid naming conflicts (e.g. with Pyris)
         vectorizer-module: none           # "none" (keyword search only) or "text2vec-openai" (hybrid search; Artemis computes the vectors through an OpenAI-compatible API such as Ollama or Logos)

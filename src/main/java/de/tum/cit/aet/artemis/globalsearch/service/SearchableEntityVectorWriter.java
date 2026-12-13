@@ -20,9 +20,9 @@ import de.tum.cit.aet.artemis.globalsearch.exception.EmbeddingFailedException;
 import de.tum.cit.aet.artemis.globalsearch.exception.WeaviateException;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityChunker;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityEmbeddingClient;
-import io.weaviate.client6.v1.api.WeaviateApiException;
-import io.weaviate.client6.v1.api.collections.Vectors;
-import io.weaviate.client6.v1.api.collections.WeaviateObject;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Vectors;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateApiException;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateObject;
 
 /**
  * Writes one entity row of the {@code SearchableEntities} collection together with all its vectors: one per chunk of
@@ -161,7 +161,7 @@ public class SearchableEntityVectorWriter {
      * chunker version. A row without a stored vector for a chunk contributes nothing for it, so that chunk is embedded.
      */
     private Map<String, float[]> storedVectorsByChunkHash(String uuid) {
-        Optional<WeaviateObject<Map<String, Object>>> stored;
+        Optional<WeaviateObject> stored;
         try {
             stored = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).query.fetchObjectById(uuid,
                     query -> query.includeVector().returnProperties(SearchableEntitySchema.Properties.CHUNK_HASHES, SearchableEntitySchema.Properties.CHUNKER_VERSION));
@@ -198,17 +198,17 @@ public class SearchableEntityVectorWriter {
         try {
             var collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
             if (collection.data.exists(uuid)) {
-                collection.data.replace(uuid, replace -> vectors == null ? replace.properties(properties) : replace.properties(properties).vectors(Vectors.of(vectors)));
+                collection.data.replace(uuid, properties, vectors == null ? null : Vectors.of(vectors));
                 return;
             }
             try {
-                collection.data.insert(properties, insert -> vectors == null ? insert.uuid(uuid) : insert.uuid(uuid).vectors(Vectors.of(vectors)));
+                collection.data.insert(uuid, properties, vectors == null ? null : Vectors.of(vectors));
             }
             catch (WeaviateApiException e) {
                 if (e.getMessage() == null || !e.getMessage().contains("already exists")) {
                     throw e;
                 }
-                collection.data.replace(uuid, replace -> vectors == null ? replace.properties(properties) : replace.properties(properties).vectors(Vectors.of(vectors)));
+                collection.data.replace(uuid, properties, vectors == null ? null : Vectors.of(vectors));
             }
         }
         catch (IOException e) {

@@ -27,12 +27,12 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateUuidUtil;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Filter;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClientTestSupport;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
-import io.weaviate.client6.v1.api.collections.query.Filter;
-import io.weaviate.client6.v1.internal.Timeout;
 
 /**
  * Utility class for Weaviate-related assertions in integration tests.
@@ -48,21 +48,19 @@ public final class WeaviateTestUtil {
     /**
      * The response timeout of one Weaviate REST call. The outbox dispatcher writes every row through the REST data API
      * ({@code exists}, then {@code insert} or {@code replace}), and the production client in
-     * {@code WeaviateClientConfiguration} does not override the Weaviate client's default, whose query timeout is 60 s
-     * (client6 6.3.1, {@code Timeout()} = 30 s init, 60 s query, 120 s insert; the 120 s insert timeout only governs
-     * gRPC batch inserts, which the dispatcher does not use). A write that hangs therefore blocks the single dispatcher
-     * thread for up to this long before it fails.
+     * {@code WeaviateClientConfiguration} does not override the read timeout of the Weaviate client, which is 60 s. A
+     * write that hangs therefore blocks the single dispatcher thread for up to this long before it fails.
      */
     static final Duration WEAVIATE_REST_TIMEOUT = Duration.ofSeconds(60);
 
     /**
-     * Reads the response timeout that the Weaviate client applies to a REST call when nothing overrides it, so that a
-     * test can check {@link #WEAVIATE_REST_TIMEOUT} against it.
+     * Reads the response timeout that the Weaviate client applies to a request, so that a test can check
+     * {@link #WEAVIATE_REST_TIMEOUT} against it.
      *
-     * @return the default query timeout of the client in seconds
+     * @return the read timeout of the client
      */
     static Duration weaviateClientDefaultRestTimeout() {
-        return Duration.ofSeconds(new Timeout().querySeconds());
+        return WeaviateClientTestSupport.readTimeout();
     }
 
     /**
@@ -254,10 +252,10 @@ public final class WeaviateTestUtil {
         var collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
         String uuid = WeaviateUuidUtil.deterministicUuid(type, entityId);
         if (collection.data.exists(uuid)) {
-            collection.data.replace(uuid, r -> r.properties(properties));
+            collection.data.replace(uuid, properties, null);
         }
         else {
-            collection.data.insert(properties, obj -> obj.uuid(uuid));
+            collection.data.insert(uuid, properties, null);
         }
     }
 
@@ -279,10 +277,10 @@ public final class WeaviateTestUtil {
         var response = collection.query
                 .fetchObjects(query -> query.filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.EXERCISE),
                         Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(exerciseId))).limit(1));
-        if (response.objects().isEmpty()) {
+        if (response.isEmpty()) {
             return null;
         }
-        return response.objects().getFirst().properties();
+        return response.getFirst().properties();
     }
 
     /**
@@ -490,10 +488,10 @@ public final class WeaviateTestUtil {
                 .fetchObjects(query -> query.filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.LECTURE),
                         Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.LECTURE_UNIT).not(),
                         Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(lectureId))).limit(1));
-        if (response.objects().isEmpty()) {
+        if (response.isEmpty()) {
             return null;
         }
-        return response.objects().getFirst().properties();
+        return response.getFirst().properties();
     }
 
     /**
@@ -565,7 +563,7 @@ public final class WeaviateTestUtil {
         var response = collection.query.fetchObjects(query -> query
                 .filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(type), Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(entityId)))
                 .limit(100));
-        return response.objects().size();
+        return response.size();
     }
 
     // -- Exam utilities --
@@ -586,10 +584,10 @@ public final class WeaviateTestUtil {
         var response = collection.query
                 .fetchObjects(query -> query.filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.EXAM),
                         Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(examId))).limit(1));
-        if (response.objects().isEmpty()) {
+        if (response.isEmpty()) {
             return null;
         }
-        return response.objects().getFirst().properties();
+        return response.getFirst().properties();
     }
 
     /**
@@ -642,10 +640,10 @@ public final class WeaviateTestUtil {
         var response = collection.query
                 .fetchObjects(query -> query.filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.LECTURE_UNIT),
                         Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(lectureUnitId))).limit(1));
-        if (response.objects().isEmpty()) {
+        if (response.isEmpty()) {
             return null;
         }
-        return response.objects().getFirst().properties();
+        return response.getFirst().properties();
     }
 
     /**
@@ -698,10 +696,10 @@ public final class WeaviateTestUtil {
         var response = collection.query
                 .fetchObjects(query -> query.filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.FAQ),
                         Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(faqId))).limit(1));
-        if (response.objects().isEmpty()) {
+        if (response.isEmpty()) {
             return null;
         }
-        return response.objects().getFirst().properties();
+        return response.getFirst().properties();
     }
 
     /**
@@ -754,10 +752,10 @@ public final class WeaviateTestUtil {
         var response = collection.query
                 .fetchObjects(query -> query.filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.CHANNEL),
                         Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(channelId))).limit(1));
-        if (response.objects().isEmpty()) {
+        if (response.isEmpty()) {
             return null;
         }
-        return response.objects().getFirst().properties();
+        return response.getFirst().properties();
     }
 
     /**
@@ -815,10 +813,10 @@ public final class WeaviateTestUtil {
         var response = collection.query
                 .fetchObjects(query -> query.filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.COURSE),
                         Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(courseId))).limit(1));
-        if (response.objects().isEmpty()) {
+        if (response.isEmpty()) {
             return null;
         }
-        return response.objects().getFirst().properties();
+        return response.getFirst().properties();
     }
 
     /**
@@ -869,10 +867,10 @@ public final class WeaviateTestUtil {
                 .fetchObjects(query -> query.filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.POST),
                         Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.ANSWER_POST).not(),
                         Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(postId))).limit(1));
-        if (response.objects().isEmpty()) {
+        if (response.isEmpty()) {
             return null;
         }
-        return response.objects().getFirst().properties();
+        return response.getFirst().properties();
     }
 
     /**
@@ -915,10 +913,10 @@ public final class WeaviateTestUtil {
         var response = collection.query
                 .fetchObjects(query -> query.filters(Filter.and(Filter.property(SearchableEntitySchema.Properties.TYPE).eq(SearchableEntitySchema.TypeValues.ANSWER_POST),
                         Filter.property(SearchableEntitySchema.Properties.ENTITY_ID).eq(answerPostId))).limit(1));
-        if (response.objects().isEmpty()) {
+        if (response.isEmpty()) {
             return null;
         }
-        return response.objects().getFirst().properties();
+        return response.getFirst().properties();
     }
 
     /**

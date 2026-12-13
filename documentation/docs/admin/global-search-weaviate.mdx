@@ -2,7 +2,7 @@
 id: global-search-weaviate
 title: 'Global Search & Weaviate Setup'
 sidebar_label: Global Search (Weaviate)
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-13
 ---
 
 import {CalloutVariant} from "../../src/components/Callout/Callout.types";
@@ -51,7 +51,8 @@ If the embedding API cannot be reached within 3 seconds or does not answer withi
 
 ## Provision Weaviate
 
-Use **Weaviate 1.37 or newer** (tested with 1.37.2 and 1.40.5). Artemis connects over REST and gRPC.
+Use **Weaviate 1.37 or newer** (tested with 1.37.2 and 1.40.5). Artemis connects over HTTP only: the REST API and the
+GraphQL API on the REST port. Pyris uses gRPC as well.
 
 ### Docker Compose
 
@@ -61,7 +62,7 @@ The repository ships `deployment/docker/weaviate.yml`. It works for both modes. 
 docker compose --env-file .env -f deployment/docker/weaviate.yml up -d
 ```
 
-The image is pinned to **Weaviate 1.40.5**. REST is on port **8001**, gRPC on port **50051**. Data is stored in the
+The image is pinned to **Weaviate 1.40.5**. REST is on port **8001**, gRPC (used by Pyris) on port **50051**. Data is stored in the
 Docker volume `artemis-weaviate`.
 
 #### Production: disable anonymous access
@@ -98,8 +99,8 @@ The Artemis Ansible collection has a Weaviate role for TLS, API keys and schedul
 ### Kubernetes or Weaviate Cloud
 
 Artemis ships no Helm chart. Use any Weaviate deployment (1.37 or newer) and set
-`artemis.weaviate.http-host`, `http-port`, `grpc-port`, `scheme` and `api-key`. Weaviate Cloud uses port 443 for REST
-and gRPC.
+`artemis.weaviate.http-host`, `http-port`, `scheme` and `api-key`. Weaviate Cloud uses port 443. Artemis ignores
+`grpc-port`, which older versions needed.
 
 ## Connect an embedding model
 
@@ -341,12 +342,12 @@ Artemis then indexes everything again through the background repair, like after 
 The embedding settings of Artemis apply only to Artemis collections. Pyris computes its own vectors. Different models
 and vector lengths in Artemis and Pyris collections are no problem.
 
-### API key and gRPC
+### API key and ports
 
 Artemis and Pyris may use the same Weaviate API key. For stricter isolation, Weaviate offers
-[role-based access control](https://weaviate.io/developers/weaviate/configuration/rbac). The gRPC port (default 50051)
-must be reachable from Artemis. Protect it like the REST port: with TLS or with firewall rules that admit only the
-application servers.
+[role-based access control](https://weaviate.io/developers/weaviate/configuration/rbac). Artemis needs only the REST
+port; the gRPC port (default 50051) must be reachable from Pyris. Protect both: with TLS or with firewall rules that
+admit only the application servers.
 
 <Callout variant={CalloutVariant.warning}>
 
@@ -405,5 +406,5 @@ upgrade, check the health indicator. A Weaviate upgrade does not trigger a rebui
 | Log: `Global search index check attempt … failed` | Weaviate went down after Artemis started | Check Weaviate; Artemis repeats the check until it succeeds |
 | Artemis does not start, log names Weaviate | Weaviate is not reachable when Artemis starts | Start Weaviate first, or check `http-host`, the ports and the key |
 | `401 Unauthorized` from Weaviate | Wrong `api-key` | Compare it with `AUTHENTICATION_APIKEY_ALLOWED_KEYS` |
-| gRPC errors | Port 50051 blocked, or a proxy without HTTP/2 | Open the port; let the proxy pass gRPC through |
+| gRPC errors in Pyris | Port 50051 blocked, or a proxy without HTTP/2 | Open the port; let the proxy pass gRPC through |
 | Search results stay incomplete for hours | The rebuild is still running, or **Global Search Reconcile** is off | See [Rebuild of the index](#rebuild-of-the-index) |

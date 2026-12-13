@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -26,7 +27,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.MediaType;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.web.client.RestClient;
 import org.testcontainers.weaviate.WeaviateContainer;
 
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
@@ -44,8 +47,11 @@ import de.tum.cit.aet.artemis.globalsearch.repository.SearchableEntitySyncStateR
 import de.tum.cit.aet.artemis.globalsearch.repository.WeaviateOutboxRepository;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityChunker;
 import de.tum.cit.aet.artemis.globalsearch.service.embedding.SearchableEntityEmbeddingClient;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.CollectionConfig;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Property;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.Vectors;
+import de.tum.cit.aet.artemis.globalsearch.service.weaviateclient.WeaviateClient;
 import de.tum.cit.aet.artemis.shared.WeaviateTestContainerFactory;
-import io.weaviate.client6.v1.api.WeaviateClient;
 
 /**
  * Tests the index layout with one vector per chunk against a real Weaviate: the rebuild on a changed signature, writes
@@ -86,7 +92,7 @@ class SearchableEntityMultiVectorWeaviateTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        client = WeaviateClient.connectToLocal(config -> config.host(weaviate.getHost()).port(weaviate.getMappedPort(8080)).grpcPort(weaviate.getMappedPort(50051)));
+        client = newClient();
         when(embeddingClient.isEnabled()).thenReturn(true);
         when(embeddingClient.maxInputsPerRequest()).thenReturn(32);
         when(embeddingClient.embedDocuments(any()))
@@ -103,7 +109,10 @@ class SearchableEntityMultiVectorWeaviateTest {
                 client.collections.delete(PREFIX + name);
             }
         }
-        client.close();
+    }
+
+    private static WeaviateClient newClient() {
+        return new WeaviateClient("http://" + weaviate.getHost() + ":" + weaviate.getMappedPort(8080), null);
     }
 
     private static WeaviateConfigurationProperties properties(String model) {
@@ -216,7 +225,7 @@ class SearchableEntityMultiVectorWeaviateTest {
             if (channelId == 4L) {
                 row.put(SearchableEntitySchema.Properties.RELEASE_DATE, "2026-01-01T00:00:00Z");
             }
-            collection.data.insert(row, object -> object.uuid(WeaviateUuidUtil.deterministicUuid(SearchableEntitySchema.TypeValues.CHANNEL, channelId)));
+            collection.data.insert(WeaviateUuidUtil.deterministicUuid(SearchableEntitySchema.TypeValues.CHANNEL, channelId), row, null);
         }
         WeaviateOutboxRepository outboxRepository = mock(WeaviateOutboxRepository.class);
         var rebuild = new SearchableEntityIndexRebuildService(Optional.of(client), properties("model-a"), catalog("model-a"), new MockEnvironment(), weaviateService,
@@ -268,7 +277,7 @@ class SearchableEntityMultiVectorWeaviateTest {
         var keywordOnly = new WeaviateConfigurationProperties(true, weaviate.getHost(), weaviate.getMappedPort(8080), weaviate.getMappedPort(50051), "http", PREFIX, "none", null,
                 null, null);
         dropCollections();
-        client = WeaviateClient.connectToLocal(config -> config.host(weaviate.getHost()).port(weaviate.getMappedPort(8080)).grpcPort(weaviate.getMappedPort(50051)));
+        client = newClient();
         var keywordService = new WeaviateService(Optional.of(client), keywordOnly, LlmTestCatalog.empty(), new MockEnvironment());
         assertThat(new SearchableEntityIndexRebuildService(Optional.of(client), keywordOnly, LlmTestCatalog.empty(), new MockEnvironment(), keywordService, syncStateRepository,
                 reconcileStateRepository, mock(WeaviateOutboxRepository.class)).ensureIndexMatchesConfiguration()).isTrue();
@@ -284,7 +293,7 @@ class SearchableEntityMultiVectorWeaviateTest {
         // No Artemis index yet: the collection the startup created is already current, and deleting it would only leave a
         // window in which searches and writes fail.
         dropCollections();
-        client = WeaviateClient.connectToLocal(config -> config.host(weaviate.getHost()).port(weaviate.getMappedPort(8080)).grpcPort(weaviate.getMappedPort(50051)));
+        client = newClient();
         useModel("model-a");
         weaviateService.ensureAllCollectionsExist();
         index(exercise(1L, "Sorting", "Bubble sort and merge sort."));
@@ -301,17 +310,15 @@ class SearchableEntityMultiVectorWeaviateTest {
     void anOldSingleVectorCollectionWithoutAVersionCollectionIsRebuilt() throws Exception {
         // An earlier version created the search collection at startup and stopped before it wrote its version collection.
         dropCollections();
-        client = WeaviateClient.connectToLocal(config -> config.host(weaviate.getHost()).port(weaviate.getMappedPort(8080)).grpcPort(weaviate.getMappedPort(50051)));
-        client.collections.create(PREFIX + SearchableEntitySchema.COLLECTION_NAME,
-                config -> config.vectorConfig(io.weaviate.client6.v1.api.collections.VectorConfig.selfProvided()));
+        client = newClient();
+        client.collections.create(PREFIX + SearchableEntitySchema.COLLECTION_NAME, CollectionConfig.of(List.of(), false, false));
+        assertThat(client.collections.getConfig(PREFIX + SearchableEntitySchema.COLLECTION_NAME).orElseThrow().multiVector()).as("the old layout has one vector per row").isFalse();
         useModel("model-a");
 
         assertThat(rebuildService("model-a").ensureIndexMatchesConfiguration()).isTrue();
 
-        var vectors = client.collections.getConfig(PREFIX + SearchableEntitySchema.COLLECTION_NAME).orElseThrow().vectors().values();
-        assertThat(vectors).as("the collection now has one vector per chunk")
-                .anyMatch(vector -> vector.vectorIndex() instanceof io.weaviate.client6.v1.api.collections.vectorindex.Hnsw hnsw && hnsw.multiVector() != null
-                        && hnsw.multiVector().enabled());
+        assertThat(client.collections.getConfig(PREFIX + SearchableEntitySchema.COLLECTION_NAME).orElseThrow().multiVector()).as("the collection now has one vector per chunk")
+                .isTrue();
         index(exercise(1L, "Sorting", "Bubble sort and merge sort."));
         assertThat(stored(1L).orElseThrow().vectors()).isNotEmpty();
     }
@@ -323,27 +330,39 @@ class SearchableEntityMultiVectorWeaviateTest {
         var keywordOnly = new WeaviateConfigurationProperties(true, weaviate.getHost(), weaviate.getMappedPort(8080), weaviate.getMappedPort(50051), "http", PREFIX, "none", null,
                 null, null);
         dropCollections();
-        client = WeaviateClient.connectToLocal(config -> config.host(weaviate.getHost()).port(weaviate.getMappedPort(8080)).grpcPort(weaviate.getMappedPort(50051)));
-        client.collections.create(PREFIX + SearchableEntitySchema.COLLECTION_NAME,
-                config -> config.vectorConfig(io.weaviate.client6.v1.api.collections.VectorConfig.text2vecOpenAi()));
+        client = newClient();
+        createCollectionWithWeaviateVectorizer(PREFIX + SearchableEntitySchema.COLLECTION_NAME);
+        assertThat(client.collections.getConfig(PREFIX + SearchableEntitySchema.COLLECTION_NAME).orElseThrow().selfProvided()).as("the old collection has its own vectorizer")
+                .isFalse();
         var keywordService = new WeaviateService(Optional.of(client), keywordOnly, LlmTestCatalog.empty(), new MockEnvironment());
 
         assertThat(new SearchableEntityIndexRebuildService(Optional.of(client), keywordOnly, LlmTestCatalog.empty(), new MockEnvironment(), keywordService, syncStateRepository,
                 reconcileStateRepository, mock(WeaviateOutboxRepository.class)).ensureIndexMatchesConfiguration()).isTrue();
 
-        var vectors = client.collections.getConfig(PREFIX + SearchableEntitySchema.COLLECTION_NAME).orElseThrow().vectors().values();
-        assertThat(vectors).as("the collection was recreated with vectors provided by Artemis")
-                .allMatch(vector -> vector instanceof io.weaviate.client6.v1.api.collections.vectorizers.SelfProvidedVectorizer);
+        assertThat(client.collections.getConfig(PREFIX + SearchableEntitySchema.COLLECTION_NAME).orElseThrow().selfProvided())
+                .as("the collection was recreated with vectors provided by Artemis").isTrue();
+    }
+
+    /**
+     * Creates a collection as earlier versions of Artemis did, with the {@code text2vec-openai} module of Weaviate as its
+     * vectorizer. The client of Artemis only creates collections whose vectors the writer provides, so this request goes
+     * to the schema API of Weaviate directly.
+     */
+    private static void createCollectionWithWeaviateVectorizer(String collectionName) {
+        Map<String, Object> vector = Map.of("vectorizer", Map.of("text2vec-openai", Map.of()), "vectorIndexType", "hnsw");
+        Map<String, Object> schema = Map.of("class", collectionName, "vectorConfig", Map.of(Vectors.DEFAULT_NAME, vector));
+        RestClient.create("http://" + weaviate.getHost() + ":" + weaviate.getMappedPort(8080)).post().uri("/v1/schema").contentType(MediaType.APPLICATION_JSON).body(schema)
+                .retrieve().toBodilessEntity();
     }
 
     @Test
     void aRebuildAlsoReplacesTheIndexOfAnInstallationFromBeforeSignatures() throws Exception {
         // The first layout: an Exercises collection and a version object without a signature.
         dropCollections();
-        client = WeaviateClient.connectToLocal(config -> config.host(weaviate.getHost()).port(weaviate.getMappedPort(8080)).grpcPort(weaviate.getMappedPort(50051)));
-        client.collections.create(PREFIX + SearchableEntityIndexRebuildService.LEGACY_EXERCISES_COLLECTION);
+        client = newClient();
+        client.collections.create(PREFIX + SearchableEntityIndexRebuildService.LEGACY_EXERCISES_COLLECTION, CollectionConfig.of(List.of(), false, false));
         client.collections.create(PREFIX + SearchableEntityIndexRebuildService.VERSION_COLLECTION_BASE_NAME,
-                config -> config.properties(io.weaviate.client6.v1.api.collections.Property.integer(SearchableEntityIndexRebuildService.SCHEMA_VERSION_PROPERTY)));
+                CollectionConfig.of(List.of(Property.of(SearchableEntityIndexRebuildService.SCHEMA_VERSION_PROPERTY, "int")), false, false));
         useModel("model-a");
 
         assertThat(rebuildService("model-a").ensureIndexMatchesConfiguration()).isTrue();
@@ -395,19 +414,22 @@ class SearchableEntityMultiVectorWeaviateTest {
         index(exercise);
         // Mark the stored row as written by an older chunker version.
         String uuid = WeaviateUuidUtil.deterministicUuid(SearchableEntitySchema.TypeValues.EXERCISE, 1L);
-        weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME).data.update(uuid,
-                update -> update.properties(Map.of(SearchableEntitySchema.Properties.CHUNKER_VERSION, SearchableEntityChunker.CHUNKER_VERSION - 1)));
+        var collection = weaviateService.getCollection(SearchableEntitySchema.COLLECTION_NAME);
+        var storedObject = collection.query.fetchObjectById(uuid, query -> query.includeVector()).orElseThrow();
+        Map<String, Object> olderProperties = new HashMap<>(storedObject.properties());
+        olderProperties.put(SearchableEntitySchema.Properties.CHUNKER_VERSION, SearchableEntityChunker.CHUNKER_VERSION - 1);
+        collection.data.replace(uuid, olderProperties, storedObject.vectors());
         clearInvocations(embeddingClient);
 
         index(exercise);
 
         ArgumentCaptor<List<String>> embedded = ArgumentCaptor.captor();
-        verify(embeddingClient, org.mockito.Mockito.atLeastOnce()).embedDocuments(embedded.capture());
+        verify(embeddingClient, atLeastOnce()).embedDocuments(embedded.capture());
         assertThat(embedded.getAllValues().stream().mapToInt(List::size).sum()).isEqualTo(SearchableEntityChunker.chunk(exercise).size());
     }
 
     @Test
-    void writeRefusesARowWithAChunkThatHasNoVector() {
+    void writeRefusesARowWithAChunkThatHasNoVector() throws Exception {
         var vectorWriter = new SearchableEntityVectorWriter(weaviateService, embeddingClient);
         var row = vectorWriter.prepare(SearchableEntitySchema.TypeValues.EXERCISE, 3L, exercise(3L, "Graphs", "Breadth first search."));
 
