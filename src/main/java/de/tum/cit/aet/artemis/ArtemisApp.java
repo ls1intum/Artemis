@@ -48,7 +48,7 @@ public class ArtemisApp {
 
     private static final Logger log = LoggerFactory.getLogger(ArtemisApp.class);
 
-    private static final String SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY = "net.shibboleth.shared.codec.base64.sanitizeWhitespace";
+    public static final String SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY = "net.shibboleth.shared.codec.base64.sanitizeWhitespace";
 
     private final Environment env;
 
@@ -94,7 +94,7 @@ public class ArtemisApp {
      * of many identity providers no longer load. Shibboleth reads this property once, when its codec class is loaded, which is
      * why it is set before the application context starts. An operator can still set it to false explicitly.
      */
-    private static void acceptWhitespaceInSaml2Base64() {
+    public static void acceptWhitespaceInSaml2Base64() {
         if (System.getProperty(SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY) == null) {
             System.setProperty(SAML2_BASE64_SANITIZE_WHITESPACE_PROPERTY, "true");
         }
