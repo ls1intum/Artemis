@@ -39,7 +39,8 @@
                 "exerciseNotSelected": "Select an exercise from the list or clear the field.",
                 "meetingLinkInvalid": "Please enter a link that starts with http:// or https://.",
                 "resultRequired": "A saved result can be changed but not removed.",
-                "assessedBeforePresentation": "A presentation can only be assessed once it has taken place. Remove the result or change the date."
+                "assessedBeforePresentation": "A presentation can only be assessed once it has taken place. Remove the result or change the date.",
+                "savedResultBeforePresentation": "A presentation can only be assessed once it has taken place. Its saved result cannot be removed, so change the date to when it took place."
             },
             "gradingMethod": {
                 "label": "Grading method",

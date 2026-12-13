@@ -422,7 +422,7 @@ describe('PresentationAssessmentInstanceFormDialogComponent', () => {
             component.editForm.controls.resultPoints.setValue(15);
             fixture.detectChanges();
 
-            expect(notYetHeldMessage()).not.toBeNull();
+            expect(notYetHeldMessage()!.textContent).toContain('artemisApp.presentationAssessment.validation.assessedBeforePresentation');
             expect(saveButton().disabled).toBe(true);
             submit();
             expect(saved).not.toHaveBeenCalled();
@@ -468,7 +468,7 @@ describe('PresentationAssessmentInstanceFormDialogComponent', () => {
             component.editForm.controls.presentationDate.setValue(tomorrow);
             fixture.detectChanges();
 
-            expect(notYetHeldMessage()).not.toBeNull();
+            expect(notYetHeldMessage()!.textContent).toContain('artemisApp.presentationAssessment.validation.savedResultBeforePresentation');
             expect(saveButton().disabled).toBe(true);
         });
 

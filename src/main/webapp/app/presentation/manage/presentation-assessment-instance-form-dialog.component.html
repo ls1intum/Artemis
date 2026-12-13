@@ -151,7 +151,13 @@
 
     @if (assessedBeforePresentation()) {
         <tumaet-ui-message severity="error" data-testid="presentation-instance-not-yet-held">
-            <span jhiTranslate="artemisApp.presentationAssessment.validation.assessedBeforePresentation"></span>
+            <span
+                [jhiTranslate]="
+                    hasSavedResult()
+                        ? 'artemisApp.presentationAssessment.validation.savedResultBeforePresentation'
+                        : 'artemisApp.presentationAssessment.validation.assessedBeforePresentation'
+                "
+            ></span>
         </tumaet-ui-message>
     }
 

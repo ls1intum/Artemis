@@ -214,6 +214,11 @@ export class PresentationAssessmentInstanceFormDialogComponent {
         const value = this.editForm.getRawValue();
         return !!value.presentationDate && combinePresentationDate(value.presentationDate, value.presentationTime).isAfter(dayjs()) && this.hasResult();
     });
+    /** A saved result can be changed but not removed, so only the date can resolve an assessment before the presentation. */
+    protected readonly hasSavedResult = computed(() => {
+        const instance = this.instance();
+        return isSet(instance?.resultPoints) || isSet(instance?.passed) || isSet(instance?.rubricScore);
+    });
 
     constructor() {
         this.editForm.controls.mode.valueChanges.pipe(pairwise(), takeUntilDestroyed()).subscribe(([previousMode, mode]) => {
