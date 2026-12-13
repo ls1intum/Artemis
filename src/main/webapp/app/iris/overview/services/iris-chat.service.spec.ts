@@ -1689,6 +1689,17 @@ describe('IrisChatService', () => {
             }
         });
 
+        it('should not start a session after the consent was saved where no chat is open, such as on the settings page', () => {
+            service['contextService'].reset();
+            // starting a session without a page context throws "Page context not set" inside the subscriber, where RxJS reports it asynchronously
+            const startSpy = vi.spyOn(service as any, 'start');
+
+            service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
+
+            expect(userMock.updateLLMSelectionDecision).toHaveBeenCalledWith(LLMSelectionDecision.CLOUD_AI);
+            expect(startSpy).not.toHaveBeenCalled();
+        });
+
         it('should emit llmOptedOut$ once after NO_AI is persisted successfully', () => {
             let emissions = 0;
             service.llmOptedOut$.subscribe(() => emissions++);
