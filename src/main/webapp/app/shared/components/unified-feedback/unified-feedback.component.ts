@@ -126,6 +126,7 @@ export class UnifiedFeedbackComponent {
     /** Assessment card presentation; other feedback views keep their existing layout. */
     assessmentLayout = input(false);
 
+    /** Shows the editing controls. Set it only together with {@link assessmentLayout}, because only that header has the title, points and delete controls. */
     editable = input<boolean>(false);
     readOnly = input<boolean>(false);
     highlightDifferences = input<boolean>(false);
@@ -276,7 +277,6 @@ export class UnifiedFeedbackComponent {
     readonly dismissTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedback'));
     readonly dismissConfirmTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedbackConfirmation'));
     readonly pointsAriaLabel = computed(() => this.artemisTranslatePipe.transform('artemisApp.exercise.score'));
-    readonly feedbackDetailAriaLabel = computed(() => this.artemisTranslatePipe.transform('artemisApp.assessment.feedback'));
     /**
      * A plain method, not a computed: consumers (drag-and-drop rubric assignment, the rubric dropdown) mutate
      * `feedback().gradingInstruction` in place rather than replacing the feedback object, so a computed signal

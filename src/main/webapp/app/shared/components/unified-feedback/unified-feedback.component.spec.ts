@@ -443,6 +443,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should infer type from feedbackCredits when editable, ignoring the points input', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('points', 5); // must be ignored in editable mode
         component.feedbackCredits.set(-2);
@@ -457,6 +458,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should expose a stripped display title and mark an accepted suggestion as adapted on title edit', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackTitle.set('FeedbackSuggestion:accepted:Missing null check');
         fixture.detectChanges();
@@ -467,6 +469,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should mark an accepted suggestion as adapted when only the description is edited', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackTitle.set(`${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Missing null check`);
         fixture.detectChanges();
@@ -478,6 +481,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should mark an accepted suggestion as adapted when only the score is edited', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackTitle.set(`${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Missing null check`);
         fixture.detectChanges();
@@ -489,6 +493,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should not touch a non-suggestion title when editing', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackTitle.set('Encapsulation broken');
         fixture.detectChanges();
@@ -669,6 +674,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should stay adapted once already adapted, even if a later edit happens to match the original wording', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackTitle.set(`${FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER}Missing null check`);
         fixture.detectChanges();
@@ -679,6 +685,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should feed the live feedbackTitle into the suggestion badge, reflecting the adapted state within the same session (regression test for the pre-fix object-identity staleness bug)', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('feedback', { text: `${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Missing null check` } as any);
         component.feedbackTitle.set(`${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Missing null check`);
@@ -695,6 +702,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should not add a prefix when editing a plain (non-suggestion) title', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackTitle.set(undefined);
         fixture.detectChanges();
@@ -705,6 +713,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should expose the auto-derived label as a placeholder for the title input', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(2);
         fixture.detectChanges();
@@ -712,6 +721,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should allow dismissal without confirmation only when credits are 0, detail text is empty, and title is empty', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(0);
         component.feedbackDetail.set('');
@@ -734,6 +744,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should treat undefined feedbackCredits as 0 when checking dismissal without confirmation', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(undefined as unknown as number);
         component.feedbackDetail.set('');
@@ -742,6 +753,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should require confirmation to dismiss a zero-credit grading-instruction feedback even without free-form text', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('feedback', { gradingInstruction: { id: 1, credits: 0, feedback: 'Rubric text' } } as Feedback);
         component.feedbackCredits.set(0);
@@ -752,6 +764,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should require confirmation to dismiss a persisted zero-credit feedback even without free-form text', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('feedback', { id: 1 } as Feedback);
         component.feedbackCredits.set(0);
@@ -762,6 +775,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should not mark the detail as missing for unreferenced rubric-only feedback with no free-form comment', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('feedback', { gradingInstruction: { id: 1, credits: 1, feedback: 'Rubric text' } } as Feedback);
         component.feedbackDetail.set('');
@@ -770,6 +784,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should mark the detail as missing for unreferenced feedback with no grading instruction and no free-form comment', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('feedback', {} as Feedback);
         component.feedbackDetail.set('');
@@ -778,6 +793,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should reflect a grading instruction assigned in place after render, not just on a new feedback object', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         const feedback = {} as Feedback;
         fixture.componentRef.setInput('feedback', feedback);
@@ -987,6 +1003,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should render the AI suggestion badge inside a footer when feedback.text carries a suggestion prefix and editable is true', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('feedback', { text: `${FEEDBACK_SUGGESTION_IDENTIFIER}Missing null check` } as any);
         fixture.detectChanges();

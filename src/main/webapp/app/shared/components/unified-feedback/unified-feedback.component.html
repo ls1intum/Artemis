@@ -53,7 +53,7 @@
             }
 
             @if (editable()) {
-                @if (assessmentLayout() && !readOnly() && selectionService.hasArmedInstruction()) {
+                @if (!readOnly() && selectionService.hasArmedInstruction()) {
                     <button
                         class="assessment-apply-instruction"
                         tumAetUiButton
@@ -67,15 +67,13 @@
                         <span>{{ 'artemisApp.exercise.applyArmedInstruction' | artemisTranslate }}</span>
                     </button>
                 }
-                @if (assessmentLayout() && instruction) {
+                @if (instruction) {
                     <div class="unified-feedback-assessment-criterion">
                         <span class="unified-feedback-section-label">{{ 'artemisApp.assessment.detail.instruction' | artemisTranslate }}</span>
                         <div class="markdown-preview [&_p]:m-0" [jhiMarkdown]="instruction.instructionDescription"></div>
                     </div>
                 }
-                @if (assessmentLayout()) {
-                    <label class="unified-feedback-section-label" [for]="detailInputId">{{ 'artemisApp.assessment.detail.feedback' | artemisTranslate }}</label>
-                }
+                <label class="unified-feedback-section-label" [for]="detailInputId">{{ 'artemisApp.assessment.detail.feedback' | artemisTranslate }}</label>
                 @if (gradingInstructionText()) {
                     <div class="unified-feedback-rubric-label">
                         <span>{{ gradingInstructionText() }}</span>
@@ -97,7 +95,6 @@
                         (input)="onDetailInput()"
                         [disabled]="readOnly()"
                         [placeholder]="detailPlaceholder()"
-                        [attr.aria-label]="assessmentLayout() ? null : feedbackDetailAriaLabel()"
                     ></textarea>
                 </div>
                 @if (correctionStatusLabel()) {
