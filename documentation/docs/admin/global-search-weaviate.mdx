@@ -51,7 +51,10 @@ If the embedding API cannot be reached within 3 seconds or does not answer withi
 
 ## Provision Weaviate
 
-Use **Weaviate 1.37 or newer** (tested with 1.37.2 and 1.40.12). Artemis connects over REST and gRPC.
+Use a Weaviate version that Weaviate still maintains: the latest three minor versions, currently 1.39 to 1.41
+([support policy](https://docs.weaviate.io/weaviate/roadmap)). Artemis is tested with 1.39.18, 1.40.12 and 1.41.3 and
+connects over REST and gRPC. When you upgrade, go one minor version at a time, each to its latest patch release, as
+the [upgrade guide](https://docs.weaviate.io/deploy/migration) recommends.
 
 ### Docker Compose
 
@@ -61,7 +64,7 @@ The repository ships `deployment/docker/weaviate.yml`. It works for both modes. 
 docker compose --env-file .env -f deployment/docker/weaviate.yml up -d
 ```
 
-The image is pinned to **Weaviate 1.40.12**. REST is on port **8001**, gRPC on port **50051**. Data is stored in the
+The image is pinned to **Weaviate 1.41.3**. REST is on port **8001**, gRPC on port **50051**. Data is stored in the
 Docker volume `artemis-weaviate`.
 
 #### Production: disable anonymous access
