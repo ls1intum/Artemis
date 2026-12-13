@@ -99,7 +99,7 @@
         "stylelint-config-standard": "41.1.0",
         "tailwindcss": "catalog:",
         "ts-morph": "28.0.0",
-        "tsrs": "7.1.0-rc.3",
+        "tsrs": "7.1.0-rc.4",
         "typescript": "catalog:",
         "vitest": "catalog:",
         "vitest-canvas-mock": "1.2.0",

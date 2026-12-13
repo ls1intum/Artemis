@@ -793,15 +793,19 @@ Four tools check the client, and `package.json` has a command for each:
 
 - Prettier formats the code (`pnpm run prettier:write`).
 - [Oxlint](https://oxc.rs/docs/guide/usage/linter) lints the TypeScript and JavaScript, configured in `oxlint.config.mts`. Type-aware rules
-  such as `typescript/no-floating-promises` get their type information from tsrs, a port of the TypeScript compiler. The angular-eslint
-  rules and the rules in `config/eslint/rules/` run as JavaScript plugins through Oxlint's ESLint-compatible plugin API.
+  such as `typescript/no-floating-promises` get their type information from tsrs, a port of the TypeScript compiler. tsrs checks each
+  file in the nearest `tsconfig.json` that contains it: the root one for the application, `src/tsconfig.json` (the test settings) for
+  the specs. The angular-eslint rules and the rules in `config/eslint/rules/` run as JavaScript plugins through Oxlint's
+  ESLint-compatible plugin API.
 - ESLint lints the Angular templates, the `.html` files and the inline `template:` strings of components, configured in
   `eslint.config.mjs`. Oxlint cannot parse Angular templates.
 - The type check (`pnpm run type-check:client`, also part of `pnpm run compile:tests`) checks the application, its tests and the sources
   of TUM AET UI. On the same TypeScript program it runs `@angular-eslint/no-uncalled-signals` and
   `@angular-eslint/reactive-context-must-read-signal`, ported to `supporting_scripts/client/type-check/signal-checks.mjs`: a JavaScript
   plugin of Oxlint gets no type information, and building the program a second time in a linter would cost more than the rest of the
-  lint together.
+  lint together. To suppress one of their findings, put
+  `// signal-checks-disable-next-line @angular-eslint/no-uncalled-signals -- <reason>` on the line above; Oxlint would report an
+  `eslint-disable` comment for these rules as unused.
 
 `pnpm run lint` runs Oxlint and ESLint; `pnpm run lint:fix` applies their fixes. Oxlint honours `eslint-disable` comments, and it fails
 on a disable comment that suppresses nothing. A new rule for TypeScript goes into `oxlint.config.mts`; a local one is tested with

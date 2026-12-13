@@ -148,3 +148,24 @@ effect(() => {
         assert.deepEqual(findings, ['4:19 reactive-context-must-read-signal']);
     });
 });
+
+describe('reactive context callee', () => {
+    it('sees through parentheses around the callee, as the original does on the ESLint tree', () => {
+        assert.deepEqual(check(`${header}const a = (computed)(() => 1);\n`), ['2:11 reactive-context-must-read-signal']);
+    });
+});
+
+describe('signal-checks-disable-next-line', () => {
+    it('suppresses the named rule on the next line and reports a comment that suppresses nothing', () => {
+        const findings = check(`${header}
+const open = signal(false);
+// signal-checks-disable-next-line @angular-eslint/no-uncalled-signals -- the reason
+const a = open ? 1 : 0;
+// signal-checks-disable-next-line @angular-eslint/reactive-context-must-read-signal
+const b = open ? 1 : 0;
+// signal-checks-disable-next-line @angular-eslint/no-uncalled-signals, @angular-eslint/reactive-context-must-read-signal
+const c = computed(() => (open ? 1 : 0));
+`);
+        assert.deepEqual(findings, ['7:11 no-uncalled-signals', '6:1 unused-disable-directive']);
+    });
+});

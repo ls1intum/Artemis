@@ -3,8 +3,15 @@
  *
  * They are ports of `@angular-eslint/no-uncalled-signals` and `@angular-eslint/reactive-context-must-read-signal` (angular-eslint
  * 22.8.0) from ESLint's syntax tree to TypeScript's. Running them on the program that the type check builds anyway costs well
- * under a second, while running them in a linter means building that program a second time. Both report exactly what the
- * originals report; signal-checks.test.mjs holds the cases.
+ * under a second, while running them in a linter means building that program a second time. Both report what the originals
+ * report; signal-checks.spec.mjs holds the cases.
+ *
+ * A finding is suppressed by a comment on the line above it, with the rule names and a reason:
+ *
+ *   // signal-checks-disable-next-line @angular-eslint/no-uncalled-signals -- the reason
+ *
+ * `eslint-disable` comments cannot be used: Oxlint does not run these rules and reports such a comment as unused. A
+ * `signal-checks-disable-next-line` comment that suppresses nothing is reported, as Oxlint does for its own directives.
  */
 import ts from 'typescript';
 
@@ -186,7 +193,7 @@ export function checkSignals(program, sourceFile) {
                 analyseCallLike(node.expression, node.arguments, analysis);
             }
         }
-        const callee = node.expression;
+        const callee = unwrap(node.expression);
         if (callee.kind !== SK.Identifier || !Object.hasOwn(REACTIVE_CONTEXTS, callee.text)) {
             return;
         }
@@ -333,5 +340,45 @@ export function checkSignals(program, sourceFile) {
     }
 
     visit(sourceFile);
-    return findings;
+    return applyDisableDirectives(sourceFile, findings);
+}
+
+const DISABLE_DIRECTIVE = /\/\/\s*signal-checks-disable-next-line\s+([^\n]*?)(?:\s+--[^\n]*)?$/gm;
+
+export const UNUSED_DISABLE_DIRECTIVE = {
+    rule: 'unused-disable-directive',
+    message: 'Unused signal-checks-disable-next-line directive (no problems were reported).',
+};
+
+/**
+ * Drops the findings that a `signal-checks-disable-next-line` comment on the line above names, and reports the comments that drop
+ * nothing.
+ *
+ * @param {ts.SourceFile} sourceFile the checked file
+ * @param {{ rule: string, message: string, start: number }[]} findings the findings in the file
+ * @returns {{ rule: string, message: string, start: number }[]} the findings that remain
+ */
+function applyDisableDirectives(sourceFile, findings) {
+    const text = sourceFile.text;
+    if (!text.includes('signal-checks-disable-next-line')) {
+        return findings;
+    }
+    const directives = [];
+    for (const match of text.matchAll(DISABLE_DIRECTIVE)) {
+        const line = sourceFile.getLineAndCharacterOfPosition(match.index).line;
+        const rules = new Set(match[1].split(/[\s,]+/).filter(Boolean));
+        directives.push({ line: line + 1, rules, start: match.index, used: false });
+    }
+    const remaining = findings.filter((finding) => {
+        const line = sourceFile.getLineAndCharacterOfPosition(finding.start).line;
+        const directive = directives.find((candidate) => candidate.line === line && candidate.rules.has(`@angular-eslint/${finding.rule}`));
+        if (directive) {
+            directive.used = true;
+        }
+        return !directive;
+    });
+    for (const directive of directives.filter((candidate) => !candidate.used)) {
+        remaining.push({ rule: UNUSED_DISABLE_DIRECTIVE.rule, message: UNUSED_DISABLE_DIRECTIVE.message, start: directive.start });
+    }
+    return remaining;
 }

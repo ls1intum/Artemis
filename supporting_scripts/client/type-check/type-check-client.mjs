@@ -10,7 +10,7 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import ts from 'typescript';
-import { checkSignals } from './signal-checks.mjs';
+import { checkSignals, UNUSED_DISABLE_DIRECTIVE } from './signal-checks.mjs';
 
 const DEFAULT_PROJECT = 'config/client/tsconfig.check.json';
 
@@ -45,7 +45,7 @@ export function typeCheck(project) {
                 file: sourceFile,
                 start: finding.start,
                 length: 1,
-                messageText: `${finding.message} (@angular-eslint/${finding.rule})`,
+                messageText: finding.rule === UNUSED_DISABLE_DIRECTIVE.rule ? finding.message : `${finding.message} (@angular-eslint/${finding.rule})`,
                 source: 'signal-checks',
             });
         }
