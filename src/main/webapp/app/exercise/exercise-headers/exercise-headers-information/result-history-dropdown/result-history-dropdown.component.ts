@@ -247,7 +247,7 @@ export class ResultHistoryDropdownComponent {
             if (result.successful === undefined) {
                 return this.translateService.instant('artemisApp.result.resultString.automaticAIFeedbackInProgress');
             }
-            if (this.exercise().type === ExerciseType.PROGRAMMING && result.successful === true && !Number.isFinite(result.score)) {
+            if (this.exercise().type === ExerciseType.PROGRAMMING && result.successful === true) {
                 return this.translateService.instant('artemisApp.result.resultString.automaticAIFeedbackSuccessful');
             }
         }

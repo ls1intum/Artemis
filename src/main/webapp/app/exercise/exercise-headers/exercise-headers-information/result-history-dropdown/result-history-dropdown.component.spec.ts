@@ -257,6 +257,16 @@ describe('ResultHistoryDropdownComponent', () => {
             expect(component.getResultFeedbackMessage(result)).toBe('Feedback');
         });
 
+        it('shows feedback for a 40% Athena score after an 80% CI result for the same submission', () => {
+            const ci = createResult(1, 80);
+            ci.assessmentType = AssessmentType.AUTOMATIC;
+            const athena: Result = { id: 2, score: 40, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true, submission: ci.submission };
+            fixture.componentRef.setInput('sortedHistoryResults', [athena, ci]);
+
+            expect(component.getResultFeedbackMessage(athena)).toBe('Feedback');
+            expect(component.shouldShowResultScore(athena)).toBe(true);
+        });
+
         it('compares programming grade progress to the previous official result', () => {
             fixture.componentRef.setInput('exercise', { type: ExerciseType.PROGRAMMING });
             const earlierGrade = createResult(1, 30);
