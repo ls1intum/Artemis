@@ -4,6 +4,7 @@ import { Observable, tap } from 'rxjs';
 import { AccountService } from 'app/core/auth/account.service';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { StudentExamDTO, StudentExamOrDTO } from 'app/exam/shared/entities/student-exam-dto.model';
+import { connectExercisesToExam } from 'app/exam/shared/connect-exercises-to-exam.util';
 
 type EntityResponseType = HttpResponse<StudentExamDTO>;
 
@@ -21,9 +22,15 @@ export class StudentExamService {
      * @param studentExamId The id of the student exam to get.
      */
     find(courseId: number, examId: number, studentExamId: number): Observable<HttpResponse<StudentExamWithGradeDTO>> {
-        return this.http
-            .get<StudentExamWithGradeDTO>(`${this.resourceUrl}/${courseId}/exams/${examId}/student-exams/${studentExamId}`, { observe: 'response' })
-            .pipe(tap((res: HttpResponse<StudentExamWithGradeDTO>) => this.processStudentExam(res?.body?.studentExam)));
+        return this.http.get<StudentExamWithGradeDTO>(`${this.resourceUrl}/${courseId}/exams/${examId}/student-exams/${studentExamId}`, { observe: 'response' }).pipe(
+            tap((res: HttpResponse<StudentExamWithGradeDTO>) => {
+                const studentExam = res?.body?.studentExam;
+                this.processStudentExam(studentExam);
+                if (studentExam) {
+                    connectExercisesToExam(studentExam);
+                }
+            }),
+        );
     }
 
     /**
