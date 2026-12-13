@@ -86,7 +86,6 @@
         "cross-env": "catalog:",
         "esbuild": "0.28.2",
         "eslint": "catalog:",
-        "eslint-plugin-prettier": "5.5.7",
         "eslint-plugin-storybook": "catalog:",
         "husky": "9.1.7",
         "jsdom": "catalog:",
