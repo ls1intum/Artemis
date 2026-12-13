@@ -114,7 +114,8 @@ public class ExamAccessService {
         }
         Exam exam = examExercise.getExam();
         if (!staffView) {
-            checkExamContentReleasedToOwnerElseThrow(exam, studentParticipation);
+            // also withholds the content from an attempt that was handed in or whose time is over until the summary is published, like the conduction
+            checkExamContentReleasedToOwnerElseThrow(examExercise, studentParticipation);
         }
 
         if (!examDateService.isExerciseWorkingPeriodOver(examExercise, studentParticipation)) {
@@ -432,14 +433,18 @@ public class ExamAccessService {
     }
 
     /**
-     * Checks that the example solutions of an exam are not read by a student whose own working time is still running, as with an individual extension.
+     * Checks that the example solutions of an exam are not read by a student whose own working time is still running, as with an individual extension. The grace period counts
+     * as working time, because answers can still be handed in during it.
      */
     private void checkOwnWorkingTimeOverElseThrow(Exam exam, User user) {
         if (!exam.getExamMode().isReal()) {
             return;
         }
-        boolean stillWriting = studentExamRepository.findByExamIdAndUserId(exam.getId(), user.getId())
-                .filter(studentExam -> !studentExam.isTestRun() && !Boolean.TRUE.equals(studentExam.isEnded())).isPresent();
+        ZonedDateTime now = ZonedDateTime.now();
+        boolean stillWriting = studentExamRepository.findByExamIdAndUserId(exam.getId(), user.getId()).filter(studentExam -> !studentExam.isTestRun()).map(studentExam -> {
+            ZonedDateTime end = studentExam.getWorkingTime() == null ? null : studentExam.getIndividualEndDateWithGracePeriod();
+            return end != null && !now.isAfter(end);
+        }).orElse(false);
         if (stillWriting) {
             throw new AccessForbiddenException("Example solution for exam is not published yet!");
         }

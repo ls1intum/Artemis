@@ -918,6 +918,12 @@ class ExerciseIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         studentExam.setWorkingTime((int) Duration.between(exam.getStartDate(), now.plusHours(1)).getSeconds());
         studentExamRepository.save(studentExam);
         request.get("/api/exercise/exercises/" + exercise.getId() + "/example-solution", HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
+        // answers can still be handed in during the grace period, so it counts as working time
+        exam.setGracePeriod(600);
+        examRepository.save(exam);
+        studentExam.setWorkingTime((int) Duration.between(exam.getStartDate(), now.minusMinutes(1)).getSeconds());
+        studentExamRepository.save(studentExam);
+        request.get("/api/exercise/exercises/" + exercise.getId() + "/example-solution", HttpStatus.FORBIDDEN, ExerciseResponseDTO.class);
         // the exam started two hours ago, so with this working time the attempt is over
         studentExam.setWorkingTime(30);
         studentExamRepository.save(studentExam);
