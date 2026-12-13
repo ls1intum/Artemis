@@ -654,9 +654,11 @@ class Lti13ServiceTest {
 
     @ParameterizedTest
     // feedback of tests shown after the due date hidden in the views | assessment type | assessment due date passed | comment
+    // the feedback of the assessor is part of the comment also before the assessment due date, since the comment is not sent again at that date
     @CsvSource(delimiter = '|', value = { "true|AUTOMATIC|true|Good job. Not so good", "false|AUTOMATIC|true|Good job. Not so good. Shown after the due date",
-            "true|SEMI_AUTOMATIC|true|Good job. Not so good", "false|SEMI_AUTOMATIC|true|Good job. Not so good. Shown after the due date", "true|SEMI_AUTOMATIC|false|Good job",
-            "false|SEMI_AUTOMATIC|false|Good job. Shown after the due date", "false|AUTOMATIC|false|Good job. Not so good. Shown after the due date" })
+            "true|SEMI_AUTOMATIC|true|Good job. Not so good", "false|SEMI_AUTOMATIC|true|Good job. Not so good. Shown after the due date",
+            "true|SEMI_AUTOMATIC|false|Good job. Not so good", "false|SEMI_AUTOMATIC|false|Good job. Not so good. Shown after the due date",
+            "false|AUTOMATIC|false|Good job. Not so good. Shown after the due date" })
     void onNewResult(boolean afterDueDateFeedbackHidden, AssessmentType assessmentType, boolean assessmentDueDatePassed, String expectedComment) throws JacksonException {
         Result result = new Result();
         double scoreGiven = 60D;
@@ -679,7 +681,7 @@ class Lti13ServiceTest {
         LtiResourceLaunch launch = state.ltiResourceLaunch;
         User user = state.user();
         Exercise exercise = state.exercise();
-        // the views decide when the feedback of tests shown after the due date becomes visible; the assessment due date decides for the feedback of assessors
+        // the views decide when the feedback of tests shown after the due date becomes visible
         exercise.setDueDate(ZonedDateTime.now().minusDays(1));
         exercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(assessmentDueDatePassed ? -1 : 1));
         StudentParticipation participation = state.participation();

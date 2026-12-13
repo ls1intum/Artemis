@@ -39,9 +39,7 @@ import tools.jackson.core.JacksonException;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
-import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
-import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -339,14 +337,13 @@ public class Lti13Service {
             programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result.get(), programmingExercise, false);
         }
 
-        // The comment is shown to the learner, so it holds what the learner may read in Artemis, decided by the rules of the views of a course exercise: no feedback of tests
-        // that are never shown, none of tests that are shown after the due date while they are hidden, and none of the assessor before the assessment due date. The comment of
-        // an exam exercise has no feedback of tests that are shown after the due date. The score is sent in any case.
-        AssessmentType assessmentType = result.get().getAssessmentType();
-        boolean hideAfterDueDateFeedback = exercise.isExamExercise() || exerciseDateService.isAfterDueDateFeedbackHidden(participation, assessmentType);
-        boolean hideAssessorFeedback = ExerciseDateService.isAssessorFeedbackHidden(exercise, assessmentType);
-        String concatenatedFeedbacks = result.get().getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && !(hideAfterDueDateFeedback && feedback.isAfterDueDate())
-                && !(hideAssessorFeedback && feedback.getType() != FeedbackType.AUTOMATIC)).map(Feedback::getDetailText).collect(Collectors.joining(". "));
+        // The comment is shown to the learner, so it holds no feedback of tests that the learner cannot read in Artemis, decided by the rules of the views of a course
+        // exercise: none of tests that are never shown, and none of tests that are shown after the due date while they are hidden. The comment of an exam exercise has no
+        // feedback of tests that are shown after the due date. The feedback of assessors is sent with the score: the comment is sent only when a result is created or
+        // assessed, so it would never reach the platform if it were held back until the assessment due date.
+        boolean hideAfterDueDateFeedback = exercise.isExamExercise() || exerciseDateService.isAfterDueDateFeedbackHidden(participation, result.get().getAssessmentType());
+        String concatenatedFeedbacks = result.get().getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && !(hideAfterDueDateFeedback && feedback.isAfterDueDate()))
+                .map(Feedback::getDetailText).collect(Collectors.joining(". "));
         Double score = result.get().getScore();
 
         launches.forEach(launch -> {
