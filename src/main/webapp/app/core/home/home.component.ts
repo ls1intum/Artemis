@@ -356,7 +356,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
                     this.externalIdpName.set(resolvedIdpName);
 
                     this.currentStage.set(2);
-                    this.authenticationError.set(false);
+                    this.clearAuthenticationErrors();
                     this.mainElementFocused = false;
                 },
                 error: () => {
@@ -364,9 +364,18 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
                     this.loginMethod.set('PASSWORD');
                     this.externalIdpName.set(null);
                     this.currentStage.set(2);
+                    this.clearAuthenticationErrors();
                     this.mainElementFocused = false;
                 },
             });
+    }
+
+    /**
+     * A new sign-in starts without the error of the previous attempt, which may have been for another account.
+     */
+    private clearAuthenticationErrors() {
+        this.authenticationError.set(false);
+        this.authenticationUnavailable.set(false);
     }
 
     /**
