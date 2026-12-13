@@ -172,6 +172,24 @@ describe('ParticipationWebsocketService', () => {
         expect(participationWebsocketService.participationSubscriptionTypes.size).toBe(0);
     });
 
+    it('should not replay a result cached before the topic of an exercise was closed', () => {
+        const activeExercise = new ProgrammingExercise(undefined, undefined);
+        activeExercise.id = exercise2.id;
+        activeExercise.dueDate = dayjs().add(1, 'day');
+        const first = participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, activeExercise).subscribe();
+        participationWebsocketService.resultObservables.get(participation2.id!)!.next(newRatedResult);
+        first.unsubscribe();
+
+        // results that arrive while the topic is closed are missed, so the cached one is outdated when the page is opened again
+        const received: (Result | undefined)[] = [];
+        const second = participationWebsocketService
+            .subscribeForLatestResultOfParticipation(participation2.id!, false, activeExercise)
+            .subscribe((result) => received.push(result));
+
+        expect(received).toEqual([undefined]);
+        second.unsubscribe();
+    });
+
     it('should close the topic of an exercise on unsubscribe before the due date when nobody observes its participation', () => {
         const activeExercise = new ProgrammingExercise(undefined, undefined);
         activeExercise.id = exercise2.id;

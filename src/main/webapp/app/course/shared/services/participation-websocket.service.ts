@@ -606,6 +606,8 @@ export class ParticipationWebsocketService implements IParticipationWebsocketSer
     private releaseExerciseSubscriptionIfUnobserved(participationId: number, exerciseId?: number): void {
         if (this.participationSubscriptionTypes.get(participationId) === false && !this.resultObservables.get(participationId)?.observed) {
             this.removeParticipation(participationId, exerciseId);
+            // Without the topic, the cached result is no longer kept up to date: a later observer must not receive it as the latest result.
+            this.resultObservables.delete(participationId);
         }
     }
 

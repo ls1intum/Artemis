@@ -253,6 +253,17 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         }
     });
 
+    it('should not load the test cases of an exercise that is not saved yet', () => {
+        const getTestCasesSpy = vi.spyOn(programmingExerciseGradingService, 'getTestCases');
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(of());
+        fixture.componentRef.setInput('exercise', { isAtLeastTutor: true, problemStatement: 'lorem ipsum' } as ProgrammingExercise);
+        fixture.componentRef.setInput('participation', {} as Participation);
+
+        fixture.changeDetectorRef.detectChanges();
+
+        expect(getTestCasesSpy).not.toHaveBeenCalled();
+    });
+
     it('should properly assign and cleanup generateHtmlSubscription when generateHtmlEvents is provided', async () => {
         // Enable fake timers BEFORE detectChanges so the 150 ms debounce can be advanced
         // deterministically rather than relying on a real-time sleep.

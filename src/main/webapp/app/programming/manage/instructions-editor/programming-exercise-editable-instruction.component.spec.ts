@@ -546,16 +546,13 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         fixture.destroy();
     });
 
-    it.each([
-        [30, true],
-        // an exercise imported from a file keeps its template participation but has no id yet, and its results cannot be followed without one
-        [undefined, false],
-    ])('should only render the preview with results for an exercise with id %s', (id: number | undefined, rendered: boolean) => {
+    it.each([30, undefined])('should render the preview of an exercise with id %s', (id: number | undefined) => {
+        // a new exercise, or one imported from a file, has a template participation but no id yet: its problem statement is previewed all the same
         setRequiredInputs(fixture, { id, templateParticipation } as ProgrammingExercise);
 
         fixture.detectChanges();
 
-        expect(debugElement.query(By.directive(ProgrammingExerciseInstructionComponent)) !== null).toBe(rendered);
+        expect(debugElement.query(By.directive(ProgrammingExerciseInstructionComponent))).not.toBeNull();
         fixture.destroy();
     });
 
