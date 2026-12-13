@@ -278,20 +278,18 @@ public class GitService extends AbstractGitService {
                     pull(repository);
                 }
                 catch (JGitInternalException | NoHeadException | TransportException | InvalidRemoteException e) {
-                    // E.g., LockFailedException, or a deleted repository (404 below), or an unavailable storage (passed on unchanged, which the callers answer)
+                    // E.g., LockFailedException or a deleted repository (404 below). An unavailable storage keeps the working copy, as the callers answer it with 503.
+                    if (e instanceof InvalidRemoteException invalidRemote && !RepositoryStorage.isMissing(sourceRepoUri, localVCBasePath)) {
+                        throw invalidRemote;
+                    }
                     // The repository must be closed before deleting its directory: open pack file handles prevent the deletion on network file systems (NFS),
                     // which would leave a corrupt working copy behind that breaks every subsequent access. Same pattern as AbstractGitService.deleteLocalRepository.
                     repository.closeBeforeDelete();
-                    // cleanup the folder to avoid problems in the future.
-                    // 'deleteQuietly' is the same as 'deleteDirectory' but is not throwing an exception, thus we avoid another try-catch block.
-                    // 'deleteQuietly' also returns false when there was nothing to delete, so only report an error if the directory is actually left behind.
+                    // Clean up the folder to avoid problems in the future. 'deleteQuietly' does not throw, and returns false also when there was nothing to delete.
                     if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
                         log.error("Could not delete directory after failed pull: {}", localPath.toAbsolutePath());
                     }
                     RepositoryStorage.requireExistingRepository(sourceRepoUri, localVCBasePath);
-                    if (e instanceof InvalidRemoteException invalidRemote) {
-                        throw invalidRemote;
-                    }
                     throw new GitException(e);
                 }
             }
@@ -300,7 +298,6 @@ public class GitService extends AbstractGitService {
         // If the git repository can't be found on our server, clone it from the remote.
         else {
             RepositoryStorage.requireExistingRepository(sourceRepoUri, localVCBasePath);
-            // Clone repository.
             try {
                 var gitUriAsString = getGitUriAsString(sourceRepoUri);
                 log.debug("Cloning from {} to {}", gitUriAsString, localPath);
@@ -329,6 +326,9 @@ public class GitService extends AbstractGitService {
                 // its own directory on failure), so only report an error if the directory is actually left behind.
                 if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
                     log.error("Could not delete directory after failed clone: {}", localPath.toAbsolutePath());
+                }
+                if (e instanceof InvalidRemoteException invalidRemote) {
+                    throw invalidRemote;
                 }
                 throw new GitException(e);
             }

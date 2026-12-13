@@ -22,14 +22,25 @@ final class RepositoryStorage {
      * @throws MissingRepositoryException if the storage exists but the repository does not
      */
     static void requireExistingRepository(LocalVCRepositoryUri repositoryUri, Path localVCBasePath) {
+        if (isMissing(repositoryUri, localVCBasePath)) {
+            throw new MissingRepositoryException("The repository " + repositoryUri.repositorySlug() + " does not exist");
+        }
+    }
+
+    /**
+     * Whether the storage of the repositories exists but the repository does not. False when the storage itself is unavailable.
+     *
+     * @param repositoryUri   the repository
+     * @param localVCBasePath the storage of the repositories, as configured
+     * @return true if the repository is missing from an existing storage
+     */
+    static boolean isMissing(LocalVCRepositoryUri repositoryUri, Path localVCBasePath) {
         // The path as written is examined, as clone and pull use it: normalizing it could resolve a symbolic link followed by ".." to another directory.
         Path bareRepositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
         // The project key and slug are validated to be single path segments; this keeps the check inside the storage regardless.
         if (!bareRepositoryPath.toAbsolutePath().normalize().startsWith(localVCBasePath.toAbsolutePath().normalize())) {
-            return;
+            return false;
         }
-        if (Files.isDirectory(localVCBasePath) && Files.notExists(bareRepositoryPath)) {
-            throw new MissingRepositoryException("The repository " + repositoryUri.repositorySlug() + " does not exist");
-        }
+        return Files.isDirectory(localVCBasePath) && Files.notExists(bareRepositoryPath);
     }
 }
