@@ -38,7 +38,8 @@
                 "pointsMax": "Points must not exceed {{ max }}.",
                 "exerciseNotSelected": "Select an exercise from the list or clear the field.",
                 "meetingLinkInvalid": "Please enter a link that starts with http:// or https://.",
-                "resultRequired": "A saved result can be changed but not removed."
+                "resultRequired": "A saved result can be changed but not removed.",
+                "assessedBeforePresentation": "A presentation can only be assessed once it has taken place. Remove the result or change the date."
             },
             "gradingMethod": {
                 "label": "Grading method",

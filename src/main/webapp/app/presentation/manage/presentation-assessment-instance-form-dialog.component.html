@@ -149,6 +149,12 @@
 
     <h2 class="m-0 text-lg font-semibold">{{ 'artemisApp.presentationAssessment.assessment' | artemisTranslate }}</h2>
 
+    @if (assessedBeforePresentation()) {
+        <tumaet-ui-message severity="error" data-testid="presentation-instance-not-yet-held">
+            <span jhiTranslate="artemisApp.presentationAssessment.validation.assessedBeforePresentation"></span>
+        </tumaet-ui-message>
+    }
+
     @switch (gradingMethod()) {
         @case (PresentationGradingMethod.PASS_FAIL) {
             <div class="grid grid-cols-1 items-start gap-6 sm:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
@@ -266,7 +272,14 @@
                 data-testid="save-instance-button"
                 [ariaDescribedBy]="remainingCriteria() > 0 ? 'rubric-remaining' : undefined"
                 [disabled]="
-                    isSaving() || rubricUnavailable() || editForm.invalid || !!ratingsForm()?.invalid || !dateTextValid() || !timeTextValid() || assignedStudents().length === 0
+                    isSaving() ||
+                    rubricUnavailable() ||
+                    editForm.invalid ||
+                    !!ratingsForm()?.invalid ||
+                    !dateTextValid() ||
+                    !timeTextValid() ||
+                    assignedStudents().length === 0 ||
+                    assessedBeforePresentation()
                 "
             >
                 <fa-icon [icon]="faSave" /><span jhiTranslate="entity.action.save"></span>

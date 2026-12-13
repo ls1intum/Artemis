@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.assessment.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -377,6 +378,10 @@ public class PresentationAssessmentService {
         if (dto.presentationDate().toLocalDate().isBefore(EARLIEST_PRESENTATION_DATE)) {
             throw new BadRequestAlertException("The presentation date cannot be before 1970-01-01", PresentationAssessmentInstance.ENTITY_NAME, "presentationDateBeforeUnixEpoch");
         }
+        if (dto.presentationDate().isAfter(ZonedDateTime.now()) && hasResult(assessment, dto, grade)) {
+            throw new BadRequestAlertException("A presentation can only be assessed once it has taken place", PresentationAssessmentInstance.ENTITY_NAME,
+                    "assessedBeforePresentation");
+        }
         applyResult(assessment, instance, dto, grade);
         instance.setPresentationDate(dto.presentationDate());
         instance.setLanguage(dto.language());
@@ -423,6 +428,15 @@ public class PresentationAssessmentService {
         if (hadResult && !hasResult) {
             throw new BadRequestAlertException("An assigned result cannot be removed", PresentationAssessmentInstance.ENTITY_NAME, "resultCannotBeRemoved");
         }
+    }
+
+    /** Whether the request carries a result of the grading method. The instance dialog counts the same in its hasResult before it allows saving. */
+    private static boolean hasResult(PresentationAssessment assessment, PresentationAssessmentInstanceRequestDTO dto, @Nullable RubricGrade grade) {
+        return switch (assessment.getGradingMethod()) {
+            case PASS_FAIL -> dto.passed() != null;
+            case SCORE -> dto.resultPoints() != null;
+            case RUBRIC -> grade != null;
+        };
     }
 
     private PresentationAssessmentInstance createIndividualInstance(PresentationAssessment assessment, PresentationAssessmentInstanceRequestDTO dto, User student,

@@ -56,6 +56,15 @@ const RESULT_POINTS_UPPER_BOUND = 10000;
 const MIN_PRESENTATION_DATE = dayjs('1970-01-01T00:00:00');
 const minimumPresentationDate: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
     control.value && dayjs(control.value).isBefore(MIN_PRESENTATION_DATE) ? { minDate: true } : null;
+/** The date of the presentation at the entered time, or at midnight without a time. */
+function combinePresentationDate(date: dayjs.Dayjs, time: dayjs.Dayjs | null | undefined): dayjs.Dayjs {
+    const presentationTime = time ? dayjs(time) : undefined;
+    return dayjs(date)
+        .hour(presentationTime?.hour() ?? 0)
+        .minute(presentationTime?.minute() ?? 0)
+        .second(0)
+        .millisecond(0);
+}
 /** The criteria still to rate while a rubric is rated incompletely, or 0 while it is rated completely or, being optional, not at all. */
 function remainingCriteriaOf(ratingsForm: RatingsForm): number {
     return ratingsForm.hasError('ratingsIncomplete') || ratingsForm.hasError('ratingsRequired') ? countUnrated(ratingsForm) : 0;
@@ -195,6 +204,17 @@ export class PresentationAssessmentInstanceFormDialogComponent {
         { validators: resultPointsDoNotExceedMaxPoints },
     );
 
+    /** Emits with every change of the form or the ratings, so that the computed state below re-reads them. */
+    private readonly formChanges = toSignal(
+        toObservable(this.ratingsForm).pipe(switchMap((ratingsForm) => merge(this.editForm.valueChanges, ratingsForm?.valueChanges ?? of(undefined)))),
+    );
+    /** A presentation can only be assessed once it has taken place. */
+    protected readonly assessedBeforePresentation = computed(() => {
+        this.formChanges();
+        const value = this.editForm.getRawValue();
+        return !!value.presentationDate && combinePresentationDate(value.presentationDate, value.presentationTime).isAfter(dayjs()) && this.hasResult();
+    });
+
     constructor() {
         this.editForm.controls.mode.valueChanges.pipe(pairwise(), takeUntilDestroyed()).subscribe(([previousMode, mode]) => {
             if (previousMode === PresentationAssessmentMode.ONLINE && mode === PresentationAssessmentMode.IN_PERSON && this.editForm.controls.meetingLink.invalid) {
@@ -244,7 +264,15 @@ export class PresentationAssessmentInstanceFormDialogComponent {
         const instance = this.instance();
         const ratingsForm = this.ratingsForm();
 
-        if (this.isSaving() || this.rubricUnavailable() || this.editForm.invalid || ratingsForm?.invalid || !this.dateTextValid() || !this.timeTextValid()) {
+        if (
+            this.isSaving() ||
+            this.rubricUnavailable() ||
+            this.editForm.invalid ||
+            ratingsForm?.invalid ||
+            !this.dateTextValid() ||
+            !this.timeTextValid() ||
+            this.assessedBeforePresentation()
+        ) {
             this.editForm.markAllAsTouched();
             ratingsForm?.markAllAsTouched();
             return;
@@ -255,13 +283,7 @@ export class PresentationAssessmentInstanceFormDialogComponent {
             return;
         }
 
-        const presentationDate = dayjs(value.presentationDate);
-        const presentationTime = value.presentationTime ? dayjs(value.presentationTime) : undefined;
-        const combinedPresentationDate = presentationDate
-            .hour(presentationTime?.hour() ?? 0)
-            .minute(presentationTime?.minute() ?? 0)
-            .second(0)
-            .millisecond(0);
+        const combinedPresentationDate = combinePresentationDate(value.presentationDate, value.presentationTime);
 
         const gradingMethod = this.gradingMethod();
         const data = {
@@ -310,5 +332,21 @@ export class PresentationAssessmentInstanceFormDialogComponent {
 
     cancel(): void {
         this.cancelled.emit();
+    }
+
+    /** Whether a result of the grading method is entered, as the server counts it in PresentationAssessmentService.hasResult. */
+    private hasResult(): boolean {
+        const value = this.editForm.getRawValue();
+        const ratingsForm = this.ratingsForm();
+        switch (this.gradingMethod()) {
+            case PresentationGradingMethod.PASS_FAIL:
+                return isSet(value.passed);
+            case PresentationGradingMethod.SCORE:
+                return isSet(value.resultPoints);
+            case PresentationGradingMethod.RUBRIC:
+                return !!ratingsForm && readRatingsForm(this.criteria(), ratingsForm) !== undefined;
+            default:
+                return false;
+        }
     }
 }
