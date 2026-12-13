@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -30,6 +32,18 @@ class LocalVCRepositoryResolverServiceTest {
         ReflectionTestUtils.setField(repositoryResolver, "localVCBasePath", baseDir);
 
         assertThatExceptionOfType(RepositoryNotFoundException.class).isThrownBy(() -> repositoryResolver.resolveRepository("ABC/abc-exercise.git"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "ABC", "ABC/", "ABC/abc-exercise", "ABC/abc-exercise.git/objects", "/ABC/abc-exercise.git", "ABC/.git" })
+    void resolveRepository_withAnExistingPathThatIsNoRepository_isNotFound(String repositoryPath, @TempDir java.nio.file.Path baseDir) throws Exception {
+        // the project directory, a repository and the directories inside it all exist, but only the repository itself may be resolved
+        java.nio.file.Files.createDirectories(baseDir.resolve("ABC/abc-exercise.git/objects"));
+        java.nio.file.Files.createDirectories(baseDir.resolve("ABC/abc-exercise"));
+        java.nio.file.Files.createDirectories(baseDir.resolve("ABC/.git"));
+        ReflectionTestUtils.setField(repositoryResolver, "localVCBasePath", baseDir);
+
+        assertThatExceptionOfType(RepositoryNotFoundException.class).isThrownBy(() -> repositoryResolver.resolveRepository(repositoryPath));
     }
 
     @Test

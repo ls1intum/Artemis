@@ -75,6 +75,13 @@ public class LocalVCRepositoryResolverService {
             throw new RepositoryNotFoundException(repositoryPath);
         }
 
+        // Only <project key>/<slug>.git is a repository. The directory of a project or a path inside a repository also exist, but they are no repository, and a request
+        // for them, such as a clone of a URL that misses the name of the repository, is answered as not found and not as an error of the server.
+        if (!isRepositoryPath(repositoryPath)) {
+            log.warn("Could not find local repository with name {}, the path does not name a repository", sanitizedPath);
+            throw new RepositoryNotFoundException(repositoryPath);
+        }
+
         log.debug("Path to resolve repository from: {}", sanitizedPath);
         if (!Files.exists(repositoryDir)) {
             // A client asking for a path that does not exist is not a server error: students' tools poll the predictable URL of their repository before they have started
@@ -117,6 +124,17 @@ public class LocalVCRepositoryResolverService {
             log.error("Unable to open local repository {}", sanitizedPath);
             throw new RepositoryNotFoundException(repositoryPath, e);
         }
+    }
+
+    /**
+     * Whether a path has the form of the path of a repository: the key of a project and the slug of a repository with the suffix {@code .git}.
+     *
+     * @param repositoryPath the path below the base path of the repositories
+     * @return true if the path has two non-empty parts and the second one ends with {@code .git}
+     */
+    private static boolean isRepositoryPath(String repositoryPath) {
+        String[] parts = repositoryPath.split("/", -1);
+        return parts.length == 2 && !parts[0].isEmpty() && parts[1].length() > ".git".length() && parts[1].endsWith(".git");
     }
 
     /**
