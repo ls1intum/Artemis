@@ -5,7 +5,7 @@ import { EMPTY, Subject, catchError, finalize, switchMap } from 'rxjs';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { ScienceCourseConsent, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
+import { ScienceCourseConsentSettings, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
@@ -45,7 +45,7 @@ export class ScienceSettingsComponent implements OnInit {
     private readonly featureToggleService = inject(FeatureToggleService);
     private readonly confirmationService = inject(TumAetUiConfirmationService);
 
-    readonly consents = signal<ScienceCourseConsent[]>([]);
+    readonly consents = signal<ScienceCourseConsentSettings[]>([]);
     /** True until this page's own response arrived, so nothing but the spinner shows before it. */
     readonly loading = signal(true);
     readonly loadFailed = signal(false);
@@ -107,7 +107,7 @@ export class ScienceSettingsComponent implements OnInit {
      * @param consent the row that was toggled
      * @param active  the state the switch moved to
      */
-    toggleConsent(consent: ScienceCourseConsent, active: boolean): void {
+    toggleConsent(consent: ScienceCourseConsentSettings, active: boolean): void {
         const courseId = consent.courseId;
         if (this.savingCourseIds().has(courseId)) {
             return;
@@ -127,8 +127,7 @@ export class ScienceSettingsComponent implements OnInit {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({
-                next: (stored) => {
-                    this.applyConsentLocally(courseId, stored.active);
+                next: () => {
                     // A list load still running may have read the decision before this save committed, and would then
                     // overwrite it. Starting it again cancels that read, and the new one sees the stored decision.
                     if (this.loading()) {
@@ -150,7 +149,7 @@ export class ScienceSettingsComponent implements OnInit {
         this.consents.update((consents) => consents.map((consent) => (consent.courseId === courseId ? cloneWith(consent, { active }) : consent)));
     }
 
-    deleteData(consent: ScienceCourseConsent): void {
+    deleteData(consent: ScienceCourseConsentSettings): void {
         const courseTitle = consent.courseTitle ?? this.translateService.instant('artemisApp.userSettings.scienceSettingsPage.thisCourse');
         this.confirmationService.confirm({
             header: this.translateService.instant('artemisApp.userSettings.scienceSettingsPage.deleteData', { courseTitle }),
@@ -163,7 +162,7 @@ export class ScienceSettingsComponent implements OnInit {
         });
     }
 
-    private confirmDeleteData(consent: ScienceCourseConsent, courseTitle: string): void {
+    private confirmDeleteData(consent: ScienceCourseConsentSettings, courseTitle: string): void {
         this.scienceSettingsService
             .deleteScienceDataForCourse(consent.courseId)
             .pipe(takeUntilDestroyed(this.destroyRef))

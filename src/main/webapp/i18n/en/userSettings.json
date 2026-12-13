@@ -90,10 +90,11 @@
             "scienceSettingsPage": {
                 "title": "Science Data Collection",
                 "description": "Artemis can collect data to help researchers study learning behavior and improve the platform. Participation is entirely voluntary. You can enable data collection separately for each course and delete collected data if you should change your mind.",
-                "disabled": " (collection currently disabled by administrator)",
+                "disabled": "Collection currently disabled by administrator",
                 "enableDataCollection": "Enable data collection",
                 "disableDataCollection": "Disable data collection",
                 "deleteDataLabel": "Delete Data",
+                "noDataCollected": "No data collected",
                 "deleteData": "Delete science data for {{ courseTitle }}",
                 "deleteDataQuestion": "Delete your science interaction data for {{ courseTitle }}? Consent audit events will be retained.",
                 "deleteDataSuccess": "Your science interaction data for {{ courseTitle }} has been deleted.",

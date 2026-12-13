@@ -11,7 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
-import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentDTO;
+import de.tum.cit.aet.artemis.atlas.dto.ScienceCourseConsentSettingsDTO;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 
 /**
@@ -43,14 +43,14 @@ class RoleHierarchyIntegrationTest extends AbstractAtlasIntegrationTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void tutorReachesAStudentLevelEndpoint() throws Exception {
-        List<ScienceCourseConsentDTO> consents = request.getList("/api/atlas/science/consents", HttpStatus.OK, ScienceCourseConsentDTO.class);
+        List<ScienceCourseConsentSettingsDTO> consents = request.getList("/api/atlas/science/consents", HttpStatus.OK, ScienceCourseConsentSettingsDTO.class);
         assertThat(consents).isNotNull();
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void instructorReachesAStudentLevelEndpoint() throws Exception {
-        List<ScienceCourseConsentDTO> consents = request.getList("/api/atlas/science/consents", HttpStatus.OK, ScienceCourseConsentDTO.class);
+        List<ScienceCourseConsentSettingsDTO> consents = request.getList("/api/atlas/science/consents", HttpStatus.OK, ScienceCourseConsentSettingsDTO.class);
         assertThat(consents).isNotNull();
     }
 }

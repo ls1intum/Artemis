@@ -29,11 +29,13 @@
                             ariaLabelledBy="science-course-title-{{ consent.courseId }}"
                             data-testid="science-consent-toggle"
                             [tumAetUiTooltip]="
-                                savingCourseIds().has(consent.courseId) || !consent.scienceEnabled
+                                savingCourseIds().has(consent.courseId)
                                     ? undefined
-                                    : ((consent.active === true
-                                          ? 'artemisApp.userSettings.scienceSettingsPage.disableDataCollection'
-                                          : 'artemisApp.userSettings.scienceSettingsPage.enableDataCollection'
+                                    : ((!consent.scienceEnabled && consent.active !== true
+                                          ? 'artemisApp.userSettings.scienceSettingsPage.disabled'
+                                          : consent.active === true
+                                            ? 'artemisApp.userSettings.scienceSettingsPage.disableDataCollection'
+                                            : 'artemisApp.userSettings.scienceSettingsPage.enableDataCollection'
                                       ) | artemisTranslate)
                             "
                             [ngModel]="consent.active === true"
@@ -43,28 +45,33 @@
                         />
                         <span class="font-medium" id="science-course-title-{{ consent.courseId }}" data-testid="science-consent-course-title">
                             {{ consent.courseTitle }}<span class="text-muted-color"> · {{ consent.courseShortName }}</span>
-                            @if (!consent.scienceEnabled) {
-                                <span class="ml-1 text-muted-color" jhiTranslate="artemisApp.userSettings.scienceSettingsPage.disabled"></span>
-                            }
                         </span>
                     </label>
                 </div>
-                <div>
-                    <button
-                        type="button"
-                        tumAetUiButton
-                        severity="danger"
-                        size="small"
-                        variant="outlined"
-                        data-testid="science-consent-delete-data"
-                        [attr.aria-label]="
-                            'artemisApp.userSettings.scienceSettingsPage.deleteData'
-                                | artemisTranslate: { courseTitle: consent.courseTitle ?? ('artemisApp.userSettings.scienceSettingsPage.thisCourse' | artemisTranslate) }
-                        "
-                        (click)="deleteData(consent)"
-                    >
-                        <span jhiTranslate="artemisApp.userSettings.scienceSettingsPage.deleteDataLabel"></span>
-                    </button>
+                <div class="flex min-h-9 items-center">
+                    @if (consent.hasDataToDelete) {
+                        <button
+                            type="button"
+                            tumAetUiButton
+                            severity="danger"
+                            size="small"
+                            variant="outlined"
+                            data-testid="science-consent-delete-data"
+                            [attr.aria-label]="
+                                'artemisApp.userSettings.scienceSettingsPage.deleteData'
+                                    | artemisTranslate: { courseTitle: consent.courseTitle ?? ('artemisApp.userSettings.scienceSettingsPage.thisCourse' | artemisTranslate) }
+                            "
+                            (click)="deleteData(consent)"
+                        >
+                            <span jhiTranslate="artemisApp.userSettings.scienceSettingsPage.deleteDataLabel"></span>
+                        </button>
+                    } @else {
+                        <span
+                            class="text-muted-color text-sm"
+                            jhiTranslate="artemisApp.userSettings.scienceSettingsPage.noDataCollected"
+                            data-testid="science-consent-no-data"
+                        ></span>
+                    }
                 </div>
             </li>
         } @empty {
