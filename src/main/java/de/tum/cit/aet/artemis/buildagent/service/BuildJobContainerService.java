@@ -353,10 +353,23 @@ public class BuildJobContainerService implements EnvironmentAware {
      * @param containerId the id of the container that was populated with the repositories
      */
     public void markBuildStart(String containerId) {
-        int exitCode = executeDockerCommand(containerId, null, true, "touch", BUILD_START_MARKER_FILE);
+        int exitCode = executeDockerCommand(containerId, null, true, "sh", "-c", buildStartMarkerCommand());
         if (exitCode != 0) {
             throw new LocalCIException("Could not record the start of the build in container " + containerId);
         }
+    }
+
+    /**
+     * Builds the command that writes the build start marker. It returns only once a file written afterwards counts as newer than the marker in the comparison of
+     * {@link #staleResultRemovalCommand}, so that a result file written right at the start of a fast build is not taken for one that was there before. That
+     * comparison is as coarse as the clock of the file system, or whole seconds where {@code find} is the BusyBox one, so this can take up to a second.
+     *
+     * @return the shell command, which exits with a non-zero code if the marker could not be written or no later file counts as newer
+     */
+    public static String buildStartMarkerCommand() {
+        String probe = BUILD_START_MARKER_FILE + ".probe";
+        return "touch " + BUILD_START_MARKER_FILE + " && i=0 && until [ -n \"$(find " + probe + " -newer " + BUILD_START_MARKER_FILE
+                + " 2>/dev/null)\" ]; do i=$((i+1)); if [ $i -gt 300 ]; then exit 1; fi; sleep 0.01 2>/dev/null || sleep 1; touch " + probe + "; done; rm -f " + probe;
     }
 
     /**

@@ -298,7 +298,7 @@ public class KubernetesBuildJobRunner implements BuildJobRunner {
     static String inputPreparationCommand() {
         // The marker is written last, right before the builder is released: only result files newer than it are collected.
         return "set -eu; tar --no-same-owner -xpf " + INPUT_ARCHIVE_FILE + " -C " + WORKSPACE_PATH + "; rm -f " + INPUT_ARCHIVE_FILE + "; chmod -R a+rwX " + WORKSPACE_PATH
-                + "; chmod +x " + WORKSPACE_PATH + "/script.sh; touch " + BuildJobContainerService.BUILD_START_MARKER_FILE + "; touch " + INPUT_READY_FILE;
+                + "; chmod +x " + WORKSPACE_PATH + "/script.sh; " + BuildJobContainerService.buildStartMarkerCommand() + "; touch " + INPUT_READY_FILE;
     }
 
     private Path collectResultArchive(String podName, BuildJobQueueItem buildJob) throws IOException {
