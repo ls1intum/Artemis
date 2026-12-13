@@ -101,7 +101,6 @@ public class ArtemisApp {
     }
 
     static void run(SpringApplication app, String[] args) {
-        acceptWhitespaceInSaml2Base64();
         configureApplication(app);
         // The upload root of FilePathConverter is not set here. It is set by FileUploadPathEnvironmentPostProcessor,
         // before the context is created, because ApplicationReadyEvent fires inside run() and its listeners resolve
@@ -130,6 +129,8 @@ public class ArtemisApp {
      * @param app the application being prepared
      */
     public static void configureApplication(SpringApplication app) {
+        // Every entry point calls this method before the context starts: main() and the servlet initializers of a WAR deployment.
+        acceptWhitespaceInSaml2Base64();
         DefaultProfileUtil.addDefaultProfile(app);
         app.addListeners((ApplicationEnvironmentPreparedEvent event) -> WorkerProfileValidation.validate(event.getEnvironment()));
     }
