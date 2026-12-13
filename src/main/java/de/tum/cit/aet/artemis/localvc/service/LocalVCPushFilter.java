@@ -78,11 +78,8 @@ public class LocalVCPushFilter extends OncePerRequestFilter {
             return;
         }
         catch (AuthenticationServiceException e) {
-            // The credentials could not be checked, for example because the LDAP directory is not available, which the authentication provider has
-            // already logged. Answering 401 would tell the user that the password is wrong, and an uncaught exception would be answered with 500.
             log.warn("LocalVC push for {} could not be authenticated: {}", servletRequest.getRequestURI(), e.getMessage());
-            servletResponse.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
-            servletResponse.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(LocalVCServletService.AUTHENTICATION_UNAVAILABLE_RETRY_AFTER_SECONDS));
+            LocalVCServletService.answerAuthenticationUnavailable(servletResponse);
             return;
         }
 
