@@ -69,10 +69,10 @@ photo, before one with a planned seat, and otherwise the oldest), that other stu
 and that a new duplicate is refused. The Liquibase workflow runs it on both supported databases.
 
 The migration that limits a quiz participation to one open submission has a populated-data regression test as well. The migration is
-PostgreSQL only, so the test is too:
+PostgreSQL only, so the test is too. It is written in JavaScript and needs Node and Docker:
 
 ```bash
-python3 test_quiz_open_submission_unique_migration.py
+node quiz-open-submission-unique-migration.test.mjs
 ```
 
 It uses disposable containers on ports 16500 and 16510. It verifies that, of the open quiz submissions of a participation,
