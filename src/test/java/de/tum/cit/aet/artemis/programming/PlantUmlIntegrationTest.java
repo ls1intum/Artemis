@@ -9,6 +9,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -80,5 +82,30 @@ class PlantUmlIntegrationTest extends AbstractProgrammingIntegrationIndependentT
 
         params.set("plantuml", "a".repeat(10_001));
         request.get("/api/programming/plantuml/svg", HttpStatus.INTERNAL_SERVER_ERROR, String.class, params);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "!$count = 3", "  !while $count > 0", "!procedure $draw()", "!function $name()", "!foreach $item in $items", "!include other.puml",
+            "!define NAME value", "!IF %true()", "/'c'/!$count = 3", "/' a\n comment '/ !$count = 3", "\u00A0!$count = 3", "Alice -> Bob : /'\n!$count = 3\n'/", "/'/ !$count = 3",
+            "Alice -> Bob : /' x\n/' y '/ !$count = 3", "'/\n/'/ !$count = 3" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void generateSvg_withUnsupportedDirective_isRefused(String directive) throws Exception {
+        var params = new LinkedMultiValueMap<String, String>();
+        params.set("plantuml", "@startuml\n" + directive + "\nclass Person\n@enduml");
+        request.get("/api/programming/plantuml/svg", HttpStatus.BAD_REQUEST, String.class, params);
+        request.get("/api/programming/plantuml/png", HttpStatus.BAD_REQUEST, byte[].class, params);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void generateSvg_withPragmaAndExclamationMarkInText_isRendered() throws Exception {
+        String source = "@startuml\n!pragma layout smetana\n/' a comment '/\nclass Person\nnote right of Person : Hello!\n@enduml";
+        String svg = "<svg><text>Person</text></svg>";
+        renderer.expect(requestTo("http://plantuml.invalid/render/svg")).andExpect(method(HttpMethod.POST)).andExpect(jsonPath("$.source").value(source))
+                .andRespond(withSuccess(svg, MediaType.parseMediaType("image/svg+xml;charset=UTF-8")));
+
+        var params = new LinkedMultiValueMap<String, String>();
+        params.set("plantuml", source);
+        assertThat(request.get("/api/programming/plantuml/svg", HttpStatus.OK, String.class, params)).isEqualTo(svg);
     }
 }
