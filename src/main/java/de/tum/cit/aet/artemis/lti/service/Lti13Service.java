@@ -339,13 +339,12 @@ public class Lti13Service {
             programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result.get(), programmingExercise, false);
         }
 
-        // The comment is shown to the learner, so it holds what the learner may read in Artemis, decided as in the views of a course exercise: no feedback of tests that are
-        // never shown; none of tests that are shown after the due date before the own due date has passed, and for automatic results before the latest individual due date
-        // of all students has passed; and none of the assessor before the assessment due date. The score is sent in any case.
+        // The comment is shown to the learner, so it holds what the learner may read in Artemis, decided by the rules of the views of a course exercise: no feedback of tests
+        // that are never shown, none of tests that are shown after the due date while they are hidden, and none of the assessor before the assessment due date. The comment of
+        // an exam exercise has no feedback of tests that are shown after the due date. The score is sent in any case.
         AssessmentType assessmentType = result.get().getAssessmentType();
-        boolean hideAfterDueDateFeedback = exercise.isExamExercise() || exerciseDateService.isBeforeDueDate(participation)
-                || AssessmentType.AUTOMATIC == assessmentType && exerciseDateService.isBeforeLatestDueDate(exercise);
-        boolean hideAssessorFeedback = assessmentType != null && assessmentType != AssessmentType.AUTOMATIC && !ExerciseDateService.isAfterAssessmentDueDate(exercise);
+        boolean hideAfterDueDateFeedback = exercise.isExamExercise() || exerciseDateService.isAfterDueDateFeedbackHidden(participation, assessmentType);
+        boolean hideAssessorFeedback = ExerciseDateService.isAssessorFeedbackHidden(exercise, assessmentType);
         String concatenatedFeedbacks = result.get().getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && !(hideAfterDueDateFeedback && feedback.isAfterDueDate())
                 && !(hideAssessorFeedback && feedback.getType() != FeedbackType.AUTOMATIC)).map(Feedback::getDetailText).collect(Collectors.joining(". "));
         Double score = result.get().getScore();

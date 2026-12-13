@@ -653,12 +653,11 @@ class Lti13ServiceTest {
     }
 
     @ParameterizedTest
-    // own due date passed | assessment type | latest individual due date passed | assessment due date passed | comment
-    @CsvSource(delimiter = '|', value = { "false|AUTOMATIC|false|true|Good job. Not so good", "true|AUTOMATIC|false|true|Good job. Not so good",
-            "true|AUTOMATIC|true|true|Good job. Not so good. Shown after the due date", "true|SEMI_AUTOMATIC|false|true|Good job. Not so good. Shown after the due date",
-            "true|SEMI_AUTOMATIC|true|false|Good job. Shown after the due date" })
-    void onNewResult(boolean ownDueDatePassed, AssessmentType assessmentType, boolean latestDueDatePassed, boolean assessmentDueDatePassed, String expectedComment)
-            throws JacksonException {
+    // feedback of tests shown after the due date hidden in the views | assessment type | assessment due date passed | comment
+    @CsvSource(delimiter = '|', value = { "true|AUTOMATIC|true|Good job. Not so good", "false|AUTOMATIC|true|Good job. Not so good. Shown after the due date",
+            "true|SEMI_AUTOMATIC|true|Good job. Not so good", "false|SEMI_AUTOMATIC|true|Good job. Not so good. Shown after the due date", "true|SEMI_AUTOMATIC|false|Good job",
+            "false|SEMI_AUTOMATIC|false|Good job. Shown after the due date", "false|AUTOMATIC|false|Good job. Not so good. Shown after the due date" })
+    void onNewResult(boolean afterDueDateFeedbackHidden, AssessmentType assessmentType, boolean assessmentDueDatePassed, String expectedComment) throws JacksonException {
         Result result = new Result();
         double scoreGiven = 60D;
         result.setScore(scoreGiven);
@@ -680,12 +679,11 @@ class Lti13ServiceTest {
         LtiResourceLaunch launch = state.ltiResourceLaunch;
         User user = state.user();
         Exercise exercise = state.exercise();
-        // an individual due date decides for the participation, the latest individual due date of all students for automatic results
+        // the views decide when the feedback of tests shown after the due date becomes visible; the assessment due date decides for the feedback of assessors
         exercise.setDueDate(ZonedDateTime.now().minusDays(1));
         exercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(assessmentDueDatePassed ? -1 : 1));
         StudentParticipation participation = state.participation();
-        doReturn(!ownDueDatePassed).when(exerciseDateService).isBeforeDueDate(participation);
-        doReturn(!latestDueDatePassed).when(exerciseDateService).isBeforeLatestDueDate(exercise);
+        doReturn(afterDueDateFeedbackHidden).when(exerciseDateService).isAfterDueDateFeedbackHidden(participation, assessmentType);
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         course.setOnlineCourse(true);
         ClientRegistration clientRegistration = state.clientRegistration();
