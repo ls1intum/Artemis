@@ -1,25 +1,30 @@
 import { dirname, relative, resolve, sep } from 'node:path';
 
-const app = resolve(import.meta.dirname, '../../../src/main/webapp/app');
-const sourceRoot = resolve(app, '../../..');
+const APP_FOLDER = `${sep}src${sep}main${sep}webapp${sep}app`;
 const basketRoute = 'sharing-basket.route';
 const routeImports = new Map([
     ['app.routes', new Set(['sharing/sharing.routes', basketRoute])],
     [basketRoute, new Set(['sharing/sharing.component', 'sharing/sharing-course'])],
 ]);
 
+// The application folder that contains the linted file, so the rule does not depend on where the repository is checked out.
+function appFolder(filename) {
+    const index = resolve(filename).lastIndexOf(APP_FOLDER + sep);
+    return index < 0 ? resolve(import.meta.dirname, '../../../src/main/webapp/app') : resolve(filename).slice(0, index + APP_FOLDER.length);
+}
+
 // Compare destinations, so aliases and relative paths enforce the same boundary.
-function appPath(filename) {
+function appPath(app, filename) {
     return relative(app, filename)
         .split(sep)
         .join('/')
         .replace(/\.[cm]?[jt]s$/, '');
 }
 
-function importPath(specifier, filename) {
-    if (specifier.startsWith('app/')) return appPath(resolve(app, specifier.slice(4)));
-    if (specifier.startsWith('src/')) return appPath(resolve(sourceRoot, specifier.slice(4)));
-    if (specifier.startsWith('.') || specifier.startsWith('/')) return appPath(resolve(dirname(filename), specifier));
+function importPath(app, specifier, filename) {
+    if (specifier.startsWith('app/')) return appPath(app, resolve(app, specifier.slice(4)));
+    if (specifier.startsWith('src/')) return appPath(app, resolve(app, '../../..', specifier.slice(4)));
+    if (specifier.startsWith('.') || specifier.startsWith('/')) return appPath(app, resolve(dirname(filename), specifier));
     return undefined;
 }
 
@@ -34,12 +39,13 @@ export default {
         },
     },
     create(context) {
-        const source = appPath(context.filename);
+        const app = appFolder(context.filename);
+        const source = appPath(app, context.filename);
         const inSharing = source.startsWith('sharing/');
         function check(node) {
             const specifier = node?.type === 'TemplateLiteral' && node.expressions.length === 0 ? node.quasis[0].value.cooked : node?.value;
             if (typeof specifier !== 'string') return;
-            const target = importPath(specifier, context.filename);
+            const target = importPath(app, specifier, context.filename);
             if (target === undefined) return;
             if (inSharing) {
                 if (

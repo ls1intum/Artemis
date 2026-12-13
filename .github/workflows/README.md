@@ -107,9 +107,9 @@ client — Java/TypeScript style, lint, type-check, architecture, plus the Java-
 (class-dependency caps, query over-fetching). `test` (`ci-test.yml`) runs only the server and
 client test suites and the AI worker sandbox tests. On draft PRs the whole `test` workflow is deferred,
 while `quality` still runs relevant style, lint, architecture and type checks on GitHub-hosted runners.
-On drafts, **Quality / Client Style and Compilation** also compiles the test TypeScript with
-`pnpm exec tsc --project config/client/tsconfig.spec.json` after the existing compilation prebuild,
-so draft test-code type errors remain visible. This split (mirroring Angular/TypeScript/Vite) keeps a 30-second style
+On drafts, **Quality / Client Style and Compilation** also type-checks the client with
+`pnpm run type-check:client` after the existing compilation prebuild, so draft test-code type errors and the
+type-aware Angular signal rules remain visible. This split (mirroring Angular/TypeScript/Vite) keeps a 30-second style
 failure from being buried behind the multi-minute test jobs; the Java analyses are the server
 half of a symmetric `quality` stage, alongside the client checks.
 

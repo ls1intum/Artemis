@@ -1,0 +1,11 @@
+{
+    // The program of the client type check (supporting_scripts/client/type-check/type-check-client.mjs): the application, its tests and
+    // the sources of TUM AET UI, with the settings of the tests. The Angular signal checks run on the same program.
+    "extends": "./tsconfig.spec.json",
+    "compilerOptions": {
+        "noEmit": true
+    },
+    "files": ["../../src/test/javascript/spec/vitest-test-setup.ts"],
+    "include": ["../../src/main/webapp/app/**/*.ts", "../../src/test/javascript/**/*.ts", "../../packages/tum-aet-ui/src/**/*.ts"],
+    "exclude": ["../../node_modules"]
+}

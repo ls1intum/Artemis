@@ -397,7 +397,7 @@ describe('CodeButtonPopoverContentComponent', () => {
 
             (translatedElement('artemisApp.exerciseActions.showAlternatives') as HTMLButtonElement).click();
             fixture.detectChanges();
-            (translatedElement('artemisApp.exerciseActions.openOnlineIDE')?.closest('a') as HTMLAnchorElement).click();
+            (translatedElement('artemisApp.exerciseActions.openOnlineIDE')!.closest('a') as HTMLAnchorElement).click();
 
             expect(theiaService.startOnlineIDE).toHaveBeenCalledWith(
                 theiaLinkData.theiaPortalURL,
