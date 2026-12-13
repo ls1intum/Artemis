@@ -1145,6 +1145,13 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
         if (this.submissionSubjects[participationId]?.observed) {
             return;
         }
+        // A page that loaded the state of every participation of the exercise (getSubmissionStateOfExercise) keeps that state, and the topics of the exercise,
+        // until it releases them with unsubscribeAllWebsocketTopics. A component showing one of these participations, e.g. a row of a paged table, must not
+        // release it: coming back to it would find only the stale state of the exercise, and once every row was left, the exercise topics would be closed.
+        const exerciseId = this.participationIdToExerciseId.get(participationId);
+        if (exerciseId !== undefined && this.exerciseBuildStateSubjects.has(exerciseId)) {
+            return;
+        }
         // The participation is no longer observed, so also release the result-side subscriptions and timers that were
         // set up alongside the submission subscription (subscribeForNewResult / startResultWaitingTimer /
         // startQueueEstimateTimer). These were previously only cleared on logout (resetState), so they accumulated for

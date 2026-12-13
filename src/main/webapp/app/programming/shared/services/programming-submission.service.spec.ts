@@ -1185,6 +1185,27 @@ describe('ProgrammingSubmissionService', () => {
             submissionService.unsubscribeForLatestSubmissionOfParticipation(participationId);
         });
 
+        it('should keep a participation of an exercise whose state a page loaded when one component showing it is released', () => {
+            const inner = submissionService as any;
+            httpGetStub.mockReturnValue(of([{ participationId, submission: undefined }, { participationId: 2, submission: undefined }]));
+            // the participations page loads the state of every participation of the exercise
+            const page = submissionService.getSubmissionStateOfExercise(exercise).subscribe();
+            // the trigger-build button of a table row observes one of them and is released when the table shows another page
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, false).subscribe().unsubscribe();
+            submissionService.unsubscribeForLatestSubmissionOfParticipation(participationId);
+
+            expect(inner.submissionSubjects[participationId]).toBeDefined();
+            expect(inner.participationIdToExerciseId.get(participationId)).toBe(exerciseId);
+            expect(inner.submissionTopicSubscriptions.has(exerciseSubmissionTopic)).toBe(true);
+            expect(inner.submissionProcessingTopicSubscriptions.has(exerciseSubmissionProcessingTopic)).toBe(true);
+
+            // leaving the page releases the state and the topics of the exercise
+            page.unsubscribe();
+            submissionService.unsubscribeAllWebsocketTopics(exercise);
+            expect(inner.submissionSubjects[participationId]).toBeUndefined();
+            expect(inner.submissionTopicSubscriptions.size).toBe(0);
+        });
+
         it('should not open the submission topics for the state of an exercise whose submissions the server would not send to the user', () => {
             vi.spyOn(TestBed.inject(AccountService), 'mayReceiveAllSubmissionsOfExercise').mockReturnValue(false);
             httpGetStub.mockReturnValue(of([{ participationId, submission: undefined }]));
