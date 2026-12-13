@@ -11,6 +11,9 @@
         <tumaet-ui-message severity="info" [text]="'artemisApp.tumLiveUpload.reselect' | artemisTranslate" />
     }
     @if (attachmentVideoUnit()?.id; as unitId) {
+        @if (lectureId(); as interactiveSlidesLectureId) {
+            <jhi-interactive-slides-upload [lectureId]="interactiveSlidesLectureId" [unitId]="unitId" />
+        }
         @for (id of [unitId]; track id) {
             <jhi-tum-live-upload
                 [lectureUnitId]="id"

@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 153 features, 1212 REST endpoints in 30 modules, and 77 interaction overrides.
+Currently 20 product areas, 153 features, 1216 REST endpoints in 30 modules, and 77 interaction overrides.
 
 ## Courses
 
@@ -745,7 +745,9 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | core | `FileResource` | 0 | 6 | 0 | 0 |
+| lecture | `InteractiveSlidesResource` | 0 | 1 | 0 | 0 |
 | lecture | `LectureUnitResource` | 1 | 1 | 0 | 0 |
+| lecture | `PublicInteractiveSlidesResource` | 0 | 1 | 0 | 0 |
 
 ### Lecture videos and transcripts
 
@@ -766,6 +768,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 | core | `FileResource` | 0 | 1 | 0 | 0 |
 | lecture | `AttachmentVideoUnitResource` | 2 | 1 | 0 | 0 |
 | lecture | `ExerciseUnitResource` | 1 | 1 | 0 | 0 |
+| lecture | `InteractiveSlidesResource` | 2 | 0 | 0 | 0 |
 | lecture | `LectureResource` | 5 | 2 | 0 | 0 |
 | lecture | `LectureUnitResource` | 2 | 1 | 0 | 0 |
 | lecture | `OnlineUnitResource` | 2 | 2 | 0 | 0 |

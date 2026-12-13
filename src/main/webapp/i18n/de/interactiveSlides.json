@@ -1,0 +1,31 @@
+{
+    "artemisApp": {
+        "interactiveSlides": {
+            "loading": "Interaktive Folien werden geladen",
+            "loadFailed": "Die interaktiven Folien konnten nicht geladen werden.",
+            "reload": "Neu laden",
+            "openInNewTab": "In neuem Tab öffnen",
+            "frameTitle": "Interaktive Folien",
+            "manage": {
+                "title": "Interaktive Folien",
+                "description": "Eine HTML-Präsentation, zum Beispiel aus open-slide exportiert, die Studierende im Browser nutzen können. Lade ein Deck als Zip-Archiv hoch. Seine Dateien werden mit dem Basispfad /__artemis_deck__/ gebaut, damit Artemis sie ausliefern kann. Die Folien laufen in einer Sandbox ohne Zugriff auf das Konto der Studierenden.",
+                "none": "Diese Einheit hat keine interaktiven Folien.",
+                "current": "{{ files }} Dateien, {{ megabytes }} MB, hochgeladen {{ date }}",
+                "startPage": "Startseite: {{ path }}",
+                "entryPath": "Startseite im Archiv (optional)",
+                "entryPathHelp": "Der Pfad, der zuerst geöffnet wird, zum Beispiel s/mein-deck. Leer lassen, um index.html zu öffnen.",
+                "chooseZip": "Zip-Archiv auswählen",
+                "removeFile": "Datei entfernen",
+                "invalidFile": "Wähle ein Zip-Archiv, das nicht leer und nicht größer als 20 MB ist.",
+                "upload": "Hochladen",
+                "replace": "Folien ersetzen",
+                "remove": "Folien entfernen",
+                "keep": "Behalten",
+                "removeTitle": "Interaktive Folien entfernen",
+                "removeQuestion": "Studierende sehen diese Folien dann nicht mehr in der Einheit. Links auf die Folien funktionieren sofort nicht mehr.",
+                "working": "In Arbeit",
+                "uploaded": "Die interaktiven Folien wurden hochgeladen. Studierende sehen sie ab jetzt."
+            }
+        }
+    }
+}
