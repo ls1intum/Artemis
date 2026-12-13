@@ -92,6 +92,10 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
     @EntityGraph(type = LOAD, attributePaths = { "quizQuestions" })
     Optional<QuizExercise> findWithEagerQuestionsById(Long quizExerciseId);
 
+    /** Loads quiz questions only when the quiz belongs to the specified exam. */
+    @EntityGraph(type = LOAD, attributePaths = { "quizQuestions" })
+    Optional<QuizExercise> findWithQuestionsByIdAndExerciseGroup_Exam_Id(Long quizExerciseId, Long examId);
+
     @EntityGraph(type = LOAD, attributePaths = { "quizQuestions" })
     Set<QuizExercise> findWithEagerQuestionsByIdIn(Collection<Long> quizExerciseIds);
 

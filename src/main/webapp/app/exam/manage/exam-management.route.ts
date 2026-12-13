@@ -274,6 +274,15 @@ export const examManagementRoutes: Routes = [
                 canActivate: [UserRouteAccessService],
             },
             {
+                path: ':examId/solutions',
+                loadComponent: () => import('app/exam/manage/test-exam-solutions/test-exam-solutions.component').then((m) => m.TestExamSolutionsComponent),
+                data: {
+                    authorities: IS_AT_LEAST_TUTOR,
+                    pageTitle: 'artemisApp.examManagement.solutions',
+                },
+                canActivate: [UserRouteAccessService],
+            },
+            {
                 path: ':examId/exercise-groups/:exerciseGroupId/text-exercises/:exerciseId/tutor-effort-statistics',
                 loadChildren: () => import('app/text/manage/tutor-effort/tutor-effort-statistics.route').then((m) => m.tutorEffortStatisticsRoute),
             },

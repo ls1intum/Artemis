@@ -34,6 +34,8 @@ import de.tum.cit.aet.artemis.exam.dto.ExamForOverviewDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScheduleDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamSidebarDataDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO;
+import de.tum.cit.aet.artemis.exam.dto.TestExamSolutionAccessDTO;
+import de.tum.cit.aet.artemis.exam.dto.TestExamSolutionGroupDTO;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 /**
@@ -104,6 +106,34 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     List<CourseEntityIdDTO> findExamIdCourseIdPairsForCourses(@Param("courseIds") Collection<Long> courseIds);
 
     List<Exam> findByCourseId(long courseId);
+
+    /** Loads the tutor solutions access settings without hydrating the exam or its course. */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.TestExamSolutionAccessDTO(exam.course.id, exam.examMode, exam.exampleSolutionsVisibleToTutors)
+            FROM Exam exam
+            WHERE exam.id = :examId
+            """)
+    Optional<TestExamSolutionAccessDTO> findTestExamSolutionAccessById(@Param("examId") long examId);
+
+    /** Loads the solution index for an authorized exam in one query, retaining empty groups and their configured order. */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.TestExamSolutionGroupDTO$Row(
+                exerciseGroup.id, exerciseGroup.title, exercise.id, exercise.title,
+                CASE TYPE(exercise)
+                    WHEN TextExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.TEXT
+                    WHEN ModelingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.MODELING
+                    WHEN FileUploadExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.FILE_UPLOAD
+                    WHEN ProgrammingExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.PROGRAMMING
+                    WHEN QuizExercise THEN de.tum.cit.aet.artemis.exercise.domain.ExerciseType.QUIZ
+                    ELSE NULL
+                END)
+            FROM Exam exam
+                JOIN exam.exerciseGroups exerciseGroup
+                LEFT JOIN exerciseGroup.exercises exercise
+            WHERE exam.id = :examId
+            ORDER BY INDEX(exerciseGroup), exercise.id
+            """)
+    List<TestExamSolutionGroupDTO.Row> findTestExamSolutionGroupRows(@Param("examId") long examId);
 
     @Query("""
             SELECT DISTINCT new de.tum.cit.aet.artemis.exam.dto.ExamStudentCountDTO(

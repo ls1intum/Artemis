@@ -24,6 +24,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { UMLDiagramType } from '@tumaet/apollon';
 import { provideHttpClient } from '@angular/common/http';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -66,6 +67,37 @@ describe('Exam Management Service Tests', () => {
 
     afterEach(() => {
         httpMock.verify();
+    });
+
+    it('loads the exercise groups shared with test exam tutors', () => {
+        const groups = [{ id: 3, title: 'Practice', exercises: [{ id: 4, title: 'Essay', type: ExerciseType.TEXT }] }];
+        const received = vi.fn();
+        service.getTestExamSolutionGroups(1, 2).subscribe(received);
+
+        httpMock.expectOne({ method: 'GET', url: 'api/exam/courses/1/exams/2/solutions' }).flush(groups);
+
+        expect(received).toHaveBeenCalledExactlyOnceWith(groups);
+    });
+
+    it('hydrates quiz questions with their correct answers for the test exam solutions view', () => {
+        const received = vi.fn();
+        service.getTestExamQuizSolutions(1, 2, 4).subscribe(received);
+
+        httpMock.expectOne({ method: 'GET', url: 'api/exam/courses/1/exams/2/solutions/quiz-exercises/4' }).flush([
+            {
+                id: 5,
+                type: 'multiple-choice',
+                answerOptions: [
+                    { id: 6, isCorrect: true },
+                    { id: 7, isCorrect: false },
+                ],
+            },
+        ]);
+
+        expect(received).toHaveBeenCalledExactlyOnceWith([
+            expect.objectContaining({ id: 5, answerOptions: [expect.objectContaining({ id: 6, isCorrect: true }), expect.objectContaining({ id: 7, isCorrect: false })] }),
+        ]);
+        expect(received.mock.calls[0][0][0]).toBeInstanceOf(MultipleChoiceQuestion);
     });
 
     it('should group the deletion summary of an exam into categories', () => {

@@ -26,34 +26,35 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
  * four endpoints hydrates them, and folding them into a single canonical superset would falsely imply they are always
  * present. The detailed {@code GET} and {@code reset} use {@link ExamWithExerciseGroupsDTO} instead.
  *
- * @param id                             the id of the exam
- * @param title                          the title of the exam
- * @param examMode                       the mode of the exam (immutable after creation; must round-trip exactly)
- * @param examWithAttendanceCheck        whether an attendance check is enabled
- * @param visibleDate                    the date the exam becomes visible
- * @param startDate                      the exam start date
- * @param endDate                        the exam end date
- * @param publishResultsDate             the date results are published
- * @param examStudentReviewStart         the start of the student review period
- * @param examStudentReviewEnd           the end of the student review period
- * @param gracePeriod                    the grace period in seconds
- * @param workingTime                    the regular working time in seconds
- * @param startText                      the markdown start text
- * @param endText                        the markdown end text
- * @param confirmationStartText          the markdown confirmation start text
- * @param confirmationEndText            the markdown confirmation end text
- * @param examMaxPoints                  the maximum achievable points
- * @param randomizeExerciseOrder         whether the exercise order is randomized per student
- * @param numberOfExercisesInExam        the number of exercises drawn per student exam
- * @param numberOfCorrectionRoundsInExam the number of correction rounds
- * @param examiner                       the examiner
- * @param moduleNumber                   the module number
- * @param courseName                     the course name shown on the exam cover
- * @param exampleSolutionPublicationDate the date example solutions are published
- * @param examSummaryPublicationDate     the date the submission overview becomes visible to students
- * @param course                         the slim course projection (id, title, testCourse)
- * @param channelName                    the exam's communication channel name (plain / edit path only; {@code null} elsewhere)
- * @param examArchivePath                the archive path; the archive button reads it (after a re-fetch) to enable download / cleanup
+ * @param id                              the id of the exam
+ * @param title                           the title of the exam
+ * @param examMode                        the mode of the exam (immutable after creation; must round-trip exactly)
+ * @param examWithAttendanceCheck         whether an attendance check is enabled
+ * @param visibleDate                     the date the exam becomes visible
+ * @param startDate                       the exam start date
+ * @param endDate                         the exam end date
+ * @param publishResultsDate              the date results are published
+ * @param examStudentReviewStart          the start of the student review period
+ * @param examStudentReviewEnd            the end of the student review period
+ * @param gracePeriod                     the grace period in seconds
+ * @param workingTime                     the regular working time in seconds
+ * @param startText                       the markdown start text
+ * @param endText                         the markdown end text
+ * @param confirmationStartText           the markdown confirmation start text
+ * @param confirmationEndText             the markdown confirmation end text
+ * @param examMaxPoints                   the maximum achievable points
+ * @param randomizeExerciseOrder          whether the exercise order is randomized per student
+ * @param numberOfExercisesInExam         the number of exercises drawn per student exam
+ * @param numberOfCorrectionRoundsInExam  the number of correction rounds
+ * @param examiner                        the examiner
+ * @param moduleNumber                    the module number
+ * @param courseName                      the course name shown on the exam cover
+ * @param exampleSolutionPublicationDate  the date example solutions are published
+ * @param examSummaryPublicationDate      the date the submission overview becomes visible to students
+ * @param course                          the slim course projection (id, title, testCourse)
+ * @param channelName                     the exam's communication channel name (plain / edit path only; {@code null} elsewhere)
+ * @param examArchivePath                 the archive path; the archive button reads it (after a re-fetch) to enable download / cleanup
+ * @param exampleSolutionsVisibleToTutors whether tutors can view a test exam's example solutions
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExamDTO(long id, @Nullable String title, ExamMode examMode, boolean examWithAttendanceCheck, @Nullable ZonedDateTime visibleDate, @Nullable ZonedDateTime startDate,
@@ -62,7 +63,7 @@ public record ExamDTO(long id, @Nullable String title, ExamMode examMode, boolea
         @Nullable String confirmationEndText, int examMaxPoints, @Nullable Boolean randomizeExerciseOrder, @Nullable Integer numberOfExercisesInExam,
         @Nullable Integer numberOfCorrectionRoundsInExam, @Nullable String examiner, @Nullable String moduleNumber, @Nullable String courseName,
         @Nullable ZonedDateTime exampleSolutionPublicationDate, @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable CourseForExamDTO course, @Nullable String channelName,
-        @Nullable String examArchivePath) implements ExamResponseDTO {
+        @Nullable String examArchivePath, boolean exampleSolutionsVisibleToTutors) implements ExamResponseDTO {
 
     /**
      * Builds the scalar-core response DTO from an exam. Reads only stored scalar columns, the eager course, and the
@@ -79,6 +80,6 @@ public record ExamDTO(long id, @Nullable String title, ExamMode examMode, boolea
                 exam.getEndText(), exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(),
                 exam.getNumberOfExercisesInExam(), exam.getNumberOfCorrectionRoundsInExam(), exam.getExaminer(), exam.getModuleNumber(), exam.getCourseName(),
                 exam.getExampleSolutionPublicationDate(), exam.getExamSummaryPublicationDate(), CourseForExamDTO.of(exam.getCourse()), exam.getChannelName(),
-                exam.getExamArchivePath());
+                exam.getExamArchivePath(), exam.isExampleSolutionsVisibleToTutors());
     }
 }

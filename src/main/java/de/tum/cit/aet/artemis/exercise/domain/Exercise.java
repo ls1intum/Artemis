@@ -524,6 +524,14 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     }
 
     /**
+     * Filters sensitive fields after the caller has authorized access to the exercise's example solution.
+     * Exercise types with a dedicated example solution may preserve that solution in this response.
+     */
+    public void filterSensitiveInformationForExampleSolution() {
+        filterSensitiveInformation();
+    }
+
+    /**
      * Find the participation for this exercise
      *
      * @param participations the list of available participations

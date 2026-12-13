@@ -60,36 +60,37 @@ import de.tum.cit.aet.artemis.quiz.domain.ShortAnswerQuestion;
  * question count, and the programming {@code template}/{@code solutionParticipation} build-plan ids). Once that branch
  * merges, unification is a rename plus a field-union, not a reshape.
  *
- * @param id                             the id of the exam
- * @param title                          the title of the exam
- * @param examMode                       the mode of the exam
- * @param examWithAttendanceCheck        whether an attendance check is enabled
- * @param visibleDate                    the date the exam becomes visible
- * @param startDate                      the exam start date
- * @param endDate                        the exam end date
- * @param publishResultsDate             the date results are published
- * @param examStudentReviewStart         the start of the student review period
- * @param examStudentReviewEnd           the end of the student review period
- * @param gracePeriod                    the grace period in seconds
- * @param workingTime                    the regular working time in seconds
- * @param startText                      the markdown start text
- * @param endText                        the markdown end text
- * @param confirmationStartText          the markdown confirmation start text
- * @param confirmationEndText            the markdown confirmation end text
- * @param examMaxPoints                  the maximum achievable points
- * @param randomizeExerciseOrder         whether the exercise order is randomized per student
- * @param numberOfExercisesInExam        the number of exercises drawn per student exam
- * @param numberOfCorrectionRoundsInExam the number of correction rounds
- * @param examiner                       the examiner
- * @param moduleNumber                   the module number
- * @param courseName                     the course name shown on the exam cover
- * @param exampleSolutionPublicationDate the date example solutions are published
- * @param examSummaryPublicationDate     the date the submission overview becomes visible to students
- * @param course                         the slim course projection (id, title, testCourse)
- * @param examArchivePath                the archive path; the exam-detail archive button reads it to enable download / cleanup
- * @param started                        whether the exam has started (computed server-side; {@code false} when no start date is set; the test-run screen reads it)
- * @param numberOfExamUsers              the number of registered exam users (transient; set by setExamProperties)
- * @param exerciseGroups                 the exercise groups with their exercises
+ * @param id                              the id of the exam
+ * @param title                           the title of the exam
+ * @param examMode                        the mode of the exam
+ * @param examWithAttendanceCheck         whether an attendance check is enabled
+ * @param visibleDate                     the date the exam becomes visible
+ * @param startDate                       the exam start date
+ * @param endDate                         the exam end date
+ * @param publishResultsDate              the date results are published
+ * @param examStudentReviewStart          the start of the student review period
+ * @param examStudentReviewEnd            the end of the student review period
+ * @param gracePeriod                     the grace period in seconds
+ * @param workingTime                     the regular working time in seconds
+ * @param startText                       the markdown start text
+ * @param endText                         the markdown end text
+ * @param confirmationStartText           the markdown confirmation start text
+ * @param confirmationEndText             the markdown confirmation end text
+ * @param examMaxPoints                   the maximum achievable points
+ * @param randomizeExerciseOrder          whether the exercise order is randomized per student
+ * @param numberOfExercisesInExam         the number of exercises drawn per student exam
+ * @param numberOfCorrectionRoundsInExam  the number of correction rounds
+ * @param examiner                        the examiner
+ * @param moduleNumber                    the module number
+ * @param courseName                      the course name shown on the exam cover
+ * @param exampleSolutionPublicationDate  the date example solutions are published
+ * @param examSummaryPublicationDate      the date the submission overview becomes visible to students
+ * @param course                          the slim course projection (id, title, testCourse)
+ * @param examArchivePath                 the archive path; the exam-detail archive button reads it to enable download / cleanup
+ * @param started                         whether the exam has started (computed server-side; {@code false} when no start date is set; the test-run screen reads it)
+ * @param numberOfExamUsers               the number of registered exam users (transient; set by setExamProperties)
+ * @param exerciseGroups                  the exercise groups with their exercises
+ * @param exampleSolutionsVisibleToTutors whether tutors can view a test exam's example solutions
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ExamWithExerciseGroupsDTO(long id, @Nullable String title, ExamMode examMode, boolean examWithAttendanceCheck, @Nullable ZonedDateTime visibleDate,
@@ -98,8 +99,8 @@ public record ExamWithExerciseGroupsDTO(long id, @Nullable String title, ExamMod
         @Nullable String confirmationStartText, @Nullable String confirmationEndText, int examMaxPoints, @Nullable Boolean randomizeExerciseOrder,
         @Nullable Integer numberOfExercisesInExam, @Nullable Integer numberOfCorrectionRoundsInExam, @Nullable String examiner, @Nullable String moduleNumber,
         @Nullable String courseName, @Nullable ZonedDateTime exampleSolutionPublicationDate, @Nullable ZonedDateTime examSummaryPublicationDate, @Nullable CourseForExamDTO course,
-        @Nullable String examArchivePath, boolean started, @Nullable Long numberOfExamUsers, @Nullable List<ExerciseGroupWithExercisesDTO> exerciseGroups)
-        implements ExamResponseDTO {
+        @Nullable String examArchivePath, boolean started, @Nullable Long numberOfExamUsers, @Nullable List<ExerciseGroupWithExercisesDTO> exerciseGroups,
+        boolean exampleSolutionsVisibleToTutors) implements ExamResponseDTO {
 
     /**
      * Builds the response for the detailed {@code GET} ({@code withExerciseGroups=true}): the exercise-group management
@@ -185,7 +186,7 @@ public record ExamWithExerciseGroupsDTO(long id, @Nullable String title, ExamMod
                 core.publishResultsDate(), core.examStudentReviewStart(), core.examStudentReviewEnd(), core.gracePeriod(), core.workingTime(), core.startText(), core.endText(),
                 core.confirmationStartText(), core.confirmationEndText(), core.examMaxPoints(), core.randomizeExerciseOrder(), core.numberOfExercisesInExam(),
                 core.numberOfCorrectionRoundsInExam(), core.examiner(), core.moduleNumber(), core.courseName(), core.exampleSolutionPublicationDate(),
-                core.examSummaryPublicationDate(), core.course(), core.examArchivePath(), started, exam.getNumberOfExamUsers(), groups);
+                core.examSummaryPublicationDate(), core.course(), core.examArchivePath(), started, exam.getNumberOfExamUsers(), groups, core.exampleSolutionsVisibleToTutors());
     }
 
     /**
