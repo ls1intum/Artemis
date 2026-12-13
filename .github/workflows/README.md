@@ -295,8 +295,8 @@ relative to the merge base with the actual PR target; missing history falls back
   generated inputs, configuration, unsupported resources, deletions/renames and graph failures retain
   full validation. Strict test compilation prepares assets once; `--prebuilt` reuses them for test
   execution, including full fallbacks. Standalone callers still prepare assets by default.
-  Ready PRs retain strict test TypeScript compilation and custom ESLint-rule tests in the client suite.
-  Drafts compile test TypeScript in **Quality / Client Style and Compilation**. A selected test failure fails;
+  Ready PRs retain the strict client type check and the custom lint-rule tests in the client suite.
+  Drafts run the type check in **Quality / Client Style and Compilation**. A selected test failure fails;
   it does not retry as a full suite.
 - **E2E:** mapped application changes run their module tests, declared cross-module consumer workflows,
   changed E2E specs and login/logout/system-health smoke specs. The checked-in dependency contract must
@@ -305,7 +305,7 @@ relative to the merge base with the actual PR target; missing history falls back
   exam-management UI fixes do not inherit the shared student-course container's exam dependency.
   A mixed change still unions the broader files' consumers.
   Java/client unit tests and documentation accompanying a bugfix do not force full E2E. Neither do the
-  exact ESLint and Stylelint entrypoints or TUM AET UI stories excluded from the production build.
+  exact ESLint, Oxlint and Stylelint entrypoints or TUM AET UI stories excluded from the production build.
   In mixed changes the selector still evaluates the runtime changes and their consumers. Shared runtime,
   configuration, Playwright helpers and unknown dependencies do. The selector resolves exact spec paths
   and computes a disjoint remaining set. Ordinary eligible PRs intentionally omit Phase 2; full callers
