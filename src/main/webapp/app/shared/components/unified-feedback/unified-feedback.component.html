@@ -40,17 +40,12 @@
                         <span class="unified-feedback-icon-badge">
                             <fa-icon [icon]="inferredIcon()" class="unified-feedback-icon" />
                         </span>
-                        @if (showTitle() && editable() && titleEditable()) {
-                            <ng-container *ngTemplateOutlet="titleInput" />
-                        } @else if (showTitle() && inferredTitle()) {
+                        @if (showTitle() && inferredTitle()) {
                             <ng-container *ngTemplateOutlet="titleText" />
                         }
                     </div>
                     <div class="unified-feedback-header-right">
-                        @if (editable()) {
-                            <ng-container *ngTemplateOutlet="pointsInput" />
-                            <ng-container *ngTemplateOutlet="toolbar" />
-                        } @else if (showPoints()) {
+                        @if (showPoints()) {
                             <ng-container *ngTemplateOutlet="pointsPill" />
                         }
                     </div>
@@ -144,7 +139,6 @@
         (ngModelChange)="onTitleInput($event)"
         (input)="onTitleTextareaInput()"
         [placeholder]="defaultTitlePlaceholder()"
-        [attr.aria-label]="assessmentLayout() ? null : defaultTitlePlaceholder()"
         [disabled]="readOnly()"
     ></textarea>
 </ng-template>
@@ -159,7 +153,7 @@
         data-testid="unified-feedback-points-input"
         fluid
         showButtons
-        [horizontalButtons]="assessmentLayout()"
+        horizontalButtons
         [incrementLabel]="'artemisApp.assessment.detail.increasePoints' | artemisTranslate"
         [decrementLabel]="'artemisApp.assessment.detail.decreasePoints' | artemisTranslate"
         snapToStep
@@ -171,7 +165,7 @@
         (focusout)="onCreditsCommit()"
         (keydown.enter)="onCreditsCommit()"
         [ariaLabel]="pointsAriaLabel()"
-        [disabled]="readOnly() || !!feedback()?.gradingInstruction"
+        [disabled]="readOnly()"
     />
 </ng-template>
 
@@ -190,31 +184,16 @@
             <jhi-grading-instruction-link-icon [feedback]="feedback()!" (linkRemoved)="instructionUnlinked.emit()" />
         }
         @if (!readOnly()) {
-            @if (assessmentLayout()) {
-                <jhi-confirm-icon
-                    class="assessment-delete"
-                    data-testid="delete-feedback"
-                    [fillParent]="true"
-                    [initialIcon]="faTrashAlt"
-                    [confirmIcon]="faTimes"
-                    [initialTooltip]="dismissTooltip()"
-                    [confirmTooltip]="dismissConfirmTooltip()"
-                    (confirmEvent)="handleDeleteConfirmed()"
-                />
-            } @else if (canDismissWithoutConfirm()) {
-                <button type="button" id="dismiss-icon" class="unified-feedback-icon-btn" [attr.aria-label]="dismissTooltip()" (click)="handleDeleteConfirmed()">
-                    <fa-icon [icon]="faTimes" />
-                </button>
-            } @else {
-                <jhi-confirm-icon
-                    id="confirm-icon"
-                    [initialIcon]="faTimes"
-                    [confirmIcon]="faTrashAlt"
-                    [initialTooltip]="dismissTooltip()"
-                    [confirmTooltip]="dismissConfirmTooltip()"
-                    (confirmEvent)="handleDeleteConfirmed()"
-                />
-            }
+            <jhi-confirm-icon
+                class="assessment-delete"
+                data-testid="delete-feedback"
+                [fillParent]="true"
+                [initialIcon]="faTrashAlt"
+                [confirmIcon]="faTimes"
+                [initialTooltip]="dismissTooltip()"
+                [confirmTooltip]="dismissConfirmTooltip()"
+                (confirmEvent)="handleDeleteConfirmed()"
+            />
         }
     </div>
 </ng-template>

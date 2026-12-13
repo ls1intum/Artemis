@@ -48,14 +48,6 @@
     margin-bottom: 0.75rem;
 }
 
-/*
- * Editable mode's title is a growing textarea (can wrap to multiple lines), so its row must top-align
- * instead of vertically centering the points input/toolbar against it. Read-only mode keeps centering.
- */
-.unified-feedback-header:has(.unified-feedback-title-input) {
-    align-items: flex-start;
-}
-
 .unified-feedback-header-left {
     display: flex;
     align-items: center;
@@ -63,10 +55,6 @@
     min-width: 0;
     overflow: hidden;
     flex: 1 1 auto;
-}
-
-.unified-feedback-header-left:has(.unified-feedback-title-input) {
-    align-items: flex-start;
 }
 
 .unified-feedback-icon {
@@ -240,23 +228,6 @@
     display: flex;
     align-items: center;
     gap: 0.25rem;
-}
-
-.unified-feedback-icon-btn {
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 50%;
-    border: 1px solid var(--border-color);
-    background: var(--body-bg);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-body-secondary);
-    padding: 0;
-}
-
-.unified-feedback-icon-btn:hover {
-    background: color-mix(in srgb, var(--body-color) 8%, transparent);
 }
 
 .unified-feedback-rubric-label {

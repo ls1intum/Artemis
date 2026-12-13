@@ -90,14 +90,11 @@ describe('UnifiedFeedbackComponent', () => {
         expect(fixture.nativeElement.querySelector('.unified-feedback').classList).toContain('unified-feedback--danger');
     });
 
-    it('uses horizontal step buttons only in the assessment layout', async () => {
+    it('uses horizontal step buttons for the points of an assessment card', async () => {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         await settle();
         expect(fixture.nativeElement.querySelector('.tumaet-ui-input-number-horizontal')).not.toBeNull();
-        fixture.componentRef.setInput('assessmentLayout', false);
-        await settle();
-        expect(fixture.nativeElement.querySelectorAll('.tumaet-ui-input-number-button')).toHaveLength(2);
     });
 
     it('keeps title and comment editing in the shared assessment layout', async () => {
@@ -528,6 +525,7 @@ describe('UnifiedFeedbackComponent', () => {
     }
 
     it('should step the credits up and down by half a point with the arrow keys', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(1);
         await settle();
@@ -544,6 +542,7 @@ describe('UnifiedFeedbackComponent', () => {
         ['-200', -100],
         ['100.5', 100],
     ])('should bring typed credits of %s into the bounds when the field is left', async (typed, expected) => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(0);
         await settle();
@@ -556,6 +555,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should bring typed credits into the bounds when Enter is pressed', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(0);
         await settle();
@@ -567,6 +567,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should stop stepping the credits at the bounds', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(100);
         await settle();
@@ -581,6 +582,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should step an off-grid typed value to the next half point in the direction of travel without leaving the field', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(0);
         await settle();
@@ -602,6 +604,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should step the credits below zero because negative credits are valid', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(0);
         await settle();
@@ -611,6 +614,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should snap a typed value onto the half-point grid when the field is left', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(0);
         await settle();
@@ -631,6 +635,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should show the snapped value again when snapping lands on the value the model already held', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(1.5);
         await settle();
@@ -646,6 +651,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should not step the credits when read-only or linked to a grading instruction', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('readOnly', true);
         component.feedbackCredits.set(1);
@@ -657,7 +663,9 @@ describe('UnifiedFeedbackComponent', () => {
         fixture.componentRef.setInput('feedback', { credits: 1, gradingInstruction: { feedback: 'Fixed rubric text', credits: 1 } } as any);
         await settle();
 
-        expect(creditsInputElement().disabled).toBe(true);
+        // A linked instruction fixes the points, so the card shows them instead of the points input.
+        expect(creditsInputElement()).toBeNull();
+        expect(fixture.nativeElement.querySelector('.unified-feedback-points').textContent.trim()).toBe('+1');
     });
 
     it('should stay adapted once already adapted, even if a later edit happens to match the original wording', () => {
@@ -787,6 +795,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should emit onDelete directly when dismissal needs no confirmation', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(0);
         component.feedbackDetail.set('');
@@ -799,6 +808,40 @@ describe('UnifiedFeedbackComponent', () => {
         expect(emitSpy).toHaveBeenCalledOnce();
     });
 
+    it('should only arm the inline delete confirmation when the feedback has content', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        component.feedbackDetail.set('Tutor comment');
+        fixture.detectChanges();
+        const emitSpy = vi.fn();
+        component.onDelete.subscribe(emitSpy);
+
+        component.toggleDeleteConfirm();
+        fixture.detectChanges();
+
+        expect(emitSpy).not.toHaveBeenCalled();
+        const button = fixture.nativeElement.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement;
+        expect(button.querySelector(`[data-icon="${faTimes.iconName}"]`)).not.toBeNull();
+        expect(button.getAttribute('aria-label')).toBe(component.dismissConfirmTooltip());
+        button.click();
+        expect(emitSpy).toHaveBeenCalledOnce();
+    });
+
+    it('should not remove a read-only feedback when dismissal is requested', () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
+        fixture.componentRef.setInput('editable', true);
+        fixture.componentRef.setInput('readOnly', true);
+        component.feedbackCredits.set(0);
+        component.feedbackDetail.set('');
+        fixture.detectChanges();
+        const emitSpy = vi.fn();
+        component.onDelete.subscribe(emitSpy);
+
+        component.toggleDeleteConfirm();
+
+        expect(emitSpy).not.toHaveBeenCalled();
+    });
+
     it('should emit onDelete when handleDeleteConfirmed is called', () => {
         const emitSpy = vi.fn();
         component.onDelete.subscribe(emitSpy);
@@ -808,29 +851,8 @@ describe('UnifiedFeedbackComponent', () => {
         expect(emitSpy).toHaveBeenCalledOnce();
     });
 
-    it('should render an editable header with title input, points input, and delete toolbar', async () => {
-        fixture.componentRef.setInput('editable', true);
-        component.feedbackCredits.set(2);
-        component.feedbackDetail.set('Some detail');
-        fixture.detectChanges();
-        await fixture.whenStable();
-        fixture.detectChanges();
-
-        const titleInput = fixture.nativeElement.querySelector('.unified-feedback-title-input') as HTMLTextAreaElement;
-        const pointsInput = creditsInputElement();
-        const detailInput = fixture.nativeElement.querySelector('.unified-feedback-detail-input') as HTMLTextAreaElement;
-
-        expect(titleInput).toBeTruthy();
-        expect(pointsInput).toBeTruthy();
-        expect(detailInput).toBeTruthy();
-        expect(detailInput.value).toBe('Some detail');
-        expect(pointsInput.readOnly).toBe(false);
-        // credits=2, detail non-empty => confirmation required, so the plain dismiss button must not render
-        expect(fixture.nativeElement.querySelector('#dismiss-icon')).toBeNull();
-        expect(fixture.nativeElement.querySelector('#confirm-icon')).toBeTruthy();
-    });
-
     it('should snap a typed points value onto the half-point grid on change', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(1);
         await settle();
@@ -842,6 +864,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should clear feedbackCredits to undefined immediately when the points field is emptied, without leaving the field', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(1);
         await settle();
@@ -855,6 +878,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should accept a comma as decimal separator in the points field', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(1);
         await settle();
@@ -866,6 +890,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should increment and decrement the points via the step buttons', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackCredits.set(1);
         await settle();
@@ -883,30 +908,8 @@ describe('UnifiedFeedbackComponent', () => {
         expect(component.feedbackCredits()).toBe(0.5);
     });
 
-    it('should render the plain dismiss button when nothing would be lost', () => {
-        fixture.componentRef.setInput('editable', true);
-        component.feedbackCredits.set(0);
-        component.feedbackDetail.set('');
-        fixture.detectChanges();
-
-        expect(fixture.nativeElement.querySelector('#dismiss-icon')).toBeTruthy();
-        expect(fixture.nativeElement.querySelector('#confirm-icon')).toBeNull();
-    });
-
-    it('should emit onDelete when the plain dismiss button is clicked', () => {
-        fixture.componentRef.setInput('editable', true);
-        component.feedbackCredits.set(0);
-        component.feedbackDetail.set('');
-        fixture.detectChanges();
-        const emitSpy = vi.fn();
-        component.onDelete.subscribe(emitSpy);
-
-        (fixture.nativeElement.querySelector('#dismiss-icon') as HTMLButtonElement).click();
-
-        expect(emitSpy).toHaveBeenCalledOnce();
-    });
-
     it('should show the title input by default when editable, keeping existing consumers unchanged', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         component.feedbackTitle.set('Encapsulation broken');
         fixture.detectChanges();
@@ -919,6 +922,7 @@ describe('UnifiedFeedbackComponent', () => {
     });
 
     it('should render the read-only title instead of the title input when titleEditable is false', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('titleEditable', false);
         fixture.componentRef.setInput('title', 'File Sort.java at line 4');
@@ -932,7 +936,8 @@ describe('UnifiedFeedbackComponent', () => {
         expect(title.textContent).toContain('File Sort.java at line 4');
     });
 
-    it('should show the grading instruction label and lock the points input when a grading instruction is attached', async () => {
+    it('should show the grading instruction label and the fixed points instead of the points input when a grading instruction is attached', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         fixture.componentRef.setInput('feedback', { credits: 2, gradingInstruction: { feedback: 'Fixed rubric text', credits: 2 } } as any);
         component.feedbackCredits.set(2);
@@ -940,25 +945,21 @@ describe('UnifiedFeedbackComponent', () => {
         await fixture.whenStable();
         fixture.detectChanges();
 
-        const label = fixture.nativeElement.querySelector('.unified-feedback-rubric-label');
-        const pointsInput = creditsInputElement();
-        const steps = fixture.nativeElement.querySelectorAll('.tumaet-ui-input-number-button') as NodeListOf<HTMLButtonElement>;
-
-        expect(label?.textContent).toContain('Fixed rubric text');
-        expect(pointsInput.disabled).toBe(true);
-        expect(steps).toHaveLength(2);
-        expect(steps[0].disabled).toBe(true);
-        expect(steps[1].disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('.unified-feedback-rubric-label')?.textContent).toContain('Fixed rubric text');
+        expect(creditsInputElement()).toBeNull();
+        expect(fixture.nativeElement.querySelectorAll('.tumaet-ui-input-number-button')).toHaveLength(0);
+        expect(fixture.nativeElement.querySelector('.unified-feedback-points').textContent.trim()).toBe('+2');
     });
 
-    it('should disable the points input and show the rubric label after a grading instruction is assigned in place post-render (regression test for the stale-computed rubric-state bug)', async () => {
+    it('should replace the points input with the fixed points and show the rubric label after a grading instruction is assigned in place post-render (regression test for the stale-computed rubric-state bug)', async () => {
+        fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
         const feedback = { credits: 0 } as Feedback;
         fixture.componentRef.setInput('feedback', feedback);
         component.feedbackCredits.set(0);
         await settle();
 
-        let steps = fixture.nativeElement.querySelectorAll('.tumaet-ui-input-number-button') as NodeListOf<HTMLButtonElement>;
+        const steps = fixture.nativeElement.querySelectorAll('.tumaet-ui-input-number-button') as NodeListOf<HTMLButtonElement>;
         expect(creditsInputElement().disabled).toBe(false);
         expect(steps[0].disabled).toBe(false);
         expect(steps[1].disabled).toBe(false);
@@ -972,10 +973,9 @@ describe('UnifiedFeedbackComponent', () => {
         component.feedbackCredits.set(2);
         await settle();
 
-        steps = fixture.nativeElement.querySelectorAll('.tumaet-ui-input-number-button') as NodeListOf<HTMLButtonElement>;
-        expect(creditsInputElement().disabled).toBe(true);
-        expect(steps[0].disabled).toBe(true);
-        expect(steps[1].disabled).toBe(true);
+        expect(creditsInputElement()).toBeNull();
+        expect(fixture.nativeElement.querySelectorAll('.tumaet-ui-input-number-button')).toHaveLength(0);
+        expect(fixture.nativeElement.querySelector('.unified-feedback-points').textContent.trim()).toBe('+2');
         expect(fixture.nativeElement.querySelector('.unified-feedback-rubric-label')?.textContent).toContain('Fixed rubric text');
     });
 

@@ -20,6 +20,7 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { provideHttpClient } from '@angular/common/http';
 import { AssessmentCorrectionRoundBadgeComponent } from 'app/assessment/manage/unreferenced-feedback-detail/assessment-correction-round-badge/assessment-correction-round-badge.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { MenuHarness } from '@angular/aria/menu/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
@@ -47,6 +48,11 @@ describe('TextBlockFeedbackEditorComponent', () => {
         const clone: Feedback = Object.assign(Object.create(Object.getPrototypeOf(feedback)), feedback);
         fixture.componentRef.setInput('feedback', clone);
         fixture.changeDetectorRef.detectChanges();
+    }
+
+    function pressEscapeInFeedback(): void {
+        const textarea = compiled.querySelector('textarea.unified-feedback-detail-input') as HTMLTextAreaElement;
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     }
 
     beforeEach(async () => {
@@ -112,8 +118,6 @@ describe('TextBlockFeedbackEditorComponent', () => {
             component.feedback().detailText = detailText;
             reapplyFeedback();
             expect(compiled.querySelector('[data-testid="delete-feedback"] button')).not.toBeNull();
-            expect(compiled.querySelector('#dismiss-icon')).toBeNull();
-            expect(compiled.querySelector('#confirm-icon')).toBeNull();
         }
     });
 
@@ -129,6 +133,31 @@ describe('TextBlockFeedbackEditorComponent', () => {
         textarea.dispatchEvent(event);
         fixture.changeDetectorRef.detectChanges();
         expect(component.escKeyup).toHaveBeenCalledOnce();
+    });
+
+    it('removes a new, empty feedback when Escape is pressed', () => {
+        const close = vi.fn();
+        component.onClose.subscribe(close);
+
+        pressEscapeInFeedback();
+
+        expect(close).toHaveBeenCalledOnce();
+    });
+
+    it('only arms the delete confirmation when Escape is pressed on a feedback with content', () => {
+        component.feedback().detailText = 'Tutor comment';
+        reapplyFeedback();
+        const close = vi.fn();
+        component.onClose.subscribe(close);
+
+        pressEscapeInFeedback();
+        fixture.detectChanges();
+
+        expect(close).not.toHaveBeenCalled();
+        const deleteButton = compiled.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement;
+        expect(deleteButton.querySelector(`[data-icon="${faTimes.iconName}"]`)).not.toBeNull();
+        deleteButton.click();
+        expect(close).toHaveBeenCalledOnce();
     });
 
     it('keeps the feedback until the tutor clicks the delete control twice', () => {

@@ -405,8 +405,15 @@ export class UnifiedFeedbackComponent {
         this.onDelete.emit();
     }
 
+    /**
+     * Handles Escape in the text block feedback editor. A new, empty feedback is removed right away because nothing would be lost.
+     * Any other feedback only arms the inline delete confirmation, like the first click on the delete control.
+     */
     toggleDeleteConfirm(): void {
-        if (!this.assessmentLayout() && this.canDismissWithoutConfirm()) {
+        if (this.readOnly()) {
+            return;
+        }
+        if (this.canDismissWithoutConfirm()) {
             this.handleDeleteConfirmed();
         } else {
             this.confirmIcon()?.toggle();
@@ -440,7 +447,7 @@ export class UnifiedFeedbackComponent {
     }
 
     stopToolbarEnterPropagation(event: Event): void {
-        if (!this.assessmentLayout() || !(event as KeyboardEvent).ctrlKey) {
+        if (!(event as KeyboardEvent).ctrlKey) {
             event.stopPropagation();
         }
     }
