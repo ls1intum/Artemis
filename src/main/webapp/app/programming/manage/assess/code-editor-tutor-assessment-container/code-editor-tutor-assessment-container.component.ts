@@ -8,7 +8,7 @@ import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedbac
 import { EMPTY, Observable, Subscription, firstValueFrom } from 'rxjs';
 import dayjs from 'dayjs/esm';
 import { TranslateService } from '@ngx-translate/core';
-import { ActivatedRoute, CanDeactivateFn, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
@@ -1039,15 +1039,3 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         return this.structuredGradingCriterionService.computeAssessmentScore(feedbacks, getTotalMaxPoints(this.exercise()), true).total;
     }
 }
-
-export const canLeaveCodeEditorTutorAssessmentContainer: CanDeactivateFn<CodeEditorTutorAssessmentContainerComponent> = (component) => {
-    if (component.codeEditorContainer()?.hasUnsavedInlineFeedback()) {
-        // The same confirmation also covers the other pending changes.
-        return component.confirmDiscardInlineFeedback();
-    }
-    if (component.hasPendingChanges && component.submission() !== undefined) {
-        const translate = inject(TranslateService);
-        return window.confirm(translate.instant('artemisApp.programmingAssessment.confirmLeave'));
-    }
-    return true;
-};

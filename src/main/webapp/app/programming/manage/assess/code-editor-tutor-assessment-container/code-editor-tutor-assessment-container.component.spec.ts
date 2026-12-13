@@ -25,10 +25,8 @@ import { Complaint } from 'app/assessment/shared/entities/complaint.model';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { MockRepositoryFileService } from 'test/helpers/mocks/service/mock-repository-file.service';
 
-import {
-    CodeEditorTutorAssessmentContainerComponent,
-    canLeaveCodeEditorTutorAssessmentContainer,
-} from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.component';
+import { CodeEditorTutorAssessmentContainerComponent } from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.component';
+import { canLeaveCodeEditorTutorAssessmentContainer } from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.guard';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { ResultComponent } from 'app/exercise/result/result.component';
 import { Visibility } from 'app/programming/shared/entities/programming-exercise-test-case.model';
