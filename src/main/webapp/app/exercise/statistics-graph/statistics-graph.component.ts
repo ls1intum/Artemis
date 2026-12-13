@@ -12,7 +12,7 @@ import { singleSeriesChart } from 'app/shared-ui/chart/tum-aet-ui-chart-adapters
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiBarChartComponent, TumAetUiBarChartConfig } from '@tumaet/ui-angular/chart';
-import { EMPTY, Observable, Subject, switchMap } from 'rxjs';
+import { EMPTY, Observable, Subject, catchError, switchMap } from 'rxjs';
 
 @Component({
     selector: 'jhi-statistics-graph',
@@ -69,7 +69,8 @@ export class StatisticsGraphComponent {
         });
         this.chartDataRequests
             .pipe(
-                switchMap((request) => request),
+                // A failed request is reported by the HTTP error handling; it must not end the subscription, or the chart would not load again.
+                switchMap((request) => request.pipe(catchError(() => EMPTY))),
                 takeUntilDestroyed(),
             )
             .subscribe((res: number[]) => {

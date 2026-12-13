@@ -140,6 +140,22 @@ describe('StatisticsGraphComponent', () => {
         expect(component.dataForSpanType).toEqual([1, 1, 1, 1, 1, 1, 1]);
     });
 
+    it('should load the chart again after a request failed', () => {
+        fixture.componentRef.setInput('graphType', Graphs.SUBMISSIONS);
+        fixture.componentRef.setInput('currentSpan', SpanType.WEEK);
+        fixture.componentRef.setInput('statisticsView', StatisticsView.COURSE);
+        fixture.componentRef.setInput('entityId', 1);
+        fixture.detectChanges();
+        httpMock.expectOne({ method: 'GET' }).flush(null, { status: 500, statusText: 'Internal Server Error' });
+
+        fixture.componentRef.setInput('currentSpan', SpanType.DAY);
+        fixture.detectChanges();
+        const dayData = Array.from({ length: 24 }, (_, index) => index + 1);
+        httpMock.expectOne({ method: 'GET' }).flush(dayData);
+
+        expect(component.dataForSpanType).toEqual(dayData);
+    });
+
     it('should not apply a response that arrives after the component was destroyed', () => {
         fixture.componentRef.setInput('graphType', Graphs.SUBMISSIONS);
         fixture.componentRef.setInput('currentSpan', SpanType.WEEK);
