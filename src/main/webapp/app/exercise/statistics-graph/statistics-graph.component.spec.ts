@@ -4,7 +4,7 @@ import { StatisticsGraphComponent } from 'app/exercise/statistics-graph/statisti
 import { StatisticsService } from 'app/exercise/statistics-graph/service/statistics.service';
 import { Graphs, SpanType, StatisticsView } from 'app/exercise/shared/entities/statistics.model';
 import dayjs from 'dayjs/esm';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
@@ -103,5 +103,54 @@ describe('StatisticsGraphComponent', () => {
         component.switchTimeSpan(true);
 
         expect(component.dataForSpanType).toEqual(graphData);
+    });
+
+    it('should cancel the request for the previous span when the span changes', () => {
+        fixture.componentRef.setInput('graphType', Graphs.SUBMISSIONS);
+        fixture.componentRef.setInput('currentSpan', SpanType.WEEK);
+        fixture.componentRef.setInput('statisticsView', StatisticsView.COURSE);
+        fixture.componentRef.setInput('entityId', 1);
+        fixture.detectChanges();
+        const weekRequest = httpMock.expectOne({ method: 'GET' });
+
+        fixture.componentRef.setInput('currentSpan', SpanType.DAY);
+        fixture.detectChanges();
+        const dayRequest = httpMock.expectOne({ method: 'GET' });
+        const dayData = Array.from({ length: 24 }, (_, index) => index + 1);
+        dayRequest.flush(dayData);
+
+        expect(weekRequest.cancelled).toBe(true);
+        expect(component.dataForSpanType).toEqual(dayData);
+        expect(component.chartEntries()).toHaveLength(24);
+    });
+
+    it('should not apply a response for a previous period after switching the period', () => {
+        fixture.componentRef.setInput('graphType', Graphs.SUBMISSIONS);
+        fixture.componentRef.setInput('currentSpan', SpanType.WEEK);
+        fixture.componentRef.setInput('statisticsView', StatisticsView.ARTEMIS);
+        const currentPeriod = new Subject<number[]>();
+        const previousPeriod = new Subject<number[]>();
+        vi.spyOn(service, 'getChartData').mockReturnValueOnce(currentPeriod).mockReturnValueOnce(previousPeriod);
+        fixture.detectChanges();
+
+        component.switchTimeSpan(false);
+        previousPeriod.next([1, 1, 1, 1, 1, 1, 1]);
+        currentPeriod.next([9, 9, 9, 9, 9, 9, 9]);
+
+        expect(component.dataForSpanType).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    });
+
+    it('should not apply a response that arrives after the component was destroyed', () => {
+        fixture.componentRef.setInput('graphType', Graphs.SUBMISSIONS);
+        fixture.componentRef.setInput('currentSpan', SpanType.WEEK);
+        fixture.componentRef.setInput('statisticsView', StatisticsView.COURSE);
+        fixture.componentRef.setInput('entityId', 1);
+        fixture.detectChanges();
+        const request = httpMock.expectOne({ method: 'GET' });
+
+        fixture.destroy();
+
+        expect(request.cancelled).toBe(true);
+        expect(component.chartEntries()).toEqual([]);
     });
 });
