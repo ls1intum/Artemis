@@ -228,8 +228,9 @@ func TestWorkerCancellation(t *testing.T) {
 	}
 }
 
-// inlineImageWithoutPixels is a diagram with an inline PNG that declares 8000 x 8000 pixels but holds none. Its decoder
-// allocates the whole image before it finds the pixels missing.
+// inlineImageWithoutPixels is a diagram with an inline PNG that declares 5500 x 5500 pixels but holds none. Its decoder
+// allocates the whole image, 115 MiB, before it finds the pixels missing: more than a worker's soft memory limit, less
+// than its hard one, so the worker replies.
 func inlineImageWithoutPixels(t *testing.T) string {
 	t.Helper()
 	var image bytes.Buffer
@@ -241,7 +242,7 @@ func inlineImageWithoutPixels(t *testing.T) string {
 		image.Write(binary.BigEndian.AppendUint32(nil, crc32.ChecksumIEEE(append([]byte(kind), data...))))
 	}
 	// 8-bit RGBA
-	chunk("IHDR", append(binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, 8000), 8000), 8, 6, 0, 0, 0))
+	chunk("IHDR", append(binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, 5500), 5500), 8, 6, 0, 0, 0))
 	var pixels bytes.Buffer
 	compressor := zlib.NewWriter(&pixels)
 	if _, err := compressor.Write(make([]byte, 16)); err != nil || compressor.Close() != nil {
