@@ -61,11 +61,22 @@ const publicImports = [
     'import { debounce } from "lodash-es";',
 ];
 
+// The layer rules of foundation/ and shared-ui/ must survive the migrated-modules block, which also restricts imports there.
+const layeredFiles = {
+    'src/main/webapp/app/foundation/util/probe.util.ts': ['import { x } from "app/shared-ui/probe";', 'import { x } from "app/editor/probe";'],
+    'src/main/webapp/app/shared-ui/form/title-channel-name/probe.component.ts': ['import { x } from "app/editor/probe";', 'import { x } from "../../../editor/probe";'],
+    'src/main/webapp/app/shared-ui/components/probe.component.ts': ['import { x } from "app/editor/probe";'],
+};
+const layeredLegacyImports = ['import { ButtonModule } from "primeng/button";', 'import { NgbModal } from "@ng-bootstrap/ng-bootstrap";'];
+const layeredSpecs = ['src/main/webapp/app/foundation/util/probe.util.spec.ts', 'src/main/webapp/app/shared-ui/components/probe.component.spec.ts'];
+
 const cross = (files, sources) => files.flatMap((filePath) => sources.map((source) => ({ filePath, source })));
 const cases = [
     ...cross([picker, ...otherMigratedFiles], [selectFallback, ...bannedImports, ...tumAetUiRootAndUnknownEntryPoints, ...publicImports]),
     ...cross(iconRestrictedFiles, [...iconPackageRoots, ...allowedIconImports]),
     ...cross([kitSpec], ['import { faTrash } from "@fortawesome/free-solid-svg-icons";', ...kitSpecRestrictedImports]),
+    ...Object.entries(layeredFiles).flatMap(([filePath, sources]) => cross([filePath], [...sources, ...layeredLegacyImports])),
+    ...cross(layeredSpecs, ['import { x } from "app/editor/probe";', ...layeredLegacyImports]),
 ];
 
 // Linted once with the effective configuration after all overrides; each test reads its cases.
@@ -133,6 +144,19 @@ describe('migrated client import restrictions', () => {
     it.each([picker, ...otherMigratedFiles])('keeps supported public imports available in %s', (filePath) => {
         for (const source of publicImports) {
             expect(importErrors(filePath, source)).toEqual([]);
+        }
+    });
+
+    it.each(Object.keys(layeredFiles))('keeps the layer restrictions and the ban on removed UI libraries in %s', (filePath) => {
+        for (const source of [...layeredFiles[filePath], ...layeredLegacyImports]) {
+            expect(importErrors(filePath, source), `${filePath}: ${source}`).toHaveLength(1);
+        }
+    });
+
+    it.each(layeredSpecs)('lets the spec %s import from upper layers but not the removed UI libraries', (filePath) => {
+        expect(importErrors(filePath, 'import { x } from "app/editor/probe";')).toEqual([]);
+        for (const source of layeredLegacyImports) {
+            expect(importErrors(filePath, source), `${filePath}: ${source}`).toHaveLength(1);
         }
     });
 });

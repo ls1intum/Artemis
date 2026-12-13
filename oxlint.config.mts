@@ -355,6 +355,7 @@ export default defineConfig({
                                 message:
                                     'app/shared-ui/ must not depend on app/editor/. shared-ui/ holds generic UI primitives; the editor stack is specialised and sits above shared-ui/.',
                             },
+                            legacyUiLibraryImportPattern,
                         ],
                     },
                 ],
@@ -422,13 +423,14 @@ export default defineConfig({
             rules: { 'localRules/no-bootstrap-classes-in-code': 'error' },
         },
         // The client uses TUM AET UI and Tailwind: the removed PrimeNG, ng-bootstrap and Bootstrap may not be imported anywhere in these modules, including specs.
-        // Like the other `no-restricted-imports` blocks, this one overrides the rule, so the shared restrictions are repeated.
+        // Like the other `no-restricted-imports` blocks, this one overrides the rule, so the shared restrictions are repeated. The production
+        // files of foundation/ and shared-ui/ are left to their layer blocks above, which add the same pattern; this block would replace them.
         {
             files: [
-                ...migratedFolders('ts').filter((folder) => !folder.includes('/foundation/')),
+                ...migratedFolders('ts').filter((folder) => !folder.includes('/foundation/') && !folder.includes('/shared-ui/')),
                 'src/main/webapp/app/foundation/**/*.spec.ts',
+                'src/main/webapp/app/shared-ui/**/*.spec.ts',
                 'src/main/webapp/app/atlas/shared/competency-selection/**/*.ts',
-                'src/main/webapp/app/shared-ui/form/title-channel-name/**/*.ts',
             ],
             rules: {
                 'no-restricted-imports': ['error', { paths: applicationRestrictedImportPaths, patterns: [...clientPackageImportPatterns, legacyUiLibraryImportPattern] }],
