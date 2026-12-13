@@ -242,6 +242,8 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
         this.fetchAwaitsConversations = false;
         if (this.currentPostContextFilter && this.currentPostContextFilter.conversationIds?.length === 0) {
             this.postPageRequest.invalidate();
+            // A search that is still pending must not publish its messages over this state either.
+            this.communicationService.resetCachedPosts();
             if (this.allConversationIds === undefined) {
                 // Keep loading until the conversations of the user arrive, then fetch with their ids.
                 this.isFetchingPosts.set(true);

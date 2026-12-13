@@ -576,6 +576,13 @@ describe('CourseWideSearchComponent', () => {
             component.onSearch();
             expect(getFilteredPostsSpy).not.toHaveBeenCalled();
         });
+
+        it('drops a search that is still pending when the user has no conversations anymore', () => {
+            const resetSpy = vi.spyOn(communicationService, 'resetCachedPosts');
+            conversationsSubject.next([]);
+
+            expect(resetSpy).toHaveBeenCalled();
+        });
     });
 
     it('should fetch posts on next page fetch', () => {
