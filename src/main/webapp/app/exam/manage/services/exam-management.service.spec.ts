@@ -68,6 +68,14 @@ describe('Exam Management Service Tests', () => {
         httpMock.verify();
     });
 
+    it('loads exam text templates for the course', () => {
+        const templates = { startText: 'Exam instructions', confirmationEndText: 'End declaration' };
+
+        service.getExamTextTemplates(1).subscribe((response) => expect(response).toEqual(templates));
+
+        httpMock.expectOne({ method: 'GET', url: 'api/core/courses/1/files/templates/exam-texts' }).flush(templates);
+    });
+
     it('should group the deletion summary of an exam into categories', () => {
         let categories: EntitySummaryCategory[] | undefined;
         service.getDeletionSummary(1, 2).subscribe((value) => (categories = value));

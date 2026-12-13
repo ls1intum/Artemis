@@ -38,6 +38,9 @@ import { CreateTestRunDTO } from 'app/exam/manage/test-runs/create-test-run-dto.
 import { StudentExamDTO } from 'app/exam/shared/entities/student-exam-dto.model';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
+/** Text fields that the server can prefill from exam templates. */
+type ExamTextTemplates = Pick<Exam, 'startText' | 'endText' | 'confirmationStartText' | 'confirmationEndText'>;
+
 type EntityResponseType = HttpResponse<Exam>;
 type EntityArrayResponseType = HttpResponse<Exam[]>;
 
@@ -50,6 +53,14 @@ export class ExamManagementService {
 
     public resourceUrl = 'api/exam/courses';
     public adminResourceUrl = 'api/exam/admin/courses';
+
+    /**
+     * Load the available defaults for a new exam. The server omits fields without template text.
+     * @param courseId The course in which the current user can create an exam.
+     */
+    getExamTextTemplates(courseId: number): Observable<ExamTextTemplates> {
+        return this.http.get<ExamTextTemplates>(`api/core/courses/${courseId}/files/templates/exam-texts`);
+    }
 
     /**
      * Create an exam on the server using a POST request.
