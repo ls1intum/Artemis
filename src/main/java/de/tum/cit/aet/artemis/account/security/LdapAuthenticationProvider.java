@@ -9,7 +9,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
+import org.springframework.ldap.CommunicationException;
 import org.springframework.ldap.NamingException;
+import org.springframework.ldap.ServiceUnavailableException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -85,6 +87,19 @@ public class LdapAuthenticationProvider implements ArtemisAuthenticationProvider
     }
 
     /**
+     * The LDAP template reports every failure of the bind with the password of the user as a failed authentication, also when the directory cannot be reached. Such a
+     * failure is passed on, so that it is not answered as a wrong password. Every other failure, a wrong password or a locked account for instance, stays a failed
+     * authentication.
+     *
+     * @param exception the failure of the bind
+     */
+    private static void rethrowIfDirectoryUnavailable(Exception exception) {
+        if (exception instanceof CommunicationException || exception instanceof ServiceUnavailableException) {
+            throw (NamingException) exception;
+        }
+    }
+
+    /**
      * Authenticate a user based on the given authentication against the connected LDAP. This method will check the password in the external LDAP system.
      * It will retrieve the user information from the LDAP and compare it against an existing user in the database if it exists.
      * In case a user already exists and information has changed, this will be updated.
@@ -116,7 +131,7 @@ public class LdapAuthenticationProvider implements ArtemisAuthenticationProvider
         }
 
         // Use the given password to authenticate the user in the LDAP
-        boolean isAuthenticated = ldapTemplate.authenticate("", "(uid=%s)".formatted(ldapUserDto.getLogin()), password);
+        boolean isAuthenticated = ldapTemplate.authenticate("", "(uid=%s)".formatted(ldapUserDto.getLogin()), password, LdapAuthenticationProvider::rethrowIfDirectoryUnavailable);
         if (!isAuthenticated) {
             throw new BadCredentialsException("Wrong credentials");
         }
