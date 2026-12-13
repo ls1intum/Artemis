@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import angularPlugin from '@angular-eslint/eslint-plugin';
-import prettierPlugin from 'eslint-plugin-prettier';
 import storybookPlugin from 'eslint-plugin-storybook';
 import typescriptParser from '@typescript-eslint/parser';
 import angularTemplateParser from '@angular-eslint/template-parser';
@@ -252,12 +251,10 @@ export default tseslint.config(
         plugins: {
             '@typescript-eslint': tsPlugin,
             '@angular-eslint': angularPlugin,
-            prettier: prettierPlugin,
             localRules: localRulesPlugin,
         },
         // TODO: adapt the rules of the newest jhipster version, e.g. no-inferrable-types, restrict-plus-operands, etc.
         rules: {
-            ...prettierPlugin.configs.recommended.rules,
             ...tsPlugin.configs.recommended.rules,
             // angular-eslint 22 removed `configs` from `@angular-eslint/eslint-plugin`; the recommended
             // rules now live in the `angular-eslint` meta-package's flat `tsRecommended` config array
@@ -749,10 +746,8 @@ export default tseslint.config(
         extends: [...angular.configs.templateRecommended, ...angular.configs.templateAccessibility],
         plugins: {
             '@angular-eslint': angularPlugin,
-            prettier: prettierPlugin,
         },
         rules: {
-            'prettier/prettier': ['error', { parser: 'angular' }],
             '@angular-eslint/template/click-events-have-key-events': 'error',
             '@angular-eslint/template/interactive-supports-focus': 'error',
             '@angular-eslint/template/button-has-type': 'error',
