@@ -1,17 +1,10 @@
 import { dirname, relative, resolve, sep } from 'node:path';
 
-const APP_FOLDER = `${sep}src${sep}main${sep}webapp${sep}app`;
 const basketRoute = 'sharing-basket.route';
 const routeImports = new Map([
     ['app.routes', new Set(['sharing/sharing.routes', basketRoute])],
     [basketRoute, new Set(['sharing/sharing.component', 'sharing/sharing-course'])],
 ]);
-
-// The application folder that contains the linted file, so the rule does not depend on where the repository is checked out.
-function appFolder(filename) {
-    const index = resolve(filename).lastIndexOf(APP_FOLDER + sep);
-    return index < 0 ? resolve(import.meta.dirname, '../../../src/main/webapp/app') : resolve(filename).slice(0, index + APP_FOLDER.length);
-}
 
 // Compare destinations, so aliases and relative paths enforce the same boundary.
 function appPath(app, filename) {
@@ -39,7 +32,9 @@ export default {
         },
     },
     create(context) {
-        const app = appFolder(context.filename);
+        // The application folder of the checkout that is linted: Oxlint runs in the root of the repository, and the specs run it in the
+        // root of a temporary copy.
+        const app = resolve(context.cwd, 'src/main/webapp/app');
         const source = appPath(app, context.filename);
         const inSharing = source.startsWith('sharing/');
         function check(node) {

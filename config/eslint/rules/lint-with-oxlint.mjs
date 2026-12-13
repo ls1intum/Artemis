@@ -16,7 +16,11 @@ const oxlintBin = path.join(repositoryRoot, 'node_modules/oxlint/bin/oxlint');
 
 /** `eslint(no-restricted-imports)` and `localRules(sharing-module-boundary)` as ESLint names them. */
 function ruleIdOf(code) {
-    const [, plugin, rule] = code.match(/^(.+?)\((.+)\)$/) ?? [];
+    const match = code.match(/^(.+?)\((.+)\)$/);
+    if (!match) {
+        return code;
+    }
+    const [, plugin, rule] = match;
     return plugin === 'eslint' ? rule : `${plugin}/${rule}`;
 }
 
@@ -50,9 +54,18 @@ function runOxlint(cases) {
         if (result.status !== 0 && result.status !== 1) {
             throw new Error(`Oxlint failed (${result.status}): ${result.stderr || result.stdout}`);
         }
+        const { diagnostics } = JSON.parse(result.stdout);
+        // A diagnostic without a rule, such as a parse error or an unused disable directive, means that the case does not test what it
+        // says: a spec that filters by rule would read it as no finding.
+        const withoutRule = diagnostics.filter((diagnostic) => !diagnostic.code);
+        if (withoutRule.length > 0) {
+            const sources = new Map(cases.map(({ filePath, source }) => [filePath, source]));
+            const details = withoutRule.map((diagnostic) => `${diagnostic.filename}: ${diagnostic.message}\n${sources.get(diagnostic.filename)}`);
+            throw new Error(`Oxlint reported problems that belong to no rule:\n${details.join('\n')}`);
+        }
         const byFile = new Map();
-        for (const diagnostic of JSON.parse(result.stdout).diagnostics) {
-            const ruleId = ruleIdOf(diagnostic.code ?? '');
+        for (const diagnostic of diagnostics) {
+            const ruleId = ruleIdOf(diagnostic.code);
             const message = diagnostic.help ? `${diagnostic.message} ${diagnostic.help}` : diagnostic.message;
             const entry = {
                 ruleId,
@@ -70,7 +83,8 @@ function runOxlint(cases) {
 }
 
 /**
- * Lints every case and returns its diagnostics, in the order of the cases.
+ * Lints every case and returns its diagnostics, in the order of the cases. Throws when Oxlint reports a problem that belongs to no rule,
+ * such as a parse error.
  *
  * @param {{ filePath: string, source: string }[]} cases the code and the repository path it is linted at
  * @returns {{ ruleId: string, severity: number, message: string, messageId?: string, line: number }[][]}

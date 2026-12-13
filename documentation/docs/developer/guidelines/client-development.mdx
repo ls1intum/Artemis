@@ -799,8 +799,8 @@ Four tools check the client, and `package.json` has a command for each:
   ESLint-compatible plugin API.
 - ESLint lints the Angular templates, the `.html` files and the inline `template:` strings of components, configured in
   `eslint.config.mjs`. Oxlint cannot parse Angular templates.
-- The type check (`pnpm run type-check:client`, also part of `pnpm run compile:tests`) checks the application, its tests and the sources
-  of TUM AET UI. On the same TypeScript program it runs `@angular-eslint/no-uncalled-signals` and
+- The type check (`pnpm run type-check:client`, also part of `pnpm run compile:tests`) checks the application, its tests, the sources
+  of TUM AET UI and the app of its consumer test. On the same TypeScript program it runs `@angular-eslint/no-uncalled-signals` and
   `@angular-eslint/reactive-context-must-read-signal`, ported to `supporting_scripts/client/type-check/signal-checks.mjs`: a JavaScript
   plugin of Oxlint gets no type information, and building the program a second time in a linter would cost more than the rest of the
   lint together. To suppress one of their findings, put

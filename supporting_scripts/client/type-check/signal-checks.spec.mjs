@@ -168,4 +168,36 @@ const c = computed(() => (open ? 1 : 0));
 `);
         assert.deepEqual(findings, ['7:11 no-uncalled-signals', '6:1 unused-disable-directive']);
     });
+
+    it('takes the rule names only from before the reason, and suppresses nothing without one', () => {
+        const findings = check(`${header}
+const open = signal(false);
+// signal-checks-disable-next-line -- @angular-eslint/no-uncalled-signals
+const a = open ? 1 : 0;
+// signal-checks-disable-next-line
+const b = open ? 1 : 0;
+`);
+        assert.deepEqual(findings, ['5:11 no-uncalled-signals', '7:11 no-uncalled-signals', '4:1 unused-disable-directive', '6:1 unused-disable-directive']);
+    });
+
+    it('accepts a directive at the end of a line of code', () => {
+        const findings = check(`${header}
+const open = signal(false);
+void 0; // signal-checks-disable-next-line @angular-eslint/no-uncalled-signals -- the reason
+const a = open ? 1 : 0;
+`);
+        assert.deepEqual(findings, []);
+    });
+
+    it('ignores directive text in strings and template literals', () => {
+        const findings = check(`${header}
+const open = signal(false);
+const inTemplate = \`\${0}
+// signal-checks-disable-next-line @angular-eslint/no-uncalled-signals
+\${open ? 1 : 0}\`;
+const inString = '// signal-checks-disable-next-line @angular-eslint/no-uncalled-signals';
+const unrelated = 0;
+`);
+        assert.deepEqual(findings, ['6:3 no-uncalled-signals']);
+    });
 });

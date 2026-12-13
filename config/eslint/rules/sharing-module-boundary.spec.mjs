@@ -1,8 +1,10 @@
+import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lintWithOxlint } from './lint-with-oxlint.mjs';
 
 const ruleId = 'localRules/sharing-module-boundary';
-const appRoot = 'src/main/webapp/app/';
+const appRoot = 'src/main/webapp/app';
+const repositoryPath = (file) => path.posix.join(appRoot, file);
 const editor = 'programming/manage/update/programming-exercise-update.component.ts';
 const connector = 'sharing/sharing.routes.ts';
 
@@ -14,6 +16,8 @@ const incomingDependencies = [
     [editor, "type Model = import('app/sharing/sharing.model').SharingInfo;"],
     ['app.routes.ts', "import 'app/sharing/programming-exercise-sharing.service';"],
     ['core/about-us/about-us-data.ts', 'const load = () => import(`../../sharing/sharing.component`);'],
+    // Outside the application folder, which the rule takes from the checkout that is linted rather than from the path of the file.
+    ['../../../../packages/tum-aet-ui/src/lib/probe/probe.ts', "import '../../../../../src/main/webapp/app/sharing/sharing.model';"],
 ];
 const directRequests = ["http.get('api/core/sharing/config/is-enabled');", 'http.post(`/api/programming/sharing/export?exerciseId=${id}`, callback);'];
 const outgoingDependencies = [
@@ -43,7 +47,7 @@ const cases = [
     ]),
     ...outgoingDependencies.map((source) => [connector, source]),
     ...allowedDependencies,
-].map(([file, source]) => ({ filePath: appRoot + file, source }));
+].map(([file, source]) => ({ filePath: repositoryPath(file), source }));
 
 // Linted once with the repository's effective configuration, so disabling or overriding the rule also fails these tests.
 let results;
@@ -53,12 +57,11 @@ beforeAll(() => {
 }, 120_000);
 
 function boundaryErrors(file, code) {
-    const diagnostics = results.get(`${appRoot + file}\n${code}`);
+    const diagnostics = results.get(`${repositoryPath(file)}\n${code}`);
     if (!diagnostics) {
         throw new Error(`Add the case to \`cases\`: ${file}: ${code}`);
     }
-    // A parse error has no rule.
-    expect(diagnostics.filter((diagnostic) => !diagnostic.ruleId)).toEqual([]);
+    // lintWithOxlint fails on a parse error, so every diagnostic here has a rule.
     return diagnostics.filter((diagnostic) => diagnostic.ruleId === ruleId).map((diagnostic) => diagnostic.messageId);
 }
 

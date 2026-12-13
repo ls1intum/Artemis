@@ -4,8 +4,8 @@
  *
  *   node supporting_scripts/client/type-check/type-check-client.mjs [--project <tsconfig>]
  *
- * The default project is config/client/tsconfig.check.json: the application, its tests and the sources of TUM AET UI. The exit code
- * is 1 when there is a type error or a signal finding.
+ * The default project is config/client/tsconfig.check.json: the application, its tests, the sources of TUM AET UI and the app of its
+ * consumer test. The exit code is 1 when there is a type error or a signal finding.
  */
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -30,8 +30,14 @@ export function typeCheck(project) {
     if (!parsed) {
         return { diagnostics: configDiagnostics, fileCount: 0 };
     }
-    const program = ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options, projectReferences: parsed.projectReferences });
-    const diagnostics = [...parsed.errors, ...ts.getPreEmitDiagnostics(program)];
+    const program = ts.createProgram({
+        rootNames: parsed.fileNames,
+        options: parsed.options,
+        projectReferences: parsed.projectReferences,
+        // `parsed.errors` and the syntax errors in the tsconfig, which TypeScript recovers from; getPreEmitDiagnostics reports them, as tsc does.
+        configFileParsingDiagnostics: ts.getConfigFileParsingDiagnostics(parsed),
+    });
+    const diagnostics = [...ts.getPreEmitDiagnostics(program)];
     let fileCount = 0;
     for (const sourceFile of program.getSourceFiles()) {
         if (sourceFile.isDeclarationFile || program.isSourceFileFromExternalLibrary(sourceFile) || sourceFile.fileName.includes('/node_modules/')) {

@@ -6,9 +6,11 @@
  * under a second, while running them in a linter means building that program a second time. Both report what the originals
  * report; signal-checks.spec.mjs holds the cases.
  *
- * A finding is suppressed by a comment on the line above it, with the rule names and a reason:
+ * A finding is suppressed by a `//` comment on the line above it, with the rule names and a reason:
  *
  *   // signal-checks-disable-next-line @angular-eslint/no-uncalled-signals -- the reason
+ *
+ * Unlike `eslint-disable-next-line`, the comment has to name the rules before the `--`: one that names none suppresses nothing.
  *
  * `eslint-disable` comments cannot be used: Oxlint does not run these rules and reports such a comment as unused. A
  * `signal-checks-disable-next-line` comment that suppresses nothing is reported, as Oxlint does for its own directives.
@@ -343,12 +345,32 @@ export function checkSignals(program, sourceFile) {
     return applyDisableDirectives(sourceFile, findings);
 }
 
-const DISABLE_DIRECTIVE = /\/\/\s*signal-checks-disable-next-line\s+([^\n]*?)(?:\s+--[^\n]*)?$/gm;
+const DISABLE_DIRECTIVE = /\/\/[ \t]*signal-checks-disable-next-line(?![\w-])([^\r\n]*)/g;
+
+/** The separator of the reason, as in ESLint's directive comments: two or more dashes between whitespace. */
+const DIRECTIVE_REASON = /\s-{2,}(?:\s|$)/;
 
 export const UNUSED_DISABLE_DIRECTIVE = {
     rule: 'unused-disable-directive',
     message: 'Unused signal-checks-disable-next-line directive (no problems were reported).',
 };
+
+/** True when a `//` comment starts at the position, rather than text in a string, a template literal or a regular expression. */
+function startsLineComment(sourceFile, position) {
+    // Descend to the token whose leading trivia or text contains the position: comments are in the trivia between tokens.
+    let token = sourceFile;
+    for (;;) {
+        const child = token.getChildren(sourceFile).find((candidate) => candidate.pos <= position && position < candidate.end);
+        if (!child) {
+            break;
+        }
+        token = child;
+    }
+    const { text } = sourceFile;
+    // The comments on the line of the previous token are its trailing comments, the ones on the following lines are leading comments.
+    const comments = [...(ts.getTrailingCommentRanges(text, token.pos) ?? []), ...(ts.getLeadingCommentRanges(text, token.pos) ?? [])];
+    return comments.some((comment) => comment.pos === position && comment.kind === SK.SingleLineCommentTrivia);
+}
 
 /**
  * Drops the findings that a `signal-checks-disable-next-line` comment on the line above names, and reports the comments that drop
@@ -365,8 +387,13 @@ function applyDisableDirectives(sourceFile, findings) {
     }
     const directives = [];
     for (const match of text.matchAll(DISABLE_DIRECTIVE)) {
+        if (!startsLineComment(sourceFile, match.index)) {
+            continue;
+        }
         const line = sourceFile.getLineAndCharacterOfPosition(match.index).line;
-        const rules = new Set(match[1].split(/[\s,]+/).filter(Boolean));
+        // Rule names come before the reason; a directive that names no rule suppresses nothing, and is reported as unused.
+        const [names] = match[1].split(DIRECTIVE_REASON);
+        const rules = new Set(names.split(/[\s,]+/).filter(Boolean));
         directives.push({ line: line + 1, rules, start: match.index, used: false });
     }
     const remaining = findings.filter((finding) => {
