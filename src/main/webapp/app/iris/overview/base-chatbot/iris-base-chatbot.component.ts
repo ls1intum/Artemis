@@ -99,6 +99,10 @@ const COPY_FEEDBACK_DURATION_MS = 1500;
 const PLACEHOLDER_CYCLE_INTERVAL_MS = 5000;
 const PLACEHOLDER_FADE_DURATION_MS = 300;
 
+// Focus outside the chat that the opening chat leaves alone: a tab list, and an editor (Monaco's input is a textbox, the
+// message editor is contenteditable)
+const KEEPS_FOCUS_ON_OPEN = '[role="tablist"], [role="textbox"], input, textarea, [contenteditable]:not([contenteditable="false"])';
+
 // Interval (in ms) for client-side streamed draft reveal.
 const LIVE_DRAFT_ANIMATION_TICK_MS = 50;
 const LIVE_DRAFT_CATCH_UP_MS = 400;
@@ -623,7 +627,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
                 } else if (this.isScrolledToBottom() && !this.isSuggestionAnimating()) {
                     this.scrollToBottom('smooth');
                 }
-                const timeoutId = setTimeout(() => this.focusChatInput(), 10);
+                const timeoutId = setTimeout(() => this.focusChatInput('update'), 10);
                 onCleanup(() => clearTimeout(timeoutId));
             }
             // Track new messages for animation (compare against previous IDs, not current).
@@ -694,7 +698,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         });
 
         // Focus on message textarea after initialization
-        const focusTimeoutId = setTimeout(() => this.focusChatInput(), 150);
+        const focusTimeoutId = setTimeout(() => this.focusChatInput('open'), 150);
         this.destroyRef.onDestroy(() => clearTimeout(focusTimeoutId));
         this.destroyRef.onDestroy(() => clearTimeout(this.focusAfterAcceptanceTimeoutId));
         this.destroyRef.onDestroy(() => this.resetLiveAssistantDraftState());
@@ -847,20 +851,27 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     }
 
     private focusInputAfterAcceptance() {
-        this.focusAfterAcceptanceTimeoutId = setTimeout(() => this.focusChatInput(), 150);
+        // Only scheduled as the chat opens, for a user who already accepted
+        this.focusAfterAcceptanceTimeoutId = setTimeout(() => this.focusChatInput('open'), 150);
     }
 
     /**
-     * Focuses the chat input unless the user is working outside the chat, e.g. in the tab list that opened it or in the
-     * editor: taking the focus there would break their keyboard navigation.
+     * Focuses the chat input unless the user is working outside the chat: taking the focus there would break their
+     * keyboard navigation.
+     *
+     * As the chat opens, only a tab list or an editor outside it keeps the focus. The panel tabs select a tab on focus, so
+     * walking them with the arrow keys creates this chat. A link or button that only led here, such as the course sidebar
+     * link, or a dialog trigger the focus returned to, does not. On a later update, such as a new message, nothing outside
+     * the chat loses the focus.
      */
-    private focusChatInput(): void {
+    private focusChatInput(reason: 'open' | 'update'): void {
         const input = this.messageTextarea()?.nativeElement ?? this.acceptButton()?.nativeElement;
         const focused = document.activeElement;
         const focusIsElsewhere = !!focused && focused !== document.body && !this.elementRef.nativeElement.contains(focused);
+        const keepsFocus = focusIsElsewhere && (reason === 'update' || !!focused.closest(KEEPS_FOCUS_ON_OPEN));
         // CDK dialogs hide the page from assistive technology. A delayed chat update must not take
         // focus back from the welcome dialog (or another modal) into that hidden page.
-        if (input && !focusIsElsewhere && !input.closest('[aria-hidden="true"]')) {
+        if (input && !keepsFocus && !input.closest('[aria-hidden="true"]')) {
             input.focus();
         }
     }
