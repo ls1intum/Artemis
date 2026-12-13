@@ -125,11 +125,12 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     /**
      * @param courseId the course being practised
      * @param itemIds  the questions in a completed session
-     * @return the retained pool items whose material is still visible to the student
+     * @return the retained pool items whose material is still visible to the student and that were not drawn into a quiz since
      */
     @Query("""
             SELECT item
             """ + VISIBLE_PRACTICE_ITEMS + """
+                AND item.selectionCount = 0
                 AND item.id IN :itemIds
             """)
     List<QuizQuestionPoolItem> findVisiblePracticeItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);

@@ -306,6 +306,14 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         quizQuestionPoolItemRepository.save(item);
         assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
         assertThat(request.get(completedSession, HttpStatus.OK, PracticeSessionReviewDTO.class).questions()).extracting(q -> q.question().id()).containsExactly(item.getId());
+        // A question drawn into a quiz is not shown with its solution any more, also not in the review of an earlier session.
+        QuizQuestionPoolItem drawn = quizQuestionPoolItemRepository.findByIdElseThrow(item.getId());
+        drawn.setSelectionCount(1);
+        drawn = quizQuestionPoolItemRepository.save(drawn);
+        // an empty list is left out of the response
+        assertThat(request.get(completedSession, HttpStatus.OK, PracticeSessionReviewDTO.class).questions()).isNullOrEmpty();
+        drawn.setSelectionCount(0);
+        quizQuestionPoolItemRepository.save(drawn);
         // The deck question withheld at submission never counted towards the second attempt.
         lectureUnit.setReleaseDate(null);
         lectureUnitRepository.save(lectureUnit);
