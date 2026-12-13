@@ -65,6 +65,12 @@ public class PlantUmlService {
     /** A preprocessor directive other than the selection of a theme or a pragma. Diagrams are plain descriptions; variables, includes, loops and procedures are not supported. */
     private static final Pattern UNSUPPORTED_DIRECTIVE = Pattern.compile("(?i)^[\\s\\p{Z}\\uFEFF]*!(?!(?:theme|pragma)\\b)");
 
+    /**
+     * The same directive after the end of a block comment on the same line. The renderer continues a line after the end of a comment it recognizes, and which
+     * comment openings it recognizes depends on their position in the line, so every comment end is treated as a possible start of a directive.
+     */
+    private static final Pattern UNSUPPORTED_DIRECTIVE_AFTER_COMMENT_END = Pattern.compile("(?i)'/[\\s\\p{Z}\\uFEFF]*!(?!(?:theme|pragma)\\b)");
+
     private static final Pattern START_UML_DIRECTIVE = Pattern.compile("(?im)^\\s*@startuml\\b");
 
     private final ResourceLoaderService resourceLoaderService;
@@ -197,7 +203,7 @@ public class PlantUmlService {
     }
 
     private static boolean containsUnsupportedDirective(String source) {
-        return source.lines().anyMatch(line -> UNSUPPORTED_DIRECTIVE.matcher(line).find());
+        return source.lines().anyMatch(line -> UNSUPPORTED_DIRECTIVE.matcher(line).find() || UNSUPPORTED_DIRECTIVE_AFTER_COMMENT_END.matcher(line).find());
     }
 
     private String injectAfterStartUml(final String plantUml, final String contentToInject) {

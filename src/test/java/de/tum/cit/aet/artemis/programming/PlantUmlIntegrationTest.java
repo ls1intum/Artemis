@@ -176,7 +176,8 @@ class PlantUmlIntegrationTest extends AbstractProgrammingIntegrationIndependentT
 
     @ParameterizedTest
     @ValueSource(strings = { "!$count = 3", "  !while $count > 0", "!procedure $draw()", "!function $name()", "!foreach $item in $items", "!include other.puml",
-            "!define NAME value", "!IF %true()", "/'c'/!$count = 3", "/' a\n comment '/ !$count = 3", "\u00A0!$count = 3", "Alice -> Bob : /'\n!$count = 3\n'/" })
+            "!define NAME value", "!IF %true()", "/'c'/!$count = 3", "/' a\n comment '/ !$count = 3", "\u00A0!$count = 3", "Alice -> Bob : /'\n!$count = 3\n'/", "/'/ !$count = 3",
+            "Alice -> Bob : /' x\n/' y '/ !$count = 3", "'/\n/'/ !$count = 3" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void generateSvg_withUnsupportedDirective_isRefused(String directive) throws Exception {
         final var paramMap = new LinkedMultiValueMap<String, String>();
