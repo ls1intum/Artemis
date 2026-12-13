@@ -29,10 +29,12 @@
                             ariaLabelledBy="science-course-title-{{ consent.courseId }}"
                             data-testid="science-consent-toggle"
                             [tumAetUiTooltip]="
-                                (consent.active === true
-                                    ? 'artemisApp.userSettings.scienceSettingsPage.disableDataCollection'
-                                    : 'artemisApp.userSettings.scienceSettingsPage.enableDataCollection'
-                                ) | artemisTranslate
+                                savingCourseIds().has(consent.courseId) || !consent.scienceEnabled
+                                    ? undefined
+                                    : ((consent.active === true
+                                          ? 'artemisApp.userSettings.scienceSettingsPage.disableDataCollection'
+                                          : 'artemisApp.userSettings.scienceSettingsPage.enableDataCollection'
+                                      ) | artemisTranslate)
                             "
                             [ngModel]="consent.active === true"
                             [ngModelOptions]="{ standalone: true }"
@@ -42,7 +44,10 @@
                         <span class="font-medium" id="science-course-title-{{ consent.courseId }}" data-testid="science-consent-course-title">
                             {{ consent.courseTitle }}<span class="text-muted-color"> · {{ consent.courseShortName }}</span>
                             @if (!consent.scienceEnabled) {
-                                <span class="text-muted-color" jhiTranslate="artemisApp.userSettings.scienceSettingsPage.disabled"></span>
+                                <span class="ml-3 inline-flex items-center gap-1 text-[var(--tumaet-ui-state-info-foreground)]">
+                                    <fa-icon [icon]="faCircleInfo" aria-hidden="true" />
+                                    <span jhiTranslate="artemisApp.userSettings.scienceSettingsPage.disabled"></span>
+                                </span>
                             }
                         </span>
                     </label>

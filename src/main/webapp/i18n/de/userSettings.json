@@ -90,7 +90,7 @@
             "scienceSettingsPage": {
                 "title": "Science-Datenerhebung",
                 "description": "Artemis kann Daten erfassen, um Forschenden dabei zu helfen, Lernverhalten zu untersuchen und die Plattform zu verbessern. Die Teilnahme ist vollkommen freiwillig. Du kannst die Datenerhebung für jeden Kurs einzeln aktivieren und erhobene Daten löschen, falls du deine Meinung ändern solltest.",
-                "disabled": " (Erhebung von Kursinteraktionsdaten derzeit deaktiviert)",
+                "disabled": "Datenerhebung derzeit nur durch Administrator deaktiviert",
                 "enableDataCollection": "Datenerhebung aktivieren",
                 "disableDataCollection": "Datenerhebung deaktivieren",
                 "deleteDataLabel": "Daten löschen",
