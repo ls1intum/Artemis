@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.allowedTools.AllowedTools;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
@@ -500,6 +501,19 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     }
 
     /**
+     * Checks the commit budget of the user. Beyond the budget the files are still saved, only the commit has to wait.
+     */
+    private void checkCommitBudgetOrSaveOnlyElseThrow(Long participationId, List<FileSubmission> submissions) {
+        try {
+            repositoryParticipationService.checkCommitBudgetElseThrow(participationId);
+        }
+        catch (RateLimitExceededException e) {
+            saveFilesAndCommitChanges(participationId, submissions, false, () -> getRepositoryForFileUpdate(participationId));
+            throw e;
+        }
+    }
+
+    /**
      * Update a list of files based on the submission's content.
      *
      * @param participationId id of participation to which the files belong
@@ -511,8 +525,10 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     @EnforceAtLeastStudent
     public ResponseEntity<Map<String, String>> updateParticipationFiles(@PathVariable("participationId") Long participationId, @RequestBody List<FileSubmission> submissions,
             @RequestParam(defaultValue = "false") boolean commit) {
-
         try {
+            if (commit) {
+                checkCommitBudgetOrSaveOnlyElseThrow(participationId, submissions);
+            }
             return saveFilesAndCommitChanges(participationId, submissions, commit, () -> getRepositoryForFileUpdate(participationId));
         }
         catch (EntityNotFoundException e) {
@@ -568,6 +584,7 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     @FeatureToggle(Feature.ProgrammingExercises)
     @EnforceAtLeastStudent
     public ResponseEntity<Void> commitChanges(@PathVariable Long participationId) {
+        repositoryParticipationService.checkCommitBudgetElseThrow(participationId);
         return super.commitChanges(participationId);
     }
 

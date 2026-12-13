@@ -75,6 +75,7 @@ import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -2395,6 +2396,25 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
         assertThat(importedFeedbackGradingInstructionFromDb.getGradingCriterion().getId()).isNotEqualTo(gradingInstruction.getGradingCriterion().getId());
 
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getTextEditorDataOfExamExerciseOnlyOnceTheExamContentIsAvailable() throws Exception {
+        TextExercise examTextExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
+        Exam exam = examTextExercise.getExerciseGroup().getExam();
+        exam.setVisibleDate(ZonedDateTime.now().minusHours(1));
+        exam.setStartDate(ZonedDateTime.now().plusHours(2));
+        exam.setEndDate(ZonedDateTime.now().plusHours(3));
+        examRepository.save(exam);
+        Participation participation = participationUtilService.createAndSaveParticipationForExercise(examTextExercise, TEST_PREFIX + "student1");
+
+        request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.FORBIDDEN, TextParticipationDTO.class);
+        request.get("/api/text/text-editor/" + participation.getId(), HttpStatus.FORBIDDEN, TextParticipationDTO.class);
+
+        exam.setStartDate(ZonedDateTime.now().minusMinutes(1));
+        examRepository.save(exam);
+        request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.OK, TextParticipationDTO.class);
     }
 
     @Test
