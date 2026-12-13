@@ -338,8 +338,13 @@ public class GitService extends AbstractGitService {
      * counts as missing if the storage of the repositories is there: when the storage itself is unavailable, the clone fails as before.
      */
     private void throwIfRepositoryDoesNotExist(LocalVCRepositoryUri repositoryUri) {
-        Path bareRepositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
-        if (Files.isDirectory(localVCBasePath) && Files.notExists(bareRepositoryPath)) {
+        Path basePath = localVCBasePath.toAbsolutePath().normalize();
+        Path bareRepositoryPath = repositoryUri.getLocalRepositoryPath(basePath).normalize();
+        // the URI already restricts the project key and slug to single path segments; this keeps the check inside the storage regardless
+        if (!bareRepositoryPath.startsWith(basePath)) {
+            return;
+        }
+        if (Files.isDirectory(basePath) && Files.notExists(bareRepositoryPath)) {
             throw new MissingRepositoryException("The repository " + repositoryUri.repositorySlug() + " does not exist");
         }
     }
