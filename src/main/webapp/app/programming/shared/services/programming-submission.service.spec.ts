@@ -1187,7 +1187,12 @@ describe('ProgrammingSubmissionService', () => {
 
         it('should keep a participation of an exercise whose state a page loaded when one component showing it is released', () => {
             const inner = submissionService as any;
-            httpGetStub.mockReturnValue(of([{ participationId, submission: undefined }, { participationId: 2, submission: undefined }]));
+            httpGetStub.mockReturnValue(
+                of([
+                    { participationId, submission: undefined },
+                    { participationId: 2, submission: undefined },
+                ]),
+            );
             // the participations page loads the state of every participation of the exercise
             const page = submissionService.getSubmissionStateOfExercise(exercise).subscribe();
             // the trigger-build button of a table row observes one of them and is released when the table shows another page
