@@ -23,19 +23,29 @@ final class QuarantineRepository extends FileRepository {
 
     @Override
     public ObjectInserter newObjectInserter() {
-        ObjectInserter inserter = super.newObjectInserter();
-        return new ObjectInserter.Filter() {
+        return new PackHeaderCheckingInserter(super.newObjectInserter());
+    }
 
-            @Override
-            protected ObjectInserter delegate() {
-                return inserter;
-            }
+    /**
+     * Passes everything on to the inserter of the repository, which it owns and closes, and checks the header of every pack before it is parsed.
+     */
+    private static final class PackHeaderCheckingInserter extends ObjectInserter.Filter {
 
-            @Override
-            public PackParser newPackParser(InputStream in) throws IOException {
-                return inserter.newPackParser(new PackHeaderCheck(in, LocalVCReceivePackLimits.MAX_PACK_OBJECTS));
-            }
-        };
+        private final ObjectInserter inserter;
+
+        private PackHeaderCheckingInserter(ObjectInserter inserter) {
+            this.inserter = inserter;
+        }
+
+        @Override
+        protected ObjectInserter delegate() {
+            return inserter;
+        }
+
+        @Override
+        public PackParser newPackParser(InputStream in) throws IOException {
+            return inserter.newPackParser(new PackHeaderCheck(in, LocalVCReceivePackLimits.MAX_PACK_OBJECTS));
+        }
     }
 
     /**

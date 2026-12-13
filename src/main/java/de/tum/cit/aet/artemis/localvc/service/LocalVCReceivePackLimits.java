@@ -21,7 +21,10 @@ public final class LocalVCReceivePackLimits {
     /** The largest file that is accepted in the latest commit of a push and that can be written through the online editor. */
     public static final long MAX_BLOB_SIZE_BYTES = 10L * 1024 * 1024;
 
-    /** The most objects that a pack may announce in its header. The count is known before any object is read, and a pack within the size limit cannot hold more. */
+    /**
+     * The most objects that a pack may announce in its header. The count is known before any object is read, and the parser reserves memory for every announced object right
+     * away. Real pushes, including the history of a repository, stay far below it; a pack of tiny objects within the size limit could announce more.
+     */
     public static final long MAX_PACK_OBJECTS = 1_000_000;
 
     /** The largest list of commands of a push. A push updates exactly one branch. */
