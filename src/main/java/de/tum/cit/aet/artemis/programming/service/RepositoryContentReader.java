@@ -38,6 +38,9 @@ final class RepositoryContentReader {
     /** The most entries of a tree that are visited when all files of a repository are read. */
     static final int MAX_TREE_ENTRIES = 100_000;
 
+    /** The most that the paths of the visited entries may add up to, in bytes. A tree within the entry limit has paths of about 100 bytes on average. */
+    static final long MAX_TREE_PATH_BYTES = 32L * 1024 * 1024;
+
     enum BinaryFileFilter {
         NONE, EXTENSION, CONTENT
     }
@@ -57,7 +60,8 @@ final class RepositoryContentReader {
      * @param failOnLimit         Whether a total size above its maximum is an error. Otherwise the files that no longer fit are left out.
      * @param failOnOversizedFile Whether a file above its maximum is an error. Otherwise the file is left out.
      * @return A map of repository-relative file paths to UTF-8 content.
-     * @throws IOException If the commit or file content cannot be read, if the tree has more entries than {@link #MAX_TREE_ENTRIES}, or if a size limit is exceeded and
+     * @throws IOException If the commit or file content cannot be read, if the tree has more entries than {@link #MAX_TREE_ENTRIES} or longer paths than
+     *                         {@link #MAX_TREE_PATH_BYTES}, or if a size limit is exceeded and
      *                         {@code failOnLimit} or {@code failOnOversizedFile} is set.
      */
     static Map<String, String> read(Repository repository, @NonNull ObjectId commitId, @Nullable Set<String> selectedFilePaths, BinaryFileFilter binaryFileFilter,
@@ -72,14 +76,14 @@ final class RepositoryContentReader {
      * @param commitId   the commit whose tree is listed
      * @return a map with the repository-relative path as key and the id of the file content as value
      * @throws IOException              if the commit cannot be read
-     * @throws IllegalArgumentException if the tree has more entries than {@link #MAX_TREE_ENTRIES}
+     * @throws IllegalArgumentException if the tree has more entries than {@link #MAX_TREE_ENTRIES} or longer paths than {@link #MAX_TREE_PATH_BYTES}
      */
     static Map<String, ObjectId> readBlobIds(Repository repository, @NonNull ObjectId commitId) throws IOException {
         Map<String, ObjectId> blobIds = new HashMap<>();
         try (RevWalk revWalk = new RevWalk(repository); TreeWalk treeWalk = new TreeWalk(repository)) {
             treeWalk.addTree(revWalk.parseCommit(commitId).getTree());
             treeWalk.setRecursive(true);
-            treeWalk.setFilter(new EntryLimitTreeFilter(TreeFilter.ALL, MAX_TREE_ENTRIES));
+            treeWalk.setFilter(new EntryLimitTreeFilter(TreeFilter.ALL, MAX_TREE_ENTRIES, MAX_TREE_PATH_BYTES));
             while (treeWalk.next()) {
                 FileMode fileMode = treeWalk.getFileMode(0);
                 if (fileMode != FileMode.SYMLINK && fileMode.getObjectType() == Constants.OBJ_BLOB) {
@@ -115,7 +119,8 @@ final class RepositoryContentReader {
                 return Map.of();
             }
             // Every entry the walk looks at is counted, also the ones that a path filter rejects. A tree that is bigger than the limit is an error, not a smaller result.
-            treeWalk.setFilter(new EntryLimitTreeFilter(selectedFilePaths != null ? PathFilterGroup.createFromStrings(selectedFilePaths) : TreeFilter.ALL, MAX_TREE_ENTRIES));
+            treeWalk.setFilter(new EntryLimitTreeFilter(selectedFilePaths != null ? PathFilterGroup.createFromStrings(selectedFilePaths) : TreeFilter.ALL, MAX_TREE_ENTRIES,
+                    MAX_TREE_PATH_BYTES));
 
             while (treeWalk.next()) {
                 String path = treeWalk.getPathString();

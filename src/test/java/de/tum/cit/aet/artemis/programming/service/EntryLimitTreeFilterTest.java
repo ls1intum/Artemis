@@ -58,8 +58,8 @@ class EntryLimitTreeFilterTest {
         try (Repository repository = Git.init().setDirectory(repositoryPath.toFile()).setBare(true).call().getRepository()) {
             ObjectId tree = treeWithFiles(repository, 5);
 
-            assertThat(walk(repository, tree, new EntryLimitTreeFilter(TreeFilter.ALL, 5))).isEqualTo(5);
-            assertThat(walk(repository, tree, new EntryLimitTreeFilter(PathFilter.create("f002"), 5))).isEqualTo(1);
+            assertThat(walk(repository, tree, new EntryLimitTreeFilter(TreeFilter.ALL, 5, Long.MAX_VALUE))).isEqualTo(5);
+            assertThat(walk(repository, tree, new EntryLimitTreeFilter(PathFilter.create("f002"), 5, Long.MAX_VALUE))).isEqualTo(1);
         }
     }
 
@@ -68,8 +68,10 @@ class EntryLimitTreeFilterTest {
         try (Repository repository = Git.init().setDirectory(repositoryPath.toFile()).setBare(true).call().getRepository()) {
             ObjectId tree = treeWithFiles(repository, 6);
 
-            assertThatIOException().isThrownBy(() -> walk(repository, tree, new EntryLimitTreeFilter(TreeFilter.ALL, 5))).withMessageContaining("more than 5 entries");
-            assertThatIOException().isThrownBy(() -> walk(repository, tree, new EntryLimitTreeFilter(PathFilter.create("f000"), 5))).withMessageContaining("more than 5 entries");
+            assertThatIOException().isThrownBy(() -> walk(repository, tree, new EntryLimitTreeFilter(TreeFilter.ALL, 5, Long.MAX_VALUE)))
+                    .withMessageContaining("more than 5 entries");
+            assertThatIOException().isThrownBy(() -> walk(repository, tree, new EntryLimitTreeFilter(PathFilter.create("f000"), 5, Long.MAX_VALUE)))
+                    .withMessageContaining("more than 5 entries");
         }
     }
 
@@ -89,6 +91,28 @@ class EntryLimitTreeFilterTest {
             assertThat(RepositoryContentReader.readBlobIds(repository, small)).hasSize(2000).containsKey("d000/f999");
             assertThatIllegalArgumentException().isThrownBy(() -> RepositoryContentReader.readBlobIds(repository, large))
                     .withMessageContaining("more than " + RepositoryContentReader.MAX_TREE_ENTRIES + " entries");
+        }
+    }
+
+    @Test
+    void walkFailsWhenThePathsAddUpToMoreThanTheLimitWithFewEntries() throws Exception {
+        try (Repository repository = Git.init().setDirectory(repositoryPath.toFile()).setBare(true).call().getRepository()) {
+            ObjectId tree;
+            try (ObjectInserter inserter = repository.newObjectInserter()) {
+                // one file at the end of a chain of folders: few entries, but each path repeats all folders above it
+                tree = treeWithFiles(repository, 1);
+                for (int depth = 0; depth < 2000; depth++) {
+                    TreeFormatter folder = new TreeFormatter();
+                    folder.append("folder", FileMode.TREE, tree);
+                    tree = inserter.insert(folder);
+                }
+                inserter.flush();
+            }
+            ObjectId chain = tree;
+
+            assertThat(walk(repository, chain, new EntryLimitTreeFilter(TreeFilter.ALL, 5000, Long.MAX_VALUE))).isEqualTo(1);
+            assertThatIOException().isThrownBy(() -> walk(repository, chain, new EntryLimitTreeFilter(TreeFilter.ALL, 5000, 1024 * 1024)))
+                    .withMessageContaining("add up to more than 1048576 bytes");
         }
     }
 
