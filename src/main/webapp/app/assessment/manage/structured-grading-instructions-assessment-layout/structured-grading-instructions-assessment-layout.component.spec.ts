@@ -202,6 +202,10 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
             const arm = card.querySelector<HTMLButtonElement>('[data-testid="arm-instruction"]')!;
             expect(arm.disabled).toBe(false);
             expect(arm.tabIndex).toBe(0);
+            // Screen readers announce the keyboard hint that sighted users get from the tooltip
+            const hint = fixture.nativeElement.querySelector(`#${arm.getAttribute('aria-describedby')}`) as HTMLElement;
+            expect(hint.classList).toContain('sr-only');
+            expect(hint.textContent?.trim()).toBe('artemisApp.exercise.armInstructionTooltip');
             arm.focus();
             expect(document.activeElement).toBe(arm);
             arm.click();

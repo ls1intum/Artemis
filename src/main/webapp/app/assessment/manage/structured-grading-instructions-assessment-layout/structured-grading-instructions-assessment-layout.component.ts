@@ -50,6 +50,10 @@ export class StructuredGradingInstructionsAssessmentLayoutComponent implements O
     protected readonly selectionService = inject(GradingInstructionSelectionService);
     private readonly deleteDialogService = inject(DeleteDialogService);
 
+    private static nextArmHintId = 0;
+    /** Describes every arm button, so screen readers announce how to apply an instruction without dragging it. */
+    protected readonly armHintId = `sgi-arm-hint-${StructuredGradingInstructionsAssessmentLayoutComponent.nextArmHintId++}`;
+
     public readonly criteria = input.required<GradingCriterion[]>();
     readonly readonly = input<boolean>();
     readonly allowArming = input(true);

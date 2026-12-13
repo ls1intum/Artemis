@@ -1,3 +1,6 @@
+@if (allowArming() && !readonly()) {
+    <span class="sr-only" [id]="armHintId">{{ 'artemisApp.exercise.armInstructionTooltip' | artemisTranslate }}</span>
+}
 @if (allowDrop()) {
     <tumaet-ui-message severity="info" class="mb-3 block" [icon]="faInfoCircle" [text]="'artemisApp.exercise.dragDropInstruction' | artemisTranslate" />
 }
@@ -58,6 +61,7 @@
                                             data-testid="arm-instruction"
                                             [disabled]="!isDraggable(instruction)"
                                             [attr.aria-pressed]="selectionService.isArmed(instruction)"
+                                            [attr.aria-describedby]="armHintId"
                                             [attr.aria-label]="
                                                 (selectionService.isArmed(instruction) ? 'artemisApp.exercise.unarmInstruction' : 'artemisApp.exercise.armInstruction')
                                                     | artemisTranslate
