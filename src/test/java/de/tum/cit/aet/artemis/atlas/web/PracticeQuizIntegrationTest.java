@@ -156,15 +156,12 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         // An instructor approval overrides the filter's rejection
         QuizQuestionPoolItem approvedRejected = createPoolItem(7, "Approved after rejection", "Text", competency.getId(), lectureUnit.getId());
         approvedRejected.setAccepted(false);
-        // A question that was drawn for a quiz exercise is no practice question any more
-        QuizQuestionPoolItem drawnForQuiz = createPoolItem(8, "Drawn for a quiz", "Text", competency.getId(), lectureUnit.getId());
-        drawnForQuiz.setSelectionCount(1);
-        quizQuestionPoolItemRepository.saveAll(List.of(flaggedPending, materialChanged, excluded, acceptedPending, approvedRejected, drawnForQuiz));
+        quizQuestionPoolItemRepository.saveAll(List.of(flaggedPending, materialChanged, excluded, acceptedPending, approvedRejected));
 
         List<Long> eligibleIds = quizQuestionPoolItemRepository.findAllPracticeEligibleCandidatesByCourseId(course.getId()).stream().map(QuizQuestionPoolCandidateDTO::id).toList();
 
         assertThat(eligibleIds).contains(poolItem1.getId(), acceptedPending.getId(), approvedRejected.getId()).doesNotContain(flaggedPending.getId(), materialChanged.getId(),
-                excluded.getId(), poolItemUnreleased.getId(), drawnForQuiz.getId());
+                excluded.getId(), poolItemUnreleased.getId());
     }
 
     @Test
@@ -306,14 +303,6 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         quizQuestionPoolItemRepository.save(item);
         assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
         assertThat(request.get(completedSession, HttpStatus.OK, PracticeSessionReviewDTO.class).questions()).extracting(q -> q.question().id()).containsExactly(item.getId());
-        // A question drawn into a quiz is not shown with its solution any more, also not in the review of an earlier session.
-        QuizQuestionPoolItem drawn = quizQuestionPoolItemRepository.findByIdElseThrow(item.getId());
-        drawn.setSelectionCount(1);
-        drawn = quizQuestionPoolItemRepository.save(drawn);
-        // an empty list is left out of the response
-        assertThat(request.get(completedSession, HttpStatus.OK, PracticeSessionReviewDTO.class).questions()).isNullOrEmpty();
-        drawn.setSelectionCount(0);
-        quizQuestionPoolItemRepository.save(drawn);
         // The deck question withheld at submission never counted towards the second attempt.
         lectureUnit.setReleaseDate(null);
         lectureUnitRepository.save(lectureUnit);

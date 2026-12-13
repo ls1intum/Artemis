@@ -61,7 +61,6 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
                 AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED
                 AND item.materialChanged = FALSE
                 AND item.question IS NOT NULL
-                AND item.selectionCount = 0
                 AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
                     OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
             """;
@@ -125,12 +124,11 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     /**
      * @param courseId the course being practised
      * @param itemIds  the questions in a completed session
-     * @return the retained pool items whose material is still visible to the student and that were not drawn into a quiz since
+     * @return the retained pool items whose material is still visible to the student
      */
     @Query("""
             SELECT item
             """ + VISIBLE_PRACTICE_ITEMS + """
-                AND item.selectionCount = 0
                 AND item.id IN :itemIds
             """)
     List<QuizQuestionPoolItem> findVisiblePracticeItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
