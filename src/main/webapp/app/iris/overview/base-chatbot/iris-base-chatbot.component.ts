@@ -439,6 +439,9 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     private cycleIntervalId: ReturnType<typeof setInterval> | undefined;
     private cycleFadeTimeoutId: ReturnType<typeof setTimeout> | undefined;
     private focusAfterAcceptanceTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    // Set when a dialog covered the chat as it opened, so the input still gets the focus once the welcome dialog closes
+    private openingFocusKeptByDialog = false;
+    private focusAfterOnboardingTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
     readonly currentPlaceholder = computed(() => {
         const labels = this.interpolatedLabels();
@@ -701,6 +704,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         const focusTimeoutId = setTimeout(() => this.focusChatInput('open'), 150);
         this.destroyRef.onDestroy(() => clearTimeout(focusTimeoutId));
         this.destroyRef.onDestroy(() => clearTimeout(this.focusAfterAcceptanceTimeoutId));
+        this.destroyRef.onDestroy(() => clearTimeout(this.focusAfterOnboardingTimeoutId));
         this.destroyRef.onDestroy(() => this.resetLiveAssistantDraftState());
         this.destroyRef.onDestroy(() => {
             if (this.draftSwapScrollRafId !== undefined) {
@@ -794,7 +798,10 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             untracked(() => {
                 const shouldShowOnboarding = () =>
                     this.initialLoadComplete() && this.layout() === 'client' && this.isEmptyState() && !this.error() && this.active() && this.isAIEnabled();
-                void this.onboardingService.showOnboardingIfNeeded(shouldShowOnboarding).catch(() => undefined);
+                void this.onboardingService
+                    .showOnboardingIfNeeded(shouldShowOnboarding)
+                    .catch(() => undefined)
+                    .then(() => this.focusAfterOnboarding());
             });
         });
     }
@@ -869,11 +876,30 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         const focused = document.activeElement;
         const focusIsElsewhere = !!focused && focused !== document.body && !this.elementRef.nativeElement.contains(focused);
         const keepsFocus = focusIsElsewhere && (reason === 'update' || !!focused.closest(KEEPS_FOCUS_ON_OPEN));
+        if (!input || keepsFocus) {
+            return;
+        }
         // CDK dialogs hide the page from assistive technology. A delayed chat update must not take
         // focus back from the welcome dialog (or another modal) into that hidden page.
-        if (input && !keepsFocus && !input.closest('[aria-hidden="true"]')) {
-            input.focus();
+        if (input.closest('[aria-hidden="true"]')) {
+            this.openingFocusKeptByDialog ||= reason === 'open';
+            return;
         }
+        this.openingFocusKeptByDialog = false;
+        input.focus();
+    }
+
+    /**
+     * Gives the input the focus that the welcome dialog kept from it as the chat opened. Runs once the dialog has returned
+     * the focus to the element that had it before, so a tab list or an editor there still keeps it.
+     */
+    private focusAfterOnboarding(): void {
+        if (!this.openingFocusKeptByDialog) {
+            return;
+        }
+        this.openingFocusKeptByDialog = false;
+        clearTimeout(this.focusAfterOnboardingTimeoutId);
+        this.focusAfterOnboardingTimeoutId = setTimeout(() => this.focusChatInput('open'));
     }
 
     /**

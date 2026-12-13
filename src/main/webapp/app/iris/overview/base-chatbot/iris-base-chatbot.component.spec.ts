@@ -496,6 +496,38 @@ describe('IrisBaseChatbotComponent', () => {
             expect(document.activeElement).toBe(messageInput());
         });
 
+        it.each([
+            ['takes the focus from the trigger link', () => addOutside('a', { href: '#' }), true],
+            ['leaves the focus in the tab list', () => addOutside('div', { role: 'tablist' }).appendChild(document.createElement('button')), false],
+        ])('%s once a welcome dialog that stayed open past the opening closes', async (_case, createTrigger, inputGetsFocus) => {
+            let closeDialog!: () => void;
+            const callsBefore = mockOnboardingService.showOnboardingIfNeeded.mock.calls.length;
+            mockOnboardingService.showOnboardingIfNeeded.mockReturnValueOnce(new Promise((resolve) => (closeDialog = () => resolve(undefined))));
+            focusedFixture.destroy();
+            focusedFixture.nativeElement.remove();
+            focusedFixture = TestBed.createComponent(IrisBaseChatbotComponent);
+            focusedFixture.nativeElement.querySelector('.chat-body').scrollTo = vi.fn();
+            document.body.appendChild(focusedFixture.nativeElement);
+            focusedFixture.detectChanges();
+            expect(mockOnboardingService.showOnboardingIfNeeded.mock.calls.length).toBe(callsBefore + 1);
+
+            const trigger = createTrigger();
+            const dialogButton = addOutside('button');
+            // The dialog hides the rest of the page from assistive technology and keeps the focus past the opening
+            focusedFixture.nativeElement.setAttribute('aria-hidden', 'true');
+            dialogButton.focus();
+            vi.advanceTimersByTime(150);
+            expect(document.activeElement).toBe(dialogButton);
+
+            // Closing it shows the page again and returns the focus to the element that had it before
+            focusedFixture.nativeElement.removeAttribute('aria-hidden');
+            dialogButton.remove();
+            trigger.focus();
+            closeDialog();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(document.activeElement).toBe(inputGetsFocus ? messageInput() : trigger);
+        });
+
         it('takes the focus for a new message only while nothing outside the chat has it', () => {
             receiveMessages([mockServerMessage]);
             vi.advanceTimersByTime(10);
