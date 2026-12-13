@@ -46,7 +46,7 @@ class LocalCIBuildConfigurationServiceTest {
     }
 
     private String buildScriptFor(BuildPhaseDTO... phases) {
-        return localCIBuildConfigurationService.createBuildScriptFromActivePhases(new ProgrammingExerciseBuildConfig(), List.of(phases));
+        return localCIBuildConfigurationService.createBuildScriptFromActivePhases(new ProgrammingExerciseBuildConfig(), List.of(phases), false);
     }
 
     @Test

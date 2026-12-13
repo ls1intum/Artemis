@@ -11,12 +11,15 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ClassPathResource;
 
 import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
@@ -45,6 +48,33 @@ class BuildPhasesTemplateServiceDefaultTemplatesTest {
 
     private static List<String> names(List<BuildPhaseDTO> phases) {
         return phases.stream().map(BuildPhaseDTO::name).toList();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void onlyShippedGradlePhaseCommandsCanUseThePreparedDaemon(boolean staticAnalysis) throws Exception {
+        var phases = service.getBuildPlanPhasesFor(ProgrammingLanguage.JAVA, Optional.of(ProjectType.PLAIN_GRADLE), staticAnalysis, false);
+        var settings = new ProgrammingExerciseBuildConfig();
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isTrue();
+        settings.setTestCheckoutPath("/");
+        settings.setAssignmentCheckoutPath("/assignment");
+        settings.setSolutionCheckoutPath("solution");
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.GRADLE_GRADLE, settings, phases)).isTrue();
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN, settings, phases)).isFalse();
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, List.of())).isFalse();
+
+        var compile = phases.getFirst();
+        var modified = new BuildPhaseDTO(compile.name(), compile.script() + "\nJAVA_TOOL_OPTIONS=-Xmx128m ./gradlew help", compile.condition(), compile.forceRun(),
+                compile.resultPaths());
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, List.of(modified, phases.get(1)))).isFalse();
+        settings.setSequentialTestRuns(true);
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
+        settings.setSequentialTestRuns(false);
+        settings.setAssignmentCheckoutPath("/");
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
+        settings.setAssignmentCheckoutPath("assignment");
+        settings.setTestCheckoutPath("tests");
+        assertThat(LocalCITriggerService.usesPrewarmedGradleProfile(ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, settings, phases)).isFalse();
     }
 
     @Test
