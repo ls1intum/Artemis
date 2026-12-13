@@ -122,7 +122,9 @@ export class CourseTutorialGroupsComponent implements SidebarView {
         });
 
         effect(() => {
-            this.lectureService.currentTutorialLectureId = this.currentTutorialLectureId();
+            const courseId = this.courseId();
+            const lectureId = this.currentTutorialLectureId();
+            this.lectureService.currentTutorialLecture = courseId && lectureId ? { courseId, lectureId } : undefined;
         });
     }
 
