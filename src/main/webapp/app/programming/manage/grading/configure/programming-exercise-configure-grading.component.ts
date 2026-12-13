@@ -295,9 +295,10 @@ export class ProgrammingExerciseConfigureGradingComponent implements OnInit, OnD
         this.paramSub = this.route.params.pipe(distinctUntilChanged()).subscribe((params) => {
             this.isLoading.set(true);
             const exerciseId = Number(params['exerciseId']);
-            this.courseManagementService.findForManagement(params['courseId']).subscribe((courseResponse) => {
-                this.course.set(courseResponse.body!);
-            });
+            const loadCourse = this.courseManagementService.findForManagement(params['courseId']).pipe(
+                tap((courseResponse) => this.course.set(courseResponse.body!)),
+                catchError(() => of(null)),
+            );
 
             if (this.programmingExercise == undefined || this.programmingExercise.id !== exerciseId) {
                 this.testCaseSubscription?.unsubscribe();
@@ -328,7 +329,8 @@ export class ProgrammingExerciseConfigureGradingComponent implements OnInit, OnD
 
                 this.loadStatistics(exerciseId);
 
-                zip(loadExercise, loadExerciseTestCaseState)
+                // The points of the test cases are rounded as the course specifies, so the course is loaded before the test cases are shown
+                zip(loadExercise, loadExerciseTestCaseState, loadCourse)
                     .pipe(take(1))
                     .subscribe(() => {
                         // This subscription e.g. adds new tests to the table that were just created.
@@ -338,6 +340,7 @@ export class ProgrammingExerciseConfigureGradingComponent implements OnInit, OnD
                         this.isLoading.set(false);
                     });
             } else {
+                loadCourse.subscribe();
                 this.isLoading.set(false);
             }
 
