@@ -3,11 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"image/png"
+	"io/fs"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -21,6 +22,21 @@ var lightTheme string
 
 //go:embed themes/puml-theme-artemisdark.puml
 var darkTheme string
+
+//go:embed themes/puml-theme-plain.puml themes/puml-theme-blueprint.puml
+var compatibilityThemeFiles embed.FS
+
+// compatibilityThemes holds Artemis replacements for the PlantUML themes plain and blueprint. gopuml does not bundle them, as
+// their licenses could not be verified, and looks a theme it does not bundle up as puml-theme-<name>.puml in Options.FS.
+// With a file system set, gopuml reads includes, sprites and style sheets from it alone and never from the host, so it holds
+// nothing else.
+var compatibilityThemes = func() fs.FS {
+	themes, err := fs.Sub(compatibilityThemeFiles, "themes")
+	if err != nil {
+		panic(err)
+	}
+	return themes
+}()
 
 var explicitTheme = regexp.MustCompile(`(?im)^[\t ]*!theme\b`)
 var startUML = regexp.MustCompile(`(?im)^[\t ]*@startuml\b`)
@@ -61,7 +77,7 @@ func validate(blocks []*gopuml.Block) validation {
 
 func render(req job) response {
 	ctx := context.Background()
-	opts := gopuml.Options{SecurityProfile: "SANDBOX", NoMetadata: true, DotTimeout: renderTimeout}
+	opts := gopuml.Options{SecurityProfile: "SANDBOX", NoMetadata: true, DotTimeout: renderTimeout, FS: compatibilityThemes}
 	if req.Path != "/validate" && startUML.MatchString(req.Source) && !explicitTheme.MatchString(req.Source) {
 		theme := lightTheme
 		if req.Dark {

@@ -93,6 +93,29 @@ func TestArtemisRendering(t *testing.T) {
 	}
 }
 
+func TestThemesThatTheRendererDoesNotBundle(t *testing.T) {
+	h := testService(t)
+	for _, tc := range []struct {
+		theme, color string
+	}{{"plain", "#FFF"}, {"blueprint", "#0B3558"}} {
+		source := strings.Replace(sorting, "class Policy", "!theme "+tc.theme+"\nclass Policy", 1)
+		for _, dark := range []bool{false, true} {
+			w := post(t, h, "/render/svg", source, dark)
+			if w.Code != 200 || strings.Contains(w.Body.String(), "Cannot load theme") || !strings.Contains(w.Body.String(), "background:"+tc.color) {
+				t.Fatalf("%s SVG dark=%v: %d %.350s", tc.theme, dark, w.Code, w.Body)
+			}
+		}
+		w := post(t, h, "/render/png", source, false)
+		if _, err := png.Decode(w.Body); w.Code != 200 || err != nil {
+			t.Fatalf("%s PNG: %d %v", tc.theme, w.Code, err)
+		}
+		w = post(t, h, "/validate", source, false)
+		if w.Code != 200 || w.Body.String() != `{"valid":true}` {
+			t.Fatalf("%s validation: %d %s", tc.theme, w.Code, w.Body)
+		}
+	}
+}
+
 func TestValidationAndErrorImages(t *testing.T) {
 	h := testService(t)
 	for _, tc := range []struct {

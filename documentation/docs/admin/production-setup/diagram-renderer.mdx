@@ -120,8 +120,10 @@ aggregate endpoint still returns HTTP 200. The next health check tests the conne
 
 The Go renderer supports the diagrams in all 15 programming exercise templates shipped with Artemis. Its graph
 layout can change element spacing and image dimensions. Existing diagrams that use upstream extensions or other
-diagram languages such as `@startjson` can return a diagnostic image. Inspect examples from your courses for
-legible labels, test-result colours and expected output before switching.
+diagram languages such as `@startjson` can return a diagnostic image. The renderer does not bundle the PlantUML themes
+`plain` and `blueprint`, whose licenses could not be verified. Diagrams that select them use versions written for Artemis
+with a similar look. Inspect examples from your courses for legible labels, test-result colours and expected output before
+switching.
 
 1. Stage the renderer matching the target Artemis commit or release and check `GET /health` on its private network.
    From each core and worker host, POST a representative diagram to `/render/svg`, `/render/png` and `/validate`
