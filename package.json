@@ -61,7 +61,6 @@
     "devDependencies": {
         "@analogjs/vite-plugin-angular": "catalog:",
         "@analogjs/vitest-angular": "catalog:",
-        "@angular-eslint/builder": "22.8.0",
         "@angular-eslint/eslint-plugin": "22.8.0",
         "@angular-eslint/schematics": "22.8.0",
         "@angular-eslint/template-parser": "22.8.0",

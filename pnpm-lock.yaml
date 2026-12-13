@@ -535,9 +535,6 @@ importers:
       '@analogjs/vitest-angular':
         specifier: 'catalog:'
         version: 3.1.0(fa140610bffa7bcc00ff35c523d0b07b)
-      '@angular-eslint/builder':
-        specifier: 22.8.0
-        version: 22.8.0(chokidar@6.0.0)(eslint@10.16.0(jiti@2.7.0)(supports-color@11.0.0))(typescript@6.0.3)
       '@angular-eslint/eslint-plugin':
         specifier: 22.8.0
         version: 22.8.0(@typescript-eslint/utils@8.75.0(eslint@10.16.0(jiti@2.7.0)(supports-color@11.0.0))(supports-color@11.0.0)(typescript@6.0.3))(eslint@10.16.0(jiti@2.7.0)(supports-color@11.0.0))(typescript@6.0.3)
