@@ -76,8 +76,7 @@ public class LocalVCFetchFilter extends OncePerRequestFilter {
             return;
         }
         catch (AuthenticationServiceException e) {
-            log.warn("LocalVC fetch for {} could not be authenticated: {}", servletRequest.getRequestURI(), e.getMessage());
-            GitAuthenticationUnavailableResponse.answer(servletResponse);
+            GitAuthenticationUnavailableResponse.answer(servletRequest, servletResponse, "fetch", e);
             return;
         }
         catch (AuthenticationException e) {

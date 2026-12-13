@@ -78,8 +78,7 @@ public class LocalVCPushFilter extends OncePerRequestFilter {
             return;
         }
         catch (AuthenticationServiceException e) {
-            log.warn("LocalVC push for {} could not be authenticated: {}", servletRequest.getRequestURI(), e.getMessage());
-            GitAuthenticationUnavailableResponse.answer(servletResponse);
+            GitAuthenticationUnavailableResponse.answer(servletRequest, servletResponse, "push", e);
             return;
         }
 
