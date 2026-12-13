@@ -429,7 +429,7 @@ public class ExamAccessService {
         ZonedDateTime now = ZonedDateTime.now();
         int gracePeriod = exam.getGracePeriod() == null ? 0 : exam.getGracePeriod();
         return studentExamRepository.findWorkingTimesOfAttemptsContainingExercise(exam.getId(), user.getId(), exercise.getId()).stream()
-                .allMatch(workingTime -> workingTime != null && now.isAfter(exam.getStartDate().plusSeconds(workingTime + gracePeriod)));
+                .allMatch(workingTime -> workingTime != null && now.isAfter(exam.getStartDate().plusSeconds((long) workingTime + gracePeriod)));
     }
 
     /**

@@ -323,7 +323,7 @@ public class StudentExam extends AbstractAuditingEntity {
         if (Boolean.TRUE.equals(submitted)) {
             return true;
         }
-        ZonedDateTime end = workingTime == null || exam.getStartDate() == null ? null : getIndividualEndDateWithGracePeriod();
+        ZonedDateTime end = workingTime == null ? null : getIndividualEndDateWithGracePeriod();
         return end != null && ZonedDateTime.now().isAfter(end);
     }
 
