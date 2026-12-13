@@ -7,6 +7,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismDetectionConfig;
+import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
@@ -35,6 +37,11 @@ class ProgrammingExerciseResponseStaffContentTest {
         solution.setRepositoryUri("https://artemis.example/git/SORT/sort-solution.git");
         solution.setBuildPlanId("SORT-SOLUTION");
         exercise.setSolutionParticipation(solution);
+        var auxiliaryRepository = new AuxiliaryRepository();
+        auxiliaryRepository.setName("helpers");
+        auxiliaryRepository.setRepositoryUri("https://artemis.example/git/SORT/sort-helpers.git");
+        exercise.setAuxiliaryRepositories(Set.of(auxiliaryRepository));
+        exercise.setPlagiarismDetectionConfig(new PlagiarismDetectionConfig());
 
         var full = ProgrammingExerciseResponseDTO.of(exercise);
         assertThat(full.gradingInstructions()).isEqualTo("Rubric for assessors");
@@ -42,6 +49,8 @@ class ProgrammingExerciseResponseStaffContentTest {
         assertThat(full.testRepositoryUri()).isNotNull();
         assertThat(full.templateParticipation().repositoryUri()).isNotNull();
         assertThat(full.solutionParticipation().buildPlanId()).isEqualTo("SORT-SOLUTION");
+        assertThat(full.auxiliaryRepositories()).hasSize(1);
+        assertThat(full.plagiarismDetectionConfig()).isNotNull();
 
         var forStudents = full.withoutStaffContent();
         assertThat(forStudents.id()).isEqualTo(1L);
@@ -50,6 +59,8 @@ class ProgrammingExerciseResponseStaffContentTest {
         assertThat(forStudents.gradingInstructions()).isNull();
         assertThat(forStudents.gradingCriteria()).isNull();
         assertThat(forStudents.testRepositoryUri()).isNull();
+        assertThat(forStudents.auxiliaryRepositories()).isNull();
+        assertThat(forStudents.plagiarismDetectionConfig()).isNull();
         for (var participation : new Object[] { forStudents.templateParticipation(), forStudents.solutionParticipation() }) {
             assertThat(participation).hasFieldOrPropertyWithValue("repositoryUri", null).hasFieldOrPropertyWithValue("buildPlanId", null).hasFieldOrPropertyWithValue("submissions",
                     null);
