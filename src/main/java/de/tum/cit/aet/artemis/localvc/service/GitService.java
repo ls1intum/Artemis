@@ -66,7 +66,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.VcsRepositoryUri;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
-import de.tum.cit.aet.artemis.programming.exception.MissingRepositoryException;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -279,10 +278,9 @@ public class GitService extends AbstractGitService {
                     pull(repository);
                 }
                 catch (JGitInternalException | NoHeadException | TransportException | InvalidRemoteException e) {
-                    // E.g., LockFailedException, or a repository that was deleted since the working copy was checked out
-                    // The repository must be closed before deleting its directory: open pack file handles prevent the
-                    // deletion on network file systems (NFS), which would leave a corrupt working copy behind that breaks
-                    // every subsequent access. Same pattern as AbstractGitService.deleteLocalRepository.
+                    // E.g., LockFailedException, or a deleted repository (404 below), or an unavailable storage (passed on unchanged, which the callers answer)
+                    // The repository must be closed before deleting its directory: open pack file handles prevent the deletion on network file systems (NFS),
+                    // which would leave a corrupt working copy behind that breaks every subsequent access. Same pattern as AbstractGitService.deleteLocalRepository.
                     repository.closeBeforeDelete();
                     // cleanup the folder to avoid problems in the future.
                     // 'deleteQuietly' is the same as 'deleteDirectory' but is not throwing an exception, thus we avoid another try-catch block.
@@ -290,8 +288,10 @@ public class GitService extends AbstractGitService {
                     if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
                         log.error("Could not delete directory after failed pull: {}", localPath.toAbsolutePath());
                     }
-                    // checked only after a failed pull, so that a successful one does not pay for it
-                    throwIfRepositoryDoesNotExist(sourceRepoUri);
+                    sourceRepoUri.requireExistingRepositoryIn(localVCBasePath);
+                    if (e instanceof InvalidRemoteException invalidRemote) {
+                        throw invalidRemote;
+                    }
                     throw new GitException(e);
                 }
             }
@@ -299,7 +299,7 @@ public class GitService extends AbstractGitService {
         }
         // If the git repository can't be found on our server, clone it from the remote.
         else {
-            throwIfRepositoryDoesNotExist(sourceRepoUri);
+            sourceRepoUri.requireExistingRepositoryIn(localVCBasePath);
             // Clone repository.
             try {
                 var gitUriAsString = getGitUriAsString(sourceRepoUri);
@@ -333,22 +333,6 @@ public class GitService extends AbstractGitService {
                 throw new GitException(e);
             }
             return getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
-        }
-    }
-
-    /**
-     * A clone of or a pull from a repository that does not exist fails with "Invalid remote: origin", which reached the client as an error of the server. The
-     * repository only counts as missing if the storage of the repositories is there: when the storage itself is unavailable, the clone or pull fails as before.
-     */
-    private void throwIfRepositoryDoesNotExist(LocalVCRepositoryUri repositoryUri) {
-        // The path as written is examined, as clone and pull use it: normalizing it could resolve a symbolic link followed by ".." to another directory.
-        Path bareRepositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
-        // The URI already restricts the project key and slug to single path segments; this keeps the check inside the storage regardless.
-        if (!bareRepositoryPath.toAbsolutePath().normalize().startsWith(localVCBasePath.toAbsolutePath().normalize())) {
-            return;
-        }
-        if (Files.isDirectory(localVCBasePath) && Files.notExists(bareRepositoryPath)) {
-            throw new MissingRepositoryException("The repository " + repositoryUri.repositorySlug() + " does not exist");
         }
     }
 

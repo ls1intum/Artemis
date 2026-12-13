@@ -14,7 +14,6 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.ReceiveCommand;
@@ -88,20 +87,6 @@ public class LocalVCServletService {
     private static final Logger log = LoggerFactory.getLogger(LocalVCServletService.class);
 
     private static final String AUTHENTICATION_MECHANISM_REQUEST_ATTRIBUTE = "artemis.authenticationMechanism";
-
-    /** How long git is told to wait before it tries again when credentials cannot be checked, for example during an outage of the LDAP directory. */
-    static final int AUTHENTICATION_UNAVAILABLE_RETRY_AFTER_SECONDS = 60;
-
-    /**
-     * Answers a git request whose credentials could not be checked, for example because the LDAP directory is not available, which the authentication provider
-     * has already logged. Answering 401 would tell the user that the password is wrong, and an uncaught exception would be answered with 500.
-     *
-     * @param response the response to the git request
-     */
-    static void answerAuthenticationUnavailable(HttpServletResponse response) {
-        response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
-        response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(AUTHENTICATION_UNAVAILABLE_RETRY_AFTER_SECONDS));
-    }
 
     private final AuthenticationManager authenticationManager;
 

@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutorService;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.eclipse.jgit.internal.storage.file.GC;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -101,6 +102,20 @@ class GitServiceCheckoutTest {
                 .withMessageContaining("abc-student");
         // the working copy of a repository that is gone is not kept
         assertThat(checkout).doesNotExist();
+    }
+
+    @Test
+    void getOrCheckoutRepository_whoseStorageIsUnavailableAfterTheCheckout_passesTheFailureOn() throws Exception {
+        // the callers answer the failure of the remote as an unavailable checkout; only a repository missing from an existing storage is a 404
+        var repositoryUri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-student");
+        Path repositories = tempDir.resolve("repositories");
+        Git.init().setBare(true).setInitialBranch("main").setDirectory(repositoryUri.getLocalRepositoryPath(repositories).toFile()).call().close();
+        var gitService = gitServiceOn(repositories);
+        Path checkout = tempDir.resolve("checkout");
+        gitService.getOrCheckoutRepositoryWithLocalPath(repositoryUri, checkout, false, false).close();
+        FileUtils.deleteDirectory(repositories.toFile());
+
+        assertThatExceptionOfType(InvalidRemoteException.class).isThrownBy(() -> gitService.getOrCheckoutRepositoryWithLocalPath(repositoryUri, checkout, true, false));
     }
 
     private static GitService gitServiceOn(Path localVCBasePath) {
