@@ -87,10 +87,12 @@ public class Course extends DomainObject {
 
     // The recurring course this course is an instance of. Plain keys, not associations, like CourseRequest#createdCourseId:
     // the course is the aggregate root and is serialized widely, so the links are read through CourseLinkService.
+    @JsonIgnore
     @Column(name = "series_id", updatable = false)
     private Long seriesId;
 
     // Set only on test courses: the course the test course exists for.
+    @JsonIgnore
     @Column(name = "main_course_id", updatable = false)
     private Long mainCourseId;
 

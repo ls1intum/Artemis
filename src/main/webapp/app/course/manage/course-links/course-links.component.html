@@ -36,7 +36,7 @@
                     optionLabel="label"
                     optionValue="id"
                     [filter]="true"
-                    (filterChange)="onSearch($event)"
+                    (filterTextChange)="onSearch($event)"
                     [ngModel]="selected()"
                     (ngModelChange)="selected.set($event)"
                 />
