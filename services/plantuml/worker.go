@@ -7,9 +7,22 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime/metrics"
+	"strconv"
 )
 
 var errBusy = errors.New("all render workers are busy")
+
+// softMemoryLimit is a worker's GOMEMLIMIT. A worker that has mapped more is replaced after its reply: the runtime keeps
+// heap memory mapped once it has used it, and on Linux RLIMIT_DATA counts that memory, so any allocation of a later job
+// could exceed the limit and stop the worker.
+const softMemoryLimit = 96 << 20
+
+// A reply is a worker's response, and whether the worker has to be replaced before its next job.
+type reply struct {
+	response
+	Replace bool `json:",omitempty"`
+}
 
 // A worker handles one diagram at a time. Keeping its parser warm avoids paying
 // startup costs on each render. Killing it also stops non-cooperative library
@@ -45,7 +58,7 @@ func (p *workerPool) close() {
 func (w *worker) start(executable string) error {
 	cmd := exec.Command(executable, "worker")
 	// In particular, never inherit GRAPHVIZ_DOT or environment credentials.
-	cmd.Env = []string{"GOMAXPROCS=1", "GOMEMLIMIT=96MiB"}
+	cmd.Env = []string{"GOMAXPROCS=1", "GOMEMLIMIT=" + strconv.Itoa(softMemoryLimit)}
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -98,7 +111,7 @@ func (p *workerPool) run(ctx context.Context, req job) (response, error) {
 	killed := make(chan struct{})
 	proc := w.cmd.Process
 	stop := context.AfterFunc(ctx, func() { _ = proc.Kill(); close(killed) })
-	var res response
+	var res reply
 	err := w.requests.Encode(req)
 	if err == nil {
 		err = w.replies.Decode(&res)
@@ -107,13 +120,13 @@ func (p *workerPool) run(ctx context.Context, req job) (response, error) {
 		<-killed
 	}
 	w.count++
-	if err != nil || ctx.Err() != nil || w.count >= 128 {
+	if err != nil || ctx.Err() != nil || w.count >= 128 || res.Replace {
 		w.stop()
 	}
 	if ctx.Err() != nil {
 		return response{}, ctx.Err()
 	}
-	return res, err
+	return res.response, err
 }
 
 func workerMain() int {
@@ -130,8 +143,15 @@ func workerMain() int {
 			return 1
 		}
 		res := render(req)
-		if err := out.Encode(res); err != nil {
+		if err := out.Encode(reply{res, mappedMemory() > softMemoryLimit}); err != nil {
 			return 1
 		}
 	}
+}
+
+// mappedMemory is the memory the runtime has mapped, including heap memory it has freed but keeps mapped.
+func mappedMemory() uint64 {
+	sample := []metrics.Sample{{Name: "/memory/classes/total:bytes"}}
+	metrics.Read(sample)
+	return sample[0].Value.Uint64()
 }

@@ -2,9 +2,13 @@ package main
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"hash/crc32"
 	"image/png"
 	"io"
 	"net/http"
@@ -221,6 +225,56 @@ func TestWorkerCancellation(t *testing.T) {
 	res, err := p.run(context.Background(), job{Path: "/validate", Source: sorting})
 	if err != nil || res.Status != 200 {
 		t.Fatalf("recovery: %v %v", res, err)
+	}
+}
+
+// inlineImageWithoutPixels is a diagram with an inline PNG that declares 8000 x 8000 pixels but holds none. Its decoder
+// allocates the whole image before it finds the pixels missing.
+func inlineImageWithoutPixels(t *testing.T) string {
+	t.Helper()
+	var image bytes.Buffer
+	image.WriteString("\x89PNG\r\n\x1a\n")
+	chunk := func(kind string, data []byte) {
+		image.Write(binary.BigEndian.AppendUint32(nil, uint32(len(data))))
+		image.WriteString(kind)
+		image.Write(data)
+		image.Write(binary.BigEndian.AppendUint32(nil, crc32.ChecksumIEEE(append([]byte(kind), data...))))
+	}
+	// 8-bit RGBA
+	chunk("IHDR", append(binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, 8000), 8000), 8, 6, 0, 0, 0))
+	var pixels bytes.Buffer
+	compressor := zlib.NewWriter(&pixels)
+	if _, err := compressor.Write(make([]byte, 16)); err != nil || compressor.Close() != nil {
+		t.Fatal("cannot compress the pixel data")
+	}
+	chunk("IDAT", pixels.Bytes())
+	chunk("IEND", nil)
+	return "@startuml\nrectangle \"<img:data:image/png;base64," + base64.StdEncoding.EncodeToString(image.Bytes()) + ">\" as R\n@enduml"
+}
+
+// The runtime keeps the memory of a large allocation mapped, and on Linux RLIMIT_DATA counts it, so a worker could fail the
+// next request, which may come from someone else.
+func TestWorkerReplacedAfterLargeAllocation(t *testing.T) {
+	p := newPool(os.Args[0], 1)
+	defer p.close()
+	kept := func(source string) bool {
+		t.Helper()
+		res, err := p.run(context.Background(), job{Path: "/render/svg", Source: source})
+		if err != nil || res.Status != 200 {
+			t.Fatalf("render: %d %v", res.Status, err)
+		}
+		w := <-p.idle
+		defer func() { p.idle <- w }()
+		return w.cmd != nil
+	}
+	if !kept(sorting) {
+		t.Fatal("worker replaced after an ordinary render")
+	}
+	if kept(inlineImageWithoutPixels(t)) {
+		t.Fatal("worker kept after a render that left most of its memory limit mapped")
+	}
+	if !kept(sorting) {
+		t.Fatal("replacement worker did not render")
 	}
 }
 
