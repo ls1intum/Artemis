@@ -17,7 +17,7 @@ import { MockAccountService } from 'test/helpers/mocks/service/mock-account.serv
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { Subject, of } from 'rxjs';
@@ -370,6 +370,29 @@ describe('HomeComponent', () => {
 
             expect(component.isSubmittingLogin()).toBe(false);
             expect(component.authenticationError()).toBe(true);
+        });
+
+        it('should not blame the password when the server could not check it', async () => {
+            vi.spyOn(loginService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' }));
+
+            component.username = 'testUser';
+            component.password = 'correctPassword';
+
+            await component.login();
+            await fixture.whenStable();
+
+            expect(component.authenticationError()).toBe(false);
+            expect(component.authenticationUnavailable()).toBe(true);
+        });
+
+        it('should blame the credentials when the server refused them', async () => {
+            vi.spyOn(loginService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' }));
+
+            await component.login();
+            await fixture.whenStable();
+
+            expect(component.authenticationError()).toBe(true);
+            expect(component.authenticationUnavailable()).toBe(false);
         });
 
         it('should set and reset isSubmittingLogin flag', async () => {

@@ -65,6 +65,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.VcsRepositoryUri;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
+import de.tum.cit.aet.artemis.programming.exception.MissingRepositoryException;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -295,6 +296,7 @@ public class GitService extends AbstractGitService {
         }
         // If the git repository can't be found on our server, clone it from the remote.
         else {
+            throwIfRepositoryDoesNotExist(sourceRepoUri);
             // Clone repository.
             try {
                 var gitUriAsString = getGitUriAsString(sourceRepoUri);
@@ -328,6 +330,17 @@ public class GitService extends AbstractGitService {
                 throw new GitException(e);
             }
             return getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
+        }
+    }
+
+    /**
+     * A clone of a repository that does not exist fails with "Invalid remote: origin", which reached the client as an error of the server. The repository only
+     * counts as missing if the storage of the repositories is there: when the storage itself is unavailable, the clone fails as before.
+     */
+    private void throwIfRepositoryDoesNotExist(LocalVCRepositoryUri repositoryUri) {
+        Path bareRepositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
+        if (Files.isDirectory(localVCBasePath) && Files.notExists(bareRepositoryPath)) {
+            throw new MissingRepositoryException("The repository " + repositoryUri.repositorySlug() + " does not exist");
         }
     }
 

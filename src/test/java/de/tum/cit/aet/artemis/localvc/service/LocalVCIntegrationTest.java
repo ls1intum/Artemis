@@ -8,6 +8,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -48,12 +49,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.ldap.UncategorizedLdapException;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
@@ -1210,6 +1215,48 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
             assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> localVCServletService
                     .authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ));
         });
+    }
+
+    /**
+     * When the LDAP directory is not reachable, the password cannot be checked. Git is told to try again later instead of getting an error of the server, or a
+     * rejected password, and the requests do not use up the budget of the client, which did nothing wrong.
+     */
+    @Test
+    void testUnreachableLdapDirectoryIsAnsweredAsUnavailableAndKeepsTheBudget() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        doThrow(new UncategorizedLdapException("simple bind failed")).when(ldapUserService).findByLogin(student1Login);
+        String password = USER_PASSWORD;
+        // only the password of an account of the directory is checked there
+        User student = userTestRepository.findOneByLogin(student1Login).orElseThrow();
+        student.setInternal(false);
+        userTestRepository.save(student);
+        try {
+            assertGitRequestsAreAnsweredAsUnavailable(password);
+        }
+        finally {
+            student.setInternal(true);
+            userTestRepository.save(student);
+        }
+    }
+
+    private void assertGitRequestsAreAnsweredAsUnavailable(String password) throws Exception {
+        runWithAuthenticationRateLimit(1, clientAddress -> {
+            String transferUri = "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-upload-pack";
+            for (int attempt = 0; attempt < 3; attempt++) {
+                assertThatExceptionOfType(AuthenticationServiceException.class).isThrownBy(() -> localVCServletService
+                        .authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, password, clientAddress), RepositoryActionType.READ));
+            }
+        });
+
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String repositoryUrl = localVCBaseUri + "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git";
+            String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + password).getBytes(StandardCharsets.UTF_8));
+            for (String service : List.of("git-upload-pack", "git-receive-pack")) {
+                HttpResponse<String> response = sendInfoRefs(client, repositoryUrl, service, authorizationHeader, "2001:db8::1");
+                assertThat(response.statusCode()).as(service).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+                assertThat(response.headers().firstValue(HttpHeaders.RETRY_AFTER)).as(service).hasValue("60");
+            }
+        }
     }
 
     /**

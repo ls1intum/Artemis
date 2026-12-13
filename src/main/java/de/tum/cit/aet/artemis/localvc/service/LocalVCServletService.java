@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
@@ -86,6 +87,9 @@ public class LocalVCServletService {
     private static final Logger log = LoggerFactory.getLogger(LocalVCServletService.class);
 
     private static final String AUTHENTICATION_MECHANISM_REQUEST_ATTRIBUTE = "artemis.authenticationMechanism";
+
+    /** How long git is told to wait before it tries again when credentials cannot be checked, for example during an outage of the LDAP directory. */
+    static final int AUTHENTICATION_UNAVAILABLE_RETRY_AFTER_SECONDS = 60;
 
     private final AuthenticationManager authenticationManager;
 
@@ -406,7 +410,14 @@ public class LocalVCServletService {
             spendAuthenticationRateLimit(request);
         }
         UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(username, passwordOrToken);
-        authenticationManager.authenticate(authenticationToken);
+        try {
+            authenticationManager.authenticate(authenticationToken);
+        }
+        catch (AuthenticationServiceException e) {
+            // The password could not be checked, for example because the LDAP directory is not available. That is no failed attempt of the client.
+            rateLimitService.refundPerMinute(resolveClientAddress(request), RateLimitType.GIT_AUTHENTICATION);
+            throw e;
+        }
         rateLimitService.refundPerMinute(resolveClientAddress(request), RateLimitType.GIT_AUTHENTICATION);
 
         return new AuthenticatedUser(user, AuthenticationMechanism.PASSWORD);

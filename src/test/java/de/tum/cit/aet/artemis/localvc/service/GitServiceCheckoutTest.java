@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -18,6 +19,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import de.tum.cit.aet.artemis.programming.exception.GitException;
+import de.tum.cit.aet.artemis.programming.exception.MissingRepositoryException;
 
 @Isolated("Temporarily replaces JGit's garbage collection executor")
 class GitServiceCheckoutTest {
@@ -57,5 +61,34 @@ class GitServiceCheckoutTest {
             GC.setExecutor(null);
             pendingGc.forEach(Runnable::run);
         }
+    }
+
+    @Test
+    void getOrCheckoutRepository_ofARepositoryThatDoesNotExist_isNotFound() {
+        // a participation whose repository was never created or was deleted: the code editor got an error of the server for it
+        var repositoryUri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-student");
+        var gitService = gitServiceOn(tempDir.resolve("repositories"));
+        tempDir.resolve("repositories").toFile().mkdirs();
+
+        assertThatExceptionOfType(MissingRepositoryException.class)
+                .isThrownBy(() -> gitService.getOrCheckoutRepositoryWithLocalPath(repositoryUri, tempDir.resolve("checkout"), true, false)).withMessageContaining("abc-student");
+        assertThat(tempDir.resolve("checkout")).doesNotExist();
+    }
+
+    @Test
+    void getOrCheckoutRepository_withoutTheStorageOfTheRepositories_staysAnError() {
+        // when the storage itself is gone, the repository is not known to be missing, and the failure must not look like a request for a wrong repository
+        var repositoryUri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-student");
+        var gitService = gitServiceOn(tempDir.resolve("unmounted"));
+
+        assertThatExceptionOfType(GitException.class).isThrownBy(() -> gitService.getOrCheckoutRepositoryWithLocalPath(repositoryUri, tempDir.resolve("checkout"), true, false))
+                .isNotInstanceOf(MissingRepositoryException.class);
+    }
+
+    private static GitService gitServiceOn(Path localVCBasePath) {
+        var gitService = new GitService();
+        gitService.defaultBranch = "main";
+        ReflectionTestUtils.setField(gitService, "localVCBasePath", localVCBasePath);
+        return gitService;
     }
 }
