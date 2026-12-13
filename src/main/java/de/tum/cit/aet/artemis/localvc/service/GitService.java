@@ -33,6 +33,7 @@ import org.eclipse.jgit.api.PushCommand;
 import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRefNameException;
+import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.api.errors.NoHeadException;
 import org.eclipse.jgit.api.errors.TransportException;
@@ -277,8 +278,8 @@ public class GitService extends AbstractGitService {
                 try {
                     pull(repository);
                 }
-                catch (JGitInternalException | NoHeadException | TransportException e) {
-                    // E.g., LockFailedException
+                catch (JGitInternalException | NoHeadException | TransportException | InvalidRemoteException e) {
+                    // E.g., LockFailedException, or a repository that was deleted since the working copy was checked out
                     // The repository must be closed before deleting its directory: open pack file handles prevent the
                     // deletion on network file systems (NFS), which would leave a corrupt working copy behind that breaks
                     // every subsequent access. Same pattern as AbstractGitService.deleteLocalRepository.
@@ -289,6 +290,8 @@ public class GitService extends AbstractGitService {
                     if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
                         log.error("Could not delete directory after failed pull: {}", localPath.toAbsolutePath());
                     }
+                    // checked only after a failed pull, so that a successful one does not pay for it
+                    throwIfRepositoryDoesNotExist(sourceRepoUri);
                     throw new GitException(e);
                 }
             }
@@ -334,17 +337,17 @@ public class GitService extends AbstractGitService {
     }
 
     /**
-     * A clone of a repository that does not exist fails with "Invalid remote: origin", which reached the client as an error of the server. The repository only
-     * counts as missing if the storage of the repositories is there: when the storage itself is unavailable, the clone fails as before.
+     * A clone of or a pull from a repository that does not exist fails with "Invalid remote: origin", which reached the client as an error of the server. The
+     * repository only counts as missing if the storage of the repositories is there: when the storage itself is unavailable, the clone or pull fails as before.
      */
     private void throwIfRepositoryDoesNotExist(LocalVCRepositoryUri repositoryUri) {
-        Path basePath = localVCBasePath.toAbsolutePath().normalize();
-        Path bareRepositoryPath = repositoryUri.getLocalRepositoryPath(basePath).normalize();
-        // the URI already restricts the project key and slug to single path segments; this keeps the check inside the storage regardless
-        if (!bareRepositoryPath.startsWith(basePath)) {
+        // The path as written is examined, as clone and pull use it: normalizing it could resolve a symbolic link followed by ".." to another directory.
+        Path bareRepositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
+        // The URI already restricts the project key and slug to single path segments; this keeps the check inside the storage regardless.
+        if (!bareRepositoryPath.toAbsolutePath().normalize().startsWith(localVCBasePath.toAbsolutePath().normalize())) {
             return;
         }
-        if (Files.isDirectory(basePath) && Files.notExists(bareRepositoryPath)) {
+        if (Files.isDirectory(localVCBasePath) && Files.notExists(bareRepositoryPath)) {
             throw new MissingRepositoryException("The repository " + repositoryUri.repositorySlug() + " does not exist");
         }
     }

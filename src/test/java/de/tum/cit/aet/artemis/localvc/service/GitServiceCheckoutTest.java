@@ -85,6 +85,24 @@ class GitServiceCheckoutTest {
                 .isNotInstanceOf(MissingRepositoryException.class);
     }
 
+    @Test
+    void getOrCheckoutRepository_whoseRepositoryWasDeletedAfterTheCheckout_isNotFound() throws Exception {
+        // the server kept a working copy from an earlier request, so the deleted repository is noticed by the pull and not by a clone
+        var repositoryUri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-student");
+        Path repositories = tempDir.resolve("repositories");
+        Path bareRepository = repositoryUri.getLocalRepositoryPath(repositories);
+        Git.init().setBare(true).setInitialBranch("main").setDirectory(bareRepository.toFile()).call().close();
+        var gitService = gitServiceOn(repositories);
+        Path checkout = tempDir.resolve("checkout");
+        gitService.getOrCheckoutRepositoryWithLocalPath(repositoryUri, checkout, false, false).close();
+        FileUtils.deleteDirectory(bareRepository.toFile());
+
+        assertThatExceptionOfType(MissingRepositoryException.class).isThrownBy(() -> gitService.getOrCheckoutRepositoryWithLocalPath(repositoryUri, checkout, true, false))
+                .withMessageContaining("abc-student");
+        // the working copy of a repository that is gone is not kept
+        assertThat(checkout).doesNotExist();
+    }
+
     private static GitService gitServiceOn(Path localVCBasePath) {
         var gitService = new GitService();
         gitService.defaultBranch = "main";
