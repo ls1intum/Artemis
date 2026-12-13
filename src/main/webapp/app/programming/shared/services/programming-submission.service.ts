@@ -65,8 +65,8 @@ const checkIfSubmissionIsError = (toBeDetermined: ProgrammingSubmission | Progra
 };
 
 export interface IProgrammingSubmissionService {
-    getLatestPendingSubmissionByParticipationId: (participationId: number, exerciseId: number, personal: boolean) => Observable<ProgrammingSubmissionStateObj>;
-    getSubmissionStateOfExercise: (exerciseId: number) => Observable<ExerciseSubmissionState>;
+    getLatestPendingSubmissionByParticipationId: (participationId: number, exercise: Exercise, personal: boolean) => Observable<ProgrammingSubmissionStateObj>;
+    getSubmissionStateOfExercise: (exercise: Exercise) => Observable<ExerciseSubmissionState>;
     getResultEtaInMs: () => Observable<number>;
     triggerBuild: (participationId: number) => Observable<object>;
     triggerInstructorBuildForAllParticipationsOfExercise: (exerciseId: number) => Observable<void>;
@@ -320,8 +320,9 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
      * @param participationId that is connected to the submission.
      * @param exerciseId that is connected to the participation.
      * @param personal whether the current user is a participant in the participation.
+     * @param mayWatchTopic whether the server would send the submissions on the topic to the user; if not, the topic is not opened.
      */
-    private setupWebsocketSubscriptionForLatestPendingSubmission(participationId: number, exerciseId: number, personal: boolean): void {
+    private setupWebsocketSubscriptionForLatestPendingSubmission(participationId: number, exerciseId: number, personal: boolean, mayWatchTopic: boolean): void {
         if (!this.submissionTopicsSubscribed.get(participationId)) {
             let newSubmissionTopic: string;
             if (personal) {
@@ -334,7 +335,7 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
             this.participationIdToExerciseId.set(participationId, exerciseId);
 
             // Only subscribe if not subscription to same topic exists (e.g. from different participation)
-            if (!this.submissionTopicSubscriptions.has(newSubmissionTopic)) {
+            if (mayWatchTopic && !this.submissionTopicSubscriptions.has(newSubmissionTopic)) {
                 const subscription = this.websocketService
                     .subscribe<ProgrammingSubmission | ProgrammingSubmissionError>(newSubmissionTopic)
                     .pipe(
@@ -400,7 +401,7 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
         return isSubmissionQueued;
     }
 
-    private setupWebsocketSubscriptionForSubmissionProcessing(participationId: number, exerciseId: number, personal: boolean): void {
+    private setupWebsocketSubscriptionForSubmissionProcessing(participationId: number, exerciseId: number, personal: boolean, mayWatchTopic: boolean): void {
         if (!this.submissionProcessingTopicsSubscribed.get(participationId)) {
             let newSubmissionTopic: string;
             if (personal) {
@@ -410,7 +411,7 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
             }
 
             // Only subscribe if not subscription to same topic exists (e.g. from different participation)
-            if (!this.submissionProcessingTopicSubscriptions.has(newSubmissionTopic)) {
+            if (mayWatchTopic && !this.submissionProcessingTopicSubscriptions.has(newSubmissionTopic)) {
                 const subscription = this.websocketService
                     .subscribe<SubmissionProcessingDTO>(newSubmissionTopic)
                     .pipe(
@@ -480,14 +481,15 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
      * Rechecks local CI processing when the timer expires, and stops once a result arrives or the build is no longer active.
      *
      * @param participationId that is connected to the result.
-     * @param exerciseId that is connected to the participation.
+     * @param exercise that is connected to the participation.
      * @param personal whether the current user is a participant in the participation.
      */
-    private subscribeForNewResult(participationId: number, exerciseId: number, personal: boolean) {
+    private subscribeForNewResult(participationId: number, exercise: Exercise, personal: boolean) {
         if (this.resultSubscriptions[participationId]) {
             return;
         }
-        const resultObservable = this.participationWebsocketService.subscribeForLatestResultOfParticipation(participationId, personal, exerciseId).pipe(
+        const exerciseId = exercise.id!;
+        const resultObservable = this.participationWebsocketService.subscribeForLatestResultOfParticipation(participationId, personal, exercise).pipe(
             // Make sure that the incoming result belongs the latest submission!
             filter((result: Result | undefined) => this.isResultOfLatestSubmission(result, exerciseId, participationId)),
             distinctUntilChanged(),
@@ -709,7 +711,7 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
                 // We now keep the same BehaviorSubject instance and "clear" it by emitting `undefined`,
                 // ensuring all subscribers stay subscribed.
                 this.setOrResetSubmissionSubject(participationId);
-                this.processPendingSubmission(isPendingSubmission ? latestSubmission : undefined, participation.id!, exercise.id!, true).subscribe();
+                this.processPendingSubmission(isPendingSubmission ? latestSubmission : undefined, participation.id!, exercise, true).subscribe();
             });
     }
 
@@ -728,12 +730,13 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
      * This method will execute a REST call to the server so that the subscriber will always receive the latest information from the server.
      *
      * @param participationId id of the ProgrammingExerciseStudentParticipation
-     * @param exerciseId id of ProgrammingExercise
+     * @param exercise the ProgrammingExercise of the participation, which decides whether a user who is not a participant may watch its topics
      * @param personal whether the current user is a participant in the participation.
      * @param forceCacheOverride whether the cache should definitely be overridden, default is false
      * @param fetchPending whether the latest pending submission should be fetched from the server
      */
-    public getLatestPendingSubmissionByParticipationId(participationId: number, exerciseId: number, personal: boolean, forceCacheOverride = false, fetchPending = true) {
+    public getLatestPendingSubmissionByParticipationId(participationId: number, exercise: Exercise, personal: boolean, forceCacheOverride = false, fetchPending = true) {
+        const exerciseId = exercise.id!;
         // Record the participation -> exercise mapping eagerly and synchronously, the moment a subscriber expresses
         // interest in this participation. The shared websocket handlers (/user/topic/newSubmissions and
         // /user/topic/submissionProcessing) gate on participationIdToExerciseId.has(...) to drop events for
@@ -763,14 +766,14 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
                         return of(participationState);
                     }
                     // Load the submission manually if it was not part of the exercise state
-                    return this.loadLatestPendingSubmissionByParticipationId(participationId, exerciseId, personal, fetchPending);
+                    return this.loadLatestPendingSubmissionByParticipationId(participationId, exercise, personal, fetchPending);
                 }),
             );
         }
-        return this.loadLatestPendingSubmissionByParticipationId(participationId, exerciseId, personal, fetchPending);
+        return this.loadLatestPendingSubmissionByParticipationId(participationId, exercise, personal, fetchPending);
     }
 
-    private loadLatestPendingSubmissionByParticipationId(participationId: number, exerciseId: number, personal: boolean, fetchPending: boolean) {
+    private loadLatestPendingSubmissionByParticipationId(participationId: number, exercise: Exercise, personal: boolean, fetchPending: boolean) {
         // The setup process is difficult, because it should not happen that multiple subscribers trigger the setup process at the same time.
         // There the subject is returned before the REST call is made, but will emit its result as soon as it returns.
         this.submissionSubjects[participationId] = new BehaviorSubject<ProgrammingSubmissionStateObj | undefined>(undefined);
@@ -778,12 +781,12 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
             this.fetchLatestPendingSubmissionByParticipationId(participationId)
                 .pipe(
                     catchError(() => of(undefined)),
-                    switchMap((submission) => this.processPendingSubmission(submission, participationId, exerciseId, personal)),
+                    switchMap((submission) => this.processPendingSubmission(submission, participationId, exercise, personal)),
                 )
                 .subscribe();
         } else {
             // only process, but do not try to fetchPending the latest one, e.g. because it was already downloaded shortly before (example: exam start)
-            this.processPendingSubmission(undefined, participationId, exerciseId, personal).subscribe();
+            this.processPendingSubmission(undefined, participationId, exercise, personal).subscribe();
         }
         // We just remove the initial undefined from the pipe as it is only used to make the setup process easier.
         return this.submissionSubjects[participationId].asObservable().pipe(filter((stateObj) => stateObj !== undefined));
@@ -799,9 +802,10 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
      *
      * This method will execute a REST call to the server so that the subscriber will always receive the latest information from the server.
      *
-     * @param exerciseId id of programming exercise for which to retrieve all pending submissions.
+     * @param exercise programming exercise for which to retrieve all pending submissions.
      */
-    public getSubmissionStateOfExercise(exerciseId: number): Observable<ExerciseSubmissionState> {
+    public getSubmissionStateOfExercise(exercise: Exercise): Observable<ExerciseSubmissionState> {
+        const exerciseId = exercise.id!;
         // We need to check if the submissions for the given exercise are already being fetched, otherwise the call would be done multiple times.
         const preloadingSubject = this.exerciseBuildStateSubjects.get(exerciseId);
         if (preloadingSubject) {
@@ -822,7 +826,7 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
                     return from(submissions).pipe(
                         switchMap(([participationId, submission]): Observable<ProgrammingSubmissionStateObj> => {
                             this.submissionSubjects[participationId] = new BehaviorSubject<ProgrammingSubmissionStateObj | undefined>(undefined);
-                            return this.processPendingSubmission(submission, participationId, exerciseId, false);
+                            return this.processPendingSubmission(submission, participationId, exercise, false);
                         }),
                     );
                 }),
@@ -896,22 +900,25 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
      *
      * @param submissionToBeProcessed to cache and use for the websocket subscriptions
      * @param participationId that serves as an identifier for caching the submission.
-     * @param exerciseId of the given participationId.
+     * @param exercise of the given participationId.
      * @param personal whether the current user is a participant in the participation.
      */
     private processPendingSubmission(
         submissionToBeProcessed: ProgrammingSubmission | undefined,
         participationId: number,
-        exerciseId: number,
+        exercise: Exercise,
         personal: boolean,
     ): Observable<ProgrammingSubmissionStateObj> {
+        const exerciseId = exercise.id!;
         return of(submissionToBeProcessed).pipe(
             // When a new submission comes in, make sure that a subscription is set up for new incoming submissions.
             // The new submission would then override the current latest pending submission.
             tap(() => {
-                this.setupWebsocketSubscriptionForLatestPendingSubmission(participationId, exerciseId, personal);
+                // The server silently drops a subscription to the topics of an exercise that the user may not receive, and the client repeats it on every reconnect.
+                const mayWatchTopics = personal || this.accountService.mayReceiveAllSubmissionsOfExercise(exercise);
+                this.setupWebsocketSubscriptionForLatestPendingSubmission(participationId, exerciseId, personal, mayWatchTopics);
                 if (this.isLocalCIEnabled) {
-                    this.setupWebsocketSubscriptionForSubmissionProcessing(participationId, exerciseId, personal);
+                    this.setupWebsocketSubscriptionForSubmissionProcessing(participationId, exerciseId, personal, mayWatchTopics);
                 }
             }),
             // Find out in what state the latest submission is (pending / failed). If the submission is pending, start the result timer.
@@ -964,7 +971,7 @@ export class ProgrammingSubmissionService implements IProgrammingSubmissionServi
             tap((submissionStateObj: ProgrammingSubmissionStateObj) => {
                 const exerciseSubmissionState = this.withSubmissionState(this.exerciseBuildState[exerciseId] ?? {}, participationId, submissionStateObj);
                 this.storeExerciseSubmissionState(exerciseId, exerciseSubmissionState);
-                this.subscribeForNewResult(participationId, exerciseId, personal);
+                this.subscribeForNewResult(participationId, exercise, personal);
             }),
         );
     }

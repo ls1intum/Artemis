@@ -1,6 +1,6 @@
 import { OnDestroy, Service, inject } from '@angular/core';
 import { BehaviorSubject, Observable, Subscription, of, pipe } from 'rxjs';
-import { switchMap, tap } from 'rxjs/operators';
+import { finalize, switchMap, tap } from 'rxjs/operators';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -63,10 +63,10 @@ export interface IParticipationWebsocketService {
      *
      * @param participationId ID of the participation
      * @param personal Whether this subscription is personal (user-specific) or exercise-wide
-     * @param exerciseId Optional ID of the exercise (required when personal is false)
-     * @returns A BehaviorSubject that emits the latest result or undefined initially
+     * @param exercise The exercise of the participation (required when personal is false)
+     * @returns An observable that emits the latest result or undefined initially
      */
-    subscribeForLatestResultOfParticipation: (participationId: number, personal: boolean, exerciseId?: number) => BehaviorSubject<Result | undefined>;
+    subscribeForLatestResultOfParticipation: (participationId: number, personal: boolean, exercise?: Exercise) => Observable<Result | undefined>;
 
     /**
      * Unsubscribes from tracking the latest result of a participation.
@@ -369,14 +369,15 @@ export class ParticipationWebsocketService implements IParticipationWebsocketSer
      *
      * @param participationId The ID of the participation for which the subscription should be opened
      * @param personal Whether the current user is a participant in the participation
-     * @param exerciseId Optional exerciseId of the exercise where the participation is part of,
-     *                   only needed if personal == false
+     * @param exercise The exercise of the participation, only needed if personal == false
      */
-    private openResultWebsocketSubscriptionIfNotExisting(participationId: number, personal: boolean, exerciseId?: number) {
-        if (!personal && exerciseId === undefined) {
-            // The topic of an exercise needs the exercise. Subscribing to `/topic/exercise/undefined/newResults` is rejected by the server for every user.
+    private openResultWebsocketSubscriptionIfNotExisting(participationId: number, personal: boolean, exercise?: Exercise) {
+        if (!personal && !this.accountService.mayReceiveAllResultsOfExercise(exercise)) {
+            // The server silently drops a subscription to the topic of an exercise that the user may not receive, and the client repeats it on every reconnect.
+            // This also covers an exercise without id, whose topic `/topic/exercise/undefined/newResults` is rejected for every user.
             return;
         }
+        const exerciseId = exercise?.id;
         // Every participation is registered, also when the connection already exists: the connection is shared, and it is only closed once no registered participation needs it.
         this.participationSubscriptionTypes.set(participationId, personal);
         if (!this.subscribedExercises.has(exerciseId!)) {
@@ -574,31 +575,54 @@ export class ParticipationWebsocketService implements IParticipationWebsocketSer
      *
      * If there is no observable for the participation, a new one will be created.
      *
+     * An exercise-wide subscription is only opened if the server would send the results of the exercise to the user, and it is closed when the last observer of
+     * the participations of the exercise unsubscribes.
+     *
      * @param participationId Id of Participation of which result to subscribe to
      * @param personal Whether the current user is a participant in the participation
-     * @param exerciseId Optional exerciseId of the exercise where the participation is part of,
-     *                   only needed if personal == false
-     * @returns BehaviorSubject that emits the latest result or undefined initially
+     * @param exercise The exercise of the participation, only needed if personal == false
+     * @returns Observable that emits the latest result or undefined initially
      */
-    public subscribeForLatestResultOfParticipation(participationId: number, personal: boolean, exerciseId?: number): BehaviorSubject<Result | undefined> {
-        this.openResultWebsocketSubscriptionIfNotExisting(participationId, personal, exerciseId);
+    public subscribeForLatestResultOfParticipation(participationId: number, personal: boolean, exercise?: Exercise): Observable<Result | undefined> {
+        this.openResultWebsocketSubscriptionIfNotExisting(participationId, personal, exercise);
         let resultObservable = this.resultObservables.get(participationId)!;
         if (!resultObservable) {
             resultObservable = new BehaviorSubject<Result | undefined>(undefined);
             this.resultObservables.set(participationId, resultObservable);
         }
-        return resultObservable;
+        if (personal) {
+            return resultObservable;
+        }
+        return resultObservable.pipe(finalize(() => this.releaseExerciseSubscriptionIfUnobserved(participationId, exercise?.id)));
+    }
+
+    /**
+     * Stops tracking a participation that was subscribed to on the topic of its exercise once nobody observes its results anymore, and closes the topic with the
+     * last such participation of the exercise. A page that is left must not keep the topic open: the client repeats every open subscription on each reconnect.
+     *
+     * @param participationId ID of the participation
+     * @param exerciseId ID of the exercise of the participation
+     */
+    private releaseExerciseSubscriptionIfUnobserved(participationId: number, exerciseId?: number): void {
+        if (this.participationSubscriptionTypes.get(participationId) === false && !this.resultObservables.get(participationId)?.observed) {
+            this.removeParticipation(participationId, exerciseId);
+        }
     }
 
     /**
      * Unsubscribe from tracking the latest result of a participation.
-     * Might also remove the underlying websocket subscription if the exercise is no longer active.
+     * A participation tracked on the topic of its exercise is released once nobody observes its results anymore.
+     * A personal one is only released when the exercise is no longer active.
      *
      * @param participationId ID of the participation
      * @param exercise The exercise to which the participationId belongs.
      *                 Needed for deciding whether to unsubscribe from the websocket.
      */
     public unsubscribeForLatestResultOfParticipation(participationId: number, exercise: Exercise): void {
+        if (this.participationSubscriptionTypes.get(participationId) === false) {
+            this.releaseExerciseSubscriptionIfUnobserved(participationId, exercise.id);
+            return;
+        }
         // Only unsubscribe from websocket, if the exercise is not active any more
         let isInactiveProgrammingExercise = false;
         if (exercise.type === ExerciseType.PROGRAMMING) {

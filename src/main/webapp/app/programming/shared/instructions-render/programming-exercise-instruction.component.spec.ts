@@ -244,7 +244,7 @@ describe('ProgrammingExerciseInstructionComponent', () => {
 
             expect(getTestCasesSpy).toHaveBeenCalledOnce();
             expect(subscribeForLatestResultOfParticipationStub).toHaveBeenCalledOnce();
-            expect(subscribeForLatestResultOfParticipationStub).toHaveBeenCalledWith(participation.id, true, exercise.id);
+            expect(subscribeForLatestResultOfParticipationStub).toHaveBeenCalledWith(participation.id, true, exercise);
             expect(internals(comp).participationSubscription).not.toEqual(oldSubscription);
             await vi.advanceTimersByTimeAsync(160);
             expect(internals(comp).isInitial).toBe(true);

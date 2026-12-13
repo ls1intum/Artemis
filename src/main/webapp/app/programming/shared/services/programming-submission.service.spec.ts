@@ -56,7 +56,7 @@ type SubmissionServicePrivates = {
     getExpectedRemainingTimeForQueue: (submission: ProgrammingSubmission) => number;
     fetchLatestPendingSubmissionByParticipationId: (participationId: number) => unknown;
     setupWebsocketSubscriptionForLatestPendingSubmission: (participationId: number, exerciseId: number, personal: boolean) => unknown;
-    subscribeForNewResult: (participationId: number, exerciseId: number, personal: boolean) => unknown;
+    subscribeForNewResult: (participationId: number, exercise: ProgrammingExercise, personal: boolean) => unknown;
     fetchLatestPendingSubmissionsByExerciseId: (exerciseId: number) => unknown;
 };
 
@@ -89,6 +89,7 @@ describe('ProgrammingSubmissionService', () => {
 
     const participationId = 1;
     const exerciseId = 10;
+    const exercise = { id: exerciseId } as ProgrammingExercise;
     const submissionTopic = `/user/topic/newSubmissions`;
     const submissionProcessingTopic = `/user/topic/submissionProcessing`;
     let currentSubmission: Submission;
@@ -172,7 +173,7 @@ describe('ProgrammingSubmissionService', () => {
         const subscribeForNewResultSpy = vi.spyOn(priv(submissionService), 'subscribeForNewResult');
         priv(submissionService).submissionSubjects = { [participationId]: cachedSubject };
 
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true);
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true);
         expect(fetchLatestPendingSubmissionSpy).not.toHaveBeenCalled();
         expect(setupWebsocketSubscriptionSpy).not.toHaveBeenCalled();
         expect(subscribeForNewResultSpy).not.toHaveBeenCalled();
@@ -182,7 +183,7 @@ describe('ProgrammingSubmissionService', () => {
         httpGetStub.mockReturnValue(of(currentSubmission));
         let submission;
         submissionService.isLocalCIEnabled = false;
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((sub) => (submission = sub));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((sub) => (submission = sub));
         expect(submission).toEqual({
             submissionState: ProgrammingSubmissionState.IS_BUILDING_PENDING_SUBMISSION,
             submission: currentSubmission,
@@ -192,14 +193,14 @@ describe('ProgrammingSubmissionService', () => {
         expect(wsSubscribeStub).toHaveBeenCalledOnce();
         expect(wsSubscribeStub).toHaveBeenCalledWith(submissionTopic);
         expect(participationWsLatestResultStub).toHaveBeenCalledOnce();
-        expect(participationWsLatestResultStub).toHaveBeenCalledWith(participationId, true, 10);
+        expect(participationWsLatestResultStub).toHaveBeenCalledWith(participationId, true, exercise);
     });
 
     it('should query httpService endpoint and setup the websocket subscriptions if no subject is cached for the provided participation with localCI profile', () => {
         httpGetStub.mockReturnValue(of(currentSubmission));
         let submission;
         submissionService.isLocalCIEnabled = true;
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((sub) => (submission = sub));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((sub) => (submission = sub));
         expect(submission).toEqual({
             submissionState: ProgrammingSubmissionState.IS_BUILDING_PENDING_SUBMISSION,
             submission: currentSubmission,
@@ -210,13 +211,13 @@ describe('ProgrammingSubmissionService', () => {
         expect(wsSubscribeStub).toHaveBeenNthCalledWith(1, submissionTopic);
         expect(wsSubscribeStub).toHaveBeenNthCalledWith(2, submissionProcessingTopic);
         expect(participationWsLatestResultStub).toHaveBeenCalledOnce();
-        expect(participationWsLatestResultStub).toHaveBeenCalledWith(participationId, true, 10);
+        expect(participationWsLatestResultStub).toHaveBeenCalledWith(participationId, true, exercise);
     });
 
     it('should emit undefined when a new result comes in for the given participation to signal that the building process is over', () => {
         const returnedSubmissions: Array<ProgrammingSubmissionStateObj | undefined> = [];
         httpGetStub.mockReturnValue(of(currentSubmission));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((s) => returnedSubmissions.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((s) => returnedSubmissions.push(s));
         expect(returnedSubmissions).toEqual([
             { submissionState: ProgrammingSubmissionState.IS_BUILDING_PENDING_SUBMISSION, submission: currentSubmission, participationId, buildTimingInfo: buildTimingInfoEmpty },
         ]);
@@ -232,7 +233,7 @@ describe('ProgrammingSubmissionService', () => {
     it('should NOT emit undefined when a new result comes that does not belong to the currentSubmission', () => {
         const returnedSubmissions: Array<ProgrammingSubmissionStateObj | undefined> = [];
         httpGetStub.mockReturnValue(of(currentSubmission));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((s) => returnedSubmissions.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((s) => returnedSubmissions.push(s));
         expect(returnedSubmissions).toEqual([
             { submissionState: ProgrammingSubmissionState.IS_BUILDING_PENDING_SUBMISSION, submission: currentSubmission, participationId, buildTimingInfo: buildTimingInfoEmpty },
         ]);
@@ -248,7 +249,7 @@ describe('ProgrammingSubmissionService', () => {
         const returnedSubmissions: Array<ProgrammingSubmissionStateObj | undefined> = [];
         // No latest pending submission found.
         httpGetStub.mockReturnValue(of(undefined));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((s) => returnedSubmissions.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((s) => returnedSubmissions.push(s));
         expect(returnedSubmissions).toEqual([{ submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION, submission: undefined, participationId }]);
         // New submission comes in.
         wsSubmissionSubject.next(currentSubmission2);
@@ -277,8 +278,8 @@ describe('ProgrammingSubmissionService', () => {
 
         // Both participations share the personal /user/topic/newSubmissions subscription. The subscription is created
         // for participation A, so its callback closure captures exerciseIdA.
-        submissionService.getLatestPendingSubmissionByParticipationId(participationIdA, exerciseIdA, true).subscribe((s) => emissionsA.push(s));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationIdB, exerciseIdB, true).subscribe((s) => emissionsB.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationIdA, { id: exerciseIdA } as ProgrammingExercise, true).subscribe((s) => emissionsA.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationIdB, { id: exerciseIdB } as ProgrammingExercise, true).subscribe((s) => emissionsB.push(s));
         expect(wsSubscribeStub).toHaveBeenCalledWith(submissionTopic);
 
         // An error for participation B must be attributed to exerciseIdB (resolved via the mapping), not the
@@ -301,7 +302,7 @@ describe('ProgrammingSubmissionService', () => {
         // shared-topic guard (participationIdToExerciseId.has(...)) accepts events that arrive during the GET window.
         httpGetStub.mockReturnValue(new Subject<ProgrammingSubmission | undefined>().asObservable());
 
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true).subscribe();
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe();
 
         expect(priv(submissionService).participationIdToExerciseId.get(participationId)).toBe(exerciseId);
     });
@@ -317,13 +318,13 @@ describe('ProgrammingSubmissionService', () => {
         const exerciseIdB = 20;
 
         httpGetStub.mockReturnValueOnce(of(undefined));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationIdA, exerciseId, true).subscribe();
+        submissionService.getLatestPendingSubmissionByParticipationId(participationIdA, exercise, true).subscribe();
         expect(wsSubscribeStub).toHaveBeenCalledWith(submissionTopic);
 
         // Participation B subscribes, but its GET never resolves within this test (the in-flight window).
         httpGetStub.mockReturnValue(new Subject<ProgrammingSubmission | undefined>().asObservable());
         const emissionsB: Array<ProgrammingSubmissionStateObj | undefined> = [];
-        submissionService.getLatestPendingSubmissionByParticipationId(participationIdB, exerciseIdB, true).subscribe((s) => emissionsB.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationIdB, { id: exerciseIdB } as ProgrammingExercise, true).subscribe((s) => emissionsB.push(s));
 
         const buildingSubmissionForB = { id: 99, submissionDate: dayjs(), participation: { id: participationIdB } } as any;
         wsSubmissionSubject.next(buildingSubmissionForB);
@@ -345,13 +346,13 @@ describe('ProgrammingSubmissionService', () => {
         const exerciseIdB = 20;
 
         httpGetStub.mockReturnValueOnce(of(undefined));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationIdA, exerciseId, true).subscribe();
+        submissionService.getLatestPendingSubmissionByParticipationId(participationIdA, exercise, true).subscribe();
 
         // Participation B subscribes; its latest-pending GET stays in flight (the under-load window).
         const deferredGetB = new Subject<ProgrammingSubmission | undefined>();
         httpGetStub.mockReturnValue(deferredGetB.asObservable());
         const emissionsB: Array<ProgrammingSubmissionStateObj | undefined> = [];
-        submissionService.getLatestPendingSubmissionByParticipationId(participationIdB, exerciseIdB, true).subscribe((s) => emissionsB.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationIdB, { id: exerciseIdB } as ProgrammingExercise, true).subscribe((s) => emissionsB.push(s));
 
         // A build for B arrives on the shared topic -> live building state.
         wsSubmissionSubject.next({ id: 99, submissionDate: dayjs(), participation: { id: participationIdB } } as any);
@@ -372,7 +373,7 @@ describe('ProgrammingSubmissionService', () => {
             priv(submissionService).DEFAULT_EXPECTED_RESULT_ETA = 10;
             const returnedSubmissions: Array<ProgrammingSubmissionStateObj | undefined> = [];
             httpGetStub.mockReturnValue(of(undefined));
-            submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((s) => returnedSubmissions.push(s));
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((s) => returnedSubmissions.push(s));
             // We simulate that the latest result from the server does not belong the pending submission
             getLatestResultStub = getLatestResultStub.mockReturnValue(of(result));
 
@@ -416,7 +417,7 @@ describe('ProgrammingSubmissionService', () => {
             priv(submissionService).DEFAULT_EXPECTED_RESULT_ETA = 10;
             const returnedSubmissions: Array<ProgrammingSubmissionStateObj | undefined> = [];
             httpGetStub.mockReturnValue(of(undefined));
-            submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((s) => returnedSubmissions.push(s));
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((s) => returnedSubmissions.push(s));
             // We simulate that the latest result from the server matches the pending submission
             getLatestResultStub = getLatestResultStub.mockReturnValue(of(result));
 
@@ -457,6 +458,7 @@ describe('ProgrammingSubmissionService', () => {
 
     it('should fetch the latest pending submissions for all participations of an exercise if preloadLatestPendingSubmissionsForExercise is called', () => {
         const exerciseId = 3;
+        const exercise = { id: exerciseId } as ProgrammingExercise;
         const participation1 = { id: 2 } as StudentParticipation;
         const participation2 = { id: 3 } as StudentParticipation;
         // This participation will not be cached.
@@ -471,11 +473,11 @@ describe('ProgrammingSubmissionService', () => {
         const fetchLatestPendingSubmissionSpy = vi.spyOn(priv(submissionService), 'fetchLatestPendingSubmissionByParticipationId');
 
         // This load the submissions for participation 1 and 2, but not for 3.
-        lastValueFrom(submissionService.getSubmissionStateOfExercise(exerciseId));
+        lastValueFrom(submissionService.getSubmissionStateOfExercise(exercise));
         const request = httpMock.expectOne('api/programming/programming-exercises/3/latest-pending-submissions');
 
         // When retrieving the status of participation 1 we should wait until a result of the exercise request is present
-        submissionService.getLatestPendingSubmissionByParticipationId(participation1.id!, exerciseId, true).subscribe(({ submissionState: state, submission: sub }) => {
+        submissionService.getLatestPendingSubmissionByParticipationId(participation1.id!, exercise, true).subscribe(({ submissionState: state, submission: sub }) => {
             submissionState = state;
             submission = sub;
         });
@@ -486,7 +488,7 @@ describe('ProgrammingSubmissionService', () => {
         expect(submission).toEqual(currentSubmission);
 
         // Fetching the latest pending submission again should not trigger a rest call for a cached submission.
-        submissionService.getLatestPendingSubmissionByParticipationId(participation1.id!, exerciseId, true).subscribe(({ submissionState: state, submission: sub }) => {
+        submissionService.getLatestPendingSubmissionByParticipationId(participation1.id!, exercise, true).subscribe(({ submissionState: state, submission: sub }) => {
             submissionState = state;
             submission = sub;
         });
@@ -495,7 +497,7 @@ describe('ProgrammingSubmissionService', () => {
         expect(submission).toEqual(currentSubmission);
 
         // Fetching the latest pending submission should trigger a rest call if the submission is not cached.
-        submissionService.getLatestPendingSubmissionByParticipationId(participation3.id!, exerciseId, true).subscribe();
+        submissionService.getLatestPendingSubmissionByParticipationId(participation3.id!, exercise, true).subscribe();
         expect(fetchLatestPendingSubmissionSpy).toHaveBeenCalledOnce();
         expect(fetchLatestPendingSubmissionSpy).toHaveBeenCalledWith(participation3.id);
     });
@@ -507,7 +509,7 @@ describe('ProgrammingSubmissionService', () => {
         httpGetStub.mockReturnValue(of([]));
 
         let receivedSubmissionState: ExerciseSubmissionState = {};
-        submissionService.getSubmissionStateOfExercise(exerciseId).subscribe((state) => (receivedSubmissionState = state));
+        submissionService.getSubmissionStateOfExercise(exercise).subscribe((state) => (receivedSubmissionState = state));
         expect(fetchLatestPendingSubmissionsByExerciseIdSpy).toHaveBeenCalledOnce();
         expect(fetchLatestPendingSubmissionsByExerciseIdSpy).toHaveBeenCalledWith(exerciseId);
         expect(receivedSubmissionState).toEqual(submissionState);
@@ -526,7 +528,7 @@ describe('ProgrammingSubmissionService', () => {
         httpGetStub.mockReturnValue(of(toPendingSubmissionList(submissionState)));
 
         let receivedSubmissionState: ExerciseSubmissionState = {};
-        submissionService.getSubmissionStateOfExercise(exerciseId).subscribe((state) => (receivedSubmissionState = state));
+        submissionService.getSubmissionStateOfExercise(exercise).subscribe((state) => (receivedSubmissionState = state));
         expect(fetchLatestPendingSubmissionsByExerciseIdSpy).toHaveBeenCalledOnce();
         expect(fetchLatestPendingSubmissionsByExerciseIdSpy).toHaveBeenCalledWith(exerciseId);
         expect(receivedSubmissionState).toEqual(expectedSubmissionState);
@@ -552,7 +554,7 @@ describe('ProgrammingSubmissionService', () => {
         httpGetStub.mockReturnValue(of(toPendingSubmissionList(submissionState)));
 
         let receivedSubmissionState: ExerciseSubmissionState = {};
-        submissionService.getSubmissionStateOfExercise(exerciseId).subscribe((state) => (receivedSubmissionState = state));
+        submissionService.getSubmissionStateOfExercise(exercise).subscribe((state) => (receivedSubmissionState = state));
         expect(fetchLatestPendingSubmissionsByExerciseIdSpy).toHaveBeenCalledOnce();
         expect(fetchLatestPendingSubmissionsByExerciseIdSpy).toHaveBeenCalledWith(exerciseId);
         expect(receivedSubmissionState).toEqual(expectedSubmissionState);
@@ -568,8 +570,8 @@ describe('ProgrammingSubmissionService', () => {
 
     it('should only unsubscribe if no other participations use the topic', () => {
         httpGetStub.mockReturnValue(of(currentSubmission));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true);
-        submissionService.getLatestPendingSubmissionByParticipationId(2, 10, true);
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true);
+        submissionService.getLatestPendingSubmissionByParticipationId(2, exercise, true);
 
         // Should not unsubscribe as participation 2 still uses the same topic
         submissionService.unsubscribeForLatestSubmissionOfParticipation(participationId);
@@ -584,9 +586,9 @@ describe('ProgrammingSubmissionService', () => {
     it('should keep the shared submission state alive while another component still observes it', () => {
         httpGetStub.mockReturnValue(of(currentSubmission));
         // Two components (e.g. the exercise header and the embedded code editor) observe the same participation
-        const observable = submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true);
+        const observable = submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true);
         const firstComponent = observable.subscribe();
-        const secondComponent = submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe();
+        const secondComponent = submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe();
 
         // One component is destroyed: it releases its own subscription first, then asks the service to clean up
         firstComponent.unsubscribe();
@@ -628,8 +630,8 @@ describe('ProgrammingSubmissionService', () => {
     it('should only unsubscribe if no other participations use the topic with localci', () => {
         submissionService.isLocalCIEnabled = true;
         httpGetStub.mockReturnValue(of(currentSubmission));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true);
-        submissionService.getLatestPendingSubmissionByParticipationId(2, 10, true);
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true);
+        submissionService.getLatestPendingSubmissionByParticipationId(2, exercise, true);
 
         // Should not unsubscribe as participation 2 still uses the same topic
         submissionService.unsubscribeForLatestSubmissionOfParticipation(participationId);
@@ -649,7 +651,7 @@ describe('ProgrammingSubmissionService', () => {
         const returnedSubmissions: Array<ProgrammingSubmissionStateObj | undefined> = [];
         // No latest pending submission found.
         httpGetStub.mockReturnValue(of(undefined));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((s) => returnedSubmissions.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((s) => returnedSubmissions.push(s));
         expect(returnedSubmissions).toEqual([{ submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION, submission: undefined, participationId }]);
         // New submission comes in.
         wsSubmissionSubject.next(currentProgrammingSubmission);
@@ -680,7 +682,7 @@ describe('ProgrammingSubmissionService', () => {
         const returnedSubmissions: Array<ProgrammingSubmissionStateObj | undefined> = [];
         // No latest pending submission found.
         httpGetStub.mockReturnValue(of(undefined));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((s) => returnedSubmissions.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((s) => returnedSubmissions.push(s));
         expect(returnedSubmissions).toEqual([{ submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION, submission: undefined, participationId }]);
         // Submission is now building.
         wsSubmissionProcessingSubject.next(mockSubmissionProcessingDTO);
@@ -706,7 +708,7 @@ describe('ProgrammingSubmissionService', () => {
         const returnedSubmissions: Array<ProgrammingSubmissionStateObj | undefined> = [];
         // No latest pending submission found.
         httpGetStub.mockReturnValue(of(undefined));
-        submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((s) => returnedSubmissions.push(s));
+        submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((s) => returnedSubmissions.push(s));
         expect(returnedSubmissions).toEqual([{ submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION, submission: undefined, participationId }]);
         // New submission comes in.
         wsSubmissionSubject.next(currentProgrammingSubmissionOld);
@@ -746,7 +748,7 @@ describe('ProgrammingSubmissionService', () => {
             const returnedSubmissions: Array<ProgrammingSubmissionStateObj | undefined> = [];
             // No latest pending submission found.
             httpGetStub.mockReturnValue(of(undefined));
-            submissionService.getLatestPendingSubmissionByParticipationId(participationId, 10, true).subscribe((s) => returnedSubmissions.push(s));
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((s) => returnedSubmissions.push(s));
             expect(returnedSubmissions).toEqual([{ submissionState: ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION, submission: undefined, participationId }]);
             // New submission comes in.
             currentProgrammingSubmission.submissionDate = dayjs();
@@ -805,7 +807,7 @@ describe('ProgrammingSubmissionService', () => {
 
         it.each(['submission first', 'processing first', 'page reload'])('waits for a 240-second build (%s)', async (arrivalOrder) => {
             httpGetStub.mockReturnValue(of(arrivalOrder === 'page reload' ? pending : undefined));
-            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true).subscribe((state) => states.push(state));
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((state) => states.push(state));
             const submitted = { ...pending, isProcessing: false, buildStartDate: undefined, estimatedCompletionDate: undefined };
             if (arrivalOrder === 'submission first') {
                 wsSubmissionSubject.next(submitted);
@@ -832,7 +834,7 @@ describe('ProgrammingSubmissionService', () => {
             };
             httpGetStub.mockReturnValueOnce(of([{ participationId, submission: minimalSubmission }])).mockReturnValue(of(pending));
             const exerciseStates: ExerciseSubmissionState[] = [];
-            submissionService.getSubmissionStateOfExercise(exerciseId).subscribe((state) => exerciseStates.push(state));
+            submissionService.getSubmissionStateOfExercise(exercise).subscribe((state) => exerciseStates.push(state));
 
             await vi.advanceTimersByTimeAsync(200_000);
 
@@ -846,7 +848,7 @@ describe('ProgrammingSubmissionService', () => {
             pending.buildStartDate = dayjs().subtract(150, 'seconds');
             pending.estimatedCompletionDate = dayjs().subtract(30, 'seconds');
             httpGetStub.mockReturnValue(of(pending));
-            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true).subscribe((state) => states.push(state));
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((state) => states.push(state));
 
             expect(states.at(-1)?.submissionState).toBe(ProgrammingSubmissionState.IS_BUILDING_PENDING_SUBMISSION);
             await vi.advanceTimersByTimeAsync(120_001);
@@ -867,7 +869,7 @@ describe('ProgrammingSubmissionService', () => {
             pending.estimatedCompletionDate = dayjs().add(30, 'seconds');
             httpGetStub.mockReturnValueOnce(of(pending)).mockReturnValue(of({ ...pending, isProcessing: false }));
             notifyAllResultSubscribersStub.mockImplementation((receivedResult: Result) => wsLatestResultSubject.next(receivedResult));
-            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true).subscribe((state) => states.push(state));
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((state) => states.push(state));
 
             await vi.advanceTimersByTimeAsync(120_000);
 
@@ -900,7 +902,7 @@ describe('ProgrammingSubmissionService', () => {
             const delayedResult = new Subject<Result | undefined>();
             httpGetStub.mockReturnValueOnce(of(pending)).mockReturnValue(delayedPending);
             getLatestResultStub.mockReturnValueOnce(of(undefined)).mockReturnValueOnce(delayedResult).mockReturnValue(of(undefined));
-            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true).subscribe((state) => states.push(state));
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((state) => states.push(state));
             await vi.advanceTimersByTimeAsync(120_000);
 
             if (restartDuring !== 'pending request') {
@@ -934,7 +936,7 @@ describe('ProgrammingSubmissionService', () => {
         it.each(['result', 'pending submission'])('retries an inconclusive %s request without failing the build', async (failedRequest) => {
             pending.estimatedCompletionDate = dayjs().add(30, 'seconds');
             httpGetStub.mockReturnValue(of(pending));
-            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true).subscribe((state) => states.push(state));
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((state) => states.push(state));
             const failedRequestStub = failedRequest === 'result' ? getLatestResultStub : httpGetStub;
             failedRequestStub.mockReturnValueOnce(throwError(() => new Error('Temporary connection failure')));
 
@@ -962,7 +964,7 @@ describe('ProgrammingSubmissionService', () => {
             pending.estimatedCompletionDate = dayjs().add(30, 'seconds');
             const delayedPending = new Subject<ProgrammingSubmission>();
             httpGetStub.mockReturnValueOnce(of(pending)).mockReturnValue(delayedPending);
-            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true).subscribe((state) => states.push(state));
+            submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe((state) => states.push(state));
             await vi.advanceTimersByTimeAsync(120_001);
 
             wsLatestResultSubject.next({ id: 31, submission: pending });
@@ -1138,7 +1140,7 @@ describe('ProgrammingSubmissionService', () => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         exercise.id = exerciseId;
         httpGetStub.mockReturnValue(of(undefined));
-        const subscription = submissionService.getLatestPendingSubmissionByParticipationId(participationId, exerciseId, true).subscribe();
+        const subscription = submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, true).subscribe();
         expect(wsSubmissionSubject.observed).toBe(true);
         submissionService.unsubscribeAllWebsocketTopics(exercise);
         expect(wsSubmissionSubject.observed).toBe(false);
@@ -1146,5 +1148,52 @@ describe('ProgrammingSubmissionService', () => {
         expect(priv(submissionService).submissionSubjects).toEqual({});
         expect(priv(submissionService).exerciseBuildStateSubjects.has(exerciseId)).toBe(false);
         subscription.unsubscribe();
+    });
+
+    describe('topics of an exercise', () => {
+        const exerciseSubmissionTopic = `/topic/exercise/${exerciseId}/newSubmissions`;
+        const exerciseSubmissionProcessingTopic = `/topic/exercise/${exerciseId}/submissionProcessing`;
+
+        beforeEach(() => {
+            submissionService.isLocalCIEnabled = true;
+        });
+
+        it('should open the submission topics of the exercise and pass the exercise on for its results', () => {
+            httpGetStub.mockReturnValue(of(undefined));
+
+            const subscription = submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, false).subscribe();
+
+            expect(wsSubscribeStub).toHaveBeenCalledWith(exerciseSubmissionTopic);
+            expect(wsSubscribeStub).toHaveBeenCalledWith(exerciseSubmissionProcessingTopic);
+            expect(participationWsLatestResultStub).toHaveBeenCalledWith(participationId, false, exercise);
+            subscription.unsubscribe();
+        });
+
+        it('should not open the submission topics of an exercise whose submissions the server would not send to the user', () => {
+            const accessSpy = vi.spyOn(TestBed.inject(AccountService), 'mayReceiveAllSubmissionsOfExercise').mockReturnValue(false);
+            httpGetStub.mockReturnValue(of(undefined));
+            const states: ProgrammingSubmissionStateObj[] = [];
+
+            const subscription = submissionService.getLatestPendingSubmissionByParticipationId(participationId, exercise, false).subscribe((state) => states.push(state));
+
+            expect(accessSpy).toHaveBeenCalledWith(exercise);
+            expect(wsSubscribeStub).not.toHaveBeenCalledWith(exerciseSubmissionTopic);
+            expect(wsSubscribeStub).not.toHaveBeenCalledWith(exerciseSubmissionProcessingTopic);
+            // the state loaded over REST is still delivered
+            expect(states.at(-1)?.submissionState).toBe(ProgrammingSubmissionState.HAS_NO_PENDING_SUBMISSION);
+            subscription.unsubscribe();
+            submissionService.unsubscribeForLatestSubmissionOfParticipation(participationId);
+        });
+
+        it('should not open the submission topics for the state of an exercise whose submissions the server would not send to the user', () => {
+            vi.spyOn(TestBed.inject(AccountService), 'mayReceiveAllSubmissionsOfExercise').mockReturnValue(false);
+            httpGetStub.mockReturnValue(of([{ participationId, submission: undefined }]));
+
+            const subscription = submissionService.getSubmissionStateOfExercise(exercise).subscribe();
+
+            expect(wsSubscribeStub).not.toHaveBeenCalledWith(exerciseSubmissionTopic);
+            expect(wsSubscribeStub).not.toHaveBeenCalledWith(exerciseSubmissionProcessingTopic);
+            subscription.unsubscribe();
+        });
     });
 });
