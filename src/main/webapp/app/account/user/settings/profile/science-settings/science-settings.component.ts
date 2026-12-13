@@ -2,10 +2,7 @@ import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { EMPTY, Subject, catchError, finalize, switchMap } from 'rxjs';
-import { faInfoCircle } from '@fortawesome/free-solid-svg-icons/faInfoCircle';
-import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ScienceCourseConsent, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
@@ -19,6 +16,7 @@ import { TumAetUiListComponent, TumAetUiListItemDirective } from '@tumaet/ui-ang
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
 @Component({
     selector: 'jhi-science-settings',
@@ -27,7 +25,6 @@ import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch'
     providers: [TumAetUiConfirmationService],
     imports: [
         FormsModule,
-        FaIconComponent,
         TranslateDirective,
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
@@ -37,6 +34,7 @@ import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch'
         TumAetUiMessageComponent,
         TumAetUiProgressSpinnerComponent,
         TumAetUiToggleSwitchComponent,
+        TumAetUiTooltipDirective,
     ],
 })
 export class ScienceSettingsComponent implements OnInit {
@@ -57,9 +55,6 @@ export class ScienceSettingsComponent implements OnInit {
 
     /** Every load goes through here, so only the latest one answers and none answers after the page is gone. */
     private readonly loads = new Subject<boolean>();
-
-    protected readonly faInfoCircle = faInfoCircle;
-    protected readonly faTrash = faTrash;
 
     ngOnInit(): void {
         this.loads

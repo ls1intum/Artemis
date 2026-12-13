@@ -88,17 +88,19 @@
             "notificationSettingsFilterInfo": "These settings also filter the notification sidebar",
             "scienceSettings": "Science",
             "scienceSettingsPage": {
-                "title": "Science data collection",
-                "description": "Science data collection is voluntary and configured per course. You can change your decision or delete interaction data for a course at any time.",
-                "disabled": " | science collection currently disabled",
-                "contribute": "Contribute",
+                "title": "Science Data Collection",
+                "description": "Artemis can collect data to help researchers study learning behavior and improve the platform. Participation is entirely voluntary. You can enable data collection separately for each course and delete collected data if you should change your mind.",
+                "disabled": " (science collection currently disabled)",
+                "enableDataCollection": "Enable data collection",
+                "disableDataCollection": "Disable data collection",
+                "deleteDataLabel": "Delete Data",
                 "deleteData": "Delete science data for {{ courseTitle }}",
                 "deleteDataQuestion": "Delete your science interaction data for {{ courseTitle }}? Consent audit events will be retained.",
                 "deleteDataSuccess": "Your science interaction data for {{ courseTitle }} has been deleted.",
                 "thisCourse": "this course",
                 "loadFailed": "Your science data collection decisions could not be loaded. Try again to see their current status.",
                 "empty": "No courses are configured for science data collection.",
-                "featureDisabled": "Science data collection is currently disabled for the whole platform. Your existing decisions are kept and take effect again as soon as it is re-enabled."
+                "featureDisabled": "Science data collection is currently disabled. Your previous decisions will take effect again if it is re-enabled. For any course where you haven’t opted in to data collection, data collection will remain off by default."
             },
             "idePreferencesPage": {
                 "description": "Choose the IDEs you want to use for opening programming exercises.",

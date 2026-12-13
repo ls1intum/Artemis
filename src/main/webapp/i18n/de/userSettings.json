@@ -88,17 +88,19 @@
             "notificationSettingsFilterInfo": "Diese Einstellungen filtern auch die Seitenleiste für Mitteilungen",
             "scienceSettings": "Forschung",
             "scienceSettingsPage": {
-                "title": "Kursinteraktionsdaten für die Forschung",
-                "description": "Die Erhebung von Kursinteraktionsdaten ist freiwillig und wird pro Kurs konfiguriert. Du kannst deine Entscheidung jederzeit ändern oder Kursinteraktionsdaten für einen Kurs löschen.",
-                "disabled": " | Erhebung von Kursinteraktionsdaten derzeit deaktiviert",
-                "contribute": "Beitragen",
+                "title": "Science-Datenerhebung",
+                "description": "Artemis kann Daten erfassen, um Forschenden dabei zu helfen, Lernverhalten zu untersuchen und die Plattform zu verbessern. Die Teilnahme ist vollkommen freiwillig. Du kannst die Datenerhebung für jeden Kurs einzeln aktivieren und erhobene Daten löschen, falls du deine Meinung ändern solltest.",
+                "disabled": " (Erhebung von Kursinteraktionsdaten derzeit deaktiviert)",
+                "enableDataCollection": "Datenerhebung aktivieren",
+                "disableDataCollection": "Datenerhebung deaktivieren",
+                "deleteDataLabel": "Daten löschen",
                 "deleteData": "Kursinteraktionsdaten für {{ courseTitle }} löschen",
                 "deleteDataQuestion": "Möchtest du deine Kursinteraktionsdaten für {{ courseTitle }} löschen? Zustimmungs-Audit-Ereignisse bleiben erhalten.",
                 "deleteDataSuccess": "Deine Kursinteraktionsdaten für {{ courseTitle }} wurden gelöscht.",
                 "thisCourse": "diesen Kurs",
                 "loadFailed": "Deine Entscheidungen zur Erhebung von Kursinteraktionsdaten konnten nicht geladen werden. Versuche es erneut, um den aktuellen Stand zu sehen.",
                 "empty": "Es sind keine Kurse für die Erhebung von Kursinteraktionsdaten konfiguriert.",
-                "featureDisabled": "Die Erhebung von Kursinteraktionsdaten ist derzeit plattformweit deaktiviert. Deine bisherigen Entscheidungen bleiben erhalten und gelten wieder, sobald sie reaktiviert wird."
+                "featureDisabled": "Die Erhebung von Kursinteraktionsdaten ist derzeit deaktiviert. Deine bisherigen Entscheidungen gelten wieder, falls sie reaktiviert wird. Für jeden Kurs, für den du der Datenerhebung nicht zugestimmt hast, bleibt diese standardmäßig deaktiviert."
             },
             "idePreferencesPage": {
                 "description": "Wähle die IDEs, die du für das Öffnen von Programmieraufgaben verwenden möchtest.",
