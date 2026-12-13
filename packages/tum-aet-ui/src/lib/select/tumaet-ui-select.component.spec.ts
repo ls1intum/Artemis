@@ -422,9 +422,9 @@ describe('TumAetUiSelectComponent', () => {
             expect(optionElements().map((option) => option.textContent?.trim())).toEqual(['Bravo']);
         });
 
-        it('reports the typed query through filterChange and an empty query when the panel closes', () => {
+        it('reports the typed query through filterTextChange and an empty query when the panel closes', () => {
             const queries: string[] = [];
-            component.filterChange.subscribe((query) => queries.push(query));
+            component.filterTextChange.subscribe((query) => queries.push(query));
             openPanel();
 
             type(' ra ');

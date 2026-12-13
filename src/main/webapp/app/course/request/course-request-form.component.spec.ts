@@ -344,7 +344,7 @@ describe('CourseRequestFormComponent', () => {
             fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
             fixture.detectChanges();
 
-            fixture.debugElement.query(By.css('[data-testid="previous-course"] tumaet-ui-select')).componentInstance.filterChange.emit('soft');
+            fixture.debugElement.query(By.css('[data-testid="previous-course"] tumaet-ui-select')).componentInstance.filterTextChange.emit('soft');
 
             expect(searches).toEqual(['soft']);
         });

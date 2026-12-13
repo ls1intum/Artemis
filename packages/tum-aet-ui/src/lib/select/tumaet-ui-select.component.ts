@@ -75,8 +75,9 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
      * The text of the search field, trimmed, whenever it changes, and an empty string when the panel closes with text in the search field
      * (a panel that closes with an empty search field emits nothing, since the consumer has no search to reset). For option sets too long to
      * hand over at once: the consumer searches on its server and replaces `options`, while the filter keeps narrowing what it was given.
+     * Every keystroke emits, so debounce the server search.
      */
-    readonly filterChange = output<string>();
+    readonly filterTextChange = output<string>();
 
     /**
      * Comma-separated property names searched by the filter, for object options whose match should not be
@@ -305,7 +306,7 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
         this.isOpen.set(false);
         if (this.filterText() !== '') {
             this.filterText.set('');
-            this.filterChange.emit('');
+            this.filterTextChange.emit('');
         }
         this.resetTypeahead();
         this.onTouchedCallback();
@@ -403,7 +404,7 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     protected onFilterInput(event: Event): void {
         const text = (event.target as HTMLInputElement).value;
         this.filterText.set(text);
-        this.filterChange.emit(text.trim());
+        this.filterTextChange.emit(text.trim());
         // The previous active option may have been filtered away, so start again at the top of what is left.
         this.keyManager.setActiveItem(this.visibleOptions().length > 0 ? 0 : -1);
     }
