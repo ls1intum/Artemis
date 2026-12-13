@@ -11,7 +11,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ButtonComponent } from 'app/shared-ui/components/buttons/button/button.component';
 import { PostingThreadComponent } from 'app/communication/posting-thread/posting-thread.component';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Observable, ReplaySubject } from 'rxjs';
 import { MessageInlineInputComponent } from 'app/communication/message/message-inline-input/message-inline-input.component';
 import { PostCreateEditModalComponent } from 'app/communication/posting-create-edit-modal/post-create-edit-modal/post-create-edit-modal.component';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
@@ -27,6 +27,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { PostContextFilter } from '../../communication.util';
+import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
 
 @Directive({
     selector: '[infiniteScroll], [infinite-scroll], [data-infinite-scroll]',
@@ -66,6 +67,7 @@ describe('CourseWideSearchComponent', () => {
     courseWideSearchConfig.selectedAuthors = [];
 
     let postsSubject: BehaviorSubject<Post[]>;
+    let conversationsOfUser$: Observable<ConversationDTO[]>;
 
     beforeEach(() => {
         vi.useFakeTimers();
@@ -103,8 +105,9 @@ describe('CourseWideSearchComponent', () => {
         Object.defineProperty(courseConversationsService, 'isServiceSetup$', {
             get: () => new BehaviorSubject(true).asObservable(),
         });
+        conversationsOfUser$ = new BehaviorSubject(conversationDtoArray).asObservable();
         Object.defineProperty(courseConversationsService, 'conversationsOfUser$', {
-            get: () => new BehaviorSubject(conversationDtoArray).asObservable(),
+            get: () => conversationsOfUser$,
         });
         Object.defineProperty(communicationService, 'totalNumberOfPosts', { get: () => new BehaviorSubject(1).asObservable() });
         Object.defineProperty(communicationService, 'createEmptyPostForContext', { value: () => new Post() });
@@ -524,6 +527,55 @@ describe('CourseWideSearchComponent', () => {
         courseWideSearchConfig.selectedConversations = [];
         component.onSearch();
         expect(component.currentPostContextFilter?.conversationIds).toEqual(allConversationIds);
+    });
+
+    describe('before the conversations of the user are known', () => {
+        let conversationsSubject: ReplaySubject<ConversationDTO[]>;
+        let getFilteredPostsSpy: ReturnType<typeof vi.spyOn>;
+
+        beforeEach(() => {
+            fixture.destroy();
+            conversationsSubject = new ReplaySubject<ConversationDTO[]>(1);
+            conversationsOfUser$ = conversationsSubject.asObservable();
+            getFilteredPostsSpy = vi.spyOn(communicationService, 'getFilteredPosts');
+            fixture = TestBed.createComponent(CourseWideSearchComponent);
+            component = fixture.componentInstance;
+            component.course = course;
+            fixture.componentRef.setInput('courseWideSearchConfig', new CourseWideSearchConfig());
+            fixture.changeDetectorRef.detectChanges();
+        });
+
+        it('waits for the conversations instead of requesting messages without a conversation', () => {
+            expect(getFilteredPostsSpy).not.toHaveBeenCalled();
+            expect(component.isFetchingPosts()).toBe(true);
+
+            conversationsSubject.next(conversationDtoArray);
+
+            expect(getFilteredPostsSpy).toHaveBeenCalledOnce();
+            const postContextFilter = getFilteredPostsSpy.mock.calls[0][0] as PostContextFilter;
+            expect(postContextFilter.conversationIds).toEqual(conversationDtoArray.map((conversation) => conversation.id));
+        });
+
+        it('fetches only once when the conversations change after they arrived', () => {
+            conversationsSubject.next(conversationDtoArray);
+            conversationsSubject.next(conversationDtoArray.slice(1));
+
+            expect(getFilteredPostsSpy).toHaveBeenCalledOnce();
+        });
+
+        it('shows the empty state without a request for a user without conversations', () => {
+            conversationsSubject.next([]);
+            fixture.changeDetectorRef.detectChanges();
+
+            expect(getFilteredPostsSpy).not.toHaveBeenCalled();
+            expect(component.isFetchingPosts()).toBe(false);
+            expect(component.posts()).toEqual([]);
+            expect(component.totalNumberOfPosts()).toBe(0);
+            expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.communication.noPosts"]')).not.toBeNull();
+
+            component.onSearch();
+            expect(getFilteredPostsSpy).not.toHaveBeenCalled();
+        });
     });
 
     it('should fetch posts on next page fetch', () => {

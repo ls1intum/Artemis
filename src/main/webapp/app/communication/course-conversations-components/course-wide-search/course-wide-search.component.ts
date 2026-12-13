@@ -87,7 +87,10 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
     readonly isFetchingPosts = signal(true);
     readonly totalNumberOfPosts = signal(0);
     readonly posts = signal<Post[]>([]);
-    private allConversationIds: number[] = [];
+    /** Ids of the conversations of the user, undefined until they have been loaded. */
+    private allConversationIds: number[] | undefined = undefined;
+    /** Whether a fetch waits for the conversations of the user, because the server needs at least one conversation id. */
+    private fetchAwaitsConversations = false;
     private readonly postPageRequest = new PostPageRequestState();
     private initialScrollPositioned = false;
     private scrollFrame: number | undefined;
@@ -190,6 +193,9 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
         });
         this.courseConversationsService.conversationsOfUser$.pipe(takeUntil(this.ngUnsubscribe)).subscribe((conversations: ConversationDTO[]) => {
             this.allConversationIds = conversations.map((conversation) => conversation.id!);
+            if (this.fetchAwaitsConversations) {
+                this.fetchPosts(true);
+            }
         });
     }
 
@@ -233,6 +239,21 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
 
     public fetchPosts(forceUpdate = false, previousPage = this.page) {
         this.refreshConversationPostContextFilter();
+        this.fetchAwaitsConversations = false;
+        if (this.currentPostContextFilter && this.currentPostContextFilter.conversationIds?.length === 0) {
+            this.postPageRequest.invalidate();
+            if (this.allConversationIds === undefined) {
+                // Keep loading until the conversations of the user arrive, then fetch with their ids.
+                this.isFetchingPosts.set(true);
+                this.fetchAwaitsConversations = true;
+            } else {
+                // A user without conversations has no messages to search.
+                this.setPosts([]);
+                this.totalNumberOfPosts.set(0);
+                this.isFetchingPosts.set(false);
+            }
+            return;
+        }
         if (this.currentPostContextFilter) {
             this.isFetchingPosts.set(true);
             this.communicationService.getFilteredPosts(
@@ -262,7 +283,7 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
 
         let conversationIds = searchConfig.selectedConversations?.map((conversation) => conversation.id!);
         if (!conversationIds || conversationIds.length === 0) {
-            conversationIds = this.allConversationIds;
+            conversationIds = this.allConversationIds ?? [];
         }
 
         this.currentPostContextFilter = {
