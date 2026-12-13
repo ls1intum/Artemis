@@ -39,7 +39,9 @@ import tools.jackson.core.JacksonException;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
+import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -51,6 +53,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
@@ -135,6 +138,8 @@ public class Lti13Service {
 
     private final RestClient restClient;
 
+    private final ExerciseDateService exerciseDateService;
+
     private static final Map<String, DeepLinkingType> TARGET_LINK_PATTERNS = Map.of(COMPETENCY_PATH_PATTERN, DeepLinkingType.COMPETENCY, LEARNING_PATH_PATH_PATTERN,
             DeepLinkingType.LEARNING_PATH, IRIS_PATH_PATTERN, DeepLinkingType.IRIS, IRIS_LEGACY_DASHBOARD_PATH_PATTERN, DeepLinkingType.IRIS, LECTURE_PATH_PATTERN,
             DeepLinkingType.LECTURE);
@@ -143,7 +148,8 @@ public class Lti13Service {
             CourseRepository courseRepository, Lti13ResourceLaunchRepository launchRepository, LtiService ltiService, ResultGradeRepository resultGradeRepository,
             Lti13TokenRetriever tokenRetriever, OnlineCourseConfigurationService onlineCourseConfigurationService, @Qualifier("ltiRestClient") RestClient restClient,
             ArtemisAuthenticationProvider artemisAuthenticationProvider, LtiPlatformConfigurationRepository ltiPlatformConfigurationRepository,
-            OnlineCourseConfigurationRepository onlineCourseConfigurationRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService) {
+            OnlineCourseConfigurationRepository onlineCourseConfigurationRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
+            ExerciseDateService exerciseDateService) {
         this.userRepository = userRepository;
         this.exerciseRepository = exerciseRepository;
         this.lectureRepositoryApi = lectureRepositoryApi;
@@ -158,6 +164,7 @@ public class Lti13Service {
         this.artemisAuthenticationProvider = artemisAuthenticationProvider;
         this.ltiPlatformConfigurationRepository = ltiPlatformConfigurationRepository;
         this.onlineCourseConfigurationRepository = onlineCourseConfigurationRepository;
+        this.exerciseDateService = exerciseDateService;
     }
 
     /**
@@ -332,11 +339,15 @@ public class Lti13Service {
             programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result.get(), programmingExercise, false);
         }
 
-        // The comment is shown to the learner, so it holds what the learner may read in Artemis: no feedback of tests that are never shown, and none of tests that are shown
-        // after the due date while it has not passed.
-        boolean dueDatePassed = !exercise.isExamExercise() && exercise.getDueDate() != null && ZonedDateTime.now().isAfter(exercise.getDueDate());
-        String concatenatedFeedbacks = result.get().getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && (dueDatePassed || !feedback.isAfterDueDate()))
-                .map(Feedback::getDetailText).collect(Collectors.joining(". "));
+        // The comment is shown to the learner, so it holds what the learner may read in Artemis, decided as in the views of a course exercise: no feedback of tests that are
+        // never shown; none of tests that are shown after the due date before the own due date has passed, and for automatic results before the latest individual due date
+        // of all students has passed; and none of the assessor before the assessment due date. The score is sent in any case.
+        AssessmentType assessmentType = result.get().getAssessmentType();
+        boolean hideAfterDueDateFeedback = exercise.isExamExercise() || exerciseDateService.isBeforeDueDate(participation)
+                || AssessmentType.AUTOMATIC == assessmentType && exerciseDateService.isBeforeLatestDueDate(exercise);
+        boolean hideAssessorFeedback = assessmentType != null && assessmentType != AssessmentType.AUTOMATIC && !ExerciseDateService.isAfterAssessmentDueDate(exercise);
+        String concatenatedFeedbacks = result.get().getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && !(hideAfterDueDateFeedback && feedback.isAfterDueDate())
+                && !(hideAssessorFeedback && feedback.getType() != FeedbackType.AUTOMATIC)).map(Feedback::getDetailText).collect(Collectors.joining(". "));
         Double score = result.get().getScore();
 
         launches.forEach(launch -> {

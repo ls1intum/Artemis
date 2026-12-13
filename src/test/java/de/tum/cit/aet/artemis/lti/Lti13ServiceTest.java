@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
+import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
@@ -72,6 +73,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lti.config.Lti13TokenRetriever;
@@ -117,6 +119,9 @@ class Lti13ServiceTest {
     private ResultGradeRepository resultGradeRepository;
 
     @Mock
+    private ExerciseDateService exerciseDateService;
+
+    @Mock
     private OnlineCourseConfigurationService onlineCourseConfigurationService;
 
     @Mock
@@ -153,7 +158,7 @@ class Lti13ServiceTest {
         server = MockRestServiceServer.bindTo(restClientBuilder).build();
         lti13Service = new Lti13Service(userRepository, exerciseRepository, Optional.of(lectureRepositoryApi), courseRepository, launchRepository, ltiService,
                 resultGradeRepository, tokenRetriever, onlineCourseConfigurationService, restClientBuilder.build(), artemisAuthenticationProvider,
-                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService);
+                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService, exerciseDateService);
         clientRegistrationId = "clientId";
         onlineCourseConfiguration = new OnlineCourseConfiguration();
         onlineCourseConfiguration.setUserPrefix("prefix");
@@ -648,30 +653,39 @@ class Lti13ServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = { "1|Good job. Not so good", "-1|Good job. Not so good. Shown after the due date" })
-    void onNewResult(int daysUntilDueDate, String expectedComment) throws JacksonException {
+    // own due date passed | assessment type | latest individual due date passed | assessment due date passed | comment
+    @CsvSource(delimiter = '|', value = { "false|AUTOMATIC|false|true|Good job. Not so good", "true|AUTOMATIC|false|true|Good job. Not so good",
+            "true|AUTOMATIC|true|true|Good job. Not so good. Shown after the due date", "true|SEMI_AUTOMATIC|false|true|Good job. Not so good. Shown after the due date",
+            "true|SEMI_AUTOMATIC|true|false|Good job. Shown after the due date" })
+    void onNewResult(boolean ownDueDatePassed, AssessmentType assessmentType, boolean latestDueDatePassed, boolean assessmentDueDatePassed, String expectedComment)
+            throws JacksonException {
         Result result = new Result();
         double scoreGiven = 60D;
         result.setScore(scoreGiven);
+        result.setAssessmentType(assessmentType);
 
-        Feedback feedback1 = new Feedback();
-        Feedback feedback2 = new Feedback();
+        Feedback feedback1 = new Feedback().type(FeedbackType.AUTOMATIC);
+        Feedback feedback2 = new Feedback().type(FeedbackType.MANUAL);
         feedback1.setDetailText("Good job");
         feedback2.setDetailText("Not so good");
 
         result.addFeedback(feedback1);
         result.addFeedback(feedback2);
         // feedback that the learner cannot read in Artemis is not part of the comment
-        result.addFeedback(new Feedback().detailText("Never shown").visibility(Visibility.NEVER));
-        result.addFeedback(new Feedback().detailText("Shown after the due date").visibility(Visibility.AFTER_DUE_DATE));
+        result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Never shown").visibility(Visibility.NEVER));
+        result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Shown after the due date").visibility(Visibility.AFTER_DUE_DATE));
 
         State state = getValidStateForNewResult(result);
 
         LtiResourceLaunch launch = state.ltiResourceLaunch;
         User user = state.user();
         Exercise exercise = state.exercise();
-        exercise.setDueDate(ZonedDateTime.now().plusDays(daysUntilDueDate));
+        // an individual due date decides for the participation, the latest individual due date of all students for automatic results
+        exercise.setDueDate(ZonedDateTime.now().minusDays(1));
+        exercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(assessmentDueDatePassed ? -1 : 1));
         StudentParticipation participation = state.participation();
+        doReturn(!ownDueDatePassed).when(exerciseDateService).isBeforeDueDate(participation);
+        doReturn(!latestDueDatePassed).when(exerciseDateService).isBeforeLatestDueDate(exercise);
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         course.setOnlineCourse(true);
         ClientRegistration clientRegistration = state.clientRegistration();
