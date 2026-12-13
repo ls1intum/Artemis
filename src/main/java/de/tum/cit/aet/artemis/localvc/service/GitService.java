@@ -288,7 +288,7 @@ public class GitService extends AbstractGitService {
                     if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
                         log.error("Could not delete directory after failed pull: {}", localPath.toAbsolutePath());
                     }
-                    sourceRepoUri.requireExistingRepositoryIn(localVCBasePath);
+                    RepositoryStorage.requireExistingRepository(sourceRepoUri, localVCBasePath);
                     if (e instanceof InvalidRemoteException invalidRemote) {
                         throw invalidRemote;
                     }
@@ -299,7 +299,7 @@ public class GitService extends AbstractGitService {
         }
         // If the git repository can't be found on our server, clone it from the remote.
         else {
-            sourceRepoUri.requireExistingRepositoryIn(localVCBasePath);
+            RepositoryStorage.requireExistingRepository(sourceRepoUri, localVCBasePath);
             // Clone repository.
             try {
                 var gitUriAsString = getGitUriAsString(sourceRepoUri);

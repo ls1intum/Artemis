@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -11,7 +10,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.programming.domain.VcsRepositoryUri;
-import de.tum.cit.aet.artemis.programming.exception.MissingRepositoryException;
 
 /**
  * Represents a URI for a local version control (VC) repository. This class extends {@link VcsRepositoryUri} by adding specific properties
@@ -366,24 +364,5 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
      */
     public Path getRelativeRepositoryPath() {
         return Path.of(projectKey, repositorySlug + ".git");
-    }
-
-    /**
-     * A clone of or a pull from a repository that does not exist fails with "Invalid remote: origin", which reached the client as an error of the server. The
-     * repository only counts as missing if the storage of the repositories is there: when the storage itself is unavailable, the clone or pull fails as before.
-     *
-     * @param localVCBasePath the storage of the repositories, as configured
-     * @throws MissingRepositoryException if the storage exists but the repository does not
-     */
-    public void requireExistingRepositoryIn(Path localVCBasePath) {
-        // The path as written is examined, as clone and pull use it: normalizing it could resolve a symbolic link followed by ".." to another directory.
-        Path bareRepositoryPath = getLocalRepositoryPath(localVCBasePath);
-        // The project key and slug are validated to be single path segments; this keeps the check inside the storage regardless.
-        if (!bareRepositoryPath.toAbsolutePath().normalize().startsWith(localVCBasePath.toAbsolutePath().normalize())) {
-            return;
-        }
-        if (Files.isDirectory(localVCBasePath) && Files.notExists(bareRepositoryPath)) {
-            throw new MissingRepositoryException("The repository " + repositorySlug + " does not exist");
-        }
     }
 }
