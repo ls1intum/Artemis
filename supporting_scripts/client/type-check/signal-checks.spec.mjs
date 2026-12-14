@@ -10,7 +10,8 @@ const repositoryRoot = path.resolve(import.meta.dirname, '../../..');
 
 /** Compiles one source file against the real `@angular/core` and returns the checks' findings as `line:column rule`. */
 function check(code) {
-    const fileName = path.join(repositoryRoot, 'src/main/webapp/app/signal-checks-test.ts');
+    // TypeScript passes root file names to the host with forward slashes, also on Windows.
+    const fileName = path.join(repositoryRoot, 'src/main/webapp/app/signal-checks-test.ts').replaceAll('\\', '/');
     const options = {
         target: ts.ScriptTarget.ES2022,
         module: ts.ModuleKind.ES2022,
