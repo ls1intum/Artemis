@@ -37,6 +37,10 @@
                                 <tumaet-ui-tag submissionPanelMeta severity="info" data-testid="character-count">
                                     <span jhiTranslate="artemisApp.textExercise.characterCount" [translateValues]="{ count: characterCount }"></span>
                                 </tumaet-ui-tag>
+                                <!-- AI feedback is a suggestion, not an assessment. Hidden rather than conditional, so the tag is projected into the meta slot. -->
+                                <tumaet-ui-tag submissionPanelMeta severity="warn" class="uppercase" data-testid="preliminary-feedback" [hidden]="!isAutomaticResult">
+                                    <span jhiTranslate="artemisApp.result.preliminary"></span>
+                                </tumaet-ui-tag>
                                 <jhi-text-result [result]="displayedResult()" [course]="course()" />
                                 <!-- In a course the general feedback sits in the panel below the submission; an exam summary is one long page. -->
                                 @if (!showsGeneralFeedbackPanel) {

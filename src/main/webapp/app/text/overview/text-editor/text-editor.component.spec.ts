@@ -801,6 +801,28 @@ describe('TextEditorComponent', () => {
         });
     });
 
+    describe('preliminary feedback', () => {
+        const preliminaryTag = (): HTMLElement => fixture.nativeElement.querySelector('[data-testid="preliminary-feedback"]');
+        const render = (assessmentType: AssessmentType) => {
+            comp.textExercise.set(textExercise);
+            comp.result.set({ id: 1, assessmentType, feedbacks: [{ id: 1, type: FeedbackType.AUTOMATIC, detailText: 'Cite a source.', credits: 1 }] } as Result);
+            fixture.componentRef.setInput('isExamSummary', true);
+            fixture.changeDetectorRef.detectChanges();
+        };
+
+        it('should mark assessed AI feedback as preliminary', () => {
+            render(AssessmentType.AUTOMATIC_ATHENA);
+
+            expect(preliminaryTag().hidden).toBe(false);
+        });
+
+        it('should not mark a manual assessment as preliminary', () => {
+            render(AssessmentType.MANUAL);
+
+            expect(preliminaryTag().hidden).toBe(true);
+        });
+    });
+
     describe('general feedback panel', () => {
         const generalFeedback = { id: 1, type: FeedbackType.MANUAL_UNREFERENCED, detailText: 'Well structured.', credits: 2 } as Feedback;
         const referencedFeedback = { id: 2, type: FeedbackType.MANUAL, reference: 'text:1', detailText: 'Cite a source.', credits: -1 } as Feedback;

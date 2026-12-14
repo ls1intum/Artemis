@@ -394,6 +394,20 @@ describe('ComplaintsStudentViewComponent', () => {
             expect(component.timeOfComplaintValid()).toBe(false);
         });
 
+        it('should allow a complaint about a newer result that replaces an expired one', () => {
+            const exercise: Exercise = { id: 1, teamMode: false, course } as Exercise;
+            const expiredResult: Result = { ...result, completionDate: dayjs().subtract(complaintTimeLimitDays + 1, 'day') } as Result;
+            fixture.componentRef.setInput('exercise', exercise);
+            fixture.componentRef.setInput('result', expiredResult);
+            fixture.detectChanges();
+            expect(component.timeOfComplaintValid()).toBe(false);
+
+            fixture.componentRef.setInput('result', { ...result, id: 2 } as Result);
+            fixture.detectChanges();
+
+            expect(component.timeOfComplaintValid()).toBe(true);
+        });
+
         it('should not be available if completionDate after assessment due date and date is out of period', () => {
             const exercise: Exercise = {
                 id: 1,
