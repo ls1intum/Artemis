@@ -166,6 +166,7 @@ describe('CourseImportStandardizedPrerequisitesComponent', () => {
     });
 
     it('cancels sources when the parallel tree fails', async () => {
+        const alert = vi.spyOn(TestBed.inject(AlertService), 'error');
         componentFixture.detectChanges();
         TestBed.tick();
         const http = TestBed.inject(HttpTestingController);
@@ -174,7 +175,7 @@ describe('CourseImportStandardizedPrerequisitesComponent', () => {
         await componentFixture.whenStable();
         expect(sources.cancelled).toBe(true);
         expect(component['isLoading']()).toBe(true);
-        expect(TestBed.inject(AlertService).error).toHaveBeenCalledExactlyOnceWith('error.http.403');
+        expect(alert).toHaveBeenCalledExactlyOnceWith('error.http.403');
     });
 
     it('cancels on destruction and starts fresh on re-entry', async () => {

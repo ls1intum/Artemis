@@ -84,9 +84,10 @@ describe('StandardizedCompetencyManagementComponent', () => {
     });
 
     it('reports initialization failure without replacing local state', () => {
+        const alertErrorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
         getSourcesSpy.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
         componentFixture.detectChanges();
-        expect(TestBed.inject(AlertService).error).toHaveBeenCalledWith('error.http.403');
+        expect(alertErrorSpy).toHaveBeenCalledWith('error.http.403');
         expect(component['knowledgeAreaMap'].size).toBe(0);
         expect(component['sourcesForSelect']()).toEqual([]);
         expect(component['isLoading']()).toBe(true);

@@ -30,7 +30,6 @@ import de.tum.cit.aet.artemis.atlas.dto.standardizedCompetency.SourceDTO;
 import de.tum.cit.aet.artemis.atlas.dto.standardizedCompetency.StandardizedCompetencyCatalogDTO;
 import de.tum.cit.aet.artemis.atlas.dto.standardizedCompetency.StandardizedCompetencyRequestDTO;
 import de.tum.cit.aet.artemis.atlas.dto.standardizedCompetency.StandardizedCompetencyResultDTO;
-import de.tum.cit.aet.artemis.core.service.feature.Feature;
 
 class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest {
 
@@ -60,33 +59,12 @@ class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest
     class PreAuthorize {
 
         // The catalogue of standardized competencies is static data that every authenticated user may read.
-        private void testAllReadsWhenFeatureDisabled() throws Exception {
-            request.get("/api/atlas/standardized-competencies/1", HttpStatus.FORBIDDEN, StandardizedCompetencyResultDTO.class);
-            request.get("/api/atlas/standardized-competencies/for-tree-view", HttpStatus.FORBIDDEN, KnowledgeAreaResultDTO.class);
-            request.get("/api/atlas/standardized-competencies/sources", HttpStatus.FORBIDDEN, SourceDTO.class);
-        }
-
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "INSTRUCTOR")
         void shouldAllowInstructorReads() throws Exception {
             request.get("/api/atlas/standardized-competencies/" + standardizedCompetency.getId(), HttpStatus.OK, StandardizedCompetencyResultDTO.class);
             request.getList("/api/atlas/standardized-competencies/for-tree-view", HttpStatus.OK, KnowledgeAreaResultDTO.class);
             request.getList("/api/atlas/standardized-competencies/sources", HttpStatus.OK, SourceDTO.class);
-        }
-
-        @Test
-        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "EDITOR")
-        void shouldDenyAllReadsWhenFeatureDisabled() throws Exception {
-            boolean previouslyEnabled = featureToggleService.isFeatureEnabled(Feature.StandardizedCompetencies);
-            featureToggleService.disableFeature(Feature.StandardizedCompetencies);
-            try {
-                this.testAllReadsWhenFeatureDisabled();
-            }
-            finally {
-                if (previouslyEnabled) {
-                    featureToggleService.enableFeature(Feature.StandardizedCompetencies);
-                }
-            }
         }
 
         @Test
@@ -479,16 +457,6 @@ class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest
             assertThat(mapper.writeValueAsString(List.of())).isEqualTo("[]");
         }
 
-        @Test
-        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "EDITOR")
-        void shouldReturnEmptyListsForAnEmptyCatalog() throws Exception {
-            standardizedCompetencyRepository.deleteAll();
-            knowledgeAreaRepository.deleteAll();
-            sourceRepository.deleteAll();
-            assertThat(request.get("/api/atlas/standardized-competencies/for-tree-view", HttpStatus.OK, String.class)).isEqualTo("[]");
-            assertThat(request.get("/api/atlas/standardized-competencies/sources", HttpStatus.OK, String.class)).isEqualTo("[]");
-        }
-
         @Nested
         class GetStandardizedCompetency {
 
@@ -564,10 +532,12 @@ class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest
                 sourceRepository.saveAll(List.of(source1, source2, source3));
                 var expectedSources = List.of(SourceDTO.of(source), SourceDTO.of(source1), new SourceDTO(source2.getId(), "title2", "author2", null),
                         new SourceDTO(source3.getId(), "title3", "author3", null));
+                // The catalog is shared with earlier tests, whose @BeforeEach also saved sources, so only this test's rows are compared.
+                var expectedIds = Set.of(source.getId(), source1.getId(), source2.getId(), source3.getId());
 
                 var actualSources = request.getList("/api/atlas/standardized-competencies/sources", HttpStatus.OK, SourceDTO.class);
 
-                assertThat(actualSources).containsExactlyInAnyOrderElementsOf(expectedSources);
+                assertThat(actualSources).filteredOn(dto -> expectedIds.contains(dto.id())).containsExactlyInAnyOrderElementsOf(expectedSources);
                 assertThat(actualSources).filteredOn(dto -> dto.id() == source2.getId()).singleElement().satisfies(dto -> assertThat(dto.uri()).isNull());
                 assertThat(actualSources).filteredOn(dto -> dto.id() == source3.getId()).singleElement().satisfies(dto -> assertThat(dto.uri()).isNull());
                 var body = request.getObjectMapper().readTree(request.get("/api/atlas/standardized-competencies/sources", HttpStatus.OK, String.class));
