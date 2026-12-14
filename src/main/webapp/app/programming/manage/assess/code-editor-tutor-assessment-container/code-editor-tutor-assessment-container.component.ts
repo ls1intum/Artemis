@@ -428,7 +428,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
 
     @HostListener('window:beforeunload', ['$event'])
     handleBeforeUnload(event: BeforeUnloadEvent) {
-        if ((this.hasPendingChanges || this.codeEditorContainer()?.hasUnsavedInlineFeedback()) && this.submission() !== undefined) {
+        if (this.hasPendingChanges && this.submission() !== undefined) {
             // Required to trigger the native prompt in modern browsers
             event.preventDefault();
         }
@@ -638,41 +638,16 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         this.codeEditorContainer()!.highlightLines(firstLine + 1, lastLine + 1);
     }
 
-    /**
-     * Saving or submitting would leave out a new or edited inline card, so the tutor has to save or cancel it first.
-     * @returns whether no inline card is unsaved
-     */
-    canProceedWithInlineFeedback(): boolean {
-        if (!this.codeEditorContainer()?.hasUnsavedInlineFeedback()) {
-            return true;
-        }
-        this.alertService.error('artemisApp.programmingAssessment.saveInlineFeedbackFirst');
-        return false;
-    }
-
-    /**
-     * Leaving the submission discards new or edited inline cards. Asks once and discards them on confirmation.
-     * @returns whether the tutor may leave
-     */
-    confirmDiscardInlineFeedback(): boolean {
-        const codeEditorContainer = this.codeEditorContainer();
-        if (!codeEditorContainer?.hasUnsavedInlineFeedback()) {
-            return true;
-        }
-        if (!window.confirm(this.translateService.instant('artemisApp.programmingAssessment.confirmLeave'))) {
-            return false;
-        }
-        codeEditorContainer.discardUnsavedInlineFeedback();
-        return true;
+    /** Inline cards debounce their reports, so their last edit has to reach the result before it is sent. */
+    private flushInlineFeedback(): void {
+        this.codeEditorContainer()?.flushInlineFeedback();
     }
 
     /**
      * Save the assessment
      */
     save(): void {
-        if (!this.canProceedWithInlineFeedback()) {
-            return;
-        }
+        this.flushInlineFeedback();
         this.saveBusy.set(true);
         this.handleSaveOrSubmit(undefined, 'artemisApp.textAssessment.saveSuccessful');
     }
@@ -681,9 +656,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * Submit the assessment
      */
     async submit(): Promise<void> {
-        if (!this.canProceedWithInlineFeedback()) {
-            return;
-        }
+        this.flushInlineFeedback();
         this.submitBusy.set(true);
         this.handleSaveOrSubmit(true, 'artemisApp.textAssessment.submitSuccessful');
     }
@@ -716,10 +689,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         this.cancelBusy.set(true);
         const confirmCancel = window.confirm(this.cancelConfirmationText);
         if (confirmCancel && this.exercise() && this.submission()) {
-            this.manualResultService.cancelAssessment(this.submission()!.id!, this.manualResult()?.id).subscribe(() => {
-                this.codeEditorContainer()?.discardUnsavedInlineFeedback();
-                this.navigateBack();
-            });
+            this.manualResultService.cancelAssessment(this.submission()!.id!, this.manualResult()?.id).subscribe(() => this.navigateBack());
         }
         this.cancelBusy.set(false);
         this.hasPendingChanges = false;
@@ -729,9 +699,6 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * Go to next submission
      */
     nextSubmission() {
-        if (!this.confirmDiscardInlineFeedback()) {
-            return;
-        }
         this.loadingParticipation.set(true);
         this.submission.set(undefined);
         // The manual result stays in place until the lookup below navigates, so a suggestion response arriving in between
@@ -792,10 +759,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * @param assessmentAfterComplaint the response to the complaint that is sent to the server along with the assessment update along with onSuccess and onError callbacks
      */
     onUpdateAssessmentAfterComplaint(assessmentAfterComplaint: AssessmentAfterComplaint): void {
-        if (!this.canProceedWithInlineFeedback()) {
-            assessmentAfterComplaint.onError();
-            return;
-        }
+        this.flushInlineFeedback();
         this.validateFeedback();
         if (!this.assessmentsAreValid()) {
             this.alertService.error('artemisApp.programmingAssessment.invalidAssessments');

@@ -17,14 +17,14 @@ export class ProgrammingExerciseAssessmentPage extends AbstractExerciseAssessmen
     }
 
     /**
-     * Fills and saves the selected open card (0-based) among the feedback entries on a code line (also 0-based).
-     * A stored card opens with its Edit button first.
+     * Fills the selected open card (0-based) among the feedback entries on a code line (also 0-based) and closes it.
+     * Manual feedback is saved while typing, so Done only closes the card.
      */
     private async fillInlineFeedback(lineIndex: number, feedbackIndex: number, points: number, feedback: string) {
         const card = this.getInlineFeedback(lineIndex).nth(feedbackIndex);
         await card.getByRole('textbox', { name: 'Feedback', exact: true }).fill(feedback);
         await this.setPoints(card, points);
-        await card.getByTestId('feedback-save').click();
+        await card.getByTestId('feedback-done').click();
     }
 
     private getInlineFeedback(lineIndex: number) {

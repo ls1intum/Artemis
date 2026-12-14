@@ -182,19 +182,69 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         assertIndependentCards();
     });
 
-    it('excludes canceled drafts from the guard before Angular removes their components', async () => {
+    it('keeps a new card and the focus while it adds its feedback, then gives the feedback its own card when closed', async () => {
         await settle();
         comp.addNewFeedback(2);
         await settle();
-        expect(comp.hasUnsavedInlineFeedback()).toBe(true);
+        const card = comp.inlineFeedbackComponents()[0];
+        const textarea: HTMLTextAreaElement = card.elementRef.nativeElement.querySelector('.unified-feedback-detail-input');
+        textarea.focus();
+        textarea.value = 'New comment';
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        await settle();
 
-        comp.discardUnsavedInlineFeedback();
+        expect(comp.feedbackInternal()).toEqual([expect.objectContaining({ detailText: 'New comment', reference: 'file:file1.java_line:1' })]);
+        expect(comp.inlineFeedbackComponents()).toEqual([card]);
+        expect(card.newCard()).toBe(true);
+        expect(document.activeElement).toBe(textarea);
+        expect(overlays.size).toBe(1);
 
-        expect(comp.inlineFeedbackComponents()).toHaveLength(1);
-        expect(comp.hasUnsavedInlineFeedback()).toBe(false);
+        card.closeFeedback();
+        await settle();
+        await settle();
+
+        const [stored] = comp.inlineFeedbackComponents();
+        expect(comp.newFeedbackLines()).toEqual([]);
+        expect(stored.newCard()).toBe(false);
+        expect(stored.feedback()).toBe(comp.feedbackInternal()[0]);
+        expect(stored.viewOnly()).toBe(true);
+        expect(overlays.size).toBe(1);
     });
 
-    it('focuses the new draft when the keyboard shortcut is used on a line with existing feedback', async () => {
+    it('gives the focus and selection back to a card field whose widget a re-render re-added', async () => {
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const monaco = comp.editor().getActiveEditor();
+        // Like Monaco, detach a removed overlay node and attach an added one.
+        vi.spyOn(monaco, 'addOverlayWidget').mockImplementation((widget) => {
+            overlays.set(widget.getId(), widget);
+            host.appendChild(widget.getDomNode());
+        });
+        vi.spyOn(monaco, 'removeOverlayWidget').mockImplementation((widget) => {
+            overlays.delete(widget.getId());
+            widget.getDomNode().remove();
+        });
+        const [first, second] = suggestions();
+        fixture.componentRef.setInput('feedbacks', [first]);
+        await settle();
+        const card = comp.inlineFeedbackComponents()[0];
+        card.editFeedback();
+        await settle();
+        const textarea: HTMLTextAreaElement = card.elementRef.nativeElement.querySelector('.unified-feedback-detail-input');
+        textarea.focus();
+        textarea.setSelectionRange(3, 5);
+
+        fixture.componentRef.setInput('feedbacks', [first, second]);
+        await settle();
+        await settle();
+
+        expect(overlays.size).toBe(2);
+        expect(document.activeElement).toBe(textarea);
+        expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([3, 5]);
+        host.remove();
+    });
+
+    it('focuses the new card when the keyboard shortcut is used on a line with existing feedback', async () => {
         fixture.componentRef.setInput('feedbacks', [
             {
                 id: 10,
@@ -220,12 +270,12 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         } as unknown as IKeyboardEvent);
         await settle();
 
-        const draft = comp.inlineFeedbackComponents().find((component) => component.feedback() === undefined)!;
+        const newCard = comp.inlineFeedbackComponents().find((component) => component.newCard())!;
         expect(overlays).toHaveProperty('size', 2);
-        expect(document.activeElement).toBe(draft.elementRef.nativeElement.querySelector('.unified-feedback-detail-input'));
+        expect(document.activeElement).toBe(newCard.elementRef.nativeElement.querySelector('.unified-feedback-detail-input'));
     });
 
-    it('edits and deletes only the selected unsaved suggestion on a shared line', async () => {
+    it('edits and deletes only the selected accepted suggestion on a shared line', async () => {
         const [first, second] = suggestions();
         fixture.componentRef.setInput('feedbacks', [first, second]);
         await settle();
@@ -236,14 +286,13 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         textarea.value = 'Edited second suggestion';
         textarea.dispatchEvent(new Event('input', { bubbles: true }));
         await settle();
-        secondCard.updateFeedback();
-        await settle();
 
-        expect(comp.feedbackInternal()).toHaveLength(2);
+        expect(comp.feedbackInternal()).toEqual([first, second]);
         expect(comp.feedbackInternal()[0]).toBe(first);
-        expect(comp.feedbackInternal()[1]).toMatchObject({ detailText: 'Edited second suggestion', credits: -2 });
-        expect(second.detailText).toBe('Second suggestion detail');
-        expect(secondCard.viewOnly()).toBe(true);
+        expect(comp.feedbackInternal()[1]).toBe(second);
+        expect(first.detailText).toBe('First suggestion detail');
+        expect(second.detailText).toBe('Edited second suggestion');
+        expect(secondCard.elementRef.nativeElement.querySelector('.unified-feedback-detail-input')).toBe(textarea);
 
         secondCard.removeFeedback();
         await settle();
@@ -285,8 +334,8 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         expect(comp.feedbackInternal()[0]).toBe(first);
         expect(overlays.size).toBe(1);
     });
-    it('keeps card A’s working copy while card B is saved, then saves A without losing its edits', async () => {
-        const [first, second] = suggestions();
+    it('keeps the working copy of automatic feedback A while card B is saved, then saves A without losing its edits', async () => {
+        const [first, second] = suggestions().map((feedback) => ({ ...feedback, type: FeedbackType.AUTOMATIC, text: 'Test case failed' }));
         fixture.componentRef.setInput('feedbacks', [first, second]);
         await settle();
         const [cardA, cardB] = comp.inlineFeedbackComponents();
@@ -307,11 +356,78 @@ describe('CodeEditorMonacoComponent same-line suggestions', () => {
         expect(comment.value).toBe('Unsaved comment A');
         expect(points.value).toBe('2.5');
         expect(first.detailText).toBe('First suggestion detail');
-        expect(comp.hasUnsavedInlineFeedback()).toBe(true);
+        expect(comp.feedbackInternal()[0]).toBe(first);
         cardA.updateFeedback();
         await settle();
-        expect(comp.feedbackInternal()[0]).toMatchObject({ detailText: 'Unsaved comment A', credits: 2.5 });
-        expect(comp.hasUnsavedInlineFeedback()).toBe(false);
+        expect(comp.feedbackInternal()[0]).toMatchObject({ detailText: 'Unsaved comment A', credits: 2.5, type: FeedbackType.MANUAL });
+    });
+
+    it('reports the last edit of a card that a file switch removes before its debounce ends', async () => {
+        const [first] = suggestions();
+        fixture.componentRef.setInput('feedbacks', [first]);
+        await settle();
+        const card = comp.inlineFeedbackComponents()[0];
+        card.editFeedback();
+        await settle();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        const textarea: HTMLTextAreaElement = card.elementRef.nativeElement.querySelector('.unified-feedback-detail-input');
+        for (const value of ['First edit', 'Second edit']) {
+            textarea.value = value;
+            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        expect(updated).toHaveBeenCalledOnce();
+
+        fixture.componentRef.setInput('selectedFile', 'file2.java');
+        await settle();
+
+        expect(comp.inlineFeedbackComponents()).toHaveLength(0);
+        expect(updated).toHaveBeenCalledTimes(2);
+        expect(updated.mock.calls[1][0]).toEqual([expect.objectContaining({ detailText: 'Second edit' })]);
+    });
+
+    it('does not add back a feedback that left the assessment while its card still had an edit to report', async () => {
+        const [first, second] = suggestions();
+        fixture.componentRef.setInput('feedbacks', [first, second]);
+        await settle();
+        const card = comp.inlineFeedbackComponents()[0];
+        card.editFeedback();
+        await settle();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        const textarea: HTMLTextAreaElement = card.elementRef.nativeElement.querySelector('.unified-feedback-detail-input');
+        for (const value of ['First edit', 'Second edit']) {
+            textarea.value = value;
+            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        fixture.componentRef.setInput('feedbacks', [second]);
+        await settle();
+
+        expect(comp.feedbackInternal()).toEqual([second]);
+        expect(updated).toHaveBeenCalledOnce();
+    });
+
+    it('reports the edits a card still debounces when flushed', async () => {
+        const [first] = suggestions();
+        fixture.componentRef.setInput('feedbacks', [first]);
+        await settle();
+        const card = comp.inlineFeedbackComponents()[0];
+        card.editFeedback();
+        await settle();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        const textarea: HTMLTextAreaElement = card.elementRef.nativeElement.querySelector('.unified-feedback-detail-input');
+        for (const value of ['First edit', 'Second edit']) {
+            textarea.value = value;
+            textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        expect(updated).toHaveBeenCalledOnce();
+
+        comp.flushInlineFeedback();
+
+        expect(updated).toHaveBeenCalledTimes(2);
+        expect(first.detailText).toBe('Second edit');
     });
 });
 
@@ -1246,19 +1362,50 @@ describe('CodeEditorMonacoComponent', () => {
             expect(addLineWidgetStub).toHaveBeenCalledWith(5, 'feedback-11-line-5', expect.any(HTMLElement));
         });
 
-        it('should turn a new feedback on the first line into a stored feedback', async () => {
+        it('should turn a new feedback on the first line into a stored feedback once its card is closed', async () => {
             fixture.componentRef.setInput('isTutorAssessment', true);
             fixture.componentRef.setInput('readOnlyManualFeedback', false);
             fixture.componentRef.setInput('selectedFile', 'file1.java');
             await settle();
             comp.newFeedbackLines.set([0]);
+            const feedback: Feedback = { type: FeedbackType.MANUAL, reference: 'file:file1.java_line:0', text: 'File file1.java at line 1', detailText: 'new', credits: -1 };
 
-            comp.updateFeedback({ type: FeedbackType.MANUAL, reference: 'file:file1.java_line:0', text: 'File file1.java at line 1', detailText: 'new', credits: -1 });
+            comp.updateFeedback(feedback);
+            await settle();
+
+            // The new card keeps showing the feedback it added, so it has no second card yet.
+            expect(comp.newFeedbackLines()).toEqual([0]);
+            expect(comp.newCardFeedback().get(0)).toBe(feedback);
+            expect(renderedInlineFeedbackLines()).toEqual([0]);
+            expect(addLineWidgetStub).not.toHaveBeenCalledWith(1, expect.stringMatching(/^feedback-\d+-line-1$/), expect.any(HTMLElement));
+
+            comp.cancelFeedback(0);
             await settle();
 
             expect(comp.newFeedbackLines()).toEqual([]);
+            expect(comp.newCardFeedback().size).toBe(0);
             expect(renderedInlineFeedbackLines()).toEqual([0]);
             expect(addLineWidgetStub).toHaveBeenCalledWith(1, expect.stringMatching(/^feedback-.*-line-1$/), expect.any(HTMLElement));
+        });
+
+        it('should close a new card when its feedback is deleted or replaced by the parent', async () => {
+            fixture.componentRef.setInput('isTutorAssessment', true);
+            fixture.componentRef.setInput('readOnlyManualFeedback', false);
+            fixture.componentRef.setInput('selectedFile', 'file1.java');
+            await settle();
+            const added: Feedback = { type: FeedbackType.MANUAL, reference: 'file:file1.java_line:0', text: 'File file1.java at line 1', detailText: 'new' };
+            comp.newFeedbackLines.set([0, 4]);
+            comp.updateFeedback(added);
+            comp.updateFeedback({ ...laterFeedback, id: undefined });
+            await settle();
+
+            comp.deleteFeedback(added);
+            expect(comp.newFeedbackLines()).toEqual([4]);
+
+            fixture.componentRef.setInput('feedbacks', [{ ...laterFeedback }]);
+            await settle();
+            expect(comp.newFeedbackLines()).toEqual([]);
+            expect(renderedInlineFeedbackLines()).toEqual([4]);
         });
 
         it('should not let a feedback whose line cannot be resolved hide the other feedback of the file', async () => {
@@ -1290,7 +1437,7 @@ describe('CodeEditorMonacoComponent', () => {
         vi.spyOn(comp.editor(), 'addLineWidget').mockImplementation((() => {}) as any);
         const element = document.createElement('div');
         vi.spyOn(comp, 'inlineFeedbackComponents').mockReturnValue([
-            { codeLine: () => feedbackLineZeroBased, feedback: () => undefined, elementRef: { nativeElement: element } },
+            { codeLine: () => feedbackLineZeroBased, newCard: () => true, feedback: () => undefined, elementRef: { nativeElement: element } },
         ] as unknown as readonly CodeEditorTutorAssessmentInlineFeedbackComponent[]);
         fixture.detectChanges();
         // Simulate adding the element
@@ -1394,8 +1541,9 @@ describe('CodeEditorMonacoComponent', () => {
         comp.updateFeedback(feedbackToSave);
         const expectedFeedbacks = [...remainingFeedbacks, feedbackToSave];
         expect(comp.feedbackInternal()).toEqual(expectedFeedbacks);
-        // The feedback has been saved -> no longer new
-        expect(comp.newFeedbackLines()).toHaveLength(0);
+        // The card stays new, showing the feedback it added, until it is closed
+        expect(comp.newFeedbackLines()).toEqual([newFeedbackLine]);
+        expect(comp.newCardFeedback().get(newFeedbackLine)).toBe(feedbackToSave);
         expect(updateFeedbackCallbackStub).toHaveBeenCalledExactlyOnceWith(expectedFeedbacks);
     });
 

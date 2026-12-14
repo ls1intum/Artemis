@@ -2,7 +2,7 @@
     <jhi-code-editor-header [showTabSizeSelector]="false" [fileName]="selectedFile()" [isLoading]="loadingCount() > 0" [secondary]="secondaryHeader()" />
     <div class="editor-panel-body editor-panel-body-monaco">
         @if (selectedFile()) {
-            @for (feedback of feedbackForSelectedFile(); track getFeedbackKey(feedback)) {
+            @for (feedback of storedFeedbackForSelectedFile(); track getFeedbackKey(feedback)) {
                 <!-- actual, stored feedback -->
                 <jhi-code-editor-tutor-assessment-inline-feedback
                     class="monaco-hidden-element"
@@ -18,13 +18,14 @@
                     (onCancelFeedback)="cancelFeedback($event)"
                 />
             }
-            <!-- new, unsaved feedback -->
+            <!-- new cards; one keeps its component when its first change adds its feedback to the assessment -->
             @for (line of newFeedbackLines(); track line) {
                 <jhi-code-editor-tutor-assessment-inline-feedback
                     class="monaco-hidden-element"
                     [selectedFile]="selectedFile()!"
                     [codeLine]="line"
-                    [feedback]="undefined"
+                    [newCard]="true"
+                    [feedback]="newCardFeedback().get(line)"
                     [highlightDifferences]="highlightDifferences()"
                     [readOnly]="readOnlyManualFeedback()"
                     [course]="course()"

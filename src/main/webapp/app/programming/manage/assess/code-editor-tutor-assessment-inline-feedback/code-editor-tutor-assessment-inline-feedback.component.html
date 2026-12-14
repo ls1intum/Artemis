@@ -25,7 +25,6 @@
     (drop)="updateFeedbackOnDrop($event)"
     (dragover)="$event.preventDefault()"
     (keydown)="handleKeydown($event)"
-    (input)="markEdited()"
 >
     <ng-container ngProjectAs="[unifiedFeedbackViewControls]">
         @if (viewOnly() && !readOnly()) {
@@ -37,12 +36,19 @@
     <ng-container ngProjectAs="[unifiedFeedbackFooter]">
         @if (!readOnly() && !viewOnly()) {
             <div class="inline-feedback-actions">
-                <button tumAetUiButton size="small" variant="outlined" severity="secondary" type="button" data-testid="feedback-cancel" (click)="cancelFeedback()">
-                    <fa-icon [icon]="faBan" /><span jhiTranslate="entity.action.cancel"></span>
-                </button>
-                <button tumAetUiButton size="small" type="button" data-testid="feedback-save" [disabled]="!saveEnabled()" (click)="updateFeedback()">
-                    <fa-icon [icon]="faSave" /><span jhiTranslate="entity.action.save"></span>
-                </button>
+                @if (isManual()) {
+                    <!-- Manual feedback is saved while typing, so this only closes the card. -->
+                    <button tumAetUiButton size="small" variant="outlined" severity="secondary" type="button" data-testid="feedback-done" (click)="closeFeedback()">
+                        <fa-icon [icon]="faCheck" /><span jhiTranslate="entity.action.done"></span>
+                    </button>
+                } @else {
+                    <button tumAetUiButton size="small" variant="outlined" severity="secondary" type="button" data-testid="feedback-cancel" (click)="cancelFeedback()">
+                        <fa-icon [icon]="faBan" /><span jhiTranslate="entity.action.cancel"></span>
+                    </button>
+                    <button tumAetUiButton size="small" type="button" data-testid="feedback-save" [disabled]="!saveEnabled()" (click)="updateFeedback()">
+                        <fa-icon [icon]="faSave" /><span jhiTranslate="entity.action.save"></span>
+                    </button>
+                }
             </div>
         }
     </ng-container>

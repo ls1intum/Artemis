@@ -161,26 +161,12 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     }
 
     set selectedFile(file: string | undefined) {
-        if (file !== this.selectedFileValue() && this.hasUnsavedInlineFeedback()) {
-            this.alertUnsavedInlineFeedback();
-            return;
-        }
         this.selectedFileValue.set(file);
     }
 
-    /** Whether a new or edited inline feedback card is not saved yet. Only tutor assessments have such cards. */
-    hasUnsavedInlineFeedback(): boolean {
-        return this.isTutorAssessment() && (this.monacoEditor()?.hasUnsavedInlineFeedback() ?? false);
-    }
-
-    /** Closes every new or edited inline feedback card without saving it. */
-    discardUnsavedInlineFeedback(): void {
-        this.monacoEditor()?.discardUnsavedInlineFeedback();
-    }
-
-    /** Switching files would hide an unsaved inline card, so the tutor has to save or cancel it first. */
-    protected alertUnsavedInlineFeedback(): void {
-        this.alertService.error('artemisApp.programmingAssessment.saveInlineFeedbackFirst');
+    /** Reports the inline feedback edits that are still waiting for their debounce, for example before the assessment is saved. */
+    flushInlineFeedback(): void {
+        this.monacoEditor()?.flushInlineFeedback();
     }
 
     get problemStatementIdentifier(): string {
@@ -485,7 +471,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
      * The user will be warned if there are unsaved changes when trying to leave the code-editor.
      */
     canDeactivate() {
-        return _isEmpty(this.unsavedFiles) && !this.hasUnsavedInlineFeedback();
+        return _isEmpty(this.unsavedFiles);
     }
 
     allowNextUnloadWithoutConfirmation(): void {

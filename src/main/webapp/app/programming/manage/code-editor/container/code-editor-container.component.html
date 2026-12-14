@@ -45,8 +45,6 @@
         [fileSyncService]="fileSyncService()"
         [showHeader]="showNavbar()"
         [(selectedFile)]="selectedFile"
-        [fileSelectionLocked]="hasUnsavedInlineFeedback()"
-        (fileSelectionBlocked)="alertUnsavedInlineFeedback()"
         [(commitState)]="commitState"
         (onFileChange)="onFileChange($event)"
         (repositoryFilesLoaded)="onRepositoryFilesLoaded.emit()"

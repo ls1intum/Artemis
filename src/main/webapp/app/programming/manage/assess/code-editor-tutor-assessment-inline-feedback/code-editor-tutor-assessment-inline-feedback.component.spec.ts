@@ -2,8 +2,7 @@ import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { signal } from '@angular/core';
-import { CodeEditorTutorAssessmentInlineFeedbackComponent } from './code-editor-tutor-assessment-inline-feedback.component';
+import { CodeEditorTutorAssessmentInlineFeedbackComponent, INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS } from './code-editor-tutor-assessment-inline-feedback.component';
 import {
     FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER,
     FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER,
@@ -41,6 +40,7 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         selection = TestBed.inject(GradingInstructionSelectionService);
     });
     afterEach(() => {
+        vi.useRealTimers();
         global.ResizeObserver = originalResizeObserver;
         vi.restoreAllMocks();
     });
@@ -55,6 +55,15 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         return { id: 1, text: 'File testFile at line 2', detailText: 'Original comment', credits: 1, type: FeedbackType.MANUAL, reference: 'file:testFile_line:1' };
     }
 
+    function automaticFeedback(): Feedback {
+        return { id: 2, text: 'Test case failed', detailText: 'Original comment', credits: 0, type: FeedbackType.AUTOMATIC, reference: 'file:testFile_line:1' };
+    }
+
+    async function openNewCard() {
+        fixture.componentRef.setInput('newCard', true);
+        await settle();
+    }
+
     async function open(feedback: Feedback) {
         fixture.componentRef.setInput('feedback', feedback);
         await settle();
@@ -62,119 +71,228 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         await settle();
     }
 
-    async function typeComment(value: string) {
+    /** Types into the comment field; synchronous, so it also works while timers are faked. */
+    function typeComment(value: string) {
         const textarea = fixture.nativeElement.querySelector('[data-testid="feedback-detail"]') as HTMLTextAreaElement;
         textarea.value = value;
         textarea.dispatchEvent(new Event('input'));
-        await settle();
+        fixture.detectChanges();
     }
 
-    it('uses the shared card and commits a new feedback only on Save', async () => {
+    function sharedCard(): UnifiedFeedbackComponent {
+        return fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
+    }
+
+    it('reports the first change of a new card at once and combines later ones until typing pauses', async () => {
+        await openNewCard();
         const updated = vi.fn();
         comp.onUpdateFeedback.subscribe(updated);
-        await settle();
-        await typeComment('New comment');
-        const shared = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
-        shared.onCreditsChange(1.5);
-        await settle();
-        expect(comp.hasUnsavedEdits()).toBe(true);
+        vi.useFakeTimers();
+
+        typeComment('New comment');
+        expect(updated).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ detailText: 'New comment', type: FeedbackType.MANUAL, reference: 'file:testFile_line:1', text: 'File testFile at line 2' }),
+        );
+        const reported = updated.mock.calls[0][0] as Feedback;
+
+        sharedCard().onCreditsChange(1.5);
+        typeComment('New comment, longer');
+        expect(updated).toHaveBeenCalledOnce();
+        expect(reported).toMatchObject({ detailText: 'New comment, longer', credits: 1.5 });
+
+        vi.advanceTimersByTime(INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS);
+        expect(updated).toHaveBeenCalledTimes(2);
+        expect(updated.mock.calls[1][0]).toBe(reported);
+        expect(reported.positive).toBe(true);
+    });
+
+    it('edits a saved manual feedback in place and reports a pending change when the card is left', async () => {
+        const feedback = savedFeedback();
+        await open(feedback);
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        vi.useFakeTimers();
+
+        typeComment('First edit');
+        typeComment('Second edit');
+        expect(feedback.detailText).toBe('Second edit');
+        expect(updated).toHaveBeenCalledOnce();
+
+        fixture.nativeElement.dispatchEvent(new FocusEvent('focusout', { relatedTarget: null }));
+        expect(updated).toHaveBeenCalledTimes(2);
+        vi.advanceTimersByTime(INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS);
+        expect(updated).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a pending change while the focus moves inside the card and reports it on flush', async () => {
+        await open(savedFeedback());
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        vi.useFakeTimers();
+
+        typeComment('First edit');
+        typeComment('Second edit');
+        const insideCard = fixture.nativeElement.querySelector('[data-testid="feedback-done"]') as HTMLElement;
+        fixture.nativeElement.dispatchEvent(new FocusEvent('focusout', { relatedTarget: insideCard }));
+        expect(updated).toHaveBeenCalledOnce();
+
+        comp.flushPendingCommit();
+        expect(updated).toHaveBeenCalledTimes(2);
+    });
+
+    it('closes a saved card with Done and keeps its edits in the assessment', async () => {
+        const feedback = savedFeedback();
+        await open(feedback);
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        vi.useFakeTimers();
+        typeComment('First edit');
+        typeComment('Second edit');
+
+        fixture.nativeElement.querySelector('[data-testid="feedback-done"]').click();
+        fixture.detectChanges();
+
+        expect(updated).toHaveBeenCalledTimes(2);
+        expect(comp.viewOnly()).toBe(true);
+        expect(feedback.detailText).toBe('Second edit');
+        expect(fixture.nativeElement.querySelector('[data-testid="feedback-edit"]')).not.toBeNull();
+    });
+
+    it('closes a new card with Done, removing it when it never got content', async () => {
+        await openNewCard();
+        const canceled = vi.fn();
+        const deleted = vi.fn();
+        comp.onCancelFeedback.subscribe(canceled);
+        comp.onDeleteFeedback.subscribe(deleted);
+
+        comp.closeFeedback();
+        expect(canceled).toHaveBeenCalledExactlyOnceWith(1);
+
+        typeComment('Comment');
+        comp.closeFeedback();
+        expect(canceled).toHaveBeenCalledTimes(2);
+        expect(deleted).not.toHaveBeenCalled();
+
+        typeComment('');
+        comp.closeFeedback();
+        expect(deleted).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detailText: '', reference: 'file:testFile_line:1' }));
+    });
+
+    it('deletes the feedback a new card reported in the same task, before its input follows', async () => {
+        await openNewCard();
+        const deleted = vi.fn();
+        const canceled = vi.fn();
+        comp.onDeleteFeedback.subscribe(deleted);
+        comp.onCancelFeedback.subscribe(canceled);
+        const textarea = fixture.nativeElement.querySelector('[data-testid="feedback-detail"]') as HTMLTextAreaElement;
+        textarea.value = 'Comment';
+        textarea.dispatchEvent(new Event('input'));
+
+        comp.removeFeedback();
+
+        expect(deleted).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detailText: 'Comment' }));
+        expect(canceled).not.toHaveBeenCalled();
+    });
+
+    it('edits automatic feedback on a working copy and saves it as manual feedback', async () => {
+        const feedback = automaticFeedback();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        await open(feedback);
+
+        typeComment('Tutor comment');
+        expect(feedback.detailText).toBe('Original comment');
         expect(updated).not.toHaveBeenCalled();
+        expect(fixture.nativeElement.querySelector('[data-testid="feedback-done"]')).toBeNull();
+
         fixture.nativeElement.querySelector('[data-testid="feedback-save"]').click();
         await settle();
-        expect(updated).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({ detailText: 'New comment', credits: 1.5, type: FeedbackType.MANUAL, reference: 'file:testFile_line:1', positive: true }),
-        );
-    });
 
-    it('blocks empty text and blank points immediately', async () => {
-        await settle();
-        const save = () => fixture.nativeElement.querySelector('[data-testid="feedback-save"]') as HTMLButtonElement;
-        expect(save().disabled).toBe(true);
-        await typeComment('Comment');
-        const shared = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
-        shared.onCreditsChange(2);
-        await settle();
-        expect(save().disabled).toBe(false);
-        shared.onCreditsChange(undefined);
-        await settle();
-        expect(save().disabled).toBe(true);
-    });
-
-    it('keeps saved feedback unchanged until Save and discards local edits on Cancel', async () => {
-        const feedback = savedFeedback();
-        const updated = vi.fn();
-        comp.onUpdateFeedback.subscribe(updated);
-        await open(feedback);
-        await typeComment('Unsaved edit');
-        expect(feedback.detailText).toBe('Original comment');
-        expect(comp.hasUnsavedEdits()).toBe(true);
-        fixture.nativeElement.querySelector('[data-testid="feedback-cancel"]').click();
-        await settle();
-        expect(comp.currentFeedback().detailText).toBe('Original comment');
-        expect(comp.hasUnsavedEdits()).toBe(false);
-        expect(updated).not.toHaveBeenCalled();
-    });
-
-    it('retains local comment and points when the parent rebinds unchanged feedback', async () => {
-        const feedback = savedFeedback();
-        const updated = vi.fn();
-        comp.onUpdateFeedback.subscribe(updated);
-        await open(feedback);
-        await typeComment('Edited comment');
-        const shared = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
-        shared.onCreditsChange(-2);
-        fixture.componentRef.setInput('feedback', { ...feedback });
-        await settle();
-        expect(comp.currentFeedback()).toMatchObject({ detailText: 'Edited comment', credits: -2 });
-        comp.updateFeedback();
-        expect(updated).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detailText: 'Edited comment', credits: -2 }));
+        expect(updated).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detailText: 'Tutor comment', type: FeedbackType.MANUAL, reference: 'file:testFile_line:1' }));
+        expect(updated.mock.calls[0][0]).not.toBe(feedback);
+        expect(feedback.type).toBe(FeedbackType.AUTOMATIC);
         expect(comp.viewOnly()).toBe(true);
     });
 
-    it('reserves the original instruction through unlink, apply elsewhere and Cancel', async () => {
-        const instruction = { id: 7, credits: 1, usageCount: 1, feedback: 'Rubric feedback' } as GradingInstruction;
-        const applyElsewhere = vi.fn();
-        selection.register({
-            appliedInstructionIds: signal(new Set([7])),
-            appliedInstructionCounts: signal(new Map([[7, 1]])),
-            removableInstructionIds: signal(new Set()),
-            applyInstruction: applyElsewhere,
-            unapplyInstruction: vi.fn(),
-            unapplyOneInstruction: vi.fn(),
-        });
-        const feedback = savedFeedback();
-        feedback.gradingInstruction = instruction;
+    it('drops the working copy of automatic feedback on Cancel', async () => {
+        const feedback = automaticFeedback();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
         await open(feedback);
-        comp.currentFeedback().gradingInstruction = undefined;
-        const shared = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
-        shared.instructionUnlinked.emit();
-        selection.setApplied(instruction, true);
-        expect(applyElsewhere).not.toHaveBeenCalled();
-        expect(selection.applicationCount(instruction)).toBe(1);
-        comp.cancelFeedback();
-        expect(comp.currentFeedback().gradingInstruction?.id).toBe(7);
-        expect(selection.applicationCount(instruction)).toBe(1);
+        typeComment('Discarded comment');
+
+        fixture.nativeElement.querySelector('[data-testid="feedback-cancel"]').click();
+        await settle();
+
+        expect(comp.currentFeedback()).toBe(feedback);
+        expect(feedback.detailText).toBe('Original comment');
+        expect(comp.viewOnly()).toBe(true);
+        expect(updated).not.toHaveBeenCalled();
     });
 
-    it.each([false, true])('preserves the accepted marker unless the suggestion was edited (%s)', async (edited) => {
+    it('enables Save for automatic feedback only with content and points', async () => {
+        await open(automaticFeedback());
+        const save = () => fixture.nativeElement.querySelector('[data-testid="feedback-save"]') as HTMLButtonElement;
+        expect(save().disabled).toBe(false);
+        sharedCard().onCreditsChange(undefined);
+        await settle();
+        expect(save().disabled).toBe(true);
+        sharedCard().onCreditsChange(2);
+        typeComment('');
+        await settle();
+        expect(save().disabled).toBe(true);
+    });
+
+    it('marks an accepted suggestion as adapted once it is edited', async () => {
         const feedback = savedFeedback();
         feedback.text = `${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Suggestion title`;
         await open(feedback);
-        if (edited) {
-            await typeComment('Edited comment');
-        }
-        const update = vi.spyOn(comp.onUpdateFeedback, 'emit');
+        expect(feedback.text).toBe(`${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Suggestion title`);
 
-        comp.updateFeedback();
+        typeComment('Edited comment');
 
-        const marker = edited ? FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER : FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER;
-        expect(update).toHaveBeenCalledWith(expect.objectContaining({ text: `${marker}Suggestion title` }));
+        expect(feedback.text).toBe(`${FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER}Suggestion title`);
+    });
+
+    it('reports an unlinked instruction at once, so usage counts do not wait for the debounce', async () => {
+        const feedback = savedFeedback();
+        feedback.gradingInstruction = { id: 7, credits: 1, feedback: 'Rubric feedback' } as GradingInstruction;
+        await open(feedback);
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        vi.useFakeTimers();
+        typeComment('Edit');
+
+        feedback.gradingInstruction = undefined;
+        sharedCard().instructionUnlinked.emit();
+
+        expect(updated).toHaveBeenCalledTimes(2);
+        expect(updated.mock.calls[1][0].gradingInstruction).toBeUndefined();
+    });
+
+    it('opens a collapsed manual card and links a dropped instruction at once', async () => {
+        const feedback = savedFeedback();
+        fixture.componentRef.setInput('feedback', feedback);
+        await settle();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        const instruction = { id: 7, credits: 2, feedback: 'Rubric feedback' };
+        const event = { preventDefault: vi.fn(), dataTransfer: { getData: () => JSON.stringify(instruction) } } as unknown as Event;
+
+        comp.updateFeedbackOnDrop(event);
+        await settle();
+
+        expect(comp.viewOnly()).toBe(false);
+        expect(feedback.gradingInstruction?.id).toBe(7);
+        expect(updated).toHaveBeenCalledExactlyOnceWith(feedback);
     });
 
     it('rechecks the live usage limit before dropping an instruction onto a card', async () => {
         const feedback = savedFeedback();
-        feedback.text = `${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Suggestion title`;
-        await open(feedback);
+        fixture.componentRef.setInput('feedback', feedback);
+        await settle();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
         const instruction = { id: 7, credits: 2, usageCount: 1 } as GradingInstruction;
         vi.spyOn(selection, 'canApplyInstruction').mockReturnValue(false);
         const update = vi.spyOn(TestBed.inject(StructuredGradingCriterionService), 'updateFeedbackWithStructuredGradingInstructionEvent');
@@ -184,26 +302,26 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
 
         expect(selection.canApplyInstruction).toHaveBeenCalledWith(instruction);
         expect(update).toHaveReturnedWith(false);
-        expect(comp.currentFeedback()).toEqual(feedback);
-        expect(comp.hasUnsavedEdits()).toBe(false);
+        expect(feedback).toEqual(savedFeedback());
+        expect(comp.viewOnly()).toBe(true);
+        expect(updated).not.toHaveBeenCalled();
     });
 
-    it('links an accepted suggestion on a detached copy and keeps its identity until Save', async () => {
-        const feedback = savedFeedback();
-        feedback.id = undefined;
-        feedback.text = `${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Suggestion title`;
+    it('applies an armed instruction to the working copy of automatic feedback only', async () => {
+        const feedback = automaticFeedback();
         const updated = vi.fn();
         comp.onUpdateFeedback.subscribe(updated);
         await open(feedback);
         selection.toggleArmedInstruction({ id: 7, credits: 2, feedback: 'Instruction feedback' } as GradingInstruction);
+
         comp.applyArmedInstruction();
         await settle();
-        expect(feedback.text).toBe(`${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Suggestion title`);
+
         expect(feedback.gradingInstruction).toBeUndefined();
-        expect(comp.currentFeedback().text).toBe(`${FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER}Suggestion title`);
+        expect(comp.currentFeedback().gradingInstruction?.id).toBe(7);
         expect(updated).not.toHaveBeenCalled();
         comp.cancelFeedback();
-        expect(comp.currentFeedback()).toEqual(feedback);
+        expect(comp.currentFeedback()).toBe(feedback);
     });
 
     it('keeps the suggestion title editor visible after clearing its title', async () => {
@@ -240,10 +358,10 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
         expect(bubbled).toHaveBeenCalledTimes(3);
 
-        const toolbarButton = fixture.nativeElement.querySelector('[data-testid="feedback-save"]') as HTMLButtonElement;
-        toolbarButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+        const doneButton = fixture.nativeElement.querySelector('[data-testid="feedback-done"]') as HTMLButtonElement;
+        doneButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
         expect(bubbled).toHaveBeenCalledTimes(4);
-        toolbarButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        doneButton.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
         expect(bubbled).toHaveBeenCalledTimes(4);
     });
 
@@ -270,56 +388,9 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
 
         const textarea = fixture.nativeElement.querySelector('[data-testid="feedback-detail"]') as HTMLTextAreaElement;
         expect(observed).toContain(textarea);
-        const shared = fixture.debugElement.query(By.directive(UnifiedFeedbackComponent)).componentInstance as UnifiedFeedbackComponent;
-        const autogrow = vi.spyOn(shared as unknown as { autogrowDetailTextarea: () => void }, 'autogrowDetailTextarea');
+        const autogrow = vi.spyOn(sharedCard() as unknown as { autogrowDetailTextarea: () => void }, 'autogrowDetailTextarea');
         callback?.([{ target: textarea, contentRect: { width: 80 } } as unknown as ResizeObserverEntry], {} as ResizeObserver);
         expect(autogrow).toHaveBeenCalledOnce();
-    });
-
-    it('keeps a new linked draft counted until it is canceled', async () => {
-        const instruction = { id: 7, credits: 1, usageCount: 1, feedback: 'Rubric feedback' } as GradingInstruction;
-        selection.register({
-            appliedInstructionIds: signal(new Set()),
-            appliedInstructionCounts: signal(new Map()),
-            removableInstructionIds: signal(new Set()),
-            applyInstruction: vi.fn(),
-            unapplyInstruction: vi.fn(),
-            unapplyOneInstruction: vi.fn(),
-        });
-        await settle();
-        selection.toggleArmedInstruction(instruction);
-        comp.applyArmedInstruction();
-        expect(selection.applicationCount(instruction)).toBe(1);
-        expect(selection.canApplyInstruction(instruction)).toBe(false);
-        comp.cancelFeedback();
-        expect(selection.applicationCount(instruction)).toBe(0);
-    });
-
-    it('reports raw point edits even before a partial negative value reaches the model', async () => {
-        await open(savedFeedback());
-        const input = fixture.nativeElement.querySelector('jhi-points-input input') as HTMLInputElement;
-        input.value = '-';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        await settle();
-        expect(comp.hasUnsavedEdits()).toBe(true);
-        comp.cancelFeedback();
-        expect(comp.hasUnsavedEdits()).toBe(false);
-    });
-
-    it('opens a detached edit session when an instruction is dropped onto a collapsed card', async () => {
-        const feedback = savedFeedback();
-        fixture.componentRef.setInput('feedback', feedback);
-        await settle();
-        const instruction = { id: 7, credits: 2, feedback: 'Rubric feedback' };
-        const event = { preventDefault: vi.fn(), dataTransfer: { getData: () => JSON.stringify(instruction) } } as unknown as Event;
-        comp.updateFeedbackOnDrop(event);
-        await settle();
-        expect(comp.viewOnly()).toBe(false);
-        expect(comp.currentFeedback().gradingInstruction?.id).toBe(7);
-        expect(feedback.gradingInstruction).toBeUndefined();
-        expect(comp.hasUnsavedEdits()).toBe(true);
-        comp.cancelFeedback();
-        expect(comp.currentFeedback()).toEqual(feedback);
     });
 
     it('renders linked criteria and student-facing feedback without the hidden old title', async () => {
@@ -345,6 +416,21 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         comp.editFeedback();
         expect(update).not.toHaveBeenCalled();
         expect(comp.viewOnly()).toBe(true);
+    });
+
+    it('reports a pending change when the card is destroyed, and nothing after that', async () => {
+        await open(savedFeedback());
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        vi.useFakeTimers();
+        typeComment('First edit');
+        typeComment('Second edit');
+
+        fixture.destroy();
+        vi.advanceTimersByTime(INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS);
+
+        expect(updated).toHaveBeenCalledTimes(2);
+        expect(updated.mock.calls[1][0]).toMatchObject({ detailText: 'Second edit' });
     });
 
     it('ignores a drop without instruction data', () => {

@@ -274,49 +274,45 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should block assessment save, submit, and next submission while an inline card is unsaved', async () => {
-        const discard = vi.fn();
-        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({
-            hasUnsavedInlineFeedback: () => true,
-            discardUnsavedInlineFeedback: discard,
-        } as unknown as CodeEditorContainerComponent);
-        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-        const saveSpy = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment');
-        const alertSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+    it.each([false, true])('reports the edits inline cards still debounce before it saves or submits (%s)', async (submit) => {
+        const feedback = { id: 405, type: FeedbackType.MANUAL, reference: 'file:file1.java_line:1', detailText: 'Saved', credits: 0 } as Feedback;
+        result.feedbacks = [feedback];
         comp.participation.set(participation);
+        comp.exercise.set(exercise);
         comp.submission.set(submission);
         comp.manualResult.set(result);
+        // A card that was still waiting for its debounce reports its last change on flush.
+        const flush = vi.fn(() => {
+            feedback.credits = 2;
+            comp.onUpdateFeedback([feedback]);
+        });
+        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({ flushInlineFeedback: flush } as unknown as CodeEditorContainerComponent);
+        const save = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment').mockReturnValue(new Subject<HttpResponse<Result>>());
 
-        comp.save();
-        await comp.submit();
-        comp.nextSubmission();
+        if (submit) {
+            await comp.submit();
+        } else {
+            comp.save();
+        }
 
-        const beforeUnload = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
-        comp.handleBeforeUnload(beforeUnload);
-        expect(beforeUnload.defaultPrevented).toBe(true);
-        expect(canLeaveCodeEditorTutorAssessmentContainer(comp, {} as ActivatedRouteSnapshot, {} as RouterStateSnapshot, {} as RouterStateSnapshot)).toBe(false);
-        expect(saveSpy).not.toHaveBeenCalled();
-        expect(getProgrammingSubmissionForExerciseWithoutAssessmentStub).not.toHaveBeenCalled();
-        expect(comp.saveBusy()).toBe(false);
-        expect(comp.submitBusy()).toBe(false);
-        expect(alertSpy).toHaveBeenCalledWith('artemisApp.programmingAssessment.saveInlineFeedbackFirst');
-        expect(confirmSpy).toHaveBeenCalledTimes(2);
-        expect(discard).not.toHaveBeenCalled();
+        expect(flush).toHaveBeenCalledOnce();
+        expect(flush.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
+        expect(save.mock.calls[0][1].feedbacks?.[0].credits).toBe(2);
     });
 
-    it('should discard unsaved inline cards when the tutor confirms leaving', () => {
-        const discard = vi.fn();
-        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({
-            hasUnsavedInlineFeedback: () => true,
-            discardUnsavedInlineFeedback: discard,
-        } as unknown as CodeEditorContainerComponent);
-        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-        comp.hasPendingChanges = true;
+    it('lets the tutor leave without a prompt when nothing changed', () => {
+        const confirmSpy = vi.spyOn(window, 'confirm');
         comp.submission.set(submission);
+        const canLeave = () =>
+            TestBed.runInInjectionContext(() =>
+                canLeaveCodeEditorTutorAssessmentContainer(comp, {} as ActivatedRouteSnapshot, {} as RouterStateSnapshot, {} as RouterStateSnapshot),
+            );
 
-        expect(canLeaveCodeEditorTutorAssessmentContainer(comp, {} as ActivatedRouteSnapshot, {} as RouterStateSnapshot, {} as RouterStateSnapshot)).toBe(true);
+        expect(canLeave()).toBe(true);
+        comp.hasPendingChanges = true;
+        confirmSpy.mockReturnValue(false);
+        expect(canLeave()).toBe(false);
         expect(confirmSpy).toHaveBeenCalledOnce();
-        expect(discard).toHaveBeenCalledOnce();
     });
 
     it.each([false, true])('preserves live result references when a save or submit fails (%s)', async (submit) => {
@@ -854,12 +850,6 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         comp.ngOnInit();
         await flushMicrotasks();
         const navigateBackStub = vi.spyOn(comp, 'navigateBack');
-        let hasUnsavedInlineFeedback = true;
-        const discardInlineFeedback = vi.fn(() => (hasUnsavedInlineFeedback = false));
-        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({
-            hasUnsavedInlineFeedback: () => hasUnsavedInlineFeedback,
-            discardUnsavedInlineFeedback: discardInlineFeedback,
-        } as unknown as CodeEditorContainerComponent);
         const cancelBackStub = vi.spyOn(programmingAssessmentManualResultService, 'cancelAssessment').mockReturnValue(of(undefined));
         global.confirm = () => true;
         const confirmSpy = vi.spyOn(window, 'confirm');
@@ -868,9 +858,6 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         expect(confirmSpy).toHaveBeenCalledOnce();
         expect(comp.cancelBusy()).toBe(false);
         expect(navigateBackStub).toHaveBeenCalledOnce();
-        expect(discardInlineFeedback).toHaveBeenCalledOnce();
-        expect(discardInlineFeedback.mock.invocationCallOrder[0]).toBeLessThan(navigateBackStub.mock.invocationCallOrder[0]);
-        expect(canLeaveCodeEditorTutorAssessmentContainer(comp, {} as ActivatedRouteSnapshot, {} as RouterStateSnapshot, {} as RouterStateSnapshot)).toBe(true);
         expect(cancelBackStub).toHaveBeenCalledOnce();
     });
 
