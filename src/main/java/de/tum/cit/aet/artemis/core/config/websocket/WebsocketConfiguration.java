@@ -360,6 +360,8 @@ public class WebsocketConfiguration extends DelegatingWebSocketMessageBrokerConf
         super.configureClientInboundChannel(registration);
         // Decides which subscriptions are allowed, based on the declared websocket topics (see WebsocketTopic)
         registration.interceptors(new WebsocketSubscriptionInterceptor(websocketTopicRegistry::getObject));
+        // Ignores a subscription that a session repeats, which the broker would answer by ending the session. Behind the authorization, so that it only sees allowed ones.
+        registration.interceptors(new RepeatedSubscriptionInterceptor());
         registration.taskExecutor(createExecutor("ws-inbound-"));
     }
 

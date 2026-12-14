@@ -245,6 +245,28 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void participationEndpointsCarryTheGradingInstructionsOnlyForTheTeachingStaff() throws Exception {
+        programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
+        programmingExercise.setGradingInstructions("Rubric for assessors");
+        programmingExerciseRepository.save(programmingExercise);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        long participationId = result.getSubmission().getParticipation().getId();
+        List<String> paths = List.of("/student-participation-with-latest-result-and-feedbacks", "/student-participation-with-all-results",
+                "/latest-result-with-feedbacks?withSubmission=true");
+
+        for (String path : paths) {
+            String body = request.get(participationsBaseUrl + participationId + path, HttpStatus.OK, String.class);
+            assertThat(body).as(path).contains("\"exercise\"").doesNotContain("Rubric for assessors").doesNotContain("testRepositoryUri");
+        }
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor1");
+        for (String path : paths) {
+            assertThat(request.get(participationsBaseUrl + participationId + path, HttpStatus.OK, String.class)).as(path).contains("Rubric for assessors");
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetParticipationWithLatestResultCarriesOnlyTheBuildTimeWindowForTheEditor() throws Exception {
         programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
         programmingExerciseRepository.save(programmingExercise);
