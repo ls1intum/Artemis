@@ -75,6 +75,9 @@ export class CourseLinksComponent {
     /** Counts the loads, so the answer of a save that started before the course was loaded again is ignored. */
     private loadGeneration = 0;
 
+    /** Counts the saves that started or were answered, so a read of the links that started before a save may have been stored is not shown. */
+    private saveRevision = 0;
+
     /** A change can be saved when a course other than the current previous instance is chosen. */
     protected readonly canSave = computed(() => this.loaded() && this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null));
 
@@ -197,9 +200,11 @@ export class CourseLinksComponent {
             return;
         }
         const generation = this.loadGeneration;
+        const revision = this.saveRevision;
         this.linksService.getLinks(courseId).subscribe({
             next: (links) => {
-                if (this.loadGeneration !== generation) {
+                if (this.loadGeneration !== generation || this.saveRevision !== revision) {
+                    // The course was loaded again, or a save started or was answered since, so these links can be older than the ones shown
                     return;
                 }
                 const choiceUnchanged = this.selected() === (this.links().previousCourseId ?? null);
@@ -216,6 +221,7 @@ export class CourseLinksComponent {
     private change(previousCourseId: number | null): void {
         const courseId = this.courseId();
         const generation = this.loadGeneration;
+        this.saveRevision++;
         this.isSaving.set(true);
         this.linksService.setPreviousCourse(courseId, previousCourseId).subscribe({
             next: (links) => {
@@ -224,6 +230,7 @@ export class CourseLinksComponent {
                     this.refreshLinksOfShownCourse(courseId);
                     return;
                 }
+                this.saveRevision++;
                 this.links.set(links);
                 this.selected.set(links.previousCourseId ?? null);
                 this.isSaving.set(false);
