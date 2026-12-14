@@ -19,10 +19,10 @@ import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.SubmittedAnswerFromLiveCl
  * are silently ignored, eliminating the "stale id from a tab opened before a quiz re-import" failure mode
  * (#12584) that previously required the post-bind {@code sanitizeSubmittedAnswersAgainstQuestions} workaround.
  * <p>
- * The optional {@code id} field is preserved through the build because test-exam quiz auto-saves rely on
+ * The optional {@code id} field is preserved through the build because practice-exam quiz auto-saves rely on
  * the client echoing back the existing submission id so that successive PUTs to {@code /submissions/exam}
  * UPDATE the row instead of INSERTing a new one (since {@code preventMultipleSubmissions} intentionally
- * returns early for test exams). The exam save validates the supplied id against
+ * returns early for practice exams). The exam save validates the supplied id against
  * {@link de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository#existsByIdAndParticipationId}
  * before letting it drive an UPDATE, so a client cannot point at a row of another participation. Live mode
  * overwrites this id with the server-resolved one.

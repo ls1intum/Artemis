@@ -177,9 +177,9 @@ public class ProgrammingExerciseRetrievalResource {
     @AllowedScopes(AgentScope.PROGRAMMING_REPOSITORIES)
     @Operation(summary = "Locate the git repositories of a programming exercise", description = """
             Returns the HTTPS addresses of the template, solution, tests and auxiliary repositories, the branch to use and the user name. \
-            Clone with git over HTTPS, using the user name from the response and the personal access token as the password, which \
+            Clone with git over HTTPS, using the user name from the response and the agent token as the password, which \
             needs the scope programming:repositories. A token opens only these repositories, never those of students or of exams. \
-            A push is accepted only while writable is true: the exercise must not be visible to students and must have no participations. \
+            A push requires an open course and an unpublished exercise without participations. The writable field reports whether these conditions hold. \
             Pushing the tests repository starts a build, which refreshes the test cases.""")
     public ResponseEntity<ProgrammingExerciseRepositoriesDTO> getRepositories(@PathVariable long exerciseId) {
         log.debug("REST request to locate the repositories of programming exercise {}", exerciseId);
@@ -199,7 +199,7 @@ public class ProgrammingExerciseRetrievalResource {
     @AllowedScopes(AgentScope.PROGRAMMING_DRAFT)
     @Operation(summary = "Get a programming exercise", description = """
             Returns all fields of a programming exercise, including its build configuration and the repository addresses of its template, \
-            solution and test repositories. Exercises of exams cannot be read with a personal access token.""")
+            solution and test repositories. Exercises of exams cannot be read with an agent token.""")
     public ResponseEntity<ProgrammingExerciseResponseDTO> getProgrammingExercise(@PathVariable long exerciseId,
             @RequestParam(defaultValue = "false") boolean withPlagiarismDetectionConfig) {
         return loadProgrammingExerciseDetails(exerciseId, withPlagiarismDetectionConfig, false);

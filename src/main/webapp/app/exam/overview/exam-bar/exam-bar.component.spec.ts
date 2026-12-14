@@ -119,7 +119,7 @@ describe('ExamBarComponent', () => {
 
             expect(comp.examTitle()).toBe('Test Exam Title');
             expect(comp.exercises()).toEqual([{ id: 1 }]);
-            expect(comp.testExam()).toBe(true);
+            expect(comp.practiceExam()).toBe(true);
             expect(comp.isTestRun()).toBe(true);
         });
 

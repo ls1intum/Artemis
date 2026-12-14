@@ -15,9 +15,11 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
@@ -52,34 +54,33 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
     long countRegistrationsForRealExamsInCourses(@Param("courseIds") Set<Long> courseIds);
 
     /**
-     * Finds the registration of a user for an exam.
-     * <p>
-     * {@code exam_user} has no unique constraint on the exam and the user, so a registration that was created twice, for example by two requests at the same time, leaves two
-     * rows. Failing on them would make the user unreachable for every operation on the registration, so the first one is used, like in
-     * {@link StudentExamRepository#findByExamIdAndUserId}.
+     * Sets the planned room and seat of a registration and nothing else. Saving the registration instead would write all its columns, including those of the attendance check,
+     * from a copy that may be outdated by the time it is written.
      *
-     * @param examId the exam
-     * @param userId the registered user
-     * @return the oldest registration of the user for the exam
+     * @param examUserId the id of the registration
+     * @param room       the planned room, or null to keep the current room
+     * @param seat       the planned seat, or null to keep the current seat
      */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE ExamUser eu
+            SET eu.plannedRoom = COALESCE(:room, eu.plannedRoom),
+                eu.plannedSeat = COALESCE(:seat, eu.plannedSeat)
+            WHERE eu.id = :examUserId
+            """)
+    void updatePlannedRoomAndSeat(@Param("examUserId") long examUserId, @Param("room") String room, @Param("seat") String seat);
+
     @Query("""
             SELECT eu
             FROM ExamUser eu
             WHERE eu.exam.id = :examId
-               AND eu.user.id = :userId
-            ORDER BY eu.id ASC
-            LIMIT 1
+                AND eu.user.id = :userId
             """)
     Optional<ExamUser> findByExamIdAndUserId(@Param("examId") long examId, @Param("userId") long userId);
 
-    /**
-     * Finds every registration of a user for an exam, which is more than one if the registration was created twice (see {@link #findByExamIdAndUserId}).
-     *
-     * @param examId the exam
-     * @param userId the registered user
-     * @return all registrations of the user for the exam, empty if the user is not registered
-     */
-    List<ExamUser> findAllByExamIdAndUserId(long examId, long userId);
+    @EntityGraph(attributePaths = "user")
+    List<ExamUser> findByExamIdAndUserIdIn(long examId, List<Long> userIds);
 
     @EntityGraph(type = LOAD, attributePaths = { "exam" })
     Optional<ExamUser> findWithExamById(long examUserId);
@@ -105,14 +106,6 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
 
     List<ExamUser> findAllByUserId(long userId);
 
-    /**
-     * Lists the attendance of the registered students of an exam. A student that is registered twice (see {@link #findByExamIdAndUserId}) is listed once, with the oldest
-     * registration, which is the one that the attendance check updates.
-     *
-     * @param examId     the exam
-     * @param includeAll whether to include the students with a complete attendance check, otherwise only the students who started the exam and still have to be checked
-     * @return the attendance of the students
-     */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exam.dto.ExamUserAttendanceCheckDTO(
                 examUser.id,
@@ -135,14 +128,8 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             FROM ExamUser examUser
                 LEFT JOIN examUser.exam exam
                 LEFT JOIN exam.studentExams studentExams ON studentExams.user.id = examUser.user.id
-                    AND (studentExams.testRun IS NULL OR studentExams.testRun = FALSE)
+                AND (studentExams.testRun IS NULL OR studentExams.testRun = FALSE)
             WHERE exam.id = :examId
-                AND examUser.id = (
-                    SELECT MIN(registration.id)
-                    FROM ExamUser registration
-                    WHERE registration.exam.id = examUser.exam.id
-                        AND registration.user.id = examUser.user.id
-                )
                 AND (:includeAll = TRUE OR (studentExams.started = TRUE
                     AND NOT (examUser.didCheckImage = TRUE AND examUser.didCheckLogin = TRUE
                         AND examUser.didCheckRegistrationNumber = TRUE AND examUser.didCheckName = TRUE

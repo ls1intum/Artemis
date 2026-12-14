@@ -47,7 +47,7 @@ test.describe('Exam upcoming overview', { tag: '@slow' }, () => {
             startDate: dayjs().add(1, 'day'),
             endDate: dayjs().add(2, 'days'),
         });
-        const testExam = await examAPIRequests.createExam({
+        const practiceExam = await examAPIRequests.createExam({
             course,
             title: `Test exam ${uid}`,
             examMode: ExamMode.PRACTICE,
@@ -71,7 +71,7 @@ test.describe('Exam upcoming overview', { tag: '@slow' }, () => {
             startDate: dayjs().add(1, 'day'),
             endDate: dayjs().add(2, 'days'),
         });
-        exams.push(later, sooner, testExam, over, inTestCourse);
+        exams.push(later, sooner, practiceExam, over, inTestCourse);
 
         // The server lists the current and upcoming exams ordered by their start, without the exam that is over.
         const listed = await page.request.get('api/exam/admin/courses/upcoming-exams');
@@ -89,7 +89,7 @@ test.describe('Exam upcoming overview', { tag: '@slow' }, () => {
         const rowOf = (exam: Exam) => table.locator('tbody tr', { hasText: exam.title! });
         await expect(rowOf(over), 'an exam that is over is not shown').toHaveCount(0);
         await expect(rowOf(inTestCourse), 'an exam of a test course is not shown').toHaveCount(0);
-        for (const exam of [sooner, testExam, later]) {
+        for (const exam of [sooner, practiceExam, later]) {
             await expect(rowOf(exam)).toHaveCount(1);
         }
 
@@ -99,7 +99,7 @@ test.describe('Exam upcoming overview', { tag: '@slow' }, () => {
 
         // Mode, course and dates of a row.
         await expect(rowOf(sooner).getByTestId('exam-mode-tag')).toHaveText(/^\s*Exam\s*$/);
-        await expect(rowOf(testExam).getByTestId('exam-mode-tag')).toHaveText(/^\s*Practice Exam\s*$/);
+        await expect(rowOf(practiceExam).getByTestId('exam-mode-tag')).toHaveText(/^\s*Practice Exam\s*$/);
         await expect(rowOf(sooner)).toContainText(course.title!);
         await expect(rowOf(sooner)).toContainText(dayjs(sooner.startDate as any).format('MMM D, YYYY'));
         await expect(rowOf(sooner)).toContainText(dayjs(sooner.endDate as any).format('MMM D, YYYY'));

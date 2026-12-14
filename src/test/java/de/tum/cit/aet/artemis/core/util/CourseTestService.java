@@ -1482,13 +1482,13 @@ public class CourseTestService {
             userUtilService.enrollUserInCourse(customUser, courses[i], customUserRoles[i]);
             Exam examRegistered = ExamFactory.generateExam(courses[i]);
             Exam examUnregistered = ExamFactory.generateExam(courses[i]);
-            Exam testExam = ExamFactory.generateTestExam(courses[i]);
+            Exam practiceExam = ExamFactory.generatePracticeExam(courses[i]);
             if (i == 0) {
                 examRegistered.setVisibleDate(ZonedDateTime.now().plusHours(1));
                 examUnregistered.setVisibleDate(ZonedDateTime.now().plusHours(1));
-                testExam.setVisibleDate(ZonedDateTime.now().plusHours(1));
+                practiceExam.setVisibleDate(ZonedDateTime.now().plusHours(1));
             }
-            examRepo.saveAll(List.of(examRegistered, examUnregistered, testExam));
+            examRepo.saveAll(List.of(examRegistered, examUnregistered, practiceExam));
 
             if (i < 2) {
                 ExamUser registeredCustomUser = new ExamUser();
@@ -1558,6 +1558,31 @@ public class CourseTestService {
 
         assertThat(receivedCourseForDashboardFromGeneralCall.totalScores().studentScores().absoluteScore()).isEqualTo(0.42 * 42, Offset.offset(0.1));
         assertThat(receivedCourseForDashboardFromGeneralCall.programmingScores().studentScores().absoluteScore()).isEqualTo(0.42 * 42, Offset.offset(0.1));
+    }
+
+    // Test
+    public void testGetAllCoursesForDashboardWithoutParticipations() throws Exception {
+        List<Course> coursesCreated = courseUtilService.createEnrolledCoursesWithExercisesAndLecturesAndLectureUnits(userPrefix, false, false, NUMBER_OF_TUTORS);
+        Course activeCourse = coursesCreated.getFirst();
+        for (Exercise exercise : exerciseRepo.findByCourseIds(Set.of(activeCourse.getId()))) {
+            exercise.setGradingInstructions("Grading instructions for tutors");
+            if (exercise instanceof TextExercise textExercise) {
+                textExercise.setExampleSolution("Example solution of the text exercise");
+                textExercise.setExampleSolutionPublicationDate(ZonedDateTime.now().plusDays(1));
+            }
+            exerciseRepo.save(exercise);
+        }
+
+        var coursesForDashboard = request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class);
+        CourseDashboardDTO course = coursesForDashboard.courses().stream().map(CourseForDashboardDTO::course).filter(c -> Objects.equals(c.id(), activeCourse.getId())).findFirst()
+                .orElseThrow();
+
+        assertThat(course.exercises()).isNotEmpty();
+        for (CourseDashboardExerciseDTO exercise : course.exercises()) {
+            assertThat(exercise.gradingInstructions()).isNull();
+            assertThat(exercise.exampleSolution()).isNull();
+            assertThat(exercise.problemStatement()).isNull();
+        }
     }
 
     // Test

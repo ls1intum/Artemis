@@ -1775,6 +1775,19 @@ describe('CodeEditorInstructorAndEditorContainerComponent - Adapt exercise', () 
         expect((comp as any).isExerciseGenerationRunning()).toBe(true);
     });
 
+    it('locks staff and practice repository files at course end while preserving graded assignment access', () => {
+        const exercise = createMockExercise({ course: { endDate: dayjs().subtract(1, 'day') } });
+        for (const repository of [RepositoryType.TEMPLATE, RepositoryType.SOLUTION, RepositoryType.TESTS, RepositoryType.AUXILIARY]) {
+            comp.selectedRepository = repository;
+            expect(comp['isRepositoryEditable'](exercise)).toBe(false);
+        }
+        comp.selectedRepository = RepositoryType.ASSIGNMENT;
+        comp.selectedParticipation = { testRun: true };
+        expect(comp['isRepositoryEditable'](exercise)).toBe(false);
+        comp.selectedParticipation = { testRun: false };
+        expect(comp['isRepositoryEditable'](exercise)).toBe(true);
+    });
+
     it('keeps all exercise editing locked when generation status could not be verified', () => {
         (comp as any).generationActivity = { jobId: () => undefined, attachToJob, running: () => false, statusLoading: () => false, statusLoadFailed: () => true };
 

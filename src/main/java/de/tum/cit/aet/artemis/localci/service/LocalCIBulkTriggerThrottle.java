@@ -11,16 +11,16 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
 import de.tum.cit.aet.artemis.localci.service.ci.BulkTriggerThrottle;
 
 /**
- * Holds back a run that queues many builds, such as an instructor's "build all", while the build queue is longer than the
- * build agents can work off.
+ * Holds back a run that queues many builds, such as an instructor's "build all", while the builds that are running or
+ * queued already use the share of the build slots that a bulk run may take.
  * <p>
- * The queue may hold {@code maxQueuedJobsPerBuildSlot} jobs for every build slot, a slot being one build a build agent
- * runs at the same time. Agents take jobs from the queue whenever they have a free slot, so a queue of that length
- * keeps every slot busy without a run adding thousands of jobs that only sit there. Jobs of other runs and of students'
- * pushes count towards the length, because they compete for the same slots.
+ * A slot is one build a build agent runs at the same time. With a share of 80 %, a run adds builds only while fewer than
+ * 80 % of the slots are taken by running or queued builds. The builds of the run then start at once instead of waiting
+ * in the queue, and the remaining slots stay free for the builds of students' pushes, which are never held back. Builds
+ * of other runs and of students count towards the share, because they take the same slots.
  * <p>
- * The throttle looks at the queue only. It does not slow down the builds that are already running, and it cannot make
- * agents that are overloaded by their own concurrency setting any less busy.
+ * The share is approximate. A build that an agent just took from the queue may be missed for a moment, and several runs
+ * that look at the same time may all see room for one more build.
  * <p>
  * It is meant for one run on one thread and is not thread safe.
  */
@@ -29,15 +29,15 @@ final class LocalCIBulkTriggerThrottle implements BulkTriggerThrottle {
     private static final Logger log = LoggerFactory.getLogger(LocalCIBulkTriggerThrottle.class);
 
     /**
-     * How long to wait before looking at the queue again. Short enough to notice free room within a few builds'
-     * time, long enough not to hammer the distributed queue while the run waits.
+     * How long to wait before looking at the builds again. Short enough to notice a freed slot within a fraction of a
+     * build's time, long enough not to hammer the distributed queue and map while the run waits.
      */
     static final Duration POLL_INTERVAL = Duration.ofSeconds(5);
 
     /**
      * How long the number of build slots is trusted before it is read again. Reading it means reading the information of
-     * every build agent, including the jobs each one runs, which is much heavier than asking for the size of the queue,
-     * and the number only changes when an agent joins, leaves or is paused.
+     * every build agent, including the jobs each one runs, which is much heavier than asking for the sizes of the queue
+     * and of the running jobs, and the number only changes when an agent joins, leaves or is paused.
      */
     static final Duration BUILD_SLOTS_REFRESH_INTERVAL = Duration.ofSeconds(30);
 
@@ -57,7 +57,7 @@ final class LocalCIBulkTriggerThrottle implements BulkTriggerThrottle {
 
     private final DistributedDataAccessService distributedDataAccessService;
 
-    private final int maxQueuedJobsPerBuildSlot;
+    private final int maxBuildSlotSharePercent;
 
     private final long maxTotalWaitNanos;
 
@@ -66,7 +66,7 @@ final class LocalCIBulkTriggerThrottle implements BulkTriggerThrottle {
     private final Sleeper sleeper;
 
     /**
-     * The longest queue this run adds to, valid from {@link #limitReadAtNanos} on, and only if {@link #limitKnown}.
+     * The most running and queued builds this run adds to, valid from {@link #limitReadAtNanos} on, and only if {@link #limitKnown}.
      */
     private int limit;
 
@@ -86,18 +86,18 @@ final class LocalCIBulkTriggerThrottle implements BulkTriggerThrottle {
     /**
      * Creates a throttle that waits in real time.
      *
-     * @param distributedDataAccessService the access to the build queue and the build agents
-     * @param maxQueuedJobsPerBuildSlot    how many queued jobs one build slot is allowed to have, at least 1
+     * @param distributedDataAccessService the access to the build queue, the running jobs and the build agents
+     * @param maxBuildSlotSharePercent     the share of the build slots in percent that running and queued builds may take before the run waits, from 1 to 100
      * @param maxTotalWait                 the longest time the run waits in total before it queues the rest without waiting
      */
-    LocalCIBulkTriggerThrottle(DistributedDataAccessService distributedDataAccessService, int maxQueuedJobsPerBuildSlot, Duration maxTotalWait) {
-        this(distributedDataAccessService, maxQueuedJobsPerBuildSlot, maxTotalWait, System::nanoTime, Thread::sleep);
+    LocalCIBulkTriggerThrottle(DistributedDataAccessService distributedDataAccessService, int maxBuildSlotSharePercent, Duration maxTotalWait) {
+        this(distributedDataAccessService, maxBuildSlotSharePercent, maxTotalWait, System::nanoTime, Thread::sleep);
     }
 
-    LocalCIBulkTriggerThrottle(DistributedDataAccessService distributedDataAccessService, int maxQueuedJobsPerBuildSlot, Duration maxTotalWait, LongSupplier nanoClock,
+    LocalCIBulkTriggerThrottle(DistributedDataAccessService distributedDataAccessService, int maxBuildSlotSharePercent, Duration maxTotalWait, LongSupplier nanoClock,
             Sleeper sleeper) {
         this.distributedDataAccessService = distributedDataAccessService;
-        this.maxQueuedJobsPerBuildSlot = maxQueuedJobsPerBuildSlot;
+        this.maxBuildSlotSharePercent = maxBuildSlotSharePercent;
         this.maxTotalWaitNanos = maxTotalWait.toNanos();
         this.nanoClock = nanoClock;
         this.sleeper = sleeper;
@@ -116,14 +116,14 @@ final class LocalCIBulkTriggerThrottle implements BulkTriggerThrottle {
             // would leave the remaining participations unbuilt, because they have no durable retry.
             Thread.currentThread().interrupt();
             givenUp = true;
-            log.warn("Interrupted while waiting for room in the build queue, queueing the rest of this run without waiting");
+            log.warn("Interrupted while waiting for free build slots, queueing the rest of this run without waiting");
         }
         catch (RuntimeException e) {
             // A queue that cannot be read must not stop the run: the trigger itself reports what it cannot do per
             // participation, and the next call looks again.
             if (!readFailureLogged) {
                 readFailureLogged = true;
-                log.warn("Could not read the build queue, queueing without waiting for room", e);
+                log.warn("Could not read the running and queued builds, queueing without waiting for free build slots", e);
             }
         }
     }
@@ -132,27 +132,28 @@ final class LocalCIBulkTriggerThrottle implements BulkTriggerThrottle {
         long waitedHereNanos = 0;
         boolean waiting = false;
         while (true) {
-            int currentLimit = queueLimit();
+            int currentLimit = buildLimit();
             if (currentLimit == NO_LIMIT) {
                 return;
             }
-            int queuedJobs = distributedDataAccessService.getQueuedJobsSize();
-            if (queuedJobs < currentLimit) {
+            int builds = runningAndQueuedBuilds();
+            if (builds < currentLimit) {
                 if (waiting) {
-                    log.info("The build queue has room again after {} s ({} jobs queued, limit {}), continuing to queue builds", Duration.ofNanos(waitedHereNanos).toSeconds(),
-                            queuedJobs, currentLimit);
+                    log.info("The build slots have room again after {} s ({} builds running or queued, limit {}), continuing to queue builds",
+                            Duration.ofNanos(waitedHereNanos).toSeconds(), builds, currentLimit);
                 }
                 return;
             }
             if (totalWaitedNanos >= maxTotalWaitNanos) {
                 givenUp = true;
-                log.warn("The build queue still holds {} jobs (limit {}) after this run waited {} min in total, queueing the rest of this run without waiting", queuedJobs,
+                log.warn("{} builds are still running or queued (limit {}) after this run waited {} min in total, queueing the rest of this run without waiting", builds,
                         currentLimit, Duration.ofNanos(totalWaitedNanos).toMinutes());
                 return;
             }
             if (!waiting) {
                 waiting = true;
-                log.info("The build queue holds {} jobs, which is the limit of {} for the available build slots, waiting before queueing more builds", queuedJobs, currentLimit);
+                log.info("{} builds are running or queued, which is the limit of {} ({} % of the available build slots), waiting before queueing more builds", builds, currentLimit,
+                        maxBuildSlotSharePercent);
             }
             long sleepStartedNanos = nanoClock.getAsLong();
             sleeper.sleep(POLL_INTERVAL);
@@ -163,9 +164,19 @@ final class LocalCIBulkTriggerThrottle implements BulkTriggerThrottle {
     }
 
     /**
-     * The number of queued jobs from which the run waits, read again once the last reading is old.
+     * The builds that run on the build agents or wait in the queue for a free slot.
      */
-    private int queueLimit() {
+    private int runningAndQueuedBuilds() {
+        // The queue is read first: an agent moves a job from the queue to the running jobs, so a job that moves in between is
+        // counted twice instead of not at all, which errs on the side of waiting.
+        int queued = distributedDataAccessService.getQueuedJobsSize();
+        return queued + distributedDataAccessService.getProcessingJobsSize();
+    }
+
+    /**
+     * The number of running and queued builds from which the run waits, read again once the last reading is old.
+     */
+    private int buildLimit() {
         long nowNanos = nanoClock.getAsLong();
         if (!limitKnown || nowNanos - limitReadAtNanos >= BUILD_SLOTS_REFRESH_INTERVAL.toNanos()) {
             limit = limitFor(availableBuildSlots());
@@ -181,7 +192,8 @@ final class LocalCIBulkTriggerThrottle implements BulkTriggerThrottle {
         if (buildSlots <= 0) {
             return NO_LIMIT;
         }
-        return (int) Math.min(NO_LIMIT - 1L, (long) buildSlots * maxQueuedJobsPerBuildSlot);
+        // At least one build, so that a single slot (80 % of 1 rounds down to 0) does not stop the run for good.
+        return (int) Math.max(1, (long) buildSlots * maxBuildSlotSharePercent / 100);
     }
 
     /**

@@ -146,7 +146,7 @@ class ExamSubmissionServiceTest extends AbstractSpringIntegrationIndependentTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testCheckSubmissionAllowance_testExamNotStartedIsRejected() {
+    void testCheckSubmissionAllowance_practiceExamNotStartedIsRejected() {
         exam.setExamMode(ExamMode.PRACTICE);
         exam.setStartDate(ZonedDateTime.now().minusMinutes(90));
         examRepository.save(exam);

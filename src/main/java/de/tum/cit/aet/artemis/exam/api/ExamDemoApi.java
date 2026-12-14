@@ -29,7 +29,7 @@ public class ExamDemoApi extends AbstractExamApi {
     }
 
     /**
-     * Creates the test exam of the demo course if it does not exist yet, with one mandatory exercise group per given creator, see {@link ExamDemoService#createDemo}.
+     * Creates the practice exam of the demo course if it does not exist yet, with one mandatory exercise group per given creator, see {@link ExamDemoService#createDemo}.
      *
      * @param course           the demo course the exam belongs to.
      * @param exerciseCreators the creators of the exam exercises by the title of their exercise group, in the order of the groups.

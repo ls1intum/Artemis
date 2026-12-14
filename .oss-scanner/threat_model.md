@@ -86,18 +86,17 @@ Out of scope:
 The container has no Docker and no network, and no database server. Do not try to start the full application. Write
 reproducers as tests instead.
 
-- **Server tests:** server integration tests normally run on PostgreSQL through Testcontainers, which cannot work here.
-  Use in-process H2:
+- **Server tests:** server integration tests run on PostgreSQL through Testcontainers, which cannot work here, so
+  `*IntegrationTest` classes are unavailable. Plain server unit tests that need no Spring context and no database work, and so do
+  the architecture rules:
 
   ```bash
-  ./gradlew test --tests ClientForwardTest -x webapp -Dzonky.test.database.type=H2
+  ./gradlew test -DincludeTags='ArchitectureTest' -x webapp
   ```
 
-  Gradle works offline because everything it needs is already cached. Testcontainers still logs `Could not find a valid
-  Docker environment` while these tests run; the tests pass regardless, so ignore it. Tests extend the base classes in
-  `src/test/java/de/tum/cit/aet/artemis/shared/base/` (start with `AbstractSpringIntegrationIndependentTest`) and issue
-  requests through `request.performMvcRequest(...)` with `@WithMockUser`. Read an existing `*ResourceIntegrationTest` of the
-  affected module first. Architecture rules run fast with `-DincludeTags='ArchitectureTest'`.
+  Gradle works offline because everything it needs is already cached. Write a reproducer as a plain unit test (no Spring
+  context, mocks for collaborators) and run it with `./gradlew test --tests <TestClass> -x webapp`. Do not extend the
+  `AbstractSpringIntegration*Test` base classes: they start PostgreSQL through Testcontainers and fail here.
 - **Client tests:** `pnpm exec vitest run <path/to/spec.ts>`. Do not use `pnpm run vitest:run -- <path>`: it ignores the
   path and runs the whole suite.
 - The production WAR is already built at `build/libs/Artemis-<version>.war`, and compiled classes are under `build/classes`.

@@ -139,7 +139,7 @@ class ExamQuizServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void evaluateQuiz_testExam_forbidden() throws Exception {
+    void evaluateQuiz_practiceExam_forbidden() throws Exception {
         exam.setExamMode(ExamMode.PRACTICE);
         exam.setEndDate(ZonedDateTime.now().minusMinutes(30));
         exam = examRepository.save(exam);

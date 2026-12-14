@@ -22,12 +22,12 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         hardPercent: 30,
     };
 
-    function setup(saving = false): void {
+    function setup(saving = false, stored = settings): void {
         TestBed.configureTestingModule({ providers: [{ provide: TranslateService, useClass: MockTranslateService }] });
         fixture = TestBed.createComponent(QuizQuestionPoolSettingsDialogComponent);
         component = fixture.componentInstance;
         fixture.componentRef.setInput('visible', true);
-        fixture.componentRef.setInput('settings', settings);
+        fixture.componentRef.setInput('settings', stored);
         fixture.componentRef.setInput('saving', saving);
         fixture.detectChanges();
     }
@@ -98,6 +98,8 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         expect(component.correctOptionRangeOrdered()).toBe(false);
         expect(component.isValid()).toBe(false);
         expect(query('[data-testid="pool-correct-options-error"]')).not.toBeNull();
+        expect(query('#pool-min-correct-options')?.getAttribute('aria-invalid')).toBe('true');
+        expect(query('#pool-max-correct-options')?.getAttribute('aria-describedby')).toContain('pool-correct-options-feedback');
 
         component.setMultipleChoiceMaxCorrectOptions(5);
         expect(component.isValid()).toBe(false);
@@ -106,6 +108,42 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
 
         expect(component.isValid()).toBe(true);
         expect(query('[data-testid="pool-correct-options-error"]')).toBeNull();
+    });
+
+    it('should save after switching off an invalid range, preserving the edited count and the stored range', async () => {
+        const stored = { ...settings, multipleChoiceEnabled: true, multipleChoiceMinCorrectOptions: 2, multipleChoiceMaxCorrectOptions: 3 };
+        setup(false, stored);
+        await fixture.whenStable();
+        const emitted = vi.fn();
+        component.save.subscribe(emitted);
+
+        const count = query('#pool-multiple-choice-questions') as HTMLInputElement;
+        count.value = '7';
+        count.dispatchEvent(new Event('input'));
+        const minimum = query('#pool-min-correct-options') as HTMLInputElement;
+        minimum.value = '4';
+        minimum.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+
+        const save = query('[data-testid="pool-save-settings-button"]') as HTMLButtonElement;
+        expect(save.disabled).toBe(true);
+        query('#pool-multiple-choice-enabled')!.click();
+        fixture.detectChanges();
+        expect(query('#pool-min-correct-options')).toBeNull();
+        expect(save.disabled).toBe(false);
+        save.click();
+        expect(emitted).toHaveBeenCalledWith({ ...stored, multipleChoiceEnabled: false, multipleChoiceQuestionsPerLectureUnit: 7 });
+    });
+
+    it('should restore an invalid hidden count without discarding a valid edited range', () => {
+        setup();
+        component.setMultipleChoiceEnabled(true);
+        component.setMultipleChoiceQuestionsPerLectureUnit(undefined);
+        component.setMultipleChoiceMinCorrectOptions(2);
+        component.setMultipleChoiceMaxCorrectOptions(2);
+        component.setMultipleChoiceEnabled(false);
+        expect(component.isValid()).toBe(true);
+        expect(component.draft()).toEqual({ ...settings, multipleChoiceMinCorrectOptions: 2, multipleChoiceMaxCorrectOptions: 2 });
     });
 
     it('should refuse a difficulty mix that does not add up to 100 percent', () => {
@@ -117,14 +155,20 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
 
         expect(component.difficultyPercentSum()).toBe(110);
         expect(component.isValid()).toBe(false);
-        expect(query('[data-testid="pool-difficulty-mix-error"]')).not.toBeNull();
+        expect(query('[data-testid="pool-difficulty-mix-error"]')?.textContent).toContain('difficultyMixOver');
+        expect(query('#pool-easy-percent')?.getAttribute('aria-invalid')).toBe('true');
+        expect(query('#pool-easy-percent')?.getAttribute('aria-describedby')).toContain('pool-difficulty-feedback');
 
-        component.setHardPercent(20);
-        component.setMediumPercent(50);
+        component.setHardPercent(10);
+        fixture.detectChanges();
+        expect(query('[data-testid="pool-difficulty-mix-error"]')?.textContent).toContain('difficultyMixShort');
+
+        component.setMediumPercent(60);
         fixture.detectChanges();
 
         expect(component.isValid()).toBe(true);
         expect(query('[data-testid="pool-difficulty-mix-error"]')).toBeNull();
+        expect(query('#pool-easy-percent')?.hasAttribute('aria-invalid')).toBe(false);
     });
 
     it('should lock the controls while a save is pending', () => {

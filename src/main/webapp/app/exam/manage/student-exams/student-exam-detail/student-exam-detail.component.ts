@@ -6,7 +6,7 @@ import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.s
 import { Course } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { TestExamWorkingTimeComponent } from 'app/exam/overview/test-exam-working-time/test-exam-working-time.component';
+import { PracticeExamWorkingTimeComponent } from 'app/exam/overview/practice-exam-working-time/practice-exam-working-time.component';
 import { WorkingTimeControlComponent } from 'app/exam/shared/working-time-control/working-time-control.component';
 import dayjs from 'dayjs/esm';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -15,7 +15,7 @@ import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { getLatestSubmissionResult, setLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { GradeType } from 'app/assessment/shared/entities/grading-scale.model';
-import { faSave } from '@fortawesome/free-solid-svg-icons';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { combineLatest, takeWhile } from 'rxjs';
@@ -37,7 +37,7 @@ import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/cours
         FormsModule,
         WorkingTimeControlComponent,
         FaIconComponent,
-        TestExamWorkingTimeComponent,
+        PracticeExamWorkingTimeComponent,
         RouterLink,
         StudentExamDetailTableRowComponent,
         ArtemisDatePipe,
@@ -70,7 +70,7 @@ export class StudentExamDetailComponent implements OnInit, OnDestroy {
     student = signal<User | undefined>(undefined);
     isSavingWorkingTime = signal(false);
     isTestRun = signal(false);
-    isTestExam = signal<boolean | undefined>(undefined);
+    isPracticeExam = signal<boolean | undefined>(undefined);
     maxTotalPoints = signal(0);
     achievedTotalPoints = signal(0);
     bonusTotalPoints = signal(0);
@@ -100,7 +100,7 @@ export class StudentExamDetailComponent implements OnInit, OnDestroy {
                 this.courseId.set(params.courseId);
                 const studentExamWithGrade = data.studentExam as StudentExamWithGradeDTO;
                 this.setStudentExamWithGrade(studentExamWithGrade);
-                this.isTestExam.set(!isRealExam(studentExamWithGrade.studentExam?.exam));
+                this.isPracticeExam.set(!isRealExam(studentExamWithGrade.studentExam?.exam));
                 this.isTestRun.set(url[1]?.toString() === 'test-runs');
             });
     }

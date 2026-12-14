@@ -11,7 +11,7 @@ import { ActivatedRoute, Event, NavigationEnd, Router, convertToParamMap } from 
 import { Subject } from 'rxjs';
 import { Course } from 'app/course/shared/entities/course.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { faFlaskVial } from '@fortawesome/free-solid-svg-icons';
+import { faFlaskVial } from '@fortawesome/free-solid-svg-icons/faFlaskVial';
 
 describe('ExamManagementNavigationSidebarComponent', () => {
     let component: ExamManagementNavigationSidebarComponent;
@@ -288,7 +288,7 @@ describe('ExamManagementNavigationSidebarComponent', () => {
             expect(actualSubpages).not.toContain('sidebar-subpage-assessment-dashboard');
             expect(actualSubpages).not.toContain('sidebar-subpage-grading');
 
-            const expectedTestExamSubpages = [
+            const expectedPracticeExamSubpages = [
                 'sidebar-subpage-detail',
                 'sidebar-subpage-edit',
                 'sidebar-subpage-exercise-groups',
@@ -296,8 +296,8 @@ describe('ExamManagementNavigationSidebarComponent', () => {
                 'sidebar-subpage-test-runs',
                 'sidebar-subpage-scores',
             ];
-            expect(new Set(actualSubpages)).toEqual(new Set(expectedTestExamSubpages));
-            expect(actualSubpages).toEqual(expectedTestExamSubpages);
+            expect(new Set(actualSubpages)).toEqual(new Set(expectedPracticeExamSubpages));
+            expect(actualSubpages).toEqual(expectedPracticeExamSubpages);
         });
 
         it('should display the supervised session icon for a practice exam with a supervised session', () => {

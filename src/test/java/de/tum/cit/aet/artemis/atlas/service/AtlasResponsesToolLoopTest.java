@@ -11,11 +11,15 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+
+import javax.sql.DataSource;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,22 +34,27 @@ import org.springframework.ai.session.DefaultSessionService;
 import org.springframework.ai.session.jdbc.JdbcSessionRepository;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.function.FunctionToolCallback;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.datasource.embedded.EmbeddedDatabase;
-import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseBuilder;
-import org.springframework.jdbc.datasource.embedded.EmbeddedDatabaseType;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
 import de.tum.cit.aet.artemis.core.service.llm.OpenAiResponsesChatModel;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 /**
  * Verifies Atlas chat, orchestration, flavor stripping and per-response usage accounting over the Responses adapter.
  */
-class AtlasResponsesToolLoopTest {
+class AtlasResponsesToolLoopTest extends AbstractSpringIntegrationIndependentTest {
+
+    private static final String SESSION_ID = "course_42_user_7";
+
+    @Autowired
+    private DataSource dataSource;
 
     private final Queue<Map<String, Object>> replies = new ArrayDeque<>();
 
@@ -61,13 +70,21 @@ class AtlasResponsesToolLoopTest {
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void interactiveChatReplaysTextFromJdbcAndReadsOnlyRecentHistory(boolean useTool) {
-        EmbeddedDatabase database = new EmbeddedDatabaseBuilder().generateUniqueName(true).setType(EmbeddedDatabaseType.H2)
-                .addScript("classpath:org/springframework/ai/session/jdbc/schema-h2.sql").build();
+        // The shared test data source disables auto-commit for Hibernate. This test has no transaction around its JDBC session store.
+        var autoCommitDataSource = new DelegatingDataSource(dataSource) {
+
+            @Override
+            public Connection getConnection() throws SQLException {
+                var connection = super.getConnection();
+                connection.setAutoCommit(true);
+                return connection;
+            }
+        };
+        var jdbc = new HistoryReadCountingJdbcTemplate(autoCommitDataSource);
         try {
-            var jdbc = new HistoryReadCountingJdbcTemplate(database);
             var repository = JdbcSessionRepository.builder().jdbcTemplate(jdbc).build();
             var sessions = DefaultSessionService.builder().sessionRepository(repository).build();
-            String sessionId = "course_42_user_7";
+            String sessionId = SESSION_ID;
             sessions.findOrCreate(CreateSessionRequest.builder().id(sessionId).build());
             for (int turn = 0; turn < 15; turn++) {
                 sessions.appendMessage(sessionId, new UserMessage("question " + turn));
@@ -126,7 +143,9 @@ class AtlasResponsesToolLoopTest {
             assertThat(stored.subList(31, 35)).allSatisfy(entry -> assertThat(entry.getMetadata()).doesNotContainKey(OpenAiResponsesChatModel.RESPONSES_OUTPUT_ITEMS_METADATA_KEY));
         }
         finally {
-            database.shutdown();
+            jdbc.update("DELETE FROM AI_SESSION_EVENT WHERE SESSION_ID = ?", SESSION_ID);
+            jdbc.update("DELETE FROM AI_SESSION_INDEX WHERE SESSION_ID = ?", SESSION_ID);
+            jdbc.update("DELETE FROM AI_SESSION WHERE ID = ?", SESSION_ID);
         }
     }
 
@@ -134,8 +153,8 @@ class AtlasResponsesToolLoopTest {
 
         private final List<Integer> historyReadSizes = new ArrayList<>();
 
-        HistoryReadCountingJdbcTemplate(EmbeddedDatabase database) {
-            super(database);
+        HistoryReadCountingJdbcTemplate(DataSource dataSource) {
+            super(dataSource);
         }
 
         @Override

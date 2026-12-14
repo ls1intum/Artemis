@@ -30,7 +30,7 @@ import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.tutorialgroup.service.TutorialGroupService;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance;
 
 @Entity
 @Table(name = "tutorial_group")
@@ -141,12 +141,12 @@ public class TutorialGroup extends DomainObject {
     private ChannelDTO channel;
 
     /**
-     * This field represents the average attendance of this tutorial group
+     * This field represents the average attendance of this tutorial group, not rounded
      * <p>
-     * For more information on how this is calculated check out {@link TutorialGroupService#setAverageAttendance}
+     * For more information on how this is calculated check out {@link TutorialGroupAttendance}
      */
     @Transient
-    private Integer averageAttendance;
+    private Double averageAttendance;
 
     @OneToOne(mappedBy = "tutorialGroup", cascade = CascadeType.REMOVE, orphanRemoval = true)
     @JsonIgnoreProperties(value = "tutorialGroup", allowSetters = true)
@@ -382,11 +382,11 @@ public class TutorialGroup extends DomainObject {
 
     @JsonIgnore(false)
     @JsonProperty
-    public Integer getAverageAttendance() {
+    public Double getAverageAttendance() {
         return averageAttendance;
     }
 
-    public void setAverageAttendance(Integer averageAttendance) {
+    public void setAverageAttendance(Double averageAttendance) {
         this.averageAttendance = averageAttendance;
     }
 

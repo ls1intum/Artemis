@@ -2,7 +2,7 @@
 id: assessment
 title: Assessment and Grading
 sidebar_label: Assessment and Grading
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -52,11 +52,13 @@ points as you apply manual grading instructions.
 
 </Callout>
 
-An assessment lock does not time out. A submission stays with the reviewer who opened it until they submit or
-cancel, and only that reviewer can let it go: the assessment locks page lists the submissions *you* hold, not
-everybody's. What the dashboard gives an instructor is the count, which is enough to notice a queue that has stalled
-and ask whoever is holding it. A complaint is the exception to all of this — a reviewer holds one for 24 hours, and
-the panel names the hour it comes free.
+Assessment locks have no time limit. The assessment locks page lists the submissions you hold, and the dashboard
+shows instructors how many locks are open. An instructor can cancel another reviewer's draft or take it over by
+saving the assessment. If you have the assessment open when this happens, the editor shows a notice and becomes
+read-only. Reload the page to see the current assessment.
+
+Opening an older programming submission link reopens the existing assessment for that correction round. Complaint
+locks last 24 hours, and the complaint panel shows when the lock expires.
 
 Nothing reaches the student until the exercise's assessment due date has passed. Until then marks can be revised
 freely; afterwards the results are published together, and students can
@@ -76,9 +78,13 @@ training material, the queue, and **Start new assessment**, which locks the next
 
 <Image src={exerciseDashboard} alt="Exercise assessment dashboard with the queue and the training material" size={ImageSize.large} caption="A single exercise, as its reviewers see it" />
 
-The dashboard of a [team exercise](/instructor/exercises/team-exercise) has no **Start new assessment** that picks the
-next submission. Its assessments start from the page of a team, which the dashboard links to, see
-[Assess a Team Exercise](/instructor/exercises/team-exercise#assess-a-team-exercise).
+The dashboard of a [team exercise](/instructor/exercises/team-exercise) lists one row per team instead of picking the
+next submission: a tutor sees the teams they are the tutor of, an instructor sees all teams. A team whose assessment has
+started always has a row. A team without one only gets a row once its submission can be assessed, meaning it has
+submitted and its due date, if one is set, has passed. For a programming exercise, manual results must also be allowed,
+and if the exercise builds and tests the submissions after the due date, the build-and-test date has to pass as well. An assessment
+can also be
+started from the page of a team, see [Assess a Team Exercise](/instructor/exercises/team-exercise#assess-a-team-exercise).
 
 ## Structured Assessment Criteria
 

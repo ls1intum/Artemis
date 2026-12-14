@@ -29,4 +29,9 @@ public class AssessmentWebsocketTopics implements WebsocketTopicProvider {
      * New results of the user's own participations, with the feedback the user may see.
      */
     public static final WebsocketUserTopic NEW_RESULTS = WebsocketUserTopic.of("/topic/newResults");
+
+    /**
+     * Tells an assessor that someone else took over the assessment they have open, so that their editor stops accepting changes that the server would refuse.
+     */
+    public static final WebsocketUserTopic ASSESSMENT_LOCK_LOST = WebsocketUserTopic.of("/topic/assessment/lock-lost");
 }

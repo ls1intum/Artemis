@@ -61,10 +61,11 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
@@ -99,10 +100,10 @@ class LocalVCServletServiceTest {
     private AuxiliaryRepositoryService auxiliaryRepositoryService;
 
     @Mock
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Mock
-    private RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository;
+    private StaffGitTokenRepository staffGitTokenRepository;
 
     @Mock
     private ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
@@ -167,10 +168,9 @@ class LocalVCServletServiceTest {
         ReflectionTestUtils.setField(repositoryResolver, "localVCBaseUri", URI.create("http://localhost"));
         // The constructor takes the size limits as primitives, which constructor injection of mocks cannot provide, so the service is built explicitly
         localVCServletService = new LocalVCServletService(authenticationManager, userRepository, programmingExerciseRepository, programmingExerciseBuildConfigRepository,
-                repositoryAccessService, programmingExerciseParticipationService, auxiliaryRepositoryService, Optional.of(vcsAccessLogService),
-                participationVCSAccessTokenRepository, repositoryVCSAccessTokenRepository, authorizationCheckService, rateLimitService, userVcsAccessTokenService,
-                repositoryResolver, accessLogRecorder, buildAgentAuthenticationService, passwordAuthenticationNoticeService, buildAgentNetworkPolicy,
-                mock(LocalVCAgentTokenService.class), 20, 50);
+                repositoryAccessService, programmingExerciseParticipationService, auxiliaryRepositoryService, Optional.of(vcsAccessLogService), studentGitTokenRepository,
+                staffGitTokenRepository, authorizationCheckService, rateLimitService, userVcsAccessTokenService, repositoryResolver, accessLogRecorder,
+                buildAgentAuthenticationService, passwordAuthenticationNoticeService, buildAgentNetworkPolicy, mock(LocalVCAgentTokenService.class), 20, 50);
     }
 
     @Test
@@ -231,6 +231,60 @@ class LocalVCServletServiceTest {
                 RepositoryActionType.WRITE);
 
         verify(vcsAccessLogService).saveAccessLog(eq(testUser), eq(5L), eq(RepositoryActionType.PUSH_FAIL), eq(AuthenticationMechanism.PASSWORD), eq(""), any());
+    }
+
+    @Test
+    void saveFailedAccessVcsAccessLog_forTheTestsRepository_isWrittenForTheExerciseAndNotForTheSolutionParticipation() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn("GET");
+        var target = new AccessLogTarget.OfStaffRepository(testExercise.getId(), RepositoryType.TESTS, null, null);
+        when(accessLogRecorder.staffRepositoryTargetOf(testExercise.getId(), "tests")).thenReturn(Optional.of(target));
+        when(accessLogRecorder.resolveAuthenticationMechanismFromSessionOrRequest(any(), eq(testUser), eq(testRepositoryUri))).thenReturn(AuthenticationMechanism.PASSWORD);
+
+        localVCServletService.saveFailedAccessVcsAccessLog(new AuthenticationContext.Request(request), "tests", testExercise.getId(), testRepositoryUri, testUser,
+                RepositoryActionType.READ);
+
+        verify(vcsAccessLogService).saveStaffRepositoryAccessLog(eq(testUser), eq(target), eq(RepositoryActionType.CLONE_FAIL), eq(AuthenticationMechanism.PASSWORD), eq(""),
+                any());
+        verify(vcsAccessLogService, never()).saveAccessLog(any(), anyLong(), any(), any(), anyString(), any());
+        // no participation is looked up for it: that was the solution participation, whose log the entry used to end up in
+        verifyNoInteractions(programmingExerciseParticipationService);
+    }
+
+    @Test
+    void saveFailedAccessVcsAccessLog_forAStudentWhoseLoginIsTheNameOfAnAuxiliaryRepository_isWrittenForTheParticipation() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn("GET");
+        when(accessLogRecorder.resolveAuthenticationMechanismFromSessionOrRequest(any(), eq(testUser), eq(testRepositoryUri))).thenReturn(AuthenticationMechanism.PASSWORD);
+        var participation = new ProgrammingExerciseStudentParticipation();
+        participation.setId(5L);
+        when(programmingExerciseParticipationService.fetchParticipationByRepository(anyString(), anyString(), anyLong())).thenReturn(participation);
+
+        localVCServletService.saveFailedAccessVcsAccessLog(new AuthenticationContext.Request(request), "extras", testExercise.getId(), testRepositoryUri, testUser,
+                RepositoryActionType.READ);
+
+        // the participation of the student comes first, as for a request that is accepted
+        verify(vcsAccessLogService).saveAccessLog(eq(testUser), eq(5L), eq(RepositoryActionType.CLONE_FAIL), eq(AuthenticationMechanism.PASSWORD), eq(""), any());
+        verify(accessLogRecorder, never()).staffRepositoryTargetOf(anyLong(), anyString());
+        verify(vcsAccessLogService, never()).saveStaffRepositoryAccessLog(any(), any(), any(), any(), anyString(), any());
+    }
+
+    @Test
+    void saveFailedAccessVcsAccessLog_forAnAuxiliaryRepository_isWrittenForTheExerciseAndNotForTheSolutionParticipation() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getMethod()).thenReturn("GET");
+        var target = new AccessLogTarget.OfStaffRepository(testExercise.getId(), RepositoryType.AUXILIARY, 9L, "extras");
+        when(programmingExerciseParticipationService.fetchParticipationByRepository(anyString(), anyString(), anyLong()))
+                .thenThrow(new EntityNotFoundException("participation", 1L));
+        when(accessLogRecorder.staffRepositoryTargetOf(testExercise.getId(), "extras")).thenReturn(Optional.of(target));
+        when(accessLogRecorder.resolveAuthenticationMechanismFromSessionOrRequest(any(), eq(testUser), eq(testRepositoryUri))).thenReturn(AuthenticationMechanism.PASSWORD);
+
+        localVCServletService.saveFailedAccessVcsAccessLog(new AuthenticationContext.Request(request), "extras", testExercise.getId(), testRepositoryUri, testUser,
+                RepositoryActionType.WRITE);
+
+        verify(vcsAccessLogService).saveStaffRepositoryAccessLog(eq(testUser), eq(target), eq(RepositoryActionType.PUSH_FAIL), eq(AuthenticationMechanism.PASSWORD), eq(""), any());
+        verify(vcsAccessLogService, never()).saveAccessLog(any(), anyLong(), any(), any(), anyString(), any());
+        verify(programmingExerciseParticipationService, never()).findSolutionParticipationByProgrammingExerciseId(anyLong());
     }
 
     @Test
@@ -330,14 +384,14 @@ class LocalVCServletServiceTest {
     }
 
     @Nested
-    class ParticipationVcsAccessTokenAuthentication {
+    class StudentGitTokenAuthentication {
 
         private static final long TEAM_PARTICIPATION_ID = 7L;
 
         private static final long PRACTICE_PARTICIPATION_ID = 5L;
 
         private GitRepositoryAccessDTO exerciseOfMode(ExerciseMode mode) {
-            return new GitRepositoryAccessDTO(testExercise.getId(), 1L, mode, null, null, null, null, null, null, null, null);
+            return new GitRepositoryAccessDTO(testExercise.getId(), 1L, null, mode, null, null, null, null, null, null, null, null);
         }
 
         private ProgrammingExerciseStudentParticipation participation(long id, boolean practiceMode) {
@@ -348,8 +402,8 @@ class LocalVCServletServiceTest {
         }
 
         private boolean authenticate(String providedToken, GitRepositoryAccessDTO exercise, Supplier<ProgrammingExerciseParticipation> requestedParticipation) throws Exception {
-            Method method = LocalVCServletService.class.getDeclaredMethod("tryAuthenticationWithParticipationVCSAccessToken", User.class, String.class,
-                    GitRepositoryAccessDTO.class, Supplier.class);
+            Method method = LocalVCServletService.class.getDeclaredMethod("tryAuthenticationWithStudentGitToken", User.class, String.class, GitRepositoryAccessDTO.class,
+                    Supplier.class);
             method.setAccessible(true);
             return (boolean) method.invoke(localVCServletService, testUser, providedToken, exercise, requestedParticipation);
         }
@@ -359,7 +413,7 @@ class LocalVCServletServiceTest {
             String token = vcsAccessToken('t');
             when(programmingExerciseParticipationService.findTeamParticipationByExerciseAndUser(testExercise.getId(), testUser))
                     .thenReturn(Optional.of(participation(TEAM_PARTICIPATION_ID, false)));
-            when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), TEAM_PARTICIPATION_ID)).thenReturn(Optional.of(token));
+            when(studentGitTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), TEAM_PARTICIPATION_ID)).thenReturn(Optional.of(token));
 
             assertThat(authenticate(token, exerciseOfMode(ExerciseMode.TEAM), () -> participation(TEAM_PARTICIPATION_ID, false))).isTrue();
         }
@@ -368,7 +422,7 @@ class LocalVCServletServiceTest {
         void practiceRepositoryOfATeamExercise_acceptsOnlyTheTokenOfThePracticeParticipation() throws Exception {
             String practiceToken = vcsAccessToken('p');
             String teamToken = vcsAccessToken('t');
-            when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), PRACTICE_PARTICIPATION_ID)).thenReturn(Optional.of(practiceToken));
+            when(studentGitTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), PRACTICE_PARTICIPATION_ID)).thenReturn(Optional.of(practiceToken));
             Supplier<ProgrammingExerciseParticipation> practiceRepository = () -> participation(PRACTICE_PARTICIPATION_ID, true);
 
             assertThat(authenticate(practiceToken, exerciseOfMode(ExerciseMode.TEAM), practiceRepository)).isTrue();
@@ -381,7 +435,7 @@ class LocalVCServletServiceTest {
         @Test
         void individualRepository_acceptsTheTokenOfTheRequestedParticipation() throws Exception {
             String token = vcsAccessToken('i');
-            when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), 3L)).thenReturn(Optional.of(token));
+            when(studentGitTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), 3L)).thenReturn(Optional.of(token));
 
             assertThat(authenticate(token, exerciseOfMode(ExerciseMode.INDIVIDUAL), () -> participation(3L, false))).isTrue();
             assertThat(authenticate(vcsAccessToken('x'), exerciseOfMode(ExerciseMode.INDIVIDUAL), () -> participation(3L, false))).isFalse();
@@ -399,7 +453,7 @@ class LocalVCServletServiceTest {
         void aPasswordIsNotLookedUpAsAToken() throws Exception {
             assertThat(authenticate("a-password", exerciseOfMode(ExerciseMode.TEAM), () -> participation(TEAM_PARTICIPATION_ID, false))).isFalse();
 
-            verifyNoInteractions(participationVCSAccessTokenRepository, programmingExerciseParticipationService);
+            verifyNoInteractions(studentGitTokenRepository, programmingExerciseParticipationService);
         }
     }
 

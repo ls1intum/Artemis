@@ -130,7 +130,7 @@ class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependen
     private PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository;
 
     @Test
-    void seedsATestExamThatStaysOpenForAYear() throws Exception {
+    void seedsAPracticeExamThatStaysOpenForAYear() throws Exception {
         seed();
         Exam exam = demoExamWithExercises();
         ZonedDateTime now = ZonedDateTime.now();
@@ -235,7 +235,7 @@ class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependen
     }
 
     @Test
-    void demoStudentCanStartTheTestExam() throws Exception {
+    void demoStudentCanStartThePracticeExam() throws Exception {
         seed();
         long courseId = demoCourse().getId();
         Exam exam = demoExamWithExercises();

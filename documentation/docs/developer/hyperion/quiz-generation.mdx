@@ -2,7 +2,7 @@
 id: quiz-generation
 title: 'Quiz Question Generation & Refinement'
 sidebar_label: 'Quiz Question Generation & Refinement'
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -151,6 +151,10 @@ The `student_practice_enabled` column on `hyperion_course_settings` defaults to 
 route use the course's `available-tabs` response, and Atlas checks the opt-in on every student practice request.
 The platform Smart Quizzes toggle gates both staff and student routes. Saving student access operates independently
 of pool generation and keeps practice sessions intact. See [the instructor workflow](/instructor/exercises/quiz-exercise#open-smart-quizzes-for-student-practice).
+
+Before the first build, **Set up Smart Quizzes** opts the course into overnight generation and student practice through
+their existing instructor endpoints, then starts the manual build. The setup page uses the saved build plan and counts
+distinct included lecture units. An empty pool with previous build history retains its ordinary build controls.
 
 ### Pool Page
 

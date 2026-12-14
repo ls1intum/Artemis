@@ -10,7 +10,13 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { faChalkboardTeacher, faFileImport, faFilter, faPencilAlt, faPlus, faPuzzlePiece, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faChalkboardTeacher } from '@fortawesome/free-solid-svg-icons/faChalkboardTeacher';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
+import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faPuzzlePiece } from '@fortawesome/free-solid-svg-icons/faPuzzlePiece';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { LectureImportComponent } from 'app/lecture/manage/lecture-import/lecture-import.component';
 import { Subject, from } from 'rxjs';
 import { DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
@@ -33,7 +39,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiEmptyStateDocumentationDirective } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
 import { TumAetUiTableDirective, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
@@ -70,7 +76,9 @@ export enum LectureDateFilter {
         PdfDropZoneComponent,
         PdfUploadTargetDialogComponent,
         ArtemisTranslatePipe,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
+        TumAetUiEmptyStateDocumentationDirective,
     ],
 })
 export class LectureComponent implements OnInit, OnDestroy {

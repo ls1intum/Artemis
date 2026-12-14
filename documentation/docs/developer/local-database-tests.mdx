@@ -52,11 +52,3 @@ MySQL support is deprecated and removed in Artemis 11 (see [Planned removals in 
 ```bash
 ./gradlew testMysql -x webapp
 ```
-
-### H2 Tests (in-memory, no Docker needed)
-
-For quick local iteration without Docker, you can run tests against H2. Note that H2 may not catch all Postgres-specific issues.
-
-```bash
-./gradlew test -x webapp -Dzonky.test.database.type=H2
-```

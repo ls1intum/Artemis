@@ -56,21 +56,21 @@
         [model]="manageStudentsMenuActions()"
         label="artemisApp.examManagement.examStudents.menu.manageStudents"
         [buttonIcon]="faUserPen"
-        [disabled]="isTestExam()"
+        [disabled]="isPracticeExam()"
         severity="secondary"
     />
     <jhi-exam-students-menu-button
         [model]="examLogisticsMenuActions()"
         label="artemisApp.examManagement.examStudents.menu.examLogistics"
         [buttonIcon]="faThLarge"
-        [disabled]="isTestExam() || !hasRegisteredUsers()"
+        [disabled]="isPracticeExam() || !hasRegisteredUsers()"
         severity="secondary"
     />
     <jhi-exam-students-menu-button
         [model]="studentExamsMenuActions()"
         label="artemisApp.examManagement.examStudents.menu.manageStudentExams"
         [buttonIcon]="faFilePen"
-        [disabled]="isTestExam() || hasExamStarted() || !hasRegisteredUsers()"
+        [disabled]="isPracticeExam() || hasExamStarted() || !hasRegisteredUsers()"
         severity="secondary"
     />
     @if (hasRegisteredUsers()) {
@@ -80,13 +80,13 @@
             tumAetUiButton
             size="small"
             variant="outlined"
-            [severity]="isTestExam() ? 'info' : examPreparationsComplete() ? 'success' : 'warn'"
+            [severity]="isPracticeExam() ? 'info' : examPreparationsComplete() ? 'success' : 'warn'"
             [tumAetUiPopoverTrigger]="individualExamsStatusPopover"
             [tumAetUiTooltip]="'artemisApp.studentExams.individualExamsStatus' | artemisTranslate"
             tumAetUiTooltipPlacement="bottom"
             [attr.aria-label]="'artemisApp.studentExams.individualExamsStatus' | artemisTranslate"
         >
-            @if (isTestExam()) {
+            @if (isPracticeExam()) {
                 <fa-icon [icon]="faCircleInfo" />
             } @else if (examPreparationsComplete()) {
                 <fa-icon [icon]="faCheck" />
@@ -97,8 +97,8 @@
         <tumaet-ui-popover #individualExamsStatusPopover [ariaLabel]="'artemisApp.studentExams.individualExamsStatus' | artemisTranslate" placement="bottom">
             <div class="flex w-96 max-w-full flex-col gap-6">
                 <h6 class="my-0" jhiTranslate="artemisApp.studentExams.individualExamsStatus"></h6>
-                <jhi-student-exam-status [isTestExam]="isTestExam()" [hasStudentsWithoutExam]="isMissingIndividualExams()" />
-                @if (!isTestExam() && !isMissingIndividualExams()) {
+                <jhi-student-exam-status [isPracticeExam]="isPracticeExam()" [hasStudentsWithoutExam]="isMissingIndividualExams()" />
+                @if (!isPracticeExam() && !isMissingIndividualExams()) {
                     <div class="flex flex-col gap-2">
                         @if (isAllExercisesPrepared()) {
                             <tumaet-ui-tag class="w-full" severity="success">
@@ -173,7 +173,7 @@
             [attr.aria-label]="'artemisApp.exam.examUsers.changeLocationButton' | artemisTranslate"
             data-testid="reseat-student-button"
             (click)="reseatingDialog.openDialog(toExamUserForReseating(examUser))"
-            [disabled]="isTestExam()"
+            [disabled]="isPracticeExam()"
         >
             <fa-icon [icon]="faChair" />
         </button>
@@ -214,7 +214,7 @@
             size="small"
             [tumAetUiTooltip]="'artemisApp.examManagement.examStudents.table.remove' | artemisTranslate"
             [attr.aria-label]="'artemisApp.examManagement.examStudents.table.remove' | artemisTranslate"
-            [disabled]="isTestExam()"
+            [disabled]="isPracticeExam()"
             (click)="openRemoveStudentDialog(examUser)"
         >
             <fa-icon [icon]="faUserMinus" />
@@ -329,8 +329,8 @@
     @let se = toStudentExam(cell.data);
     <span data-testid="table-cell" [attr.data-column]="cell.col.field" class="block">
         @if (se) {
-            @if (isTestExam()) {
-                <jhi-test-exam-working-time [studentExam]="se" />
+            @if (isPracticeExam()) {
+                <jhi-practice-exam-working-time [studentExam]="se" />
             } @else {
                 <jhi-student-exam-working-time [studentExam]="se" />
             }

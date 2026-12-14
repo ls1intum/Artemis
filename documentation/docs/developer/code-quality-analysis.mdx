@@ -12,8 +12,8 @@ Artemis enforces code quality in CI and publishes its code quality ratings throu
 
 **The enforcing checks are the ones in this repository.** A pull request cannot merge until
 `ci-quality.yml` and `ci-test.yml` are green, and between them they run Spotless, Checkstyle,
-Modernizer, the ArchUnit architecture rules, the dependency-family guard, ESLint with the custom
-rules in `config/eslint/rules/`, Prettier, Stylelint, the TypeScript compiler, the Playwright lint and type-check,
+Modernizer, the ArchUnit architecture rules, the dependency-family guard, Oxlint and ESLint with the custom
+rules in `config/eslint/rules/`, Prettier, Stylelint, the TypeScript compiler with the Angular signal checks, the Playwright lint and type-check,
 the large-class and complex-bean ceilings in `supporting_scripts/analyze_java_files.py`, the
 over-fetch detector in `supporting_scripts/find_slow_queries.py`, and the per-module coverage floors
 in `gradle/jacoco.gradle`. This is where a quality problem actually stops you.

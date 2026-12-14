@@ -83,8 +83,9 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 
 ### Everywhere
 
-- Remove unreachable code, even when its only user is its own test. Required checks run on every
-  PR: `python3 supporting_scripts/check_dead_code.py` and `pnpm run dead-code:client`.
+- Remove unreachable code, even when its only user is its own test. The server check,
+  `python3 supporting_scripts/check_dead_code.py`, runs on every PR. The client check,
+  `pnpm run dead-code:client`, skips a PR that changes only Markdown and documentation.
   [dead code](documentation/docs/developer/guidelines/dead-code.mdx)
 - Write new scripts for builds, CI and repository tooling in TypeScript or JavaScript (`.mjs`, run by Node) with a test
   beside them, not in Python; a workflow step calls a few commands directly and otherwise calls a script. Port an existing
@@ -149,6 +150,6 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   all remaining tasks, required approvals, resolved threads, passing checks and mergeability are verified.
   If metadata permissions or release context are missing, report the gap and request maintainer help.
 - PR titles use a backticked module followed by a colon, e.g. `` `Development`: Improve documentation ``.
-  Allowed modules and the exact pattern are in `.github/workflows/validate-pr-title.yml`.
+  Allowed modules and the exact pattern are in the `pr-title` job of `.github/workflows/ci.yml`.
   Do not infer the format from squash-merge subjects, which omit the backticks.
 - Commit subjects are concise and imperative, without backticks; wrap bodies near 72 characters.

@@ -405,8 +405,8 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
         assertThat(tutorialGroupUsageStatisticsApi.orElseThrow().countTutorialGroups(Set.of(otherCourse.getId()))).isZero();
     }
 
-    private Exam saveExam(Course course, String title, boolean testExam) {
-        Exam exam = testExam ? examUtilService.addTestExam(course) : examUtilService.addExam(course);
+    private Exam saveExam(Course course, String title, boolean practiceExam) {
+        Exam exam = practiceExam ? examUtilService.addPracticeExam(course) : examUtilService.addExam(course);
         exam.setTitle(title);
         return examRepository.save(exam);
     }
@@ -524,7 +524,7 @@ class PublicUsageStatisticsTest extends AbstractSpringIntegrationIndependentTest
     }
 
     @Test
-    void realExams_areCountedWithoutTestExamsAndWithoutTestOrMockTitles() {
+    void realExams_areCountedWithoutPracticeExamsAndWithoutTestOrMockTitles() {
         assertThat(examUsageStatisticsApi).as("exams are enabled in the test setup").isPresent();
         Course course = createCourseStartingNow(TEST_PREFIX + "r", MIN_STUDENTS);
         Course otherCourse = createCourseStartingNow(TEST_PREFIX + "s", MIN_STUDENTS);

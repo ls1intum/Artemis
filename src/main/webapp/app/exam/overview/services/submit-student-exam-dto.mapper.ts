@@ -22,7 +22,7 @@ import { ShortAnswerSubmittedAnswerFromLiveClient, ShortAnswerSubmittedAnswerFro
  *
  * These interfaces mirror the server-side {@code SubmitStudentExamDTO} record hierarchy. They intentionally carry only
  * the student exam id and the last-second submission changes; ownership, exam/course validation, the submitted flag and
- * the test-run/test-exam gating are all re-derived server-side from the persisted student exam. The polymorphic
+ * the test-run/practice-exam gating are all re-derived server-side from the persisted student exam. The polymorphic
  * discriminators ({@code submissionExerciseType}, and {@code type} for quiz answers) match the entity annotations so the
  * body binds to the server DTO exactly as a full-entity body used to.
  */

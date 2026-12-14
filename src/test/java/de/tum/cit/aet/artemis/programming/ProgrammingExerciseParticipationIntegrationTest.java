@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -239,6 +240,28 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
             assertThat(results).hasSize(1);
             var requestedResult = results.iterator().next();
             assertThat(requestedResult.getFeedbacks()).noneMatch(Feedback::isInvisible);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void participationEndpointsCarryTheGradingInstructionsOnlyForTheTeachingStaff() throws Exception {
+        programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
+        programmingExercise.setGradingInstructions("Rubric for assessors");
+        programmingExerciseRepository.save(programmingExercise);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        long participationId = result.getSubmission().getParticipation().getId();
+        List<String> paths = List.of("/student-participation-with-latest-result-and-feedbacks", "/student-participation-with-all-results",
+                "/latest-result-with-feedbacks?withSubmission=true");
+
+        for (String path : paths) {
+            String body = request.get(participationsBaseUrl + participationId + path, HttpStatus.OK, String.class);
+            assertThat(body).as(path).contains("\"exercise\"").doesNotContain("Rubric for assessors").doesNotContain("testRepositoryUri");
+        }
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor1");
+        for (String path : paths) {
+            assertThat(request.get(participationsBaseUrl + participationId + path, HttpStatus.OK, String.class)).as(path).contains("Rubric for assessors");
         }
     }
 
@@ -2044,6 +2067,33 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         request.put("/api/programming/programming-exercise-participations/" + participation.getId() + "/reset-repository", null, HttpStatus.OK);
 
         verify(localCITriggerService).triggerBuild(any(ProgrammingExerciseParticipation.class), eq(true));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void checkResetRepository_courseEndOverridesIndividualExtension() throws Exception {
+        startProgrammingExerciseWithRepositories();
+        var now = ZonedDateTime.now();
+        programmingExercise.setDueDate(now.minusHours(2));
+        programmingExerciseRepository.save(programmingExercise);
+        var participation = createParticipationWithRepository(TEST_PREFIX + "student1");
+        participation.setIndividualDueDate(now.plusDays(1));
+        studentParticipationRepository.save(participation);
+        var course = programmingExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
+        course.setEndDate(now.minusHours(1));
+        courseRepository.save(course);
+        String url = "/api/programming/programming-exercise-participations/" + participation.getId() + "/reset-repository";
+
+        request.put(url, null, HttpStatus.FORBIDDEN);
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        request.put(url, null, HttpStatus.FORBIDDEN);
+        verify(localCITriggerService, never()).triggerBuild(any(ProgrammingExerciseParticipation.class), eq(true));
+
+        course.setEndDate(now.plusDays(2));
+        courseRepository.save(course);
+        userUtilService.changeUser(TEST_PREFIX + "student1");
+        doNothing().when(localCITriggerService).triggerBuild(any(ProgrammingExerciseParticipation.class), eq(true));
+        request.put(url, null, HttpStatus.OK);
     }
 
     /**

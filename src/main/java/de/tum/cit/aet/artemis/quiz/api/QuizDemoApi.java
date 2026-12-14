@@ -41,9 +41,9 @@ public class QuizDemoApi implements AbstractApi {
     }
 
     /**
-     * Creates the quiz of the demo test exam, see {@link QuizDemoService#createDemoExamExercise(ExerciseGroup)}.
+     * Creates the quiz of the demo practice exam, see {@link QuizDemoService#createDemoExamExercise(ExerciseGroup)}.
      *
-     * @param exerciseGroup the exercise group of the demo test exam the quiz belongs to.
+     * @param exerciseGroup the exercise group of the demo practice exam the quiz belongs to.
      * @return the created quiz.
      */
     public QuizExercise createDemoExamExercise(ExerciseGroup exerciseGroup) {

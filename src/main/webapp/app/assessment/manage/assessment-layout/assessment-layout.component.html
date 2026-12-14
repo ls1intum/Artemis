@@ -16,6 +16,7 @@
     [result]="result()"
     [correctionRound]="correctionRound()"
     [isProgrammingExercise]="isProgrammingExercise()"
+    [lockLost]="lockLost()"
     (save)="save.emit()"
     (onSubmit)="onSubmit.emit()"
     (onCancel)="onCancel.emit()"
@@ -34,7 +35,7 @@
 }
 <ng-content />
 @if (submission() && showAssessmentNote()) {
-    <jhi-assessment-note [assessmentNote]="result()?.assessmentNote" (onAssessmentNoteChange)="setAssessmentNoteForResult($event)" />
+    <jhi-assessment-note [readOnly]="lockLost()" [assessmentNote]="result()?.assessmentNote" (onAssessmentNoteChange)="setAssessmentNoteForResult($event)" />
 }
 @if (complaint && showComplaintSection()) {
     <jhi-complaints-for-tutor-form

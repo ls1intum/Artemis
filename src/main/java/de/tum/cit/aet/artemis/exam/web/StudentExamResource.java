@@ -231,7 +231,7 @@ public class StudentExamResource {
     /**
      * POST /courses/{courseId}/exams/{examId}/student-exams/submit : Submits the student exam
      * Updates all submissions and marks student exam as submitted. Only the student exam id and the last-second
-     * submission changes are read from the body; ownership, exam/course validation and the test-run/test-exam gating
+     * submission changes are read from the body; ownership, exam/course validation and the test-run/practice-exam gating
      * are derived from the authoritative student exam loaded from the database.
      *
      * @param courseId              the course to which the student exams belong to
@@ -255,7 +255,7 @@ public class StudentExamResource {
         String currentUserLogin = userRepository.getCurrentUserLogin();
 
         // 1. DB Call: read the authoritative student exam; all downstream truth (ownership, exam/course, submitted
-        // flag, test-run/test-exam gating) comes from this DB entity, not from the client body.
+        // flag, test-run/practice-exam gating) comes from this DB entity, not from the client body.
         StudentExam existingStudentExam = studentExamRepository.findByIdWithExercisesElseThrow(studentExamFromClient.id());
         // Ownership is checked against the persisted owner instead of a client-supplied user field. This is the
         // behavior-equivalent replacement for the previous anti-manipulation gate and closes the latent hole where the
@@ -295,7 +295,7 @@ public class StudentExamResource {
 
     /**
      * POST /courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/request-feedback : Request Athena AI
-     * feedback for all text and modeling exercises in the given submitted test exam or instructor test run.
+     * feedback for all text and modeling exercises in the given submitted practice exam or instructor test run.
      *
      * @param courseId      the course to which the exam belongs
      * @param examId        the exam to which the student exam belongs
@@ -321,7 +321,7 @@ public class StudentExamResource {
 
     /**
      * GET /courses/{courseId}/exams/{examId}/student-exams/{studentExamId}/athena-feedback-usage : Return how many
-     * Athena AI feedback requests the current user has already used for this test exam (or test run) and the
+     * Athena AI feedback requests the current user has already used for this practice exam (or test run) and the
      * configured cap.
      *
      * @param courseId      the course to which the exam belongs
@@ -362,7 +362,7 @@ public class StudentExamResource {
     }
 
     /**
-     * Ensures that the owner of a student attempt (a real exam or a test exam, not a test run) is still a student of the course.
+     * Ensures that the owner of a student attempt (a real exam or a practice exam, not a test run) is still a student of the course.
      *
      * @param studentExam the student exam the request targets
      * @param currentUser the current user
@@ -388,7 +388,7 @@ public class StudentExamResource {
         User user = userRepository.getUserWithAuthorities();
         studentExamAccessService.checkCourseAccessForStudentElseThrow(courseId, user);
 
-        List<StudentExam> studentExamList = studentExamRepository.findStudentExamsForTestExamsByUserIdAndCourseId(user.getId(), courseId);
+        List<StudentExam> studentExamList = studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndCourseId(user.getId(), courseId);
         List<StudentExamDTO> studentExamDTOs = studentExamList.stream().map(StudentExamDTO::withExam).toList();
 
         return ResponseEntity.ok(studentExamDTOs);
@@ -443,7 +443,7 @@ public class StudentExamResource {
         examService.fetchParticipationsSubmissionsAndResultsForExam(studentExam, ExamReadAudience.STUDENT);
 
         log.info("getStudentExamForSummary done in {}ms for {} exercises for user {}", System.currentTimeMillis() - start, studentExam.getExercises().size(), user.getLogin());
-        // Only a test exam or test run summary offers the AI feedback request - the client hides the button for anything else and
+        // Only a practice exam or test run summary offers the AI feedback request - the client hides the button for anything else and
         // StudentExamAthenaFeedbackService rejects it - so a real exam attempt does not read the (lazy) Athena configuration.
         // A test run is an attempt on a real exam, so it has to be named here separately rather than covered by the exam mode.
         if (!studentExam.getExam().getExamMode().isReal() || studentExam.isTestRun()) {
@@ -511,9 +511,15 @@ public class StudentExamResource {
         if (history.isEmpty()) {
             throw new EntityNotFoundException("StudentExam", studentExam.getId());
         }
-        var examLiveEvents = history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
-        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
         var deadline = history.getFirst().individualEndDate();
+        // The history carries the working time as of its own query. An attempt that it reports as running is not withheld, so that the answer and the deadline it
+        // returns agree when the working time was extended after the attempt was loaded.
+        Integer gracePeriod = studentExam.getExam().getGracePeriod();
+        boolean runningInHistory = deadline != null && !ZonedDateTime.now().isAfter(deadline.plusSeconds(gracePeriod == null ? 0 : gracePeriod));
+        // The events repeat content of the exam, such as changed problem statements, so they follow the conduction: none while the content is withheld.
+        var examLiveEvents = studentExam.isContentWithheldUntilSummary() && !runningInHistory ? List.<ExamLiveEventBaseDTO>of()
+                : history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
+        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
         if (deadline != null) {
             response.header("X-Artemis-Individual-End", deadline.toInstant().toString());
         }

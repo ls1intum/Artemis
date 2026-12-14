@@ -44,7 +44,8 @@ public interface FaqRepository extends ArtemisJpaRepository<Faq, Long> {
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.communication.dto.FaqImportCandidateDTO(f.id, f.questionTitle, f.questionAnswer, f.faqState, c.id, c.title, c.semester)
-            FROM Faq f JOIN f.course c
+            FROM Faq f
+                JOIN f.course c
             WHERE c.id <> :targetCourseId
                 AND (:isAdmin = TRUE OR EXISTS (
                     SELECT ucr FROM UserCourseRole ucr

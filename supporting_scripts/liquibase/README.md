@@ -57,6 +57,30 @@ It uses disposable containers on ports 15900 and 15901. It verifies that every c
 one session, that the messages keep the order of the old sequence and their text, that system and tool rows are left behind and that
 the old table is not touched. The Liquibase workflow runs it on both supported databases.
 
+The migration that makes the registration of a student for an exam unique has a populated-data regression test too:
+
+```bash
+python3 test_exam_user_unique_migration.py
+```
+
+It uses disposable containers on ports 16400 and 16401. It verifies that, of the duplicate registrations of a student, the one with the
+most attendance data survives (a signed or fully checked one before one with some checks or an actual seat, before one with only a
+photo, before one with a planned seat, and otherwise the oldest), that other students, other exams and registrations without a student are untouched,
+and that a new duplicate is refused. The Liquibase workflow runs it on both supported databases.
+
+The migration that limits a quiz participation to one open submission has a populated-data regression test as well. The migration is
+PostgreSQL only, so the test is too. It is written in JavaScript and needs Node and Docker:
+
+```bash
+node quiz-open-submission-unique-migration.test.mjs
+```
+
+It uses disposable containers on ports 16500 and 16510. It verifies that, of the open quiz submissions of a participation,
+the oldest stays and the empty duplicates are deleted, that a duplicate that holds an answer, a result or a version is kept and marked
+as submitted so that no data is lost, that submitted attempts, other submission types, submissions without a participation and
+participations that are not duplicated are untouched, that a second open submission is refused afterwards, and that an index that cannot be
+created undoes the cleanup as well. The Liquibase workflow runs it on both entries of its matrix, and on MySQL it does nothing.
+
 ## Cutting a baseline
 
 ```bash

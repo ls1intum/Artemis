@@ -1,21 +1,19 @@
-import {
-    faAnglesRight,
-    faArrowDown,
-    faCheck,
-    faChevronDown,
-    faCircleInfo,
-    faCircleNotch,
-    faCompress,
-    faCopy,
-    faExpand,
-    faLink,
-    faMagnifyingGlass,
-    faPaperPlane,
-    faPenToSquare,
-    faThumbsDown,
-    faThumbsUp,
-    faXmark,
-} from '@fortawesome/free-solid-svg-icons';
+import { faAnglesRight } from '@fortawesome/free-solid-svg-icons/faAnglesRight';
+import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faCompress } from '@fortawesome/free-solid-svg-icons/faCompress';
+import { faCopy } from '@fortawesome/free-solid-svg-icons/faCopy';
+import { faExpand } from '@fortawesome/free-solid-svg-icons/faExpand';
+import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
+import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons/faMagnifyingGlass';
+import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
+import { faPenToSquare } from '@fortawesome/free-solid-svg-icons/faPenToSquare';
+import { faThumbsDown } from '@fortawesome/free-solid-svg-icons/faThumbsDown';
+import { faThumbsUp } from '@fortawesome/free-solid-svg-icons/faThumbsUp';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -101,6 +99,10 @@ const COPY_FEEDBACK_DURATION_MS = 1500;
 const PLACEHOLDER_CYCLE_INTERVAL_MS = 5000;
 const PLACEHOLDER_FADE_DURATION_MS = 300;
 
+// Focus outside the chat that the opening chat leaves alone: a tab list, and an editor (Monaco's input is a textbox, the
+// message editor is contenteditable)
+const KEEPS_FOCUS_ON_OPEN = '[role="tablist"], [role="textbox"], input, textarea, [contenteditable]:not([contenteditable="false"])';
+
 // Interval (in ms) for client-side streamed draft reveal.
 const LIVE_DRAFT_ANIMATION_TICK_MS = 50;
 const LIVE_DRAFT_CATCH_UP_MS = 400;
@@ -160,6 +162,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     private readonly clipboard = inject(Clipboard);
     private readonly onboardingService = inject(IrisOnboardingService);
     private readonly irisChatHttpService = inject(IrisChatHttpService);
+    private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
     private readonly reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     protected readonly reducedMotion = signal(this.reducedMotionQuery?.matches ?? false);
@@ -435,6 +438,10 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     readonly isFocused = signal(false);
     private cycleIntervalId: ReturnType<typeof setInterval> | undefined;
     private cycleFadeTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    private focusAfterAcceptanceTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    // Set when a dialog covered the chat as it opened, so the input still gets the focus once the welcome dialog closes
+    private openingFocusKeptByDialog = false;
+    private focusAfterOnboardingTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
     readonly currentPlaceholder = computed(() => {
         const labels = this.interpolatedLabels();
@@ -623,7 +630,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
                 } else if (this.isScrolledToBottom() && !this.isSuggestionAnimating()) {
                     this.scrollToBottom('smooth');
                 }
-                const timeoutId = setTimeout(() => this.focusChatInput(), 10);
+                const timeoutId = setTimeout(() => this.focusChatInput('update'), 10);
                 onCleanup(() => clearTimeout(timeoutId));
             }
             // Track new messages for animation (compare against previous IDs, not current).
@@ -694,8 +701,10 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         });
 
         // Focus on message textarea after initialization
-        const focusTimeoutId = setTimeout(() => this.focusChatInput(), 150);
+        const focusTimeoutId = setTimeout(() => this.focusChatInput('open'), 150);
         this.destroyRef.onDestroy(() => clearTimeout(focusTimeoutId));
+        this.destroyRef.onDestroy(() => clearTimeout(this.focusAfterAcceptanceTimeoutId));
+        this.destroyRef.onDestroy(() => clearTimeout(this.focusAfterOnboardingTimeoutId));
         this.destroyRef.onDestroy(() => this.resetLiveAssistantDraftState());
         this.destroyRef.onDestroy(() => {
             if (this.draftSwapScrollRafId !== undefined) {
@@ -789,7 +798,10 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             untracked(() => {
                 const shouldShowOnboarding = () =>
                     this.initialLoadComplete() && this.layout() === 'client' && this.isEmptyState() && !this.error() && this.active() && this.isAIEnabled();
-                void this.onboardingService.showOnboardingIfNeeded(shouldShowOnboarding).catch(() => undefined);
+                void this.onboardingService
+                    .showOnboardingIfNeeded(shouldShowOnboarding)
+                    .catch(() => undefined)
+                    .then(() => this.focusAfterOnboarding());
             });
         });
     }
@@ -846,16 +858,48 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     }
 
     private focusInputAfterAcceptance() {
-        setTimeout(() => this.focusChatInput(), 150);
+        // Only scheduled as the chat opens, for a user who already accepted
+        this.focusAfterAcceptanceTimeoutId = setTimeout(() => this.focusChatInput('open'), 150);
     }
 
-    private focusChatInput(): void {
+    /**
+     * Focuses the chat input unless the user is working outside the chat: taking the focus there would break their
+     * keyboard navigation.
+     *
+     * As the chat opens, only a tab list or an editor outside it keeps the focus. The panel tabs select a tab on focus, so
+     * walking them with the arrow keys creates this chat. A link or button that only led here, such as the course sidebar
+     * link, or a dialog trigger the focus returned to, does not. On a later update, such as a new message, nothing outside
+     * the chat loses the focus.
+     */
+    private focusChatInput(reason: 'open' | 'update'): void {
         const input = this.messageTextarea()?.nativeElement ?? this.acceptButton()?.nativeElement;
+        const focused = document.activeElement;
+        const focusIsElsewhere = !!focused && focused !== document.body && !this.elementRef.nativeElement.contains(focused);
+        const keepsFocus = focusIsElsewhere && (reason === 'update' || !!focused.closest(KEEPS_FOCUS_ON_OPEN));
+        if (!input || keepsFocus) {
+            return;
+        }
         // CDK dialogs hide the page from assistive technology. A delayed chat update must not take
         // focus back from the welcome dialog (or another modal) into that hidden page.
-        if (input && !input.closest('[aria-hidden="true"]')) {
-            input.focus();
+        if (input.closest('[aria-hidden="true"]')) {
+            this.openingFocusKeptByDialog ||= reason === 'open';
+            return;
         }
+        this.openingFocusKeptByDialog = false;
+        input.focus();
+    }
+
+    /**
+     * Gives the input the focus that the welcome dialog kept from it as the chat opened. Runs once the dialog has returned
+     * the focus to the element that had it before, so a tab list or an editor there still keeps it.
+     */
+    private focusAfterOnboarding(): void {
+        if (!this.openingFocusKeptByDialog) {
+            return;
+        }
+        this.openingFocusKeptByDialog = false;
+        clearTimeout(this.focusAfterOnboardingTimeoutId);
+        this.focusAfterOnboardingTimeoutId = setTimeout(() => this.focusChatInput('open'));
     }
 
     /**

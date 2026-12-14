@@ -42,8 +42,8 @@ public interface ExamLiveEventRepository extends ArtemisJpaRepository<ExamLiveEv
                 event, exam.examMode, exam.startDate, exam.workingTime, attempt.startedDate,
                 CASE WHEN attempt.started = TRUE AND attempt.submitted IS NOT TRUE THEN attempt.workingTime ELSE NULL END)
             FROM StudentExam attempt
-            JOIN attempt.exam exam
-            LEFT JOIN ExamLiveEvent event ON event.examId = exam.id AND (event.studentExamId = attempt.id OR event.studentExamId IS NULL)
+                JOIN attempt.exam exam
+                LEFT JOIN ExamLiveEvent event ON event.examId = exam.id AND (event.studentExamId = attempt.id OR event.studentExamId IS NULL)
             WHERE attempt.id = :studentExamId
             ORDER BY event.id DESC
             """)
@@ -56,7 +56,8 @@ public interface ExamLiveEventRepository extends ArtemisJpaRepository<ExamLiveEv
      * @return the announcements
      */
     @Query("""
-            SELECT event FROM ExamWideAnnouncementEvent event
+            SELECT event
+            FROM ExamWideAnnouncementEvent event
             WHERE event.examId = :examId AND event.studentExamId IS NULL
             ORDER BY event.createdDate DESC, event.id DESC
             """)
