@@ -569,6 +569,29 @@ class HyperionQuizQuestionPoolServiceTest {
         verify(itemRepository, never()).updateReviewState(anyLong(), any(), any());
     }
 
+    @Test
+    void updateReviewState_refusesTheApprovalInstructorsCanNoLongerGive() {
+        assertThatThrownBy(() -> service.updateReviewState(5L, 2L, QuizQuestionReviewState.APPROVED)).isInstanceOf(BadRequestAlertException.class);
+        verify(itemRepository, never()).updateReviewState(anyLong(), any(), any());
+    }
+
+    @Test
+    void getItems_showsAQuestionApprovedBeforeLikeOneNoInstructorExcluded() {
+        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
+        when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of());
+        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of());
+        QuizQuestionPoolItem approved = judgedItem(2L, true);
+        approved.setReviewState(QuizQuestionReviewState.APPROVED);
+        QuizQuestionPoolItem excluded = judgedItem(3L, true);
+        excluded.setReviewState(QuizQuestionReviewState.EXCLUDED);
+        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 50)))
+                .thenReturn(new PageImpl<>(List.of(approved, excluded), PageRequest.of(0, 50), 2));
+
+        QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 0, 50);
+
+        assertThat(page.items()).extracting(QuizQuestionPoolItemDTO::reviewState).containsExactly(QuizQuestionReviewState.PENDING, QuizQuestionReviewState.EXCLUDED);
+    }
+
     /** A pending medium single-choice item of the course's unit 4. */
     private QuizQuestionPoolItem item(long id) {
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();

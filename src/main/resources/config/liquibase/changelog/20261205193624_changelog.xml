@@ -111,20 +111,12 @@
          material_changed set, which were not used. Those questions are deleted here as a change of material deletes every other question; the
          rows of quiz_question_pool_item_competency follow through their foreign key. The column flagged is no longer mapped and stays until a
          later release drops it, so that the previous version still finds it after a rollback; material_changed is no longer
-         mapped either and stays in the table for the same reason. -->
+         mapped either and stays in the table for the same reason. Questions approved before keep the state APPROVED, which the application
+         uses like PENDING, so that the approvals stay recorded and the previous version still reads them after a rollback. -->
     <changeSet id="20261205193624-05-delete-quiz-question-pool-items-of-changed-material" author="reyers">
         <delete tableName="quiz_question_pool_item">
             <where>material_changed = TRUE</where>
         </delete>
-        <rollback/>
-    </changeSet>
-
-    <!-- Approved questions are used like every question the filter accepted that no instructor excluded, which the state PENDING now means. -->
-    <changeSet id="20261205193624-06-quiz-question-pool-approved-to-pending" author="reyers">
-        <update tableName="quiz_question_pool_item">
-            <column name="review_state" value="PENDING"/>
-            <where>review_state = 'APPROVED'</where>
-        </update>
         <rollback/>
     </changeSet>
 </databaseChangeLog>

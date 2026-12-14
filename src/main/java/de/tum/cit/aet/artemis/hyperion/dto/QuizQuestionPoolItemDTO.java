@@ -26,9 +26,10 @@ public record QuizQuestionPoolItemDTO(@NotNull @Schema(description = "Id of the 
         @NotNull @Schema(description = "Language of the question") QuizQuestionGenerationLanguage language,
         @NotNull @Schema(description = "Type of the question") QuizQuestionGenerationType questionType,
         @NotNull @Schema(description = "Difficulty band of the question") QuizQuestionDifficulty difficulty,
-        @NotNull @Schema(description = "Whether an instructor excluded the question; a question that is not excluded is used") QuizQuestionReviewState reviewState,
+        @NotNull @Schema(description = "Whether an instructor excluded the question; a question that is not excluded is used", implementation = String.class, allowableValues = {
+                "PENDING", "EXCLUDED" }) QuizQuestionReviewState reviewState,
         @Schema(description = "Whether the question tests a line that describes a figure on a slide, which a language model wrote and reviewers should check against the slide") boolean onFigureDescription,
         @Valid @Schema(description = "The question") @Nullable GeneratedQuizQuestionDTO question,
         @Schema(description = "Model that generated the question") @Nullable String generatorModel,
-        @Schema(description = "Model that judged the question") @Nullable String judgeModel, @NotNull @Schema(description = "When the item last changed") ZonedDateTime updatedAt) {
+        @Schema(description = "Model that judged the question") @Nullable String judgeModel, @NotNull @Schema(description = "When the item last changed") ZonedDateTime updatedAt){
 }

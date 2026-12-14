@@ -504,9 +504,13 @@ public class HyperionQuizQuestionPoolService {
      * @param reviewState {@link QuizQuestionReviewState#EXCLUDED} to exclude the question, {@link QuizQuestionReviewState#PENDING} to use it again
      * @return the updated item
      * @throws EntityNotFoundException  if no such item exists in the course
-     * @throws BadRequestAlertException if the filter has not judged the item yet or rejected it
+     * @throws BadRequestAlertException if the state is {@link QuizQuestionReviewState#APPROVED}, which instructors can no longer set, or the
+     *                                      filter has not judged the item yet or rejected it
      */
     public QuizQuestionPoolItemDTO updateReviewState(long courseId, long questionId, QuizQuestionReviewState reviewState) {
+        if (reviewState == QuizQuestionReviewState.APPROVED) {
+            throw new BadRequestAlertException("A question can only be excluded or used again", "QuizQuestionPool", "reviewStateNotAllowed");
+        }
         QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
         if (item.getState() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.getAccepted())) {
             throw new BadRequestAlertException("Only questions the filter accepted can be excluded", "QuizQuestionPool", "notAccepted");
@@ -637,7 +641,12 @@ public class HyperionQuizQuestionPoolService {
 
     private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItem item, List<QuizQuestionPoolCompetencyDTO> competencies, @Nullable String lectureUnitName) {
         return new QuizQuestionPoolItemDTO(item.getId(), competencies, item.getLectureUnitId(), lectureUnitName, item.getLanguage(), item.getQuestionType(), item.getDifficulty(),
-                item.getReviewState(), isOnFigureDescription(item), item.getQuestion(), item.getGeneratorModel(), item.getJudgeModel(), item.getUpdatedAt());
+                shownReviewState(item.getReviewState()), isOnFigureDescription(item), item.getQuestion(), item.getGeneratorModel(), item.getJudgeModel(), item.getUpdatedAt());
+    }
+
+    /** The state the client sees: a question approved while the pool still asked for approval is used like one no instructor excluded. */
+    private static QuizQuestionReviewState shownReviewState(QuizQuestionReviewState reviewState) {
+        return reviewState == QuizQuestionReviewState.APPROVED ? QuizQuestionReviewState.PENDING : reviewState;
     }
 
     /** Whether the question tests a sentence of the description of a figure, such as {@code p11.i1}, which reviewers should check against the slide. */

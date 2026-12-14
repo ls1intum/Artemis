@@ -1387,6 +1387,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldDrawEveryQuestionTheFilterAcceptedUnlessAnInstructorExcludedIt() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "editor1");
         QuizQuestionPoolItem accepted = saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
+        QuizQuestionPoolItem approvedBefore = saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 8, QuizQuestionReviewState.APPROVED, true);
         QuizQuestionPoolItem flagged = withFlaggedDecision(saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 2));
         QuizQuestionPoolItem repaired = saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 3);
         repaired.setDecision(new QuizQuestionFilterDecisionDTO(true, 1.0, List.of(new QuizQuestionFilterVerdictDTO(QuizQuestionFailureMode.EXPLANATION, 0, false, "Repaired: b")),
@@ -1404,8 +1405,10 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolSelectionDTO draw = request.postWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/select",
                 new QuizQuestionPoolSelectionRequestDTO(List.of(firstCompetency.getId()), null, 10, null, null), QuizQuestionPoolSelectionDTO.class, HttpStatus.OK);
 
-        assertThat(candidates).extracting(QuizQuestionPoolSelectionCandidateDTO::questionId).containsExactlyInAnyOrder(accepted.getId(), flagged.getId(), repaired.getId());
-        assertThat(draw.questions()).extracting(QuizQuestionPoolItemDTO::id).containsExactlyInAnyOrder(accepted.getId(), flagged.getId(), repaired.getId());
+        assertThat(candidates).extracting(QuizQuestionPoolSelectionCandidateDTO::questionId).containsExactlyInAnyOrder(accepted.getId(), approvedBefore.getId(), flagged.getId(),
+                repaired.getId());
+        assertThat(draw.questions()).extracting(QuizQuestionPoolItemDTO::id).containsExactlyInAnyOrder(accepted.getId(), approvedBefore.getId(), flagged.getId(), repaired.getId());
+        assertThat(draw.questions()).extracting(QuizQuestionPoolItemDTO::reviewState).containsOnly(QuizQuestionReviewState.PENDING);
     }
 
     @Test
@@ -1478,6 +1481,17 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
         request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + item.getId() + "/review",
                 new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.EXCLUDED), QuizQuestionPoolItemDTO.class, HttpStatus.BAD_REQUEST);
+        assertThat(itemRepository.findByIdElseThrow(item.getId()).getReviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldRejectAnApprovalOfAQuestion() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "editor1");
+        QuizQuestionPoolItem item = saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
+
+        request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + item.getId() + "/review",
+                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.APPROVED), QuizQuestionPoolItemDTO.class, HttpStatus.BAD_REQUEST);
         assertThat(itemRepository.findByIdElseThrow(item.getId()).getReviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
     }
 
