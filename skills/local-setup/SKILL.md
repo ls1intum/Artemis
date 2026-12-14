@@ -11,7 +11,7 @@ description: Set up or troubleshoot a local Artemis server and client developmen
 | ------ | ---------------- | --------------------------------------------------------------------- |
 | JDK    | 25               | Pinned by the Gradle toolchain                                        |
 | Node   | 26.13.1 or newer | Pinned in `gradle.properties` and `package.json`                      |
-| pnpm   | 12.25.1          | Pinned by the `packageManager` field; activate with `corepack enable` |
+| pnpm   | 12.29.0          | Pinned by the `packageManager` field; activate with `corepack enable` |
 | Docker | current          | Required for the database and for server tests                        |
 
 Run `npm install --global corepack` and `corepack enable` once (Node 25 and later no longer bundle
