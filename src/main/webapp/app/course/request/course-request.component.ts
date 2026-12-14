@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { faPaperPlane } from '@fortawesome/free-solid-svg-icons';
+import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane';
 
 import { CourseRequestService } from 'app/course/request/course-request.service';
 import { CourseRequestFormComponent } from 'app/course/request/course-request-form.component';
@@ -45,6 +45,7 @@ export class CourseRequestComponent {
         endDate: [this.defaultRange?.endDate, [Validators.required]],
         testCourse: [false],
         gradeRelevant: [true],
+        additionalTestCourse: [false],
         reason: ['', [Validators.required]],
     });
 
@@ -95,6 +96,8 @@ export class CourseRequestComponent {
             testCourse,
             // A test course is never grade relevant, whatever the (disabled) control still holds
             gradeRelevant: !testCourse && (this.form.get('gradeRelevant')!.value ?? true),
+            // A test course cannot ask for another one, whatever the (hidden) control still holds
+            additionalTestCourse: !testCourse && (this.form.get('additionalTestCourse')!.value ?? false),
             reason: this.form.get('reason')!.value!,
         };
 
@@ -110,6 +113,7 @@ export class CourseRequestComponent {
                     endDate: this.defaultRange?.endDate,
                     testCourse: false,
                     gradeRelevant: true,
+                    additionalTestCourse: false,
                     reason: '',
                 });
                 this.previousSemester = this.defaultSemester;
@@ -133,6 +137,11 @@ export class CourseRequestComponent {
             if (suggestedShortName) {
                 this.form.patchValue({ shortName: suggestedShortName });
             }
+            return;
+        }
+
+        if (errorKey === 'courseRequestTestCourseShortNameExists' || errorKey === 'courseRequestTestCourseTitleTooLong') {
+            // The alert service already explains the problem with the additional test course, so no generic message is added
             return;
         }
 

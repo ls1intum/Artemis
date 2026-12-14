@@ -94,6 +94,7 @@ class SharedQueueProcessingServicePauseTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(distributedDataAccessService.removeProcessingAttempt(any())).thenCallRealMethod();
         // The nulls are the task scheduler and the build job runner, neither of which the pause path reaches. The
         // second one replaced the Docker service and container service this test used to pass separately.
         service = new SharedQueueProcessingService(buildAgentConfiguration, buildJobManagementService, buildLogsMap, null, null, buildAgentInformationService,
@@ -274,9 +275,11 @@ class SharedQueueProcessingServicePauseTest {
         BuildJobQueueItem queuedJob = buildJob(0);
         ThreadPoolExecutor buildExecutor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(1));
         AtomicBoolean executorsClosed = new AtomicBoolean(false);
+        doAnswer(invocation -> registeredProcessingJobs.put(invocation.getArgument(0), invocation.getArgument(1))).when(processingJobs).put(anyString(), any());
+        when(processingJobs.get(JOB_ID)).thenAnswer(_ -> registeredProcessingJobs.get(JOB_ID));
+        when(processingJobs.remove(JOB_ID)).thenAnswer(_ -> registeredProcessingJobs.remove(JOB_ID));
         when(buildAgentConfiguration.getBuildExecutor()).thenAnswer(invocation -> executorsClosed.get() ? null : buildExecutor);
         when(distributedDataAccessService.isConnectedToCluster()).thenReturn(true);
-        when(distributedDataAccessService.noDataMemberInClusterAvailable()).thenReturn(false);
         when(buildJobQueue.isEmpty()).thenReturn(false);
         when(buildJobQueue.poll()).thenReturn(queuedJob, (BuildJobQueueItem) null);
         when(buildJobManagementService.executeBuildJob(any())).thenAnswer(invocation -> {

@@ -303,7 +303,7 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
      * @param initializationDate           when the participation was started
      * @param individualDueDate            the individual due date, when an instructor set one
      * @param testRun                      whether this is an exam test run or a practice-mode participation
-     * @param attempt                      the attempt number, used by test exams
+     * @param attempt                      the attempt number, used by practice exams
      * @param presentationScore            the presentation score of a student participation
      * @param student                      the participating student, for an individual participation
      * @param team                         the participating team, for a team participation

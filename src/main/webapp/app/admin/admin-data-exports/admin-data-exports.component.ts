@@ -2,7 +2,13 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal, viewChild }
 import { FormsModule } from '@angular/forms';
 import { AdminDataExport, DataExportState } from 'app/admin/admin-data-exports/data-export.model';
 import { AdminDataExportsService } from 'app/admin/admin-data-exports/admin-data-exports.service';
-import { faCheck, faClock, faDownload, faExclamationTriangle, faPlus, faTimes, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faClock } from '@fortawesome/free-solid-svg-icons/faClock';
+import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
@@ -14,7 +20,7 @@ import { AdminDataExportCreateModalComponent } from 'app/admin/admin-data-export
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
-import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
 /**
@@ -34,6 +40,7 @@ import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/del
     templateUrl: './admin-data-exports.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         TranslateDirective,
         FaIconComponent,

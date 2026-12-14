@@ -11,16 +11,19 @@ import java.io.OutputStream;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.Charset;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -39,6 +42,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -47,7 +51,6 @@ import com.ibm.icu.text.CharsetDetector;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.FilePathType;
-import de.tum.cit.aet.artemis.core.domain.FilePathInformation;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.FilePathParsingException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
@@ -62,13 +65,10 @@ public class FileUtil {
     /** A run of dots in a file name, collapsed into one. */
     private static final Pattern DOT_RUN = Pattern.compile("\\.+");
 
-    /** The characters of a timestamp that a file name may not contain, replaced by a hyphen. */
-    private static final Pattern TIMESTAMP_SEPARATOR = Pattern.compile("[:.]");
+    private static final DateTimeFormatter FILENAME_TIMESTAMP = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH-mm-ss-SSS", Locale.ROOT);
 
     /** A line ending, in either of the two forms that need normalizing to a line feed. */
     private static final Pattern LINE_ENDING = Pattern.compile("\\r\\n?");
-
-    public static final String DEFAULT_FILE_SUBPATH = "temp/";
 
     /**
      * The width of a column that stores a filename this class generates in full, rather than one that carries the name the user gave the uploaded file.
@@ -126,8 +126,6 @@ public class FileUtil {
 
     private static final byte[] JPEG_SIGNATURE = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF };
 
-    private static final String MARKDOWN_FILE_SUBPATH = "markdown/";
-
     /**
      * These directories get falsely marked as files and should be ignored during copying.
      */
@@ -145,58 +143,6 @@ public class FileUtil {
      */
     public static String sanitizeFilename(String filename) {
         return DOT_RUN.matcher(UNSAFE_FILENAME_CHARACTER.matcher(filename).replaceAll("_")).replaceAll(".");
-    }
-
-    /**
-     * Helper method which handles the file creation for both normal file uploads and for markdown
-     *
-     * @param file         The file to be uploaded with a maximum file size set in resources/config/application.yml
-     * @param keepFilename specifies if original file name should be kept
-     * @param markdown     boolean which is set to true, when we are uploading a file within the markdown editor
-     * @return The external URI of the file
-     */
-    @NonNull
-    public static URI handleSaveFile(MultipartFile file, boolean keepFilename, boolean markdown) {
-        // check for file type
-        String filename = checkAndSanitizeFilename(file.getOriginalFilename());
-
-        validateExtension(filename, markdown);
-
-        final String filenamePrefix = markdown ? "Markdown_" : "Temp_";
-        final Path path = markdown ? FilePathConverter.getMarkdownFilePath() : FilePathConverter.getTempFilePath();
-
-        String generatedFilename = generateFilename(filenamePrefix, filename, keepFilename);
-        Path filePath = path.resolve(generatedFilename);
-
-        copyFile(file, filePath);
-
-        String currentFilename = filePath.getFileName().toString();
-        return URI.create(markdown ? MARKDOWN_FILE_SUBPATH : DEFAULT_FILE_SUBPATH).resolve(currentFilename);
-    }
-
-    /**
-     * Handles the saving of a file in a conversation.
-     *
-     * @param file           The file to be uploaded.
-     * @param courseId       The ID of the course.
-     * @param conversationId The ID of the conversation.
-     * @return The URI of the saved file.
-     */
-    public static FilePathInformation handleSaveFileInConversation(MultipartFile file, Long courseId, Long conversationId) {
-        // TODO: Improve the access check. The course is already checked, but the user might not be a member of the conversation. The course may not belong to the conversation
-        String sanitizedOriginalFilename = checkAndSanitizeFilename(file.getOriginalFilename());
-
-        validateExtension(sanitizedOriginalFilename, true);
-
-        final Path path = FilePathConverter.getMarkdownFilePathForConversation(courseId, conversationId);
-
-        String fileName = generateFilename("", sanitizedOriginalFilename, true);
-        Path filePath = path.resolve(fileName);
-
-        copyFile(file, filePath);
-
-        String currentFilename = filePath.getFileName().toString();
-        return new FilePathInformation(filePath, URI.create("courses/" + courseId + "/conversations/" + conversationId + "/").resolve(currentFilename), sanitizedOriginalFilename);
     }
 
     /**
@@ -330,20 +276,12 @@ public class FileUtil {
      * @return the generated filename
      */
     public static String generateFilename(String filenamePrefix, String sanitizedFilename, boolean keepFilename) {
+        String timestamp = ZonedDateTime.now(ZoneId.systemDefault()).format(FILENAME_TIMESTAMP);
         if (keepFilename) {
-            return filenamePrefix + timestampForFilename() + "_" + sanitizedFilename;
+            return filenamePrefix + timestamp + "_" + sanitizedFilename;
         }
         String fileExtension = FilenameUtils.getExtension(sanitizedFilename);
-        return filenamePrefix + timestampForFilename() + "_" + UUID.randomUUID().toString().substring(0, 8) + "." + fileExtension;
-    }
-
-    /**
-     * The current time in the form a file name can carry it, with the characters a file name may not hold replaced.
-     *
-     * @return the timestamp
-     */
-    private static String timestampForFilename() {
-        return TIMESTAMP_SEPARATOR.matcher(ZonedDateTime.now().toString().substring(0, 23)).replaceAll("-");
+        return filenamePrefix + timestamp + "_" + UUID.randomUUID().toString().substring(0, 8) + "." + fileExtension;
     }
 
     /**
@@ -415,21 +353,38 @@ public class FileUtil {
      * companion to {@link #resolveWithinDirectoryElseThrow(Path, String)}, whose containment check is lexical and
      * therefore blind to symlinks on its own.
      *
-     * @param inputStream the stream to write; closed by the caller
-     * @param target      the file to create
+     * @param source supplies the stream after exclusive creation succeeds; its closure is part of the write
+     * @param target the file to create
      * @throws java.nio.file.FileAlreadyExistsException if {@code target} already exists, symlink included
      * @throws IOException                              if creating the directories or writing fails
      */
-    public static void writeNewFileElseThrow(@NonNull InputStream inputStream, @NonNull Path target) throws IOException {
+    public static void writeNewFileElseThrow(@NonNull InputStreamSource source, @NonNull Path target) throws IOException {
+        if (!writeNewFileIfAbsent(source, target)) {
+            throw new FileAlreadyExistsException(target.toString());
+        }
+    }
+
+    /**
+     * Writes and closes the input and output streams for a newly created file.
+     *
+     * @param source supplies the input stream once the target is reserved
+     * @param target the file to create
+     * @return false if exclusive creation found an existing target, true when the write completed
+     * @throws IOException if a directory, stream or cleanup operation fails
+     */
+    public static boolean writeNewFileIfAbsent(@NonNull InputStreamSource source, @NonNull Path target) throws IOException {
         Path parent = target.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        // Opened outside the try so that a failure of the open itself is NOT cleaned up: it throws
-        // FileAlreadyExistsException precisely when the path is somebody else's file or symlink, and that is the case
-        // this method exists to protect. Only once the open succeeds is the file ours to delete.
-        OutputStream outputStream = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-        try (outputStream) {
+        OutputStream outputStream;
+        try {
+            outputStream = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        }
+        catch (FileAlreadyExistsException _) {
+            return false;
+        }
+        try (outputStream; var inputStream = source.getInputStream()) {
             inputStream.transferTo(outputStream);
         }
         catch (IOException | RuntimeException e) {
@@ -439,11 +394,12 @@ public class FileUtil {
             try {
                 Files.deleteIfExists(target);
             }
-            catch (IOException cleanupFailure) {
+            catch (IOException | RuntimeException cleanupFailure) {
                 e.addSuppressed(cleanupFailure);
             }
             throw e;
         }
+        return true;
     }
 
     /**
@@ -612,29 +568,6 @@ public class FileUtil {
         File targetDirectory = targetDirectoryPath.toFile();
 
         FileUtils.moveDirectory(oldDirectory, targetDirectory);
-    }
-
-    /**
-     * Publishes a file or directory that was written under a temporary name by renaming it into place in one step.
-     *
-     * <p>
-     * The point is that the target never exists half written: either the rename happened or it did not. Apache's
-     * {@code FileUtils.moveFile} and {@code moveDirectory} cannot promise that, because they fall back to copying and
-     * deleting when the rename fails, and a copy that fails part way leaves an incomplete target behind that the
-     * caller's cleanup does not cover. This is the one place in the code base that is allowed to call
-     * {@link Files#move}, which {@code ArchitectureTest.testFileWriteUsage} otherwise rejects.
-     *
-     * <p>
-     * Both paths have to live on the same file store, which callers get by keeping the temporary name a sibling of the
-     * final one. They are not on the same store if that is not the case, and the move fails rather than silently
-     * copying.
-     *
-     * @param temporaryPath the path the content was written to
-     * @param targetPath    the path it should appear under, in the same directory
-     * @throws IOException if the rename fails, including when the two paths do not share a file store
-     */
-    public static void publishAtomically(Path temporaryPath, Path targetPath) throws IOException {
-        Files.move(temporaryPath, targetPath, StandardCopyOption.ATOMIC_MOVE);
     }
 
     /**

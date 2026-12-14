@@ -122,7 +122,7 @@ public class ParticipationAuthorizationCheckService {
             return false;
         }
         Exercise exercise = participation.getExercise();
-        if (!exercise.isExamExercise() || exercise.isTestExamExercise()) {
+        if (!exercise.isExamExercise() || exercise.isPracticeExamExercise()) {
             return false;
         }
         StudentExamApi studentExamApiValue = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
@@ -307,7 +307,7 @@ public class ParticipationAuthorizationCheckService {
             return true;
         }
 
-        return isLockedByExamOrSubmissionPolicy(participation, exercise.exerciseId(), exercise.isExamExercise(), exercise::isTestExamExercise, () -> exercise.examId());
+        return isLockedByExamOrSubmissionPolicy(participation, exercise.exerciseId(), exercise.isExamExercise(), exercise::isPracticeExamExercise, () -> exercise.examId());
     }
 
     /**
@@ -339,15 +339,16 @@ public class ParticipationAuthorizationCheckService {
             return true;
         }
 
-        return isLockedByExamOrSubmissionPolicy(participation, exercise.getId(), exercise.isExamExercise(), exercise::isTestExamExercise, () -> exercise.getExam().getId());
+        return isLockedByExamOrSubmissionPolicy(participation, exercise.getId(), exercise.isExamExercise(), exercise::isPracticeExamExercise, () -> exercise.getExam().getId());
     }
 
-    /** Resolves the exam id lazily because repeated test exams only require the participation id. */
+    /** Resolves the exam id lazily because repeated practice exams only require the participation id. */
     private boolean isLockedByExamOrSubmissionPolicy(ProgrammingExerciseStudentParticipation participation, Long exerciseId, boolean examExercise,
-            java.util.function.BooleanSupplier testExam, java.util.function.Supplier<Long> examId) {
+            java.util.function.BooleanSupplier practiceExam, java.util.function.Supplier<Long> examId) {
         if (examExercise) {
             var api = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
-            Optional<Boolean> submitted = testExam.getAsBoolean() ? api.isSubmitted(participation.getId()) : api.isSubmitted(examId.get(), participation.getParticipant().getId());
+            Optional<Boolean> submitted = practiceExam.getAsBoolean() ? api.isSubmitted(participation.getId())
+                    : api.isSubmitted(examId.get(), participation.getParticipant().getId());
             // A missing student exam cannot have an unlocked participation.
             return submitted.orElse(true);
         }

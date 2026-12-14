@@ -8,7 +8,9 @@ import { PlagiarismCasesService } from 'app/plagiarism/shared/services/plagiaris
 import { SimpleMatch } from 'app/plagiarism/shared/entities/PlagiarismMatch';
 import dayjs from 'dayjs/esm';
 import { PlagiarismFileElement } from 'app/plagiarism/shared/entities/PlagiarismFileElement';
-import { IconDefinition, faLock, faUnlock } from '@fortawesome/free-solid-svg-icons';
+import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
+import { faUnlock } from '@fortawesome/free-solid-svg-icons/faUnlock';
+import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { TextSubmissionViewerComponent } from './text-submission-viewer/text-submission-viewer.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';

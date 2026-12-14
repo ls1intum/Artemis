@@ -5,10 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatRuntimeException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -21,6 +19,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -62,10 +62,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.util.ResourceUtils;
-import org.springframework.web.multipart.MultipartFile;
 
+import de.jplag.ParsingException;
 import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
@@ -82,6 +83,17 @@ class FileUtilUnitTest {
     @BeforeEach
     void deleteFiles() throws IOException {
         RepositoryExportTestUtil.safeDeleteDirectory(exportTestRootPath);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "2026-11-29T17:30:00+01:00[Europe/Berlin], 2026-11-29T17-30-00-000", "2026-11-29T17:30:24Z, 2026-11-29T17-30-24-000",
+            "2026-11-29T17:30:24.123456789+01:00[Europe/Berlin], 2026-11-29T17-30-24-123" })
+    void generatedFilenamesAlwaysIncludeMilliseconds(String timestamp, String expected) {
+        var instant = ZonedDateTime.parse(timestamp);
+        try (var clock = mockStatic(ZonedDateTime.class, CALLS_REAL_METHODS)) {
+            clock.when(() -> ZonedDateTime.now(ZoneId.systemDefault())).thenReturn(instant);
+            assertThat(FileUtil.generateFilename("Markdown_", "notes.pdf", true)).isEqualTo("Markdown_" + expected + "_notes.pdf");
+        }
     }
 
     /**
@@ -103,9 +115,7 @@ class FileUtilUnitTest {
             return;
         }
 
-        try (InputStream inputStream = new ByteArrayInputStream("attacker".getBytes(StandardCharsets.UTF_8))) {
-            assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(inputStream, plantedLink)).isInstanceOf(FileAlreadyExistsException.class);
-        }
+        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(InputStream::nullInputStream, plantedLink)).isInstanceOf(FileAlreadyExistsException.class);
 
         assertThat(Files.readString(outsideTarget)).isEqualTo("original");
     }
@@ -114,9 +124,7 @@ class FileUtilUnitTest {
     void writesANewFileAndCreatesMissingParentDirectories(@TempDir Path tempDir) throws Exception {
         Path target = tempDir.resolve("nested").resolve("created").resolve("file.txt");
 
-        try (InputStream inputStream = new ByteArrayInputStream("content".getBytes(StandardCharsets.UTF_8))) {
-            FileUtil.writeNewFileElseThrow(inputStream, target);
-        }
+        FileUtil.writeNewFileElseThrow(() -> new ByteArrayInputStream("content".getBytes(StandardCharsets.UTF_8)), target);
 
         assertThat(Files.readString(target)).isEqualTo("content");
     }
@@ -141,7 +149,7 @@ class FileUtilUnitTest {
             }
         };
 
-        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(failingHalfWay, target)).isInstanceOf(IOException.class).hasMessageContaining("stream broke");
+        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(() -> failingHalfWay, target)).isInstanceOf(IOException.class).hasMessageContaining("stream broke");
 
         assertThat(Files.exists(target)).as("the truncated file must not be left behind").isFalse();
     }
@@ -155,9 +163,9 @@ class FileUtilUnitTest {
         Path target = tempDir.resolve("existing.txt");
         FileUtils.writeStringToFile(target.toFile(), "original", StandardCharsets.UTF_8);
 
-        try (InputStream inputStream = new ByteArrayInputStream("replacement".getBytes(StandardCharsets.UTF_8))) {
-            assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(inputStream, target)).isInstanceOf(FileAlreadyExistsException.class);
-        }
+        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(() -> {
+            throw new AssertionError("An existing file must be rejected before opening the upload");
+        }, target)).isInstanceOf(FileAlreadyExistsException.class);
 
         assertThat(Files.readString(target)).isEqualTo("original");
     }
@@ -167,9 +175,8 @@ class FileUtilUnitTest {
         Path target = tempDir.resolve("file.txt");
         FileUtils.writeStringToFile(target.toFile(), "original", StandardCharsets.UTF_8);
 
-        try (InputStream inputStream = new ByteArrayInputStream("replacement".getBytes(StandardCharsets.UTF_8))) {
-            assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(inputStream, target)).isInstanceOf(FileAlreadyExistsException.class);
-        }
+        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(() -> new ByteArrayInputStream("replacement".getBytes(StandardCharsets.UTF_8)), target))
+                .isInstanceOf(FileAlreadyExistsException.class);
 
         assertThat(Files.readString(target)).isEqualTo("original");
     }
@@ -251,6 +258,21 @@ class FileUtilUnitTest {
         assertThat(charset).isEqualTo(StandardCharsets.UTF_8);
     }
 
+    @ParameterizedTest
+    @CsvSource({ "UTF-8, A multilingual submission with accents and punctuation — déjà écrit.",
+            "windows-1252, L’été était déjà là et les élèves français préparaient leur dernière épreuve à l’école.", "Shift_JIS, これは日本語の文字コードを判定するための文章です。学校で新しい言語の勉強をしています。" })
+    void decodesRepositoryExportsAndPlagiarismSubmissions(String encoding, String content, @TempDir Path tempDir) throws IOException, ParsingException {
+        Path source = tempDir.resolve("submission.txt");
+        Files.writeString(source, content, Charset.forName(encoding));
+
+        assertThat(de.jplag.util.FileUtils.readFileContent(source.toFile(), true)).isEqualTo(content);
+        var submissionEncoding = de.jplag.util.FileUtils.detectCharsetFromMultiple(List.of(source.toFile()), true);
+        assertThat(Files.readString(source, submissionEncoding)).isEqualTo(content);
+
+        FileUtil.convertToUTF8(source);
+        assertThat(Files.readString(source)).isEqualTo(content);
+    }
+
     @Test
     void testReplaceVariablesInFileRecursive_shouldThrowException() {
         assertThatRuntimeException().isThrownBy(() -> FileUtil.replaceVariablesInFileRecursive(Path.of("some-path"), new HashMap<>()))
@@ -310,14 +332,6 @@ class FileUtilUnitTest {
         catch (IOException ex) {
             fail("Failed while copying test files", ex);
         }
-    }
-
-    @Test
-    void testHandleSaveFile_noOriginalFilename() {
-        MultipartFile file = mock(MultipartFile.class);
-        doAnswer(invocation -> null).when(file).getOriginalFilename();
-        assertThatThrownBy(() -> FileUtil.handleSaveFile(file, false, false)).isInstanceOf(IllegalArgumentException.class);
-        verify(file, times(1)).getOriginalFilename();
     }
 
     @Test

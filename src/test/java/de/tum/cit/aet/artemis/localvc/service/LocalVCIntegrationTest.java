@@ -209,7 +209,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testAuthenticateAndAuthorizeGitRequestWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getParticipationVcsAccessToken(student, participation.getId()).getVcsAccessToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -227,7 +227,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testAuthenticateAndAuthorizeGitPushWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getParticipationVcsAccessToken(student, participation.getId()).getVcsAccessToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-receive-pack");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -260,8 +260,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testFetchPush_usingVcsAccessToken() {
         var programmingParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var participationVcsAccessToken = localVCLocalCITestService.getParticipationVcsAccessToken(student, programmingParticipation.getId());
-        var token = participationVcsAccessToken.getVcsAccessToken();
+        var studentGitToken = localVCLocalCITestService.getStudentGitToken(student, programmingParticipation.getId());
+        var token = studentGitToken.getToken();
         programmingExerciseRepository.save(programmingExercise);
 
         // Fetch from and push to the remote repository with participation VCS access token
@@ -275,13 +275,13 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
         // Try to fetch and push, when token is removed and re-added, which makes the previous token invalid
         userUtilService.deleteUserVcsAccessToken(studentWithToken);
-        localVCLocalCITestService.deleteParticipationVcsAccessToken(programmingParticipation.getId());
-        localVCLocalCITestService.createParticipationVcsAccessToken(student, programmingParticipation.getId());
+        localVCLocalCITestService.deleteStudentGitToken(programmingParticipation.getId());
+        localVCLocalCITestService.createStudentGitToken(student, programmingParticipation.getId());
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
 
         // Try to fetch and push with removed participation
-        localVCLocalCITestService.deleteParticipationVcsAccessToken(programmingParticipation.getId());
+        localVCLocalCITestService.deleteStudentGitToken(programmingParticipation.getId());
         localVCLocalCITestService.deleteParticipation(programmingParticipation);
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);

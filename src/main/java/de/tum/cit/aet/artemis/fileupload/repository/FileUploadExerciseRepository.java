@@ -30,9 +30,10 @@ import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
 public interface FileUploadExerciseRepository extends ArtemisJpaRepository<FileUploadExercise, Long>, JpaSpecificationExecutor<FileUploadExercise> {
 
     @Query("""
-            SELECT DISTINCT e FROM FileUploadExercise e
-            LEFT JOIN FETCH e.categories
-            LEFT JOIN FETCH e.exerciseVariantGroup
+            SELECT DISTINCT e
+            FROM FileUploadExercise e
+                LEFT JOIN FETCH e.categories
+                LEFT JOIN FETCH e.exerciseVariantGroup
             WHERE e.course.id = :#{#courseId}
             """)
     List<FileUploadExercise> findByCourseIdWithCategories(@Param("courseId") Long courseId);

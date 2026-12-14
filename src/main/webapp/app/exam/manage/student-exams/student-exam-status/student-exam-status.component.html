@@ -1,10 +1,10 @@
 <tumaet-ui-tag
-    [severity]="isTestExam() ? 'info' : hasStudentsWithoutExam() ? 'warn' : 'success'"
-    [title]="!isTestExam() && hasStudentsWithoutExam() ? ('artemisApp.studentExams.studentExamStatusWarningTooltip' | artemisTranslate) : ''"
+    [severity]="isPracticeExam() ? 'info' : hasStudentsWithoutExam() ? 'warn' : 'success'"
+    [title]="!isPracticeExam() && hasStudentsWithoutExam() ? ('artemisApp.studentExams.studentExamStatusWarningTooltip' | artemisTranslate) : ''"
 >
-    @if (isTestExam()) {
+    @if (isPracticeExam()) {
         <fa-icon [icon]="faInfoCircle" />
-        <span jhiTranslate="artemisApp.studentExams.studentExamStatusTestExam"></span>
+        <span jhiTranslate="artemisApp.studentExams.studentExamStatusPracticeExam"></span>
     } @else if (hasStudentsWithoutExam()) {
         <fa-icon [icon]="faExclamationTriangle" />
         <span jhiTranslate="artemisApp.studentExams.studentExamStatusWarning"></span>

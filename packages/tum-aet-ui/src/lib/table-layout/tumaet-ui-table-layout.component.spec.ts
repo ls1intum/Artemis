@@ -2,14 +2,15 @@ import { Component, signal } from '@angular/core';
 import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TumAetUiTableLayoutComponent } from './tumaet-ui-table-layout.component';
+import { TumAetUiTableEmptyLayoutActionsDirective } from './tumaet-ui-table-empty-layout-actions.directive';
 
 @Component({
-    imports: [TumAetUiTableLayoutComponent],
+    imports: [TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent],
     template: `
-        <tumaet-ui-table-layout [loading]="loading()" [fill]="fill()" [empty]="empty()" [emptyTitle]="emptyTitle()" [emptyDescription]="emptyDescription()">
+        <tumaet-ui-table-layout [loading]="loading()" [fill]="fill()" [striped]="striped()" [empty]="empty()" [emptyTitle]="emptyTitle()" [emptyDescription]="emptyDescription()">
             <div tumAetUiTableToolbar [hidden]="!withToolbar()" data-testid="toolbar-content">toolbar</div>
             <table data-testid="table-content"></table>
-            <div tumAetUiTableEmptyActions data-testid="empty-action">Create</div>
+            <div tumAetUiTableEmptyLayoutActions data-testid="empty-action">Create</div>
             <div tumAetUiTableFooter data-testid="footer-content">footer</div>
         </tumaet-ui-table-layout>
     `,
@@ -17,6 +18,7 @@ import { TumAetUiTableLayoutComponent } from './tumaet-ui-table-layout.component
 class HostComponent {
     readonly loading = signal(false);
     readonly fill = signal(false);
+    readonly striped = signal(false);
     readonly withToolbar = signal(true);
     readonly empty = signal(false);
     readonly emptyTitle = signal('tumAetUi.table.empty');
@@ -84,11 +86,16 @@ describe('TumAetUiTableLayoutComponent', () => {
     });
 
     it('caps its height to the free viewport height, never below a usable minimum, when it does not fill', () => {
-        const style = getComputedStyle(query('tumaet-ui-table-layout')!);
+        const host = query('tumaet-ui-table-layout')! as HTMLElement;
+        const remInPixels = 16;
 
-        expect(style.maxHeight).toContain('14rem');
-        expect(style.maxHeight).toContain('--table-layout-offset');
+        // The stylesheet resolves max(14rem, 100dvh - var(--table-layout-offset, 12rem)), so the default offset is 12rem.
+        expect(getComputedStyle(host).maxHeight).toBe(`${window.innerHeight - 12 * remInPixels}px`);
+
+        host.style.setProperty('--table-layout-offset', `${window.innerHeight / remInPixels + 10}rem`);
+        expect(getComputedStyle(host).maxHeight).toBe(`${14 * remInPixels}px`);
     });
+
     describe('available height measurement', () => {
         @Component({
             imports: [TumAetUiTableLayoutComponent],
@@ -177,11 +184,11 @@ describe('TumAetUiTableLayoutComponent', () => {
             expect(layout.style.maxHeight).toBe('');
         });
     });
-    it('keeps a minimum body height so an empty table does not collapse onto its footer', () => {
-        const body = getComputedStyle(query('[data-testid="table-scroll-body"]')!);
+    it('lets a table with rows size to its content, with no artificial floor', () => {
+        const body = query('[data-testid="table-scroll-body"]')!;
 
-        expect(body.minHeight).toBe('112px');
-        expect(body.overflow).toBe('auto');
+        expect(body.classList.contains('tumaet:flex')).toBe(false);
+        expect(getComputedStyle(body).overflow).toBe('auto');
     });
     describe('empty state', () => {
         const empty = () => query('[data-testid="table-scroll-body"] [data-testid="table-empty"]');
@@ -198,6 +205,18 @@ describe('TumAetUiTableLayoutComponent', () => {
             expect(empty()?.previousElementSibling?.getAttribute('data-testid')).toBe('table-content');
         });
 
+        it('stretches and centers the empty message in the body so it never glues the header to the footer', () => {
+            fixture.componentInstance.empty.set(true);
+            fixture.detectChanges();
+
+            const body = query('[data-testid="table-scroll-body"]')!;
+
+            expect(body.classList.contains('tumaet:flex')).toBe(true);
+            expect(body.classList.contains('tumaet:flex-col')).toBe(true);
+            expect(empty()!.classList.contains('tumaet:flex-auto')).toBe(true);
+            expect(empty()!.classList.contains('tumaet:items-center')).toBe(true);
+        });
+
         it('shows the page wording and projects the actions', () => {
             fixture.componentInstance.empty.set(true);
             fixture.componentInstance.emptyTitle.set('tumAetUi.table.noResults');
@@ -207,6 +226,14 @@ describe('TumAetUiTableLayoutComponent', () => {
             expect(empty()?.textContent).toContain('No results found');
             expect(empty()?.textContent).toContain('Search');
             expect(empty()?.querySelector('[data-testid="empty-action"]')?.textContent).toBe('Create');
+        });
+
+        it('applies the striped-row background when requested', () => {
+            fixture.componentInstance.empty.set(true);
+            fixture.componentInstance.striped.set(true);
+            fixture.detectChanges();
+
+            expect(empty()?.classList).toContain('tumaet-ui-table-layout-empty-striped');
         });
     });
 });

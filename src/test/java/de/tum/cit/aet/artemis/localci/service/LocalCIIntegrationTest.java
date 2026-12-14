@@ -484,7 +484,7 @@ class LocalCIIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         String expectedErrorMessage = "Could not find participation for repository";
 
         // student participation
-        participationVcsAccessTokenService.deleteByParticipationId(studentParticipation.getId());
+        studentGitTokenService.deleteByParticipationId(studentParticipation.getId());
         programmingExerciseStudentParticipationRepository.delete(studentParticipation);
         assertThatExceptionOfType(VersionControlException.class)
                 .isThrownBy(() -> processNewPush(commitHash, studentAssignmentRepository.bareRepository().getRepository(), userTestRepository.getUserWithAuthorities()))

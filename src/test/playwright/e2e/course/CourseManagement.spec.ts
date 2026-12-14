@@ -54,12 +54,13 @@ export interface CourseSummary {
 }
 
 test.describe('Course management', { tag: '@fast' }, () => {
-    test('keeps the course chart values inside the doughnut rings', async ({ page, login, courseManagementAPIRequests }) => {
+    test('keeps the course chart values inside the doughnut rings', async ({ page, login, courseManagement, courseManagementAPIRequests }) => {
         await login(admin);
         const course = await courseManagementAPIRequests.createCourse();
         try {
             await page.setViewportSize({ width: 1400, height: 1800 });
             await page.goto(`/course-management/${course.id}`);
+            await courseManagement.showCourseOverview();
             const charts = page.locator('jhi-course-detail-doughnut-chart');
             await expect(charts.first().getByTestId('course-chart-values')).toContainText('0%');
             for (const width of [1400, 800]) {
@@ -116,6 +117,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
             const username = studentOne.username;
             await navigationBar.openCourseManagement();
             await courseManagement.openCourse(course.id!);
+            await courseManagement.showCourseOverview();
             await courseManagement.addStudentToCourse(studentOne);
             await expect(courseManagement.getRegisteredStudents().filter({ hasText: username })).toBeVisible();
             await navigationBar.openCourseManagement();
@@ -216,6 +218,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
             }
 
             await expect(courseManagement.getCourseSidebarTitle().filter({ hasText: courseData.title })).toBeVisible();
+            await courseManagement.showCourseOverview();
             await expect(courseManagement.getCourseTitle().filter({ hasText: courseData.title })).toBeVisible();
             await expect(courseManagement.getCourseShortName().filter({ hasText: courseData.shortName })).toBeVisible();
             await expect(courseManagement.getNumberOfStudents().filter({ hasText: '0' })).toBeVisible();
@@ -266,6 +269,7 @@ test.describe('Course management', { tag: '@fast' }, () => {
             expect(course.testCourse).toBe(editedCourseData.testCourse);
 
             await expect(courseManagement.getCourseSidebarTitle().filter({ hasText: editedCourseData.title })).toBeVisible();
+            await courseManagement.showCourseOverview();
             await expect(courseManagement.getCourseTitle().filter({ hasText: editedCourseData.title })).toBeVisible();
             await expect(courseManagement.getCourseShortName().filter({ hasText: courseData.shortName })).toBeVisible();
             await expect(courseManagement.getCourseTestCourse().locator(convertBooleanToCheckIconClass(editedCourseData.testCourse))).toBeVisible();

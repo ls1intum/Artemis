@@ -271,4 +271,7 @@
     } @else if (request.gradeRelevant === false) {
         <tumaet-ui-tag severity="warn" [rounded]="true" [value]="'artemisApp.courseRequest.admin.notGradeRelevant' | artemisTranslate" />
     }
+    @if (request.additionalTestCourse) {
+        <tumaet-ui-tag severity="info" [rounded]="true" [value]="'artemisApp.courseRequest.admin.additionalTestCourse' | artemisTranslate" />
+    }
 </ng-template>

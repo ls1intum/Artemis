@@ -220,7 +220,7 @@ public final class SearchableEntitySchema {
             filterable(Properties.EXAM_VISIBLE_DATE, DATE, "The parent exam's visible date (denormalized onto exam exercises)"),
             filterable(Properties.EXAM_START_DATE, DATE, "The parent exam's start date (denormalized onto exam exercises)"),
             filterable(Properties.EXAM_END_DATE, DATE, "The parent exam's end date (denormalized onto exam exercises)"),
-            filterable(Properties.TEST_EXAM, BOOLEAN, "Whether this is a test exam (exams and exam exercises)"),
+            filterable(Properties.TEST_EXAM, BOOLEAN, "Whether this is a practice exam (exams and exam exercises)"),
             filterable(Properties.EXAM_ID, INT, "The ID of the parent exam (exam exercises only)"),
             filterable(Properties.VISIBLE_DATE, DATE, "The exam's own visible date (exam rows only)"),
             filterable(Properties.FAQ_STATE, TEXT, "The state of the FAQ: ACCEPTED, REJECTED, or PROPOSED (faq rows only)"),

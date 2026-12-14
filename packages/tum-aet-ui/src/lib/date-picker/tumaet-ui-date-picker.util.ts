@@ -15,6 +15,11 @@ export const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const DATE_REGEX = /^\d{2}\.\d{2}\.\d{4}$/;
 
+/** The calendar limits whole days in the candidate day's time zone, even when a bound uses UTC. */
+export function isDayOutsideRange(day: dayjs.Dayjs, min?: dayjs.Dayjs, max?: dayjs.Dayjs): boolean {
+    return (!!min && day.isBefore(min, 'day')) || (!!max && day.isAfter(max, 'day'));
+}
+
 /** The text format one picker reads and writes: a date on its own, a time on its own, or a full date and time. */
 export function displayFormat(timeOnly: boolean, dateOnly = false): string {
     return dateOnly ? DATE_ONLY_FORMAT : timeOnly ? TIME_ONLY_FORMAT : DISPLAY_FORMAT;

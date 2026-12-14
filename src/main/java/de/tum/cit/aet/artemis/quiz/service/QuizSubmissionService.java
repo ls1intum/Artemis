@@ -625,8 +625,8 @@ public class QuizSubmissionService extends AbstractQuizSubmissionService<QuizSub
         if (dto == null) {
             return submission;
         }
-        // Preserve the client-supplied submission id so the test-exam PUT path can UPDATE the existing row instead of
-        // INSERT-ing a new one on every auto-save (preventMultipleSubmissions returns early for test exams). Live mode
+        // Preserve the client-supplied submission id so the practice-exam PUT path can UPDATE the existing row instead of
+        // INSERT-ing a new one on every auto-save (preventMultipleSubmissions returns early for practice exams). Live mode
         // and regular-exam mode overwrite this id with the server-resolved one before persisting, so a client-supplied
         // value never propagates on those paths.
         if (dto.id() != null) {

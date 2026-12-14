@@ -14,6 +14,7 @@ export const TUM_AET_UI_DEFAULT_TRANSLATIONS = {
     'tumAetUi.datePicker.dateDialog': 'Choose date',
     'tumAetUi.datePicker.dialog': 'Choose date and time',
     'tumAetUi.datePicker.done': 'Done',
+    'tumAetUi.datePicker.now': 'Now',
     'tumAetUi.datePicker.hour': 'Hour',
     'tumAetUi.datePicker.incrementHour': 'Increment hour',
     'tumAetUi.datePicker.incrementMinute': 'Increment minute',

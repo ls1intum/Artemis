@@ -78,7 +78,7 @@ public interface TeamAssignmentConfigRepository extends ArtemisJpaRepository<Tea
     @Transactional // ok because of the insert
     @Query(value = """
             INSERT INTO team_assignment_config (exercise_id, min_team_size, max_team_size)
-            VALUES (:exerciseId, 1, 1)
+                VALUES (:exerciseId, 1, 1)
             """, nativeQuery = true)
     void insertDefaultsFor(@Param("exerciseId") long exerciseId);
 

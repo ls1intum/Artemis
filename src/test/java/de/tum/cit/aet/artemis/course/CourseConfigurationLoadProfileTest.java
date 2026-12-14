@@ -142,6 +142,7 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
 
         // and what they read reaches the response, which is what the instructor edits
         CourseManagementDTO course = request.get("/api/course/courses/" + courseId + "/for-instructor", HttpStatus.OK, CourseManagementDTO.class);
+        assertThat(course.hasTeachingMaterial()).isTrue();
         assertThat(course.athenaGradingFeedbackEnabled()).isTrue();
         assertThat(course.courseConfiguration()).isNotNull();
         assertThat(course.courseConfiguration().gradeRelevant()).isFalse();
@@ -153,12 +154,23 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void instructorCanDistinguishAnEmptyCourseFromOneWithAnExam() throws Exception {
+        Course emptyCourse = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        String url = "/api/course/courses/" + emptyCourse.getId() + "/for-instructor";
+        assertThat(request.get(url, HttpStatus.OK, CourseManagementDTO.class).hasTeachingMaterial()).isFalse();
+        examUtilService.addExamWithExerciseGroup(emptyCourse, true);
+        assertThat(request.get(url, HttpStatus.OK, CourseManagementDTO.class).hasTeachingMaterial()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void studentProjectionStaysScalarForInstructor() throws Exception {
         assertThat(tablesRead(() -> request.get("/api/course/courses/" + courseId, HttpStatus.OK, CourseManagementDTO.class))).isEmpty();
         CourseManagementDTO dto = request.get("/api/course/courses/" + courseId, HttpStatus.OK, CourseManagementDTO.class);
         assertThat(dto.courseConfiguration()).isNull();
         assertThat(dto.onlineCourseConfiguration()).isNull();
         assertThat(dto.tutorialGroupsConfiguration()).isNull();
+        assertThat(dto.hasTeachingMaterial()).isNull();
         assertThat(dto.numberOfStudents()).isNull();
         assertThat(dto.presentationAssessmentsEnabled()).isFalse();
         assertThat(dto.athenaGradingFeedbackEnabled()).isFalse();
@@ -176,6 +188,7 @@ class CourseConfigurationLoadProfileTest extends AbstractSpringIntegrationIndepe
         CourseManagementDTO dto = request.get("/api/course/courses/" + courseId + "/for-tutor", HttpStatus.OK, CourseManagementDTO.class);
         assertThat(dto.courseConfiguration()).isNull();
         assertThat(dto.onlineCourseConfiguration()).isNull();
+        assertThat(dto.hasTeachingMaterial()).isNull();
         assertThat(dto.numberOfStudents()).isEqualTo(1);
         assertThat(dto.tutorialGroupsConfiguration()).isNotNull();
         assertThat(dto.presentationAssessmentsEnabled()).isTrue();

@@ -21,10 +21,10 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface CalendarSubscriptionTokenStoreRepository extends ArtemisJpaRepository<CalendarSubscriptionTokenStore, Long> {
 
     @Query("""
-                SELECT store.token
-                FROM CalendarSubscriptionTokenStore store
+            SELECT store.token
+            FROM CalendarSubscriptionTokenStore store
                 JOIN store.user jhiUser
-                WHERE jhiUser.login = :login
+            WHERE jhiUser.login = :login
             """)
     Optional<String> findTokenByUserLogin(@Param("login") String login);
 
@@ -38,9 +38,9 @@ public interface CalendarSubscriptionTokenStoreRepository extends ArtemisJpaRepo
     @Transactional // ok because of modifying query
     @Modifying
     @Query("""
-                UPDATE CalendarSubscriptionTokenStore store
-                SET store.token = :token
-                WHERE store.user.id = :userId
+            UPDATE CalendarSubscriptionTokenStore store
+            SET store.token = :token
+            WHERE store.user.id = :userId
             """)
     int replaceTokenOfUser(@Param("userId") long userId, @Param("token") String token);
 }

@@ -32,7 +32,10 @@ public interface ReactionRepository extends ArtemisJpaRepository<Reaction, Long>
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM Reaction r WHERE r.post.conversation.course.id = :courseId")
+    @Query("""
+            DELETE FROM Reaction r
+            WHERE r.post.conversation.course.id = :courseId
+            """)
     void deleteAllByPostCourseId(@Param("courseId") long courseId);
 
     /**
@@ -42,6 +45,9 @@ public interface ReactionRepository extends ArtemisJpaRepository<Reaction, Long>
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM Reaction r WHERE r.answerPost.post.conversation.course.id = :courseId")
+    @Query("""
+            DELETE FROM Reaction r
+            WHERE r.answerPost.post.conversation.course.id = :courseId
+            """)
     void deleteAllByAnswerPostCourseId(@Param("courseId") long courseId);
 }

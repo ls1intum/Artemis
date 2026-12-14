@@ -330,14 +330,14 @@ describe('ProgrammingExerciseProblemComponent', () => {
         const valueChangeSpy = vi.spyOn(selection.valueChange, 'emit');
         const refreshSpy = vi.spyOn(selection, 'refreshWithLinks');
 
-        // a single user click on the competency checkbox
-        selection.toggleCompetency(new CompetencyLearningObjectLink(competency, 1));
+        // a single user click on the High relevance option
+        selection.setRelevance(new CompetencyLearningObjectLink(competency, 1), 1);
 
         expect(valueChangeSpy).toHaveBeenCalledOnce();
         expect(handlerSpy).toHaveBeenCalledOnce();
         expect(refreshSpy).toHaveBeenCalledOnce();
         expect(programmingExercise.competencyLinks).toHaveLength(1);
-        expect(selection.checkboxStates()).toEqual({ 1: true });
+        expect(selection.selectedCompetencyLinks()?.[0].weight).toBe(1);
     });
 
     it('should handle handleProblemStatementAction for generate', () => {

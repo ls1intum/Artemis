@@ -33,6 +33,7 @@ describe('QuizQuestionPoolComponent', () => {
 
     const progress: PoolProgress = { running: false, total: 10, toGenerate: 0, toJudge: 0, judged: 9, accepted: 7, rejected: 2, failed: 1, modelConfigured: true };
     const settings: PoolSettings = {
+        studentPracticeEnabled: false,
         poolGenerationEnabled: false,
         singleChoiceQuestionsPerLectureUnit: 12,
         multipleChoiceEnabled: false,
@@ -286,8 +287,83 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(component.isInstructor()).toBe(false);
         expect(component.canReview()).toBe(true);
+        component.refresh();
         expect(poolService.getSettings).not.toHaveBeenCalled();
         expect(component.settings()).toBeUndefined();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-course-access"]')).toBeNull();
+    });
+
+    it('should enable student practice without starting a build or scheduling one, and confirm before disabling', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(undefined));
+        const overnight = vi.spyOn(poolService, 'updateOvernightGeneration');
+        const build = vi.spyOn(poolService, 'startBuild');
+        const confirmation = fixture.debugElement.injector.get(TumAetUiConfirmationService);
+        const toggle = fixture.nativeElement.querySelector('[data-testid="pool-student-practice-toggle"]') as HTMLButtonElement;
+
+        toggle.click();
+        fixture.detectChanges();
+        expect(access).toHaveBeenCalledWith(1, true);
+        expect(component.settings()).toEqual({ ...settings, studentPracticeEnabled: true });
+        expect(confirmation.request(undefined)).toBeUndefined();
+
+        toggle.click();
+        expect(access).toHaveBeenCalledTimes(1);
+        confirmation.close(undefined);
+        expect(component.settings()?.studentPracticeEnabled).toBe(true);
+        toggle.click();
+        confirmation.request(undefined)!.accept();
+
+        expect(access).toHaveBeenLastCalledWith(1, false);
+        expect(component.settings()).toEqual(settings);
+        expect(overnight).not.toHaveBeenCalled();
+        expect(build).not.toHaveBeenCalled();
+    });
+
+    it('should schedule overnight generation with practice off and restore the switch when a change fails', async () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const schedule = vi
+            .spyOn(poolService, 'updateOvernightGeneration')
+            .mockReturnValueOnce(of(undefined))
+            .mockReturnValueOnce(throwError(() => new Error('failed')));
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess');
+        const alert = vi.spyOn(alertService, 'error');
+        const toggle = fixture.nativeElement.querySelector('#pool-generation-enabled') as HTMLInputElement;
+        await fixture.whenStable();
+
+        toggle.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(schedule).toHaveBeenCalledWith(1, true);
+        expect(component.settings()).toEqual({ ...settings, poolGenerationEnabled: true });
+        expect(toggle.checked).toBe(true);
+        expect(toggle.disabled).toBe(false);
+        toggle.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(schedule).toHaveBeenLastCalledWith(1, false);
+        expect(toggle.checked).toBe(true);
+        expect(component.settings()?.poolGenerationEnabled).toBe(true);
+        expect(alert).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.settings.saveFailed');
+        expect(access).not.toHaveBeenCalled();
+    });
+
+    it('should keep course changes independent from a pending practice update', () => {
+        const params = new Subject<Record<string, string>>();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
+        const pending = new Subject<void>();
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
+        params.next({ courseId: '1' });
+        component.toggleStudentPractice();
+        component.toggleStudentPractice();
+        expect(access).toHaveBeenCalledOnce();
+        expect(component.isSavingSettings()).toBe(true);
+
+        params.next({ courseId: '2' });
+        pending.next();
+        expect(component.isSavingSettings()).toBe(false);
+        expect(component.settings()?.studentPracticeEnabled).toBe(false);
     });
 
     it('should group questions by competency and lecture unit and filter by the selected competency', () => {
@@ -1146,17 +1222,155 @@ describe('QuizQuestionPoolComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="pool-settings-summary"]')).toBeNull();
     });
 
-    it('should show the empty state with a build action while the pool has no items', () => {
+    it('sets up an empty course with its saved generation parameters and starts the first build', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const buildSpy = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
+        const overnight = vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
+        const pending = new Subject<void>();
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
+        const saveParameters = vi.spyOn(poolService, 'updateSettings');
+        const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 24 }));
         component.progress.set({ ...progress, total: 0 });
+        component.plan.set({ planned: 24, missing: 24 });
+        const unit = {
+            lectureUnitId: 7,
+            lectureUnitName: 'Sorting',
+            competencyId: 1,
+            competencyTitle: 'Lists',
+            excluded: false,
+            materialChanged: false,
+            questionCount: 0,
+            approvedCount: 0,
+        };
+        component.lectureUnits.set([unit, { ...unit, competencyId: 2 }, { ...unit, lectureUnitId: 8, excluded: true }]);
         fixture.detectChanges();
 
-        const emptyState = fixture.nativeElement.querySelector('[data-testid="pool-progress-empty"]');
-        expect(emptyState).not.toBeNull();
-        emptyState.querySelector('button').click();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-estimate"]').textContent.trim()).toBe('24');
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-sources"]').textContent.trim()).toBe('1');
+        expect(component.lectureUnitCount()).toBe(2);
+        fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]').click();
+        component.setupSmartQuizzes();
+        expect(overnight).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(build).not.toHaveBeenCalled();
+        pending.next();
+        pending.complete();
+        fixture.detectChanges();
 
-        expect(buildSpy).toHaveBeenCalledWith(1);
+        expect(build).toHaveBeenCalledExactlyOnceWith(1);
+        expect(component.settings()).toEqual({ ...settings, studentPracticeEnabled: true, poolGenerationEnabled: true });
+        expect(saveParameters).not.toHaveBeenCalled();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup"]')).toBeNull();
+    });
+
+    it('allows a private first build without changing access or scheduling', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess');
+        const overnight = vi.spyOn(poolService, 'updateOvernightGeneration');
+        component.progress.set({ ...progress, total: 0 });
+        component.plan.set({ planned: 12, missing: 12 });
+        fixture.detectChanges();
+        const manual = fixture.nativeElement.querySelector('[data-testid="pool-manual-options"]');
+        manual.querySelector('summary').click();
+        manual.querySelector('[data-testid="pool-manual-build-button"]').click();
+        expect(build).toHaveBeenCalledExactlyOnceWith(1);
+        expect(access).not.toHaveBeenCalled();
+        expect(overnight).not.toHaveBeenCalled();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]')).toBeNull();
+    });
+
+    it('waits for the new plan after changing question counts before offering setup', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        component.progress.set({ ...progress, total: 0 });
+        component.plan.set({ planned: 12, missing: 12 });
+        const updated = { ...settings, singleChoiceQuestionsPerLectureUnit: 6 };
+        vi.spyOn(poolService, 'updateSettings').mockReturnValue(of(updated));
+        const pending = new Subject<{ planned: number; missing: number }>();
+        vi.mocked(poolService.getPlan).mockReturnValue(pending);
+        component.saveSettings(updated);
+        fixture.detectChanges();
+        const button = fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]');
+        expect(button.disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-estimate"]')).toBeNull();
+        pending.next({ planned: 6, missing: 6 });
+        fixture.detectChanges();
+        expect(button.disabled).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-estimate"]').textContent.trim()).toBe('6');
+    });
+
+    it('distinguishes an unavailable plan from an empty plan, retries, and leaves setup to instructors', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.mocked(poolService.getProgress).mockReturnValue(of({ ...progress, total: 0 }));
+        vi.mocked(poolService.getPlan)
+            .mockReturnValueOnce(throwError(() => new Error('offline')))
+            .mockReturnValue(of({ planned: 0, missing: 0 }));
+        const overnight = vi.spyOn(poolService, 'updateOvernightGeneration');
+        component.refresh();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-unavailable"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-no-material"]')).toBeNull();
+        component.refresh();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-no-material"] a').getAttribute('href')).toBe('/course-management/1/lectures');
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]').disabled).toBe(true);
+        component.setupSmartQuizzes();
+        component.course.set({ isAtLeastEditor: true } as Course);
+        component.plan.set({ planned: 12, missing: 12 });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]')).toBeNull();
+        component.setupSmartQuizzes();
+        expect(overnight).not.toHaveBeenCalled();
+    });
+
+    it('refreshes persisted options after a partial setup, allowing the instructor to retry', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.mocked(poolService.getProgress).mockReturnValue(of({ ...progress, total: 0 }));
+        vi.mocked(poolService.getPlan).mockReturnValue(of({ planned: 12, missing: 12 }));
+        component.refresh();
+        vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
+        vi.spyOn(poolService, 'updateStudentPracticeAccess')
+            .mockReturnValueOnce(throwError(() => new Error('offline')))
+            .mockReturnValue(of(undefined));
+        vi.mocked(poolService.getSettings)
+            .mockReturnValueOnce(of({ ...settings, poolGenerationEnabled: true }))
+            .mockReturnValue(of({ ...settings, poolGenerationEnabled: true, studentPracticeEnabled: true }));
+        const build = vi
+            .spyOn(poolService, 'startBuild')
+            .mockReturnValueOnce(throwError(() => new Error('unavailable')))
+            .mockReturnValue(of({ started: false, enqueued: 0 }));
+        const error = vi.spyOn(alertService, 'error');
+        const warning = vi.spyOn(alertService, 'warning');
+        component.setupSmartQuizzes();
+        expect(build).not.toHaveBeenCalled();
+        expect(component.settings()?.poolGenerationEnabled).toBe(true);
+        expect(error).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.enableFailed');
+        component.setupSmartQuizzes();
+        expect(error).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.buildFailedOvernightEnabled');
+        expect(component.isStartingBuild()).toBe(false);
+        expect(component.isSavingSettings()).toBe(false);
+        component.setupSmartQuizzes();
+        expect(warning).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.progress.alreadyRunning');
+    });
+
+    it('finishes an accepted setup for the original course after navigation', () => {
+        const params = new Subject<Record<string, string>>();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
+        params.next({ courseId: '1' });
+        component.progress.set({ ...progress, total: 0 });
+        component.plan.set({ planned: 12, missing: 12 });
+        const pending = new Subject<void>();
+        vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(pending);
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(undefined));
+        const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
+        component.setupSmartQuizzes();
+        params.next({ courseId: '2' });
+        pending.next();
+        pending.complete();
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(build).toHaveBeenCalledExactlyOnceWith(1);
+        expect(component.settings()).toEqual(settings);
+        expect(component.isStartingBuild()).toBe(false);
     });
 
     it('should explain the missing local model and offer no build while the server has none configured', () => {
@@ -1166,7 +1380,7 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(component.isModelMissing()).toBe(true);
         expect(fixture.nativeElement.querySelector('[data-testid="pool-model-missing"]')).not.toBeNull();
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-progress-empty"] button').disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]').disabled).toBe(true);
 
         component.progress.set({ ...progress, total: 0 });
         fixture.detectChanges();
@@ -1215,7 +1429,7 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(component.runningBuildSettings()).toEqual(buildSettings);
         expect(component.runningBuildFacts().map((fact) => fact.values['count'])).toEqual([10, 5, 12, undefined]);
-        expect(component.settingsFacts().map((fact) => fact.changed)).toEqual([false, true, true, false, false]);
+        expect(component.settingsFacts().map((fact) => fact.changed)).toEqual([false, true, true, false]);
         expect(fixture.nativeElement.querySelector('[data-testid="pool-build-settings-summary"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelectorAll('[data-testid="pool-settings-summary"] [data-changed]')).toHaveLength(2);
 
@@ -1607,6 +1821,54 @@ describe('QuizQuestionPoolComponent', () => {
         expect(errorSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.reviewFailed');
         expect(component.questions().find((q) => q.id === 1)?.reviewState).toBe('PENDING');
         expect(component.busyQuestionIds().has(1)).toBe(false);
+    });
+
+    it('should retry a failed initial instructor settings request and show externally changed course options on refresh', () => {
+        const params = new Subject<Record<string, string>>();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
+        const external = { ...settings, studentPracticeEnabled: true, poolGenerationEnabled: true };
+        vi.mocked(poolService.getSettings)
+            .mockReturnValueOnce(throwError(() => new Error('failed')))
+            .mockReturnValueOnce(of(external));
+        params.next({ courseId: '1' });
+        expect(component.settings()).toBeUndefined();
+
+        component.refresh();
+        fixture.detectChanges();
+
+        expect(component.settings()).toEqual(external);
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-course-access"]')).not.toBeNull();
+    });
+
+    it('should ignore late settings reads after another refresh, an access update, or a generation form save', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const slow = new Subject<PoolSettings>();
+        const external = { ...settings, poolGenerationEnabled: true };
+        vi.mocked(poolService.getSettings).mockReturnValueOnce(slow).mockReturnValueOnce(of(external)).mockReturnValue(slow);
+        component.refresh();
+        component.refresh();
+        slow.next(settings);
+        expect(component.settings()).toEqual(external);
+
+        const pending = new Subject<void>();
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
+        component.toggleStudentPractice();
+        const externalGeneration = { ...external, singleChoiceQuestionsPerLectureUnit: 6 };
+        vi.mocked(poolService.getSettings).mockReturnValueOnce(of(externalGeneration));
+        component.refresh();
+        component.refresh();
+        pending.next();
+        pending.complete();
+        slow.next(settings);
+        const enabled = { ...externalGeneration, studentPracticeEnabled: true };
+        expect(component.settings()).toEqual(enabled);
+
+        component.refresh();
+        const generation = { ...enabled, singleChoiceQuestionsPerLectureUnit: 30 };
+        vi.spyOn(poolService, 'updateSettings').mockReturnValue(of(generation));
+        component.saveSettings(generation);
+        slow.next(settings);
+        expect(component.settings()).toEqual(generation);
     });
 
     it('should reload progress and questions on refresh', () => {

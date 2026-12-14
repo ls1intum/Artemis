@@ -6,7 +6,7 @@ import { Observable } from 'rxjs';
 export interface CredentialRevocationChoice {
     passkeys: boolean;
     sshKeys: boolean;
-    vcsAccessTokens: boolean;
+    gitTokens: boolean;
 }
 
 /**

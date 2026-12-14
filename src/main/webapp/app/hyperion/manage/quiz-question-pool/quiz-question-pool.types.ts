@@ -111,6 +111,7 @@ export interface CompetencyOption {
 }
 
 export interface PoolSettings {
+    studentPracticeEnabled: boolean;
     poolGenerationEnabled: boolean;
     singleChoiceQuestionsPerLectureUnit: number;
     multipleChoiceEnabled: boolean;

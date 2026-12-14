@@ -1,0 +1,15 @@
+@if (settings().length) {
+    <div class="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm" data-testid="active-advanced-settings">
+        <span class="font-medium" jhiTranslate="artemisApp.exercise.editor.activeSettings"></span>
+        <ul class="m-0 flex list-none flex-wrap gap-x-2 p-0 text-muted-color">
+            @for (label of settings(); track label) {
+                <li>
+                    <span [jhiTranslate]="label"></span>
+                    @if (!$last) {
+                        <span>,</span>
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+}

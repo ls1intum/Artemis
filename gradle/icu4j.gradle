@@ -1,0 +1,98 @@
+// Ships ICU4J without its locale data.
+//
+// WHY: icu4j is one jar of 14.5 MiB, and 11 MiB of it are locale data: collation rules, break iterators, time zone names,
+// units, currencies, and the names of languages and regions in every locale. ICU publishes no smaller artifact. Artemis
+// uses two things of ICU4J (see the dependency in build.gradle), and they read three data files:
+//
+//   * CharsetDetector (FileUtil) works on tables that are compiled into its classes.
+//   * The UTS #46 host name mapping (ImageHostPolicy) reads uts46.nrm, uprops.icu and ubidi.icu.
+//
+// WHAT: an artifact transform rewrites the icu4j jar on every runtime classpath, which includes the WARs and the tests. It
+// keeps every class and the Unicode character data (the *.icu and *.nrm files directly in icudata: properties,
+// normalization, bidi, case mapping, character names), and drops the locale data. Every other jar passes through
+// unchanged. The coordinates stay com.ibm.icu:icu4j, so the SBOM, the dependency checks and vulnerability scanners still
+// see the library and its version.
+//
+// CONSEQUENCE: an ICU4J API that needs locale data (Collator, BreakIterator, DateFormat, NumberFormat, Transliterator,
+// TimeZone and locale display names) throws a MissingResourceException at run time. The tests run on the same rewritten
+// jar, so a test of the new code fails first. To use such an API, extend `keptIcuData` below.
+
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import org.gradle.api.artifacts.transform.InputArtifact
+import org.gradle.api.artifacts.transform.TransformAction
+import org.gradle.api.artifacts.transform.TransformOutputs
+import org.gradle.api.artifacts.transform.TransformParameters
+import org.gradle.api.artifacts.type.ArtifactTypeDefinition
+import org.gradle.api.file.FileSystemLocation
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+
+abstract class TrimIcu4jData implements TransformAction<TransformParameters.None> {
+
+    private static final String DATA_DIRECTORY = 'com/ibm/icu/impl/data/icudata/'
+
+    @InputArtifact
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract Provider<FileSystemLocation> getInputArtifact()
+
+    /**
+     * Whether a jar entry stays: everything outside the data directory, and the Unicode character data directly in it.
+     */
+    static boolean keptIcuData(String entryName) {
+        if (!entryName.startsWith(DATA_DIRECTORY)) {
+            return true
+        }
+        String relative = entryName.substring(DATA_DIRECTORY.length())
+        return relative.isEmpty() || (!relative.contains('/') && (relative.endsWith('.icu') || relative.endsWith('.nrm')))
+    }
+
+    @Override
+    void transform(TransformOutputs outputs) {
+        File input = inputArtifact.get().asFile
+        if (!(input.name ==~ /icu4j-\d.*\.jar/)) {
+            outputs.file(input)
+            return
+        }
+        File output = outputs.file(input.name)
+        new ZipInputStream(new BufferedInputStream(new FileInputStream(input))).withCloseable { source ->
+            new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(output))).withCloseable { target ->
+                ZipEntry entry
+                while ((entry = source.nextEntry) != null) {
+                    if (!keptIcuData(entry.name)) {
+                        continue
+                    }
+                    // Only the name and the time are copied, so that the entry is compressed again and the result
+                    // depends on nothing but the input jar.
+                    ZipEntry copy = new ZipEntry(entry.name)
+                    copy.time = entry.time
+                    target.putNextEntry(copy)
+                    target << source
+                    target.closeEntry()
+                }
+            }
+        }
+    }
+}
+
+def icuDataTrimmed = Attribute.of('artemis.icu4jDataTrimmed', Boolean)
+
+dependencies {
+    attributesSchema {
+        attribute(icuDataTrimmed)
+    }
+    artifactTypes.getByName(ArtifactTypeDefinition.JAR_TYPE) {
+        attributes.attribute(icuDataTrimmed, false)
+    }
+    registerTransform(TrimIcu4jData) {
+        from.attribute(icuDataTrimmed, false).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE)
+        to.attribute(icuDataTrimmed, true).attribute(ArtifactTypeDefinition.ARTIFACT_TYPE_ATTRIBUTE, ArtifactTypeDefinition.JAR_TYPE)
+    }
+}
+
+// The server, its roles and the tests: every classpath that runs Artemis code.
+configurations.matching { it.name in ['runtimeClasspath', 'testRuntimeClasspath', 'coreRuntimeClasspath', 'buildagentRuntimeClasspath', 'aiworkerRuntimeClasspath'] }.configureEach {
+    attributes.attribute(icuDataTrimmed, true)
+}

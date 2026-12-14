@@ -41,8 +41,8 @@ public interface PublicUsageStatisticsRepository extends ArtemisJpaRepository<Co
             SELECT c.id
             FROM Course c
                 JOIN c.courseRoles ucr ON ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
-                    AND ucr.user.deleted = FALSE
-                    AND ucr.user.isTestUser = FALSE
+                AND ucr.user.deleted = FALSE
+                AND ucr.user.isTestUser = FALSE
             WHERE c.startDate >= :start
                 AND c.startDate < :end
                 AND c.testCourse = FALSE

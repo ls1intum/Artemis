@@ -75,6 +75,7 @@ import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.PageUtil;
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
@@ -1561,7 +1562,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // null); dropping it loses course context on the exam exercise management screens.
         assertThat(examRef.course()).as("nested exam course is present for an exam exercise").isNotNull();
         assertThat(examRef.course().id()).as("nested exam course carries its id").isEqualTo(examCourse.getId());
-        // The unchanged Angular views also read exam.title (detail-page exam link), exam.testExam (gates feedback-
+        // The unchanged Angular views also read exam.title (detail-page exam link), exam.practiceExam (gates feedback-
         // suggestion options) and exam.numberOfCorrectionRoundsInExam (assessment controls); they must survive the DTO.
         assertThat(examRef.id()).as("nested exam id").isEqualTo(exam.getId());
         assertThat(examRef.title()).as("nested exam title for the detail-page exam link").isEqualTo(exam.getTitle());
@@ -2395,6 +2396,25 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
         assertThat(importedFeedbackGradingInstructionFromDb.getGradingCriterion().getId()).isNotEqualTo(gradingInstruction.getGradingCriterion().getId());
 
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void getTextEditorDataOfExamExerciseOnlyOnceTheExamContentIsAvailable() throws Exception {
+        TextExercise examTextExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
+        Exam exam = examTextExercise.getExerciseGroup().getExam();
+        exam.setVisibleDate(ZonedDateTime.now().minusHours(1));
+        exam.setStartDate(ZonedDateTime.now().plusHours(2));
+        exam.setEndDate(ZonedDateTime.now().plusHours(3));
+        examRepository.save(exam);
+        Participation participation = participationUtilService.createAndSaveParticipationForExercise(examTextExercise, TEST_PREFIX + "student1");
+
+        request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.FORBIDDEN, TextParticipationDTO.class);
+        request.get("/api/text/text-editor/" + participation.getId(), HttpStatus.FORBIDDEN, TextParticipationDTO.class);
+
+        exam.setStartDate(ZonedDateTime.now().minusMinutes(1));
+        examRepository.save(exam);
+        request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.OK, TextParticipationDTO.class);
     }
 
     @Test
