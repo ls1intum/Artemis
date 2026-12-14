@@ -357,7 +357,7 @@ describe('FeedbackComponent', () => {
 
         repositoryFiles.next(new Map([['src/main/java/Example.java', ['1', '2', 'historical answer', '4', '5'].join('\n')]]));
 
-        const feedbackItem = (comp.feedbackItemNodes()?.[0] as FeedbackGroup).members[0];
+        const feedbackItem = (comp.feedbackItemNodes()![0] as FeedbackGroup).members[0];
         expect(feedbackItem.codeReference).toEqual({
             filePath: 'src/main/java/Example.java',
             line: 3,
@@ -399,7 +399,7 @@ describe('FeedbackComponent', () => {
 
         comp.ngOnInit();
 
-        const feedbackItem = (comp.feedbackItemNodes()?.[0] as FeedbackGroup).members[0];
+        const feedbackItem = (comp.feedbackItemNodes()![0] as FeedbackGroup).members[0];
         expect(feedbackItem.codeReference?.lines).toEqual([
             { line: 1, code: '1', referenced: false },
             { line: 2, code: '2', referenced: false },
@@ -426,7 +426,7 @@ describe('FeedbackComponent', () => {
 
         comp.ngOnInit();
 
-        const feedbackItem = (comp.feedbackItemNodes()?.[0] as FeedbackGroup).members[0];
+        const feedbackItem = (comp.feedbackItemNodes()![0] as FeedbackGroup).members[0];
         expect(feedbackItem.codeReference?.lines).toHaveLength(50);
         expect(feedbackItem.codeReference?.lines?.at(0)?.line).toBe(1);
         expect(feedbackItem.codeReference?.lines?.at(-1)?.line).toBe(50);
@@ -444,7 +444,7 @@ describe('FeedbackComponent', () => {
 
         comp.ngOnInit();
 
-        const feedbackItem = (comp.feedbackItemNodes()?.[0] as FeedbackGroup).members[0];
+        const feedbackItem = (comp.feedbackItemNodes()![0] as FeedbackGroup).members[0];
         expect(feedbackItem.codeReference).toEqual({ filePath: 'src/main/java/Example.java', line: 2 });
         expect(comp.isLoading()).toBe(false);
         expect(comp.loadingFailed()).toBe(false);
