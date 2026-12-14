@@ -105,6 +105,25 @@ public class SandboxPolicySuggestionInputService {
     }
 
     /**
+     * Tells whether the latest template and solution builds ran for a commit of the tests repository, which a change of the tests starts.
+     *
+     * @param exercise   the programming exercise, with its template and solution participation
+     * @param commitHash the commit of the tests repository
+     * @return whether both latest builds ran for it; false if one of them has no build result
+     */
+    public boolean latestBuildsRanFor(ProgrammingExercise exercise, String commitHash) {
+        return latestBuildRanFor(exercise.getTemplateParticipation(), commitHash) && latestBuildRanFor(exercise.getSolutionParticipation(), commitHash);
+    }
+
+    private boolean latestBuildRanFor(@Nullable ProgrammingExerciseParticipation participation, String commitHash) {
+        if (participation == null) {
+            return false;
+        }
+        return resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId())
+                .flatMap(result -> programmingSubmissionRepository.findByResultId(result.getId())).map(ProgrammingSubmission::getCommitHash).filter(commitHash::equals).isPresent();
+    }
+
+    /**
      * @param exercise the programming exercise
      * @return the head commit of the tests repository; empty if the exercise has no tests repository, the repository has no commit or it cannot be read
      */

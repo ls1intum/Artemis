@@ -1,0 +1,362 @@
+package de.tum.cit.aet.artemis.sandbox.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.Executor;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import tools.jackson.databind.json.JsonMapper;
+
+import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService.MutationLease;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionFailure;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionLoopOutcome;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionLoopState;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionState;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionLoopDTO;
+
+class SandboxPolicySuggestionLoopServiceTest {
+
+    private static final long EXERCISE_ID = 42L;
+
+    private static final long COURSE_ID = 7L;
+
+    private static final String BASE_COMMIT = "0".repeat(40);
+
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
+
+    /** The applications that wait for a worker, as with a busy executor. */
+    private final Queue<Runnable> queued = new ArrayDeque<>();
+
+    /** The suggestions the service answers, one for each start; the last one is repeated. */
+    private final List<SandboxPolicySuggestionDTO> suggestions = new ArrayList<>();
+
+    private SandboxPolicySuggestionService suggestionService;
+
+    private SandboxPolicyService policyService;
+
+    private SandboxPolicySuggestionInputService inputService;
+
+    private ProgrammingExercise exercise;
+
+    private User user;
+
+    private MutableClock clock;
+
+    /** Runs before each pause of the application, as an instructor or a build does while it waits. */
+    private Runnable whileWaiting = () -> {
+    };
+
+    private int started;
+
+    /** When the latest suggestion was started; the service answers every suggestion as the one of that start. */
+    private ZonedDateTime lastStart;
+
+    @BeforeEach
+    void setUp() {
+        suggestionService = mock(SandboxPolicySuggestionService.class);
+        policyService = mock(SandboxPolicyService.class);
+        inputService = mock(SandboxPolicySuggestionInputService.class);
+        exercise = mock(ProgrammingExercise.class);
+        when(exercise.getId()).thenReturn(EXERCISE_ID);
+        user = new User();
+        user.setId(3L);
+        user.setLogin("instructor1");
+        clock = new MutableClock(Instant.parse("2026-12-15T09:00:00Z"));
+        when(suggestionService.start(eq(exercise), eq(COURSE_ID), anyLong())).thenAnswer(_ -> {
+            started++;
+            lastStart = ZonedDateTime.now(clock);
+            return suggestion(PolicySuggestionState.COLLECTING, 0, null);
+        });
+        when(suggestionService.find(exercise)).thenAnswer(_ -> Optional.of(startedAt(suggestions.get(Math.min(started, suggestions.size()) - 1), lastStart)));
+        when(inputService.latestBuildsRanFor(eq(exercise), any())).thenReturn(true);
+    }
+
+    private SandboxPolicySuggestionLoopService service(Executor executor) {
+        ProgrammingExerciseMutationGuardService mutationGuard = mock(ProgrammingExerciseMutationGuardService.class);
+        when(mutationGuard.claimExternalMutation(EXERCISE_ID)).thenReturn(new MutationLease(() -> {
+        }, false));
+        SandboxPolicySuggestionLoopService service = new SandboxPolicySuggestionLoopService(suggestionService, policyService, inputService, mutationGuard,
+                new LocalDataProviderService(), jsonMapper, executor);
+        service.useClockAndPause(clock, duration -> {
+            whileWaiting.run();
+            clock.advance(duration);
+        });
+        return service;
+    }
+
+    /** A suggestion; the service answers it as the one of the latest start, so each one is the one the application waits for. */
+    private SandboxPolicySuggestionDTO suggestion(PolicySuggestionState state, int blockedInSolution, @Nullable SandboxPolicyChangeDTO change) {
+        List<SandboxPolicySuggestionDTO.BuildDTO> builds = List.of(
+                new SandboxPolicySuggestionDTO.BuildDTO(PolicySuggestionBuild.TEMPLATE, true, false, BASE_COMMIT, null, 2, 2, 0, List.of()),
+                new SandboxPolicySuggestionDTO.BuildDTO(PolicySuggestionBuild.SOLUTION, true, false, BASE_COMMIT, null, 2, blockedInSolution, blockedInSolution, List.of()));
+        return new SandboxPolicySuggestionDTO(state, ZonedDateTime.now(clock), BASE_COMMIT, false, builds, false, List.of(), List.of(), change, List.of(), null, List.of());
+    }
+
+    private static SandboxPolicySuggestionDTO startedAt(SandboxPolicySuggestionDTO suggestion, ZonedDateTime startedAt) {
+        return new SandboxPolicySuggestionDTO(suggestion.state(), startedAt, suggestion.baseCommitHash(), suggestion.outdated(), suggestion.builds(), suggestion.inputTruncated(),
+                suggestion.tests(), suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems());
+    }
+
+    private void theSuggestionsAre(SandboxPolicySuggestionDTO... answers) {
+        suggestions.addAll(List.of(answers));
+    }
+
+    private static SandboxPolicyChangeDTO change() {
+        SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO("SecurityPolicy.yaml", "JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ", "de.example", "Client", List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        return new SandboxPolicyChangeDTO(BASE_COMMIT, null, List.of(new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", document, List.of())), List.of());
+    }
+
+    @Test
+    void finishesAtOnceWhenTheBuildsShowNoBlockedAccess() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FINISHED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+        assertThat(loop.startedBy()).isEqualTo("instructor1");
+        assertThat(loop.rounds()).singleElement().satisfies(round -> {
+            assertThat(round.round()).isEqualTo(1);
+            assertThat(round.changedPolicies()).isZero();
+            assertThat(round.savedCommitHash()).isNull();
+        });
+        verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
+    }
+
+    @Test
+    void savesEachChangeWaitsForItsBuildsAndRepeatsUntilNothingIsLeftToAllow() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 2, change()), suggestion(PolicySuggestionState.SUCCEEDED, 1, null));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
+        // The builds of the saved commit finish after a while.
+        when(inputService.latestBuildsRanFor(exercise, "c".repeat(40))).thenReturn(false, false, true);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FINISHED);
+        // The model holds that the access that Ares still blocks should stay blocked.
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NOTHING_TO_ALLOW);
+        assertThat(loop.round()).isEqualTo(2);
+        assertThat(loop.rounds()).hasSize(2);
+        assertThat(loop.rounds().getFirst()).satisfies(round -> {
+            assertThat(round.blockedAccesses()).isEqualTo(2);
+            assertThat(round.changedPolicies()).isEqualTo(1);
+            assertThat(round.savedCommitHash()).isEqualTo("c".repeat(40));
+            assertThat(round.buildsFinishedAt()).isNotNull();
+        });
+        assertThat(loop.rounds().getLast().blockedAccesses()).isEqualTo(1);
+        // The change is saved as the suggestion built it, with a message that names the round, by the instructor who started the application.
+        ArgumentCaptor<SandboxPolicyChangeDTO> saved = ArgumentCaptor.forClass(SandboxPolicyChangeDTO.class);
+        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), saved.capture(), eq(user));
+        assertThat(saved.getValue().policies()).isEqualTo(change().policies());
+        assertThat(saved.getValue().baseCommitHash()).isEqualTo(BASE_COMMIT);
+        assertThat(saved.getValue().commitMessage()).contains("automatic round 1 of 3");
+        verify(suggestionService, times(2)).start(exercise, COURSE_ID, 3L);
+    }
+
+    @Test
+    void stopsAtTheRoundLimitAfterCheckingTheLastSavedChange() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 3, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 2);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.ROUND_LIMIT);
+        // Two saved changes and one suggestion that checks the last of them, whose change is not saved.
+        verify(policyService, times(2)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+        assertThat(loop.rounds()).hasSize(3);
+        assertThat(loop.rounds().getLast().savedCommitHash()).isNull();
+    }
+
+    @Test
+    void stopsWhenTheTestsRepositoryChangedElsewhere() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
+                .thenThrow(new ConflictException("The tests repository changed", "sandbox", "sandboxSuggestionOutdated"));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REPOSITORY_CHANGED);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isNull());
+    }
+
+    @Test
+    void waitsForAnotherSaveOfTheExerciseInsteadOfFailing() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()), suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
+                .thenThrow(new ConflictException("An exercise save is running", "hyperionExerciseGeneration", "exerciseSaveRunning")).thenReturn("c".repeat(40));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+        verify(policyService, times(2)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
+    void stopsWhenTheBuildsOfASavedChangeDoNotFinish() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
+        when(inputService.latestBuildsRanFor(exercise, "c".repeat(40))).thenReturn(false);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.BUILDS_TIMED_OUT);
+        assertThat(clock.elapsed()).isGreaterThan(SandboxPolicySuggestionLoopService.BUILDS_TIMEOUT);
+        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
+    }
+
+    @Test
+    void failsWithTheFailureOfASuggestion() {
+        SandboxPolicySuggestionDTO failed = new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now(clock), BASE_COMMIT, false, List.of(), false, List.of(),
+                List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of());
+        theSuggestionsAre(failed);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FAILED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SUGGESTION_FAILED);
+        assertThat(loop.failure()).isEqualTo(PolicySuggestionFailure.MODEL_FAILED);
+        verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
+    }
+
+    @Test
+    void waitsForARunningSuggestionUntilItHasEnded() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.ASKING_MODEL, 0, null));
+        // The suggestion ends while the application waits for it.
+        whileWaiting = () -> suggestions.set(0, suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+    }
+
+    @Test
+    void stopsBeforeItsNextStepWhenTheInstructorAsksItTo() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()), suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
+        when(inputService.latestBuildsRanFor(exercise, "c".repeat(40))).thenReturn(false);
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        // The instructor asks it to stop while it waits for the builds of the first saved change.
+        whileWaiting = () -> service.stop(exercise);
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo("c".repeat(40)));
+        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
+        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
+    void refusesASecondApplicationWhileOneRunsAndReportsOneThatStoppedReportingAsInterrupted() {
+        SandboxPolicySuggestionLoopService service = service(queued::add);
+        SandboxPolicySuggestionLoopDTO first = service.start(exercise, COURSE_ID, user, 3);
+        assertThat(first.state()).isEqualTo(PolicySuggestionLoopState.RUNNING);
+        assertThat(service.isRunning(exercise)).isTrue();
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service.start(exercise, COURSE_ID, user, 3));
+
+        // The worker never runs it, e.g. because its node stopped: it no longer counts as running, and another one may start.
+        clock.advance(SandboxPolicySuggestionLoopService.INTERRUPTED_AFTER.plusMinutes(1));
+        assertThat(service.find(exercise)).hasValueSatisfying(loop -> {
+            assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FAILED);
+            assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.INTERRUPTED);
+        });
+        assertThat(service.isRunning(exercise)).isFalse();
+        assertThat(service.start(exercise, COURSE_ID, user, 1).maxRounds()).isEqualTo(1);
+    }
+
+    @Test
+    void savesAtLeastOneAndAtMostFiveChanges() {
+        SandboxPolicySuggestionLoopService service = service(queued::add);
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> service.start(exercise, COURSE_ID, user, 0));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> service.start(exercise, COURSE_ID, user, SandboxPolicySuggestionLoopService.MAX_ROUNDS + 1));
+        assertThat(service.find(exercise)).isEmpty();
+    }
+
+    @Test
+    void doesNotStopAnApplicationThatHasEnded() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(service.stop(exercise)).hasValueSatisfying(loop -> {
+            assertThat(loop.stopRequested()).isFalse();
+            assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+        });
+    }
+
+    /** A clock that a test moves forward, as the pauses of the application do. */
+    private static final class MutableClock extends Clock {
+
+        private final Instant start;
+
+        private Instant now;
+
+        private MutableClock(Instant start) {
+            this.start = start;
+            this.now = start;
+        }
+
+        private void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        private Duration elapsed() {
+            return Duration.between(start, now);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneId.of("UTC");
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+}

@@ -1,0 +1,559 @@
+package de.tum.cit.aet.artemis.sandbox.service;
+
+import static de.tum.cit.aet.artemis.sandbox.service.SandboxConfigurationService.ENTITY_NAME;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.Executor;
+
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.stereotype.Service;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
+import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
+import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionConfiguration;
+import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionEnabled;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionFailure;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionLoopOutcome;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionLoopState;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionLoopStep;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionState;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionLoopDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionLoopDTO.RoundDTO;
+
+/**
+ * Applies policy suggestions automatically (Objective 3): it suggests the security policies of a programming exercise, saves the change in one commit of the
+ * tests repository without a review, waits for the template and solution builds that the commit starts and repeats that, so that the next suggestion reads
+ * what Ares blocked with the saved policies. It ends once the builds show no blocked access, once a suggestion changes nothing, or after the number of saved
+ * changes the instructor allowed.
+ * <p>
+ * Every round runs the same suggestion and the same save as an instructor would, with all their checks: the suggestion checks the answer of the model as
+ * untrusted input and builds the change itself, and the save refuses a change once the tests repository has another head commit. Only the review of the
+ * change is left out, which the instructor agrees to when starting; each saved change is one commit that names the round, so it can be reverted.
+ * <p>
+ * Like a suggestion, an application runs in the background, its state is kept in the distributed data of the cluster, and each exercise has at most one.
+ */
+@Conditional({ SandboxEnabled.class, SandboxPolicySuggestionEnabled.class })
+@Lazy
+@Service
+public class SandboxPolicySuggestionLoopService {
+
+    private static final Logger log = LoggerFactory.getLogger(SandboxPolicySuggestionLoopService.class);
+
+    /** The applications by exercise id, as JSON, like the suggestions. */
+    private static final String LOOPS_MAP = "sandboxPolicySuggestionLoops";
+
+    /** How long an application can be read after its start. */
+    private static final Duration TIME_TO_LIVE = Duration.ofHours(6);
+
+    /** The number of changes an application saves at most, unless the instructor chooses another one. */
+    public static final int DEFAULT_ROUNDS = 3;
+
+    /** The highest number of changes an application may save. Each round sends the exercise, including the solution, to the language model again. */
+    public static final int MAX_ROUNDS = 5;
+
+    /** How often a waiting application looks whether its suggestion or its builds are done. */
+    static final Duration POLL_INTERVAL = Duration.ofSeconds(5);
+
+    /** How long an application waits for the builds that a saved change started. */
+    static final Duration BUILDS_TIMEOUT = Duration.ofMinutes(30);
+
+    /** A suggestion counts as interrupted after {@link SandboxPolicySuggestionService#RUNNING_TIMEOUT}; the application waits a little longer for that. */
+    static final Duration SUGGESTION_TIMEOUT = SandboxPolicySuggestionService.RUNNING_TIMEOUT.plusMinutes(5);
+
+    /** A waiting application stores its state at least this often, so that one that stopped reporting can be told apart from one that waits. */
+    static final Duration HEARTBEAT = Duration.ofMinutes(1);
+
+    /** An application that has not stored its state for this long counts as interrupted, e.g. because its node was restarted. */
+    static final Duration INTERRUPTED_AFTER = Duration.ofMinutes(10);
+
+    /** How often a save is tried again while another save or a repository copy of the exercise runs. */
+    private static final int SAVE_ATTEMPTS = 12;
+
+    private static final String EXERCISE_SAVE_RUNNING = "exerciseSaveRunning";
+
+    private final SandboxPolicySuggestionService suggestionService;
+
+    private final SandboxPolicyService policyService;
+
+    private final SandboxPolicySuggestionInputService inputService;
+
+    private final ProgrammingExerciseMutationGuardService mutationGuard;
+
+    private final DistributedDataProvider distributedDataProvider;
+
+    private final JsonMapper jsonMapper;
+
+    private final Executor executor;
+
+    private Clock clock = Clock.systemDefaultZone();
+
+    private Pause pause = duration -> Thread.sleep(duration);
+
+    public SandboxPolicySuggestionLoopService(SandboxPolicySuggestionService suggestionService, SandboxPolicyService policyService,
+            SandboxPolicySuggestionInputService inputService, ProgrammingExerciseMutationGuardService mutationGuard, DistributedDataProvider distributedDataProvider,
+            JsonMapper jsonMapper, @Qualifier(SandboxPolicySuggestionConfiguration.LOOP_EXECUTOR) Executor executor) {
+        this.suggestionService = suggestionService;
+        this.policyService = policyService;
+        this.inputService = inputService;
+        this.mutationGuard = mutationGuard;
+        this.distributedDataProvider = distributedDataProvider;
+        this.jsonMapper = jsonMapper;
+        this.executor = executor;
+    }
+
+    /** Waits between two looks at a suggestion or at the builds. */
+    @FunctionalInterface
+    interface Pause {
+
+        void pause(Duration duration) throws InterruptedException;
+    }
+
+    /**
+     * Lets a test run an application without waiting and at a time it controls.
+     *
+     * @param clock the clock the application reads the time from
+     * @param pause how the application waits
+     */
+    void useClockAndPause(Clock clock, Pause pause) {
+        this.clock = clock;
+        this.pause = pause;
+    }
+
+    /**
+     * Starts an application. It replaces the previous one of the exercise once that has ended.
+     *
+     * @param exercise  the programming exercise, with its template and solution participation
+     * @param courseId  the course of the exercise, for which the token usage of its suggestions is recorded
+     * @param user      the instructor who starts it, who authors its commits
+     * @param maxRounds how many changes it may save, from 1 to {@link #MAX_ROUNDS}
+     * @return the state right after the start
+     * @throws BadRequestAlertException         if the number of rounds is out of range
+     * @throws ConflictException                if an application of the exercise is already running
+     * @throws ServiceUnavailableAlertException if too many applications are running
+     */
+    public SandboxPolicySuggestionLoopDTO start(ProgrammingExercise exercise, long courseId, User user, int maxRounds) {
+        if (maxRounds < 1 || maxRounds > MAX_ROUNDS) {
+            throw new BadRequestAlertException("An automatic application saves from 1 to " + MAX_ROUNDS + " changes.", ENTITY_NAME, "sandboxSuggestionLoopRounds");
+        }
+        String key = String.valueOf(exercise.getId());
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        Run run = new Run(key, exercise, courseId, user, maxRounds, now);
+        run.stored = claim(key, run.state(PolicySuggestionLoopState.RUNNING, PolicySuggestionLoopStep.SUGGESTING, null, null, now));
+        try {
+            executor.execute(() -> run(run));
+        }
+        catch (TaskRejectedException e) {
+            loops().remove(key, run.stored);
+            throw new ServiceUnavailableAlertException("Too many automatic applications of policy suggestions are running. Try again later.", ENTITY_NAME,
+                    "sandboxSuggestionLoopBusy");
+        }
+        return find(exercise).orElseGet(() -> read(run.stored).orElseThrow());
+    }
+
+    /**
+     * Reads the application of an exercise.
+     *
+     * @param exercise the programming exercise
+     * @return the running application or the last one that ended; empty if there is none or it is too old
+     */
+    public Optional<SandboxPolicySuggestionLoopDTO> find(ProgrammingExercise exercise) {
+        return read(loops().get(String.valueOf(exercise.getId()))).map(loop -> isInterrupted(loop) ? interrupted(loop) : loop);
+    }
+
+    /**
+     * @param exercise the programming exercise
+     * @return whether an application of the exercise is running, during which nobody else suggests or saves a suggested change
+     */
+    public boolean isRunning(ProgrammingExercise exercise) {
+        return find(exercise).filter(loop -> loop.state().isRunning()).isPresent();
+    }
+
+    /**
+     * Asks the running application of an exercise to stop. It stops before its next step: a suggestion it is waiting for still ends, but nothing more is
+     * saved.
+     *
+     * @param exercise the programming exercise
+     * @return the application with the request to stop; empty if the exercise has none
+     */
+    public Optional<SandboxPolicySuggestionLoopDTO> stop(ProgrammingExercise exercise) {
+        String key = String.valueOf(exercise.getId());
+        DistributedMap<String, String> loops = loops();
+        for (int attempt = 0; attempt < 10; attempt++) {
+            String stored = loops.get(key);
+            Optional<SandboxPolicySuggestionLoopDTO> loop = read(stored);
+            if (loop.isEmpty() || !loop.get().state().isRunning() || isInterrupted(loop.get()) || loop.get().stopRequested()) {
+                return find(exercise);
+            }
+            if (loops.replace(key, stored, write(withStopRequested(loop.get())))) {
+                return find(exercise);
+            }
+        }
+        throw new ConflictException("The automatic application changed while it was asked to stop. Try again.", ENTITY_NAME, "sandboxSuggestionLoopChanged");
+    }
+
+    /**
+     * Takes the slot of the exercise, on whichever node the request arrived.
+     *
+     * @throws ConflictException if an application of the exercise is running, or if another request took the slot at the same time
+     */
+    private String claim(String key, SandboxPolicySuggestionLoopDTO started) {
+        DistributedMap<String, String> loops = loops();
+        String claimed = write(started);
+        String previous = loops.putIfAbsent(key, claimed);
+        if (previous == null) {
+            return claimed;
+        }
+        boolean running = read(previous).filter(loop -> loop.state().isRunning() && !isInterrupted(loop)).isPresent();
+        if (running || !loops.remove(key, previous) || loops.putIfAbsent(key, claimed) != null) {
+            throw new ConflictException("An automatic application of policy suggestions is already running for this exercise.", ENTITY_NAME, "sandboxSuggestionLoopRunning");
+        }
+        return claimed;
+    }
+
+    /**
+     * Runs the rounds and stores how the application ended. Every failure ends in a stored state, so that the client never waits for an application that is
+     * gone; only one that lost the slot of its exercise stores nothing.
+     */
+    private void run(Run run) {
+        Ending ending;
+        try {
+            ending = rounds(run);
+        }
+        catch (StopRequestedException e) {
+            ending = new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR, null);
+        }
+        catch (SupersededException e) {
+            log.info("An automatic application of policy suggestions for programming exercise {} stopped, because it no longer has its slot", run.exercise.getId());
+            return;
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            ending = new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.INTERRUPTED, null);
+        }
+        catch (RuntimeException e) {
+            log.error("The automatic application of policy suggestions for programming exercise {} failed", run.exercise.getId(), e);
+            ending = new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.ERROR, null);
+        }
+        end(run, ending);
+    }
+
+    /**
+     * The rounds: each one suggests, and if the suggestion changes the policies, saves the change and waits for the builds it started. After the last allowed
+     * save, one more suggestion tells whether the saved policies are enough.
+     *
+     * @return how the application ended
+     */
+    private Ending rounds(Run run) throws StopRequestedException, SupersededException, InterruptedException {
+        for (int round = 1;; round++) {
+            run.round = round;
+            store(run, PolicySuggestionLoopStep.SUGGESTING);
+            Optional<SandboxPolicySuggestionDTO> suggested = suggest(run);
+            if (suggested.isEmpty() || suggested.get().state() != PolicySuggestionState.SUCCEEDED) {
+                return new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SUGGESTION_FAILED, suggested.map(SandboxPolicySuggestionDTO::failure).orElse(null));
+            }
+            SandboxPolicySuggestionDTO suggestion = suggested.get();
+            SandboxPolicyChangeDTO change = suggestion.change();
+            int blocked = blockedInSolution(suggestion);
+            run.current = new RoundDTO(round, suggestion.baseCommitHash(), blocked, suggestion.tests().size(), change == null ? 0 : change.policies().size(), null, null);
+            if (suggestion.outdated()) {
+                return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.REPOSITORY_CHANGED, null);
+            }
+            if (change == null) {
+                return new Ending(PolicySuggestionLoopState.FINISHED, blocked == 0 ? PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS : PolicySuggestionLoopOutcome.NOTHING_TO_ALLOW,
+                        null);
+            }
+            if (round > run.maxRounds) {
+                return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.ROUND_LIMIT, null);
+            }
+            store(run, PolicySuggestionLoopStep.SAVING);
+            Optional<String> commit;
+            try {
+                commit = save(run, change);
+            }
+            catch (ConflictException e) {
+                log.info("The automatic application for programming exercise {} could not save round {}: {}", run.exercise.getId(), round, e.getMessage());
+                return EXERCISE_SAVE_RUNNING.equals(e.getErrorKey()) ? new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null)
+                        : new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.REPOSITORY_CHANGED, null);
+            }
+            catch (RuntimeException e) {
+                log.warn("The automatic application for programming exercise {} could not save round {}", run.exercise.getId(), round, e);
+                return new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null);
+            }
+            if (commit.isEmpty()) {
+                return new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null);
+            }
+            run.current = new RoundDTO(round, run.current.baseCommitHash(), blocked, run.current.testsWithAccess(), run.current.changedPolicies(), commit.get(), null);
+            store(run, PolicySuggestionLoopStep.WAITING_FOR_BUILDS);
+            if (!awaitBuilds(run, commit.get())) {
+                return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.BUILDS_TIMED_OUT, null);
+            }
+            run.current = new RoundDTO(round, run.current.baseCommitHash(), blocked, run.current.testsWithAccess(), run.current.changedPolicies(), commit.get(),
+                    ZonedDateTime.now(clock));
+            run.finished.add(run.current);
+            run.current = null;
+        }
+    }
+
+    /**
+     * Starts a suggestion and waits until it has ended.
+     *
+     * @return the ended suggestion; empty if another suggestion took its place, which only happens once it counted as interrupted
+     */
+    private Optional<SandboxPolicySuggestionDTO> suggest(Run run) throws StopRequestedException, SupersededException, InterruptedException {
+        SandboxPolicySuggestionDTO started = suggestionService.start(run.exercise, run.courseId, run.user.getId());
+        ZonedDateTime deadline = ZonedDateTime.now(clock).plus(SUGGESTION_TIMEOUT);
+        while (true) {
+            Optional<SandboxPolicySuggestionDTO> suggestion = suggestionService.find(run.exercise).filter(found -> found.startedAt().isEqual(started.startedAt()));
+            if (suggestion.isEmpty() || !suggestion.get().state().isRunning()) {
+                return suggestion;
+            }
+            if (ZonedDateTime.now(clock).isAfter(deadline)) {
+                return Optional.empty();
+            }
+            waitAWhile(run);
+        }
+    }
+
+    /**
+     * Saves the change of a suggestion in one commit, like an instructor saves it after the review, while the tests repository still has the commit the
+     * suggestion was made for. Another save or a repository copy of the exercise that runs at the same time is waited for.
+     *
+     * @return the commit that holds the change
+     * @throws ConflictException if the tests repository has another head commit, or if other saves of the exercise kept running
+     */
+    private Optional<String> save(Run run, SandboxPolicyChangeDTO change) throws StopRequestedException, SupersededException, InterruptedException {
+        String message = "Allow the accesses the policy suggestion found (automatic round " + run.round + " of " + run.maxRounds + ")";
+        SandboxPolicyChangeDTO named = new SandboxPolicyChangeDTO(change.baseCommitHash(), message, change.policies(), change.removedPolicyPaths());
+        for (int attempt = 1;; attempt++) {
+            try (var _ = mutationGuard.claimExternalMutation(run.exercise.getId())) {
+                return Optional.ofNullable(policyService.saveAtUnchangedHead(run.exercise, named, run.user));
+            }
+            catch (ConflictException e) {
+                if (!EXERCISE_SAVE_RUNNING.equals(e.getErrorKey()) || attempt == SAVE_ATTEMPTS) {
+                    throw e;
+                }
+            }
+            waitAWhile(run);
+        }
+    }
+
+    /**
+     * Waits until the latest template and solution builds ran for the saved commit.
+     *
+     * @return whether they did before {@link #BUILDS_TIMEOUT}
+     */
+    private boolean awaitBuilds(Run run, String commitHash) throws StopRequestedException, SupersededException, InterruptedException {
+        ZonedDateTime deadline = ZonedDateTime.now(clock).plus(BUILDS_TIMEOUT);
+        while (!inputService.latestBuildsRanFor(run.exercise, commitHash)) {
+            if (ZonedDateTime.now(clock).isAfter(deadline)) {
+                return false;
+            }
+            waitAWhile(run);
+        }
+        return true;
+    }
+
+    /**
+     * Waits for {@link #POLL_INTERVAL} and stores the state again every {@link #HEARTBEAT}, which also takes up a request to stop.
+     */
+    private void waitAWhile(Run run) throws StopRequestedException, SupersededException, InterruptedException {
+        pause.pause(POLL_INTERVAL);
+        if (!ZonedDateTime.now(clock).isBefore(run.reportedAt.plus(HEARTBEAT))) {
+            store(run, run.step);
+        }
+    }
+
+    private static int blockedInSolution(SandboxPolicySuggestionDTO suggestion) {
+        return suggestion.builds().stream().filter(build -> build.build() == PolicySuggestionBuild.SOLUTION).mapToInt(SandboxPolicySuggestionDTO.BuildDTO::blockedAccesses)
+                .findFirst().orElse(0);
+    }
+
+    /**
+     * Stores the state of a running application, if it still has the slot of its exercise.
+     *
+     * @throws StopRequestedException if the instructor asked it to stop meanwhile
+     * @throws SupersededException    if another application took its slot, or its entry expired
+     */
+    private void store(Run run, PolicySuggestionLoopStep step) throws StopRequestedException, SupersededException {
+        ZonedDateTime now = ZonedDateTime.now(clock);
+        String next = write(run.state(PolicySuggestionLoopState.RUNNING, step, null, null, now));
+        if (!loops().replace(run.key, run.stored, next)) {
+            if (ownedWithStopRequested(run)) {
+                throw new StopRequestedException();
+            }
+            throw new SupersededException();
+        }
+        run.stored = next;
+        run.step = step;
+        run.reportedAt = now;
+    }
+
+    /**
+     * Stores how an application ended. A request to stop that arrived meanwhile does not keep it from storing its end.
+     */
+    private void end(Run run, Ending ending) {
+        if (run.current != null) {
+            run.finished.add(run.current);
+            run.current = null;
+        }
+        String next = write(run.state(ending.state(), null, ending.outcome(), ending.failure(), ZonedDateTime.now(clock)));
+        DistributedMap<String, String> loops = loops();
+        if (loops.replace(run.key, run.stored, next)) {
+            return;
+        }
+        String stored = loops.get(run.key);
+        if (owns(run, stored) && loops.replace(run.key, stored, next)) {
+            return;
+        }
+        log.info("The automatic application for programming exercise {} could not store its end, because it no longer has its slot", run.exercise.getId());
+    }
+
+    private boolean ownedWithStopRequested(Run run) {
+        String stored = loops().get(run.key);
+        return owns(run, stored) && read(stored).map(SandboxPolicySuggestionLoopDTO::stopRequested).orElse(false);
+    }
+
+    /**
+     * Whether a stored state belongs to this run, which only the run itself and a request to stop write. The start is compared as an instant, because the
+     * stored time may name its zone differently from the one the run took it in.
+     */
+    private boolean owns(Run run, @Nullable String stored) {
+        return read(stored).filter(loop -> loop.state().isRunning() && loop.startedAt().isEqual(run.startedAt) && loop.startedBy().equals(run.user.getLogin())).isPresent();
+    }
+
+    private boolean isInterrupted(SandboxPolicySuggestionLoopDTO loop) {
+        return loop.state().isRunning() && loop.updatedAt().plus(INTERRUPTED_AFTER).isBefore(ZonedDateTime.now(clock));
+    }
+
+    private static SandboxPolicySuggestionLoopDTO interrupted(SandboxPolicySuggestionLoopDTO loop) {
+        return new SandboxPolicySuggestionLoopDTO(PolicySuggestionLoopState.FAILED, null, loop.round(), loop.maxRounds(), loop.startedAt(), loop.updatedAt(), loop.startedBy(),
+                loop.stopRequested(), PolicySuggestionLoopOutcome.INTERRUPTED, null, loop.rounds());
+    }
+
+    private static SandboxPolicySuggestionLoopDTO withStopRequested(SandboxPolicySuggestionLoopDTO loop) {
+        return new SandboxPolicySuggestionLoopDTO(loop.state(), loop.step(), loop.round(), loop.maxRounds(), loop.startedAt(), loop.updatedAt(), loop.startedBy(), true,
+                loop.outcome(), loop.failure(), loop.rounds());
+    }
+
+    private String write(SandboxPolicySuggestionLoopDTO loop) {
+        return jsonMapper.writeValueAsString(loop);
+    }
+
+    /**
+     * @param stored a stored application; null if the exercise has none
+     * @return the application; empty if there is none or if it was written by a release whose applications this one cannot read
+     */
+    private Optional<SandboxPolicySuggestionLoopDTO> read(@Nullable String stored) {
+        if (stored == null) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(jsonMapper.readValue(stored, SandboxPolicySuggestionLoopDTO.class));
+        }
+        catch (JacksonException e) {
+            log.warn("Could not read a stored automatic application of policy suggestions, so it is ignored: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * The map is requested on each use rather than in the constructor, so creating the service never contacts the distributed data provider.
+     */
+    private DistributedMap<String, String> loops() {
+        return distributedDataProvider.getExpiringMap(LOOPS_MAP, TIME_TO_LIVE);
+    }
+
+    /** How an application ended. */
+    private record Ending(PolicySuggestionLoopState state, PolicySuggestionLoopOutcome outcome, @Nullable PolicySuggestionFailure failure) {
+    }
+
+    /** What one application knows about itself while it runs. */
+    private static final class Run {
+
+        private final String key;
+
+        private final ProgrammingExercise exercise;
+
+        private final long courseId;
+
+        private final User user;
+
+        private final int maxRounds;
+
+        private final ZonedDateTime startedAt;
+
+        private final List<RoundDTO> finished = new ArrayList<>();
+
+        /** The round that is under way; null between two rounds. */
+        private @Nullable RoundDTO current;
+
+        private int round = 1;
+
+        private PolicySuggestionLoopStep step = PolicySuggestionLoopStep.SUGGESTING;
+
+        /** The state this application stored last. As long as it is the stored state of the exercise, the application has the slot of the exercise. */
+        private String stored = "";
+
+        /** When this application stored its state last. */
+        private ZonedDateTime reportedAt;
+
+        private Run(String key, ProgrammingExercise exercise, long courseId, User user, int maxRounds, ZonedDateTime startedAt) {
+            this.key = key;
+            this.exercise = exercise;
+            this.courseId = courseId;
+            this.user = user;
+            this.maxRounds = maxRounds;
+            this.startedAt = startedAt;
+            this.reportedAt = startedAt;
+        }
+
+        private SandboxPolicySuggestionLoopDTO state(PolicySuggestionLoopState state, @Nullable PolicySuggestionLoopStep step, @Nullable PolicySuggestionLoopOutcome outcome,
+                @Nullable PolicySuggestionFailure failure, ZonedDateTime updatedAt) {
+            List<RoundDTO> rounds = new ArrayList<>(finished);
+            if (current != null) {
+                rounds.add(current);
+            }
+            return new SandboxPolicySuggestionLoopDTO(state, step, round, maxRounds, startedAt, updatedAt, user.getLogin(), false, outcome, failure, List.copyOf(rounds));
+        }
+    }
+
+    /** Stops an application whose instructor asked it to stop. It is a checked exception, so that no handler of a failure takes it for one. */
+    private static final class StopRequestedException extends Exception {
+
+        private StopRequestedException() {
+            super("The instructor asked the automatic application to stop", null, false, false);
+        }
+    }
+
+    /** Stops an application that has lost the slot of its exercise. */
+    private static final class SupersededException extends Exception {
+
+        private SupersededException() {
+            super("The automatic application no longer has the slot of its exercise", null, false, false);
+        }
+    }
+}
