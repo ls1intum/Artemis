@@ -378,6 +378,8 @@
         "examSummaryPublicationDateAfterEnd": "Die Abgabenübersicht muss nach dem Ende der Klausur sichtbar werden.",
         "examSummaryPublicationDateEndMissing": "Lege zuerst das Ende der Klausur fest. Die Abgabenübersicht muss danach sichtbar werden.",
         "examSummaryPublicationDateBeforeRelease": "Die Abgabenübersicht darf nicht nach der Veröffentlichung der Ergebnisse sichtbar werden.",
+        "exampleSolutionPublicationDateBeforeIndividualEnd": "Die Beispiellösungen können nicht vor dem individuellen Ende aller Studierenden sichtbar werden, einschließlich Arbeitszeitverlängerungen. Verschiebe zuerst ihr Datum.",
+        "exampleSolutionPublicationDateConflict": "Die Arbeitszeit kann nicht über das Datum hinaus verlängert werden, an dem die Beispiellösungen sichtbar werden. Verschiebe zuerst dieses Datum.",
         "examStudentReviewStartAfterRelease": "Der Beginn der Klausureinsicht muss nach der Veröffentlichung der Ergebnisse liegen.",
         "examStudentReviewStartReleaseMissing": "Lege zuerst die Veröffentlichung der Ergebnisse fest. Die Klausureinsicht muss danach beginnen.",
         "examExampleSolutionPublicationDateAfterEnd": "Das Veröffentlichungsdatum der Beispiellösung darf nicht vor dem Ende der Klausur liegen.",
