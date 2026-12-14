@@ -77,7 +77,9 @@ import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
+import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
+import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exam.util.InvalidExamExerciseDatesArgumentProvider;
 import de.tum.cit.aet.artemis.exam.util.InvalidExamExerciseDatesArgumentProvider.InvalidExamExerciseDateConfiguration;
@@ -168,6 +170,9 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
 
     @Autowired
     private ExamUtilService examUtilService;
+
+    @Autowired
+    private StudentExamTestRepository studentExamRepository;
 
     @Autowired
     private ExamTestRepository examRepository;
@@ -2415,6 +2420,15 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         exam.setStartDate(ZonedDateTime.now().minusMinutes(1));
         examRepository.save(exam);
         request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.OK, TextParticipationDTO.class);
+
+        // once the attempt is handed in, the exercise is withheld until the submission overview is published, like in the conduction
+        exam.setExamSummaryPublicationDate(ZonedDateTime.now().plusDays(1));
+        examRepository.save(exam);
+        StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
+        studentExam.setWorkingTime(2 * 3600);
+        studentExam.setSubmitted(true);
+        studentExamRepository.save(studentExam);
+        request.get("/api/text/participations/" + participation.getId() + "/text-editor", HttpStatus.FORBIDDEN, TextParticipationDTO.class);
     }
 
     @Test
