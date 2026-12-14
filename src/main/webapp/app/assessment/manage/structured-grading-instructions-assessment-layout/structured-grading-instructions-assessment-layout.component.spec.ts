@@ -231,6 +231,25 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
             expect(host.unapplyOneInstruction).toHaveBeenCalledExactlyOnceWith(instruction);
         });
 
+        it('lets the tutor unarm an instruction whose last application the checkbox used', () => {
+            instruction.usageCount = 1;
+            fixture.detectChanges();
+            const arm = fixture.nativeElement.querySelector('[data-testid="arm-instruction"]') as HTMLButtonElement;
+            arm.click();
+            fixture.detectChanges();
+
+            clickCheckbox();
+            setApplicationCount(1);
+
+            // The armed instruction can no longer be applied, but the tutor can still take back the selection
+            expect(arm.getAttribute('aria-pressed')).toBe('true');
+            expect(arm.disabled).toBe(false);
+            arm.click();
+            fixture.detectChanges();
+            expect(arm.getAttribute('aria-pressed')).toBe('false');
+            expect(arm.disabled).toBe(true);
+        });
+
         it('should render a checkbox instead of the usage count', () => {
             expect(fixture.debugElement.query(By.directive(TumAetUiCheckboxComponent))).not.toBeNull();
             expect(fixture.debugElement.query(By.css('jhi-help-icon'))).toBeNull();

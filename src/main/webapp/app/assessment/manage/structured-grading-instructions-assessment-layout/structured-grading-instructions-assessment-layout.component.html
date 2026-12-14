@@ -59,7 +59,7 @@
                                             severity="secondary"
                                             [variant]="selectionService.isArmed(instruction) ? 'solid' : 'outlined'"
                                             data-testid="arm-instruction"
-                                            [disabled]="!isDraggable(instruction)"
+                                            [disabled]="!selectionService.isArmed(instruction) && !isDraggable(instruction)"
                                             [attr.aria-pressed]="selectionService.isArmed(instruction)"
                                             [attr.aria-describedby]="armHintId"
                                             [attr.aria-label]="
