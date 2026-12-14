@@ -1032,7 +1032,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @return one row per user and course where the user is an instructor
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO(ucr.user.id, c.id, c.title, c.shortName, c.semester)
+            SELECT new de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO(ucr.user.id, c.id, c.title, c.shortName, c.semester, c.testCourse)
             FROM UserCourseRole ucr
                 JOIN ucr.course c
             WHERE ucr.user.id IN :userIds

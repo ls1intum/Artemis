@@ -295,7 +295,8 @@ export class CourseRequestsComponent implements OnInit {
             previousCourseId: request.previousCourseId ?? null,
             reason: request.reason,
         });
-        this.previousCourseOptions.set((request.instructorCourses ?? []).map(toPreviousCourseOption));
+        // The server refuses a test course as the previous instance, so only the other courses of the requester are offered
+        this.previousCourseOptions.set((request.instructorCourses ?? []).filter((course) => !course.testCourse).map(toPreviousCourseOption));
         this.editModalVisible.set(true);
     }
 
