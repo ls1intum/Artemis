@@ -92,6 +92,7 @@
                 "exerciseNotFound": "Die Übung konnte nicht gefunden werden.",
                 "saveFailed": "Speichern ist fehlgeschlagen. {{ connectionIssue }}",
                 "submitFailed": "Absenden ist fehlgeschlagen. {{ connectionIssue }}",
+                "commitLimitReached": "Deine Änderungen wurden gespeichert. Du hast innerhalb der letzten Minute sehr oft abgegeben. Bitte gib in einer Minute erneut ab.",
                 "refreshFailed": "Aktualisieren ist fehlgeschlagen. {{ connectionIssue }}",
                 "loadingFailed": "Das Laden der Datei ist fehlgeschlagen. {{ connectionIssue }}",
                 "noPermissions": "Du verfügst nicht über die notwendigen Berechtigungen.",

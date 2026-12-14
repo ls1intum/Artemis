@@ -1303,6 +1303,9 @@
         ".agents/",
         "skills/",
         "eslint.config.mjs",
+        "oxlint.config.mts",
+        "config/eslint/client-lint-settings.mjs",
+        "src/tsconfig.json",
         "config/stylelint/stylelint.config.json",
         "config/stylelint/stylelint.config.js"
     ],

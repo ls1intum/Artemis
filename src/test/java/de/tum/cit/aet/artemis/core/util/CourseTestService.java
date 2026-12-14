@@ -1561,6 +1561,31 @@ public class CourseTestService {
     }
 
     // Test
+    public void testGetAllCoursesForDashboardWithoutParticipations() throws Exception {
+        List<Course> coursesCreated = courseUtilService.createEnrolledCoursesWithExercisesAndLecturesAndLectureUnits(userPrefix, false, false, NUMBER_OF_TUTORS);
+        Course activeCourse = coursesCreated.getFirst();
+        for (Exercise exercise : exerciseRepo.findByCourseIds(Set.of(activeCourse.getId()))) {
+            exercise.setGradingInstructions("Grading instructions for tutors");
+            if (exercise instanceof TextExercise textExercise) {
+                textExercise.setExampleSolution("Example solution of the text exercise");
+                textExercise.setExampleSolutionPublicationDate(ZonedDateTime.now().plusDays(1));
+            }
+            exerciseRepo.save(exercise);
+        }
+
+        var coursesForDashboard = request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class);
+        CourseDashboardDTO course = coursesForDashboard.courses().stream().map(CourseForDashboardDTO::course).filter(c -> Objects.equals(c.id(), activeCourse.getId())).findFirst()
+                .orElseThrow();
+
+        assertThat(course.exercises()).isNotEmpty();
+        for (CourseDashboardExerciseDTO exercise : course.exercises()) {
+            assertThat(exercise.gradingInstructions()).isNull();
+            assertThat(exercise.exampleSolution()).isNull();
+            assertThat(exercise.problemStatement()).isNull();
+        }
+    }
+
+    // Test
     public void testGetAllCoursesForDashboard() throws Exception {
         List<Course> coursesCreated = courseUtilService.createEnrolledCoursesWithExercisesAndLecturesAndLectureUnits(userPrefix, true, false, NUMBER_OF_TUTORS);
 
