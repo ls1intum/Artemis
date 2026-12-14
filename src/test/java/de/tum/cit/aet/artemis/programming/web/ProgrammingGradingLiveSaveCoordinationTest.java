@@ -25,7 +25,7 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalMap;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -63,7 +63,7 @@ class ProgrammingGradingLiveSaveCoordinationTest {
         var versions = mock(ExerciseVersionService.class);
         var resource = new ProgrammingExerciseTestCaseResource(mock(ProgrammingExerciseTestCaseTestRepository.class), testCases,
                 mock(ProgrammingExerciseCreationScheduleService.class), exercises, users, versions, guard, new ProgrammingExerciseDraftGuardService(exercises));
-        SecurityContextHolder.getContext().setAuthentication(new PersonalAccessTokenAuthentication("editor", Set.of(), 1L, Set.of(AgentScope.PROGRAMMING_DRAFT)));
+        SecurityContextHolder.getContext().setAuthentication(new AgentTokenAuthentication("editor", Set.of(), 1L, Set.of(AgentScope.PROGRAMMING_DRAFT)));
         try {
             assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> resource.updateTestCases(exerciseId, Set.of()));
             verifyNoInteractions(testCases, versions);

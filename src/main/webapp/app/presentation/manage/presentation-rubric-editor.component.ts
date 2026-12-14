@@ -12,7 +12,7 @@ import { faTableCellsLarge } from '@fortawesome/free-solid-svg-icons/faTableCell
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
@@ -39,6 +39,7 @@ import { PresentationLabelDirective } from 'app/presentation/manage/presentation
         TumAetUiButtonComponent,
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
         TumAetUiInputDirective,
         TumAetUiInputNumberComponent,

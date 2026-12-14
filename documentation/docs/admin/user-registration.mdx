@@ -171,15 +171,15 @@ intruder would choose.
 
 A password reset or change, a deactivation and an administrator setting a password record the moment the credentials changed.
 Tokens that are already issued cannot be revoked, so the session in use before that moment would otherwise keep working until its
-token expires, and could use that time to add a passkey, an SSH key or an access token, each of which outlives the password reset.
+token expires, and could use that time to add a passkey, an SSH key, a personal VCS token or a Git token, each of which outlives the password reset.
 Artemis therefore compares the start of the session, the `iat` claim of its token, to that moment before it creates any of these
 credentials, and refuses a session that started earlier with `401`. The client then asks the user to sign in again. The same check
-applies to the repository access token for course staff and to turning a session into a tool token.
+applies to turning a session into a tool token.
 
-Reading a credential back is guarded the same way: the endpoints that return the access token of a participation or of a
-repository require a current session. The account that the client reads when it loads the app does not
+Reading a credential back is guarded the same way: the endpoints that return the student git token or the staff git token
+require a current session. The account that the client reads when it loads the app does not
 refuse an outdated session, because the client would otherwise sign the user out of a session that may still read. It carries no
-credential: the deprecated personal VCS access token is never sent, only the date on which it expires.
+credential: the deprecated personal VCS token is never sent, only the date on which it expires.
 
 The check is made when a credential is created or read back. Other ordinary requests make no check
 and no database access for it. It does not end the read access of an older session, which stays valid until its token expires,
@@ -189,7 +189,7 @@ The student page [Your Account](/student/getting-started/account) describes what
 ### Deactivation versus deletion
 
 - **Deactivation** keeps the account and its data but refuses authentication. It also revokes the
-  account's credentials — personal and participation VCS access tokens, SSH keys, and passkeys — because
+  account's credentials — personal VCS tokens, student and staff git tokens, SSH keys, and passkeys — because
   the git paths accept a token or key on its own, so deactivation would otherwise not take effect there
   until those credentials expired. Both routes that deactivate an account — the deactivate endpoint and
   the admin edit form — write a `DEACTIVATE_USER` entry to the audit log naming the administrator who did

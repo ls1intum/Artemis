@@ -29,7 +29,7 @@ class AgentDraftRulesTest {
     }
 
     private static void authenticateWithToken() {
-        SecurityContextHolder.getContext().setAuthentication(new PersonalAccessTokenAuthentication("instructor", Set.of(new SimpleGrantedAuthority("ROLE_USER")), 1L, Set.of()));
+        SecurityContextHolder.getContext().setAuthentication(new AgentTokenAuthentication("instructor", Set.of(new SimpleGrantedAuthority("ROLE_USER")), 1L, Set.of()));
     }
 
     private static void authenticateWithSession() {

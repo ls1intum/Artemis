@@ -45,4 +45,21 @@ describe('TumAetUiTableDirective', () => {
         fixture.directiveInstance.requestSort('email');
         expect(events.at(-1)).toEqual({ field: 'email', order: 1 });
     });
+
+    it('adds separators between body rows and above the footer without duplicating the final body edge', () => {
+        const classes = fixture.nativeElement.classList;
+
+        for (const cell of ['td', 'th']) {
+            expect(classes).toContain(`tumaet:[&_tbody>tr:not(:last-child)>${cell}]:border-b`);
+            expect(classes).toContain(`tumaet:[&_tbody>tr:not(:last-child)>${cell}]:border-border`);
+            expect(classes).toContain(`tumaet:[&_tbody:not(:last-of-type)>tr:last-child>${cell}]:border-b`);
+            expect(classes).toContain(`tumaet:[&_tbody:not(:last-of-type)>tr:last-child>${cell}]:border-border`);
+        }
+        for (const cell of ['td', 'th']) {
+            expect(classes).toContain(`tumaet:[&_tfoot_${cell}]:border-t-2`);
+            expect(classes).toContain(`tumaet:[&_tfoot_${cell}]:border-border`);
+        }
+        expect(classes).not.toContain('tumaet:[&_tbody_td]:border-b');
+        expect(classes).not.toContain('tumaet:[&_tbody_th]:border-b');
+    });
 });

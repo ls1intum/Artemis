@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
@@ -117,6 +117,7 @@ const POLL_TIMEOUT_MS = 10000;
         TumAetUiButtonDirective,
         TumAetUiCardComponent,
         TumAetUiConfirmDialogComponent,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
         TumAetUiMessageComponent,
         TumAetUiPanelComponent,
