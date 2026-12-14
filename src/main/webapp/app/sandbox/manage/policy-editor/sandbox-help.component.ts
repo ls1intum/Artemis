@@ -10,7 +10,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 @Component({
     selector: 'jhi-sandbox-help',
     template: `<button type="button" class="sp-help" [attr.aria-label]="text()" [tumAetUiTooltip]="text()"><fa-icon [icon]="faCircleQuestion" /></button>`,
-    styleUrl: './sandbox-policy-editor.scss',
+    styleUrl: './sandbox-policy-editor.css',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [FaIconComponent, TumAetUiTooltipDirective],
     host: { class: 'inline-flex' },

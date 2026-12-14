@@ -51,7 +51,7 @@ export type ReviewAssignmentsState = 'ready' | 'loading' | 'failed';
 @Component({
     selector: 'jhi-sandbox-review-dialog',
     templateUrl: './sandbox-review-dialog.component.html',
-    styleUrl: './sandbox-policy-editor.scss',
+    styleUrl: './sandbox-policy-editor.css',
     imports: [
         FormsModule,
         TumAetUiDialogComponent,

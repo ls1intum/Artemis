@@ -90,7 +90,7 @@ interface PackageView extends SelectionView {
 @Component({
     selector: 'jhi-sandbox-add-test-cases-dialog',
     templateUrl: './sandbox-add-test-cases-dialog.component.html',
-    styleUrl: './sandbox-policy-editor.scss',
+    styleUrl: './sandbox-policy-editor.css',
     imports: [
         TumAetUiDialogComponent,
         TumAetUiButtonDirective,

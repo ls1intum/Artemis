@@ -102,7 +102,7 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
 @Component({
     selector: 'jhi-sandbox-policy-editor',
     templateUrl: './sandbox-policy-editor.component.html',
-    styleUrl: './sandbox-policy-editor.scss',
+    styleUrl: './sandbox-policy-editor.css',
     imports: [
         RouterLink,
         TumAetUiButtonDirective,

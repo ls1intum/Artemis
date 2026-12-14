@@ -25,7 +25,7 @@ const YAML_KEY = /^(\s*(?:- )?)([\w.]+)(:.*)$/;
 @Component({
     selector: 'jhi-sandbox-yaml-dialog',
     templateUrl: './sandbox-yaml-dialog.component.html',
-    styleUrl: './sandbox-policy-editor.scss',
+    styleUrl: './sandbox-policy-editor.css',
     imports: [
         TumAetUiDialogComponent,
         TumAetUiButtonDirective,

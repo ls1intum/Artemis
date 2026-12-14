@@ -1,6 +1,7 @@
-// Shared layout of the policy editor of the sandbox card (Objective 2). Colours come only from the semantic TUM AET UI tokens, so light and dark mode
-// follow the theme, and spacing is a multiple of --tumaet-ui-spacing, like in the design. Each component of the editor includes this file through its styleUrl.
-
+/*
+ * Shared layout of the policy editor of the sandbox card (Objective 2). Colours come only from the semantic TUM AET UI tokens, so light and dark mode
+ * follow the theme, and spacing is a multiple of --tumaet-ui-spacing, like in the design. Each component of the editor includes this file through its styleUrl.
+ */
 :host {
     display: block;
     color: var(--tumaet-ui-text-color);
@@ -43,15 +44,15 @@
     color: var(--tumaet-ui-muted-color);
     font-size: var(--tumaet-ui-font-size-sm);
     cursor: help;
+}
 
-    &:hover {
-        background: var(--tumaet-ui-hover-background);
-    }
+.sp-help:hover {
+    background: var(--tumaet-ui-hover-background);
+}
 
-    &:focus-visible {
-        outline: 2px solid var(--tumaet-ui-focus-color);
-        outline-offset: 2px;
-    }
+.sp-help:focus-visible {
+    outline: 2px solid var(--tumaet-ui-focus-color);
+    outline-offset: 2px;
 }
 
 .sp-row {
@@ -91,15 +92,15 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
     gap: calc(var(--tumaet-ui-spacing) * 4);
+}
 
-    &.sp-tight {
-        gap: calc(var(--tumaet-ui-spacing) * 3);
-    }
+.sp-grid-2.sp-tight {
+    gap: calc(var(--tumaet-ui-spacing) * 3);
+}
 
-    &.sp-wide {
-        gap: calc(var(--tumaet-ui-spacing) * 7);
-        align-items: start;
-    }
+.sp-grid-2.sp-wide {
+    gap: calc(var(--tumaet-ui-spacing) * 7);
+    align-items: start;
 }
 
 .sp-grow {
@@ -146,7 +147,7 @@
     }
 }
 
-// Panels: the header projects a title and its actions into one row.
+/* Panels: the header projects a title and its actions into one row. */
 .sp-panel-head {
     display: flex;
     flex-wrap: wrap;
@@ -179,7 +180,7 @@
     gap: calc(var(--tumaet-ui-spacing) * 4);
 }
 
-// Tables
+/* Tables */
 .sp-table-frame {
     overflow-x: auto;
     border: 1px solid var(--tumaet-ui-border-color);
@@ -190,39 +191,39 @@
     width: 100%;
     border-collapse: collapse;
     font-size: var(--tumaet-ui-font-size-sm);
-
-    th,
-    td {
-        padding: calc(var(--tumaet-ui-spacing) * 2) calc(var(--tumaet-ui-spacing) * 3);
-        border-bottom: 1px solid var(--tumaet-ui-border-color);
-        text-align: start;
-        vertical-align: middle;
-    }
-
-    th {
-        font-weight: 600;
-    }
-
-    tbody tr:last-child > * {
-        border-bottom: 0;
-    }
-
-    tbody tr:hover {
-        background: var(--tumaet-ui-hover-background);
-    }
-
-    .sp-col-actions {
-        text-align: end;
-        white-space: nowrap;
-    }
-
-    tr.sp-row-removed .sp-cell {
-        color: var(--tumaet-ui-muted-color);
-        text-decoration: line-through;
-    }
 }
 
-// Permission rows of the add dialogs
+.sp-table th,
+.sp-table td {
+    padding: calc(var(--tumaet-ui-spacing) * 2) calc(var(--tumaet-ui-spacing) * 3);
+    border-bottom: 1px solid var(--tumaet-ui-border-color);
+    text-align: start;
+    vertical-align: middle;
+}
+
+.sp-table th {
+    font-weight: 600;
+}
+
+.sp-table tbody tr:last-child > * {
+    border-bottom: 0;
+}
+
+.sp-table tbody tr:hover {
+    background: var(--tumaet-ui-hover-background);
+}
+
+.sp-table .sp-col-actions {
+    text-align: end;
+    white-space: nowrap;
+}
+
+.sp-table tr.sp-row-removed .sp-cell {
+    color: var(--tumaet-ui-muted-color);
+    text-decoration: line-through;
+}
+
+/* Permission rows of the add dialogs */
 .sp-perm-set {
     display: flex;
     flex-direction: column;
@@ -230,11 +231,11 @@
     margin: 0;
     padding: 0;
     border: 0;
+}
 
-    legend {
-        margin-bottom: calc(var(--tumaet-ui-spacing) * 2);
-        padding: 0;
-    }
+.sp-perm-set legend {
+    margin-bottom: calc(var(--tumaet-ui-spacing) * 2);
+    padding: 0;
 }
 
 .sp-perm {
@@ -246,10 +247,10 @@
     border: 1px solid var(--tumaet-ui-border-color);
     border-radius: var(--tumaet-ui-radius-md);
     cursor: pointer;
+}
 
-    &:hover {
-        background: var(--tumaet-ui-hover-background);
-    }
+.sp-perm:hover {
+    background: var(--tumaet-ui-hover-background);
 }
 
 .sp-perm-desc {
@@ -257,7 +258,7 @@
     font-size: var(--tumaet-ui-font-size-xs);
 }
 
-// Trees of the browse and assign dialogs
+/* Trees of the browse and assign dialogs */
 .sp-tree {
     display: flex;
     flex-direction: column;
@@ -286,28 +287,28 @@
     padding-inline-end: calc(var(--tumaet-ui-spacing) * 2);
     border-radius: var(--tumaet-ui-radius-sm);
     font-size: var(--tumaet-ui-font-size-sm);
+}
 
-    &:hover {
-        background: var(--tumaet-ui-hover-background);
-    }
+.sp-tree-row:hover {
+    background: var(--tumaet-ui-hover-background);
+}
 
-    &.sp-selected {
-        background: var(--tumaet-ui-highlight-background);
-        color: var(--tumaet-ui-highlight-color);
-        font-weight: 500;
-    }
+.sp-tree-row.sp-selected {
+    background: var(--tumaet-ui-highlight-background);
+    color: var(--tumaet-ui-highlight-color);
+    font-weight: 500;
+}
 
-    &.sp-level-0 {
-        padding-inline-start: calc(var(--tumaet-ui-spacing) * 2);
-    }
+.sp-tree-row.sp-level-0 {
+    padding-inline-start: calc(var(--tumaet-ui-spacing) * 2);
+}
 
-    &.sp-level-1 {
-        padding-inline-start: calc(var(--tumaet-ui-spacing) * 8);
-    }
+.sp-tree-row.sp-level-1 {
+    padding-inline-start: calc(var(--tumaet-ui-spacing) * 8);
+}
 
-    &.sp-level-2 {
-        padding-inline-start: calc(var(--tumaet-ui-spacing) * 14);
-    }
+.sp-tree-row.sp-level-2 {
+    padding-inline-start: calc(var(--tumaet-ui-spacing) * 14);
 }
 
 .sp-twisty {
@@ -323,15 +324,15 @@
     color: var(--tumaet-ui-muted-color);
     font-size: var(--tumaet-ui-font-size-xs);
     cursor: pointer;
+}
 
-    &:hover {
-        background: var(--tumaet-ui-hover-background);
-    }
+.sp-twisty:hover {
+    background: var(--tumaet-ui-hover-background);
+}
 
-    &:focus-visible {
-        outline: 2px solid var(--tumaet-ui-focus-color);
-        outline-offset: 2px;
-    }
+.sp-twisty:focus-visible {
+    outline: 2px solid var(--tumaet-ui-focus-color);
+    outline-offset: 2px;
 }
 
 .sp-spacer {
@@ -344,7 +345,7 @@
     width: calc(var(--tumaet-ui-spacing) * 6);
 }
 
-// Trees of assigned tests and declared classes: packages, their classes and their test cases, connected by guide lines like the trees of the dialogs
+/* Trees of assigned tests and declared classes: packages, their classes and their test cases, connected by guide lines like the trees of the dialogs */
 .sp-l1,
 .sp-l2,
 .sp-l3 {
@@ -363,20 +364,22 @@
     margin-inline-start: calc(var(--tumaet-ui-spacing) * 1.5);
     padding-inline-start: calc(var(--tumaet-ui-spacing) * 4);
     border-inline-start: 1px solid var(--tumaet-ui-border-color);
+}
 
-    > li {
-        position: relative;
+.sp-l2 > li,
+.sp-l3 > li {
+    position: relative;
+}
 
-        // The branch from the guide line to the entry
-        &::before {
-            position: absolute;
-            top: 0.75em;
-            inset-inline-start: calc(var(--tumaet-ui-spacing) * -4);
-            width: calc(var(--tumaet-ui-spacing) * 3);
-            border-top: 1px solid var(--tumaet-ui-border-color);
-            content: '';
-        }
-    }
+/* The branch from the guide line to the entry */
+.sp-l2 > li::before,
+.sp-l3 > li::before {
+    position: absolute;
+    top: 0.75em;
+    inset-inline-start: calc(var(--tumaet-ui-spacing) * -4);
+    width: calc(var(--tumaet-ui-spacing) * 3);
+    border-top: 1px solid var(--tumaet-ui-border-color);
+    content: '';
 }
 
 .sp-li-row {
@@ -401,7 +404,7 @@
     width: 100%;
 }
 
-// A message sizes its projected content to the content, so a row would end right after its text; the row must fill the message to put its actions at the end.
+/* A message sizes its projected content to the content, so a row would end right after its text; the row must fill the message to put its actions at the end. */
 .sp-message-fill ::ng-deep .tumaet-ui-message-text {
     flex: 1 1 auto;
     min-width: 0;
@@ -416,15 +419,15 @@
     border: 1px solid var(--tumaet-ui-border-color);
     border-radius: var(--tumaet-ui-radius-md);
     font-size: var(--tumaet-ui-font-size-sm);
+}
 
-    dt {
-        font-weight: 600;
-    }
+.sp-kv dt {
+    font-weight: 600;
+}
 
-    dd {
-        margin: 0;
-        overflow-wrap: anywhere;
-    }
+.sp-kv dd {
+    margin: 0;
+    overflow-wrap: anywhere;
 }
 
 .sp-supervised {
@@ -443,10 +446,10 @@
     flex-wrap: wrap;
     gap: var(--tumaet-ui-spacing) calc(var(--tumaet-ui-spacing) * 4);
     color: var(--tumaet-ui-muted-color);
+}
 
-    .sp-mono {
-        color: var(--tumaet-ui-text-color);
-    }
+.sp-supervised-items .sp-mono {
+    color: var(--tumaet-ui-text-color);
 }
 
 .sp-save-bar-idle {
@@ -459,13 +462,13 @@
     border-top: 1px solid var(--tumaet-ui-border-color);
 }
 
-// A conflict of an assignment, under the test class it concerns
+/* A conflict of an assignment, under the test class it concerns */
 .sp-conflict {
     display: block;
     margin-top: calc(var(--tumaet-ui-spacing) * 2);
 }
 
-// Code and diff
+/* Code and diff */
 .sp-code {
     overflow-x: auto;
     padding-block: calc(var(--tumaet-ui-spacing) * 2);
@@ -481,21 +484,21 @@
     display: grid;
     grid-template-columns: 2.75rem max-content;
     min-width: 100%;
+}
 
-    > span {
-        padding-inline: calc(var(--tumaet-ui-spacing) * 3);
-        white-space: pre;
-    }
+.sp-code-line > span {
+    padding-inline: calc(var(--tumaet-ui-spacing) * 3);
+    white-space: pre;
+}
 
-    > span:first-child {
-        color: var(--tumaet-ui-muted-color);
-        text-align: end;
-        user-select: none;
-    }
+.sp-code-line > span:first-child {
+    color: var(--tumaet-ui-muted-color);
+    text-align: end;
+    user-select: none;
+}
 
-    &.sp-code-new {
-        background: color-mix(in srgb, var(--tumaet-ui-state-warning) 10%, var(--tumaet-ui-content-background));
-    }
+.sp-code-line.sp-code-new {
+    background: color-mix(in srgb, var(--tumaet-ui-state-warning) 10%, var(--tumaet-ui-content-background));
 }
 
 .sp-key {
@@ -515,35 +518,35 @@
     overflow: hidden;
     border: 1px solid var(--tumaet-ui-border-color);
     border-radius: var(--tumaet-ui-radius-md);
+}
 
-    > summary {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: calc(var(--tumaet-ui-spacing) * 2);
-        padding: calc(var(--tumaet-ui-spacing) * 2) calc(var(--tumaet-ui-spacing) * 4);
-        background: var(--tumaet-ui-hover-background);
-        font-size: var(--tumaet-ui-font-size-sm);
-        list-style: none;
-        cursor: pointer;
+.sp-file > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(var(--tumaet-ui-spacing) * 2);
+    padding: calc(var(--tumaet-ui-spacing) * 2) calc(var(--tumaet-ui-spacing) * 4);
+    background: var(--tumaet-ui-hover-background);
+    font-size: var(--tumaet-ui-font-size-sm);
+    list-style: none;
+    cursor: pointer;
+}
 
-        &::-webkit-details-marker {
-            display: none;
-        }
+.sp-file > summary::-webkit-details-marker {
+    display: none;
+}
 
-        &:focus-visible {
-            outline: 2px solid var(--tumaet-ui-focus-color);
-            outline-offset: -2px;
-        }
-    }
+.sp-file > summary:focus-visible {
+    outline: 2px solid var(--tumaet-ui-focus-color);
+    outline-offset: -2px;
+}
 
-    .sp-chevron {
-        transition: transform 0.15s;
-    }
+.sp-file .sp-chevron {
+    transition: transform 0.15s;
+}
 
-    &[open] .sp-chevron {
-        transform: rotate(90deg);
-    }
+.sp-file[open] .sp-chevron {
+    transform: rotate(90deg);
 }
 
 .sp-diff-scroll {
@@ -565,10 +568,10 @@
     color: var(--tumaet-ui-muted-color);
     font-size: var(--tumaet-ui-font-size-xs);
     font-weight: 600;
+}
 
-    > span {
-        padding: calc(var(--tumaet-ui-spacing) * 2);
-    }
+.sp-diff-head > span {
+    padding: calc(var(--tumaet-ui-spacing) * 2);
 }
 
 .sp-diff-head > span:nth-child(3),
@@ -580,13 +583,13 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: var(--tumaet-ui-font-size-xs);
     line-height: 1.25rem;
+}
 
-    // A long line wraps instead of being cut off, so the whole change can be compared before the commit.
-    > span {
-        padding-inline: calc(var(--tumaet-ui-spacing) * 2);
-        overflow-wrap: anywhere;
-        white-space: pre-wrap;
-    }
+/* A long line wraps instead of being cut off, so the whole change can be compared before the commit. */
+.sp-diff-row > span {
+    padding-inline: calc(var(--tumaet-ui-spacing) * 2);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
 }
 
 .sp-diff-number {
@@ -621,13 +624,13 @@
     margin: 0;
     padding: calc(var(--tumaet-ui-spacing) * 2) calc(var(--tumaet-ui-spacing) * 3);
     list-style: none;
+}
 
-    li {
-        display: flex;
-        flex-wrap: wrap;
-        gap: calc(var(--tumaet-ui-spacing) * 2);
-        overflow-wrap: anywhere;
-    }
+.sp-assignments li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--tumaet-ui-spacing) * 2);
+    overflow-wrap: anywhere;
 }
 
 .sp-assigned-sign {
@@ -644,19 +647,19 @@
     gap: calc(var(--tumaet-ui-spacing) * 2);
     color: var(--tumaet-ui-muted-color);
     font-size: var(--tumaet-ui-font-size-sm);
+}
 
-    > fa-icon {
-        margin-top: var(--tumaet-ui-spacing);
-    }
+.sp-info-line > fa-icon {
+    margin-top: var(--tumaet-ui-spacing);
 }
 
 .sp-key-map {
     margin: var(--tumaet-ui-spacing) 0 0;
     padding-left: 1.1rem;
+}
 
-    li {
-        overflow-wrap: anywhere;
-    }
+.sp-key-map li {
+    overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: reduce) {
