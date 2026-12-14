@@ -9,11 +9,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.CanceledException;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +41,7 @@ import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
+import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
@@ -403,18 +407,18 @@ class ProgrammingExerciseParticipationServiceTest {
     /**
      * A checked out repository on disk with one file in it, plus the git metadata a reset has to leave alone.
      */
-    private de.tum.cit.aet.artemis.programming.domain.Repository checkoutWith(java.nio.file.Path path, String fileName, String content) throws Exception {
-        java.nio.file.Files.createDirectories(path);
-        org.eclipse.jgit.api.Git.init().setDirectory(path.toFile()).setInitialBranch("main").call().close();
-        org.apache.commons.io.FileUtils.write(path.resolve(fileName).toFile(), content, java.nio.charset.StandardCharsets.UTF_8);
-        org.apache.commons.io.FileUtils.write(path.resolve(".gitignore").toFile(), "build/", java.nio.charset.StandardCharsets.UTF_8);
-        var repository = new de.tum.cit.aet.artemis.programming.domain.Repository(path.resolve(".git").toString(),
+    private Repository checkoutWith(Path path, String fileName, String content) throws Exception {
+        Files.createDirectories(path);
+        Git.init().setDirectory(path.toFile()).setInitialBranch("main").call().close();
+        FileUtils.write(path.resolve(fileName).toFile(), content, StandardCharsets.UTF_8);
+        FileUtils.write(path.resolve(".gitignore").toFile(), "build/", StandardCharsets.UTF_8);
+        var repository = new Repository(path.resolve(".git").toString(),
                 new LocalVCRepositoryUri(java.net.URI.create("https://artemis.example.com"), "ABC", "abc-" + path.getFileName()));
         org.springframework.test.util.ReflectionTestUtils.setField(repository, "localPath", path);
         return repository;
     }
 
-    private void withCheckouts(de.tum.cit.aet.artemis.programming.domain.Repository target, de.tum.cit.aet.artemis.programming.domain.Repository source) throws Exception {
+    private void withCheckouts(Repository target, Repository source) throws Exception {
         // the replacement runs on the target working copy, like GitService does it while it holds the lock
         org.mockito.Mockito.doAnswer(invocation -> {
             invocation.<WorkingCopyReplacement>getArgument(1).replace(target);
@@ -423,21 +427,21 @@ class ProgrammingExerciseParticipationServiceTest {
         // the source is read from what was committed to it, which a fresh handle on its repository stands in for
         try (var git = Git.open(source.getLocalPath().toFile())) {
             git.add().addFilepattern(".").call();
-            git.commit().setMessage("Initial commit").setAuthor("Artemis", "artemis@example.com").setCommitter("Artemis", "artemis@example.com").call();
+            GitService.commit(git).setMessage("Initial commit").setAuthor("Artemis", "artemis@example.com").setCommitter("Artemis", "artemis@example.com").call();
         }
-        when(bareGitRepositoryService.getBareRepository(source.getRemoteRepositoryUri(), false)).thenAnswer(
-                invocation -> new de.tum.cit.aet.artemis.programming.domain.Repository(source.getLocalPath().resolve(".git").toString(), source.getRemoteRepositoryUri()));
+        when(bareGitRepositoryService.getBareRepository(source.getRemoteRepositoryUri(), false))
+                .thenAnswer(invocation -> new Repository(source.getLocalPath().resolve(".git").toString(), source.getRemoteRepositoryUri()));
     }
 
     @Test
-    void resetRepository_replacesTheStudentsWorkWithTheTemplateButLeavesTheGitFolderIntact(@org.junit.jupiter.api.io.TempDir java.nio.file.Path baseDir) throws Exception {
+    void resetRepository_replacesTheStudentsWorkWithTheTemplateButLeavesTheGitFolderIntact(@TempDir Path baseDir) throws Exception {
         var target = checkoutWith(baseDir.resolve("student"), "Main.java", "the student's attempt");
         var source = checkoutWith(baseDir.resolve("template"), "Template.java", "the template");
         withCheckouts(target, source);
 
         participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri());
 
-        assertThat(baseDir.resolve("student/Template.java")).content(java.nio.charset.StandardCharsets.UTF_8).isEqualTo("the template");
+        assertThat(baseDir.resolve("student/Template.java")).content(StandardCharsets.UTF_8).isEqualTo("the template");
         assertThat(baseDir.resolve("student/Main.java")).as("the student's own files are gone").doesNotExist();
         // Deleting the git folder would destroy the repository rather than reset it, taking the whole history with it.
         assertThat(baseDir.resolve("student/.git")).as("the repository itself survives the reset").isDirectory();
@@ -446,25 +450,25 @@ class ProgrammingExerciseParticipationServiceTest {
     }
 
     @Test
-    void resetRepository_takesTheCommittedSourceAndNotChangesLeftInItsWorkingCopy(@org.junit.jupiter.api.io.TempDir java.nio.file.Path baseDir) throws Exception {
+    void resetRepository_takesTheCommittedSourceAndNotChangesLeftInItsWorkingCopy(@TempDir Path baseDir) throws Exception {
         // The working copy of a template on the server is the one of the online editor, so it can hold changes that were never committed. Pulling into it
         // failed with a checkout conflict once such a change met a push from elsewhere, and the reset of a student repository answered with an error.
         var target = checkoutWith(baseDir.resolve("student"), "Main.java", "the student's attempt");
         var source = checkoutWith(baseDir.resolve("template"), "Template.java", "the template");
         withCheckouts(target, source);
-        org.apache.commons.io.FileUtils.write(baseDir.resolve("template/Template.java").toFile(), "an edit nobody committed", java.nio.charset.StandardCharsets.UTF_8);
-        org.apache.commons.io.FileUtils.write(baseDir.resolve("template/Draft.java").toFile(), "a file nobody committed", java.nio.charset.StandardCharsets.UTF_8);
+        FileUtils.write(baseDir.resolve("template/Template.java").toFile(), "an edit nobody committed", StandardCharsets.UTF_8);
+        FileUtils.write(baseDir.resolve("template/Draft.java").toFile(), "a file nobody committed", StandardCharsets.UTF_8);
 
         participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri());
 
-        assertThat(baseDir.resolve("student/Template.java")).content(java.nio.charset.StandardCharsets.UTF_8).isEqualTo("the template");
+        assertThat(baseDir.resolve("student/Template.java")).content(StandardCharsets.UTF_8).isEqualTo("the template");
         assertThat(baseDir.resolve("student/Draft.java")).doesNotExist();
         verify(gitService, never()).getOrCheckoutRepository(any(LocalVCRepositoryUri.class), anyBoolean(), anyBoolean());
         assertThat(tempPath).as("the export of the source is removed").isEmptyDirectory();
     }
 
     @Test
-    void resetRepository_creditsTheUserWhoResetItSoTheCommitIsNotAnonymous(@org.junit.jupiter.api.io.TempDir java.nio.file.Path baseDir) throws Exception {
+    void resetRepository_creditsTheUserWhoResetItSoTheCommitIsNotAnonymous(@TempDir Path baseDir) throws Exception {
         var target = checkoutWith(baseDir.resolve("student"), "Main.java", "the student's attempt");
         var source = checkoutWith(baseDir.resolve("template"), "Template.java", "the template");
         withCheckouts(target, source);
@@ -488,7 +492,7 @@ class ProgrammingExerciseParticipationServiceTest {
     }
 
     @Test
-    void resetRepository_withoutALoggedInUser_commitsWithoutACoAuthor(@org.junit.jupiter.api.io.TempDir java.nio.file.Path baseDir) throws Exception {
+    void resetRepository_withoutALoggedInUser_commitsWithoutACoAuthor(@TempDir Path baseDir) throws Exception {
         // Scheduled resets run without a user; the trailer has to be left off rather than filled with a placeholder.
         var target = checkoutWith(baseDir.resolve("student"), "Main.java", "the student's attempt");
         var source = checkoutWith(baseDir.resolve("template"), "Template.java", "the template");
