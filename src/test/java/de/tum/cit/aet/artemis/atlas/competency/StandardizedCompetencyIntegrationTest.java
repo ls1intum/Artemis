@@ -509,7 +509,10 @@ class StandardizedCompetencyIntegrationTest extends AbstractAtlasIntegrationTest
                 assertThat(actualKnowledgeAreaA).isEqualTo(KnowledgeAreaResultDTO.of(knowledgeAreaA));
                 assertThat(actualKnowledgeAreaB).isEqualTo(KnowledgeAreaResultDTO.of(knowledgeAreaB));
                 assertThat(actualKnowledgeAreaB.competencies().getFirst()).isEqualTo(StandardizedCompetencyResultDTO.of(competency1));
-                assertThat(knowledgeAreaTree).extracting(KnowledgeAreaResultDTO::id).containsExactly(knowledgeAreaA.getId(), knowledgeArea.getId());
+                // Every test's @BeforeEach saves another root, so only this test's roots are compared, still in title order.
+                var expectedRootIds = Set.of(knowledgeAreaA.getId(), knowledgeArea.getId());
+                assertThat(knowledgeAreaTree).extracting(KnowledgeAreaResultDTO::id).filteredOn(expectedRootIds::contains).containsExactly(knowledgeAreaA.getId(),
+                        knowledgeArea.getId());
                 assertThat(actualKnowledgeAreaA.parentId()).isNull();
                 assertThat(actualKnowledgeAreaA.competencies()).isNull();
                 assertThat(actualKnowledgeAreaA.children()).hasSize(1);
