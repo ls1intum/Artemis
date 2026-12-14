@@ -6,7 +6,11 @@
         >
             <a class="absolute inset-0 z-1 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2" [attr.aria-label]="exercise().title" [routerLink]="routerLink()"></a>
             @if (exercise().type) {
-                <div class="relative z-2 flex w-8 shrink-0 justify-center" [tumAetUiTooltip]="getIconTooltip(exercise().type) | artemisTranslate">
+                <div
+                    class="relative z-2 flex w-8 shrink-0 cursor-pointer justify-center"
+                    [tumAetUiTooltip]="getIconTooltip(exercise().type) | artemisTranslate"
+                    [routerLink]="routerLink()"
+                >
                     <fa-icon [icon]="getIcon(exercise().type)" size="lg" />
                 </div>
             }
@@ -34,7 +38,12 @@
                     />
                 }
                 @if (dueDate()) {
-                    <span class="relative z-2" [ngClass]="getUrgentClass(dueDate()) || 'text-(--tumaet-ui-muted-color)'" [tumAetUiTooltip]="dueDate() | artemisDate">
+                    <span
+                        class="relative z-2 cursor-pointer"
+                        [ngClass]="getUrgentClass(dueDate()) || 'text-(--tumaet-ui-muted-color)'"
+                        [tumAetUiTooltip]="dueDate() | artemisDate"
+                        [routerLink]="routerLink()"
+                    >
                         {{ 'artemisApp.courseOverview.exerciseList.shortDueDate' | artemisTranslate }} {{ dueDate() | artemisTimeAgo }}
                     </span>
                 } @else {

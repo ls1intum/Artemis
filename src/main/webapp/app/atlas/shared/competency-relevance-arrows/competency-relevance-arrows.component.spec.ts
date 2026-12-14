@@ -36,6 +36,18 @@ describe('CompetencyRelevanceArrowsComponent', () => {
         expect(element.style.paddingLeft).toBe(`${(arrowCount - 1) * 0.5}em`);
     });
 
+    it.each([
+        [0.3, 'low'],
+        [0.4, 'medium'],
+        [0.74, 'medium'],
+        [0.8, 'high'],
+    ])('should classify weight %s as %s, like the instructor selector', (weight, relevance) => {
+        fixture.componentRef.setInput('weight', weight);
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.relevance()).toBe(relevance);
+    });
+
     it('should hide the arrows from assistive technology without a tooltip', () => {
         fixture.componentRef.setInput('weight', MEDIUM_COMPETENCY_LINK_WEIGHT);
         fixture.componentRef.setInput('showTooltip', false);

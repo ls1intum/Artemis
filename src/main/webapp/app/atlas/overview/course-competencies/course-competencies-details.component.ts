@@ -17,6 +17,7 @@ import {
     getIcon,
     getMastery,
     getProgress,
+    isMasteryReached,
 } from 'app/atlas/shared/entities/competency.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
@@ -188,7 +189,7 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
     }
 
     get isMastered(): boolean {
-        return this.mastery >= (this.competency()?.masteryThreshold ?? 100);
+        return isMasteryReached(this.competencyProgress(), this.competency()?.masteryThreshold);
     }
 
     completeLectureUnit(event: LectureUnitCompletionEvent): void {

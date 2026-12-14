@@ -107,6 +107,11 @@ describe('CompetencyCardComponent', () => {
         // Mastered as soon as the mastery reaches the competency's threshold
         competencyCardComponentFixture.componentRef.setInput('competency', { id: 1, masteryThreshold: 80, userProgress: [{ progress: 85, confidence: 1 }] } as Competency);
         expect(competencyCardComponent.status).toBe(CompetencyStatus.MASTERED);
+
+        // Like the server, the unrounded mastery decides: 79.6 is shown as 80 % but is not mastered yet
+        competencyCardComponentFixture.componentRef.setInput('competency', { id: 1, masteryThreshold: 80, userProgress: [{ progress: 79.6, confidence: 1 }] } as Competency);
+        expect(competencyCardComponent.mastery).toBe(80);
+        expect(competencyCardComponent.status).toBe(CompetencyStatus.IN_PROGRESS);
     });
 
     it('should link competencies and prerequisites to their detail page', () => {

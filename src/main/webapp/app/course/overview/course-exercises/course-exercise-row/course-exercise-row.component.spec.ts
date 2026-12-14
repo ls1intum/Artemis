@@ -26,7 +26,7 @@ import { IncludedInScoreBadgeComponent } from 'app/exercise/exercise-headers/inc
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
-import { RouterModule } from '@angular/router';
+import { RouterLink, RouterModule } from '@angular/router';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { SubmissionResultStatusComponent } from 'app/course/overview/submission-result-status/submission-result-status.component';
@@ -160,6 +160,20 @@ describe('CourseExerciseRowComponent', () => {
         expect(card.query(By.css('jhi-exercise-details-student-actions'))).not.toBeNull();
         expect(card.query(By.css('jhi-exercise-categories'))).not.toBeNull();
         expect(card.query(By.css('jhi-competency-relevance-arrows'))).toBeNull();
+    });
+
+    it('should link the icon and the due date of the competency card to the exercise', async () => {
+        const exercise = { id: 7, type: ExerciseType.PROGRAMMING, title: 'UML zu Code', dueDate: dayjs().add(3, 'days') } as Exercise;
+        fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('variant', 'competency');
+
+        TestBed.tick();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const linked = fixture.debugElement.queryAll(By.directive(RouterLink)).filter((element) => element.nativeElement.tagName !== 'A');
+        expect(linked).toHaveLength(2);
+        linked.forEach((element) => expect(element.injector.get(RouterLink).urlTree?.toString()).toBe('/courses/123/exercises/7'));
     });
 
     it('should show the relevance arrows after the title when a link weight is given', async () => {
