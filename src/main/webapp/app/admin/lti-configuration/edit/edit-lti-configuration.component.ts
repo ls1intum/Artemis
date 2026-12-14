@@ -11,6 +11,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
@@ -32,6 +33,7 @@ import { LTI_PLATFORM_CUSTOM_NAME_MAX_LENGTH, LTI_PLATFORM_FIELD_MAX_LENGTH } fr
         TumAetUiInputDirective,
         TumAetUiButtonComponent,
         TumAetUiButtonDirective,
+        TumAetUiCheckboxComponent,
         TumAetUiMessageComponent,
         AdminTitleBarTitleDirective,
     ],
@@ -158,6 +160,7 @@ export class EditLtiConfigurationComponent implements OnInit {
             authorizationUri: new FormControl('', [Validators.required]),
             tokenUri: new FormControl('', [Validators.required]),
             jwkSetUri: new FormControl('', [Validators.required]),
+            oidcSignIn: new FormControl(false),
         });
     }
 
@@ -181,6 +184,7 @@ export class EditLtiConfigurationComponent implements OnInit {
                 authorizationUri: platform.authorizationUri,
                 tokenUri: platform.tokenUri,
                 jwkSetUri: platform.jwkSetUri,
+                oidcSignIn: !!platform.oidcSignIn,
             });
         }
     }

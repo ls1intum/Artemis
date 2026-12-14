@@ -1,11 +1,17 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpErrorResponse, HttpEvent, HttpHandler, HttpInterceptor, HttpRequest } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpEvent, HttpHandler, HttpInterceptor, HttpRequest } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { LoginService } from 'app/core/login/login.service';
 import { Router } from '@angular/router';
 import { AccountService } from 'app/core/auth/account.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
+
+/**
+ * Set on a request whose caller expects some 401 answers and handles them itself, for example a challenge to sign in another way. For an answer the predicate accepts,
+ * the user is neither logged out nor sent to the sign-in page, and no error alert pops up.
+ */
+export const EXPECTED_AUTHENTICATION_CHALLENGE = new HttpContextToken<(error: HttpErrorResponse) => boolean>(() => () => false);
 
 @Injectable()
 export class AuthExpiredInterceptor implements HttpInterceptor {
@@ -26,6 +32,9 @@ export class AuthExpiredInterceptor implements HttpInterceptor {
             tap({
                 error: (err: unknown) => {
                     if (err instanceof HttpErrorResponse) {
+                        if (err.status === 401 && request.context?.get(EXPECTED_AUTHENTICATION_CHALLENGE)(err)) {
+                            return;
+                        }
                         if (err.status === 401 && this.accountService.isAuthenticated()) {
                             // save the url before the logout navigates to another page in a constant
                             const currentUrl = this.router.routerState.snapshot.url;

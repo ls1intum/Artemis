@@ -98,6 +98,22 @@ At startup Artemis logs the scopes it requests (`OIDC login requests the scopes 
 
 An external login only works for accounts that the identity provider manages. If the login name of an external login belongs to an internal account, one with a password of its own, Artemis refuses the login and writes a warning with the login name to the server log. Users of such an account keep signing in with their password. Artemis does not merge the two kinds of accounts. Accounts that an LTI launch created and, for SAML2, accounts that Artemis created before version 9.9 and that were never converted are internal accounts too. See [Accounts Provisioned Through SAML2](./upgrade-guide.mdx#99-accounts-provisioned-through-saml2) for the conversion of the latter.
 
+## Sign-In From an LTI Platform
+
+An LTI platform, such as Moodle or Open edX, can use the same identity provider as Artemis. People who launch Artemis content from it can then sign in through that provider instead of getting an internal account from the launch. To turn this on, open **Administration**, then **LTI** in the **Content** group, edit the platform, and select **Sign in through the identity provider**. The setting only takes effect while `artemis.user-management.oidc.enabled` is true.
+
+A launch from such a platform runs as follows:
+
+1. A person who is already signed in to Artemis with the email address of the launch sees the content right away.
+2. Otherwise, Artemis keeps the launch for up to ten minutes and sends the person to the identity provider. The OIDC login creates or updates the account from the provider's claims, as described above.
+3. After the login, Artemis completes the launch: it links the launch to the account, so grades go back to the platform, and enrolls the account in the course of a launched exercise.
+
+The account that signs in must have the email address that the platform sent with the launch. If it has another one, Artemis does not open the content and asks the person to sign in with the right account. Each launch can be completed once only.
+
+If the email address of the launch belongs to an internal account, the person keeps signing in with that account's password, as before. Artemis does not convert such accounts.
+
+Identity providers refuse to be shown in a frame. If the platform shows Artemis in a frame, the frame asks the person to sign in, and the login opens in a new window. When the login is done, the content opens in the frame if the browser shares the login with it. This is usually the case when the platform and Artemis are on the same site, for example `moodle.example.edu` and `artemis.example.edu`. Otherwise the content opens in the new window. Platforms that launch Artemis in a new window avoid this extra step.
+
 ## Matriculation Number with TUM Login
 
 TUM Login releases the matriculation number through the client-specific scope `imMatrikelNr`. TUM IT has to register this scope and the attribute of the same name for your client first. Request the scope and map the claim of the same name:

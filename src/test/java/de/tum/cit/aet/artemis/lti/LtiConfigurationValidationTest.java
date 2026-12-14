@@ -51,7 +51,7 @@ class LtiConfigurationValidationTest {
 
     private static LtiPlatformConfigurationUpdateDTO updateDto(String registrationId, String clientId, String originalUrl, String customName, String authorizationUri,
             String jwkSetUri, String tokenUri) {
-        return new LtiPlatformConfigurationUpdateDTO(null, registrationId, clientId, originalUrl, customName, authorizationUri, jwkSetUri, tokenUri);
+        return new LtiPlatformConfigurationUpdateDTO(null, registrationId, clientId, originalUrl, customName, authorizationUri, jwkSetUri, tokenUri, false);
     }
 
     private static LtiPlatformConfigurationUpdateDTO validUpdateDto() {
@@ -92,9 +92,9 @@ class LtiConfigurationValidationTest {
 
     @Test
     void platformDto_overLongFields_areRejectedButMissingCustomNameIsStillAllowed() {
-        var legacyPlatformWithoutName = new LtiPlatformConfigurationDTO(1L, "artemis-1", "client", null, null, "https://a", "https://b", "https://c");
+        var legacyPlatformWithoutName = new LtiPlatformConfigurationDTO(1L, "artemis-1", "client", null, null, "https://a", "https://b", "https://c", false);
         var tooLong = new LtiPlatformConfigurationDTO(1L, "artemis-1", repeat(MAX_FIELD_LENGTH + 1), null, repeat(MAX_CUSTOM_NAME_LENGTH + 1), "https://a", "https://b",
-                "https://c");
+                "https://c", false);
 
         assertThat(validator.validate(legacyPlatformWithoutName)).isEmpty();
         assertThat(violatedFields(validator.validate(tooLong))).containsExactlyInAnyOrder("clientId", "customName");

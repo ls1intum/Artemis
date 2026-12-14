@@ -22,7 +22,7 @@ import de.tum.cit.aet.artemis.lti.domain.LtiPlatformConfiguration;
 public record LtiPlatformConfigurationUpdateDTO(@Nullable Long id, @Nullable @Size(max = MAX_FIELD_LENGTH) String registrationId,
         @NotBlank @Size(max = MAX_FIELD_LENGTH) String clientId, @Nullable @Size(max = MAX_FIELD_LENGTH) String originalUrl,
         @NotBlank @Size(max = MAX_CUSTOM_NAME_LENGTH) String customName, @NotBlank @Size(max = MAX_FIELD_LENGTH) String authorizationUri,
-        @NotBlank @Size(max = MAX_FIELD_LENGTH) String jwkSetUri, @NotBlank @Size(max = MAX_FIELD_LENGTH) String tokenUri) {
+        @NotBlank @Size(max = MAX_FIELD_LENGTH) String jwkSetUri, @NotBlank @Size(max = MAX_FIELD_LENGTH) String tokenUri, boolean oidcSignIn) {
 
     /**
      * Creates a LtiPlatformConfigurationUpdateDTO from the given LtiPlatformConfiguration domain object.
@@ -32,7 +32,7 @@ public record LtiPlatformConfigurationUpdateDTO(@Nullable Long id, @Nullable @Si
      */
     public static LtiPlatformConfigurationUpdateDTO of(LtiPlatformConfiguration config) {
         return new LtiPlatformConfigurationUpdateDTO(config.getId(), config.getRegistrationId(), config.getClientId(), config.getOriginalUrl(), config.getCustomName(),
-                config.getAuthorizationUri(), config.getJwkSetUri(), config.getTokenUri());
+                config.getAuthorizationUri(), config.getJwkSetUri(), config.getTokenUri(), config.isOidcSignIn());
     }
 
     /**
@@ -49,6 +49,7 @@ public record LtiPlatformConfigurationUpdateDTO(@Nullable Long id, @Nullable @Si
         config.setAuthorizationUri(authorizationUri);
         config.setJwkSetUri(jwkSetUri);
         config.setTokenUri(tokenUri);
+        config.setOidcSignIn(oidcSignIn);
         return config;
     }
 
@@ -66,5 +67,6 @@ public record LtiPlatformConfigurationUpdateDTO(@Nullable Long id, @Nullable @Si
         config.setAuthorizationUri(authorizationUri);
         config.setJwkSetUri(jwkSetUri);
         config.setTokenUri(tokenUri);
+        config.setOidcSignIn(oidcSignIn);
     }
 }

@@ -16,6 +16,7 @@ export interface LtiPlatformConfigurationUpdateDTO {
     authorizationUri: string;
     jwkSetUri: string;
     tokenUri: string;
+    oidcSignIn: boolean;
 }
 
 /**
@@ -72,6 +73,7 @@ export class LtiConfigurationService {
             authorizationUri: config.authorizationUri,
             jwkSetUri: config.jwkSetUri,
             tokenUri: config.tokenUri,
+            oidcSignIn: !!config.oidcSignIn,
         };
     }
 

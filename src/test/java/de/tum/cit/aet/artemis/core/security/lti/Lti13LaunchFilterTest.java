@@ -50,6 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import de.tum.cit.aet.artemis.core.exception.LtiEmailAlreadyInUseException;
+import de.tum.cit.aet.artemis.core.exception.LtiOidcSignInRequiredException;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.lti.config.CustomLti13Configurer;
 import de.tum.cit.aet.artemis.lti.config.Lti13LaunchFilter;
@@ -258,6 +259,21 @@ class Lti13LaunchFilterTest {
                 .contains("https://any-artemis-domain.org/course/123/exercise/1234");
         assertThat(responseJsonBody.get("ltiIdToken")).isNull();
         assertThat((responseJsonBody.get("clientRegistrationId").toString())).as("Response body contains the expected clientRegistrationId").contains("some-registration");
+    }
+
+    @Test
+    void oidcSignInRequired_answersUnauthorizedWithTheHandleAndWithoutSignIn() throws IOException, ServletException {
+        doReturn(false).when(authentication).isAuthenticated();
+        doThrow(new LtiOidcSignInRequiredException("pending-handle")).when(lti13Service).performLaunch(any(), any());
+
+        JsonNode responseJsonBody = getMockJsonObject(false);
+
+        verify(httpResponse).setStatus(HttpStatus.UNAUTHORIZED.value());
+        verify(lti13Service).buildOidcSignInRequiredResponse(httpResponse);
+        verify(lti13Service, never()).buildLtiResponse(any(), any());
+        assertThat(responseJsonBody.get("oidcSignInHandle").asString()).isEqualTo("pending-handle");
+        assertThat(responseJsonBody.get("targetLinkUri").asString()).isEqualTo("https://any-artemis-domain.org/course/123/exercise/1234");
+        assertThat(responseJsonBody.get("clientRegistrationId").asString()).isEqualTo("some-registration");
     }
 
     @Test

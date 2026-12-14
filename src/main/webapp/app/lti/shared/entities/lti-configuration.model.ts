@@ -9,4 +9,6 @@ export interface LtiPlatformConfiguration extends BaseEntity {
     authorizationUri: string;
     jwkSetUri: string;
     tokenUri: string;
+    /** Whether people who launch from this platform sign in through the identity provider of the OIDC sign-in. */
+    oidcSignIn?: boolean;
 }

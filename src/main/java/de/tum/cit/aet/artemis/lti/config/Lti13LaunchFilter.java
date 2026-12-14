@@ -23,6 +23,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.core.exception.HttpStatusException;
 import de.tum.cit.aet.artemis.core.exception.LtiEmailAlreadyInUseException;
+import de.tum.cit.aet.artemis.core.exception.LtiOidcSignInRequiredException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.lti.dto.Claims;
@@ -70,6 +71,7 @@ public class Lti13LaunchFilter extends OncePerRequestFilter {
             // client redirect lands on the current Iris page instead of the removed dashboard route. The claim can be
             // absent (e.g. deep-linking requests), so read it null-safely instead of calling toString() on it.
             String targetLink = lti13Service.normalizeLegacyIrisTargetLink(ltiIdToken.getClaim(Claims.TARGET_LINK_URI));
+            String oidcSignInHandle = null;
 
             try {
                 // here we need to check if this is a deep-linking request or a launch request
@@ -90,8 +92,15 @@ public class Lti13LaunchFilter extends OncePerRequestFilter {
                 log.error("LTI 1.3 launch failed due to email already in use: {}", ex.getMessage(), ex);
                 handleLtiEmailAlreadyInUseException(response, ltiIdToken);
             }
+            catch (LtiOidcSignInRequiredException ex) {
+                // The client signs the person in through the identity provider and then completes the launch with the handle
+                log.info("LTI 1.3 launch waits for the sign-in through the identity provider");
+                oidcSignInHandle = ex.getHandle();
+                lti13Service.buildOidcSignInRequiredResponse(response);
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            }
 
-            writeResponse(targetLink, ltiIdToken, authToken.getAuthorizedClientRegistrationId(), response);
+            writeResponse(targetLink, ltiIdToken, authToken.getAuthorizedClientRegistrationId(), oidcSignInHandle, response);
         }
         catch (HttpStatusException ex) {
             // BadRequestAlertException and other Artemis HttpStatusException subclasses carry their own HTTP status
@@ -139,15 +148,18 @@ public class Lti13LaunchFilter extends OncePerRequestFilter {
         return ltiAuthToken;
     }
 
-    private void writeResponse(String targetLinkUri, OidcIdToken ltiIdToken, String clientRegistrationId, HttpServletResponse response) throws IOException {
+    private void writeResponse(String targetLinkUri, OidcIdToken ltiIdToken, String clientRegistrationId, String oidcSignInHandle, HttpServletResponse response)
+            throws IOException {
         PrintWriter writer = response.getWriter();
 
         UriComponentsBuilder uriBuilder = UriComponentsBuilder.fromUriString(targetLinkUri);
-        if (SecurityUtils.isAuthenticated()) {
+        // A launch that waits for the sign-in through the identity provider never signs anybody in
+        if (oidcSignInHandle == null && SecurityUtils.isAuthenticated()) {
             log.info("User is authenticated, building LTI response");
             lti13Service.buildLtiResponse(uriBuilder, response);
         }
-        Lti13AuthenticationResponse jsonResponse = new Lti13AuthenticationResponse(uriBuilder.build().toUriString(), ltiIdToken.getTokenValue(), clientRegistrationId);
+        Lti13AuthenticationResponse jsonResponse = new Lti13AuthenticationResponse(uriBuilder.build().toUriString(), ltiIdToken.getTokenValue(), clientRegistrationId,
+                oidcSignInHandle);
 
         response.setContentType("application/json");
         response.setCharacterEncoding("UTF-8");

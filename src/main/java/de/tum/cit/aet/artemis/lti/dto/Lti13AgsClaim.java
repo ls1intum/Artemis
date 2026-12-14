@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.lti.dto;
 
+import java.io.Serializable;
 import java.util.Map;
 import java.util.Optional;
 
@@ -13,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param lineItem the URL of the line item that scores are published to
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record Lti13AgsClaim(String lineItem) {
+public record Lti13AgsClaim(String lineItem) implements Serializable {
 
     /**
      * Returns an Ags-Claim representation if the provided idToken contains any.
