@@ -487,6 +487,19 @@ describe('ProgrammingExerciseConfigureGradingComponent', () => {
         expect(Object.keys(comp.testCasePoints)).not.toHaveLength(0);
     });
 
+    it('should not subscribe to the updates of the test cases when the page was left before the course loaded', () => {
+        const courseSubject = new Subject<HttpResponse<Course>>();
+        courseResponse = courseSubject;
+        const subscribeForTestCaseUpdates = vi.spyOn(comp as any, 'subscribeForTestCaseUpdates');
+
+        initGradingComponent();
+        fixture.destroy();
+        courseSubject.next(new HttpResponse({ body: course }));
+        courseSubject.complete();
+
+        expect(subscribeForTestCaseUpdates).not.toHaveBeenCalled();
+    });
+
     it('should load the grading statistics correctly', () => {
         initGradingComponent({ tab: 'code-analysis' });
         fixture.changeDetectorRef.detectChanges();

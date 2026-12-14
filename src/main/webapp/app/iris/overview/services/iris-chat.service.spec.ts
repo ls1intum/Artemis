@@ -1700,6 +1700,17 @@ describe('IrisChatService', () => {
             expect(startSpy).not.toHaveBeenCalled();
         });
 
+        it('should clear the error of a failed attempt once the consent is saved where no chat is open', () => {
+            service['contextService'].reset();
+            userMock.updateLLMSelectionDecision.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+            service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
+            expect(service.error.getValue()).toBe(IrisErrorMessageKey.TECHNICAL_ERROR_RESPONSE);
+
+            service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
+            expect(service.error.getValue()).toBeUndefined();
+        });
+
         it('should emit llmOptedOut$ once after NO_AI is persisted successfully', () => {
             let emissions = 0;
             service.llmOptedOut$.subscribe(() => emissions++);
