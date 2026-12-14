@@ -369,6 +369,25 @@ describe('TextblockAssessmentCardComponent', () => {
         expect(component.textBlockRef().feedback).toBeUndefined();
     });
 
+    it('should ask again for the deletion once the pointer has left the delete control', () => {
+        const textBlockRef = component.textBlockRef();
+        textBlockRef.initFeedback();
+        reapplyTextBlockRef(textBlockRef);
+        const deleteButton = fixture.debugElement.nativeElement.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement;
+
+        deleteButton.click();
+        deleteButton.dispatchEvent(new MouseEvent('mouseleave'));
+        fixture.changeDetectorRef.detectChanges();
+        deleteButton.click();
+        fixture.changeDetectorRef.detectChanges();
+
+        // Leaving reset the confirmation, so the second click only asked again
+        expect(component.textBlockRef().feedback).toBeDefined();
+        deleteButton.click();
+        fixture.changeDetectorRef.detectChanges();
+        expect(component.textBlockRef().feedback).toBeUndefined();
+    });
+
     it('should send assessment event when selecting automatic text block', () => {
         fixture.componentRef.setInput('selected', false);
         component.textBlockRef().feedback = {
