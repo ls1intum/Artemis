@@ -33,7 +33,9 @@ export class TutorialGroup implements BaseEntity {
     public teachingAssistantImageUrl?: string;
     public courseTitle?: string;
     public nextSession?: LegacyTutorialGroupSession;
+    // Computed once on the server for every view, see TutorialGroupAttendance on the server.
     public averageAttendance?: number;
+    public attendancePercentage?: number;
 }
 
 export class TutorialGroupDetailData {
@@ -51,6 +53,8 @@ export class TutorialGroupDetailData {
     additionalInformation?: string;
     groupChannelId?: number;
     tutorChatId?: number;
+    averageAttendance?: number;
+    attendancePercentage?: number;
 
     constructor(rawTutorialGroupDetailData: RawTutorialGroupDetailData) {
         this.id = rawTutorialGroupDetailData.id;
@@ -67,6 +71,8 @@ export class TutorialGroupDetailData {
         this.additionalInformation = rawTutorialGroupDetailData.additionalInformation;
         this.groupChannelId = rawTutorialGroupDetailData.groupChannelId;
         this.tutorChatId = rawTutorialGroupDetailData.tutorChatId;
+        this.averageAttendance = rawTutorialGroupDetailData.averageAttendance;
+        this.attendancePercentage = rawTutorialGroupDetailData.attendancePercentage;
     }
 }
 

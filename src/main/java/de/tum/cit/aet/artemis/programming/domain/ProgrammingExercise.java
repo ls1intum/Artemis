@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.TITLE_NAME_PATTERN;
 import static de.tum.cit.aet.artemis.core.util.DateUtil.validateStrictDateSequence;
 import static de.tum.cit.aet.artemis.exercise.domain.ExerciseType.PROGRAMMING;
 
+import java.math.BigDecimal;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -739,6 +740,25 @@ public class ProgrammingExercise extends Exercise {
                 + "'" + ", templateBuildPlanId='" + getTemplateBuildPlanId() + "'" + ", solutionBuildPlanId='" + getSolutionBuildPlanId() + "'" + ", allowOnlineEditor='"
                 + isAllowOnlineEditor() + "'" + ", allowOnlineIde='" + isAllowOnlineIde() + "'" + ", programmingLanguage='" + getProgrammingLanguage() + "'" + ", packageName='"
                 + getPackageName() + "'" + "'" + ", testCasesChanged='" + testCasesChanged + "'" + "}";
+    }
+
+    /**
+     * New or changed exercise points must fit the destination course's score precision. Keeping a stored value
+     * is allowed so that tightening the course setting does not block unrelated edits or change existing grading.
+     *
+     * @param course              the course owning the exercise, including for exam exercises
+     * @param previousMaxPoints   the stored maximum points, or null for a new exercise
+     * @param previousBonusPoints the stored bonus points, or null for a new exercise
+     */
+    public void validatePointPrecision(Course course, @Nullable Double previousMaxPoints, @Nullable Double previousBonusPoints) {
+        if (exceedsPointPrecision(getMaxPoints(), previousMaxPoints, course) || exceedsPointPrecision(getBonusPoints(), previousBonusPoints, course)) {
+            throw new BadRequestAlertException("Points and bonus points must respect the course score precision", "ProgrammingExercise", "pointPrecisionExceeded");
+        }
+    }
+
+    private static boolean exceedsPointPrecision(@Nullable Double points, @Nullable Double previousPoints, Course course) {
+        return points != null && !points.equals(previousPoints)
+                && (!Double.isFinite(points) || BigDecimal.valueOf(points).stripTrailingZeros().scale() > course.getAccuracyOfScores());
     }
 
     /**

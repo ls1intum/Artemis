@@ -1,7 +1,7 @@
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { Component, computed, effect, inject, input, model } from '@angular/core';
 import { SafeHtml } from '@angular/platform-browser';
-import { UMLDiagramType } from '@tumaet/apollon';
+import type { UMLDiagramType } from '@tumaet/apollon';
 import { UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { SecureLinkDirective } from 'app/assessment/manage/secure-link.directive';
 import { StructuredGradingInstructionsAssessmentLayoutComponent } from 'app/assessment/manage/structured-grading-instructions-assessment-layout/structured-grading-instructions-assessment-layout.component';
@@ -48,6 +48,8 @@ export class AssessmentInstructionsComponent {
     readonly showAssessmentInstructions = input(true);
     /** Drops the frame and heading, for a host whose surrounding card already provides both. */
     readonly embeddedInEditorChrome = input(false);
+    /** Starts the problem statement and example solution collapsed and saves their state separately from the assessment editors. */
+    readonly collapseReferenceSections = input(false);
     readonly readOnly = input<boolean>();
     // For programming exercises we hand over the participation or use the template participation
     readonly programmingParticipation = input<ProgrammingExerciseStudentParticipation>();

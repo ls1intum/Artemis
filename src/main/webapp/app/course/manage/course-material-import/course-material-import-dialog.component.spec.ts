@@ -15,6 +15,8 @@ import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
+import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -88,6 +90,8 @@ describe('CourseMaterialImportDialogComponent', () => {
                         FaIconComponent,
                         MockComponent(TumAetUiCheckboxComponent),
                         MockComponent(TumAetUiProgressSpinnerComponent),
+                        MockComponent(TumAetUiTableLayoutComponent),
+                        MockComponent(TumAetUiPaginatorComponent),
                         MockDirective(TranslateDirective),
                         MockPipe(ArtemisTranslatePipe),
                     ],
@@ -306,7 +310,7 @@ describe('CourseMaterialImportDialogComponent', () => {
             );
             const successSpy = vi.spyOn(alertService, 'success');
             const closeSpy = vi.spyOn(component, 'close');
-            const emitSpy = vi.spyOn(component.importStarted, 'emit');
+            const emitSpy = vi.spyOn(component.importCompleted, 'emit');
 
             component.importExercises.set(true);
             await component.executeImport();
@@ -322,7 +326,7 @@ describe('CourseMaterialImportDialogComponent', () => {
             });
             expect(successSpy).toHaveBeenCalled();
             expect(closeSpy).toHaveBeenCalled();
-            expect(emitSpy).toHaveBeenCalled();
+            expect(emitSpy).toHaveBeenCalledWith({ targetCourseId: 999, result: expect.objectContaining({ exercisesImported: 15 }) });
         });
 
         it('should warn instead of reporting success when the server reports failed items', async () => {
@@ -340,7 +344,7 @@ describe('CourseMaterialImportDialogComponent', () => {
             const successSpy = vi.spyOn(alertService, 'success');
             const warningSpy = vi.spyOn(alertService, 'warning');
             const closeSpy = vi.spyOn(component, 'close');
-            const emitSpy = vi.spyOn(component.importStarted, 'emit');
+            const emitSpy = vi.spyOn(component.importCompleted, 'emit');
 
             component.importExercises.set(true);
             await component.executeImport();
@@ -352,7 +356,29 @@ describe('CourseMaterialImportDialogComponent', () => {
             expect(successSpy).not.toHaveBeenCalled();
             // Whatever was imported must still refresh the course, so the dialog closes and announces the import.
             expect(closeSpy).toHaveBeenCalled();
-            expect(emitSpy).toHaveBeenCalled();
+            expect(emitSpy).toHaveBeenCalledWith({ targetCourseId: 999, result: expect.objectContaining({ exercisesImported: 1 }) });
+        });
+
+        it('reports an empty result without a success alert', async () => {
+            const result = { exercisesImported: 0, lecturesImported: 0, examsImported: 0, competenciesImported: 0, tutorialGroupsImported: 0, faqsImported: 0 };
+            vi.spyOn(importService, 'importMaterial').mockReturnValue(of(result));
+            const info = vi.spyOn(alertService, 'info');
+            const completed = vi.spyOn(component.importCompleted, 'emit');
+            component.importExercises.set(true);
+            await component.executeImport();
+            expect(info).toHaveBeenCalledWith('artemisApp.course.import.noneImported');
+            expect(completed).toHaveBeenCalledWith({ targetCourseId: 999, result });
+        });
+
+        it('keeps the import open and emits no completion when the request fails', async () => {
+            vi.spyOn(importService, 'importMaterial').mockReturnValue(throwError(() => new Error('offline')));
+            const close = vi.spyOn(component, 'close');
+            const completed = vi.spyOn(component.importCompleted, 'emit');
+            component.importExercises.set(true);
+            await component.executeImport();
+            expect(close).not.toHaveBeenCalled();
+            expect(completed).not.toHaveBeenCalled();
+            expect(component.isImporting()).toBe(false);
         });
 
         it('should not execute import when canImport is false', async () => {

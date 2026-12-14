@@ -7,6 +7,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import jakarta.validation.Valid;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -101,7 +103,7 @@ public class TextUnitResource {
      */
     @PutMapping("lectures/{lectureId}/text-units")
     @EnforceAtLeastEditorInLecture
-    public ResponseEntity<TextUnitDTO> updateTextUnit(@PathVariable Long lectureId, @RequestBody TextUnitDTO textUnitDto) {
+    public ResponseEntity<TextUnitDTO> updateTextUnit(@PathVariable Long lectureId, @Valid @RequestBody TextUnitDTO textUnitDto) {
         log.debug("REST request to update an text unit : {}", textUnitDto);
         if (textUnitDto.id() == null) {
             throw new BadRequestAlertException("A text unit must have an ID to be updated", ENTITY_NAME, "idNull");
@@ -164,7 +166,7 @@ public class TextUnitResource {
      */
     @PostMapping("lectures/{lectureId}/text-units")
     @EnforceAtLeastEditorInLecture
-    public ResponseEntity<TextUnitDTO> createTextUnit(@PathVariable Long lectureId, @RequestBody TextUnitDTO textUnitDto) throws URISyntaxException {
+    public ResponseEntity<TextUnitDTO> createTextUnit(@PathVariable Long lectureId, @Valid @RequestBody TextUnitDTO textUnitDto) throws URISyntaxException {
         log.debug("REST request to create TextUnit : {}", textUnitDto);
         if (textUnitDto.id() != null) {
             throw new BadRequestAlertException("A new text unit cannot have an id", ENTITY_NAME, "idExists");

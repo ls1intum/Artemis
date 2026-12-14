@@ -10,9 +10,10 @@ import { MockProvider } from 'ng-mocks';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
+import { CourseManagementResolve } from 'app/course/manage/services/course-management-resolve.service';
 import { ActivatedRouteSnapshot, Navigation, Router } from '@angular/router';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -35,6 +36,7 @@ describe('TextExerciseResolver', () => {
         resolver = TestBed.inject(TextExerciseResolver);
         route = new ActivatedRouteSnapshot();
         vi.spyOn(route, 'pathFromRoot', 'get').mockReturnValue([route]);
+        vi.spyOn(route, 'parent', 'get').mockReturnValue(null);
     });
 
     it('should resolve a TextExercise when exerciseId is provided', () => {
@@ -49,6 +51,41 @@ describe('TextExerciseResolver', () => {
         });
 
         expect(textExerciseService.find).toHaveBeenCalledWith('123', true);
+    });
+
+    it('exposes an imported exercise only after the destination course is available', () => {
+        const source = new TextExercise({ id: 1 } as Course, undefined);
+        const destination = new Subject<HttpResponse<Course>>();
+        vi.spyOn(TestBed.inject(TextExerciseService), 'find').mockReturnValue(of(new HttpResponse({ body: source })));
+        vi.spyOn(TestBed.inject(CourseManagementService), 'findForManagement').mockReturnValue(destination);
+        route.params = { exerciseId: 123, courseId: 2 };
+        route.queryParams = {};
+        vi.spyOn(route, 'routeConfig', 'get').mockReturnValue({ path: 'text-exercises/:exerciseId/import' });
+
+        const ready = vi.fn();
+        resolver.resolve(route).subscribe(ready);
+        expect(ready).not.toHaveBeenCalled();
+        destination.next(new HttpResponse({ body: { id: 2 } as Course }));
+        destination.complete();
+        expect(ready).toHaveBeenCalledWith(expect.objectContaining({ course: { id: 2 }, exerciseGroup: undefined }));
+    });
+
+    it('reuses the destination resolved by the course-management route', () => {
+        const destination = { id: 2 } as Course;
+        const parent = new ActivatedRouteSnapshot();
+        parent.data = { course: destination };
+        vi.spyOn(parent, 'routeConfig', 'get').mockReturnValue({ resolve: { course: CourseManagementResolve } });
+        vi.spyOn(route, 'parent', 'get').mockReturnValue(parent);
+        vi.spyOn(route, 'routeConfig', 'get').mockReturnValue({ path: 'text-exercises/:exerciseId/import' });
+        route.params = { exerciseId: 123, courseId: '2' };
+        route.queryParams = {};
+        const source = new TextExercise({ id: 1 } as Course, undefined);
+        vi.spyOn(TestBed.inject(TextExerciseService), 'find').mockReturnValue(of(new HttpResponse({ body: source })));
+        const findCourse = vi.spyOn(TestBed.inject(CourseManagementService), 'findForManagement').mockReturnValue(of(new HttpResponse({ body: destination })));
+        const ready = vi.fn();
+        resolver.resolve(route).subscribe(ready);
+        expect(ready).toHaveBeenCalledWith(expect.objectContaining({ course: destination, exerciseGroup: undefined }));
+        expect(findCourse).not.toHaveBeenCalled();
     });
 
     it('should resolve the exercise read from a file for a new exercise of a course', () => {
@@ -126,11 +163,18 @@ describe('TextExerciseResolver', () => {
         const courseFind = vi.spyOn(detailService, 'find').mockReturnValue(of(new HttpResponse({ body: exercise })));
         const examFind = vi.spyOn(detailService, 'findForExam').mockReturnValue(of(new HttpResponse({ body: exercise })));
         const snapshot = new ActivatedRouteSnapshot();
-        snapshot.params = { exerciseId: 123, ...(targetIsExam ? { examId: 7 } : {}) };
+        const targetCourse = { id: 8 } as Course;
+        const targetGroup = { id: 9 } as ExerciseGroup;
+        vi.spyOn(TestBed.inject(CourseManagementService), 'findForManagement').mockReturnValue(of(new HttpResponse({ body: targetCourse })));
+        vi.spyOn(TestBed.inject(ExerciseGroupService), 'find').mockReturnValue(of(new HttpResponse({ body: targetGroup })));
+        snapshot.params = { exerciseId: 123, courseId: 8, ...(targetIsExam ? { examId: 7, exerciseGroupId: 9 } : {}) };
+        vi.spyOn(snapshot, 'parent', 'get').mockReturnValue(null);
         snapshot.queryParams = sourceFlag === undefined ? {} : { sourceIsExamExercise: sourceFlag };
         vi.spyOn(snapshot, 'routeConfig', 'get').mockReturnValue({ path: 'exercises/:exerciseId/import' });
         vi.spyOn(snapshot, 'pathFromRoot', 'get').mockReturnValue([snapshot]);
-        resolver.resolve(snapshot).subscribe((result) => expect(result).toBe(exercise));
+        const ready = vi.fn();
+        resolver.resolve(snapshot).subscribe(ready);
+        expect(ready).toHaveBeenCalledWith(expect.objectContaining({ course: targetIsExam ? undefined : targetCourse, exerciseGroup: targetIsExam ? targetGroup : undefined }));
         expect(sourceFlag === 'true' ? examFind : courseFind).toHaveBeenCalledExactlyOnceWith(123, true);
         expect(sourceFlag === 'true' ? courseFind : examFind).not.toHaveBeenCalled();
     });

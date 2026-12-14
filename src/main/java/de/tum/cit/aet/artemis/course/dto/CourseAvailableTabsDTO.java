@@ -18,14 +18,15 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param learningPaths  whether learning paths are enabled for the course
  * @param communication  whether communication is enabled for the course
  * @param training       whether the course has quiz questions available for practice
+ * @param smartQuizzes   whether students can use Smart Quizzes in this course
  */
 // ALWAYS rather than NON_EMPTY/NON_DEFAULT: every flag is meaningful, and omitting the false ones would force the
 // client to distinguish "not available" from "not sent".
 // NON_EMPTY per the project-wide DTO convention (enforced by ArchitectureTest#testJsonIncludeNonEmpty). Note it does
 // not suppress anything here: Jackson treats only null, absent, empty collections and empty strings as empty, so a
-// primitive `false` is still serialised (that would be NON_DEFAULT). All nine flags are therefore always present,
+// primitive `false` is still serialised (that would be NON_DEFAULT). All flags are therefore always present,
 // which is what the client model relies on.
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseAvailableTabsDTO(boolean lectures, boolean exams, boolean competencies, boolean tutorialGroups, boolean iris, boolean faq, boolean learningPaths,
-        boolean communication, boolean training) {
+        boolean communication, boolean training, boolean smartQuizzes) {
 }

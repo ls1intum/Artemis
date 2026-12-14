@@ -3,15 +3,12 @@ package de.tum.cit.aet.artemis.lecture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.sql.SQLException;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-
-import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,16 +59,12 @@ class LectureTranscriptionIntegrationTest extends AbstractSpringIntegrationIndep
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    @Autowired
-    private DataSource dataSource;
-
     private Lecture lecture;
 
     private LectureUnit lectureUnit;
 
     @BeforeEach
     void initTestCase() throws Exception {
-        raiseLockTimeoutOnH2();
         userUtilService.addUsers(TEST_PREFIX, 2, 2, 0, 2);
         List<Course> courses = courseUtilService.createEnrolledCoursesWithExercisesAndLectures(TEST_PREFIX, true, 1);
         Course course = this.courseRepository.findByIdWithExercisesAndExerciseDetailsAndLecturesElseThrow(courses.getFirst().getId());
@@ -81,19 +74,6 @@ class LectureTranscriptionIntegrationTest extends AbstractSpringIntegrationIndep
         this.lectureUnit = lectureUtilService.createAttachmentVideoUnit(lecture, false);
         lectureUtilService.addLectureUnitsToLecture(lecture, List.of(this.lectureUnit));
         userUtilService.createAndSaveUser(TEST_PREFIX + "outsider");
-    }
-
-    // saveCheckpointIfTokenMatches's row lock blocks on this. H2 gives up after one second by default, so raise its
-    // limit rather than loosen the assertion; a no-op on the other engines.
-    private void raiseLockTimeoutOnH2() throws SQLException {
-        try (var connection = dataSource.getConnection()) {
-            if (!connection.getMetaData().getURL().startsWith("jdbc:h2:")) {
-                return;
-            }
-            try (var statement = connection.createStatement()) {
-                statement.execute("SET DEFAULT_LOCK_TIMEOUT 10000");
-            }
-        }
     }
 
     @Test

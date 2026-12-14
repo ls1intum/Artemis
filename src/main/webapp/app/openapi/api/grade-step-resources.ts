@@ -64,6 +64,7 @@ export function getAllGradeStepsForExamResource(courseId: Signal<number | undefi
  */
 export interface GetGradeStepByPercentageForCourseParams {
     gradePercentage: number;
+    bonusPercentage?: number;
 }
 
 /**
@@ -82,6 +83,7 @@ export function getGradeStepByPercentageForCourseResource(courseId: Signal<numbe
         const queryParams = params();
         const searchParams = new URLSearchParams();
         appendQueryParam(searchParams, 'gradePercentage', queryParams.gradePercentage);
+        appendQueryParam(searchParams, 'bonusPercentage', queryParams.bonusPercentage);
         const query = searchParams.toString();
         return `${BASE_PATH}/api/assessment/courses/${courseIdValue}/grading-scale/match-grade-step${query ? `?${query}` : ''}`;
     });

@@ -80,7 +80,7 @@ class CourseHomeServiceTest {
         when(communication.load(anyLong(), any(), any(), any()))
                 .thenReturn(new CourseHomeCommunicationDTO(new CourseHomeQuestionsDTO(CourseHomeSectionStatus.AVAILABLE, List.of()), null, List.of()));
         when(tabs.getAvailableTabs(COURSE, user, CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING, false))
-                .thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false));
+                .thenReturn(new CourseAvailableTabsDTO(false, false, false, false, false, false, false, true, false, false));
     }
 
     @Test

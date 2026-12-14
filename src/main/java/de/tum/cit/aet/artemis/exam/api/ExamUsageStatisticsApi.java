@@ -50,7 +50,7 @@ public class ExamUsageStatisticsApi extends AbstractExamApi {
 
     /**
      * @param courseIds the courses
-     * @return the number of real exams of these courses, without test exams and exams whose title starts with "test" or "mock"
+     * @return the number of real exams of these courses, without practice exams and exams whose title starts with "test" or "mock"
      */
     public long countRealExams(Set<Long> courseIds) {
         return examRepository.countRealExamsInCourses(courseIds);

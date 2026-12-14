@@ -52,7 +52,7 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
             )
             SELECT examRoom.id
             FROM ExamRoom examRoom
-            JOIN latestRooms latestRoom
+                JOIN latestRooms latestRoom
                 ON examRoom.roomNumber = latestRoom.roomNumber
                 AND examRoom.createdDate < latestRoom.maxCreatedDate
             WHERE NOT EXISTS (
@@ -137,7 +137,7 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
     @Query("""
             SELECT er
             FROM ExamRoom er
-            JOIN ExamRoomExamAssignment erea
+                JOIN ExamRoomExamAssignment erea
                 ON er.id = erea.examRoom.id
             WHERE erea.exam.id = :examId
             """)
@@ -153,9 +153,9 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
     @Query("""
             SELECT er
             FROM ExamRoom er
-            JOIN ExamRoomExamAssignment erea
+                JOIN ExamRoomExamAssignment erea
                 ON er.id = erea.examRoom.id
-            LEFT JOIN FETCH er.layoutStrategies
+                LEFT JOIN FETCH er.layoutStrategies
             WHERE erea.exam.id = :examId
                 AND er.roomNumber = :roomNumber
             """)
@@ -171,7 +171,7 @@ public interface ExamRoomRepository extends ArtemisJpaRepository<ExamRoom, Long>
     @Query("""
             SELECT COUNT(*) > 0
             FROM ExamRoom er
-            JOIN ExamRoomExamAssignment erea
+                JOIN ExamRoomExamAssignment erea
                 ON er.id = erea.examRoom.id
             WHERE erea.exam.id = :examId
                 AND er.roomNumber = :roomNumber

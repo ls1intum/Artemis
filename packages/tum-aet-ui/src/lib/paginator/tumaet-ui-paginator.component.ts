@@ -31,9 +31,11 @@ export class TumAetUiPaginatorComponent {
     readonly pageSize = input(50, { transform: numberAttribute });
     readonly pageSizeOptions = input<number[]>([10, 20, 50, 100, 200]);
     readonly disabled = input(false, { transform: booleanAttribute });
-
+    readonly showSeparator = input(true, { transform: booleanAttribute });
     readonly showCurrentPageReport = input(true, { transform: booleanAttribute });
 
+    /** Keeps the page-size select available in narrow tables where the rows themselves can scroll. */
+    readonly compactPageSize = input(false, { transform: booleanAttribute });
     readonly showRowsPerPage = input(true, { transform: booleanAttribute });
 
     /** Requests a zero-based page without mutating `page`. */

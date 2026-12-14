@@ -54,6 +54,8 @@ usage() {
     printf '%s\n' "  logs        Show recent Artemis, build-agent, and build workload logs"
     printf '%s\n' "  uninstall   Remove the release and both namespaces, leaving k3s in place"
     printf '%s\n' ""
+    printf '%s\n' "Installation requires INFO_OPERATORNAME, INFO_OPERATORADMINNAME and INFO_UNIVERSITYNAME for the About page."
+    printf '%s\n' ""
     printf '%s\n' "Options:"
     printf '%s\n' "  --image-archive-dir <dir>  Directory holding artemis-app.tar and artemis-helper.tar, produced on a"
     printf '%s\n' "                             build machine with 'docker save'. Use this when there is no registry."
@@ -220,6 +222,10 @@ generate_credentials() {
     mkdir -p "$STATE_DIRECTORY"
     chmod 700 "$STATE_DIRECTORY"
     if [[ -f "$CREDENTIALS_FILE" ]]; then
+        if ! grep -q '^REDIS_PASSWORD=' "$CREDENTIALS_FILE"; then
+            require_command openssl
+            printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 24)" >>"$CREDENTIALS_FILE"
+        fi
         log "Reusing the credentials in ${CREDENTIALS_FILE}"
         return
     fi
@@ -229,7 +235,7 @@ generate_credentials() {
         printf 'ARTEMIS_ADMIN_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
         printf 'ARTEMIS_JWT_BASE64_SECRET=%s\n' "$(openssl rand -base64 64 | tr -d '\n')"
         printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
-        printf 'REGISTRY_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
+        printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
         printf 'BROKER_PASSWORD=%s\n' "$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-24)"
     } >"$CREDENTIALS_FILE"
     chmod 600 "$CREDENTIALS_FILE"
@@ -258,6 +264,13 @@ artemis:
     # Build agents clone LocalVC repositories through this URL, so it has to be the address of this machine rather
     # than localhost, which inside a build pod would mean the pod itself.
     serverUrl: http://${node_address}:${NODE_PORT}
+    operator:
+      name: |2-
+        ${INFO_OPERATORNAME//$'\n'/$'\n        '}
+      adminName: |2-
+        ${INFO_OPERATORADMINNAME//$'\n'/$'\n        '}
+      universityName: |2-
+        ${INFO_UNIVERSITYNAME//$'\n'/$'\n        '}
     admin:
       username: artemis_admin
       password: "${ARTEMIS_ADMIN_PASSWORD}"
@@ -281,8 +294,8 @@ postgresql:
     accessMode: ReadWriteOnce
     size: 10Gi
 
-registry:
-  password: "${REGISTRY_PASSWORD}"
+redis:
+  password: "${REDIS_PASSWORD}"
 
 broker:
   deploy: true
@@ -320,7 +333,7 @@ EOF
 }
 
 install_chart() {
-    log "Installing the chart (this pulls PostgreSQL, the registry, and the broker on a first run)"
+    log "Installing the chart (this pulls PostgreSQL, Valkey, and the broker on a first run)"
     kube helm upgrade --install "$RELEASE_NAME" "${REPO_ROOT}/deployment/helm/artemis" \
         --namespace "$ARTEMIS_NAMESPACE" \
         --create-namespace \
@@ -387,6 +400,9 @@ uninstall() {
 
 case "$COMMAND" in
     install)
+        for setting in INFO_OPERATORNAME INFO_OPERATORADMINNAME INFO_UNIVERSITYNAME; do
+            [[ ${!setting:-} =~ [^[:space:]] ]] || fail "Set $setting to the installation's About page value before running install."
+        done
         check_preflight
         install_k3s
         install_helm

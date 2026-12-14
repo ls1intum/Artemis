@@ -154,7 +154,7 @@ public class TextExerciseCreationUpdateResource {
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Create a text exercise", description = """
             Creates a text exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with a \
-            personal access token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
+            agent token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
             so the instructor must review it before that date and can move the date in the Artemis web interface. \
             title, maxPoints, includedInOverallScore and courseId are required.""")
     @ApiResponse(responseCode = "201", description = "The exercise was created as a draft.")
@@ -233,8 +233,7 @@ public class TextExerciseCreationUpdateResource {
     @ManualConfig
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Update a text exercise", description = """
-            Replaces the editable fields of an existing text exercise, so send the whole exercise. A request with a personal access \
-            token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must \
+            Replaces the editable fields of an existing text exercise, so send the whole exercise. An agent token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must \
             keep releaseDate in the future. Published exercises can be changed only in the Artemis web interface.""")
     public ResponseEntity<TextExerciseResponseDTO> updateTextExercise(@RequestBody UpdateTextExerciseDTO updateTextExerciseDTO,
             @RequestParam(value = "notificationText", required = false) String notificationText) {
@@ -275,7 +274,7 @@ public class TextExerciseCreationUpdateResource {
             throw new ConflictException("The exercise group cannot be changed here.", ENTITY_NAME, "exerciseGroupCannotChange");
         }
 
-        // A personal access token may only change an exercise that is still a draft, and must not publish it. Checked before
+        // An agent token may only change an exercise that is still a draft, and must not publish it. Checked before
         // update() applies the DTO to the managed entity.
         AgentDraftRules.requireStillDraft(originalExercise.getReleaseDate(), originalExercise.getStartDate(), updateTextExerciseDTO.releaseDate(),
                 updateTextExerciseDTO.startDate());

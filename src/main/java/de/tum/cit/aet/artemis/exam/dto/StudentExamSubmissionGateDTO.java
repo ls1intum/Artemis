@@ -19,8 +19,8 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
  * @param submitted       whether the student exam has already been handed in
  * @param submissionDate  when the student exam was handed in, if it was
  * @param workingTime     the working time of the student exam in seconds, null if none is set
- * @param startedDate     when the student started the exam, only relevant for test exams
- * @param createdDate     when the student exam was created, used to pick the latest attempt of a test exam
+ * @param startedDate     when the student started the exam, only relevant for practice exams
+ * @param createdDate     when the student exam was created, used to pick the latest attempt of a practice exam
  * @param exerciseMatches how many of the student exam's exercises have the requested id, so a value greater than zero
  *                            means the exercise belongs to this student exam
  */

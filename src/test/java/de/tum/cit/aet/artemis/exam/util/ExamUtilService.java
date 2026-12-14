@@ -440,8 +440,8 @@ public class ExamUtilService {
      * @param course The Course to which the Exam should be added
      * @return The newly created Exam
      */
-    public Exam addTestExam(Course course) {
-        Exam exam = ExamFactory.generateTestExam(course);
+    public Exam addPracticeExam(Course course) {
+        Exam exam = ExamFactory.generatePracticeExam(course);
         return examRepository.save(exam);
     }
 
@@ -451,9 +451,9 @@ public class ExamUtilService {
      * @param course The Course to which the Exam should be added
      * @return The newly created Exam
      */
-    public Exam addTestExamWithSupervisedSession(Course course) {
-        Exam exam = ExamFactory.generateTestExam(course);
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+    public Exam addPracticeExamWithSupervisedSession(Course course) {
+        Exam exam = ExamFactory.generatePracticeExam(course);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         exam.setStartDate(ZonedDateTime.now().minusMinutes(5));
         exam.setWorkingTime(6000); // 100 minutes working time
         return examRepository.save(exam);
@@ -466,8 +466,8 @@ public class ExamUtilService {
      * @param user   The User who should be registered for the Exam
      * @return The newly created Exam
      */
-    public Exam addTestExamWithRegisteredUser(Course course, User user) {
-        Exam exam = ExamFactory.generateTestExam(course);
+    public Exam addPracticeExamWithRegisteredUser(Course course, User user) {
+        Exam exam = ExamFactory.generatePracticeExam(course);
         exam = examRepository.save(exam);
         var registeredExamUser = new ExamUser();
         registeredExamUser.setUser(user);
@@ -547,8 +547,8 @@ public class ExamUtilService {
      * @param mandatory True, if the ExerciseGroup should be mandatory
      * @return The newly created Exam
      */
-    public Exam addTestExamWithExerciseGroup(Course course, boolean mandatory) {
-        Exam exam = ExamFactory.generateTestExam(course);
+    public Exam addPracticeExamWithExerciseGroup(Course course, boolean mandatory) {
+        Exam exam = ExamFactory.generatePracticeExam(course);
         ExamFactory.generateExerciseGroup(mandatory, exam);
         exam = examRepository.save(exam);
         return exam;
@@ -704,8 +704,8 @@ public class ExamUtilService {
      * @param user   The User who should be registered for the Exam
      * @return The newly created Exam
      */
-    public Exam addActiveTestExamWithRegisteredUserWithoutStudentExam(Course course, User user) {
-        Exam exam = ExamFactory.generateTestExam(course);
+    public Exam addActivePracticeExamWithRegisteredUserWithoutStudentExam(Course course, User user) {
+        Exam exam = ExamFactory.generatePracticeExam(course);
         exam.setStartDate(ZonedDateTime.now().minusHours(1));
         exam.setEndDate(ZonedDateTime.now().plusHours(1));
         exam.setWorkingTime(2 * 60 * 60);
@@ -871,7 +871,7 @@ public class ExamUtilService {
      */
     public StudentExam addStudentExamForActiveExamWithUser(Course course, String userLogin) {
         User studentUser = userUtilService.getUserByLogin(userLogin);
-        Exam exam = addActiveTestExamWithRegisteredUserWithoutStudentExam(course, studentUser);
+        Exam exam = addActivePracticeExamWithRegisteredUserWithoutStudentExam(course, studentUser);
         return addStudentExamWithUser(exam, studentUser, 0);
     }
 
@@ -882,8 +882,8 @@ public class ExamUtilService {
      * @param userLogin The login of the User for which the StudentExam should be created
      * @return The newly created StudentExam
      */
-    public StudentExam addStudentExamForTestExam(Exam exam, String userLogin) {
-        return addStudentExamForTestExam(exam, userUtilService.getUserByLogin(userLogin));
+    public StudentExam addStudentExamForPracticeExam(Exam exam, String userLogin) {
+        return addStudentExamForPracticeExam(exam, userUtilService.getUserByLogin(userLogin));
     }
 
     /**
@@ -893,8 +893,8 @@ public class ExamUtilService {
      * @param user The User for which the StudentExam should be created
      * @return The newly created StudentExam
      */
-    public StudentExam addStudentExamForTestExam(Exam exam, User user) {
-        StudentExam studentExam = ExamFactory.generateStudentExamForTestExam(exam);
+    public StudentExam addStudentExamForPracticeExam(Exam exam, User user) {
+        StudentExam studentExam = ExamFactory.generateStudentExamForPracticeExam(exam);
         studentExam.setUser(user);
         studentExam = studentExamRepository.save(studentExam);
         return studentExam;

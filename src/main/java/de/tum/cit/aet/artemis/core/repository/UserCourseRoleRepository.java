@@ -33,7 +33,11 @@ public interface UserCourseRoleRepository extends ArtemisJpaRepository<UserCours
      * @param role     the role to filter by
      * @return the set of non-deleted users with that role in the course
      */
-    @Query("SELECT ucr.user FROM UserCourseRole ucr WHERE ucr.course.id = :courseId AND ucr.role = :role AND ucr.user.deleted = FALSE")
+    @Query("""
+            SELECT ucr.user
+            FROM UserCourseRole ucr
+            WHERE ucr.course.id = :courseId AND ucr.role = :role AND ucr.user.deleted = FALSE
+            """)
     Set<User> findUsersByCourse_IdAndRole(@Param("courseId") Long courseId, @Param("role") CourseRole role);
 
     /**
@@ -44,7 +48,11 @@ public interface UserCourseRoleRepository extends ArtemisJpaRepository<UserCours
      * @param roles    the roles to match
      * @return the set of non-deleted users holding any of the given roles in the course
      */
-    @Query("SELECT DISTINCT ucr.user FROM UserCourseRole ucr WHERE ucr.course.id = :courseId AND ucr.role IN :roles AND ucr.user.deleted = FALSE")
+    @Query("""
+            SELECT DISTINCT ucr.user
+            FROM UserCourseRole ucr
+            WHERE ucr.course.id = :courseId AND ucr.role IN :roles AND ucr.user.deleted = FALSE
+            """)
     Set<User> findUsersByCourse_IdAndRoleIn(@Param("courseId") Long courseId, @Param("roles") Collection<CourseRole> roles);
 
     /**
@@ -72,10 +80,14 @@ public interface UserCourseRoleRepository extends ArtemisJpaRepository<UserCours
      * @param roles  the roles to look for
      * @return {@code true} if the user holds one of the roles in some course
      */
-    @Query("SELECT EXISTS (FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.role IN :roles)")
+    @Query("""
+            SELECT EXISTS (FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.role IN :roles)
+            """)
     boolean existsByUser_IdAndRoleIn(@Param("userId") Long userId, @Param("roles") Collection<CourseRole> roles);
 
-    @Query("SELECT EXISTS (FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role = :role)")
+    @Query("""
+            SELECT EXISTS (FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role = :role)
+            """)
     boolean existsByUser_IdAndCourse_IdAndRole(@Param("userId") Long userId, @Param("courseId") Long courseId, @Param("role") CourseRole role);
 
     /**
@@ -87,25 +99,40 @@ public interface UserCourseRoleRepository extends ArtemisJpaRepository<UserCours
      * @param userIds  the candidate user ids
      * @return the subset of userIds that already hold the role in the course
      */
-    @Query("SELECT ucr.user.id FROM UserCourseRole ucr WHERE ucr.course.id = :courseId AND ucr.role = :role AND ucr.user.id IN :userIds")
+    @Query("""
+            SELECT ucr.user.id
+            FROM UserCourseRole ucr
+            WHERE ucr.course.id = :courseId AND ucr.role = :role AND ucr.user.id IN :userIds
+            """)
     Set<Long> findUserIdsByCourse_IdAndRoleAndUser_IdIn(@Param("courseId") Long courseId, @Param("role") CourseRole role, @Param("userIds") Collection<Long> userIds);
 
-    @Query("SELECT EXISTS (FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role IN :roles)")
+    @Query("""
+            SELECT EXISTS (FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role IN :roles)
+            """)
     boolean existsByUser_IdAndCourse_IdAndRoleIn(@Param("userId") Long userId, @Param("courseId") Long courseId, @Param("roles") Collection<CourseRole> roles);
 
     @Transactional
     @Modifying
-    @Query("DELETE FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role = :role")
+    @Query("""
+            DELETE FROM UserCourseRole ucr
+            WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role = :role
+            """)
     void deleteByUser_IdAndCourse_IdAndRole(@Param("userId") Long userId, @Param("courseId") Long courseId, @Param("role") CourseRole role);
 
     @Transactional
     @Modifying
-    @Query("DELETE FROM UserCourseRole ucr WHERE ucr.course.id = :courseId AND ucr.role IN :roles")
+    @Query("""
+            DELETE FROM UserCourseRole ucr
+            WHERE ucr.course.id = :courseId AND ucr.role IN :roles
+            """)
     void deleteByCourse_IdAndRoleIn(@Param("courseId") Long courseId, @Param("roles") Collection<CourseRole> roles);
 
     @Transactional
     @Modifying
-    @Query("DELETE FROM UserCourseRole ucr WHERE ucr.user.id = :userId")
+    @Query("""
+            DELETE FROM UserCourseRole ucr
+            WHERE ucr.user.id = :userId
+            """)
     void deleteByUser_Id(@Param("userId") Long userId);
 
 }

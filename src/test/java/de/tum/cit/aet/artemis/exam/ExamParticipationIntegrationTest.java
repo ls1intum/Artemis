@@ -386,7 +386,7 @@ class ExamParticipationIntegrationTest extends AbstractSpringIntegrationJenkinsL
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGenerateStudentExams_testWithSupervisedSession_rejectedAfterStart(String endpoint) throws Exception {
         Exam exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course1, NUMBER_OF_STUDENTS);
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         exam.setStartDate(ZonedDateTime.now().plusHours(1));
         exam.setWorkingTime(3600);
         exam.setEndDate(ZonedDateTime.now().plusHours(3));

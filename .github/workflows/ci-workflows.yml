@@ -38,6 +38,22 @@ jobs:
           shellcheck -e SC1091 deployment/kubernetes/install-localci-kubernetes-ubuntu.sh supporting_scripts/update_python_dependency_locks.sh
           python3 supporting_scripts/test_verified_installers.py
 
+  deployment-fixtures:
+    name: Deployment artifact and Compose fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Validate artifact selection, rollback and test-server topologies
+        run: |
+          shellcheck deployment/docker/prepare-test-server-agent.sh
+          node --test .github/scripts/deployment-artifacts.test.mjs deployment/docker/test-server-roles.test.mjs
+
   # The test templates are copied verbatim into every new exercise's test repository, so their
   # unit test lives under supporting_scripts/ instead of next to them.
   programming-template-tests:
@@ -59,7 +75,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
       - run: node --test supporting_scripts/badges/badges.test.mjs .github/scripts/sonar-workflow.test.cjs
@@ -72,7 +88,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -82,14 +98,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Test revision gate, coverage reporting and affected client/E2E selection
         run: |
-          node --test .github/scripts/sonar-pr.test.cjs .github/scripts/sonar-duplication.test.cjs .github/scripts/cancel-closed-pr-ci.test.cjs supporting_scripts/tests/sonar-test-artifacts.test.mjs .github/scripts/pr-ready.test.cjs .github/scripts/ci-policy.test.cjs .github/scripts/update-pr-coverage.test.cjs .github/scripts/limit-issue-body.test.cjs .github/scripts/verify-war-client.test.mjs \
-            supporting_scripts/client/run-affected-tests.test.mjs \
+          node --test .github/scripts/sonar-pr.test.cjs .github/scripts/sonar-duplication.test.cjs .github/scripts/cancel-closed-pr-ci.test.cjs supporting_scripts/tests/sonar-test-artifacts.test.mjs .github/scripts/pr-ready.test.cjs .github/scripts/ci-policy.test.cjs .github/scripts/update-pr-coverage.test.cjs .github/scripts/limit-issue-body.test.cjs .github/scripts/verify-war-client.test.mjs .github/scripts/verify-role-wars.test.mjs \
+            supporting_scripts/client/run-affected-tests.test.mjs supporting_scripts/trial/verify-grading.test.mjs supporting_scripts/course-scripts/setup-course/lib/http-client.test.mjs \
             supporting_scripts/ci/E2E-tests/selection.test.mjs \
             supporting_scripts/chunk-eager-loading/diff_eager_chunks.test.mjs \
             supporting_scripts/client/check_duplicate_dependencies.test.mjs
           pnpm exec vitest run --config supporting_scripts/ci/E2E-tests/vitest.config.mjs
       - name: Setup Java for the Gradle filtering contract
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: '25'

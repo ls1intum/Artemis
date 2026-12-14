@@ -13,10 +13,13 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 /**
  * The data of a course request, used both to create a request and to edit a pending one.
  *
- * @param gradeRelevant whether the results of the course count towards official grades. A test course can never be grade relevant. When omitted, it defaults to
- *                          {@code true} for a regular course and to {@code false} for a test course.
+ * @param gradeRelevant        whether the results of the course count towards official grades. A test course can never be grade relevant. When omitted, it defaults to
+ *                                 {@code true} for a regular course and to {@code false} for a test course.
+ * @param additionalTestCourse whether accepting the request also creates a test course next to the requested course. It is not available for a request that is a test course
+ *                                 itself.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseRequestCreateDTO(@NotBlank @Size(max = 255) String title, @NotBlank @Size(max = 255) String shortName, @NotBlank @Size(max = 25) String semester,
-        @NotNull ZonedDateTime startDate, @NotNull ZonedDateTime endDate, boolean testCourse, @Nullable Boolean gradeRelevant, @NotBlank String reason) {
+        @NotNull ZonedDateTime startDate, @NotNull ZonedDateTime endDate, boolean testCourse, @Nullable Boolean gradeRelevant, @NotBlank String reason,
+        boolean additionalTestCourse) {
 }

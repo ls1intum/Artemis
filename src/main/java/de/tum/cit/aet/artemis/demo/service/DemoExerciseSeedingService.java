@@ -62,7 +62,7 @@ public class DemoExerciseSeedingService {
 
     /**
      * Seeds the exercises of the demo course and groups them by the topic of the course they belong to, so that lectures and competencies can refer to them. The exercises of the
-     * test exam are not among them, because they belong to the exam instead of the course.
+     * practice exam are not among them, because they belong to the exam instead of the course.
      *
      * @param course the demo course.
      * @param users  the demo users.
@@ -96,7 +96,7 @@ public class DemoExerciseSeedingService {
     }
 
     /**
-     * The creators of the exercises of the test exam by the title of their exercise group: one exercise per topic of the course, as far as its module is enabled.
+     * The creators of the exercises of the practice exam by the title of their exercise group: one exercise per topic of the course, as far as its module is enabled.
      */
     private SequencedMap<String, Function<ExerciseGroup, ? extends Exercise>> examExerciseCreators() {
         SequencedMap<String, Function<ExerciseGroup, ? extends Exercise>> creators = new LinkedHashMap<>();

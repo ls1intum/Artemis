@@ -33,7 +33,8 @@ public interface TeamScoreRepository extends ArtemisJpaRepository<TeamScore, Lon
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.assessment.dto.score.OwnExerciseScoreDTO(s.exercise.id, s.lastRatedScore)
-            FROM TeamScore s JOIN s.team.students student
+            FROM TeamScore s
+                JOIN s.team.students student
             WHERE s.exercise.id IN :exerciseIds AND student.id = :studentId AND s.lastRatedResult IS NOT NULL AND s.lastRatedScore IS NOT NULL
             """)
     List<OwnExerciseScoreDTO> findOwnRatedScores(@Param("exerciseIds") Set<Long> exerciseIds, @Param("studentId") long studentId);

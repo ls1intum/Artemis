@@ -155,6 +155,7 @@ describe('QuizQuestionPoolService', () => {
 
     it('should read and update the settings', () => {
         const stored: PoolSettings = {
+            studentPracticeEnabled: false,
             poolGenerationEnabled: false,
             singleChoiceQuestionsPerLectureUnit: 12,
             multipleChoiceEnabled: false,
@@ -170,13 +171,33 @@ describe('QuizQuestionPoolService', () => {
         httpMock.expectOne((r) => r.method === 'GET' && r.url === '/api/hyperion/courses/7/quiz-question-pool/settings').flush(stored);
         expect(loaded).toEqual(stored);
 
-        const changed: PoolSettings = { ...stored, poolGenerationEnabled: true, singleChoiceQuestionsPerLectureUnit: 30, multipleChoiceEnabled: true, hardPercent: 30 };
+        const changed: PoolSettings = {
+            ...stored,
+            studentPracticeEnabled: true,
+            poolGenerationEnabled: true,
+            singleChoiceQuestionsPerLectureUnit: 30,
+            multipleChoiceEnabled: true,
+            hardPercent: 30,
+        };
         let updated: PoolSettings | undefined;
         service.updateSettings(7, changed).subscribe((settings) => (updated = settings));
         const req = httpMock.expectOne((r) => r.method === 'PUT' && r.url === '/api/hyperion/courses/7/quiz-question-pool/settings');
-        expect(req.request.body).toEqual(changed);
+        const { studentPracticeEnabled, poolGenerationEnabled, ...generation } = changed;
+        expect(req.request.body).toEqual(generation);
         req.flush(changed);
         expect(updated).toEqual(changed);
+    });
+
+    it('should update each course switch independently of the other settings', () => {
+        service.updateStudentPracticeAccess(7, true).subscribe();
+        const access = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/student-practice' });
+        expect(access.request.body).toEqual({ enabled: true });
+        access.flush(null, { status: 204, statusText: 'No Content' });
+
+        service.updateOvernightGeneration(7, false).subscribe();
+        const overnight = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/overnight-generation' });
+        expect(overnight.request.body).toEqual({ enabled: false });
+        overnight.flush(null, { status: 204, statusText: 'No Content' });
     });
 
     it('should load the questions a draw may take per cell with defaults for omitted counts', () => {

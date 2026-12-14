@@ -20,7 +20,7 @@ Artemis therefore distinguishes two kinds of components on `/management/health` 
 
 | Component                                                                                                                                                                       | Status when it fails | HTTP status of `/management/health` |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------- |
-| Critical components: database, distributed data provider (Hazelcast, Redis), websocket broker, service registry, continuous integration server (LocalCI or Jenkins), disk space | `DOWN`               | 503                                 |
+| Critical components: database, distributed data store (when Redis is configured), websocket broker, continuous integration server (LocalCI or Jenkins), disk space | `DOWN`               | 503                                 |
 | Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, Weaviate, the sharing platform, Hyperion workers                                                              | `DEGRADED`           | 200                                 |
 
 The status of the whole instance is the most severe status of its components: `DOWN` before `OUT_OF_SERVICE` before `DEGRADED` before `UP`.
@@ -113,6 +113,14 @@ Without a secret, Artemis neither sends requests to Athena nor answers its repos
 Under the `prod` profile, Artemis refuses to start with the Athena module enabled when the secret is empty, is one of the example values shipped with Artemis, or starts with `CHANGE_ME`.
 The example environment files under `deployment/docker/artemis/config` carry such a placeholder on purpose.
 For the service-side module layout and decorator contracts, refer to the [Athena module structure](https://ls1intum.github.io/edutelligence/athena/docs/dev/module/structure/).
+
+### Local AI for Athena
+
+Athena applies the AI Experience of the user who triggers a feedback request: the student for preliminary feedback, and the tutor or instructor for grading suggestions. Users who chose Cloud AI get Athena's default model. Both preliminary feedback and grading suggestions require an accepted AI choice: Artemis rejects requests from users who have no recorded choice or declined AI, so no feedback is generated for them. Users who chose Local AI get a local model, but only if the Athena modules have one configured in their `LLM_LOCAL_MODEL` environment variable. Without it, Athena answers these requests with an error (HTTP 503) and no feedback is generated.
+
+Artemis does not ask Athena whether a local model exists. The AI Experience dialog offers On-premise whenever `info.localLLMDeploymentEnabled` is `true`, a deployment-wide setting that also covers the other AI services. If you enable it for those, also set `LLM_LOCAL_MODEL` for the Athena modules, or users who choose On-premise will not receive Athena feedback.
+
+Requests that only transfer data to Athena, such as sending submissions at the due date or sending submitted tutor feedback, carry no AI selection.
 
 ## Other Extension Services
 

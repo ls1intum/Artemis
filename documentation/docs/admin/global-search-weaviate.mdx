@@ -2,7 +2,7 @@
 id: global-search-weaviate
 title: 'Global Search & Weaviate Setup'
 sidebar_label: Global Search (Weaviate)
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-28
 ---
 
 import {CalloutVariant} from "../../src/components/Callout/Callout.types";
@@ -51,7 +51,10 @@ If the embedding API cannot be reached within 3 seconds or does not answer withi
 
 ## Provision Weaviate
 
-Use **Weaviate 1.37 or newer** (tested with 1.37.2 and 1.40.5). Artemis connects over REST and gRPC.
+Use a Weaviate version that Weaviate still maintains: the latest three minor versions, currently 1.39 to 1.41
+([support policy](https://docs.weaviate.io/weaviate/roadmap)). Artemis is tested with 1.39.18, 1.40.12 and 1.41.3 and
+connects over REST and gRPC. When you upgrade, go one minor version at a time, each to its latest patch release, as
+the [upgrade guide](https://docs.weaviate.io/deploy/migration) recommends.
 
 ### Docker Compose
 
@@ -61,7 +64,7 @@ The repository ships `deployment/docker/weaviate.yml`. It works for both modes. 
 docker compose --env-file .env -f deployment/docker/weaviate.yml up -d
 ```
 
-The image is pinned to **Weaviate 1.40.5**. REST is on port **8001**, gRPC on port **50051**. Data is stored in the
+The image is pinned to **Weaviate 1.41.3**. REST is on port **8001**, gRPC on port **50051**. Data is stored in the
 Docker volume `artemis-weaviate`.
 
 #### Production: disable anonymous access
@@ -124,7 +127,7 @@ the check counts as a failed request.
 | `vectorizer-module` | yes | `none` | `none` for keyword search, `text2vec-openai` for hybrid search |
 | `embedding-llm-preset` | hybrid | — | The embeddings preset. Its endpoint is the embedding API **as Artemis reaches it**; a change of its model rebuilds the index |
 | `open-ai-query-instruction` | no | empty | Text put in front of every search query before it is embedded. See below |
-| `embedding.query-timeout` | no | `3s` | Time limit for connecting and for the answer when a search query is embedded; after it, the search uses keywords. A search waits at most about twice this time |
+| `embedding.query-timeout` | no | `3s` | Time limit for the entire embedding request, including connection setup and reading the vector. When it expires, the search uses keywords |
 | `embedding.write-timeout` | no | `60s` | The same limit for embedding the pieces of an index write |
 | `embedding.max-inputs-per-request` | no | `32` | Pieces sent in one request (at most 256) |
 | `embedding.background-max-rows-per-minute` | no | `600` | Background index writes per minute (see [Load](#load-on-the-embedding-api)) |

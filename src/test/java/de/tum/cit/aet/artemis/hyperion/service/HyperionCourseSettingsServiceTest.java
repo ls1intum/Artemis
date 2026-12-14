@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,7 @@ import org.mockito.MockitoAnnotations;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettingsEntity;
+import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.HyperionCourseSettingsRepository;
 
 class HyperionCourseSettingsServiceTest {
@@ -66,26 +68,26 @@ class HyperionCourseSettingsServiceTest {
     @Test
     void updateSettings_replacesTheRowInPlace() {
         HyperionCourseSettings settings = new HyperionCourseSettings(false, 8, false, 12, 1, 4, 20, 50, 30);
-        when(settingsRepository.updateSettings(5L, settings)).thenReturn(1);
+        UnaryOperator<HyperionCourseSettings> edit = previous -> settings;
+        HyperionCourseSettingsDTO stored = HyperionCourseSettingsDTO.of(settings, true);
+        when(settingsRepository.editSettings(5L, edit)).thenReturn(Optional.of(stored));
 
-        HyperionCourseSettings stored = service.updateSettings(5L, settings);
-
-        assertThat(stored).isEqualTo(settings);
-        verify(settingsRepository).updateSettings(5L, settings);
+        assertThat(service.updateSettings(5L, edit)).isEqualTo(stored);
         verify(courseRepository, never()).ensureDefaultConfigurations(anyLong());
     }
 
     @Test
     void updateSettings_addsTheMissingRowBeforeWriting() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(true, 12, false, 12, 1, 4, 20, 50, 30);
-        when(settingsRepository.updateSettings(5L, settings)).thenReturn(0, 1);
+        HyperionCourseSettings settings = HyperionCourseSettings.defaultSettings();
+        UnaryOperator<HyperionCourseSettings> edit = previous -> settings;
+        when(settingsRepository.editSettings(5L, edit)).thenReturn(Optional.empty()).thenReturn(Optional.of(HyperionCourseSettingsDTO.of(settings, false)));
 
-        service.updateSettings(5L, settings);
+        service.updateSettings(5L, edit);
 
         InOrder order = inOrder(settingsRepository, courseRepository);
-        order.verify(settingsRepository).updateSettings(5L, settings);
+        order.verify(settingsRepository).editSettings(5L, edit);
         order.verify(courseRepository).ensureDefaultConfigurations(5L);
-        order.verify(settingsRepository).updateSettings(5L, settings);
+        order.verify(settingsRepository).editSettings(5L, edit);
     }
 
     @Test

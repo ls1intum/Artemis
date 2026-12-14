@@ -30,7 +30,7 @@ import de.tum.cit.aet.artemis.localci.service.LocalCITriggerService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCBuildAgentAuthenticationService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCServletService;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
@@ -120,7 +120,7 @@ public abstract class AbstractProgrammingIntegrationLocalCILocalVCTestBase exten
     protected LocalCIMissingJobService localCIMissingJobService;
 
     @Autowired
-    protected ParticipationVcsAccessTokenService participationVcsAccessTokenService;
+    protected StudentGitTokenService studentGitTokenService;
 
     // External Services
 

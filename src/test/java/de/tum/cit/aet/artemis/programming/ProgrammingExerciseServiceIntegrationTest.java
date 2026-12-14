@@ -189,6 +189,30 @@ class ProgrammingExerciseServiceIntegrationTest extends AbstractProgrammingInteg
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void importUsesTargetCoursePointPrecision() throws Exception {
+        additionalEmptyCourse.setAccuracyOfScores(2);
+        courseRepository.saveAndFlush(additionalEmptyCourse);
+        var exercise = createToBeImported();
+        exercise.setMaxPoints(10.125);
+        exercise.setBonusPoints(0.25);
+
+        var url = BASE_RESOURCE + "/import?sourceExerciseId=" + programmingExercise.getId();
+        request.performMvcRequest(post(url).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(exercise))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorKey").value("pointPrecisionExceeded"));
+
+        exercise.setMaxPoints(10.25);
+        exercise.setBonusPoints(0.125);
+        request.performMvcRequest(post(url).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(exercise))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorKey").value("pointPrecisionExceeded"));
+
+        exercise.setBonusPoints(0.25);
+        var imported = request.postWithResponseBody(url, exercise, ProgrammingExercise.class, HttpStatus.OK);
+        assertThat(imported.getMaxPoints()).isEqualTo(10.25);
+        assertThat(imported.getBonusPoints()).isEqualTo(0.25);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "other" + "instructor42", roles = "USER")
     void testInstructorGetsResultsOnlyFromOwningCourses() throws Exception {
         final var search = pageableSearchUtilService.configureSearch("");

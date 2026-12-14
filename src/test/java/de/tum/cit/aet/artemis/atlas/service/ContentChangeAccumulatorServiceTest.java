@@ -3,8 +3,10 @@ package de.tum.cit.aet.artemis.atlas.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
@@ -16,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -47,6 +50,8 @@ class ContentChangeAccumulatorServiceTest {
 
     private ContentChangeAccumulatorService service;
 
+    private LocalDataProviderService provider;
+
     private CourseConfigurationRepository courseConfigurationRepository;
 
     private LectureUnitRepositoryApi lectureUnitRepositoryApi;
@@ -64,9 +69,52 @@ class ContentChangeAccumulatorServiceTest {
         lenient().when(courseConfigurationRepository.findAutoOrchestrationConfigByCourseId(anyLong()))
                 .thenReturn(Optional.of(new CourseAutoOrchestrationConfigDTO(true, null, null)));
         lectureUnitRepositoryApi = mock(LectureUnitRepositoryApi.class);
-        service = new ContentChangeAccumulatorService(Optional.of(new LocalDataProviderService()), clock, properties, courseConfigurationRepository,
-                Optional.of(lectureUnitRepositoryApi));
-        service.clearForTesting();
+        provider = new LocalDataProviderService();
+        service = new ContentChangeAccumulatorService(Optional.of(provider), clock, properties, courseConfigurationRepository, Optional.of(lectureUnitRepositoryApi));
+    }
+
+    @Test
+    void keepsPendingWorkPast48HoursAndRetiresOnlyEmptyBucketsFromPreviousDays() {
+        var buckets = provider.<Long, ContentChangeAccumulator>getMap(ContentChangeAccumulatorService.MAP_NAME);
+        int debounceSeconds = 72 * 60 * 60;
+        stubCourseConfig(1L, debounceSeconds, null);
+        service.record(1L, 10L);
+        service.record(2L, 20L);
+        clock.advanceSeconds(DEBOUNCE_WINDOW_SECONDS + 1);
+        assertThat(service.claimDueBatch(2L)).isPresent();
+
+        clock.advanceSeconds(49 * 60 * 60);
+        service.record(3L, 30L);
+        clock.advanceSeconds(DEBOUNCE_WINDOW_SECONDS + 1);
+        assertThat(service.claimDueBatch(3L)).isPresent();
+        assertThat(service.listDueCourseIds()).isEmpty();
+        assertThat(buckets.get(1L).exerciseIds()).containsExactly(10L);
+        assertThat(buckets.get(2L)).isNull();
+        assertThat(buckets.get(3L).dailyRunCount()).isEqualTo(1);
+
+        clock.advanceSeconds(24 * 60 * 60);
+        assertThat(service.claimDueBatch(1L)).contains(new BatchClaim(Set.of(10L), Set.of()));
+    }
+
+    @Test
+    void cleanupRechecksContentAndQuotaAfterTheScan() {
+        var buckets = spy(provider.<Long, ContentChangeAccumulator>getMap(ContentChangeAccumulatorService.MAP_NAME));
+        var scanningProvider = spy(provider);
+        doReturn(buckets).when(scanningProvider).getMap(ContentChangeAccumulatorService.MAP_NAME);
+        var properties = new AtlasOrchestratorProperties(null, null, null, null, null, null, DEBOUNCE_WINDOW_SECONDS, DAILY_CAP, 30000L);
+        var scheduler = new ContentChangeAccumulatorService(Optional.of(scanningProvider), clock, properties, courseConfigurationRepository, Optional.of(lectureUnitRepositoryApi));
+        var today = LocalDate.now(clock);
+        var oldBucket = ContentChangeAccumulator.empty(clock.instant(), today.minusDays(1));
+        var pending = oldBucket.with(10L, clock.instant());
+        var claimedToday = oldBucket.claim(today, true);
+        buckets.put(1L, pending);
+        buckets.put(2L, claimedToday);
+        // The scan snapshot predates both writers. The current values are visible after the course lock is acquired.
+        doReturn(Set.of(Map.entry(1L, oldBucket), Map.entry(2L, oldBucket))).when(buckets).entrySet();
+
+        assertThat(scheduler.listDueCourseIds()).isEmpty();
+        assertThat(buckets.get(1L)).isEqualTo(pending);
+        assertThat(buckets.get(2L)).isEqualTo(claimedToday);
     }
 
     private void stubCourseConfig(long courseId, Integer windowOverride, Integer capOverride) {

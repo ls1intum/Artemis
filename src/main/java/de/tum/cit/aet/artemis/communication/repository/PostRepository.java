@@ -70,7 +70,10 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM Post p WHERE p.conversation.course.id = :courseId")
+    @Query("""
+            DELETE FROM Post p
+            WHERE p.conversation.course.id = :courseId
+            """)
     void deleteAllByCourseId(@Param("courseId") long courseId);
 
     /**
@@ -145,8 +148,8 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     @Query("""
             SELECT p
             FROM Post p
-            LEFT JOIN FETCH p.author
-            LEFT JOIN FETCH p.conversation
+                LEFT JOIN FETCH p.author
+                LEFT JOIN FETCH p.conversation
             WHERE p.conversation.course.id = :courseId
             """)
     List<Post> findAllByCourseId(@Param("courseId") long courseId);

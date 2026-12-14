@@ -176,6 +176,27 @@ class OnlineUnitIntegrationTest extends AbstractSpringIntegrationIndependentBatc
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createOnlineUnit_sourceAtMaxLength_shouldCreateOnlineUnit() throws Exception {
+        onlineUnit.setSource(sourceWithLength(2048));
+        var created = request.postWithResponseBody("/api/lecture/lectures/" + lecture1.getId() + "/online-units", OnlineUnitDTO.of(onlineUnit), OnlineUnitDTO.class,
+                HttpStatus.CREATED);
+
+        assertThat(created.source()).hasSize(2048).isEqualTo(onlineUnit.getSource());
+        assertThat(onlineUnitRepository.findById(created.id()).orElseThrow().getSource()).isEqualTo(onlineUnit.getSource());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createOnlineUnit_sourceTooLong_shouldReturnBadRequest() throws Exception {
+        long countBefore = onlineUnitRepository.count();
+        onlineUnit.setSource(sourceWithLength(2049));
+        request.post("/api/lecture/lectures/" + lecture1.getId() + "/online-units", OnlineUnitDTO.of(onlineUnit), HttpStatus.BAD_REQUEST);
+
+        assertThat(onlineUnitRepository.count()).isEqualTo(countBefore);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void createOnlineUnit_descriptionAtMaxLength_shouldCreateOnlineUnit() throws Exception {
         OnlineUnitDTO onlineUnitAtMaxLength = new OnlineUnitDTO(null, onlineUnit.getName(), onlineUnit.getReleaseDate(), "a".repeat(1000),
                 "https://www.youtube.com/embed/8iU8LPEa4o0", null, null);
@@ -222,6 +243,36 @@ class OnlineUnitIntegrationTest extends AbstractSpringIntegrationIndependentBatc
         assertThat(updatedOnlineUnit.source()).isEqualTo(this.onlineUnit.getSource());
         assertThat(updatedOnlineUnit.description()).isEqualTo("Changed");
         verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(eq(Set.of(competency.getId())), eq(onlineUnit));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updateOnlineUnit_sourceAtMaxLength_shouldUpdateOnlineUnit() throws Exception {
+        persistOnlineUnitWithLecture();
+        onlineUnit.setSource(sourceWithLength(2048));
+        var updated = request.putWithResponseBody("/api/lecture/lectures/" + lecture1.getId() + "/online-units", onlineUnitDtoForRequest(onlineUnit), OnlineUnitDTO.class,
+                HttpStatus.OK);
+
+        assertThat(updated.source()).hasSize(2048).isEqualTo(onlineUnit.getSource());
+        assertThat(onlineUnitRepository.findById(onlineUnit.getId()).orElseThrow().getSource()).isEqualTo(onlineUnit.getSource());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updateOnlineUnit_sourceTooLong_shouldReturnBadRequest() throws Exception {
+        String originalSource = "https://example.com/original";
+        onlineUnit.setSource(originalSource);
+        persistOnlineUnitWithLecture();
+        onlineUnit.setSource(sourceWithLength(2049));
+        request.put("/api/lecture/lectures/" + lecture1.getId() + "/online-units", onlineUnitDtoForRequest(onlineUnit), HttpStatus.BAD_REQUEST);
+
+        var unchanged = request.get("/api/lecture/lectures/" + lecture1.getId() + "/online-units/" + onlineUnit.getId(), HttpStatus.OK, OnlineUnitDTO.class);
+        assertThat(unchanged.source()).isEqualTo(originalSource);
+    }
+
+    private static String sourceWithLength(int length) {
+        String prefix = "https://example.com/";
+        return prefix + "a".repeat(length - prefix.length());
     }
 
     @Test

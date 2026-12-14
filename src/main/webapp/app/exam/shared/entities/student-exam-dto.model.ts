@@ -40,7 +40,7 @@ export interface ExamForStudentExamDTO {
 
 /**
  * Matches the server-side `StudentExamDTO` record shared by all 7 migrated `StudentExamResource` endpoints
- * (student-exams list, working-time PATCH, test-exams-per-user, test-runs list/POST, toggle-to-submitted/unsubmitted).
+ * (student-exams list, working-time PATCH, practice-exams-per-user, test-runs list/POST, toggle-to-submitted/unsubmitted).
  * Every endpoint returns this same shape; which of `user`/`exam` are populated depends on the endpoint (see the
  * call sites in `student-exam.service.ts` / `exam-management.service.ts` / `exam-participation.service.ts`).
  * Never present: `exercises`, `examSessions`, `numberOfExamSessions` — none of the in-scope endpoints serialize
@@ -60,7 +60,7 @@ export interface StudentExamDTO {
 
 /**
  * Some pre-existing client state (e.g. `CourseExamsComponent.studentExams`) mixes items fetched from the migrated
- * `test-exams-per-user` DTO endpoint with full {@link StudentExam} entities coming from other, not-yet-migrated
+ * `practice-exams-per-user` DTO endpoint with full {@link StudentExam} entities coming from other, not-yet-migrated
  * endpoints (`currentlyLoadedStudentExam`/live exam participation). This union models that reality honestly instead
  * of widening back to `StudentExam` (which would silently permit reading fields the DTO endpoint never returns).
  */

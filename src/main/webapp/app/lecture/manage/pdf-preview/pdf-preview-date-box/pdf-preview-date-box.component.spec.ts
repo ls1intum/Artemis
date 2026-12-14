@@ -305,6 +305,12 @@ describe('PdfPreviewDateBoxComponent', () => {
             expect(dateError()).toBeNull();
         });
 
+        it('omits the Now shortcut because saving requires a future hide-until date', () => {
+            showCalendar();
+            const buttons = Array.from(picker()!.querySelectorAll('button'));
+            expect(buttons.some((button) => button.textContent.trim() === 'Now')).toBe(false);
+        });
+
         it('should flag a date before the minimum and explain it', () => {
             showCalendar();
 

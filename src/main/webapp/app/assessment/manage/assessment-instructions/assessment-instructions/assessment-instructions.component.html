@@ -27,7 +27,12 @@
 @if (!embeddedInEditorChrome()) {
     <h3>{{ exercise().title }}</h3>
 }
-<jhi-expandable-section headerKey="artemisApp.assessmentInstructions.problemStatement">
+<jhi-expandable-section
+    data-testid="problem-statement-section"
+    headerKey="artemisApp.assessmentInstructions.problemStatement"
+    [initiallyCollapsed]="collapseReferenceSections()"
+    [storageScope]="collapseReferenceSections() ? 'assessmentDashboard' : undefined"
+>
     @switch (exercise().type) {
         @case (ExerciseType.PROGRAMMING) {
             @let programmingParticipationValue = this.programmingParticipation();
@@ -43,7 +48,12 @@
         }
     }
 </jhi-expandable-section>
-<jhi-expandable-section headerKey="artemisApp.assessmentInstructions.sampleSolution">
+<jhi-expandable-section
+    data-testid="example-solution-section"
+    headerKey="artemisApp.assessmentInstructions.sampleSolution"
+    [initiallyCollapsed]="collapseReferenceSections()"
+    [storageScope]="collapseReferenceSections() ? 'assessmentDashboard' : undefined"
+>
     @switch (exercise().type) {
         @case (ExerciseType.PROGRAMMING) {
             @let programmingExerciseValue = this.programmingExercise();
@@ -57,7 +67,9 @@
             @let sampleSolutionModelValue = this.sampleSolutionModel();
             @let sampleSolutionExplanationValue = this.sampleSolutionExplanation();
             @if (sampleSolutionModelValue) {
-                <jhi-modeling-editor [readOnly]="true" [diagramType]="sampleSolutionDiagramType()!" [umlModel]="sampleSolutionModelValue!" />
+                @defer (on idle) {
+                    <jhi-modeling-editor [readOnly]="true" [diagramType]="sampleSolutionDiagramType()!" [umlModel]="sampleSolutionModelValue!" />
+                }
             }
             @if (sampleSolutionExplanationValue) {
                 <p class="markdown-preview" [innerHTML]="sampleSolutionExplanationValue!"></p>

@@ -36,7 +36,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
  * Integration tests for the four episode-scoped endpoints: reveal, delete-proactive, cancel, and episode-outcome.
- * Boots H2 and validates the full HTTP stack including the Liquibase migration.
+ * Boots the application on the test database and validates the full HTTP stack including the Liquibase migration.
  */
 class IrisStruggleInterventionEpisodeEndpointTest extends AbstractIrisIntegrationTest {
 
@@ -424,7 +424,7 @@ class IrisStruggleInterventionEpisodeEndpointTest extends AbstractIrisIntegratio
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void episodeOutcome_twoRows_smallestIdIsStableTarget_secondCallIsNoop() throws Exception {
-        // Real H2 test: two persisted proactive rows for the same episodeId.
+        // Real database test: two persisted proactive rows for the same episodeId.
         // Verifies: (a) outcome lands on smallest-id row; (b) second row insertion does not change target;
         // (c) second writeEpisodeOutcome is a NO-OP and exactly ONE row carries the outcome;
         // (d) findEpisodeOutcomes returns the same single outcome before and after the second row is inserted.

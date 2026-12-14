@@ -16,6 +16,7 @@ export class AssessmentNoteComponent {
     private readonly noteTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('noteTextarea');
 
     readonly assessmentNote = input<AssessmentNote | undefined>();
+    readonly readOnly = input(false);
 
     readonly onAssessmentNoteChange = output<AssessmentNote>();
 

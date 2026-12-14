@@ -17,7 +17,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
@@ -45,11 +45,11 @@ class ProgrammingExerciseRepositoryLocationServiceTest {
         exercise = mock(ProgrammingExercise.class);
         when(programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(EXERCISE_ID)).thenReturn(exercise);
         when(programmingExerciseRepository.findBranchByExerciseId(EXERCISE_ID)).thenReturn("main");
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.empty());
+        when(draftGuard.repositoryPushBlockedReason(exercise)).thenReturn(Optional.empty());
         when(exercise.getAuxiliaryRepositories()).thenReturn(Set.of());
         service = new ProgrammingExerciseRepositoryLocationService(programmingExerciseRepository, draftGuard);
-        SecurityContextHolder.getContext().setAuthentication(
-                new PersonalAccessTokenAuthentication("editor", List.of(new SimpleGrantedAuthority("ROLE_USER")), 1L, Set.of(AgentScope.PROGRAMMING_REPOSITORIES)));
+        SecurityContextHolder.getContext()
+                .setAuthentication(new AgentTokenAuthentication("editor", List.of(new SimpleGrantedAuthority("ROLE_USER")), 1L, Set.of(AgentScope.PROGRAMMING_REPOSITORIES)));
     }
 
     @AfterEach
@@ -87,7 +87,7 @@ class ProgrammingExerciseRepositoryLocationServiceTest {
     @Test
     void thePushIsAnnouncedAsBlockedWithItsReason() {
         when(exercise.isExamExercise()).thenReturn(false);
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.of("It is visible to students."));
+        when(draftGuard.repositoryPushBlockedReason(exercise)).thenReturn(Optional.of("It is visible to students."));
 
         var located = service.locate(EXERCISE_ID, "editor");
 

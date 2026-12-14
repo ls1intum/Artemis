@@ -1,12 +1,15 @@
+import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpResponse } from '@angular/common/http';
-import { Route, RouteReuseStrategy, Router, Routes, UrlSegment, UrlSegmentGroup, UrlTree, provideRouter } from '@angular/router';
+import { ActivatedRoute, Route, RouteReuseStrategy, Router, Routes, UrlSegment, UrlSegmentGroup, UrlTree, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { COURSE_MANAGEMENT_EXTENSION_ROUTES } from './course-management-extension-routes';
 import { courseManagementRoutes, presentationAssessmentUrlMatcher } from 'app/course/manage/course-management.route';
+import { CourseManagementService } from 'app/course/manage/services/course-management.service';
+import { FaqResolve } from 'app/communication/faq/faq-resolve.service';
 import { ArtemisRouteReuseStrategy } from 'app/core/config/artemis-route-reuse.strategy';
 import { PresentationAssessmentManagementComponent } from 'app/presentation/manage/presentation-assessment-management.component';
 import { PresentationAssessmentService } from 'app/presentation/manage/presentation-assessment.service';
@@ -20,6 +23,15 @@ import { GocastGuard } from 'app/videosource/gocast/gocast-guard.service';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { HyperionGuard } from 'app/hyperion/shared/hyperion-guard.service';
+
+@Component({ template: '' })
+class CourseRouteDataProbe {
+    readonly route = inject(ActivatedRoute);
+}
+
+function useDataProbe(route: Route): Route {
+    return route.children ? { ...route, children: route.children.map(useDataProbe) } : { ...route, loadComponent: undefined, component: CourseRouteDataProbe };
+}
 
 function presentationRoutes(routes: Routes): Routes {
     return routes.flatMap((route) => (route.matcher === presentationAssessmentUrlMatcher ? [route] : presentationRoutes(route.children ?? [])));
@@ -186,6 +198,48 @@ describe('courseManagementRoutes', () => {
         expect(redirects.map((route) => route.path)).toEqual(['text-exercises', 'modeling-exercises', 'file-upload-exercises', 'quiz-exercises', 'programming-exercises']);
         expect(children.indexOf(lazyRoutes[1])).toBeLessThan(children.indexOf(redirects[0]));
         expect(children.indexOf(redirects[4])).toBeLessThan(children.indexOf(lazyRoutes[2]));
+    });
+
+    it('resolves settings once per visit and shares the course across FAQ pages', async () => {
+        const sections = containerRoute!.children!.flatMap((route) => {
+            if (route.path === ':courseId/settings') return [route];
+            if (route.path !== ':courseId' || !route.children) return [];
+            return [{ ...route, children: route.children.filter((child) => child.path === 'settings' || child.path === 'faqs') }];
+        });
+        const findForManagement = vi.fn((id: string) => of(new HttpResponse({ body: { id: Number(id) } })));
+        const faq = { id: 8 };
+        TestBed.configureTestingModule({
+            providers: [
+                provideRouter([{ path: 'course-management', children: sections.map(useDataProbe) }]),
+                { provide: RouteReuseStrategy, useClass: ArtemisRouteReuseStrategy },
+                { provide: UserRouteAccessService, useValue: { canActivate: () => true } },
+                { provide: CourseManagementService, useValue: { findForManagement } },
+                { provide: FaqResolve, useValue: { resolve: () => faq } },
+            ],
+        });
+
+        const harness = await RouterTestingHarness.create();
+        const editor = await harness.navigateByUrl('/course-management/1/settings', CourseRouteDataProbe);
+        expect(editor.route.snapshot.data.course.id).toBe(1);
+        expect(findForManagement).toHaveBeenCalledTimes(1);
+
+        const list = await harness.navigateByUrl('/course-management/1/faqs', CourseRouteDataProbe);
+        const course = list.route.snapshot.data.course;
+        expect(course.id).toBe(1);
+        expect(findForManagement).toHaveBeenCalledTimes(2);
+        const create = await harness.navigateByUrl('/course-management/1/faqs/new', CourseRouteDataProbe);
+        expect(create.route.parent!.snapshot.data.course).toBe(course);
+        const edit = await harness.navigateByUrl('/course-management/1/faqs/8/edit', CourseRouteDataProbe);
+        expect(edit.route.parent!.snapshot.data).toMatchObject({ course, faq });
+        expect(findForManagement).toHaveBeenCalledTimes(2);
+
+        const returned = await harness.navigateByUrl('/course-management/1/settings', CourseRouteDataProbe);
+        expect(returned.route.snapshot.data.course).not.toBe(course);
+        expect(findForManagement).toHaveBeenCalledTimes(3);
+        const switched = await harness.navigateByUrl('/course-management/2/settings', CourseRouteDataProbe);
+        expect(switched).not.toBe(returned);
+        expect(switched.route.snapshot.data.course.id).toBe(2);
+        expect(findForManagement).toHaveBeenCalledTimes(4);
     });
 
     it('provides course grading inside the management container', () => {

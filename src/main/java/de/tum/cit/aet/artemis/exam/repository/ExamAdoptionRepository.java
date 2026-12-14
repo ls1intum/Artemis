@@ -22,7 +22,7 @@ public interface ExamAdoptionRepository extends ArtemisJpaRepository<Exam, Long>
             FROM Exam exam
             WHERE exam.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
             """)
-    long countTestExams();
+    long countPracticeExams();
 
     @Query("""
             SELECT COUNT(exam)

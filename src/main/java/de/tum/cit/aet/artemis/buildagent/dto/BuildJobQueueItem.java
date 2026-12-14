@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.buildagent.dto;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.ZonedDateTime;
+import java.util.Objects;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -14,7 +15,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
 
-// NOTE: this data structure is used in shared code between core and build agent nodes. Changing it requires that the shared data structures in Hazelcast (or potentially Redis)
+// NOTE: this data structure is used in shared code between core and build agent nodes. Changing it requires that the shared data structures in Redis
 // in the future are migrated or cleared. Changes should be communicated in release notes as potentially breaking changes.
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -81,6 +82,18 @@ public record BuildJobQueueItem(@NonNull String id, @NonNull String name, @NonNu
                 new JobTimingInfo(queueItem.jobTimingInfo.submissionDate(), ZonedDateTime.now(), null, null, queueItem.jobTimingInfo().estimatedDuration()),
                 // A retry keeps the same job id, so the same token stays valid once the job is claimed again.
                 queueItem.buildConfig(), null, queueItem.cloneToken());
+    }
+
+    /**
+     * @param current  the assignment in the processing map, or null if it was removed
+     * @param expected the previously observed assignment
+     * @return whether both describe the same attempt by the same agent process
+     */
+    public static boolean sameAttempt(@Nullable BuildJobQueueItem current, BuildJobQueueItem expected) {
+        return current != null && Objects.equals(current.id(), expected.id()) && current.retryCount() == expected.retryCount()
+                && Objects.equals(current.buildAgent().name(), expected.buildAgent().name())
+                && Objects.equals(current.buildAgent().memberAddress(), expected.buildAgent().memberAddress())
+                && Objects.equals(current.jobTimingInfo().buildStartDate(), expected.jobTimingInfo().buildStartDate());
     }
 
     @Override

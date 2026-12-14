@@ -163,6 +163,7 @@ describe('TumAetUiTableComponent', () => {
         const empty = fixture.debugElement.query(By.css('[data-testid="table-empty"]'));
         expect(empty).toBeTruthy();
         expect(empty.nativeElement.textContent).toContain('No results found');
+        expect(empty.nativeElement.querySelector('.tumaet-ui-empty-state-actions')).toBeNull();
     });
 
     it('does not show the empty state while rows exist or while loading', async () => {

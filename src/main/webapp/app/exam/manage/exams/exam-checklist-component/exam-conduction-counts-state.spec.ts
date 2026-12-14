@@ -14,7 +14,7 @@ const counts = (generated: number, started: number, submitted = 2): ExamConducti
 const checklist = (generated: number, started: number, submitted = 2) => Object.assign(new ExamChecklist(), counts(generated, started, submitted));
 
 describe('ExamConductionCountsState', () => {
-    const exam: Exam = { id: 1, examMode: ExamMode.TEST };
+    const exam: Exam = { id: 1, examMode: ExamMode.PRACTICE };
     let state: ExamConductionCountsState;
     let fetchCounts: ReturnType<typeof vi.fn<(exam: Exam) => Subject<ExamConductionCounts>>>;
 
@@ -163,7 +163,7 @@ describe('ExamConductionCountsState', () => {
         state.initialize(checklist(6, 5));
         state.started();
         const previous = fetchCounts.mock.results[0].value;
-        state.reset({ id: 2, examMode: ExamMode.TEST });
+        state.reset({ id: 2, examMode: ExamMode.PRACTICE });
         expect(previous.observed).toBe(false);
         state.initialize(checklist(1, 0, 0));
         previous.next(counts(8, 7));

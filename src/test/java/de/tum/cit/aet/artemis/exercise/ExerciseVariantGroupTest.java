@@ -156,7 +156,7 @@ class ExerciseVariantGroupTest {
     }
 
     @Test
-    void testExampleSolutionPublicationDateBeforeDueDateIsInvalid() {
+    void practiceExampleSolutionPublicationDateBeforeDueDateIsInvalid() {
         ExerciseVariantGroup group = new ExerciseVariantGroup();
         group.setDueDate(BASE.plusDays(2));
         group.setExampleSolutionPublicationDate(BASE.plusDays(1));
@@ -165,7 +165,7 @@ class ExerciseVariantGroupTest {
     }
 
     @Test
-    void testExampleSolutionPublicationDateBeforeReleaseDateIsInvalid() {
+    void practiceExampleSolutionPublicationDateBeforeReleaseDateIsInvalid() {
         ExerciseVariantGroup group = new ExerciseVariantGroup();
         group.setReleaseDate(BASE.plusDays(2));
         group.setExampleSolutionPublicationDate(BASE.plusDays(1));
@@ -174,7 +174,7 @@ class ExerciseVariantGroupTest {
     }
 
     @Test
-    void testExampleSolutionPublicationDateBeforeAssessmentDueDateIsInvalid() {
+    void practiceExampleSolutionPublicationDateBeforeAssessmentDueDateIsInvalid() {
         ExerciseVariantGroup group = new ExerciseVariantGroup();
         group.setDueDate(BASE.plusDays(1));
         group.setAssessmentDueDate(BASE.plusDays(3));
@@ -184,7 +184,7 @@ class ExerciseVariantGroupTest {
     }
 
     @Test
-    void testExampleSolutionPublicationDateEqualToAssessmentDueDateIsInvalid() {
+    void practiceExampleSolutionPublicationDateEqualToAssessmentDueDateIsInvalid() {
         ExerciseVariantGroup group = new ExerciseVariantGroup();
         group.setDueDate(BASE.plusDays(1));
         group.setAssessmentDueDate(BASE.plusDays(2));

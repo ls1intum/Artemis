@@ -162,7 +162,7 @@ class ExamStartTest extends AbstractSpringIntegrationLocalCILocalVCTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testStartExercisesForSupervisedSessionExamWithTextExercise() throws Exception {
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         exam.setStartDate(ZonedDateTime.now().minusMinutes(5));
         examRepository.save(exam);
 
