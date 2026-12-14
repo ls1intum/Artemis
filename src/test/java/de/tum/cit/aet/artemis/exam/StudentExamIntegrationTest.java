@@ -15,6 +15,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,6 +58,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -113,6 +116,7 @@ import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
 import de.tum.cit.aet.artemis.exam.service.ExamQuizService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
+import de.tum.cit.aet.artemis.exam.test_repository.ExamLiveEventTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.test_repository.StudentExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamFactory;
@@ -216,6 +220,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Autowired
     private ExamLiveEventsService examLiveEventsService;
+
+    @Autowired
+    private ExamLiveEventTestRepository examLiveEventRepository;
 
     @Autowired
     private ExamQuizService examQuizService;
@@ -436,6 +443,114 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         request.get(path, HttpStatus.OK, StudentExamWithGradeDTO.class);
         assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isNotEqualTo(true);
         assertThat(examSessionRepository.findExamSessionCountByStudentExamId(studentExam1.getId())).isEqualTo(sessions);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void contentOfAnAttemptWhoseTimeIsOverIsWithheldUntilTheSummaryIsPublished() throws Exception {
+        var start = ZonedDateTime.now().minusHours(3).withNano(0);
+        exam1.setVisibleDate(start.minusMinutes(10));
+        exam1.setStartDate(start);
+        exam1.setEndDate(start.plusHours(1));
+        exam1.setPublishResultsDate(null);
+        exam1.setExamSummaryPublicationDate(ZonedDateTime.now().plusDays(1));
+        exam1 = examRepository.save(exam1);
+        studentExam1.setWorkingTime(3600);
+        studentExam1.setSubmitted(false);
+        studentExam1 = studentExamRepository.save(studentExam1);
+        examLiveEventsService.createAndDistributeExamAnnouncementEvent(exam1, "An announcement");
+        String path = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/";
+
+        // never started and never handed in: the attempt is not started after its end, and its events are not listed
+        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN, StudentExam.class);
+        assertThat(studentExamRepository.findByIdElseThrow(studentExam1.getId()).isStarted()).isNotEqualTo(true);
+        request.performMvcRequest(get(path + "live-events")).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+
+        // during the working time the same attempt is served
+        studentExam1.setWorkingTime(4 * 3600);
+        studentExam1 = studentExamRepository.save(studentExam1);
+        request.performMvcRequest(get(path + "live-events")).andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("An announcement"));
+        request.get(path + studentExam1.getId() + "/conduction", HttpStatus.OK, StudentExam.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateWorkingTime_failsIfIndividualEndPassesExampleSolutionPublicationDate() throws Exception {
+        exam1.setVisibleDate(exam1.getStartDate().minusMinutes(30));
+        exam1.setPublishResultsDate(null);
+        exam1.setExampleSolutionPublicationDate(exam1.getStartDate().plusHours(3));
+        exam1 = examRepository.save(exam1);
+        int originalWorkingTime = studentExam1.getWorkingTime();
+        String workingTimeUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/working-time";
+
+        request.performMvcRequest(patch(workingTimeUrl).contentType(MediaType.APPLICATION_JSON).content(String.valueOf(3 * 3600 + 60))).andExpect(status().isBadRequest())
+                .andExpect(header().string("X-artemisApp-error", "error.exampleSolutionPublicationDateConflict"));
+        assertThat(studentExamRepository.findById(studentExam1.getId()).orElseThrow().getWorkingTime()).isEqualTo(originalWorkingTime);
+
+        // an extension that ends with the publication of the example solutions is allowed
+        StudentExam result = request.patchWithResponseBody(workingTimeUrl, 3 * 3600, StudentExam.class, HttpStatus.OK);
+        assertThat(result.getWorkingTime()).isEqualTo(3 * 3600);
+
+        // with the extension in place, the date can no longer be moved in front of the end of this student, although it is still after the end of the exam
+        Exam examWithExtension = examRepository.findByIdElseThrow(exam1.getId());
+        examWithExtension.setExampleSolutionPublicationDate(examWithExtension.getStartDate().plusHours(3).minusMinutes(1));
+        assertThat(examWithExtension.getExampleSolutionPublicationDate()).isAfter(examWithExtension.getEndDate());
+        request.performMvcRequest(put("/api/exam/courses/" + course1.getId() + "/exams").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(ExamUpdateDTO.of(examWithExtension)))).andExpect(status().isBadRequest())
+                .andExpect(header().string("X-artemisApp-error", "error.exampleSolutionPublicationDateBeforeIndividualEnd"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void pastExamWhoseExtensionReachedPastTheExampleSolutionsStaysEditable() throws Exception {
+        // an older exam: an individual extension ended after the example solutions were published
+        var start = ZonedDateTime.now().minusDays(2).withNano(0);
+        exam1.setVisibleDate(start.minusMinutes(30));
+        exam1.setStartDate(start);
+        exam1.setEndDate(start.plusHours(2));
+        exam1.setPublishResultsDate(null);
+        exam1.setExampleSolutionPublicationDate(start.plusHours(2));
+        exam1 = examRepository.save(exam1);
+        studentExam1.setWorkingTime(3 * 3600);
+        studentExamRepository.save(studentExam1);
+        String examsUrl = "/api/exam/courses/" + course1.getId() + "/exams";
+
+        Exam edited = examRepository.findByIdElseThrow(exam1.getId());
+        edited.setTitle("Edited after the exam");
+        request.put(examsUrl, ExamUpdateDTO.of(edited), HttpStatus.OK);
+        assertThat(examRepository.findByIdElseThrow(exam1.getId()).getTitle()).isEqualTo("Edited after the exam");
+
+        // moving the date is still checked
+        edited.setExampleSolutionPublicationDate(start.plusHours(2).plusMinutes(1));
+        request.performMvcRequest(put(examsUrl).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(ExamUpdateDTO.of(edited))))
+                .andExpect(status().isBadRequest()).andExpect(header().string("X-artemisApp-error", "error.exampleSolutionPublicationDateBeforeIndividualEnd"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void problemStatementUpdateReachesOnlyAttemptsThatStillReceiveContent() throws Exception {
+        var start = ZonedDateTime.now().minusHours(1).withNano(0);
+        Exercise exercise = exam2.getExerciseGroups().getFirst().getExercises().iterator().next();
+        exam2.setVisibleDate(start.minusMinutes(30));
+        exam2.setStartDate(start);
+        exam2.setEndDate(start.plusHours(2));
+        exam2.setPublishResultsDate(null);
+        exam2.setExamSummaryPublicationDate(start.plusDays(1));
+        exam2 = examRepository.save(exam2);
+        StudentExam writing = examUtilService.addStudentExamWithUser(exam2, TEST_PREFIX + "student1");
+        StudentExam handedIn = examUtilService.addStudentExamWithUser(exam2, TEST_PREFIX + "student2");
+        for (StudentExam attempt : List.of(writing, handedIn)) {
+            attempt.setWorkingTime(2 * 3600);
+            attempt.setExercises(new ArrayList<>(List.of(exercise)));
+        }
+        handedIn.setSubmitted(true);
+        studentExamRepository.saveAll(List.of(writing, handedIn));
+
+        examLiveEventsService.createAndSendProblemStatementUpdateEvent(exercise, "A correction");
+
+        // the history lists an attempt without events as one row without an event
+        assertThat(examLiveEventRepository.findHistoryWithTiming(writing.getId())).filteredOn(row -> row.event() != null).hasSize(1);
+        assertThat(examLiveEventRepository.findHistoryWithTiming(handedIn.getId())).filteredOn(row -> row.event() != null).isEmpty();
     }
 
     @Test

@@ -38,7 +38,7 @@ Package code:
   request models.
 
 Artemis-specific adapters live in `src/main/webapp/app/shared-ui/tum-aet-ui-integration`. Artemis
-imports package symbols from the entry point of their component (`@tumaet/ui-angular/button`); ESLint rejects the package root and
+imports package symbols from the entry point of their component (`@tumaet/ui-angular/button`); the linter rejects the package root and
 every other path.
 
 The package has its own version and GitHub release notes. Repository code owners review its public contract;
@@ -223,7 +223,7 @@ chunks per file: everything that a lazy route takes from one file is loaded by e
 components is such a file, so a single import from it brings every component that any route uses into the first download, even when the
 bundler removes the unused exports. With an entry point per component, the first download contains the components of the application shell, and a route loads the
 components that it uses. The package root exports the same symbols, for applications that import a few components or that do not split their code.
-Artemis does not import it: ESLint rejects the root and every path that is not an entry point.
+Artemis does not import it: the linter rejects the root and every path that is not an entry point.
 
 To add a component, create `src/lib/<directory>/index.ts` with explicit `export { ... }` statements (no `export *`), add the entry point to the `exports` of
 `package.json` and the symbols to `src/public-api.ts`. The package contract test (`config/eslint/rules/tum-aet-ui-package.spec.mjs`) fails when
