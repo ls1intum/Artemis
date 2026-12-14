@@ -16,7 +16,7 @@ class ExamSettingsMappingTest {
     @Test
     void creationAndImportApplyTheSameSettingsWithoutChangingTheWireShape() {
         String json = """
-                {"title":"Exam", "examMode":"TEST", "examWithAttendanceCheck":true, "visibleDate":"2026-10-01T10:00:00Z",
+                {"title":"Exam", "examMode":"PRACTICE", "examWithAttendanceCheck":true, "visibleDate":"2026-10-01T10:00:00Z",
                 "startDate":"2026-10-01T11:00:00Z", "endDate":"2026-10-01T12:00:00Z", "gracePeriod":180,
                 "workingTime":3600, "startText":"Start", "endText":"End", "examMaxPoints":100,
                 "randomizeExerciseOrder":true, "numberOfExercisesInExam":5, "numberOfCorrectionRoundsInExam":2,

@@ -379,6 +379,8 @@
         "examSummaryPublicationDateAfterEnd": "The submission overview must become visible after the end of the exam.",
         "examSummaryPublicationDateEndMissing": "Set the end of the exam first. The submission overview must become visible after it.",
         "examSummaryPublicationDateBeforeRelease": "The submission overview must not become visible after the release date of results.",
+        "exampleSolutionPublicationDateBeforeIndividualEnd": "The example solutions cannot become visible before the individual end of every student, including working time extensions. Move their date first.",
+        "exampleSolutionPublicationDateConflict": "The working time cannot be extended past the date on which the example solutions become visible. Move that date first.",
         "examStudentReviewStartAfterRelease": "The begin of the student review must be after the release date of results.",
         "examStudentReviewStartReleaseMissing": "Set the release date of results first. The student review must begin after it.",
         "examExampleSolutionPublicationDateAfterEnd": "The example solution publication date must not be before the end of the exam.",
