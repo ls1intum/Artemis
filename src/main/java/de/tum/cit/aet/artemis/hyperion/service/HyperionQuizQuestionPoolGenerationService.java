@@ -298,17 +298,21 @@ public class HyperionQuizQuestionPoolGenerationService {
         }
 
         String systemPrompt = templateService.render(PROMPT_GENERATE_POOL_SYSTEM, Map.of());
-        String userPrompt = templateService.renderObject(PROMPT_GENERATE_POOL_USER, Map.ofEntries(Map.entry("courseTitle", getSanitizedCourseTitle(course)),
-                Map.entry("courseDescription", getSanitizedCourseDescription(course)), Map.entry("groundingBlock", material.groundingBlock()),
-                Map.entry("competencies", material.competencyBlock()), Map.entry("rangeName", rangeName(claimed.section())),
-                Map.entry("firstLine", claimed.section().getFirst().id()), Map.entry("lastLine", claimed.section().getLast().id()),
-                Map.entry("range",
-                        sanitizeExerciseContent(HyperionQuizQuestionPoolMaterial.render(claimed.section(), materialService.maxMaterialCharacters(), material.notAssessable()))),
-                Map.entry("language", first.getLanguage().getValue()), Map.entry("questionType", first.getQuestionType().getValue()), Map.entry("numberOfQuestions", batch.size()),
-                Map.entry("optionCount", HyperionQuizQuestionChecks.optionCountFor(first.getQuestionType())),
-                Map.entry("correctOptionCounts", correctOptionCounts(batch, settings)), Map.entry("optionInstructions", optionInstructions(first.getQuestionType())),
-                Map.entry("difficulties", batch.stream().map(item -> String.valueOf(item.getDifficulty().getPromptValue())).collect(Collectors.joining(", "))),
-                Map.entry("format", HyperionQuizQuestionPoolQuestionMapper.OUTPUT.format())));
+        String range = HyperionQuizQuestionPoolMaterial.render(claimed.section(), materialService.maxMaterialCharacters(), material.notAssessable());
+        // the range leaves out the lines that hold nothing to test, such as a title on its first page, so the focus names the lines it shows
+        List<String> shownEnds = HyperionQuizQuestionPoolMaterial.firstAndLastShown(range);
+        String firstLine = shownEnds.isEmpty() ? claimed.section().getFirst().id() : shownEnds.getFirst();
+        String lastLine = shownEnds.isEmpty() ? claimed.section().getLast().id() : shownEnds.getLast();
+        String userPrompt = templateService.renderObject(PROMPT_GENERATE_POOL_USER,
+                Map.ofEntries(Map.entry("courseTitle", getSanitizedCourseTitle(course)), Map.entry("courseDescription", getSanitizedCourseDescription(course)),
+                        Map.entry("groundingBlock", material.groundingBlock()), Map.entry("competencies", material.competencyBlock()),
+                        Map.entry("rangeName", rangeName(claimed.section())), Map.entry("firstLine", firstLine), Map.entry("lastLine", lastLine),
+                        Map.entry("range", sanitizeExerciseContent(range)), Map.entry("language", first.getLanguage().getValue()),
+                        Map.entry("questionType", first.getQuestionType().getValue()), Map.entry("numberOfQuestions", batch.size()),
+                        Map.entry("optionCount", HyperionQuizQuestionChecks.optionCountFor(first.getQuestionType())),
+                        Map.entry("correctOptionCounts", correctOptionCounts(batch, settings)), Map.entry("optionInstructions", optionInstructions(first.getQuestionType())),
+                        Map.entry("difficulties", batch.stream().map(item -> String.valueOf(item.getDifficulty().getPromptValue())).collect(Collectors.joining(", "))),
+                        Map.entry("format", HyperionQuizQuestionPoolQuestionMapper.OUTPUT.format())));
 
         Answer<PoolQuestionsOutput> answer;
         try {

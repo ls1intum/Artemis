@@ -2170,6 +2170,21 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void build_namesTheFirstAndLastLineThatTheRangeShowsInTheFocus() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        stubOneMultipleChoiceItemOfUnitFour();
+        // the title that opens page 1 and the credit line that ends page 2 hold nothing to test, so the range leaves them out
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial
+                .numberSlides(List.of("Recursion\nEvery recursion ends at a base case.", "A call stack grows with every call.\nFolien: Jan Wagener"));
+        when(materialService.numberedMaterial(any(LectureUnit.class))).thenReturn(material(lines));
+        List<Prompt> prompts = answerEveryCallWith(question("Alpha", 2));
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        assertThat(prompts.getFirst().getUserMessage().getText()).contains("(lines [p1.2] to [p2.1])").doesNotContain("[p1.1] Recursion").doesNotContain("[p2.2] Folien");
+    }
+
+    @Test
     void build_attachesTheTranscriptToTheScreenedSlidesWhenTheCourseUsesTranscripts() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         stubOneMultipleChoiceItemOfUnitFour();

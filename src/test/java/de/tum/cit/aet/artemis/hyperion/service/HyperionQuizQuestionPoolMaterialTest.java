@@ -154,6 +154,13 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
+    void firstAndLastShown_namesTheFirstAndLastLineThatTheRenderedMaterialShows() {
+        assertThat(HyperionQuizQuestionPoolMaterial.firstAndLastShown("[p1.2] Verify calls\n[p2.i1] A figure\n[p3.t2] Speech")).containsExactly("p1.2", "p3.t2");
+        assertThat(HyperionQuizQuestionPoolMaterial.firstAndLastShown("[l7] One rule")).containsExactly("l7", "l7");
+        assertThat(HyperionQuizQuestionPoolMaterial.firstAndLastShown("")).isEmpty();
+    }
+
+    @Test
     void render_takesWholePagesWithinTheBudgetAndCutsOnlyAFirstPageThatAloneExceedsIt() {
         List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Mocks\nVerify calls", "Stubs\nReturn answers", "Spies\nRecord calls"));
         String twoPages = "[p1.1] Mocks\n[p1.2] Verify calls\n[p2.1] Stubs\n[p2.2] Return answers";
