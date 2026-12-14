@@ -2,7 +2,7 @@
 id: conduct-an-exam
 title: Conduct an Exam
 sidebar_label: Conduct an Exam
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-12
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -91,3 +91,87 @@ Projector Views page first. That also updates every open sign window. Then sync 
 
 Changes on one sign reach every open sign window and the Projector Views page without a reload. As with the seating
 plan, the card is available to editors and instructors and requires the **Exam supervision** feature toggle.
+
+## Workflow Steps
+
+A workflow step is written as Markdown and adds the fields that the staff fill in as Formdown lines. Each field is one line of the form
+
+```text
+@name(Label): [type attribute ...]
+```
+
+The name after `@` identifies the field and is not shown to the staff. It starts with a letter or an underscore and continues with letters, digits or underscores, and it must be unique within the step. The label in parentheses is what the staff see; when it is omitted, Artemis derives one from the name, so `@first_name` is shown as "First Name".
+
+A `*` directly after the name or after the label makes the field required, and so does `required` in the bracket block:
+
+```text
+@supervisor(Supervisor): [text required]
+@confirmed(Everything prepared)*: [checkbox]
+```
+
+The type may be omitted, in which case the field is `text`, and it may appear anywhere in the bracket block. A field line starts at the beginning of a line or may be indented by at most three spaces; a tab or four spaces turn it into Markdown. Markdown after the closing bracket on the same line makes the field line invalid, so put other text on its own line.
+
+### Field Types
+
+| Type | Value |
+| --- | --- |
+| `text` | A single line of text, for names, identifiers and short answers. |
+| `email` | An email address, with a basic format check. |
+| `tel` | A telephone number, with a basic format check. |
+| `url` | An `http` or `https` address. |
+| `search` | A single line of text, like `text`. |
+| `textarea` | Several lines of text, for remarks and notes. |
+| `number` | A whole number. |
+| `checkbox` | A single checkbox, or a checkbox group when the field has `options`. |
+| `radio` | One choice from `options`. |
+| `select` | One choice from `options`, in a selection control. |
+| `date` | A calendar date, `YYYY-MM-DD`. |
+| `time` | A time of day, `HH:MM`. |
+| `datetime-local` | A local date and time, `YYYY-MM-DDTHH:MM`. |
+
+The text types are `text`, `email`, `tel`, `url`, `search` and `textarea`. The other attributes allowed in the bracket block are:
+
+| Attribute | Applies to | Meaning |
+| --- | --- | --- |
+| `required` | all types | The field must be filled in; on a single checkbox the box must be checked, and on a choice group at least one option must be selected. |
+| `label` | all types | The label text, when there is no label in parentheses. |
+| `content` | single checkbox | The label text; it takes precedence over a parenthesised label and `label`. |
+| `min` | `number`, `date`, `time`, `datetime-local` | The smallest accepted value, in the type's format. |
+| `max` | `number`, `date`, `time`, `datetime-local` | The largest accepted value, in the type's format. |
+| `step` | `number` | The counting grid; a value must differ from `min`, or from 0, by a multiple of `step`. |
+| `minlength` | text types | The smallest accepted length in characters. |
+| `maxlength` | text types | The largest accepted length in characters. |
+| `options` | `radio`, `select`, checkbox group | The choices, as `value=Label` items. |
+| `value` | all types | The default value, in the type's format. |
+| `checked` | single checkbox | The box starts checked; same as `value=true`. |
+| `rows` | `textarea` | The initial height, from 1 to 20. |
+| `placeholder` | text types and `number` | A hint shown in the empty field. |
+| `description` | all types | A sentence of guidance shown with the field. |
+| `layout` | `radio`, checkbox group | How the choices are arranged: `inline` or `vertical`. |
+| `switch` | single checkbox | Draws the box as an on/off switch. |
+| `readonly` | all types | Shows the field read-only with its default value; the field needs a default. |
+
+`placeholder`, `description`, `label`, `content` and `options` take text, normally quoted with double or single quotes (a value without spaces may also be written unquoted). `value` takes the default value and may be unquoted where the value has no spaces. `layout` accepts a bare or quoted word. `min`, `max`, `step`, `minlength`, `maxlength` and `rows` take whole numbers or, for `min` and `max` on the date and time types, a value in the type's format. The remaining attributes are bare flags.
+
+### Options and Defaults
+
+The choices of a `radio`, `select` or checkbox group are `value=Label` items separated by commas. The value identifies the choice and the label is the text shown; an item without `=` is both value and label. On a choice field, the same list may also be written in braces directly before the colon, as in `@plan(Plan){Basic,Pro}: [radio]`.
+
+```text
+@kind(What happened?): [select required options="none=None,late=Late arrival,room=Room change,other=Other"]
+@devices(Devices found): [checkbox options="phone=Phone,notes=Notes"]
+```
+
+`value` gives a default value, and on a single checkbox `checked` does the same as `value=true`. A default must fit the field: the type's format and bounds, and for a choice field an option value rather than an option label.
+
+```text
+@count(Participants): [number min=0 value=0]
+@severity(Severity): [select options="low=Low,high=High" value="low"]
+@confirmed(Everything prepared): [checkbox checked]
+```
+
+### What the Field Syntax Does Not Support
+
+`password` is not a field type; use `text`. `pattern` and the conditional attributes (`visible-if`, `hidden-if`, `enabled-if`, `disabled-if` and `required-if`) are not part of the syntax, `compute=` fields do not exist, and a step has no conditional or computed fields.
+
+Fields must start their own line. `___@name[text]` in running text, field syntax in a table cell, and a field line inside a fenced code block are all ordinary Markdown. Markdown task list items such as `- [ ] Check the projector` are Markdown too and never become fields; write `@projector(Projector checked): [checkbox]` when you need an answer.

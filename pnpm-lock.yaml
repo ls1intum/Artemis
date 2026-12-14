@@ -386,6 +386,9 @@ importers:
       '@fingerprintjs/fingerprintjs':
         specifier: 5.3.0
         version: 5.3.0
+      '@formdown/core':
+        specifier: 0.30.1
+        version: 0.30.1
       '@fortawesome/angular-fontawesome':
         specifier: 'catalog:'
         version: 5.1.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))
@@ -1315,6 +1318,9 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@formdown/core@0.30.1':
+    resolution: {integrity: sha512-RMGO8DeetxSDm4QYeMfeut1cahoSU9QQJOcwbozfkKyU4w2xPVFp1d71YWBQWmONMYxYC/LNjIhctXSwhpAspw==}
 
   '@fortawesome/angular-fontawesome@5.1.0':
     resolution: {integrity: sha512-22SF8aKzmOfeOKK2M8+hdGFw33p6S7kHWK5q/9bkqAl86SpcfIsfXVHMPhcyP0ZdiAMdeSjsuz76ye3gJbh25A==}
@@ -4105,6 +4111,11 @@ packages:
     engines: {node: '>= 18'}
     hasBin: true
 
+  marked@18.4.1:
+    resolution: {integrity: sha512-t0LCLuEv9HH38OZDnLhwUQZ/bwCeg0tK8eY3ssZHKEtiYW0nS5CKWqwETSt/pP6OC46Zwa26S1m5bwbjKTJgPA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
   mdn-data@2.27.1:
     resolution: {integrity: sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ==}
 
@@ -5749,6 +5760,11 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@formdown/core@0.30.1':
+    dependencies:
+      marked: 18.4.1
+      yaml: 2.9.1
 
   '@fortawesome/angular-fontawesome@5.1.0(@angular/core@22.3.3(@angular/compiler@22.3.3)(rxjs@7.8.2))':
     dependencies:
@@ -8019,6 +8035,8 @@ snapshots:
       uc.micro: 3.0.0
 
   marked@14.0.0: {}
+
+  marked@18.4.1: {}
 
   mdn-data@2.27.1: {}
 
