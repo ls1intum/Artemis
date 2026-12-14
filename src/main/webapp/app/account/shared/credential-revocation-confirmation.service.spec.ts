@@ -40,7 +40,7 @@ describe('CredentialRevocationConfirmationService', () => {
 
     it.each([
         { choice: undefined, description: 'no choice at all' },
-        { choice: { passkeys: false, sshKeys: false, vcsAccessTokens: false }, description: 'a choice that revokes nothing' },
+        { choice: { passkeys: false, sshKeys: false, gitTokens: false }, description: 'a choice that revokes nothing' },
     ])('should proceed without asking for $description', async ({ choice }) => {
         // A routine password change must not grow a dialog: there is nothing to warn about, and a confirmation shown every
         // time is one users learn to click through.
@@ -49,7 +49,7 @@ describe('CredentialRevocationConfirmationService', () => {
     });
 
     it('should ask before anything is deleted and proceed once confirmed', async () => {
-        const confirmation = service.confirm({ passkeys: true, sshKeys: false, vcsAccessTokens: false });
+        const confirmation = service.confirm({ passkeys: true, sshKeys: false, gitTokens: false });
 
         expect(openDeleteDialog).toHaveBeenCalledOnce();
         expect(openedWith().actionType).toBe(ActionType.Remove);
@@ -61,14 +61,14 @@ describe('CredentialRevocationConfirmationService', () => {
 
     it('should not proceed when the dialog is dismissed', async () => {
         // The whole point: a dismissal has to stop the action rather than fall through to it.
-        const confirmation = service.confirm({ passkeys: true, sshKeys: true, vcsAccessTokens: true });
+        const confirmation = service.confirm({ passkeys: true, sshKeys: true, gitTokens: true });
         onClose.next(undefined);
 
         await expect(confirmation).resolves.toBe(false);
     });
 
     it('should close the dialog on confirmation', async () => {
-        const confirmation = service.confirm({ passkeys: false, sshKeys: true, vcsAccessTokens: false });
+        const confirmation = service.confirm({ passkeys: false, sshKeys: true, gitTokens: false });
         const dialogErrors: string[] = [];
         openedWith().dialogError!.subscribe((value) => dialogErrors.push(value));
 
@@ -81,7 +81,7 @@ describe('CredentialRevocationConfirmationService', () => {
 
     it('should resolve only once when a confirmed dialog also emits onClose', async () => {
         // The dialog closes after being confirmed, so both paths fire. The confirmation must stay `true`.
-        const confirmation = service.confirm({ passkeys: true, sshKeys: false, vcsAccessTokens: false });
+        const confirmation = service.confirm({ passkeys: true, sshKeys: false, gitTokens: false });
         triggerDeleteDialogDelete(openedWith().delete);
         onClose.next(undefined);
 
@@ -89,9 +89,9 @@ describe('CredentialRevocationConfirmationService', () => {
     });
 
     it.each([
-        { choice: { passkeys: true, sshKeys: true, vcsAccessTokens: true }, expected: 'passkeys, sshKeys, vcsAccessTokens' },
-        { choice: { passkeys: false, sshKeys: true, vcsAccessTokens: false }, expected: 'sshKeys' },
-        { choice: { passkeys: true, sshKeys: false, vcsAccessTokens: true }, expected: 'passkeys, vcsAccessTokens' },
+        { choice: { passkeys: true, sshKeys: true, gitTokens: true }, expected: 'passkeys, sshKeys, gitTokens' },
+        { choice: { passkeys: false, sshKeys: true, gitTokens: false }, expected: 'sshKeys' },
+        { choice: { passkeys: true, sshKeys: false, gitTokens: true }, expected: 'passkeys, gitTokens' },
     ])('should name only the selected categories in the question', async ({ choice, expected }) => {
         // The question names what will be deleted rather than referring to a selection the user has to scroll back to
         // check - on the reset path the default is all three, which they should see spelled out.

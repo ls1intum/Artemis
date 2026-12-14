@@ -2,7 +2,7 @@
 id: configure-the-build
 title: Configure the Build
 sidebar_label: Configure the Build
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-10
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -34,7 +34,7 @@ The build plan consists of multiple phases. Each phase can be customized in the 
 - **Inclusion condition**: The condition can be either `Always` or `After due date`. If a phase is configured to run after the due date, Artemis automatically schedules the latest submission for each student participation to be rebuilt 15 minutes (adjustable) after the due date (or after the exam's due date, including grace period and student time extensions).
 - **Script**: The script specifying the commands to run for the phase.
 - **Tests expected**: A toggle indicating whether tests are expected for a phase. If disabled for all phases, the exercise will not collect any test results, but the build status will still be accurately determined by the build's exit code.
-- **Result paths**: The paths where the test results for this phase are located.
+- **Result paths**: The paths where the test results for this phase are located. Only files that the build wrote are read as results; a file that was already at such a path before the build started is ignored.
 - **Execute at end regardless of previous failures**: A toggle indicating whether the phase should run at the end of the build, even if a previous phase failed.
 
 Instructors can freely define how many phases are executed and in which order.

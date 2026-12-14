@@ -64,7 +64,7 @@ import de.tum.cit.aet.artemis.hyperion.api.HyperionExerciseMutationApi;
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.vcs.SetupCommit;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
@@ -115,7 +115,7 @@ public class ParticipationService {
 
     private final UriService uriService;
 
-    private final ParticipationVcsAccessTokenService participationVCSAccessTokenService;
+    private final StudentGitTokenService studentGitTokenService;
 
     private final ResultRepository resultRepository;
 
@@ -132,7 +132,7 @@ public class ParticipationService {
     public ParticipationService(Optional<ContinuousIntegrationService> continuousIntegrationService, Optional<VersionControlService> versionControlService,
             ParticipationRepository participationRepository, StudentParticipationRepository studentParticipationRepository,
             ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, ProgrammingExerciseRepository programmingExerciseRepository,
-            SubmissionRepository submissionRepository, TeamRepository teamRepository, UriService uriService, ParticipationVcsAccessTokenService participationVCSAccessTokenService,
+            SubmissionRepository submissionRepository, TeamRepository teamRepository, UriService uriService, StudentGitTokenService studentGitTokenService,
             ResultRepository resultRepository, TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, Optional<HyperionExerciseMutationApi> liveSaveApi,
             CourseConfigurationRepository courseConfigurationRepository, GitService gitService) {
@@ -148,7 +148,7 @@ public class ParticipationService {
         this.submissionRepository = submissionRepository;
         this.teamRepository = teamRepository;
         this.uriService = uriService;
-        this.participationVCSAccessTokenService = participationVCSAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
         this.resultRepository = resultRepository;
         this.templateProgrammingExerciseParticipationRepository = templateProgrammingExerciseParticipationRepository;
         this.programmingExerciseBuildConfigRepository = programmingExerciseBuildConfigRepository;
@@ -264,7 +264,7 @@ public class ParticipationService {
             if ((optionalStudentParticipation.isEmpty() && !participationCreatedConcurrently) || !submissionRepository.existsByParticipationId(participation.getId())) {
                 // initialize a modeling, text, file upload or quiz submission
                 if (createInitialSubmission) {
-                    submissionRepository.initializeSubmission(participation, exercise, null);
+                    initializeSubmissionUnlessCreatedConcurrently(participation, exercise);
                 }
             }
         }
@@ -294,6 +294,33 @@ public class ParticipationService {
             return participation;
         }
         return studentParticipationRepository.saveAndFlush(participation);
+    }
+
+    /**
+     * Creates the initial submission of the participation, or accepts the one a concurrent start created a moment earlier.
+     * <p>
+     * The check for an existing submission and the insert are not atomic, so two starts of the same participation can both pass the check. A client that posts
+     * the start twice on a page load does exactly that. For a quiz, PostgreSQL lets only one of them insert an open submission (see the changelog of
+     * {@code uq_submission_open_quiz_participation}); the other receives a constraint violation. That start only wanted the participation to have a submission,
+     * which the first one has created, so it reads it instead of failing. Where there is no such index, MySQL, both inserts succeed, and every request of the
+     * student resolves to the oldest submission.
+     *
+     * @param participation the participation that needs an initial submission
+     * @param exercise      the exercise of the participation
+     */
+    private void initializeSubmissionUnlessCreatedConcurrently(StudentParticipation participation, Exercise exercise) {
+        try {
+            submissionRepository.initializeSubmission(participation, exercise, null);
+        }
+        catch (DataIntegrityViolationException concurrentStart) {
+            // Only a quiz has the constraint, and a violation of anything else has another cause that has to reach the caller. The same goes for a violation while
+            // there is still no submission, because then it was not the one of the other start that was in the way.
+            if (!(exercise instanceof QuizExercise) || !submissionRepository.existsByParticipationId(participation.getId())) {
+                throw concurrentStart;
+            }
+            // The participation was read before the other start inserted, so its submissions are empty or incomplete. Callers read them off the instance returned.
+            submissionRepository.findAllByParticipationId(participation.getId()).forEach(participation::addSubmission);
+        }
     }
 
     /**
@@ -369,7 +396,7 @@ public class ParticipationService {
         participation = studentParticipationRepository.saveAndFlush(participation);
 
         if (exercise instanceof ProgrammingExercise && participant instanceof User user) {
-            participationVCSAccessTokenService.createParticipationVCSAccessToken(user, participation);
+            studentGitTokenService.createStudentGitToken(user, participation);
         }
 
         return participation;
@@ -567,7 +594,7 @@ public class ParticipationService {
             participation.setPracticeMode(true);
             participation = studentParticipationRepository.saveAndFlush(participation);
             if (exercise instanceof ProgrammingExercise) {
-                participationVCSAccessTokenService.createParticipationVCSAccessToken(participant, participation);
+                studentGitTokenService.createStudentGitToken(participant, participation);
             }
         }
         else {

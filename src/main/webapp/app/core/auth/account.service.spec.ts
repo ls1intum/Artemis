@@ -22,7 +22,6 @@ import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { Team } from 'app/exercise/shared/entities/team/team.model';
 import { provideHttpClient } from '@angular/common/http';
-import { UserSshPublicKey } from 'app/programming/shared/entities/user-ssh-public-key.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { PendingEmailChangeDTO, UpdateBasicInformationResponseDTO } from 'app/account/user/shared/dto/pending-email-change.dto';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
@@ -92,15 +91,6 @@ describe('AccountService', () => {
         expect(userReceived).toEqual(user);
         expect(accountService.userIdentity()).toEqual(user);
         expect(accountService.isAuthenticated()).toBe(true);
-    });
-
-    it('should handle user SSH public key correctly', () => {
-        const sshKey = new UserSshPublicKey();
-        sshKey.id = 123;
-        sshKey.label = 'test-label';
-
-        expect(sshKey.id).toBe(123);
-        expect(sshKey.label).toBe('test-label');
     });
 
     it('should fetch the user on identity if the userIdentity is defined yet (force=true)', async () => {
@@ -825,25 +815,25 @@ describe('AccountService', () => {
             req.flush(null);
         });
 
-        it('should get VCS access token for a participation', () => {
+        it('should get student git token for a participation', () => {
             const participationId = 1;
             const token = 'vcs-token';
 
-            accountService.getVcsAccessToken(participationId).subscribe((response) => {
+            accountService.getStudentGitToken(participationId).subscribe((response) => {
                 expect(response.body).toEqual(token);
             });
 
-            const req = httpMock.expectOne({ method: 'GET', url: `api/account/participation-vcs-access-token?participationId=${participationId}` });
+            const req = httpMock.expectOne({ method: 'GET', url: `api/account/student-git-token?participationId=${participationId}` });
             req.flush(token);
         });
 
-        it('should create VCS access token for a participation', () => {
+        it('should create student git token for a participation', () => {
             const participationId = 1;
             const token = 'vcs-token';
 
-            accountService.createVcsAccessToken(participationId).subscribe(() => {});
+            accountService.createStudentGitToken(participationId).subscribe(() => {});
 
-            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/participation-vcs-access-token?participationId=${participationId}` });
+            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/student-git-token?participationId=${participationId}` });
             req.flush(token);
         });
     });
