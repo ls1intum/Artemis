@@ -1,7 +1,12 @@
 package de.tum.cit.aet.artemis.globalsearch.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.io.IOException;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +18,7 @@ import org.springframework.boot.health.contributor.Status;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
 import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
+import io.weaviate.client6.v1.api.InstanceMetadata;
 import io.weaviate.client6.v1.api.WeaviateClient;
 
 /**
@@ -45,10 +51,46 @@ class WeaviateHealthIndicatorTest {
     }
 
     @Test
+    void healthUp_reportsTheVersionOfTheInstance() throws Exception {
+        when(client.isReady()).thenReturn(true);
+        when(client.meta()).thenReturn(new InstanceMetadata("node1", " 1.33.4 ", Map.of(), null));
+
+        Health health = healthIndicator.health();
+
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).containsEntry(HealthDetails.VERSION, "1.33.4");
+    }
+
+    @Test
+    void healthUp_withoutVersion_whenTheInstanceReportsNone() throws Exception {
+        when(client.isReady()).thenReturn(true);
+        when(client.meta()).thenReturn(new InstanceMetadata("node1", " ", Map.of(), null));
+
+        Health health = healthIndicator.health();
+
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION);
+    }
+
+    @Test
+    void healthUp_withoutVersion_whenReadingTheMetadataFails() throws Exception {
+        when(client.isReady()).thenReturn(true);
+        when(client.meta()).thenThrow(new IOException("meta endpoint not reachable"));
+
+        Health health = healthIndicator.health();
+
+        // The instance answered the readiness check, so a missing version must not degrade it
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION).doesNotContainKey("error");
+    }
+
+    @Test
     void healthDegraded_whenWeaviateReportsNotReady() throws Exception {
         when(client.isReady()).thenReturn(false);
 
         Health health = healthIndicator.health();
+
+        verify(client, never()).meta();
 
         assertThat(health.getStatus()).isEqualTo(ConnectorHealth.DEGRADED);
         assertThat(health.getDetails()).containsEntry(HealthDetails.URL, EXPECTED_ADDRESS).containsEntry(HealthDetails.PRODUCT, "Weaviate");

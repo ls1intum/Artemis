@@ -45,6 +45,22 @@ class ApollonHealthIndicatorTest extends AbstractSpringIntegrationIndependentTes
     }
 
     @Test
+    void healthUp_reportsTheVersionOfTheServer() {
+        apollonRequestMockProvider.mockStatusWithBody("{\"status\":\"OK\",\"version\":\"5.6.0\"}");
+        final Health health = apollonHealthIndicator.health();
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).containsEntry(HealthDetails.VERSION, "5.6.0");
+    }
+
+    @Test
+    void healthUp_withoutVersion_forAnOlderServerThatAnswersWithPlainText() {
+        apollonRequestMockProvider.mockStatus(true);
+        final Health health = apollonHealthIndicator.health();
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION);
+    }
+
+    @Test
     void healthDegraded() {
         apollonRequestMockProvider.mockStatus(false);
         final Health health = apollonHealthIndicator.health();
