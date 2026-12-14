@@ -48,7 +48,7 @@ const ROW_PREFIX = 'artemisApp.sandbox.editor.row.';
 @Component({
     selector: 'jhi-sandbox-permission-dialog',
     templateUrl: './sandbox-permission-dialog.component.html',
-    styleUrl: './sandbox-policy-editor.scss',
+    styleUrl: './sandbox-policy-editor.css',
     imports: [FormsModule, TumAetUiDialogComponent, TumAetUiButtonDirective, TumAetUiCheckboxComponent, TumAetUiInputDirective, TranslateDirective, ArtemisTranslatePipe],
 })
 export class SandboxPermissionDialogComponent {

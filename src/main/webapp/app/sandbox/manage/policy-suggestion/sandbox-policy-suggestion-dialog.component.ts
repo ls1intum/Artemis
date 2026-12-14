@@ -64,7 +64,7 @@ const REVIEWED_BY_ANOTHER_USER = 'error.sandboxReviewedByAnotherUser';
 @Component({
     selector: 'jhi-sandbox-policy-suggestion-dialog',
     templateUrl: './sandbox-policy-suggestion-dialog.component.html',
-    styleUrl: '../policy-editor/sandbox-policy-editor.scss',
+    styleUrl: '../policy-editor/sandbox-policy-editor.css',
     imports: [
         TumAetUiDialogComponent,
         TumAetUiButtonDirective,
