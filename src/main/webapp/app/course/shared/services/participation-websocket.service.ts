@@ -131,6 +131,7 @@ export class ParticipationWebsocketService implements IParticipationWebsocketSer
         this.openResultWebsocketSubscriptions.clear();
         this.resultObservables.forEach((subject) => subject.complete());
         this.resultObservables.clear();
+        this.participationsWithResultsOfExerciseTopic.clear();
         this.participationObservable?.complete();
         this.participationObservable = undefined;
         this.cachedParticipations.clear();
@@ -158,6 +159,12 @@ export class ParticipationWebsocketService implements IParticipationWebsocketSer
      * BehaviorSubjects that emit the latest result per participationId.
      */
     resultObservables: Map<number, BehaviorSubject<Result | undefined>> = new Map<number, BehaviorSubject<Result | undefined>>();
+
+    /**
+     * The participations whose results arrived through the topic of an exercise, by exercise id. The topic delivers the results of every participation of the
+     * exercise, also of those nobody tracks, and their cached results are no longer kept up to date once the topic is closed.
+     */
+    private participationsWithResultsOfExerciseTopic = new Map<number, Set<number>>();
 
     /**
      * BehaviorSubject that emits the latest updated participation.
@@ -228,6 +235,7 @@ export class ParticipationWebsocketService implements IParticipationWebsocketSer
         });
         this.cachedParticipations = new Map<number, StudentParticipation>();
         this.resultObservables = new Map<number, BehaviorSubject<Result | undefined>>();
+        this.participationsWithResultsOfExerciseTopic.clear();
         this.participationObservable = undefined;
         this.subscribedExercises = new Map<number, Set<number>>();
         this.participationSubscriptionTypes = new Map<number, boolean>();
@@ -356,6 +364,7 @@ export class ParticipationWebsocketService implements IParticipationWebsocketSer
                         if (subscription) {
                             subscription.unsubscribe();
                             this.openResultWebsocketSubscriptions.delete(exerciseId!);
+                            this.forgetResultsOfExerciseTopic(exerciseId!);
                         }
                     }
                 }
@@ -392,13 +401,41 @@ export class ParticipationWebsocketService implements IParticipationWebsocketSer
             } else {
                 participationResultTopic = EXERCISE_PARTICIPATION_TOPIC(exerciseId!);
             }
-            const subscription = this.websocketService.subscribe<Result>(participationResultTopic).pipe(this.getNotifyAllSubscribersPipe()).subscribe();
+            const results = this.websocketService.subscribe<Result>(participationResultTopic);
+            const subscription = (personal ? results : results.pipe(tap((result) => this.rememberResultOfExerciseTopic(exerciseId!, result))))
+                .pipe(this.getNotifyAllSubscribersPipe())
+                .subscribe();
             if (personal) {
                 this.openPersonalWebsocketSubscription = subscription;
             } else {
                 this.openResultWebsocketSubscriptions.set(exerciseId!, subscription);
             }
         }
+    }
+
+    private rememberResultOfExerciseTopic(exerciseId: number, result: Result): void {
+        const participationId = result.submission?.participation?.id;
+        if (participationId === undefined) {
+            return;
+        }
+        if (!this.participationsWithResultsOfExerciseTopic.has(exerciseId)) {
+            this.participationsWithResultsOfExerciseTopic.set(exerciseId, new Set<number>());
+        }
+        this.participationsWithResultsOfExerciseTopic.get(exerciseId)!.add(participationId);
+    }
+
+    /**
+     * Drops the cached results that only the closed topic of the exercise kept up to date. A result that is still observed stays, as its observer keeps it.
+     *
+     * @param exerciseId ID of the exercise whose topic was closed
+     */
+    private forgetResultsOfExerciseTopic(exerciseId: number): void {
+        this.participationsWithResultsOfExerciseTopic.get(exerciseId)?.forEach((participationId) => {
+            if (!this.resultObservables.get(participationId)?.observed) {
+                this.resultObservables.delete(participationId);
+            }
+        });
+        this.participationsWithResultsOfExerciseTopic.delete(exerciseId);
     }
 
     /**

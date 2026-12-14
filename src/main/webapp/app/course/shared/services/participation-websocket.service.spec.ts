@@ -190,6 +190,28 @@ describe('ParticipationWebsocketService', () => {
         second.unsubscribe();
     });
 
+    it('should not replay a result that the topic of an exercise delivered for an untracked participation after the topic was closed', () => {
+        const activeExercise = new ProgrammingExercise(undefined, undefined);
+        activeExercise.id = exercise2.id;
+        activeExercise.dueDate = dayjs().add(1, 'day');
+        const untrackedParticipationId = 99;
+        // participation 2 keeps the topic of the exercise open, which also delivers the results of other participations of the exercise
+        const tracked = participationWebsocketService.subscribeForLatestResultOfParticipation(participation2.id!, false, activeExercise).subscribe();
+        receiveResultForParticipation2Subject.next({ id: 21, submission: { id: 3, participation: { id: untrackedParticipationId, exercise: exercise2 } } });
+        expect(participationWebsocketService.resultObservables.get(untrackedParticipationId)?.value?.id).toBe(21);
+
+        tracked.unsubscribe();
+
+        // later results of that participation are missed while the topic is closed, so its cached result is outdated
+        expect(participationWebsocketService.resultObservables.has(untrackedParticipationId)).toBe(false);
+        const received: (Result | undefined)[] = [];
+        participationWebsocketService
+            .subscribeForLatestResultOfParticipation(untrackedParticipationId, false, activeExercise)
+            .subscribe((result) => received.push(result))
+            .unsubscribe();
+        expect(received).toEqual([undefined]);
+    });
+
     it('should close the topic of an exercise on unsubscribe before the due date when nobody observes its participation', () => {
         const activeExercise = new ProgrammingExercise(undefined, undefined);
         activeExercise.id = exercise2.id;
