@@ -1236,7 +1236,10 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void acceptCourseRequest_withPreviousCourse_joinsSeries() throws Exception {
         Course previous = createPreviousCourse();
-        CourseRequest courseRequest = createTestCourseRequest("Continued Course", "PRVACC");
+        CourseRequest courseRequest = createTestCourseRequest("Continued Course", "PRVACC", FIXED_START);
+        // Fixed dates, a year after the previous course started
+        courseRequest.setStartDate(FIXED_START);
+        courseRequest.setEndDate(FIXED_START.plusMonths(3));
         courseRequest.setRequester(userUtilService.getUserByLogin(TEST_PREFIX + "pcinstructor1"));
         courseRequest.setPreviousCourseId(previous.getId());
         courseRequestRepository.save(courseRequest);
