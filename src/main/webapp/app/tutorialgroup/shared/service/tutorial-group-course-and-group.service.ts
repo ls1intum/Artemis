@@ -22,6 +22,7 @@ export class TutorialGroupCourseAndGroupService {
     private accountService = inject(AccountService);
 
     private groupRequest?: Subscription;
+    private attendanceRequest?: Subscription;
     private courseRequest?: Subscription;
 
     isTutorialGroupLoading = signal(false);
@@ -38,6 +39,7 @@ export class TutorialGroupCourseAndGroupService {
                 if (currentUserId === user?.id) return;
                 currentUserId = user?.id;
                 this.groupRequest?.unsubscribe();
+                this.attendanceRequest?.unsubscribe();
                 this.courseRequest?.unsubscribe();
                 this.tutorialGroup.set(undefined);
                 this.course.set(undefined);
@@ -79,6 +81,7 @@ export class TutorialGroupCourseAndGroupService {
 
     fetchTutorialGroup(courseId: number, tutorialGroupId: number) {
         this.groupRequest?.unsubscribe();
+        this.attendanceRequest?.unsubscribe();
         this.tutorialGroup.set(undefined);
         this.isTutorialGroupLoading.set(true);
         this.groupRequest = this.tutorialGroupApiService
@@ -97,6 +100,30 @@ export class TutorialGroupCourseAndGroupService {
                     this.alertService.addErrorAlert('artemisApp.services.tutorialGroupCourseAndGroupService.networkError.fetchGroup');
                     this.isTutorialGroupLoading.set(false);
                 },
+            });
+    }
+
+    /**
+     * Updates the attendance figures of the loaded group from the server. Only the server computes them from the sessions, so they have to be requested again after a
+     * session was created, changed, cancelled or deleted. The sessions edited locally stay as they are and the page shows no loading state.
+     * A refresh that is still pending is cancelled by the next one, so an older response never replaces the figures of a later request.
+     *
+     * @param courseId the id of the course of the group
+     * @param tutorialGroupId the id of the group
+     */
+    refreshAttendanceFigures(courseId: number, tutorialGroupId: number) {
+        this.attendanceRequest?.unsubscribe();
+        this.attendanceRequest = this.tutorialGroupApiService
+            .getTutorialGroup(courseId, tutorialGroupId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: ({ averageAttendance, attendancePercentage }) => {
+                    this.tutorialGroup.update((tutorialGroup) => {
+                        if (tutorialGroup?.id !== tutorialGroupId) return tutorialGroup;
+                        return cloneWith(tutorialGroup, { averageAttendance, attendancePercentage });
+                    });
+                },
+                error: () => this.alertService.addErrorAlert('artemisApp.services.tutorialGroupCourseAndGroupService.networkError.fetchGroup'),
             });
     }
 

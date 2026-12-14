@@ -122,6 +122,6 @@ export type ExerciseCommit = {
 // Copied from src/main/webapp/app/exam/shared/entities/exam.model.ts
 export enum ExamMode {
     REAL = 'REAL',
-    TEST = 'TEST',
-    TEST_WITH_SUPERVISED_SESSION = 'TEST_WITH_SUPERVISED_SESSION',
+    PRACTICE = 'PRACTICE',
+    PRACTICE_WITH_SUPERVISED_SESSION = 'PRACTICE_WITH_SUPERVISED_SESSION',
 }

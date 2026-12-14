@@ -1,18 +1,18 @@
+import { By } from '@angular/platform-browser';
 import { MockInstance, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { ActivatedRoute, Router, RouterModule, convertToParamMap } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { SidePanelComponent } from 'app/shared-ui/side-panel/side-panel.component';
 import { CollapsableAssessmentInstructionsComponent } from 'app/assessment/manage/assessment-instructions/collapsable-assessment-instructions/collapsable-assessment-instructions.component';
-import { TutorParticipationGraphComponent } from 'app/exercise/dashboards/tutor-participation-graph/tutor-participation-graph.component';
 import { TutorLeaderboardComponent } from 'app/exercise/dashboards/tutor-leaderboard/tutor-leaderboard.component';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { HeaderExercisePageWithDetailsComponent } from 'app/exercise/exercise-headers/with-details/header-exercise-page-with-details.component';
+import { DueDateStat } from 'app/assessment/shared/assessment-dashboard/due-date-stat.model';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
 import { ModelingSubmissionService } from 'app/modeling/overview/modeling-submission/modeling-submission.service';
@@ -31,7 +31,7 @@ import { ProgrammingSubmission } from 'app/programming/shared/entities/programmi
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { Complaint, ComplaintType } from 'app/assessment/shared/entities/complaint.model';
 import { Language } from 'app/course/shared/entities/course.model';
-import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
+import { Submission, getSubmissionResultByCorrectionRound } from 'app/exercise/shared/entities/submission/submission.model';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -73,6 +73,7 @@ import dayjs from 'dayjs/esm';
 import { ASSESSMENT_NOT_POSSIBLE_EXAM_RUNNING } from 'app/assessment/shared/util/assessment-availability.util';
 import { SubmissionExerciseType } from 'app/exercise/shared/entities/submission/submission-exercise-type.model';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { AssessmentQueueTeam, TeamService } from 'app/exercise/team/team.service';
 
 describe('ExerciseAssessmentDashboardComponent', () => {
     let comp: ExerciseAssessmentDashboardComponent;
@@ -100,9 +101,8 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
     let accountService: AccountService;
 
-    let translateService: TranslateService;
-
     let submissionService: SubmissionService;
+    let teamService: TeamService;
 
     // The correction round is stated explicitly rather than implied by the position in the results array.
     const result1 = { id: 11, correctionRound: 0 } as Result;
@@ -218,9 +218,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         ExerciseAssessmentDashboardComponent,
         FaIconComponent,
         MockComponent(TutorLeaderboardComponent),
-        MockComponent(TutorParticipationGraphComponent),
         MockComponent(HeaderExercisePageWithDetailsComponent),
-        MockComponent(SidePanelComponent),
         MockComponent(InfoPanelComponent),
         MockComponent(ModelingEditorComponent),
         MockComponent(SecondCorrectionEnableButtonComponent),
@@ -235,7 +233,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         MockTranslateValuesDirective,
         MockComponent(AssessmentWarningComponent),
         MockPipe(ArtemisDatePipe),
-        MockPipe(ArtemisTranslatePipe),
+        MockPipe(ArtemisTranslatePipe, (key) => key ?? ''),
     ];
 
     const providers = [
@@ -263,8 +261,10 @@ describe('ExerciseAssessmentDashboardComponent', () => {
             providers,
         })
             .overrideComponent(ExerciseAssessmentDashboardComponent, {
-                remove: { imports: [TutorLeaderboardComponent] },
-                add: { imports: [MockComponent(TutorLeaderboardComponent)] },
+                remove: { imports: [TutorLeaderboardComponent, CollapsableAssessmentInstructionsComponent, ModelingEditorComponent] },
+                add: {
+                    imports: [MockComponent(TutorLeaderboardComponent), MockComponent(CollapsableAssessmentInstructionsComponent), MockComponent(ModelingEditorComponent)],
+                },
             })
             .compileComponents();
         fixture = TestBed.createComponent(ExerciseAssessmentDashboardComponent);
@@ -275,6 +275,8 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         exerciseService = TestBed.inject(ExerciseService);
         programmingSubmissionService = TestBed.inject(ProgrammingSubmissionService);
         submissionService = TestBed.inject(SubmissionService);
+        teamService = TestBed.inject(TeamService);
+        vi.spyOn(teamService, 'findAssessmentQueueTeams').mockReturnValue(of([]));
         vi.spyOn(submissionService, 'getSubmissionsWithComplaintsForTutor').mockReturnValue(of(new HttpResponse({ body: [] })));
         const router = fixture.debugElement.injector.get(Router);
         navigateSpy = vi.spyOn(router, 'navigate').mockImplementation(() => Promise.resolve(true));
@@ -302,7 +304,6 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         comp.submissionsWithComplaints.set([submissionWithComplaintDTO]);
         accountService = TestBed.inject(AccountService);
         vi.spyOn(accountService, 'isAtLeastInstructorForExercise').mockReturnValue(false);
-        translateService = TestBed.inject(TranslateService);
     });
 
     afterEach(() => {
@@ -323,6 +324,108 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         }
     });
 
+    it('should separate course assessment states and keep exam remaining slots independent of locks', () => {
+        comp.numberOfSubmissions.set(Object.assign(new DueDateStat(), { inTime: 4, late: 1 }));
+        comp.totalNumberOfAssessments.set(2);
+        comp.statsForDashboard.set(Object.assign(new StatsForDashboard(), { totalNumberOfAssessmentLocks: 1 }));
+        expect([comp.completedAssessments(), comp.inProgressAssessments(), comp.openAssessments()]).toEqual([2, 1, 2]);
+
+        comp.isExamMode.set(true);
+        comp.numberOfAssessmentsOfCorrectionRounds.set([Object.assign(new DueDateStat(), { inTime: 2 }), new DueDateStat()]);
+        comp.numberOfLockedAssessmentByOtherTutorsOfCorrectionRound.set([Object.assign(new DueDateStat(), { inTime: 1 }), new DueDateStat()]);
+        expect(comp.totalAssessmentSlots()).toBe(10);
+        expect(comp.openAssessments()).toBe(8);
+    });
+
+    it.each([undefined, TutorParticipationStatus.NOT_PARTICIPATED])('should not show the instructions panel before participation is known (%s)', (status) => {
+        fixture.detectChanges();
+        comp.tutorParticipationStatus.set(status!);
+        fixture.detectChanges();
+        expect(fixture.debugElement.query(By.directive(CollapsableAssessmentInstructionsComponent))).toBeNull();
+    });
+
+    it.each([TutorParticipationStatus.REVIEWED_INSTRUCTIONS, TutorParticipationStatus.TRAINED, TutorParticipationStatus.COMPLETED])(
+        'should keep the instructions checkmark visible when expanded with status %s',
+        (status) => {
+            fixture.detectChanges();
+            comp.tutorParticipationStatus.set(status);
+            fixture.detectChanges();
+            const instructions = fixture.debugElement.query(By.directive(CollapsableAssessmentInstructionsComponent)).componentInstance;
+            expect(instructions.showReadCheckmark()).toBe(true);
+
+            comp.assessmentInstructionsCollapsed.set(false);
+            fixture.detectChanges();
+            expect(instructions.showReadCheckmark()).toBe(true);
+        },
+    );
+
+    it.each([TutorParticipationStatus.NOT_PARTICIPATED, TutorParticipationStatus.TRAINED])('should keep test-run instructions available with participation status %s', (status) => {
+        fixture.detectChanges();
+        comp.isTestRun.set(true);
+        comp.tutorParticipationStatus.set(status);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="test-run-instructions"]')).not.toBeNull();
+    });
+
+    it('should ignore exam assessment locks when counting remaining work', () => {
+        comp.isExamMode.set(true);
+        comp.numberOfSubmissions.set(Object.assign(new DueDateStat(), { inTime: 2 }));
+        comp.numberOfAssessmentsOfCorrectionRounds.set([new DueDateStat()]);
+        comp.numberOfLockedAssessmentByOtherTutorsOfCorrectionRound.set([new DueDateStat()]);
+        comp.statsForDashboard.set(Object.assign(new StatsForDashboard(), { totalNumberOfAssessmentLocks: 1 }));
+        expect(comp.inProgressAssessments()).toBe(0);
+        expect(comp.openAssessments()).toBe(2);
+
+        comp.statsForDashboard.set(Object.assign(new StatsForDashboard(), { totalNumberOfAssessmentLocks: 2 }));
+        comp.numberOfLockedAssessmentByOtherTutorsOfCorrectionRound.set([Object.assign(new DueDateStat(), { inTime: 1 })]);
+        expect(comp.inProgressAssessments()).toBe(0);
+        expect(comp.openAssessments()).toBe(2);
+    });
+
+    it.each([false, true])('should show the in-progress category only for ordinary exercises (exam=%s)', (examMode) => {
+        fixture.detectChanges();
+        comp.isExamMode.set(examMode);
+        comp.numberOfSubmissions.set(Object.assign(new DueDateStat(), { inTime: 2 }));
+        comp.numberOfAssessmentsOfCorrectionRounds.set([new DueDateStat()]);
+        comp.statsForDashboard.set(Object.assign(new StatsForDashboard(), { totalNumberOfAssessmentLocks: 1 }));
+        fixture.detectChanges();
+
+        const progress: HTMLElement = fixture.nativeElement.querySelector('[data-testid="exercise-assessment-progress"]');
+        expect(progress.querySelector('[jhiTranslate="artemisApp.assessmentDashboard.inProgress"]') !== null).toBe(!examMode);
+        expect(progress.querySelector('[jhiTranslate="artemisApp.assessmentDashboard.remaining"]') !== null).toBe(examMode);
+        expect(progress.querySelector('[jhiTranslate="artemisApp.assessmentDashboard.open"]') !== null).toBe(!examMode);
+    });
+
+    it('should render completed correction rounds in the exam assessment information row', () => {
+        fixture.detectChanges();
+        comp.isExamMode.set(true);
+        comp.totalNumberOfAssessments.set(5);
+        comp.numberOfAssessmentsOfCorrectionRounds.set([Object.assign(new DueDateStat(), { inTime: 5 }), Object.assign(new DueDateStat(), { inTime: 5 })]);
+        fixture.detectChanges();
+        const total = fixture.nativeElement.querySelector('[data-testid="exercise-assessments-row"] td');
+        expect(total.textContent.trim()).toBe('10');
+        comp.isExamMode.set(false);
+        fixture.detectChanges();
+        expect(total.textContent.trim()).toBe('5');
+    });
+
+    it('should show fully completed progress for a two-round exam', () => {
+        comp.isExamMode.set(true);
+        comp.numberOfSubmissions.set(Object.assign(new DueDateStat(), { inTime: 5 }));
+        comp.totalNumberOfAssessments.set(5);
+        comp.numberOfAssessmentsOfCorrectionRounds.set([Object.assign(new DueDateStat(), { inTime: 5 }), Object.assign(new DueDateStat(), { inTime: 5 })]);
+        expect(comp.totalAssessmentSlots()).toBe(10);
+        expect(comp.completedAssessments()).toBe(10);
+        expect(comp.openAssessments()).toBe(0);
+    });
+
+    it('should keep progress bounded for empty and fully locked exercises', () => {
+        comp.numberOfSubmissions.set(Object.assign(new DueDateStat(), { inTime: 2 }));
+        comp.statsForDashboard.set(Object.assign(new StatsForDashboard(), { totalNumberOfAssessmentLocks: 5 }));
+        expect(comp.inProgressAssessments()).toBe(2);
+        expect(comp.openAssessments()).toBe(0);
+    });
+
     it('should initialize', () => {
         const user = { id: 10, login: 'tutor1' } as User;
         accountService.userIdentity.set(user);
@@ -333,14 +436,156 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(comp.exerciseId()).toBe(modelingExercise.id);
 
         expect(comp.tutor()).toEqual(user);
-
-        const setupGraphSpy = vi.spyOn(comp, 'setupGraph');
-
-        translateService.use('en'); // Change language.
-        expect(setupGraphSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('should hide the complaints shortcut when the course has complaints disabled', () => {
+    it.each([
+        [false, 'artemisApp.exerciseAssessmentDashboard.yourTeams'],
+        [true, 'artemisApp.exerciseAssessmentDashboard.allTeams'],
+    ])('shows the correct team queue and links team names to details, instructor=%s', (isInstructor, title) => {
+        const teamExercise = { ...modelingExercise, exerciseGroup: undefined, teamMode: true, isAtLeastInstructor: isInstructor } as ModelingExercise;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        vi.spyOn(teamService, 'findAssessmentQueueTeams').mockReturnValue(
+            of([
+                { participationId: 42, id: 32, shortName: 'team-a', submission: { id: 43, participation: { id: 42 }, submissionDate: dayjs() } as Submission },
+                { participationId: 44, id: 33, shortName: 'team-b', submission: { id: 45, participation: { id: 44 }, submissionDate: dayjs() } as Submission },
+                {
+                    participationId: 46,
+                    id: 34,
+                    shortName: 'team-c',
+                    submission: {
+                        id: 47,
+                        participation: { id: 46 },
+                        submissionDate: dayjs(),
+                        results: [{ id: 48, correctionRound: 0, assessmentType: AssessmentType.MANUAL, assessor: { id: 12, login: 'other-tutor' } }],
+                    } as Submission,
+                },
+            ]),
+        );
+        accountService.userIdentity.set({ id: 10, login: isInstructor ? 'instructor1' : 'tutor1' } as User);
+        fixture.detectChanges();
+        comp.tutorParticipationStatus.set(TutorParticipationStatus.TRAINED);
+        comp.numberOfAssessmentsOfCorrectionRounds.update((rounds) => rounds.slice(0, 1));
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="assessment-queue-title"]').textContent.trim()).toBe(title);
+        const teamLink = fixture.nativeElement.querySelector('[data-testid="assessment-queue-team"]') as HTMLAnchorElement;
+        expect(teamLink.textContent.trim()).toBe('team-a');
+        expect(teamLink.getAttribute('href')).toBe('/course-management/1/exercises/17/teams/32');
+        const startLinks = [...fixture.nativeElement.querySelectorAll('[data-testid="start-new-assessment"]')] as HTMLAnchorElement[];
+        expect(startLinks).toHaveLength(2);
+        expect(startLinks[0].getAttribute('href')).toContain('/submissions/43/assessment');
+        expect(startLinks[1].getAttribute('href')).toContain('/submissions/45/assessment');
+        // only instructors may continue a draft that another tutor holds
+        const continueLink = fixture.nativeElement.querySelector('#continue-assessment') as HTMLAnchorElement | null;
+        if (isInstructor) {
+            expect(continueLink!.getAttribute('href')).toContain('/submissions/47/assessment');
+        } else {
+            expect(continueLink).toBeNull();
+        }
+        expect(fixture.nativeElement.querySelector('[data-testid="assessment-queue-assessor"]').textContent).toContain('other-tutor');
+        expect(modelingSubmissionStubWithoutAssessment).not.toHaveBeenCalled();
+    });
+
+    it.each(['failure', 'empty', 'replacement'])('keeps the team queue snapshot during refresh: %s', (outcome) => {
+        const exercise = deepClone(modelingExercise);
+        exercise.exerciseGroup = undefined;
+        exercise.teamMode = true;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: exercise })));
+        const teams: AssessmentQueueTeam[] = [
+            { participationId: 42, id: 32, shortName: 'team-a', submission: { id: 43, participation: { id: 42 } } },
+            {
+                participationId: 44,
+                id: 33,
+                shortName: 'team-b',
+                submission: { id: 45, participation: { id: 44 }, results: [{ id: 46, correctionRound: 0, assessmentType: AssessmentType.MANUAL }] },
+            },
+        ];
+        const queueSpy = vi.mocked(teamService.findAssessmentQueueTeams).mockReturnValue(of(teams));
+        comp.loadAll();
+        const knownTeams = comp.assessmentQueueTeams();
+        const assessed = comp.assessedSubmissionsByRound();
+        const unassessed = comp.teamUnassessedSubmissionsByRound();
+        expect(assessed[0].map((submission) => submission.id)).toEqual([45]);
+        expect(unassessed[0].map((submission) => submission.id)).toEqual([43]);
+
+        const refresh = new Subject<AssessmentQueueTeam[]>();
+        queueSpy.mockReturnValue(refresh);
+        comp.loadAll();
+        expect(comp.assessmentQueueTeams()).toBe(knownTeams);
+        expect(comp.assessedSubmissionsByRound()).toBe(assessed);
+        expect(comp.teamUnassessedSubmissionsByRound()).toBe(unassessed);
+
+        if (outcome === 'failure') {
+            const alertSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+            refresh.error(new HttpErrorResponse({ status: 400, error: { detail: 'Queue refresh failed' } }));
+            expect(alertSpy).toHaveBeenCalledWith('error.http.400');
+            expect(comp.assessmentQueueTeams()).toBe(knownTeams);
+            expect(comp.assessedSubmissionsByRound()).toBe(assessed);
+            expect(comp.teamUnassessedSubmissionsByRound()).toBe(unassessed);
+            queueSpy.mockReturnValue(of([]));
+            comp.loadAll();
+        } else {
+            refresh.next(outcome === 'empty' ? [] : [teams[1]]);
+            refresh.complete();
+        }
+
+        expect([...comp.assessmentQueueTeams().keys()]).toEqual(outcome === 'replacement' ? [44] : []);
+        expect(comp.assessedSubmissionsByRound()[0].map((submission) => submission.id)).toEqual(outcome === 'replacement' ? [45] : []);
+        expect(comp.teamUnassessedSubmissionsByRound()[0]).toEqual([]);
+    });
+
+    it.each(
+        [ExerciseType.TEXT, ExerciseType.MODELING].flatMap((type) =>
+            [
+                [false, 12, false, 0],
+                [false, 10, false, 1],
+                [false, undefined, false, 1],
+                [true, 12, false, 1],
+                [false, 12, true, 0],
+            ].map((row) => [type, ...row] as [ExerciseType, boolean, number | undefined, boolean, number]),
+        ),
+    )('matches team draft Continue and Open access: type=%s, instructor=%s, assessor=%s, completed=%s', (type, isInstructor, assessorId, completed, expectedLinks) => {
+        const exercise = deepClone(modelingExercise) as TextExercise;
+        exercise.type = type;
+        exercise.teamMode = true;
+        exercise.exerciseGroup = undefined;
+        exercise.isAtLeastInstructor = isInstructor;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: exercise, headers: new HttpHeaders() })));
+        vi.spyOn(teamService, 'findAssessmentQueueTeams').mockReturnValue(
+            of([
+                {
+                    participationId: 42,
+                    id: 32,
+                    shortName: 'team-a',
+                    submission: {
+                        id: 43,
+                        participation: { id: 42 },
+                        results: [
+                            {
+                                id: 44,
+                                correctionRound: 0,
+                                assessmentType: AssessmentType.MANUAL,
+                                assessor: assessorId === undefined ? undefined : { id: assessorId, login: 'reviewer' },
+                                completionDate: completed ? dayjs() : undefined,
+                            },
+                        ],
+                    } as Submission,
+                },
+            ]),
+        );
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
+        fixture.detectChanges();
+        comp.tutorParticipationStatus.set(TutorParticipationStatus.TRAINED);
+        comp.numberOfAssessmentsOfCorrectionRounds.update((rounds) => rounds.slice(0, 1));
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelectorAll('#continue-assessment')).toHaveLength(expectedLinks);
+        // a draft that another user holds can still be opened to view it, except in the text editor, which refuses to load it
+        const expectedOpenLinks = expectedLinks === 0 && (completed || type !== ExerciseType.TEXT) ? 1 : 0;
+        expect(fixture.nativeElement.querySelectorAll('[data-testid="open-assessment"]')).toHaveLength(expectedOpenLinks);
+        expect(!!fixture.nativeElement.querySelector('[data-testid="assessment-queue-assessor"]')).toBe(assessorId !== undefined);
+    });
+
+    it('should hide the complaint links when the course has complaints disabled', () => {
         accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
         exerciseServiceGetStatsForTutorsStub.mockReturnValue(
             of(new HttpResponse({ body: { ...stats, complaintsEnabled: false } as StatsForDashboard, headers: new HttpHeaders() })),
@@ -349,21 +594,86 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         fixture.detectChanges();
 
         expect(comp.complaintsEnabled()).toBe(false);
-        expect(fixture.nativeElement.querySelector('[data-testid="exercise-complaints"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="exercise-complaints-total"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="exercise-complaints-tutor"]')).toBeNull();
     });
 
-    it('should show the complaints shortcut when the course has complaints enabled', () => {
+    it('should show the complaint links when the course has complaints enabled', () => {
         accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
         exerciseServiceGetStatsForTutorsStub.mockReturnValue(
             of(new HttpResponse({ body: { ...stats, complaintsEnabled: true } as StatsForDashboard, headers: new HttpHeaders() })),
         );
 
+        const instructorExercise = deepClone(modelingExercise);
+        instructorExercise.isAtLeastInstructor = true;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: instructorExercise })));
         fixture.detectChanges();
 
         expect(comp.complaintsEnabled()).toBe(true);
-        const complaintsLink = fixture.nativeElement.querySelector('[data-testid="exercise-complaints"]') as HTMLAnchorElement;
-        expect(complaintsLink).not.toBeNull();
-        expect(complaintsLink.getAttribute('aria-label')).toBe('artemisApp.exercise.complaints');
+        const totalLink = fixture.nativeElement.querySelector('[data-testid="exercise-complaints-total"]') as HTMLAnchorElement;
+        const tutorLink = fixture.nativeElement.querySelector('[data-testid="exercise-complaints-tutor"]') as HTMLAnchorElement;
+        expect(totalLink.getAttribute('href')).toBe('/course-management/1/modeling-exercises/17/complaints');
+        expect(tutorLink.getAttribute('href')).toBe('/course-management/1/modeling-exercises/17/complaints?tutorId=10');
+    });
+
+    it.each([
+        ['while submissions are listed', true],
+        ['when no submission is listed', false],
+    ])('should point tutors of a team exercise to the teams page of the exercise once, %s', (_situation, hasSubmissions) => {
+        // The teams page is a second way to start an assessment, so the link must not depend on whether the team queue lists submissions.
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
+        const teamExercise = { ...modelingExercise, teamMode: true } as ModelingExercise;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        if (hasSubmissions) {
+            vi.mocked(teamService.findAssessmentQueueTeams).mockReturnValue(
+                of([{ participationId: 42, id: 32, shortName: 'team-a', submission: { id: 43, participation: { id: 42 }, submissionDate: dayjs() } as Submission }]),
+            );
+        }
+        comp.exerciseId.set(teamExercise.id!);
+        fixture.detectChanges();
+        expect(comp.showSubmissionsForRound(0)).toBe(hasSubmissions);
+
+        // one link in total, even though the dashboard renders one block per correction round
+        const teamPagesLinks = fixture.nativeElement.querySelectorAll('[data-testid="team-pages-link"]');
+        expect(teamPagesLinks).toHaveLength(1);
+        expect(teamPagesLinks[0].getAttribute('href')).toBe(`/course-management/${comp.courseId()}/exercises/${teamExercise.id}/teams`);
+        expect(teamPagesLinks[0].closest('tumaet-ui-message')?.getAttribute('severity')).toBe('info');
+        expect(fixture.nativeElement.querySelector('[data-testid="team-pages-hint"]').textContent).not.toContain('BeforeInstructions');
+    });
+
+    it.each([
+        ['an instructor, who assesses teams without starting a participation', true, 1],
+        ['a tutor, who first has to start the participation', false, 0],
+    ])('should handle the teams link of a team exercise for %s that has not participated yet', (_role, isAtLeastInstructor, expectedLinks) => {
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
+        const teamExercise = {
+            ...modelingExercise,
+            teamMode: true,
+            isAtLeastInstructor,
+            tutorParticipations: [{ status: TutorParticipationStatus.NOT_PARTICIPATED }],
+        } as ModelingExercise;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        comp.exerciseId.set(teamExercise.id!);
+
+        fixture.detectChanges();
+
+        expect(comp.tutorParticipationStatus()).toBe(TutorParticipationStatus.NOT_PARTICIPATED);
+        expect(fixture.nativeElement.querySelectorAll('[data-testid="team-pages-link"]')).toHaveLength(expectedLinks);
+        if (expectedLinks) {
+            // the queue is only shown after the instructions are confirmed, so the note must not point below
+            expect(fixture.nativeElement.querySelector('[data-testid="team-pages-hint"]').textContent).toContain(
+                'artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPagesBeforeInstructions',
+            );
+        }
+    });
+
+    it('should not point tutors of an individual exercise to a teams page', () => {
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
+
+        fixture.detectChanges();
+
+        expect(comp.exercise().teamMode).toBeFalsy();
+        expect(fixture.nativeElement.querySelector('[data-testid="team-pages-hint"]')).toBeNull();
     });
 
     it.each([
@@ -449,11 +759,6 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(comp.complaintsDashboardInfo().tutor).toBe(tutorLeaderBoardEntry.numberOfTutorComplaints);
         expect(comp.moreFeedbackRequestsDashboardInfo().tutor).toBe(tutorLeaderBoardEntry.numberOfTutorMoreFeedbackRequests);
         expect(comp.ratingsDashboardInfo().tutor).toBe(tutorLeaderBoardEntry.numberOfTutorRatings);
-
-        const setupGraphSpy = vi.spyOn(comp, 'setupGraph');
-
-        translateService.use('en'); // Change language.
-        expect(setupGraphSpy).toHaveBeenCalledTimes(1);
     });
 
     it('should set unassessedSubmission if lock limit is not reached', () => {
@@ -540,6 +845,21 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(comp.assessedSubmissionsByRound()[1]![0]?.latestResult).toEqual(result2);
     });
 
+    it('reconnects an older manual result when a newer automatic result exists', () => {
+        const manualResult = { id: 10, assessmentType: AssessmentType.MANUAL, correctionRound: 0 } as Result;
+        const automaticResult = { id: 11, assessmentType: AssessmentType.AUTOMATIC } as Result;
+        const submission = { id: 42, commitHash: 'abc123', results: [automaticResult, manualResult] } as ProgrammingSubmission;
+
+        comp['reconnectEntities']([submission]);
+
+        expect(submission.latestResult).toBe(automaticResult);
+        expect(automaticResult.submission).toBe(submission);
+        const roundResult = getSubmissionResultByCorrectionRound(submission, 0);
+        expect(roundResult).toBe(manualResult);
+        expect(roundResult?.submission).toBe(submission);
+        expect((roundResult?.submission as ProgrammingSubmission).commitHash).toBe('abc123');
+    });
+
     it('should set exam and stats properties', () => {
         expect(comp.exam()).toBeUndefined();
 
@@ -560,6 +880,40 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(comp.hasBeenCompletedByTutor(1)).toBe(true);
     });
 
+    it('should count a completed submission only once across correction rounds', () => {
+        const submission = {
+            id: 42,
+            results: [
+                { correctionRound: 0, completionDate: dayjs() },
+                { correctionRound: 1, completionDate: dayjs() },
+            ],
+        };
+        comp.assessedSubmissionsByRound.set([[submission], [submission]]);
+        comp.numberOfSubmissions.set({ total: 2, inTime: 2, late: 0 });
+        expect(comp.numberOfTutorAssessedSubmissions()).toBe(1);
+        expect(comp.tutorSubmissionPercentage()).toBe(50);
+    });
+
+    it.each([
+        { assessmentType: AssessmentType.AUTOMATIC, expected: [5, 3, 2] },
+        { assessmentType: AssessmentType.SEMI_AUTOMATIC, expected: [4, 0, 4] },
+    ])('should count complaints only for automatically assessed programming exercises ($assessmentType)', ({ assessmentType, expected }) => {
+        const exercise = deepClone(modelingExercise);
+        exercise.type = ExerciseType.PROGRAMMING;
+        exercise.assessmentType = assessmentType;
+        exercise.allowComplaintsForAutomaticAssessments = true;
+        comp.exercise.set(exercise);
+        comp.numberOfSubmissions.set(Object.assign(new DueDateStat(), { inTime: 4 }));
+        comp.totalNumberOfAssessments.set(0);
+        comp.statsForDashboard.update((stats) => {
+            stats.numberOfComplaints = 5;
+            stats.numberOfOpenComplaints = 2;
+            stats.totalNumberOfAssessmentLocks = 0;
+            return stats;
+        });
+        expect([comp.totalAssessmentSlots(), comp.completedAssessments(), comp.openAssessments()]).toEqual(expected);
+    });
+
     it('should call readInstruction', () => {
         const dto: TutorParticipation = {
             id: 1,
@@ -573,12 +927,14 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(comp.tutorParticipation()).toBeUndefined();
         expect(comp.isLoading()).toBe(false);
 
+        expect(comp.assessmentInstructionsCollapsed()).toBe(true);
         comp.readInstruction();
 
         expect(comp.isLoading()).toBe(true);
         const request = http.expectOne(`/api/assessment/exercises/${comp.exerciseId()}/tutor-participations`);
         expect(request.request.method).toBe('POST');
         request.flush(dto);
+        expect(comp.assessmentInstructionsCollapsed()).toBe(true);
 
         expect(comp.isLoading()).toBe(false);
 
@@ -668,16 +1024,10 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
             exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: programmingExerciseWithAutomaticAssessment, headers: new HttpHeaders() })));
 
-            const translateServiceSpy = vi.spyOn(translateService, 'instant');
-
             comp.loadAll();
 
             expect(programmingSubmissionStubWithAssessment).toHaveBeenCalledTimes(2);
             expect(programmingSubmissionStubWithoutAssessment).toHaveBeenCalledTimes(2);
-
-            expect(translateServiceSpy).toHaveBeenCalledTimes(2);
-            expect(translateServiceSpy).toHaveBeenCalledWith('artemisApp.exerciseAssessmentDashboard.numberOfOpenComplaints');
-            expect(translateServiceSpy).toHaveBeenCalledWith('artemisApp.exerciseAssessmentDashboard.numberOfResolvedComplaints');
         });
     });
 
@@ -843,6 +1193,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         }
 
         lockedSpy.mockReturnValue(false);
+        comp.exercise.set(deepClone(comp.exercise()));
         fixture.changeDetectorRef.markForCheck();
         fixture.detectChanges();
         for (const link of links) {
@@ -1038,6 +1389,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
     });
 
     it('should apply a column header sort of the assessed submissions of a correction round', () => {
+        comp.exercise.set(modelingExercise);
         const sortService = TestBed.inject(SortService);
         const sortByPropertySpy = vi.spyOn(sortService, 'sortByProperty');
         const firstSubmission = { id: 2 } as Submission;

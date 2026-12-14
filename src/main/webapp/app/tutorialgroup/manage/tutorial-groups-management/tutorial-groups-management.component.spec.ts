@@ -244,6 +244,7 @@ describe('TutorialGroupsManagementComponent', () => {
         // The example helper does not carry attendance, so the measurable group gets it after construction.
         const measured = generateExampleTutorialGroup({ id: 4, title: 'Measured', capacity: 10 });
         measured.averageAttendance = 1;
+        measured.attendancePercentage = 10;
         const unmeasured = generateExampleTutorialGroup({ id: 5, title: 'Unmeasured', capacity: 10 });
         await setUp([unmeasured, measured]);
 

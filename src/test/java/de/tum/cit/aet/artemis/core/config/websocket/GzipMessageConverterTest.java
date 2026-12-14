@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.core.config.websocket;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -58,6 +59,22 @@ class GzipMessageConverterTest {
         // Assert
         assertThat(result).isNotNull();
         assertThat(result).isEqualTo(author);
+    }
+
+    @Test
+    void testConvertFromInternalRejectsTooLargeDecompressedPayload() throws Exception {
+        byte[] compressedPayload = compressAndEncode(new byte[GzipMessageConverter.MAX_DECOMPRESSED_PAYLOAD_BYTES + 1]).getBytes();
+
+        Message<byte[]> message = mock(Message.class);
+        MessageHeaders headers = mock(MessageHeaders.class);
+        Map<String, Object> nativeHeaders = Map.of(GzipMessageConverter.COMPRESSION_HEADER_KEY, List.of("true"));
+
+        when(message.getPayload()).thenReturn(compressedPayload);
+        when(message.getHeaders()).thenReturn(headers);
+        when(headers.get(NativeMessageHeaderAccessor.NATIVE_HEADERS)).thenReturn(nativeHeaders);
+
+        assertThatThrownBy(() -> converter.convertFromInternal(message, AuthorDTO.class, null)).isInstanceOf(RuntimeException.class)
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

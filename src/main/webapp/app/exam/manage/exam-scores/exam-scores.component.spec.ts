@@ -635,7 +635,7 @@ describe('ExamScoresComponent', () => {
         expect(comp.aggregatedExamResults().medianScoreSubmittedAndNonEmpty).toBe(50);
     });
 
-    it('exports the exact denominator of each test-exam attempt', () => {
+    it('exports the exact denominator of each practice-exam attempt', () => {
         const dto = deepClone(examScoreDTO);
         dto.studentResults[0].maxPoints = 10.5;
         dto.studentResults[0].overallPointsAchieved = 8.4;
@@ -657,10 +657,10 @@ describe('ExamScoresComponent', () => {
         expect(exported.mock.calls[0][1][0]['Overall Exam Score']).toBe('80%');
     });
 
-    it.each([true, false])('exports unscored pass values separately from a genuine zero (test exam: %s)', async (testExam) => {
+    it.each([true, false])('exports unscored pass values separately from a genuine zero (test exam: %s)', async (practiceExam) => {
         const dto = deepClone(examScoreDTO);
         dto.studentResults.forEach((result, index) => {
-            result.maxPoints = testExam ? (index === 0 ? 0 : 10) : undefined;
+            result.maxPoints = practiceExam ? (index === 0 ? 0 : 10) : undefined;
             result.overallPointsAchieved = index === 1 ? undefined : 0;
             result.overallScoreAchieved = index === 1 ? undefined : 0;
             result.hasPassed = false;
@@ -685,7 +685,7 @@ describe('ExamScoresComponent', () => {
         const csvRows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: '' });
         const passColumn = csvRows[0].indexOf(EXAM_PASSED);
         expect(passColumn).toBeGreaterThanOrEqual(0);
-        const expected = testExam ? ['', '', 'no'] : ['no', 'no', 'no'];
+        const expected = practiceExam ? ['', '', 'no'] : ['no', 'no', 'no'];
         expect(csvRows.slice(1).map((row) => row[passColumn])).toEqual(expected);
 
         const writeFile = vi.mocked(XLSX.writeFile);

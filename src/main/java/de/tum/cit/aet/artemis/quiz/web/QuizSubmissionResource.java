@@ -149,7 +149,7 @@ public class QuizSubmissionResource {
         }
 
         boolean openForPractice = false;
-        if (quizExercise.isExamExercise() && quizExercise.isTestExamExercise()) {
+        if (quizExercise.isExamExercise() && quizExercise.isPracticeExamExercise()) {
             openForPractice = true;
         }
         else if (quizExercise.isCourseExercise() && quizExercise.isQuizEnded()) {

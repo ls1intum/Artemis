@@ -32,7 +32,8 @@ public interface PushNotificationDeviceConfigurationRepository extends ArtemisJp
      * @return Finds all the deviceTokens for a specific deviceType for a set of user ids.
      */
     @Query("""
-            SELECT p FROM PushNotificationDeviceConfiguration p
+            SELECT p
+            FROM PushNotificationDeviceConfiguration p
             WHERE p.expirationDate > CURRENT_TIMESTAMP()
                 AND p.owner.id IN :userIds
                 AND p.deviceType = :deviceType

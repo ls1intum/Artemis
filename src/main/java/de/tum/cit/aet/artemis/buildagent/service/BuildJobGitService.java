@@ -229,6 +229,9 @@ public class BuildJobGitService extends AbstractGitService {
         // @formatter:off
         return new SshdSessionFactoryBuilder()
             .setConfigStoreFactory((homeDir, configFile, localUserName) -> new CustomSshConfigStore(gitUri))
+            .setDefaultIdentities(sshDir -> List.of(sshDir.toPath().resolve(BuildAgentSshKeyService.PRIVATE_KEY_FILENAME)))
+            .setConnectorFactory(null)
+            .setPreferredAuthentications("publickey")
             .setSshDirectory(Path.of(gitSshPrivateKeyPath.orElseThrow()).toFile())
             .setHomeDirectory(Path.of(System.getProperty("user.home")).toFile());
         // @formatter:on

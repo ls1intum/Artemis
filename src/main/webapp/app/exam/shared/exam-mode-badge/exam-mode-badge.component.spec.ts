@@ -5,7 +5,9 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { By } from '@angular/platform-browser';
-import { faFlaskVial, faGraduationCap, faVial } from '@fortawesome/free-solid-svg-icons';
+import { faFlaskVial } from '@fortawesome/free-solid-svg-icons/faFlaskVial';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
+import { faVial } from '@fortawesome/free-solid-svg-icons/faVial';
 
 describe('ExamModeBadgeComponent', () => {
     let fixture: ComponentFixture<ExamModeBadgeComponent>;
@@ -24,12 +26,12 @@ describe('ExamModeBadgeComponent', () => {
     });
 
     it('should display the test exam badge', () => {
-        fixture.componentRef.setInput('examMode', ExamMode.TEST);
+        fixture.componentRef.setInput('examMode', ExamMode.PRACTICE);
         fixture.detectChanges();
 
         const tag = fixture.debugElement.query(By.css('[data-testid="exam-mode-tag"]'));
         expect(tag).not.toBeNull();
-        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.testExam.testExam');
+        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.practiceExam.practiceExam');
         const icon = fixture.debugElement.query(By.css('fa-icon'));
         expect(icon).not.toBeNull();
         expect(icon.componentInstance.icon()).toBe(faVial);
@@ -41,17 +43,17 @@ describe('ExamModeBadgeComponent', () => {
 
         const tag = fixture.debugElement.query(By.css('[data-testid="exam-mode-tag"]'));
         expect(tag).not.toBeNull();
-        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.testExam.realExam');
+        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.practiceExam.realExam');
         const icon = fixture.debugElement.query(By.css('fa-icon'));
         expect(icon).not.toBeNull();
         expect(icon.componentInstance.icon()).toBe(faGraduationCap);
     });
     it('should display the supervised session label with the supervised session icon', () => {
-        fixture.componentRef.setInput('examMode', ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        fixture.componentRef.setInput('examMode', ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         fixture.detectChanges();
 
         const tag = fixture.debugElement.query(By.css('[data-testid="exam-mode-tag"]'));
-        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.testExam.testExamWithSupervisedSession');
+        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.practiceExam.practiceExamWithSupervisedSession');
         expect(fixture.debugElement.query(By.css('fa-icon')).componentInstance.icon()).toBe(faFlaskVial);
     });
 });

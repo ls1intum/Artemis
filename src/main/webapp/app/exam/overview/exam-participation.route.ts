@@ -24,7 +24,12 @@ export const examParticipationRoute: Routes = [
         canActivate: [UserRouteAccessService],
     },
     {
+        // Deprecated: the former path of practice exams, kept so that links and bookmarks that were created before the rename still work.
         path: 'test-exam/:studentExamId',
+        redirectTo: 'practice-exam/:studentExamId',
+    },
+    {
+        path: 'practice-exam/:studentExamId',
         loadComponent: () => import('app/exam/overview/exam-participation/exam-participation.component').then((m) => m.ExamParticipationComponent),
         data: {
             authorities: IS_AT_LEAST_STUDENT,

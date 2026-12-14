@@ -81,10 +81,10 @@ public interface ParticipantScoreRepository extends ArtemisJpaRepository<Partici
      * @return list of exerciseId and corresponding average score
      */
     @Query("""
-                SELECT new de.tum.cit.aet.artemis.assessment.dto.ExerciseAverageScoreDTO(p.exercise.id, AVG(p.lastScore))
-                FROM ParticipantScore p
-                WHERE p.exercise IN :exercises
-                GROUP BY p.exercise.id
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.ExerciseAverageScoreDTO(p.exercise.id, AVG(p.lastScore))
+            FROM ParticipantScore p
+            WHERE p.exercise IN :exercises
+            GROUP BY p.exercise.id
             """)
     List<ExerciseAverageScoreDTO> findAverageScoreForExercises(@Param("exercises") Collection<Exercise> exercises);
 

@@ -53,8 +53,9 @@ public interface LectureTranscriptionRepository extends ArtemisJpaRepository<Lec
      * @return list of transcriptions for all units in the lecture
      */
     @Query("""
-            SELECT t FROM LectureTranscription t
-            JOIN FETCH t.lectureUnit lu
+            SELECT t
+            FROM LectureTranscription t
+                JOIN FETCH t.lectureUnit lu
             WHERE lu.lecture.id = :lectureId
             """)
     List<LectureTranscription> findByLectureId(@Param("lectureId") Long lectureId);
@@ -68,9 +69,10 @@ public interface LectureTranscriptionRepository extends ArtemisJpaRepository<Lec
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-            SELECT ps FROM LectureUnitProcessingState ps
+            SELECT ps
+            FROM LectureUnitProcessingState ps
             WHERE ps.lectureUnit.id = :lectureUnitId
-            AND ps.ingestionJobToken = :token
+                AND ps.ingestionJobToken = :token
             """)
     Optional<LectureUnitProcessingState> lockProcessingStateIfTokenMatches(@Param("lectureUnitId") long lectureUnitId, @Param("token") String token);
 
@@ -125,9 +127,9 @@ public interface LectureTranscriptionRepository extends ArtemisJpaRepository<Lec
     @Query("""
             DELETE FROM LectureTranscription t
             WHERE t.lectureUnit.id = :lectureUnitId
-            AND EXISTS (
-                SELECT ps.id FROM LectureUnitProcessingState ps
-                WHERE ps.lectureUnit.id = :lectureUnitId AND ps.claimToken = :claimToken AND ps.ingestionJobToken IS NULL
+                AND EXISTS (
+                    SELECT ps.id FROM LectureUnitProcessingState ps
+                    WHERE ps.lectureUnit.id = :lectureUnitId AND ps.claimToken = :claimToken AND ps.ingestionJobToken IS NULL
             )
             """)
     int deleteIfRecoveryClaimHolds(@Param("lectureUnitId") Long lectureUnitId, @Param("claimToken") String claimToken);

@@ -53,7 +53,7 @@ export class CourseManagementAPIRequests {
      *   - courseName: the title of the course (will generate default name if not provided)
      *   - courseShortName: the short name (will generate default name if not provided)
      *   - start: the start date of the course (default: now() - 2 hours)
-     *   - end: the end date of the course (default: now() + 2 hours)
+     *   - end: the end date of the course (default: now() + 1 month, because an exam cannot end after its course and the exams of the tests run several days ahead)
      *   - semester: the semester of the course (default: the semester the start date falls in, so a custom start stays consistent with it)
      *   - iconFileName: the course icon file name (default: undefined)
      *   - iconFile: the course icon file blob (default: undefined)
@@ -84,7 +84,7 @@ export class CourseManagementAPIRequests {
             courseName = 'Course ' + generateUUID(),
             courseShortName = 'playwright' + generateUUID(),
             start = dayjs().subtract(2, 'hours'),
-            end = dayjs().add(2, 'hours'),
+            end = dayjs().add(1, 'month'),
             // Derived from the start date, which is already bound above: a caller that shifts the course into another
             // semester should not have to restate the semester to keep the two consistent.
             semester = semesterOf(start),

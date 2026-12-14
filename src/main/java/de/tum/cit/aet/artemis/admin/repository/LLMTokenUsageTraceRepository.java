@@ -28,7 +28,11 @@ public interface LLMTokenUsageTraceRepository extends ArtemisJpaRepository<LLMTo
      * @param courseId the id of the course
      * @return the number of LLM token usage traces in the course
      */
-    @Query("SELECT COUNT(t) FROM LLMTokenUsageTrace t WHERE t.courseId = :courseId")
+    @Query("""
+            SELECT COUNT(t)
+            FROM LLMTokenUsageTrace t
+            WHERE t.courseId = :courseId
+            """)
     long countByCourseId(@Param("courseId") long courseId);
 
     /**
@@ -37,7 +41,12 @@ public interface LLMTokenUsageTraceRepository extends ArtemisJpaRepository<LLMTo
      * @param courseId the id of the course
      * @return list of LLM token usage traces with requests in the course
      */
-    @Query("SELECT DISTINCT t FROM LLMTokenUsageTrace t LEFT JOIN FETCH t.llmRequests WHERE t.courseId = :courseId")
+    @Query("""
+            SELECT DISTINCT t
+            FROM LLMTokenUsageTrace t
+                LEFT JOIN FETCH t.llmRequests
+            WHERE t.courseId = :courseId
+            """)
     List<LLMTokenUsageTrace> findAllWithRequestsByCourseId(@Param("courseId") long courseId);
 
     @Query("""
@@ -47,7 +56,11 @@ public interface LLMTokenUsageTraceRepository extends ArtemisJpaRepository<LLMTo
             """)
     Double calculateTotalLlmCostInUsdForCourse(@Param("courseId") Long courseId);
 
-    @Query("SELECT COUNT(req) FROM LLMTokenUsageRequest req WHERE req.trace.courseId = :courseId AND req.totalCostUsd IS NULL")
+    @Query("""
+            SELECT COUNT(req)
+            FROM LLMTokenUsageRequest req
+            WHERE req.trace.courseId = :courseId AND req.totalCostUsd IS NULL
+            """)
     long countUnpricedRequestsForCourse(@Param("courseId") Long courseId);
 
     @Query("""
@@ -88,6 +101,9 @@ public interface LLMTokenUsageTraceRepository extends ArtemisJpaRepository<LLMTo
      */
     @Modifying
     @Transactional // ok because of delete
-    @Query("DELETE FROM LLMTokenUsageTrace t WHERE t.courseId = :courseId")
+    @Query("""
+            DELETE FROM LLMTokenUsageTrace t
+            WHERE t.courseId = :courseId
+            """)
     void deleteAllByCourseId(@Param("courseId") Long courseId);
 }

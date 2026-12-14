@@ -36,4 +36,5 @@ export const LANDING_NAMESPACES = [
     'artemisApp.theme',
     'artemisApp.userSettings.passkeySettingsPage.error',
     'artemisApp.userSettings.setupPasskeyModal',
+    'artemisApp.userSettings.personalVcsAccessTokenNudge',
 ];

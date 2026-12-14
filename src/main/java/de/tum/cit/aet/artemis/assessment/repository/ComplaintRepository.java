@@ -232,7 +232,10 @@ public interface ComplaintRepository extends ArtemisJpaRepository<Complaint, Lon
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM Complaint c WHERE c.result.id = :resultId")
+    @Query("""
+            DELETE FROM Complaint c
+            WHERE c.result.id = :resultId
+            """)
     void deleteByResult_Id(@Param("resultId") long resultId);
 
     /**

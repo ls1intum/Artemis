@@ -3,7 +3,9 @@ package de.tum.cit.aet.artemis.communication.service.conversation;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -26,12 +28,15 @@ import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Conversation_;
 import de.tum.cit.aet.artemis.communication.domain.conversation.GroupChat;
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
+import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChatListEntry;
 import de.tum.cit.aet.artemis.communication.dto.ChannelDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationDTO;
 import de.tum.cit.aet.artemis.communication.dto.ConversationSummary;
 import de.tum.cit.aet.artemis.communication.dto.ConversationUserDTO;
+import de.tum.cit.aet.artemis.communication.dto.GeneralConversationInfo;
 import de.tum.cit.aet.artemis.communication.dto.GroupChatDTO;
 import de.tum.cit.aet.artemis.communication.dto.OneToOneChatDTO;
+import de.tum.cit.aet.artemis.communication.dto.UserConversationInfo;
 import de.tum.cit.aet.artemis.communication.repository.ConversationParticipantRepository;
 import de.tum.cit.aet.artemis.communication.repository.conversation.ChannelRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.auth.ChannelAuthorizationService;
@@ -98,9 +103,6 @@ public class ConversationDTOService {
     public ConversationDTO convertToDTO(ConversationSummary summary, User requestingUser) {
         if (summary.conversation() instanceof Channel channel) {
             return convertChannelToDTO(requestingUser, channel, summary);
-        }
-        if (summary.conversation() instanceof OneToOneChat oneToOneChat) {
-            return convertOneToOneChatToDto(requestingUser, oneToOneChat, summary);
         }
         if (summary.conversation() instanceof GroupChat groupChat) {
             return convertGroupChatToDto(requestingUser, groupChat, summary);
@@ -191,7 +193,7 @@ public class ConversationDTOService {
     @NonNull
     private ChannelDTO convertChannelToDTO(User requestingUser, Channel channel, ConversationSummary channelSummary) {
         var channelDTO = new ChannelDTO(channel);
-        this.fillGeneralConversationDtoFields(channelDTO, requestingUser, channelSummary);
+        fillGeneralConversationDtoFields(channelDTO, requestingUser.getId(), channelSummary.userConversationInfo(), channelSummary.generalConversationInfo());
 
         // channel-DTO specific fields
         var participantOptional = Optional.ofNullable(channelSummary.userConversationInfo().getConversationParticipantSettingsView());
@@ -234,22 +236,37 @@ public class ConversationDTOService {
     }
 
     /**
-     * Creates a OneToOneChatDTO from a OneToOneChat
+     * Creates a OneToOneChatDTO for the course list from the projected chat and participant rows.
      *
-     * @param requestingUser      the user requesting the DTO
-     * @param oneToOneChat        the one to one chat to create the DTO from
-     * @param oneToOneChatSummary additional data about the oneToOneChat
+     * @param chatEntries      the rows for this chat
+     * @param requestingUserId the user requesting the DTO
+     * @param userInfo         the current participant's settings and unread count
+     * @param generalInfo      the chat's participant count
      * @return the created OneToOneChatDTO
      */
     @NonNull
-    private OneToOneChatDTO convertOneToOneChatToDto(User requestingUser, OneToOneChat oneToOneChat, ConversationSummary oneToOneChatSummary) {
-        var oneToOneChatDTO = new OneToOneChatDTO(oneToOneChat);
-        this.fillGeneralConversationDtoFields(oneToOneChatDTO, requestingUser, oneToOneChatSummary);
+    public OneToOneChatDTO convertOneToOneChatToDto(List<OneToOneChatListEntry> chatEntries, long requestingUserId, UserConversationInfo userInfo,
+            GeneralConversationInfo generalInfo) {
+        var chat = chatEntries.getFirst();
+        var dto = new OneToOneChatDTO();
+        dto.setId(chat.chatId());
+        dto.setCreationDate(chat.creationDate());
+        dto.setLastMessageDate(chat.lastMessageDate());
+        if (chat.creatorId() != null) {
+            dto.setCreator(new ConversationUserDTO(chat.creatorId(), chat.creatorLogin(), chat.creatorFirstName(), chat.creatorLastName(), chat.creatorImageUrl()));
+        }
+        fillGeneralConversationDtoFields(dto, requestingUserId, userInfo, generalInfo);
 
-        // oneToOneChat-DTO specific fields
-        Set<ConversationUserDTO> chatParticipants = getChatParticipantDTOs(requestingUser, oneToOneChat.getCourse(), getConversationParticipants(oneToOneChat));
-        oneToOneChatDTO.setMembers(chatParticipants);
-        return oneToOneChatDTO;
+        var entriesByMember = chatEntries.stream().collect(Collectors.groupingBy(OneToOneChatListEntry::memberId));
+        dto.setMembers(entriesByMember.values().stream().map(entries -> {
+            var member = entries.getFirst();
+            var memberDTO = new ConversationUserDTO(member.memberId(), member.memberLogin(), member.memberFirstName(), member.memberLastName(), member.memberImageUrl());
+            memberDTO.setIsRequestingUser(member.memberId() == requestingUserId);
+            var roles = entries.stream().map(OneToOneChatListEntry::memberRole).filter(Objects::nonNull).collect(Collectors.toSet());
+            UserPublicInfoDTO.assignRoleProperties(roles, memberDTO);
+            return memberDTO;
+        }).collect(Collectors.toSet()));
+        return dto;
     }
 
     /**
@@ -285,7 +302,7 @@ public class ConversationDTOService {
     @NonNull
     private GroupChatDTO convertGroupChatToDto(User requestingUser, GroupChat groupChat, ConversationSummary groupChatSummary) {
         var groupChatDTO = new GroupChatDTO(groupChat);
-        this.fillGeneralConversationDtoFields(groupChatDTO, requestingUser, groupChatSummary);
+        fillGeneralConversationDtoFields(groupChatDTO, requestingUser.getId(), groupChatSummary.userConversationInfo(), groupChatSummary.generalConversationInfo());
 
         // groupChat-DTO specific fields
         Set<ConversationUserDTO> chatParticipants = getChatParticipantDTOs(requestingUser, groupChat.getCourse(), getConversationParticipants(groupChat));
@@ -344,8 +361,8 @@ public class ConversationDTOService {
         }
     }
 
-    private void fillGeneralConversationDtoFields(ConversationDTO conversationDTO, User requestingUser, ConversationSummary conversationSummary) {
-        var participantOptional = Optional.ofNullable(conversationSummary.userConversationInfo().getConversationParticipantSettingsView());
+    private void fillGeneralConversationDtoFields(ConversationDTO conversationDTO, long requestingUserId, UserConversationInfo userInfo, GeneralConversationInfo generalInfo) {
+        var participantOptional = Optional.ofNullable(userInfo.getConversationParticipantSettingsView());
 
         conversationDTO.setIsMember(participantOptional.isPresent());
         conversationDTO.setIsFavorite(participantOptional.map(ConversationParticipantSettingsView::isFavorite).orElse(false));
@@ -354,9 +371,10 @@ public class ConversationDTOService {
 
         participantOptional.ifPresent(participant -> conversationDTO.setLastReadDate(participant.lastRead()));
 
-        conversationDTO.setUnreadMessagesCount(conversationSummary.userConversationInfo().getUnreadMessagesCount());
-        conversationDTO.setNumberOfMembers(conversationSummary.generalConversationInfo().getNumberOfParticipants());
+        conversationDTO.setUnreadMessagesCount(userInfo.getUnreadMessagesCount());
+        conversationDTO.setNumberOfMembers(generalInfo.getNumberOfParticipants());
 
-        setDTOCreatorProperty(requestingUser, conversationSummary.conversation(), conversationDTO);
+        var creator = conversationDTO.getCreator();
+        conversationDTO.setIsCreator(creator != null && creator.getId() == requestingUserId);
     }
 }

@@ -171,18 +171,11 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.FORBIDDEN);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = { "", " ", ",", " , , " })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void createFileUploadExerciseFails_AlmostEmptyFilePattern() throws Exception {
-        fileUploadExercise.setFilePattern(" ");
-        gradingCriteria = exerciseUtilService.addGradingInstructionsToExercise(fileUploadExercise);
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void createFileUploadExerciseFails_EmptyFilePattern() throws Exception {
-        fileUploadExercise.setFilePattern("");
+    void createFileUploadExerciseFails_EmptyFilePattern(String pattern) throws Exception {
+        fileUploadExercise.setFilePattern(pattern);
         gradingCriteria = exerciseUtilService.addGradingInstructionsToExercise(fileUploadExercise);
         request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
     }
@@ -1115,6 +1108,21 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void importFileUploadExerciseWithInvalidStoredPatternRequiresValidOverride() throws Exception {
+        fileUploadExercise.setFilePattern(",");
+        fileUploadExercise = fileUploadExerciseRepository.saveAndFlush(fileUploadExercise);
+        var importUrl = "/api/fileupload/file-upload-exercises/import?sourceId=" + fileUploadExercise.getId();
+        fileUploadExercise.setChannelName("import-c-source");
+        fileUploadExercise.setFilePattern(null);
+        request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
+
+        fileUploadExercise.setFilePattern(" C ");
+        var imported = request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.CREATED);
+        assertThat(imported.filePattern()).isEqualTo("c");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void importFileUploadExercise_invalidPlagiarismDetectionConfig_badRequest() throws Exception {
         Course course = fileUploadExerciseUtilService.addEnrolledCourseWithFileUploadExercise(TEST_PREFIX);
         Exercise expectedFileUploadExercise = course.getExercises().stream().findFirst().orElseThrow();
@@ -1288,7 +1296,7 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void testExamExerciseNotIncludedInScoreReturnsBadRequest() throws Exception {
+    void practiceExamExerciseNotIncludedInScoreReturnsBadRequest() throws Exception {
         FileUploadExercise fileUploadExercise = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, false);
         fileUploadExercise.setIncludedInOverallScore(IncludedInOverallScore.NOT_INCLUDED);
         request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + fileUploadExercise.getId(), inputDTO(fileUploadExercise), FileUploadExercise.class,

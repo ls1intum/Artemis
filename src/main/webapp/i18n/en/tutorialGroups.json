@@ -23,7 +23,7 @@
                 "registrationsWithCapacity": "Registrations / Capacity",
                 "channelReverse": "Channel of the tutorial group {{ title }}",
                 "utilization": "Utilization",
-                "utilizationHelp": "Average attendance divided by capacity (if defined). The average attendance considers the last three sessions. If no attendance is entered, the corresponding session is ignored and the calculation is performed with two or one session.",
+                "utilizationHelp": "Average attendance as a percentage of capacity. The average uses up to three of the most recent completed sessions with recorded attendance. Cancelled sessions are skipped.",
                 "averageAttendance": "Average attendance: {{ averageAttendance }}",
                 "room": "Room",
                 "schedule": "Schedule",

@@ -65,7 +65,8 @@
                 "content": "Content",
                 "namePlaceHolder": "Give the text content a name",
                 "nameRequiredValidationError": "Name is required.",
-                "nameMaxLengthValidationError": "Name can be max 255 characters long."
+                "nameMaxLengthValidationError": "Name can be max 255 characters long.",
+                "contentMaxLengthValidationError": "Content must not exceed {{ max }} characters."
             },
             "editTextUnit": {
                 "title": "Edit Text Content"
@@ -96,6 +97,7 @@
                 "sourcePlaceHolder": "Enter an URL to an external online resource",
                 "sourceRequiredValidationError": "Link is required",
                 "sourceURLValidationError": "Not a valid URL",
+                "sourceMaxLengthValidationError": "Link must not exceed 2048 characters.",
                 "urlHelperPlaceholder": "Name and description will be loaded from the metadata of the link",
                 "urlHelperKeepHint": "An empty name or description is filled in from the metadata of the link."
             },

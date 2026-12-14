@@ -1,13 +1,18 @@
-import { ChangeDetectionStrategy, Component, booleanAttribute, forwardRef, input, numberAttribute, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, booleanAttribute, computed, effect, forwardRef, inject, input, numberAttribute, signal } from '@angular/core';
 import { AbstractControl, ControlValueAccessor, FormsModule, NG_VALIDATORS, NG_VALUE_ACCESSOR, ValidationErrors, Validator } from '@angular/forms';
 import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
 
-/** The number of fraction digits that every points input accepts; a longer fraction is cut off while typing. */
+/** Default fraction digit limit when the form does not validate against a course precision. */
 export const POINTS_MAX_FRACTION_DIGITS = 3;
+
+/** Whether a changed points value would require more decimal places than the course allows. */
+export function exceedsScorePrecision(value: number, accuracy: number, previousValue?: number): boolean {
+    return value !== previousValue && Number(value.toFixed(accuracy)) !== value;
+}
 
 /**
  * The input for points, bonus points and credits, so that all of them accept and show a number in the same way:
- * up to {@link POINTS_MAX_FRACTION_DIGITS} fraction digits, `.` and `,` as decimal separator in every browser
+ * up to {@link POINTS_MAX_FRACTION_DIGITS} fraction digits by default, `.` and `,` as decimal separator in every browser
  * language, and no digit grouping. The bounds are applied when the field is left, like in `tumaet-ui-input-number`,
  * and reported as `min` and `max` errors of the form control as long as they are violated.
  */
@@ -26,6 +31,8 @@ export const POINTS_MAX_FRACTION_DIGITS = 3;
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PointsInputComponent implements ControlValueAccessor, Validator {
+    private readonly changeDetector = inject(ChangeDetectorRef);
+
     /** Lower bound applied when the field is left, and reported as `min` error while it is violated. */
     readonly min = input<number>();
     /** Upper bound applied when the field is left, and reported as `max` error while it is violated. */
@@ -45,13 +52,34 @@ export class PointsInputComponent implements ControlValueAccessor, Validator {
     readonly ariaLabelledBy = input<string>();
     readonly ariaDescribedBy = input<string>();
 
-    protected readonly maxFractionDigits = POINTS_MAX_FRACTION_DIGITS;
+    /** Validate a course-specific precision and show the entered digits so authors can correct them. */
+    readonly scoreAccuracy = input<number>();
+    /** An existing exercise can retain its stored points when it is edited after the course precision changes. */
+    readonly previousValue = input<number>();
+    // In a course-validated field the author needs to see the offending fraction, including on an imported exercise.
+    // Twenty fraction digits preserve the significant digits of ordinary double-precision point values.
+    protected readonly maxFractionDigits = computed(() => (this.scoreAccuracy() === undefined ? POINTS_MAX_FRACTION_DIGITS : 20));
     protected readonly acceptedDecimalSeparators = ['.', ','];
     protected readonly value = signal<number | undefined>(undefined);
     protected readonly isDisabled = signal(false);
 
     private onModelChange: (value: number | undefined) => void = () => {};
     private onModelTouched: () => void = () => {};
+
+    private onValidatorChange = () => {};
+
+    constructor() {
+        effect(() => {
+            this.scoreAccuracy();
+            this.previousValue();
+            this.onValidatorChange();
+            this.changeDetector.markForCheck();
+        });
+    }
+
+    registerOnValidatorChange(fn: () => void): void {
+        this.onValidatorChange = fn;
+    }
 
     protected onValueChange(value: number | undefined): void {
         this.value.set(value);
@@ -90,6 +118,10 @@ export class PointsInputComponent implements ControlValueAccessor, Validator {
         const max = this.max();
         if (max !== undefined && actual > max) {
             return { max: { max, actual } };
+        }
+        const accuracy = this.scoreAccuracy();
+        if (accuracy !== undefined && exceedsScorePrecision(actual, accuracy, this.previousValue())) {
+            return { scorePrecision: { accuracy } };
         }
         return null;
     }

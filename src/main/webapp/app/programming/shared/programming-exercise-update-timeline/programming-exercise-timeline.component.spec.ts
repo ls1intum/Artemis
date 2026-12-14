@@ -763,6 +763,7 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
         createTestComponent();
         fixture.componentRef.setInput('isExamMode', true);
+        fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
         fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', true);
         await fixture.whenStable();
         fixture.detectChanges();
@@ -781,6 +782,7 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
         createTestComponent();
         fixture.componentRef.setInput('isExamMode', true);
+        fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
         fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', true);
         await fixture.whenStable();
         fixture.detectChanges();
@@ -804,6 +806,7 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
         createTestComponent();
         fixture.componentRef.setInput('isExamMode', true);
+        fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
         fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', true);
         await fixture.whenStable();
         fixture.detectChanges();
@@ -825,6 +828,7 @@ describe('ProgrammingExerciseUpdateTimelineComponent', () => {
         activatedRouteUrlSubject.next([{ path: 'import' }] as UrlSegment[]);
         createTestComponent();
         fixture.componentRef.setInput('isExamMode', true);
+        fixture.componentRef.setInput('canChangeTestCaseVisibility', true);
         fixture.componentRef.setInput('setTestCaseVisibilityToAfterDueDate', false);
         await fixture.whenStable();
         fixture.detectChanges();

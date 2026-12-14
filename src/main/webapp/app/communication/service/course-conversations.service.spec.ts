@@ -1,3 +1,4 @@
+import { User } from 'app/account/user/user.model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
@@ -61,19 +62,49 @@ describe('CourseConversationsService', () => {
         groupChat = generateExampleGroupChatDTO({ id: 1 });
         oneToOneChat = generateOneToOneChatDTO({ id: 2 });
         channel = generateExampleChannelDTO({ id: 3 } as ChannelDTO);
+        // The service subscribes to its websocket topic as soon as it is created, so the stub has to be in place first.
+        websocketService = TestBed.inject(WebsocketService);
+        receiveMockSubject = new Subject<ConversationWebsocketDTO>();
+        vi.spyOn(websocketService, 'subscribe').mockReturnValue(receiveMockSubject.asObservable());
         courseConversationsService = TestBed.inject(CourseConversationsService);
         groupChatService = TestBed.inject(GroupChatService);
         oneToOneChatService = TestBed.inject(OneToOneChatService);
         channelService = TestBed.inject(ChannelService);
-        websocketService = TestBed.inject(WebsocketService);
         conversationService = TestBed.inject(ConversationService);
         alertService = TestBed.inject(AlertService);
 
         vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [groupChat, oneToOneChat, channel] })));
         vi.spyOn(conversationService, 'convertServerDates').mockImplementation((conversation) => conversation);
+    });
 
-        receiveMockSubject = new Subject<ConversationWebsocketDTO>();
-        vi.spyOn(websocketService, 'subscribe').mockReturnValue(receiveMockSubject.asObservable());
+    it('switches the notification topic when another user signs in', () => {
+        const authentication = new Subject<User | undefined>();
+        vi.spyOn(TestBed.inject(AccountService), 'getAuthenticationState').mockReturnValue(authentication.asObservable());
+        const messages = new Subject<PostBroadcastDTO>();
+        const subscribe = vi.spyOn(websocketService, 'subscribe').mockReturnValue(messages.asObservable());
+        const service = TestBed.runInInjectionContext(() => new CourseConversationsService());
+        subscribe.mockClear();
+        authentication.next({ id: 41 } as User);
+        expect(messages.observed).toBe(true);
+        authentication.next(undefined);
+        expect(messages.observed).toBe(false);
+        authentication.next({ id: 42 } as User);
+        expect(subscribe.mock.calls.map(([topic]) => topic)).toEqual(['/topic/user/41/notifications/conversations', '/topic/user/42/notifications/conversations']);
+        service.ngOnDestroy();
+        expect(messages.observed).toBe(false);
+    });
+
+    it('releases the pending sign-in subscription when the service is destroyed', () => {
+        const authentication = new Subject<User>();
+        vi.spyOn(TestBed.inject(AccountService), 'getAuthenticationState').mockReturnValue(authentication.asObservable());
+        const subscribe = vi.spyOn(websocketService, 'subscribe');
+        const service = TestBed.runInInjectionContext(() => new CourseConversationsService());
+        subscribe.mockClear();
+
+        service.ngOnDestroy();
+        authentication.next({ id: 42 } as User);
+
+        expect(subscribe).not.toHaveBeenCalled();
     });
 
     afterEach(() => {

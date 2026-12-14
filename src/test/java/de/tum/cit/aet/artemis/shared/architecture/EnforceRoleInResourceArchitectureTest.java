@@ -2,6 +2,11 @@ package de.tum.cit.aet.artemis.shared.architecture;
 
 import static com.tngtech.archunit.lang.SimpleConditionEvent.violated;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -11,12 +16,24 @@ import com.tngtech.archunit.lang.ConditionEvents;
 
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceRoleInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceRoleInExercise;
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInLecture.EnforceRoleInLecture;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInLectureUnit.EnforceRoleInLectureUnit;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 
 /**
  * This class contains architecture tests for endpoints with EnforceRoleInResource annotations.
  */
 class EnforceRoleInResourceArchitectureTest extends AbstractArchitectureTest {
+
+    @Test
+    void composedEndpointChecksHaveRuntimeRetention() {
+        var guards = List.of(EnforceRoleInCourse.class, EnforceRoleInExercise.class, EnforceRoleInLecture.class, EnforceRoleInLectureUnit.class, FeatureToggle.class);
+        for (var type : productionClasses) {
+            if (type.isAnnotation() && guards.stream().anyMatch(type::isAnnotatedWith)) {
+                assertThat(type.tryGetAnnotationOfType(Retention.class).map(Retention::value)).as("Retention of %s", type.getName()).contains(RetentionPolicy.RUNTIME);
+            }
+        }
+    }
 
     @Test
     void testEnforceRoleInCourseEndpointHasCourseIdParameter() {

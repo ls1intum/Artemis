@@ -394,7 +394,7 @@ public abstract class Exercise extends BaseExercise implements LearningObject {
     }
 
     @JsonIgnore
-    public boolean isTestExamExercise() {
+    public boolean isPracticeExamExercise() {
         return isExamExercise() && !this.getExam().getExamMode().isReal();
     }
 

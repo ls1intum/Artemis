@@ -36,6 +36,7 @@ describe('CourseRequestsComponent', () => {
         endDate: mockDateRange.endDate,
         testCourse: false,
         gradeRelevant: true,
+        additionalTestCourse: false,
         reason: 'Test reason',
         status: CourseRequestStatus.PENDING,
     };
@@ -50,6 +51,7 @@ describe('CourseRequestsComponent', () => {
         endDate: mockDateRange.endDate,
         testCourse: false,
         gradeRelevant: true,
+        additionalTestCourse: false,
         reason: 'Test reason',
         status: CourseRequestStatus.ACCEPTED,
         createdCourseId: 100,
@@ -65,6 +67,7 @@ describe('CourseRequestsComponent', () => {
         endDate: mockDateRange.endDate,
         testCourse: false,
         gradeRelevant: true,
+        additionalTestCourse: false,
         reason: 'Test reason',
         status: CourseRequestStatus.REJECTED,
         decisionReason: 'Not approved',
@@ -264,6 +267,7 @@ describe('CourseRequestsComponent', () => {
                 endDate: dayjs('2026-03-31'),
                 testCourse: false,
                 gradeRelevant: true,
+                additionalTestCourse: false,
                 reason: 'reason',
             };
 
@@ -344,6 +348,7 @@ describe('CourseRequestsComponent', () => {
                 endDate: dayjs('2026-03-31'),
                 testCourse: false,
                 gradeRelevant: true,
+                additionalTestCourse: false,
                 reason: 'reason',
             });
             component.decisionReason.set('Valid reason');
@@ -479,6 +484,7 @@ describe('CourseRequestsComponent', () => {
                 endDate: dayjs('2026-03-31'),
                 testCourse: false,
                 gradeRelevant: true,
+                additionalTestCourse: false,
                 reason: 'reason',
             });
             component.editForm.patchValue({
@@ -530,6 +536,27 @@ describe('CourseRequestsComponent', () => {
 
             expect(alertService.warning).toHaveBeenCalledWith('artemisApp.courseRequest.form.shortNameNotUnique', { suggestedShortName });
             expect(component.editForm.get('shortName')?.value).toBe(suggestedShortName);
+            expect(component.isSubmittingEdit()).toBe(false);
+        });
+
+        it.each(['courseRequestTestCourseShortNameExists', 'courseRequestTestCourseTitleTooLong'])('should leave the message for %s to the alert service', (errorKey) => {
+            const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testTC' } }, status: 400 });
+            mockCourseRequestService.updateRequest.mockReturnValue(throwError(() => errorResponse));
+            component.editForm.patchValue({
+                title: 'Test Course',
+                shortName: 'TC1',
+                startDate: dayjs('2025-10-01'),
+                endDate: dayjs('2026-03-31'),
+                semester: 'WS25/26',
+                additionalTestCourse: true,
+                reason: 'Valid reason',
+            });
+
+            component.saveEdit();
+
+            expect(mockCourseRequestService.updateRequest).toHaveBeenCalledOnce();
+            expect(alertService.warning).not.toHaveBeenCalled();
+            expect(alertService.error).not.toHaveBeenCalled();
             expect(component.isSubmittingEdit()).toBe(false);
         });
 
@@ -631,6 +658,23 @@ describe('CourseRequestsComponent', () => {
                 component.saveEdit();
 
                 expect(courseRequestService.updateRequest).toHaveBeenCalledWith(1, expect.objectContaining({ testCourse: false, gradeRelevant: false }));
+            });
+
+            it('should keep the additional test course of the request when saving an edit', () => {
+                component.openEditModal({ ...mockRequest, additionalTestCourse: true });
+                component.editForm.patchValue({ title: 'Updated Course', shortName: 'UC1', semester: 'WS25/26', reason: 'Updated reason' });
+
+                component.saveEdit();
+
+                expect(courseRequestService.updateRequest).toHaveBeenCalledWith(1, expect.objectContaining({ testCourse: false, additionalTestCourse: true }));
+            });
+
+            it('should never send a test course with an additional test course', () => {
+                component.editForm.patchValue({ testCourse: true, additionalTestCourse: true });
+
+                component.saveEdit();
+
+                expect(courseRequestService.updateRequest).toHaveBeenCalledWith(1, expect.objectContaining({ testCourse: true, additionalTestCourse: false }));
             });
 
             it('should never send a test course as grade-relevant', () => {
@@ -737,6 +781,16 @@ describe('CourseRequestsComponent', () => {
                 suggestedShortName,
                 shortName: 'TC',
             });
+        });
+
+        it.each(['courseRequestTestCourseShortNameExists', 'courseRequestTestCourseTitleTooLong'])('should leave the message for %s to the alert service', (errorKey) => {
+            const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testTC' } }, status: 400 });
+            mockCourseRequestService.acceptRequest.mockReturnValue(throwError(() => errorResponse));
+
+            component.accept(mockRequest);
+
+            expect(alertService.warning).not.toHaveBeenCalled();
+            expect(alertService.error).not.toHaveBeenCalled();
         });
     });
 });

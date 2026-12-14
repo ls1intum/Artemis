@@ -28,7 +28,7 @@ import { execSync, execFileSync, spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { getVitestModules } from '../utils.mjs';
+import { getServerCoverageSource, getVitestModules } from '../utils.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,7 +36,6 @@ const PROJECT_ROOT = path.resolve(__dirname, '../../..');
 
 // Configuration
 const CLIENT_SRC_PREFIX = 'src/main/webapp/app/';
-const SERVER_SRC_PREFIX = 'src/main/java/de/tum/cit/aet/artemis/';
 const VITEST_COVERAGE_SUMMARY = path.join(PROJECT_ROOT, 'build/test-results/vitest/coverage/coverage-summary.json');
 const SERVER_COVERAGE_DIR = path.join(PROJECT_ROOT, 'build/reports/jacoco');
 
@@ -369,20 +368,15 @@ function categorizeChangedFiles(changedFiles, options) {
             }
         }
         // Server files
-        else if (filePath.startsWith(SERVER_SRC_PREFIX) && filePath.endsWith('.java')) {
-            const relativePath = filePath.substring('src/main/java/'.length);
-            serverFiles[relativePath] = changeType;
-
-            // Extract module name
-            const afterArtemis = filePath.substring(SERVER_SRC_PREFIX.length);
-            const moduleName = afterArtemis.split('/')[0];
-            if (moduleName) {
-                serverModules.add(moduleName);
+        else {
+            const source = getServerCoverageSource(filePath);
+            if (source) {
+                serverFiles[filePath] = { ...source, changeType };
+                serverModules.add(source.testModule);
+                log(`Server file: ${filePath} (test module: ${source.testModule})`, options);
+            } else {
+                log(`Skipping: ${filePath}`, options);
             }
-
-            log(`Server file: ${relativePath} (module: ${moduleName})`, options);
-        } else {
-            log(`Skipping: ${filePath}`, options);
         }
     }
 
@@ -1060,15 +1054,10 @@ function buildServerCoverageTable(serverFiles, serverModules, options) {
     }
 
     const rows = [];
-    for (const [filePath, changeType] of Object.entries(serverFiles)) {
+    for (const [filePath, { sourcePath, moduleName, changeType }] of Object.entries(serverFiles)) {
         const fileName = filePath.split('/').pop();
-
-        // Determine which module this file belongs to
-        const afterArtemis = filePath.replace('de/tum/cit/aet/artemis/', '');
-        const moduleName = afterArtemis.split('/')[0];
-
-        const coverage = getServerFileCoverage(filePath, moduleName);
-        const absoluteSourcePath = path.join(PROJECT_ROOT, 'src/main/java', filePath);
+        const coverage = getServerFileCoverage(sourcePath, moduleName);
+        const absoluteSourcePath = path.join(PROJECT_ROOT, filePath);
         const lineCount = getSourceFileLineCount(absoluteSourcePath);
 
         rows.push({

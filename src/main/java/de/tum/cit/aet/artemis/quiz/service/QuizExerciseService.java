@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 
 import jakarta.ws.rs.BadRequestException;
 
-import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -53,6 +52,7 @@ import de.tum.cit.aet.artemis.core.dto.SearchResultPageDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
@@ -154,12 +154,14 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
 
     private final Optional<LtiApi> ltiApi;
 
+    private final FileUploadService fileUploadService;
+
     public QuizExerciseService(QuizExerciseRepository quizExerciseRepository, ResultRepository resultRepository, QuizSubmissionRepository quizSubmissionRepository,
             InstanceMessageSendService instanceMessageSendService, Optional<QuizScheduleService> quizScheduleService, QuizStatisticsService quizStatisticsService,
             QuizBatchService quizBatchService, ExerciseSpecificationService exerciseSpecificationService, ExerciseService exerciseService, UserRepository userRepository,
             QuizBatchRepository quizBatchRepository, ChannelService channelService, GroupNotificationScheduleService groupNotificationScheduleService,
             Optional<CompetencyProgressApi> competencyProgressApi, Optional<SlideApi> slideApi, CompetencyExerciseLinkService competencyExerciseLinkService,
-            Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi, ExerciseConfigurationService exerciseConfigurationService) {
+            Optional<ExamDateApi> examDateApi, Optional<LtiApi> ltiApi, ExerciseConfigurationService exerciseConfigurationService, FileUploadService fileUploadService) {
         super();
         this.quizExerciseRepository = quizExerciseRepository;
         this.resultRepository = resultRepository;
@@ -180,6 +182,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
         this.examDateApi = examDateApi;
         this.ltiApi = ltiApi;
         this.exerciseConfigurationService = exerciseConfigurationService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -1068,8 +1071,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             throw new BadRequestAlertException("The file " + question.getBackgroundFilePath() + " was not provided", ENTITY_NAME, null);
         }
 
-        Path savePath = copyDragAndDropImageToUploads(FilePathConverter.getDragAndDropBackgroundFilePath(), file);
-        question.setBackgroundFilePath(savePath.getFileName().toString());
+        question.setBackgroundFilePath(fileUploadService.saveQuizBackground(file));
     }
 
     /**
@@ -1085,22 +1087,7 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             throw new BadRequestAlertException("The file " + dragItem.getPictureFilePath() + " was not provided", ENTITY_NAME, null);
         }
 
-        Path savePath = copyDragAndDropImageToUploads(FilePathConverter.getDragItemFilePath(), file);
-        dragItem.setPictureFilePath(savePath.getFileName().toString());
-    }
-
-    /**
-     * Copies an uploaded drag-and-drop image into the given upload directory under a generated filename.
-     *
-     * @param basePath the upload directory the image belongs in
-     * @param file     the uploaded file
-     * @return the file system path the image was written to
-     */
-    private Path copyDragAndDropImageToUploads(Path basePath, MultipartFile file) throws IOException {
-        String sanitizedFilename = FileUtil.checkAndSanitizeFilename(file.getOriginalFilename());
-        Path savePath = basePath.resolve(FileUtil.generateFilename("dnd_image_", sanitizedFilename, true));
-        FileUtils.copyToFile(file.getInputStream(), savePath.toFile());
-        return savePath;
+        dragItem.setPictureFilePath(fileUploadService.saveQuizDragItemImage(file));
     }
 
     /**

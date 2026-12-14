@@ -558,15 +558,15 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
      * @return boolean indicating if there are unassessed Quiz Submission
      */
     @Query("""
-                SELECT COUNT(p.exercise) > 0
-                FROM StudentParticipation p
-                    JOIN p.submissions s
-                    LEFT JOIN s.results r
-                WHERE p.exercise.exerciseGroup.exam.id = :examId
-                    AND p.testRun IS FALSE
-                    AND TYPE(s) = QuizSubmission
-                    AND s.submitted IS TRUE
-                    AND r.id IS NULL
+            SELECT COUNT(p.exercise) > 0
+            FROM StudentParticipation p
+                JOIN p.submissions s
+                LEFT JOIN s.results r
+            WHERE p.exercise.exerciseGroup.exam.id = :examId
+                AND p.testRun IS FALSE
+                AND TYPE(s) = QuizSubmission
+                AND s.submitted IS TRUE
+                AND r.id IS NULL
             """)
     boolean existsUnassessedQuizzesByExamId(@Param("examId") long examId);
 
@@ -606,10 +606,10 @@ public interface SubmissionRepository extends ArtemisJpaRepository<Submission, L
             SELECT s
             FROM Submission s
             WHERE s.participation.id = :participationId
-              AND s.id = (
-              SELECT MAX(s2.id)
-              FROM Submission s2
-              WHERE s2.participation.id = :participationId
+                AND s.id = (
+                    SELECT MAX(s2.id)
+                    FROM Submission s2
+                    WHERE s2.participation.id = :participationId
                  )
             """)
     Optional<Submission> findLatestSubmissionByParticipationId(@Param("participationId") long participationId);

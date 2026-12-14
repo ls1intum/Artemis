@@ -214,7 +214,7 @@ class WebsocketTopicAuthorizationTest extends AbstractSpringIntegrationIndepende
     }
 
     @Test
-    void testExamTopics() {
+    void practiceExamTopics() {
         Exam exam = examUtilService.addExam(course);
         StudentExam studentExam = examUtilService.addStudentExamWithUser(exam, TEST_PREFIX + "student1");
 

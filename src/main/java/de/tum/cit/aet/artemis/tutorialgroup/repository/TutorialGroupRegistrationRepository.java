@@ -34,6 +34,22 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
 
     Set<TutorialGroupRegistration> findAllByTutorialGroup(TutorialGroup tutorialGroup);
 
+    /**
+     * Reads one summary per group with registrations. Groups with no registrations have no row.
+     *
+     * @param courseId the ID of the course
+     * @param userId   the ID of the requesting user
+     * @return the registration counts and the requesting user's membership
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationSummary(
+                r.tutorialGroup.id, COUNT(r), COUNT(CASE WHEN r.student.id = :userId THEN 1 END) > 0)
+            FROM TutorialGroupRegistration r
+            WHERE r.tutorialGroup.course.id = :courseId
+            GROUP BY r.tutorialGroup.id
+            """)
+    List<TutorialGroupRegistrationSummary> findRegistrationSummariesForCourse(@Param("courseId") long courseId, @Param("userId") long userId);
+
     @Transactional // ok because of delete
     @Modifying
     void deleteAllByStudentIsInAndTypeAndTutorialGroupCourse(Set<User> students, TutorialGroupRegistrationType type, Course course);
@@ -64,8 +80,8 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
     @Query("""
             SELECT r
             FROM TutorialGroupRegistration r
-            LEFT JOIN FETCH r.tutorialGroup tg
-            LEFT JOIN FETCH tg.course
+                LEFT JOIN FETCH r.tutorialGroup tg
+                LEFT JOIN FETCH tg.course
             WHERE r.student.id = :userId
             ORDER BY tg.course.title, tg.title
             """)

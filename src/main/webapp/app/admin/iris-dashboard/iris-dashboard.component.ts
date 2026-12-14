@@ -15,7 +15,8 @@ import { IrisDashboardAiSelection, IrisDashboardTimeSpan } from './iris-dashboar
 import { getConfigResource } from 'app/openapi/api/iris-admin-dashboard-resources';
 import { IrisDashboardBreakdownEntry } from 'app/openapi/model/iris-dashboard-breakdown-entry';
 import { IrisDashboardOverview } from 'app/openapi/model/iris-dashboard-overview';
-import { faRobot, faSync } from '@fortawesome/free-solid-svg-icons';
+import { faRobot } from '@fortawesome/free-solid-svg-icons/faRobot';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { Subscription } from 'rxjs';
 import { IrisKpiCardComponent } from './iris-kpi-card/iris-kpi-card.component';

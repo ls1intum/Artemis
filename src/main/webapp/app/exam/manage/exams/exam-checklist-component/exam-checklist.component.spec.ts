@@ -237,7 +237,7 @@ describe('ExamChecklistComponent', () => {
             { description: 'already generated on the coverpage', initialGenerated: 1, generatedAfterStart: 1 },
             { description: 'created after the initial statistics', initialGenerated: 0, generatedAfterStart: 2 },
         ])('should use the authoritative total for a test exam $description', ({ initialGenerated, generatedAfterStart }) => {
-            setUp({ examMode: ExamMode.TEST }, { numberOfGeneratedStudentExams: initialGenerated, numberOfExamsStarted: 0 });
+            setUp({ examMode: ExamMode.PRACTICE }, { numberOfGeneratedStudentExams: initialGenerated, numberOfExamsStarted: 0 });
             const websocketService = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
             examChecklistComponentFixture.detectChanges();
             expect(component.numberOfGeneratedStudentExams()).toBe(initialGenerated);
@@ -253,7 +253,7 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should retain the initial nonzero baseline while start events arrive', () => {
-            setUp({ examMode: ExamMode.TEST });
+            setUp({ examMode: ExamMode.PRACTICE });
             const initial = new Subject<ExamChecklist>();
             const refreshedCounts = new Subject<ExamConductionCounts>();
             const fetchCounts = vi.spyOn(examChecklistService, 'getExamConductionCounts').mockReturnValue(refreshedCounts);
@@ -278,7 +278,7 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should cancel stale counts and unsubscribe on exam change and destroy', () => {
-            setUp({ examMode: ExamMode.TEST }, { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0 });
+            setUp({ examMode: ExamMode.PRACTICE }, { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0 });
             const previous = new Subject<ExamConductionCounts>();
             const current = new Subject<ExamConductionCounts>();
             vi.spyOn(examChecklistService, 'getExamConductionCounts').mockReturnValueOnce(previous).mockReturnValue(current);
@@ -305,7 +305,7 @@ describe('ExamChecklistComponent', () => {
         it('should coalesce overlapping starts without repeating the full checklist', () => {
             vi.useFakeTimers();
             try {
-                setUp({ examMode: ExamMode.TEST }, { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0 });
+                setUp({ examMode: ExamMode.PRACTICE }, { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0 });
                 const baseline = Object.assign(new ExamChecklist(), { numberOfGeneratedStudentExams: 1, numberOfExamsStarted: 0, numberOfExamsSubmitted: 0 });
                 vi.spyOn(examChecklistService, 'getExamStatistics').mockReturnValue(of(baseline));
                 const first = new Subject<ExamConductionCounts>();
@@ -477,11 +477,11 @@ describe('ExamChecklistComponent', () => {
         const descriptionItem = 'artemisApp.examManagement.checklist.descriptionItem.';
         const correctionSteps = ['suspiciousBehavior', 'assessAllSubmissions', 'plagiarismCases', 'publishResults', 'examReview', 'resolveComplaints', 'exportResults'];
 
-        const render = ({ testExam = false, plagiarismActive = true, instructor = true } = {}) => {
+        const render = ({ practiceExam = false, plagiarismActive = true, instructor = true } = {}) => {
             getProfileInfoSub.mockReturnValue({ activeModuleFeatures: plagiarismActive ? [MODULE_FEATURE_TEXT, MODULE_FEATURE_PLAGIARISM] : [MODULE_FEATURE_TEXT] });
             examChecklistComponentFixture.componentRef.setInput(
                 'exam',
-                Object.assign(new Exam(), { id: 1, examMode: testExam ? ExamMode.TEST : ExamMode.REAL, course: { id: 1, isAtLeastInstructor: instructor } }),
+                Object.assign(new Exam(), { id: 1, examMode: practiceExam ? ExamMode.PRACTICE : ExamMode.REAL, course: { id: 1, isAtLeastInstructor: instructor } }),
             );
             examChecklistComponentFixture.componentRef.setInput('getExamRoutesByIdentifier', (identifier: string) => ['/course-management', 1, 'exams', 1, identifier]);
             examChecklistComponentFixture.detectChanges();
@@ -541,7 +541,7 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should not offer the plagiarism cases for a test exam, which has no correction table', () => {
-            const element = render({ testExam: true });
+            const element = render({ practiceExam: true });
 
             // positive control: the rest of the checklist is rendered for the test exam
             expect(element.querySelector(exerciseGroupsLink)).not.toBeNull();
@@ -554,7 +554,7 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should show the correction table for a regular exam with the same fixture', () => {
-            const element = render({ testExam: false });
+            const element = render({ practiceExam: false });
 
             expect(element.querySelector(exerciseGroupsLink)).not.toBeNull();
             const shownSteps = translationKeys(element).filter((key) => key!.startsWith(tableItem));

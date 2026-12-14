@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { ActivatedRoute, NavigationEnd, Params, Router } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
+import { CourseManagementResolve } from 'app/course/manage/services/course-management-resolve.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -144,10 +145,7 @@ describe('CourseManagementContainerComponent', () => {
             clear: vi.fn(() => storageMap.clear()),
         });
         route = {
-            firstChild: {
-                params: of({ courseId: course1.id }) as Params,
-            },
-            snapshot: { firstChild: { routeConfig: { path: `course-management/${course1.id}/exercises` }, data: {} } },
+            snapshot: { firstChild: { params: { courseId: course1.id }, routeConfig: { path: `course-management/${course1.id}/exercises` }, data: {} } },
         } as unknown as ActivatedRoute;
 
         await TestBed.configureTestingModule({
@@ -264,13 +262,12 @@ describe('CourseManagementContainerComponent', () => {
         const getCourseStub = vi.spyOn(courseStorageService, 'getCourse');
         const notifyAboutCourseAccessStub = vi.spyOn(courseAccessStorageService, 'onCourseAccessed');
         const getSidebarItems = vi.spyOn(component, 'getSidebarItems');
-        const subscribeToCourseUpdates = vi.spyOn(component as any, 'subscribeToCourseUpdates');
 
         await component['initializeCourseManagementContainerComponent']();
 
         expect(getCourseStub).toHaveBeenCalledWith(1);
         expect(getSidebarItems).toHaveBeenCalledTimes(3);
-        expect(subscribeToCourseUpdates).toHaveBeenCalledWith(1);
+        expect(findSpy).toHaveBeenCalledExactlyOnceWith(1);
         expect(notifyAboutCourseAccessStub).toHaveBeenCalledWith(
             1,
             CourseAccessStorageService.STORAGE_KEY,
@@ -347,13 +344,20 @@ describe('CourseManagementContainerComponent', () => {
         expect(component.localCIActive).toBe(false);
     });
 
-    it('should handle courseId change correctly', () => {
-        const subscribeToCourseUpdates = vi.spyOn(component as any, 'subscribeToCourseUpdates');
+    it('uses the course resolved for preparation on entry and refreshes it after a modification', async () => {
+        const child = route.snapshot.firstChild!;
+        child.routeConfig!.resolve = { course: CourseManagementResolve };
+        const resolvedCourse = { ...course1, title: 'Resolved for the guide' };
+        child.data = { course: resolvedCourse };
+        const subscribe = vi.spyOn(eventManager, 'subscribe');
+        await component['initializeCourseManagementContainerComponent']();
+        expect(component.course()).toBe(resolvedCourse);
+        expect(findSpy).not.toHaveBeenCalled();
 
-        component.handleCourseIdChange(2);
-
-        expect(component.courseId()).toBe(2);
-        expect(subscribeToCourseUpdates).toHaveBeenCalledWith(2);
+        const onModification = subscribe.mock.calls.find(([event]) => event === 'courseModification')![1];
+        onModification({ name: 'courseModification', content: 'updated' });
+        expect(findSpy).toHaveBeenCalledExactlyOnceWith(1);
+        expect(component.course()).toEqual(course1);
     });
 
     it('should load course successfully', () => {
@@ -441,8 +445,10 @@ describe('CourseManagementContainerComponent', () => {
     });
 
     it('should subscribe to course updates when handleCourseIdChange is called', () => {
+        component.courseId.set(1);
         component.handleCourseIdChange(2);
 
+        expect(component.courseId()).toBe(2);
         expect(findSpy).toHaveBeenCalledWith(2);
     });
 

@@ -10,28 +10,25 @@ describe('user settings routes', () => {
         expect(root.path).toBe('user-settings');
         expect(root.data?.usesModuleBackground).toBe(false);
         expect(root.children?.find((route) => route.path === '')?.redirectTo).toBe('profile');
-        expect(root.children?.filter((route) => route.loadComponent).map((route) => route.path)).toEqual([
-            'profile',
-            'credentials',
-            'credentials/ssh/add',
-            'credentials/ssh/fingerprints',
-            'credentials/ssh/view/:keyId',
-            'learning',
-            'ai-experience',
-            'exercises',
-        ]);
+        expect(root.children?.filter((route) => route.loadComponent).map((route) => route.path)).toEqual(['profile', 'credentials', 'learning', 'ai-experience', 'exercises']);
     });
 
     it('keeps legacy redirects after canonical pages in their original order', () => {
-        expect(routes[0].children?.slice(9).map((route) => route.path)).toEqual([
+        const children = routes[0].children ?? [];
+        const lastCanonicalPage = children.findLastIndex((route) => route.loadComponent);
+
+        expect(children.slice(lastCanonicalPage + 1).map((route) => route.path)).toEqual([
             'account',
             'notifications',
             'science',
             'passkeys',
             'ssh',
             'ssh/add',
+            'credentials/ssh/add',
             'ssh/fingerprints',
+            'credentials/ssh/fingerprints',
             'ssh/view/:keyId',
+            'credentials/ssh/view/:keyId',
             'vcs-token',
             'access-tokens',
             'agent-access',
@@ -39,14 +36,6 @@ describe('user settings routes', () => {
             'ide-preferences',
             'quiz-training',
         ]);
-    });
-
-    it('provides SSH detail pages with the existing SSH title', () => {
-        const sshRoutes = routes[0].children?.filter((route) => route.path?.startsWith('credentials/ssh/'));
-
-        expect(sshRoutes?.map((route) => route.path)).toEqual(['credentials/ssh/add', 'credentials/ssh/fingerprints', 'credentials/ssh/view/:keyId']);
-        expect(sshRoutes?.every((route) => route.data?.pageTitle === 'artemisApp.userSettings.categories.SSH_SETTINGS')).toBe(true);
-        expect(sshRoutes?.every((route) => route.loadComponent)).toBe(true);
     });
 
     it('protects conditional tabs with their existing availability guards', () => {
@@ -65,9 +54,12 @@ describe('user settings routes', () => {
             science: 'profile',
             passkeys: 'credentials',
             ssh: 'credentials',
-            'ssh/add': 'credentials/ssh/add',
-            'ssh/fingerprints': 'credentials/ssh/fingerprints',
-            'ssh/view/:keyId': 'credentials/ssh/view/:keyId',
+            'ssh/add': 'credentials',
+            'credentials/ssh/add': 'credentials',
+            'ssh/fingerprints': 'credentials',
+            'credentials/ssh/fingerprints': 'credentials',
+            'ssh/view/:keyId': 'credentials',
+            'credentials/ssh/view/:keyId': 'credentials',
             'vcs-token': 'credentials',
             'access-tokens': 'credentials',
             'agent-access': 'credentials',

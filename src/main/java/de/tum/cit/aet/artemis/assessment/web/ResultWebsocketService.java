@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.assessment.web;
 
+import static de.tum.cit.aet.artemis.assessment.web.AssessmentWebsocketTopics.ASSESSMENT_LOCK_LOST;
 import static de.tum.cit.aet.artemis.assessment.web.AssessmentWebsocketTopics.EXERCISE_RESULTS;
 import static de.tum.cit.aet.artemis.assessment.web.AssessmentWebsocketTopics.NEW_RESULTS;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.AssessmentLockLostDTO;
 import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exam.api.ExamDateApi;
@@ -23,11 +25,11 @@ import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
-import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingResultMapper;
 
 /**
- * This service is responsible for sending websocket notifications when a new result got created.
+ * This service is responsible for sending websocket notifications about results: that a new result got created, and that an assessor lost the lock of an assessment.
  */
 @Lazy
 @Service
@@ -77,7 +79,18 @@ public class ResultWebsocketService {
         }
 
         // Send to tutors, instructors and admins
-        websocketMessagingService.sendMessage(EXERCISE_RESULTS.at(participation.getExercise().getId()), ResultDTO.of(result));
+        websocketMessagingService.sendMessage(EXERCISE_RESULTS.at(participation.getExercise().getId()), ProgrammingResultMapper.of(result));
+    }
+
+    /**
+     * Tells an assessor that someone else released or took over the assessment they have open, so that their editor stops offering changes the server would refuse.
+     *
+     * @param assessorLogin the login of the assessor who lost the lock
+     * @param submissionId  the submission that the assessor had open
+     * @param resultId      the result of the assessor that was released or taken over
+     */
+    public void notifyAssessmentLockLost(String assessorLogin, long submissionId, Long resultId) {
+        websocketMessagingService.sendMessageToUser(assessorLogin, ASSESSMENT_LOCK_LOST.at(), new AssessmentLockLostDTO(submissionId, resultId));
     }
 
     private void broadcastNewResultToParticipants(StudentParticipation studentParticipation, Result result) {
@@ -99,14 +112,14 @@ public class ResultWebsocketService {
         if (isAutomaticAssessmentOrDueDateOver && !isAfterExamEnd) {
             var students = studentParticipation.getStudents();
 
-            var resultDTO = ResultDTO.of(result);
+            var resultDTO = ProgrammingResultMapper.of(result);
             // An instructor conducting an exam test run simulates a student and must see what the student exam shows, see ResultService#filterSensitiveInformationIfNecessary
             boolean isExamTestRun = studentParticipation.isTestRun() && exercise.isExamExercise();
             students.stream().filter(student -> !isExamTestRun && authCheckService.isAtLeastTeachingAssistantForExercise(exercise, student))
                     .forEach(user -> websocketMessagingService.sendMessageToUser(user.getLogin(), NEW_RESULTS.at(), resultDTO));
 
             var filteredFeedback = result.createFilteredFeedbacks(!isWorkingPeriodOver, exercise);
-            var filteredFeedbackResultDTO = ResultDTO.of(result, filteredFeedback);
+            var filteredFeedbackResultDTO = ProgrammingResultMapper.of(result, filteredFeedback);
 
             students.stream().filter(student -> isExamTestRun || !authCheckService.isAtLeastTeachingAssistantForExercise(exercise, student))
                     .forEach(user -> websocketMessagingService.sendMessageToUser(user.getLogin(), NEW_RESULTS.at(), filteredFeedbackResultDTO));
