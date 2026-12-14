@@ -83,10 +83,15 @@
         border-radius: 0;
     }
 
+    /* The buttons share the field's border, so field and buttons read as one control */
     :host(.tumaet-ui-input-number-horizontal) .tumaet-ui-input-number-button {
         grid-row: 1;
         width: 100%;
-        border: 1px solid var(--tumaet-ui-border-color);
+        border: 1px solid var(--tumaet-ui-control-border-color);
+    }
+
+    :host(.tumaet-ui-input-number-horizontal):has(.tumaet-ui-input-number-input[aria-invalid='true']) .tumaet-ui-input-number-button {
+        border-color: var(--tumaet-ui-state-danger);
     }
 
     :host(.tumaet-ui-input-number-horizontal) .tumaet-ui-input-number-decrement {
