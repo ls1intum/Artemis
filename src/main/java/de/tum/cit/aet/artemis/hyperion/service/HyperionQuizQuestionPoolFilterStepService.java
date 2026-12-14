@@ -109,7 +109,7 @@ public class HyperionQuizQuestionPoolFilterStepService {
     private void giveBack(QuizQuestionPoolItem item, QuizQuestionPoolItemState state) {
         item.setState(state);
         item.setClaimedAt(null);
-        item.setUpdatedAt(ZonedDateTime.now());
+        item.setUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()));
         generationService.saveIfStillOwned(item);
     }
 
