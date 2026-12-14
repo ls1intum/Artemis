@@ -200,16 +200,16 @@ public class CourseUpdateResource {
         CourseValidator.validateSemester(existingCourse);
         CourseValidator.validateEnrollmentStartAndEndDate(existingCourse);
         CourseValidator.validateUnenrollmentEndDate(existingCourse);
+        // The old icon is deleted only once the settings are stored, because the save can still be refused, which keeps the old icon
+        String replacedCourseIcon = null;
+        String uploadedCourseIcon = null;
         if (file != null) {
-            existingCourse.setCourseIcon(fileUploadService.saveCourseIcon(file));
-            if (existingCourseIcon != null) {
-                // delete old course icon
-                fileUploadService.scheduleCourseIconDeletion(existingCourseIcon);
-            }
+            uploadedCourseIcon = fileUploadService.saveCourseIcon(file);
+            existingCourse.setCourseIcon(uploadedCourseIcon);
+            replacedCourseIcon = existingCourseIcon;
         }
         else if (courseUpdateDTO.courseIcon() == null && existingCourseIcon != null) {
-            // delete old course icon
-            fileUploadService.scheduleCourseIconDeletion(existingCourseIcon);
+            replacedCourseIcon = existingCourseIcon;
         }
         else {
             // without a new file, a request can only keep or remove the icon of the course, never name another stored file
@@ -221,7 +221,20 @@ public class CourseUpdateResource {
         }
 
         // Configurations live for the lifetime of the course. Toggling online mode only changes the course flag.
-        Course result = courseRepository.saveKeepingSeries(existingCourse, oldTestCourse);
+        Course result;
+        try {
+            result = courseRepository.saveKeepingSeries(existingCourse, oldTestCourse);
+        }
+        catch (RuntimeException e) {
+            if (uploadedCourseIcon != null) {
+                // The course keeps its old icon, so the new one is not referenced by any course
+                fileUploadService.scheduleCourseIconDeletion(uploadedCourseIcon);
+            }
+            throw e;
+        }
+        if (replacedCourseIcon != null) {
+            fileUploadService.scheduleCourseIconDeletion(replacedCourseIcon);
+        }
 
         // The course configuration holds the key to its course, so saving the course does not cascade to it. Only the settings of
         // this form are written, in place, so the retention bookkeeping a cleanup run wrote meanwhile is not overwritten with the
