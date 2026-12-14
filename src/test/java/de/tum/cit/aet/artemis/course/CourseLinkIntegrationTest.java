@@ -297,6 +297,36 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
         assertThat(stored.getSeriesId()).isNotNull();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void saveKeepingSeries_courseThatGotATestCourseMeanwhile_isNotTurnedIntoATestCourse() {
+        // the settings form reads the course, then the acceptance of a request links a test course to it, and then the form turns it into a test course
+        Course read = courseRepository.findByIdForUpdateElseThrow(course.getId());
+        Course testCourse = createCourse(FIXED_START, true);
+        courseLinkService.setMainCourse(testCourse, courseRepository.findByIdElseThrow(course.getId()));
+
+        read.setTestCourse(true);
+
+        assertThatThrownBy(() -> courseRepository.saveKeepingSeries(read, false)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("test courses");
+        assertThat(courseRepository.findByIdElseThrow(course.getId()).isTestCourse()).isFalse();
+        assertThat(courseRepository.findByIdElseThrow(testCourse.getId()).getMainCourseId()).isEqualTo(course.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void setMainCourse_toACourseThatBecameATestCourseMeanwhile_isRefused() {
+        // the acceptance of a request read the main course before a settings save turned it into a test course
+        Course readMainCourse = courseRepository.findByIdElseThrow(course.getId());
+        Course stored = courseRepository.findByIdForUpdateElseThrow(course.getId());
+        stored.setTestCourse(true);
+        courseRepository.saveKeepingSeries(stored, false);
+        Course testCourse = createCourse(FIXED_START, true);
+
+        assertThatThrownBy(() -> courseLinkService.setMainCourse(testCourse, readMainCourse)).isInstanceOf(BadRequestAlertException.class)
+                .hasMessageContaining("main course of another test course");
+        assertThat(courseRepository.findByIdElseThrow(testCourse.getId()).getMainCourseId()).isNull();
+    }
+
     /** The ids of the given courses in the order the search returned them, other courses of the database are left out. */
     private static List<Long> idsOf(List<CourseForImportDTO> courses, Course... expected) {
         Set<Long> wanted = Arrays.stream(expected).map(Course::getId).collect(Collectors.toSet());

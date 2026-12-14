@@ -160,12 +160,13 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     /**
      * Stores the settings of a course without losing a link to a series that was made after the course was read. The series is written only by the statements
      * that link courses, never from the course that is read for the settings form, so the course is locked like a join locks it, the series it has now is read, and that one is
-     * stored. A course that turned into a test course in the meantime is not stored while it is in a series, because a test course is in no series.
+     * stored. A course that turned into a test course in the meantime is not stored while it is in a series, because a test course is in no series, nor while a test
+     * course is linked to it, because a test course is never the main course of another one. That link is made under the same lock, see {@link #linkToMainCourse}.
      *
      * @param wasTestCourse whether the course was a test course before applying these settings
      * @param course        the course with the new settings
      * @return the stored course
-     * @throws BadRequestAlertException if the course is a test course and is in a series by now
+     * @throws BadRequestAlertException if the course is a test course and is in a series by now, or if it becomes a test course and has test courses by now
      */
     @Transactional // ok because the course is locked, its series read and the settings stored together
     default Course saveKeepingSeries(Course course, boolean wasTestCourse) {
@@ -174,12 +175,47 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
         if (course.isTestCourse() && currentSeriesId != null) {
             throw new BadRequestAlertException("A course in a series cannot become a test course. Remove it from the series first.", Course.ENTITY_NAME, "courseLinkInSeries");
         }
+        if (!wasTestCourse && course.isTestCourse() && existsByMainCourseId(course.getId())) {
+            throw new BadRequestAlertException("A course that has test courses cannot become a test course itself", Course.ENTITY_NAME, "courseLinkHasTestCourses");
+        }
         if (wasTestCourse && !course.isTestCourse()) {
             updateMainCourseId(course.getId(), null);
             course.setMainCourseId(null);
         }
         course.setSeriesId(currentSeriesId);
         return save(course);
+    }
+
+    /**
+     * Locks a course like {@link #lockCourseById} and reads whether it is a test course.
+     *
+     * @param courseId the course to lock
+     * @return whether the locked course is a test course, empty if there is no such course
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT c.testCourse
+            FROM Course c
+            WHERE c.id = :courseId
+            """)
+    Optional<Boolean> lockCourseAndFindTestCourseById(@Param("courseId") long courseId);
+
+    /**
+     * Links a test course to the course it exists for. The main course is locked like {@link #saveKeepingSeries} locks it, and whether it is a test course is read under
+     * that lock, so the link is not made to a course that a settings save turned into a test course meanwhile, and a later save of that kind sees the link.
+     *
+     * @param testCourseId the test course
+     * @param mainCourseId the course the test course exists for
+     * @throws BadRequestAlertException with the key {@code courseLinkMainCourseIsTestCourse} if the main course is a test course by now
+     * @throws EntityNotFoundException  if the main course no longer exists
+     */
+    @Transactional // ok because the main course is locked, its test course flag read and the link stored together
+    default void linkToMainCourse(long testCourseId, long mainCourseId) {
+        boolean mainCourseIsTestCourse = lockCourseAndFindTestCourseById(mainCourseId).orElseThrow(() -> new EntityNotFoundException("Course", mainCourseId));
+        if (mainCourseIsTestCourse) {
+            throw new BadRequestAlertException("A test course cannot be the main course of another test course", Course.ENTITY_NAME, "courseLinkMainCourseIsTestCourse");
+        }
+        updateMainCourseId(testCourseId, mainCourseId);
     }
 
     /**
