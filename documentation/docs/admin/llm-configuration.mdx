@@ -3,7 +3,7 @@ id: llm-configuration
 title: LLM Configuration
 sidebar_label: LLM Configuration
 description: Configure the language model endpoints and presets that Hyperion, Atlas, Deimos, the security policy suggestion and global search use.
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-15
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -161,6 +161,10 @@ The security policy suggestion is off by default and needs the Security Framewor
 reads the answer of the model as JSON that follows a schema, so assign a preset whose model can do that, with an
 output token limit that leaves room for one entry for each test of an exercise. A request carries at most 200,000
 characters of an exercise, which are roughly 60,000 tokens, so the model needs a context window of that size.
+Artemis records the token usage of every request of the suggestion, also of an answer it cannot read, for the course,
+the exercise and the instructor who started it. It appears in [token usage tracking](/admin/hyperion#token-usage-tracking)
+under the service `SANDBOX` and the pipeline `SANDBOX_POLICY_SUGGESTION`, with a USD amount when the provider reports it
+or the endpoint has a [price list](#costs).
 
 Exercise generation retries failed model calls itself and counts the cost of every call. HTTP client retries would send
 requests that Artemis cannot count, so the server refuses an exercise generation preset whose effective
