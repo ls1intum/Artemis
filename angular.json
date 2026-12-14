@@ -137,8 +137,8 @@
                             "budgets": [
                                 {
                                     "type": "initial",
-                                    "maximumWarning": "2.1mb",
-                                    "maximumError": "2.2mb"
+                                    "maximumWarning": "1.94mb",
+                                    "maximumError": "2.03mb"
                                 },
                                 {
                                     "type": "anyComponentStyle",
@@ -201,12 +201,6 @@
                         }
                     },
                     "defaultConfiguration": "development"
-                },
-                "lint": {
-                    "builder": "@angular-eslint/builder:lint",
-                    "options": {
-                        "lintFilePatterns": ["src/main/webapp/**/*.ts", "src/main/webapp/**/*.html"]
-                    }
                 }
             }
         },
@@ -235,12 +229,6 @@
                         }
                     },
                     "defaultConfiguration": "production"
-                },
-                "lint": {
-                    "builder": "@angular-eslint/builder:lint",
-                    "options": {
-                        "lintFilePatterns": ["packages/tum-aet-ui/**/*.ts", "packages/tum-aet-ui/**/*.html"]
-                    }
                 },
                 "test": {
                     "builder": "@angular/build:unit-test",

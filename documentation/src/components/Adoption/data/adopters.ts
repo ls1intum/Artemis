@@ -85,6 +85,14 @@ export const adopters: Adopter[] = [
         contact: { name: 'Valentin Herrmann', href: 'mailto:valentin.herrmann@tum.de' },
     },
     {
+        id: 'tu-dortmund',
+        name: 'Technische Universität Dortmund',
+        country: 'Germany',
+        status: USING,
+        instanceUrl: 'https://artemis.cs.tu-dortmund.de',
+        contact: { name: 'Alexander Krause', href: 'mailto:alexander.krause@cs.tu-dortmund.de' },
+    },
+    {
         id: 'hu-berlin',
         name: 'HU Berlin',
         country: 'Germany',
@@ -111,13 +119,6 @@ export const adopters: Adopter[] = [
         country: 'Germany',
         status: INTERESTED,
         contact: { name: 'Andreas Vogelsang', href: 'https://cs.uni-koeln.de/sse/team/prof-dr-andreas-vogelsang' },
-    },
-    {
-        id: 'tu-dortmund',
-        name: 'Technische Universität Dortmund',
-        country: 'Germany',
-        status: INTERESTED,
-        contact: { name: 'Falk Howar', href: 'https://se.cs.tu-dortmund.de' },
     },
     {
         id: 'uni-bielefeld',

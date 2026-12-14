@@ -33,11 +33,11 @@ describe('CredentialRevocationSettingsComponent', () => {
         // Each option costs the user something real, so the page must not arrive with any of them armed.
         expect(component.revokePasskeys()).toBe(false);
         expect(component.revokeSshKeys()).toBe(false);
-        expect(component.revokeVcsAccessTokens()).toBe(false);
+        expect(component.revokeGitTokens()).toBe(false);
         expect(component.hasSelection()).toBe(false);
     });
 
-    it.each([{ option: 'revokePasskeys' as const }, { option: 'revokeSshKeys' as const }, { option: 'revokeVcsAccessTokens' as const }])(
+    it.each([{ option: 'revokePasskeys' as const }, { option: 'revokeSshKeys' as const }, { option: 'revokeGitTokens' as const }])(
         'should offer the action once $option is selected',
         ({ option }) => {
             component[option].set(true);
@@ -51,7 +51,7 @@ describe('CredentialRevocationSettingsComponent', () => {
 
         component.revokeSelectedCredentials();
 
-        expect(revokeSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: false, sshKeys: true, vcsAccessTokens: false });
+        expect(revokeSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: false, sshKeys: true, gitTokens: false });
     });
 
     it('should clear the selection after a successful revocation', () => {
@@ -60,16 +60,16 @@ describe('CredentialRevocationSettingsComponent', () => {
         const revokedSpy = vi.spyOn(component.credentialsRevoked, 'emit');
         component.revokePasskeys.set(true);
         component.revokeSshKeys.set(true);
-        component.revokeVcsAccessTokens.set(true);
+        component.revokeGitTokens.set(true);
 
         component.revokeSelectedCredentials();
 
         // Leaving the boxes ticked would let a second click fire the same destructive request against nothing.
         expect(component.revokePasskeys()).toBe(false);
         expect(component.revokeSshKeys()).toBe(false);
-        expect(component.revokeVcsAccessTokens()).toBe(false);
+        expect(component.revokeGitTokens()).toBe(false);
         expect(component.isRevoking()).toBe(false);
-        expect(revokedSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: true, vcsAccessTokens: true });
+        expect(revokedSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: true, gitTokens: true });
         expect(successSpy).toHaveBeenCalledWith('artemisApp.userSettings.credentialRevocation.success');
     });
 
@@ -90,7 +90,7 @@ describe('CredentialRevocationSettingsComponent', () => {
         vi.spyOn(credentialRevocationService, 'revokeCredentials').mockReturnValue(throwError(() => error));
         const errorSpy = vi.spyOn(alertService, 'error').mockImplementation(() => undefined!);
         const revokedSpy = vi.spyOn(component.credentialsRevoked, 'emit');
-        component.revokeVcsAccessTokens.set(true);
+        component.revokeGitTokens.set(true);
         const dialogError = firstValueFromNext(component.dialogError$);
 
         component.revokeSelectedCredentials();
@@ -99,7 +99,7 @@ describe('CredentialRevocationSettingsComponent', () => {
         // raw HttpErrorResponse text alongside the translated one below.
         await expect(dialogError).resolves.toBe('');
         // Nothing was revoked, so the user's choice has to survive for them to retry.
-        expect(component.revokeVcsAccessTokens()).toBe(true);
+        expect(component.revokeGitTokens()).toBe(true);
         expect(component.isRevoking()).toBe(false);
         expect(revokedSpy).not.toHaveBeenCalled();
         expect(errorSpy).toHaveBeenCalledExactlyOnceWith('error.http.400');

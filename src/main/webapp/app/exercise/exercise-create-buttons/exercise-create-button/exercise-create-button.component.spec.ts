@@ -36,6 +36,12 @@ describe('ExerciseCreateButtonComponent', () => {
         fixture.detectChanges();
     });
 
+    it('keeps the preparation origin on the new editor history entry', () => {
+        fixture.componentRef.setInput('fromPreparation', true);
+        component.linkToExerciseCreation();
+        expect(router.navigate).toHaveBeenCalledWith(['/course-management', 123, 'modeling-exercises', 'new'], { state: { preparationCourseId: 123 } });
+    });
+
     it.each([ExerciseType.MODELING, ExerciseType.FILE_UPLOAD, ExerciseType.TEXT, ExerciseType.QUIZ])('should link to' + ' exercise creation', (exerciseType: ExerciseType) => {
         fixture.componentRef.setInput('exerciseType', exerciseType);
         vi.spyOn(router, 'navigate');
@@ -46,6 +52,6 @@ describe('ExerciseCreateButtonComponent', () => {
 
         expect(beforeNavigateSpy).toHaveBeenCalledTimes(1);
         expect(modalService.closeAll).toHaveBeenCalledTimes(1);
-        expect(router.navigate).toHaveBeenCalledWith(['/course-management', 123, `${exerciseType}-exercises`, 'new']);
+        expect(router.navigate).toHaveBeenCalledWith(['/course-management', 123, `${exerciseType}-exercises`, 'new'], {});
     });
 });

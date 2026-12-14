@@ -94,7 +94,7 @@ public class ExamSubmissionService {
         Exam exam = exercise.getExerciseGroup().getExam();
         Optional<StudentExamSubmissionGateDTO> optionalSubmissionGate = findSubmissionGateForUser(user, exam, exercise.getId());
         if (optionalSubmissionGate.isEmpty()) {
-            // We check for test exams here for performance issues as this will not be the case for all students who are participating in the exam
+            // We check for practice exams here for performance issues as this will not be the case for all students who are participating in the exam
             // isAllowedToSubmitDuringExam is called everytime an exercise is saved (e.g. auto save every 30 seconds for every student) therefore it is best to limit
             // unnecessary database calls
             if (!isExamTestRunSubmission(exercise, user, exam)) {
@@ -132,7 +132,7 @@ public class ExamSubmissionService {
         // The query returns the newest student exam first.
         List<StudentExamSubmissionGateDTO> submissionGates = studentExamRepository.findSubmissionGatesByUserIdAndExamId(user.getId(), exam.getId(), exerciseId, false);
         if (!exam.getExamMode().isReal()) {
-            // Since multiple student exams for a test exam might exist, find the latest unsubmitted student exam based on the created date
+            // Since multiple student exams for a practice exam might exist, find the latest unsubmitted student exam based on the created date
             return submissionGates.stream().filter(submissionGate -> !submissionGate.isHandedIn()).findFirst();
         }
         // for real exams, there's only one student exam per exam
@@ -184,7 +184,7 @@ public class ExamSubmissionService {
      */
     @Nullable
     public StudentParticipationSubmitTargetDTO preventMultipleSubmissions(Exercise exercise, Submission submission, User user) {
-        // Return immediately if it is not an exam submission or if it is a programming exercise or if it is a test exam exercise
+        // Return immediately if it is not an exam submission or if it is a programming exercise or if it is a practice exam exercise
         if (!exercise.isExamExercise() || exercise instanceof ProgrammingExercise || !exercise.getExam().getExamMode().isReal()) {
             return null;
         }
@@ -227,7 +227,7 @@ public class ExamSubmissionService {
             calculatedEndDate = submissionGate.individualEndDate(examSchedule, withGracePeriod);
         }
         if (calculatedEndDate == null) {
-            // A test exam has no end date before the student started it, because the working time counts from that start. Treat it as not in time
+            // A practice exam has no end date before the student started it, because the working time counts from that start. Treat it as not in time
             // rather than as open-ended.
             return false;
         }

@@ -21,6 +21,11 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 public class UserSshPublicKey extends DomainObject {
 
     /**
+     * The longest public key line, in characters, that the column {@code public_key} holds.
+     */
+    public static final int MAX_PUBLIC_KEY_LENGTH = 1000;
+
+    /**
      * The user who is owner of the public key
      */
     @NonNull
@@ -39,7 +44,7 @@ public class UserSshPublicKey extends DomainObject {
      * The actual full public ssh key of a user used to authenticate git clone and git push operations if available
      */
     @NonNull
-    @Column(name = "public_key")
+    @Column(name = "public_key", length = MAX_PUBLIC_KEY_LENGTH)
     private String publicKey;
 
     /**

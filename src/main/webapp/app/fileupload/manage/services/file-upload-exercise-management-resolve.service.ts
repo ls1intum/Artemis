@@ -1,4 +1,5 @@
 import { exerciseForImportFromFile } from 'app/exercise/import/import-from-file-navigation';
+import { resolveExerciseWithImportDestination } from 'app/exercise/import/resolve-exercise-import-destination';
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { FileUploadExerciseService } from 'app/fileupload/manage/services/file-upload-exercise.service';
@@ -25,14 +26,10 @@ export class FileUploadExerciseManagementResolve implements Resolve<FileUploadEx
      */
     resolve(route: ActivatedRouteSnapshot) {
         if (route.params['exerciseId']) {
-            return (
-                isExamExerciseRoute(route)
-                    ? this.fileUploadExerciseService.findForExam(route.params['exerciseId'])
-                    : this.fileUploadExerciseService.find(route.params['exerciseId'])
-            ).pipe(
-                filter((res) => !!res.body),
-                map((fileUploadExercise: HttpResponse<FileUploadExercise>) => fileUploadExercise.body!),
-            );
+            const source = isExamExerciseRoute(route)
+                ? this.fileUploadExerciseService.findForExam(route.params['exerciseId'])
+                : this.fileUploadExerciseService.find(route.params['exerciseId']);
+            return resolveExerciseWithImportDestination(route, source, this.courseService, this.exerciseGroupService);
         } else if (route.params['courseId']) {
             if (route.params['examId'] && route.params['exerciseGroupId']) {
                 return this.exerciseGroupService.find(route.params['courseId'], route.params['examId'], route.params['exerciseGroupId']).pipe(

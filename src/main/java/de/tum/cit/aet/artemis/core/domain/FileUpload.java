@@ -17,9 +17,6 @@ public class FileUpload extends DomainObject {
     @Column(name = "path", nullable = false)
     private String path;
 
-    @Column(name = "server_file_path", nullable = false)
-    private String serverFilePath;
-
     @Column(name = "filename", nullable = false)
     private String filename;
 
@@ -48,10 +45,9 @@ public class FileUpload extends DomainObject {
     public FileUpload() {
     }
 
-    public FileUpload(String path, String serverFilePath, String filename, Long entityId, FileUploadEntityType entityType) {
+    public FileUpload(String path, String filename, Long entityId, FileUploadEntityType entityType) {
         this.path = path;
         this.filename = filename;
-        this.serverFilePath = serverFilePath;
         this.entityId = entityId;
         this.entityType = entityType;
         this.creationDate = ZonedDateTime.now();
@@ -61,48 +57,16 @@ public class FileUpload extends DomainObject {
         return path;
     }
 
-    public void setPath(String path) {
-        this.path = path;
-    }
-
-    public String getServerFilePath() {
-        return serverFilePath;
-    }
-
-    public void setServerFilePath(String serverFilePath) {
-        this.serverFilePath = serverFilePath;
-    }
-
     public String getFilename() {
         return filename;
-    }
-
-    public void setFilename(String filename) {
-        this.filename = filename;
     }
 
     public Long getEntityId() {
         return entityId;
     }
 
-    public void setEntityId(Long entityId) {
-        this.entityId = entityId;
-    }
-
     public FileUploadEntityType getEntityType() {
         return entityType;
-    }
-
-    public void setEntityType(FileUploadEntityType entityType) {
-        this.entityType = entityType;
-    }
-
-    public ZonedDateTime getCreationDate() {
-        return creationDate;
-    }
-
-    public void setCreationDate(ZonedDateTime createdAt) {
-        this.creationDate = createdAt;
     }
 
     @Override

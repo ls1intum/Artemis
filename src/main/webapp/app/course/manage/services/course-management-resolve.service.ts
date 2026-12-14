@@ -24,3 +24,14 @@ export class CourseManagementResolve implements Resolve<Course> {
         return of(new Course());
     }
 }
+
+/** Reuse the management projection when a parent route has already resolved this course. */
+export function findResolvedManagementCourse(route: ActivatedRouteSnapshot | null, courseId: number): Course | undefined {
+    for (let current = route; current; current = current.parent) {
+        if (current.routeConfig?.resolve?.['course'] === CourseManagementResolve) {
+            const course: Course | undefined = current.data['course'];
+            if (course?.id === courseId) return course;
+        }
+    }
+    return undefined;
+}

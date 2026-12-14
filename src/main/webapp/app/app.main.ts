@@ -25,7 +25,7 @@ bootstrapApplication(AppComponent, appConfig)
         // This is the last-resort handler for a failed application bootstrap. The application is not running, so there is no
         // error handler and the user sees nothing: the console is the channel that surfaces a startup failure to a developer, and the
         // report is the one that reaches an operator. Reporting does not depend on the application, it only needs `fetch`.
-        // eslint-disable-next-line no-console, no-undef -- bootstrap failure handler
+        // eslint-disable-next-line no-console -- bootstrap failure handler
         console.error('Failed to bootstrap the Angular application', err);
         captureException(err, { severity: 'CRITICAL' });
     });

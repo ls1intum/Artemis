@@ -35,8 +35,9 @@ export class FormStatusBarComponent implements AfterViewInit {
         const headlineElement = document.getElementById(id);
         if (!headlineElement) return;
 
-        // In this view the page scrolls inside a dedicated container (not via window scrolling).
-        const scrollContainerElement = document.getElementById('course-body-container');
+        // In this view the page scrolls inside a dedicated container (not via window scrolling): the scroll area of the page,
+        // or the content card of the shell for a page that does not have one.
+        const scrollContainerElement = headlineElement.closest<HTMLElement>('.page-scroll-layout__content') ?? document.getElementById('course-body-container');
         if (!scrollContainerElement) {
             // Fallback for future layout changes where the main scroll container might not exist.
             headlineElement.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' });

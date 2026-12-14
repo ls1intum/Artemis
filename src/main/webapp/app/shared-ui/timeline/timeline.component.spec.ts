@@ -135,6 +135,46 @@ describe('ExerciseTimeline', () => {
         expect(inputOf(0).getAttribute('aria-required')).toBeNull();
     });
 
+    it('keeps collapsed dates in validation and reveals them when an edit invalidates the timeline', () => {
+        const deadline = signal(dayjs('2026-03-20'));
+        const items = [
+            { kind: 'optional', labelStringKey: 'release', date: signal(dayjs('2026-03-01')) },
+            { kind: 'optional', labelStringKey: 'start', date: signal(dayjs('2026-03-10')), collapsed: true },
+            { kind: 'optional', labelStringKey: 'due', date: deadline },
+            { kind: 'optional', labelStringKey: 'assessment', date: signal(undefined), collapsed: true },
+        ];
+        fixture.componentRef.setInput('timelineItems', items);
+        fixture.detectChanges();
+        const rows = () => Array.from(fixture.nativeElement.querySelectorAll('.timeline-item-row')) as HTMLElement[];
+
+        expect(rows()[1].hidden).toBe(true);
+        expect(rows()[2].hidden).toBe(false);
+        expect(component.timelineStatus()).toMatchObject({ valid: true, empty: false });
+
+        deadline.set(dayjs('2026-03-08'));
+        fixture.detectChanges();
+        expect(rows()[1].hidden).toBe(false);
+        expect(component.timelineStatus().valid).toBe(false);
+        deadline.set(dayjs('2026-03-20'));
+        fixture.detectChanges();
+        expect(component.timelineStatus().valid).toBe(true);
+        expect(rows()[1].hidden).toBe(false);
+    });
+
+    it('keeps advanced dates collapsed when typing into a visible date picker', () => {
+        fixture.componentRef.setInput('timelineItems', [
+            { kind: 'optional', labelStringKey: 'release', date: signal(undefined) },
+            { kind: 'optional', labelStringKey: 'start', date: signal(undefined), collapsed: true },
+        ] satisfies TimelineItem[]);
+        fixture.detectChanges();
+
+        typeInto(0, '02.01.2');
+        expect(component.timelineStatus().valid).toBe(false);
+        expect(inputOf(1).closest('[hidden]')).not.toBeNull();
+        typeInto(0, '02.01.2026 12:00');
+        expect(inputOf(1).closest('[hidden]')).not.toBeNull();
+    });
+
     it('should show the bound date and disable the picker of a disabled item', () => {
         const date = dayjs('2026-01-01T11:11:00');
         fixture.componentRef.setInput('timelineItems', [

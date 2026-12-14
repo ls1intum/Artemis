@@ -6,7 +6,9 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { translateValidationReasons } from 'app/exercise/util/exercise-validation.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
-import { faBan, faSave, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { SwitchEditModeButtonComponent } from 'app/programming/manage/update/switch-edit-mode-button/switch-edit-mode-button.component';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
@@ -18,7 +20,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 @Component({
     selector: 'jhi-form-footer',
     templateUrl: 'form-footer.component.html',
-    styleUrls: ['form-footer.component.css'],
     imports: [
         TumAetUiTagComponent,
         SwitchEditModeButtonComponent,

@@ -21,7 +21,7 @@
     <div class="bg-(--module-bg) p-4 pt-1">
         <jhi-code-editor-container
             [participation]="selectedParticipation!"
-            [editable]="!isProblemStatementEditingLocked()"
+            [editable]="isRepositoryEditable(exercise)"
             [buildable]="selectedRepository !== RepositoryType.TESTS"
             [selectedRepository]="selectedRepository"
             [selectedAuxiliaryRepositoryId]="selectedRepository === RepositoryType.AUXILIARY ? selectedRepositoryId : undefined"

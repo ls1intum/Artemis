@@ -30,8 +30,8 @@
         "build:styles": "node build-styles.mjs",
         "build:watch": "pnpm run build:styles -- --development && concurrently --kill-others --names package,styles \"pnpm run build:package:watch\" \"node build-styles.mjs --development --watch\"",
         "check:styles": "node check-styles.mjs",
-        "lint": "eslint .",
-        "lint:fix": "eslint --fix .",
+        "lint": "pnpm --dir ../.. exec oxlint --type-aware packages/tum-aet-ui && pnpm --dir ../.. exec eslint packages/tum-aet-ui",
+        "lint:fix": "pnpm --dir ../.. exec oxlint --type-aware --fix packages/tum-aet-ui && pnpm --dir ../.. exec eslint --fix packages/tum-aet-ui",
         "pack:check": "pnpm run build:styles && ng build tum-aet-ui --configuration pack --no-progress && node check-styles.mjs --package-dir dist-pack && node pack.mjs",
         "stylelint": "stylelint \"{src,.storybook}/**/*.css\" \"{tailwind,tailwind-theme,themes}.css\"",
         "test": "ng test tum-aet-ui --no-watch --no-progress",
@@ -99,11 +99,11 @@
         "./tooltip": "./src/lib/tooltip/index.ts"
     },
     "peerDependencies": {
-        "@angular/aria": "^22.3.0",
-        "@angular/cdk": "^22.3.0",
-        "@angular/common": "^22.3.0",
-        "@angular/core": "^22.3.0",
-        "@angular/forms": "^22.3.0",
+        "@angular/aria": "^22.3.3",
+        "@angular/cdk": "^22.3.3",
+        "@angular/common": "^22.3.3",
+        "@angular/core": "^22.3.3",
+        "@angular/forms": "^22.3.3",
         "@fortawesome/angular-fontawesome": "^5.1.0",
         "@fortawesome/fontawesome-svg-core": "^7.3.1",
         "rxjs": "^7.8.2"

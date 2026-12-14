@@ -26,6 +26,9 @@ public interface LLMTokenUsageRequestRepository extends ArtemisJpaRepository<LLM
      */
     @Modifying
     @Transactional // ok because of delete
-    @Query("DELETE FROM LLMTokenUsageRequest r WHERE r.trace.courseId = :courseId")
+    @Query("""
+            DELETE FROM LLMTokenUsageRequest r
+            WHERE r.trace.courseId = :courseId
+            """)
     void deleteAllByTraceCourseId(@Param("courseId") Long courseId);
 }

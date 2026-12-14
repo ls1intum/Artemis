@@ -7,13 +7,26 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
 import { typeIntoInputNumber } from 'src/test/javascript/spec/helpers/input-number-test-helpers';
 
 @Component({
-    template: `<jhi-points-input inputId="points" name="points" showButtons [step]="0.5" [snapToStep]="snapToStep()" [min]="min" [max]="max" [formControl]="control" />`,
+    template: `<jhi-points-input
+        inputId="points"
+        name="points"
+        showButtons
+        [step]="0.5"
+        [snapToStep]="snapToStep()"
+        [scoreAccuracy]="accuracy()"
+        [previousValue]="previousValue()"
+        [min]="min"
+        [max]="max"
+        [formControl]="control"
+    />`,
     imports: [PointsInputComponent, ReactiveFormsModule],
 })
 class ReactiveHostComponent {
     min: number | undefined = 1;
     max: number | undefined = 100;
     readonly snapToStep = signal(false);
+    readonly accuracy = signal<number | undefined>(undefined);
+    readonly previousValue = signal<number | undefined>(undefined);
     readonly control = new FormControl<number | undefined>(undefined);
 }
 
@@ -69,6 +82,39 @@ describe('PointsInputComponent', () => {
 
             expect(host.control.value).toBe(5.555);
             expect(input().value).toBe('5.555');
+        });
+
+        it.each([
+            { accuracy: 0, typed: '5,1', value: 5.1, valid: false },
+            { accuracy: 0, typed: '5.00', value: 5, valid: true },
+            { accuracy: 2, typed: '5.123', value: 5.123, valid: false },
+            { accuracy: 5, typed: '5.12345', value: 5.12345, valid: true },
+        ])('validates $typed against $accuracy decimal places without losing the input', async ({ accuracy, typed, value, valid }) => {
+            host.accuracy.set(accuracy);
+            await settle();
+            typeIntoInputNumber(input(), typed);
+            await settle();
+
+            expect(host.control.value).toBe(value);
+            expect(host.control.hasError('scorePrecision')).toBe(!valid);
+        });
+
+        it('allows only the stored value to keep its extra precision after the course setting changes', async () => {
+            host.accuracy.set(3);
+            host.control.setValue(5.123);
+            await settle();
+            expect(host.control.valid).toBe(true);
+
+            host.accuracy.set(1);
+            await settle();
+            expect(host.control.hasError('scorePrecision')).toBe(true);
+            host.previousValue.set(5.123);
+            await settle();
+            expect(host.control.valid).toBe(true);
+            expect(input().value).toBe('5.123');
+
+            host.control.setValue(5.124);
+            expect(host.control.hasError('scorePrecision')).toBe(true);
         });
 
         it('should not group the digits', async () => {

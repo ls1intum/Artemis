@@ -49,8 +49,8 @@ export class MockAccountService implements IAccountService {
     getPendingEmailChange = () => of(undefined as PendingEmailChangeDTO | undefined);
     cancelPendingEmailChange = () => of(undefined as void);
     resendPendingEmailChange = () => of({} as PendingEmailChangeDTO);
-    getVcsAccessToken = (participationId: number) => of();
-    createVcsAccessToken = (participationId: number) => of();
+    getStudentGitToken = (participationId: number) => of();
+    createStudentGitToken = (participationId: number) => of();
     getToolToken = () => of();
     setUserAcceptedExternalLLMUsage = (accepted: boolean) => of();
     // Both mirror the real service so specs can observe the cached decision (the Iris chatbot gates its
@@ -61,6 +61,10 @@ export class MockAccountService implements IAccountService {
     setUserLLMSelectionDecision = (accepted: LLMSelectionDecision) => this.applyLLMSelectionDecision(accepted, dayjs());
 
     restoreUserLLMSelectionDecision = (accepted: LLMSelectionDecision | undefined, timestamp: dayjs.Dayjs | undefined) => this.applyLLMSelectionDecision(accepted, timestamp);
+
+    // Reads back whatever the spec has set on `userIdentity`, mirroring the real service reading a fresh value
+    // from the server. A spec that wants to simulate a choice made in another tab sets `userIdentity` beforehand.
+    refreshSelectedLLMUsage = () => of(this.userIdentity()?.selectedLLMUsage);
 
     private applyLLMSelectionDecision = (accepted: LLMSelectionDecision | undefined, timestamp: dayjs.Dayjs | undefined) => {
         this.userIdentity.update((currentUserIdentity) => {

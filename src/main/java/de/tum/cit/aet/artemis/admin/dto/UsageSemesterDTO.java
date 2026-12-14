@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param communication      posts, replies, reactions and published FAQs of these courses
  * @param irisMessages       number of messages users and Iris exchanged in these courses, absent if Iris is not enabled
  * @param tutorialGroups     number of tutorial groups in these courses, absent if tutorial groups are not enabled
- * @param exams              number of real exams in these courses (no test exams and no exams whose title starts with "test" or "mock"), absent if exams are not enabled
+ * @param exams              number of real exams in these courses (no practice exams and no exams whose title starts with "test" or "mock"), absent if exams are not enabled
  * @param examRegistrations  registrations of students for these exams, not unique: a student registered for several exams is counted once per exam, absent if exams are not enabled
  * @param examParticipations started exams of students in these exams, not unique: a student who took several exams is counted once per exam, absent if exams are not enabled
  * @param competencies       number of competencies in these courses, without prerequisites, absent if the atlas module is not enabled

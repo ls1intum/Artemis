@@ -28,14 +28,14 @@ class UserAccountLocalVCIntegrationTest extends AbstractSpringIntegrationLocalCI
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getAndCreateParticipationVcsAccessTokenByUser() throws Exception {
-        userTestService.getAndCreateParticipationVcsAccessToken();
+    void getAndCreateStudentGitTokenByUser() throws Exception {
+        userTestService.getAndCreateStudentGitToken();
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getParticipationVcsAccessTokenByUserForTeamExercise() throws Exception {
-        userTestService.getAndCreateParticipationVcsAccessTokenForTeamExercise();
+    void getStudentGitTokenByUserForTeamExercise() throws Exception {
+        userTestService.getAndCreateStudentGitTokenForTeamExercise();
     }
 
     @Test

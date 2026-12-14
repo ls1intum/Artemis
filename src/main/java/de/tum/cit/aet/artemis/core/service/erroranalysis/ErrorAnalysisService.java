@@ -1,7 +1,7 @@
 package de.tum.cit.aet.artemis.core.service.erroranalysis;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static de.tum.cit.aet.artemis.core.service.erroranalysis.ErrorAnalysisBuffer.MAX_GROUPS;
+import static de.tum.cit.aet.artemis.core.service.erroranalysis.ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION;
 import static de.tum.cit.aet.artemis.core.service.erroranalysis.ErrorAnalysisBuffer.MILLIS_PER_HOUR;
 import static de.tum.cit.aet.artemis.core.service.erroranalysis.ErrorAnalysisBuffer.RETENTION;
 
@@ -44,9 +44,9 @@ import de.tum.cit.aet.artemis.core.service.erroranalysis.ErrorAnalysisBuffer.Pen
  * nodes, and a query adds what its own node has not handed over yet. Nothing is stored in the database.
  * <p>
  * The counts are per hour, which is as precise as the shortest time span needs. The two maps are bounded: at most
- * {@link ErrorAnalysisBuffer#MAX_GROUPS} groups, and an entry expires {@link ErrorAnalysisBuffer#RETENTION} after the last time
- * it was written. How long the data survives a restart depends on the provider: Hazelcast discards it when the whole cluster
- * stops, Redis keeps it. Only core nodes flush, so the errors of a build agent are not counted.
+ * {@link ErrorAnalysisBuffer#MAX_GROUPS_PER_LOCATION} groups of the server and as many of the clients, and an entry expires
+ * {@link ErrorAnalysisBuffer#RETENTION} after the last time it was written. The local provider loses its data on restart. A separate Redis instance retains it. Only core nodes
+ * flush, so the errors of a build agent are not counted.
  * <p>
  * Several nodes write the same entries, so every write is additive or a merge, and it is retried if another node wrote first.
  * <p>
@@ -257,7 +257,7 @@ public class ErrorAnalysisService {
             ErrorGroupState current = groups.get(key);
             if (current == null) {
                 if (groups.putIfAbsent(key, incoming, ENTRY_TIME_TO_LIVE) == null) {
-                    return keepWithinLimit(key);
+                    return keepWithinLimit(key, incoming.location());
                 }
                 continue;
             }
@@ -271,26 +271,29 @@ public class ErrorAnalysisService {
     }
 
     /**
-     * Forgets groups while the cluster keeps more than it may, after a group was added.
+     * Forgets groups while the cluster keeps more groups of a location than it may, after a group of that location was added.
      * <p>
      * The limit is enforced after the insertion and not before it, because nodes that add a group at the same time cannot agree on who
      * takes the last place, and a check before the insertion would let each of them take it. Every node that adds a group trims
-     * afterwards, so the cluster is back at the limit as soon as the last of them is done.
+     * afterwards, so the location is back at the limit as soon as the last of them is done.
      * <p>
-     * The group seen longest ago among those that a client reported is forgotten first, so that a client, which reports without signing in,
-     * cannot push the errors of the server out. The group of a client is therefore the one that goes if there is no other group of a client.
-     * The counts of a forgotten group are removed with it, so what is stored stays bounded by the number of groups.
+     * Only groups of the same location are forgotten, the one seen longest ago first. The errors of the server and the errors that clients
+     * report have places of their own: a client, which reports without signing in, cannot push the errors of the server out, and the many
+     * different warnings of the server cannot push the errors of the clients out. The counts of a forgotten group are removed with it, so
+     * what is stored stays bounded by the number of groups.
      *
-     * @param key the key of the group that was just added
+     * @param key      the key of the group that was just added
+     * @param location the location of the group that was just added
      * @return whether the group is still there
      */
-    private boolean keepWithinLimit(String key) {
+    private boolean keepWithinLimit(String key, ErrorLocation location) {
         // only a removal that another node did first counts as an attempt, a removal that worked is progress
         int lost = 0;
         boolean kept = true;
-        while (lost < MAX_ATTEMPTS && groups.size() > MAX_GROUPS) {
+        // no location can have more groups than it may keep while all groups together are not more than that, which saves reading them all
+        while (lost < MAX_ATTEMPTS && groups.size() > MAX_GROUPS_PER_LOCATION) {
             Map<String, ErrorGroupState> existing = groups.getMapCopy();
-            Optional<Map.Entry<String, ErrorGroupState>> victim = ErrorAnalysisBuffer.chooseGroupToForget(existing.entrySet(), entry -> entry.getValue().location(),
+            Optional<Map.Entry<String, ErrorGroupState>> victim = ErrorAnalysisBuffer.chooseGroupToForget(existing.entrySet(), location, entry -> entry.getValue().location(),
                     entry -> entry.getValue().lastSeenMillis());
             if (victim.isEmpty()) {
                 break;

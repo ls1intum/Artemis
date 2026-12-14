@@ -26,14 +26,14 @@ public class TextFeedbackApi extends AbstractTextApi {
     }
 
     /**
-     * Triggers automatic Athena feedback for a text exercise submission inside a test exam. Soft-skips instead of
+     * Triggers automatic Athena feedback for a text exercise submission inside a practice exam. Soft-skips instead of
      * throwing when Athena is unavailable, the submission is empty or already has an Athena result.
      *
      * @param participation the student participation associated with the text exercise
      * @param textExercise  the text exercise
      * @param submission    the submission that was validated as eligible for feedback
      */
-    public void generateAutomaticFeedbackForTestExamAsync(StudentParticipation participation, TextExercise textExercise, Submission submission) {
-        feedbackService.generateAutomaticFeedbackForTestExamAsync(participation, textExercise, submission);
+    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, TextExercise textExercise, Submission submission) {
+        feedbackService.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
     }
 }

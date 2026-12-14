@@ -33,7 +33,7 @@ describe('ExamModePickerComponent', () => {
         fixture.componentRef.setInput('exam', exam);
         fixture.componentRef.setInput('disableInput', true);
         fixture.detectChanges();
-        component.setExamMode(ExamMode.TEST);
+        component.setExamMode(ExamMode.PRACTICE);
         expect(component.exam()).toEqual(examCopy);
     });
 
@@ -41,8 +41,8 @@ describe('ExamModePickerComponent', () => {
         fixture.componentRef.setInput('exam', exam);
         fixture.componentRef.setInput('disableInput', false);
         fixture.detectChanges();
-        component.setExamMode(ExamMode.TEST);
-        expect(component.exam().examMode).toBe(ExamMode.TEST);
+        component.setExamMode(ExamMode.PRACTICE);
+        expect(component.exam().examMode).toBe(ExamMode.PRACTICE);
         expect(component.exam().numberOfCorrectionRoundsInExam).toBe(0);
     });
 
@@ -55,12 +55,12 @@ describe('ExamModePickerComponent', () => {
         expect(component.exam().numberOfCorrectionRoundsInExam).toBe(1);
     });
 
-    it('should set exam mode TEST_WITH_SUPERVISED_SESSION', () => {
+    it('should set exam mode PRACTICE_WITH_SUPERVISED_SESSION', () => {
         fixture.componentRef.setInput('exam', exam);
         fixture.componentRef.setInput('disableInput', false);
         fixture.detectChanges();
-        component.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
-        expect(component.exam().examMode).toBe(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        component.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        expect(component.exam().examMode).toBe(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         expect(component.exam().numberOfCorrectionRoundsInExam).toBe(0);
     });
 
@@ -72,39 +72,39 @@ describe('ExamModePickerComponent', () => {
 
         fixture.nativeElement.querySelector('[data-testid="test-mode"]').click();
         fixture.detectChanges();
-        expect(component.exam().examMode).toBe(ExamMode.TEST);
+        expect(component.exam().examMode).toBe(ExamMode.PRACTICE);
         expect(fixture.nativeElement.querySelector('[data-testid="supervised-session-option"]')).not.toBeNull();
     });
 
     it('should switch between practice exam and practice exam with supervised session', () => {
-        fixture.componentRef.setInput('exam', { id: 2, examMode: ExamMode.TEST });
+        fixture.componentRef.setInput('exam', { id: 2, examMode: ExamMode.PRACTICE });
         fixture.componentRef.setInput('disableInput', false);
         const emitSpy = vi.spyOn(component.examModeChanged, 'emit');
         fixture.detectChanges();
         expect(component.hasSupervisedSession()).toBe(false);
 
         component.setSupervisedSession(true);
-        expect(component.exam().examMode).toBe(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        expect(component.exam().examMode).toBe(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         expect(component.hasSupervisedSession()).toBe(true);
 
         component.setSupervisedSession(false);
-        expect(component.exam().examMode).toBe(ExamMode.TEST);
+        expect(component.exam().examMode).toBe(ExamMode.PRACTICE);
         expect(emitSpy).toHaveBeenCalledTimes(2);
     });
 
     it('should keep the supervised session when the practice exam is selected again', () => {
-        fixture.componentRef.setInput('exam', { id: 2, examMode: ExamMode.TEST_WITH_SUPERVISED_SESSION });
+        fixture.componentRef.setInput('exam', { id: 2, examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION });
         fixture.componentRef.setInput('disableInput', false);
         fixture.detectChanges();
         component.selectPracticeExam();
-        expect(component.exam().examMode).toBe(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        expect(component.exam().examMode).toBe(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
     });
 
     it('should not change the supervised session when the input is disabled', () => {
-        fixture.componentRef.setInput('exam', { id: 2, examMode: ExamMode.TEST });
+        fixture.componentRef.setInput('exam', { id: 2, examMode: ExamMode.PRACTICE });
         fixture.componentRef.setInput('disableInput', true);
         fixture.detectChanges();
         component.setSupervisedSession(true);
-        expect(component.exam().examMode).toBe(ExamMode.TEST);
+        expect(component.exam().examMode).toBe(ExamMode.PRACTICE);
     });
 });

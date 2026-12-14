@@ -2,7 +2,7 @@
     "name": "guidelines",
     "version": "0.0.0",
     "private": true,
-    "packageManager": "pnpm@12.18.0",
+    "packageManager": "pnpm@12.29.0",
     "scripts": {
         "build": "docusaurus build",
         "clear": "docusaurus clear",
@@ -43,12 +43,12 @@
         "@eslint/js": "10.0.1",
         "@types/mdast": "4.0.4",
         "@types/prop-types": "15.7.15",
-        "@types/react": "19.3.0",
-        "@typescript-eslint/eslint-plugin": "8.72.2",
-        "@typescript-eslint/parser": "8.72.2",
-        "baseline-browser-mapping": "2.11.37",
-        "eslint": "10.14.0",
-        "prettier": "3.10.1",
+        "@types/react": "19.3.3",
+        "@typescript-eslint/eslint-plugin": "8.75.0",
+        "@typescript-eslint/parser": "8.75.0",
+        "baseline-browser-mapping": "2.11.44",
+        "eslint": "10.16.0",
+        "prettier": "3.10.2",
         "typescript": "6.0.3"
     },
     "browserslist": {

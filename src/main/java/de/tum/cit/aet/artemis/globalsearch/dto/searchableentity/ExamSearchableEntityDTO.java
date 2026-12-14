@@ -17,7 +17,7 @@ import de.tum.cit.aet.artemis.globalsearch.dto.WeaviateDateUtil;
  * short or empty.
  */
 public record ExamSearchableEntityDTO(Long examId, Long courseId, String examTitle, String description, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate,
-        boolean isTestExam) {
+        boolean isPracticeExam) {
 
     /**
      * Extracts all required data from an {@link Exam} entity.
@@ -59,7 +59,7 @@ public record ExamSearchableEntityDTO(Long examId, Long courseId, String examTit
         properties.put(SearchableEntitySchema.Properties.ENTITY_ID, examId);
         properties.put(SearchableEntitySchema.Properties.COURSE_ID, courseId);
         properties.put(SearchableEntitySchema.Properties.TITLE, examTitle);
-        properties.put(SearchableEntitySchema.Properties.TEST_EXAM, isTestExam);
+        properties.put(SearchableEntitySchema.Properties.TEST_EXAM, isPracticeExam);
         if (description != null) {
             properties.put(SearchableEntitySchema.Properties.DESCRIPTION, description);
         }

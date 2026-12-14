@@ -73,11 +73,9 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.GlobalNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.UserCourseNotificationStatusService;
-import de.tum.cit.aet.artemis.programming.domain.ParticipationVCSAccessToken;
 
 /**
  * Service class for managing users.
@@ -120,8 +118,6 @@ public class UserService {
 
     private final Optional<ScienceEventApi> scienceEventApi;
 
-    private final ParticipationVcsAccessTokenService participationVCSAccessTokenService;
-
     private final Optional<LearnerProfileApi> learnerProfileApi;
 
     private final SavedPostRepository savedPostRepository;
@@ -141,10 +137,10 @@ public class UserService {
     public UserService(UserCreationService userCreationService, UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository,
             AuthorityRepository authorityRepository, Optional<LdapUserService> ldapUserService, PasswordService passwordService,
             InstanceMessageSendService instanceMessageSendService, FileService fileService, Optional<ScienceEventApi> scienceEventApi,
-            ParticipationVcsAccessTokenService participationVCSAccessTokenService, Optional<LearnerProfileApi> learnerProfileApi, SavedPostRepository savedPostRepository,
-            AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,
-            CourseNotificationSettingService courseNotificationSettingService, UserCourseNotificationStatusService userCourseNotificationStatusService,
-            GlobalNotificationSettingService globalNotificationSettingService, UserRecoveryKeyService userRecoveryKeyService, UserActivityService userActivityService) {
+            Optional<LearnerProfileApi> learnerProfileApi, SavedPostRepository savedPostRepository, AccountCredentialRevocationService accountCredentialRevocationService,
+            AccountSecurityNotificationService accountSecurityNotificationService, CourseNotificationSettingService courseNotificationSettingService,
+            UserCourseNotificationStatusService userCourseNotificationStatusService, GlobalNotificationSettingService globalNotificationSettingService,
+            UserRecoveryKeyService userRecoveryKeyService, UserActivityService userActivityService) {
         this.userCreationService = userCreationService;
         this.userRecoveryKeyService = userRecoveryKeyService;
         this.userActivityService = userActivityService;
@@ -156,7 +152,6 @@ public class UserService {
         this.instanceMessageSendService = instanceMessageSendService;
         this.fileService = fileService;
         this.scienceEventApi = scienceEventApi;
-        this.participationVCSAccessTokenService = participationVCSAccessTokenService;
         this.learnerProfileApi = learnerProfileApi;
         this.savedPostRepository = savedPostRepository;
         this.accountCredentialRevocationService = accountCredentialRevocationService;
@@ -748,9 +743,9 @@ public class UserService {
     }
 
     /**
-     * Batch variant of {@link #addUserToCourse(User, Course, CourseRole)} for bulk enrollment (CSV import, bulk exam
-     * registration). Replaces one existsBy query + insert (+ authority rebuild) per user with a single batch
-     * existence check, a single batch insert, and — if {@code role != STUDENT} — a single batch authority rebuild.
+     * Batch variant of {@link #addUserToCourse(User, Course, CourseRole)} for CSV imports and bulk exam registration.
+     * Checks existing roles in one query and inserts the remaining enrollments together. If another import enrolled some
+     * of the same users, only the missing enrollments are retried.
      *
      * @param users  the users to add; users who already hold the role in the course are skipped
      * @param course the course to add the users to
@@ -768,10 +763,21 @@ public class UserService {
         // with the same composite key (user, course, role), which would fail the whole bulk enrollment.
         Set<Long> seenIds = new HashSet<>();
         List<User> newlyEnrolled = users.stream().filter(user -> !alreadyEnrolledIds.contains(user.getId())).filter(user -> seenIds.add(user.getId())).toList();
-        if (newlyEnrolled.isEmpty()) {
-            return;
+        while (!newlyEnrolled.isEmpty()) {
+            try {
+                userCourseRoleRepository.saveAll(newlyEnrolled.stream().map(user -> new UserCourseRole(user, course, role)).toList());
+                return;
+            }
+            catch (DataIntegrityViolationException e) {
+                // The batch rolled back. Retry only the users still missing after the concurrent enrollment.
+                var pendingIds = newlyEnrolled.stream().map(User::getId).toList();
+                Set<Long> concurrentEnrollments = userCourseRoleRepository.findUserIdsByCourse_IdAndRoleAndUser_IdIn(course.getId(), role, pendingIds);
+                if (concurrentEnrollments.isEmpty()) {
+                    throw e;
+                }
+                newlyEnrolled = newlyEnrolled.stream().filter(user -> !concurrentEnrollments.contains(user.getId())).toList();
+            }
         }
-        userCourseRoleRepository.saveAll(newlyEnrolled.stream().map(user -> new UserCourseRole(user, course, role)).toList());
     }
 
     /**
@@ -884,25 +890,4 @@ public class UserService {
         return notFoundUsers;
     }
 
-    /**
-     * Get the vcs access token associated with a user and a participation
-     *
-     * @param user            the user associated with the vcs access token
-     * @param participationId the participation's participationId associated with the vcs access token
-     * @return the users participation vcs access token, or throws an exception if it does not exist
-     */
-    public ParticipationVCSAccessToken getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(User user, Long participationId) {
-        return participationVCSAccessTokenService.findByUserAndParticipationIdOrElseThrow(user, participationId);
-    }
-
-    /**
-     * Create a vcs access token associated with a user and a participation, and return it
-     *
-     * @param user            the user associated with the vcs access token
-     * @param participationId the participation's participationId associated with the vcs access token
-     * @return the users newly created participation vcs access token, or throws an exception if it already existed
-     */
-    public ParticipationVCSAccessToken createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(User user, Long participationId) {
-        return participationVCSAccessTokenService.createVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId);
-    }
 }

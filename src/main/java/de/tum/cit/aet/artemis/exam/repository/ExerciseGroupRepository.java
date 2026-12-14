@@ -163,7 +163,7 @@ public interface ExerciseGroupRepository extends ArtemisJpaRepository<ExerciseGr
                     WHERE eg.id = :exerciseGroupId
                 )
             WHERE e.id = :exerciseId
-                  AND NOT EXISTS (
+                AND NOT EXISTS (
                       SELECT 1
                       FROM StudentExam se
                       WHERE se.exam.id = :examId

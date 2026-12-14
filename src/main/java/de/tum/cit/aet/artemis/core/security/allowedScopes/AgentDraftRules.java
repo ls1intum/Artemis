@@ -10,7 +10,7 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 
 /**
- * The rules that keep content created or changed with a personal access token a draft until a person publishes it.
+ * The rules that keep content created or changed with an agent token a draft until a person publishes it.
  * <p>
  * Students see an exercise or lecture unit once its release date is null or has passed, so a draft is one whose release date is
  * in the future. All rules apply only to requests authenticated with a token; a request from the web interface is never
@@ -26,12 +26,12 @@ public final class AgentDraftRules {
     }
 
     /**
-     * Whether the current request is authenticated with a personal access token.
+     * Whether the current request is authenticated with an agent token.
      *
      * @return true for a token request
      */
     public static boolean isTokenRequest() {
-        return SecurityContextHolder.getContext().getAuthentication() instanceof PersonalAccessTokenAuthentication;
+        return SecurityContextHolder.getContext().getAuthentication() instanceof AgentTokenAuthentication;
     }
 
     /**
@@ -43,7 +43,7 @@ public final class AgentDraftRules {
      */
     public static void rejectExamExercise(boolean isExamExercise) {
         if (isTokenRequest() && isExamExercise) {
-            throw new AccessForbiddenException("Exam exercises cannot be accessed with a personal access token.");
+            throw new AccessForbiddenException("Exam exercises cannot be accessed with an agent token.");
         }
     }
 
@@ -58,7 +58,7 @@ public final class AgentDraftRules {
     public static void requireDraftDatesForCreate(@Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime startDate) {
         if (isTokenRequest() && !isDraft(releaseDate, startDate)) {
             throw new BadRequestAlertException(
-                    "Content created with a personal access token must be a draft: set releaseDate to a time in the future (and startDate, if you set one, after it). "
+                    "Content created with an agent token must be a draft: set releaseDate to a time in the future (and startDate, if you set one, after it). "
                             + "Publish it in the Artemis web interface when it is ready.",
                     ENTITY_NAME, "releaseDateMustBeInTheFuture");
         }

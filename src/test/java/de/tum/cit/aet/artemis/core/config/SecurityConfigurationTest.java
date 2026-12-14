@@ -12,6 +12,7 @@ import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.filter.CorsFilter;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.artemis.core.service.PasskeyTokenRenewalService;
 import de.tum.cit.aet.artemis.lti.config.CustomLti13Configurer;
 import de.tum.cit.aet.artemis.lti.config.CustomLti13Configurer.PlatformOrigins;
 
+@Isolated("Captures security-header warnings while Spring startup can suppress JVM-wide logging")
 class SecurityConfigurationTest {
 
     /** The shipped default of artemis.user-management.max-session-lifetime-in-seconds, thirty days. */
@@ -158,13 +161,15 @@ class SecurityConfigurationTest {
     @Test
     void currentContentSecurityPolicy_isBuiltOnlyWhenItsInputChanges() {
         CustomLti13Configurer configurer = mock(CustomLti13Configurer.class);
-        Set<String> origins = Set.of("https://moodle.example.org; script-src *");
-        when(configurer.getPlatformOrigins()).thenReturn(new PlatformOrigins(origins, true));
+        String invalidOrigin = "https://moodle.example.org; script-src *";
+        when(configurer.getPlatformOrigins()).thenReturn(new PlatformOrigins(Set.of(invalidOrigin), true));
         when(moduleFeatureService.isLtiEnabled()).thenReturn(true);
         ReflectionTestUtils.setField(securityConfiguration, "customLti13Configurer", Optional.of(configurer));
         Logger logger = (Logger) LoggerFactory.getLogger(SecurityConfiguration.class);
+        Level previousLevel = logger.getLevel();
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
+        logger.setLevel(Level.WARN);
         logger.addAppender(appender);
         try {
             String first = securityConfiguration.currentContentSecurityPolicy();
@@ -173,8 +178,10 @@ class SecurityConfigurationTest {
 
             assertThat(second).isSameAs(first);
             assertThat(third).isSameAs(first);
-            // the origin that cannot be used is reported once, not once per response
-            assertThat(appender.list).hasSize(1);
+            assertThat(appender.list).singleElement().satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.WARN);
+                assertThat(event.getFormattedMessage()).contains(invalidOrigin);
+            });
 
             when(configurer.getPlatformOrigins()).thenReturn(new PlatformOrigins(Set.of("https://moodle.example.org"), true));
 
@@ -183,6 +190,8 @@ class SecurityConfigurationTest {
         }
         finally {
             logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            appender.stop();
         }
     }
 

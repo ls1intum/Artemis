@@ -11,6 +11,6 @@ pluginManagement {
     }
 }
 // %maven-central-mirror-stop%
-rootProject.name = '${exerciseNamePomXml}-Tests'
+rootProject.name = 'artemis-grading'
 // includeBuild('/path/to/repository-solution')
 // includeBuild('/path/to/repository-exercise')
