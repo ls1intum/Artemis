@@ -1711,6 +1711,29 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetDragAndDropPicturesOfExamQuizAfterTheEndWithoutHandInUntilSummaryIsPublished() throws Exception {
+        var dndQuestion = createExamDragAndDropQuestion(ZonedDateTime.now().minusHours(3), ZonedDateTime.now().minusHours(1));
+        var exam = dndQuestion.getExercise().getExerciseGroup().getExam();
+        exam.setExamSummaryPublicationDate(ZonedDateTime.now().plusDays(1));
+        exam.setPublishResultsDate(ZonedDateTime.now().plusDays(1));
+        examTestRepository.save(exam);
+        // the attempt was not handed in, but its working time is over
+        var studentExam = addStudentExamWithExercise(dndQuestion);
+        long userId = studentExam.getUser().getId();
+        var courseIds = List.of(exam.getCourse().getId());
+
+        request.get(examBackgroundUrl(dndQuestion), HttpStatus.FORBIDDEN, byte[].class);
+        assertThat(studentExamTestRepository.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, courseIds, ZonedDateTime.now()))
+                .doesNotContain(dndQuestion.getExercise().getId());
+
+        exam.setExamSummaryPublicationDate(ZonedDateTime.now().minusMinutes(1));
+        examTestRepository.save(exam);
+        assertThat(request.get(examBackgroundUrl(dndQuestion), HttpStatus.OK, byte[].class)).isNotEmpty();
+        assertThat(studentExamTestRepository.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, courseIds, ZonedDateTime.now())).contains(dndQuestion.getExercise().getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetDragAndDropPicturesOfExamQuizWithUnsetTestRunFlag() throws Exception {
         var dndQuestion = createExamDragAndDropQuestion(ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(2));
         var studentExam = examUtilService.addStudentExamWithUser(dndQuestion.getExercise().getExerciseGroup().getExam(), TEST_PREFIX + "student1");

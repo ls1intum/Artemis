@@ -337,6 +337,30 @@ public class ExerciseDateService {
     }
 
     /**
+     * Decides whether the feedback of tests that are shown after the due date is still hidden from the owner of a participation in a course exercise: until the own due date
+     * has passed, and for automatic results until the latest individual due date of all students has passed, so that no one gains an unfair advantage.
+     *
+     * @param participation  the participation of the course exercise the feedback belongs to
+     * @param assessmentType the assessment type of the result the feedback belongs to
+     * @return true if the feedback of tests shown after the due date has to be withheld
+     */
+    public boolean isAfterDueDateFeedbackHidden(ParticipationInterface participation, AssessmentType assessmentType) {
+        return isBeforeDueDate(participation) || AssessmentType.AUTOMATIC == assessmentType && isBeforeLatestDueDate(participation.getExercise());
+    }
+
+    /**
+     * Decides whether the feedback that is not automatic, i.e. the feedback of an assessor, is still hidden from the owner of a result: for a result with a manual part
+     * until the assessment due date has passed.
+     *
+     * @param exercise       the exercise the result belongs to
+     * @param assessmentType the assessment type of the result
+     * @return true if the feedback that is not automatic has to be withheld
+     */
+    public static boolean isAssessorFeedbackHidden(Exercise exercise, AssessmentType assessmentType) {
+        return assessmentType != null && assessmentType != AssessmentType.AUTOMATIC && !isAfterAssessmentDueDate(exercise);
+    }
+
+    /**
      * Checks if the exercise has started.
      *
      * @param exercise The programming exercise.
