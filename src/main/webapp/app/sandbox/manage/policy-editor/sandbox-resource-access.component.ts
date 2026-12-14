@@ -56,7 +56,7 @@ interface GrantedTag {
 @Component({
     selector: 'jhi-sandbox-resource-access',
     templateUrl: './sandbox-resource-access.component.html',
-    styleUrl: './sandbox-policy-editor.scss',
+    styleUrl: './sandbox-policy-editor.css',
     imports: [
         TumAetUiTabsComponent,
         TumAetUiTabListComponent,
