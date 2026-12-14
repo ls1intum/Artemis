@@ -14,7 +14,7 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { RepositoryAuthenticationMethod } from './code-button.component';
+import { RepositoryAuthenticationMethod } from './repository-authentication-method.model';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { CdkCopyToClipboard } from '@angular/cdk/clipboard';
 import { DomSanitizer } from '@angular/platform-browser';

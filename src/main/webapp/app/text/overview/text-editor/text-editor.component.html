@@ -37,7 +37,11 @@
                                 <tumaet-ui-tag submissionPanelMeta severity="info" data-testid="character-count">
                                     <span jhiTranslate="artemisApp.textExercise.characterCount" [translateValues]="{ count: characterCount }"></span>
                                 </tumaet-ui-tag>
-                                <jhi-text-result [result]="result()" [course]="course()" />
+                                <!-- AI feedback is a suggestion, not an assessment. Hidden rather than conditional, so the tag is projected into the meta slot. -->
+                                <tumaet-ui-tag submissionPanelMeta severity="warn" class="uppercase" data-testid="preliminary-feedback" [hidden]="!isAutomaticResult">
+                                    <span jhiTranslate="artemisApp.result.preliminary"></span>
+                                </tumaet-ui-tag>
+                                <jhi-text-result [result]="displayedResult()" [course]="course()" />
                                 <!-- In a course the general feedback sits in the panel below the submission; an exam summary is one long page. -->
                                 @if (!showsGeneralFeedbackPanel) {
                                     <jhi-general-feedback [feedbacks]="unreferencedFeedback" [course]="course()" [separated]="true" />
@@ -67,7 +71,7 @@
                                     <span jhiTranslate="artemisApp.textExercise.characterCount" [translateValues]="{ count: characterCount }"></span>
                                 </tumaet-ui-tag>
                                 <!-- Hidden rather than conditional: a conditional tag would not be projected into the meta slot of the panel -->
-                                <tumaet-ui-tag submissionPanelMeta severity="warn" data-testid="assessment-pending" [hidden]="isEditing">
+                                <tumaet-ui-tag submissionPanelMeta severity="warn" data-testid="assessment-pending" [hidden]="isEditing || isAthenaResultWithoutFeedback">
                                     <span jhiTranslate="artemisApp.textExercise.assessmentPending"></span>
                                 </tumaet-ui-tag>
                                 @if (isEditing) {
@@ -96,6 +100,10 @@
                                 } @else {
                                     <!-- The latest submission, not the one the latest result belongs to: that may be an older one -->
                                     <div class="text-editor-locked-text" data-testid="text-locked-submission">{{ answer() }}</div>
+                                    <!-- AI feedback without comments is complete, so it is not shown as pending -->
+                                    @if (isAthenaResultWithoutFeedback) {
+                                        <i class="block mt-2" data-testid="athena-result-without-feedback" jhiTranslate="artemisApp.textExercise.athenaResultWithoutFeedback"></i>
+                                    }
                                 }
                             </jhi-assessment-submission-panel>
                         }
