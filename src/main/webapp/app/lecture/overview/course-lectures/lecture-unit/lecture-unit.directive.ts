@@ -3,6 +3,7 @@ import { computed, input, output } from '@angular/core';
 import { Directive } from '@angular/core';
 import { LectureUnitCompletionEvent } from 'app/lecture/overview/course-lectures/details/course-lecture-details.component';
 import { LectureDeepLink } from 'app/lecture/overview/course-lectures/lecture-deep-link.model';
+import type { LectureUnitCardVariant } from 'app/lecture/overview/course-lectures/lecture-unit/lecture-unit.component';
 
 @Directive()
 export class LectureUnitDirective<T extends LectureUnit> {
@@ -19,6 +20,10 @@ export class LectureUnitDirective<T extends LectureUnit> {
     readonly onCollapse = output<boolean>();
 
     isPresentationMode = input<boolean>(false);
+    /** Weight of the link to a competency, shown as relevance arrows on the competency page; undefined hides them */
+    readonly relevanceWeight = input<number | undefined>(undefined);
+    /** Layout of the unit card; 'competency' on the student competency page */
+    readonly variant = input<LectureUnitCardVariant>('default');
 
     toggleCompletion(completed: boolean) {
         this.onCompletion.emit({ lectureUnit: this.lectureUnit(), completed: completed });

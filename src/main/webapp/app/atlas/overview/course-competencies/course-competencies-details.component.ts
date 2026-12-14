@@ -1,7 +1,8 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
-import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
+import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import dayjs from 'dayjs/esm';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -10,6 +11,7 @@ import {
     CompetencyLectureUnitLink,
     CompetencyProgress,
     ConfidenceReason,
+    CourseCompetencyType,
     MEDIUM_COMPETENCY_LINK_WEIGHT,
     getConfidence,
     getIcon,
@@ -24,6 +26,7 @@ import { LectureUnitCompletionEvent } from 'app/lecture/overview/course-lectures
 import { LectureUnitService } from 'app/lecture/manage/lecture-units/services/lecture-unit.service';
 import { ExerciseUnit } from 'app/lecture/shared/entities/lecture-unit/exerciseUnit.model';
 import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
 import { Subscription, combineLatest } from 'rxjs';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -35,11 +38,11 @@ import { AttachmentVideoUnitComponent } from 'app/lecture/overview/course-lectur
 import { TextUnitComponent } from 'app/lecture/overview/course-lectures/text-unit/text-unit.component';
 import { OnlineUnitComponent } from 'app/lecture/overview/course-lectures/online-unit/online-unit.component';
 import { CompetencyRingsComponent } from 'app/atlas/shared/competency-rings/competency-rings.component';
-import { SidePanelComponent } from 'app/shared-ui/side-panel/side-panel.component';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
+import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { FireworksComponent } from 'app/atlas/overview/fireworks/fireworks.component';
 import { ScienceEventType } from 'app/foundation/science/science.model';
 import { ScienceService } from 'app/foundation/science/science.service';
@@ -55,18 +58,19 @@ import { cloneWith, hydrate } from 'app/foundation/util/deep-clone.util';
         TumAetUiButtonDirective,
         TumAetUiProgressSpinnerComponent,
         TumAetUiTagComponent,
-        TumAetUiTooltipDirective,
+        TumAetUiProgressBarComponent,
+        TumAetUiEmptyStateComponent,
         RouterLink,
         ExerciseUnitComponent,
         AttachmentVideoUnitComponent,
         TextUnitComponent,
         OnlineUnitComponent,
         CompetencyRingsComponent,
-        SidePanelComponent,
         HelpIconComponent,
         ArtemisTranslatePipe,
         ArtemisTimeAgoPipe,
         MarkdownDirective,
+        CourseTitleBarActionsDirective,
     ],
 })
 export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
@@ -87,9 +91,11 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
     paramsSubscription?: Subscription;
 
     readonly LectureUnitType = LectureUnitType;
+    readonly CourseCompetencyType = CourseCompetencyType;
     protected readonly ConfidenceReason = ConfidenceReason;
 
     faPencilAlt = faPencilAlt;
+    faBookOpen = faBookOpen;
     getIcon = getIcon;
 
     ngOnInit(): void {
@@ -147,14 +153,15 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
                     const exerciseUnit = new ExerciseUnit();
                     exerciseUnit.id = exerciseLink.exercise?.id;
                     exerciseUnit.exercise = exerciseLink.exercise;
-                    return new CompetencyLectureUnitLink(competency, exerciseUnit, MEDIUM_COMPETENCY_LINK_WEIGHT);
+                    // Keep the weight the instructor set, so the relevance arrows show the real relevance of the exercise
+                    return new CompetencyLectureUnitLink(competency, exerciseUnit, exerciseLink.weight ?? MEDIUM_COMPETENCY_LINK_WEIGHT);
                 }),
             );
         }
     }
 
     showFireworksIfMastered() {
-        if (this.mastery >= 100 && !this.showFireworks()) {
+        if (this.isMastered && !this.showFireworks()) {
             setTimeout(() => this.showFireworks.set(true), 1000);
             setTimeout(() => this.showFireworks.set(false), 6000);
         }
@@ -181,7 +188,7 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
     }
 
     get isMastered(): boolean {
-        return this.mastery >= 100;
+        return this.mastery >= (this.competency()?.masteryThreshold ?? 100);
     }
 
     completeLectureUnit(event: LectureUnitCompletionEvent): void {
@@ -223,6 +230,10 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
             );
             return hydrate(Object.create(Object.getPrototypeOf(competency)), competency, { lectureUnitLinks });
         });
+    }
+
+    get hasLearningMaterial(): boolean {
+        return !!this.competency()?.lectureUnitLinks?.length;
     }
 
     get softDueDatePassed(): boolean {

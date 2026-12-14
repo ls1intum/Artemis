@@ -2,18 +2,18 @@
     cursor: pointer;
 }
 
-:host > div {
+:host > .course-exercise-row {
     padding: 5px 0;
     background-color: var(--overview-light-background-color);
     border-radius: 0.25rem;
 }
 
-:host > div .exercise-row-line {
+:host > .course-exercise-row .exercise-row-line {
     min-height: 35px;
     align-items: center;
 }
 
-:host > div:hover {
+:host > .course-exercise-row:hover {
     background-color: var(--hover-slightly-darker-body-bg);
 }
 

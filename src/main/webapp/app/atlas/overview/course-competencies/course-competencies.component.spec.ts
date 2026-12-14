@@ -4,7 +4,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { MockPipe, MockProvider } from 'ng-mocks';
 import { CompetencyService } from 'app/atlas/manage/services/competency.service';
 import { of } from 'rxjs';
-import { Competency, CompetencyLectureUnitLink, CompetencyProgress, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyLectureUnitLink, CompetencyProgress, CompetencyStatus, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
 import { ActivatedRoute } from '@angular/router';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseCompetenciesComponent } from 'app/atlas/overview/course-competencies/course-competencies.component';
@@ -95,6 +95,88 @@ describe('CourseCompetencies', () => {
         // Input is now a signal; route param is used directly for logging only
     });
 
+    it('should filter competencies by status and count them per status', () => {
+        const notStarted = { id: 1 } as Competency;
+        const inProgress = { id: 2, userProgress: [{ progress: 40, confidence: 1 }] } as Competency;
+        const mastered = { id: 3, userProgress: [{ progress: 100, confidence: 1 }] } as Competency;
+        courseCompetenciesComponent.competencies.set([notStarted, inProgress, mastered]);
+
+        expect(courseCompetenciesComponent.statusFilterOptions().map((option) => option.count)).toEqual([3, 1, 1, 1]);
+        expect(courseCompetenciesComponent.filteredCompetencies()).toEqual([notStarted, inProgress, mastered]);
+
+        courseCompetenciesComponent.statusFilter.set(CompetencyStatus.IN_PROGRESS);
+        expect(courseCompetenciesComponent.filteredCompetencies()).toEqual([inProgress]);
+    });
+
+    it('should apply the status filter to prerequisites and include them in the counts', () => {
+        const inProgress = { id: 1, userProgress: [{ progress: 40, confidence: 1 }] } as Competency;
+        const notStartedPrerequisite = { id: 2 } as Prerequisite;
+        const masteredPrerequisite = { id: 3, userProgress: [{ progress: 100, confidence: 1 }] } as Prerequisite;
+        courseCompetenciesComponent.competencies.set([inProgress]);
+        courseCompetenciesComponent.prerequisites.set([notStartedPrerequisite, masteredPrerequisite]);
+
+        expect(courseCompetenciesComponent.statusFilterOptions().map((option) => option.count)).toEqual([3, 1, 1, 1]);
+        expect(courseCompetenciesComponent.filteredPrerequisites()).toEqual([notStartedPrerequisite, masteredPrerequisite]);
+
+        courseCompetenciesComponent.statusFilter.set(CompetencyStatus.MASTERED);
+        expect(courseCompetenciesComponent.filteredPrerequisites()).toEqual([masteredPrerequisite]);
+
+        courseCompetenciesComponent.statusFilter.set(CompetencyStatus.IN_PROGRESS);
+        expect(courseCompetenciesComponent.filteredPrerequisites()).toEqual([]);
+    });
+
+    it('should count mastered prerequisites apart from the competencies', () => {
+        const masteredCompetency = { id: 1, type: CourseCompetencyType.COMPETENCY, masteryThreshold: 80, userProgress: [{ progress: 85, confidence: 1 }] } as Competency;
+        const masteredPrerequisite = { id: 2, type: CourseCompetencyType.PREREQUISITE, userProgress: [{ progress: 100, confidence: 1 }] } as Prerequisite;
+        const openPrerequisite = { id: 3, type: CourseCompetencyType.PREREQUISITE } as Prerequisite;
+        vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(
+            of(new HttpResponse({ body: [masteredCompetency, masteredPrerequisite, openPrerequisite], status: 200 })),
+        );
+        courseCompetenciesComponentFixture.detectChanges();
+
+        const element: HTMLElement = courseCompetenciesComponentFixture.nativeElement;
+        expect(element.querySelector('[data-testid="competencies-mastered-count"]')?.textContent?.trim()).toBe('1 / 1');
+        expect(element.querySelector('[data-testid="prerequisites-mastered-count"]')?.textContent?.trim()).toBe('1 / 2');
+    });
+
+    it('should not show a prerequisite count in courses without prerequisites', () => {
+        vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(
+            of(new HttpResponse({ body: [{ id: 1, type: CourseCompetencyType.COMPETENCY } as Competency], status: 200 })),
+        );
+        courseCompetenciesComponentFixture.detectChanges();
+
+        expect(courseCompetenciesComponentFixture.nativeElement.querySelector('[data-testid="prerequisites-mastered-count"]')).toBeNull();
+    });
+
+    it('should show a message when no competency or prerequisite has the selected status', () => {
+        vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(
+            of(new HttpResponse({ body: [{ id: 1, type: CourseCompetencyType.COMPETENCY } as Competency], status: 200 })),
+        );
+        courseCompetenciesComponentFixture.detectChanges();
+        expect(courseCompetenciesComponentFixture.nativeElement.querySelector('[data-testid="competency-filter-empty"]')).toBeNull();
+
+        courseCompetenciesComponent.statusFilter.set(CompetencyStatus.MASTERED);
+        courseCompetenciesComponentFixture.detectChanges();
+        expect(courseCompetenciesComponentFixture.nativeElement.querySelector('[data-testid="competency-filter-empty"]')).not.toBeNull();
+    });
+
+    it('should show prerequisites expanded by default and let the student collapse them', () => {
+        vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(
+            of(new HttpResponse({ body: [{ id: 1, type: CourseCompetencyType.PREREQUISITE } as Prerequisite], status: 200 })),
+        );
+        courseCompetenciesComponentFixture.detectChanges();
+
+        const toggle: HTMLElement = courseCompetenciesComponentFixture.nativeElement.querySelector('[data-testid="prerequisites-toggle"]');
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        expect(courseCompetenciesComponentFixture.nativeElement.querySelectorAll('jhi-competency-card')).toHaveLength(1);
+
+        toggle.click();
+        courseCompetenciesComponentFixture.detectChanges();
+
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(courseCompetenciesComponentFixture.nativeElement.querySelectorAll('jhi-competency-card')).toHaveLength(0);
+    });
+
     it('should load prerequisites and competencies (with associated progress) and display a card for each of them', () => {
         const competency: Competency = new Competency();
         const textUnit = new TextUnit();
@@ -113,7 +195,6 @@ describe('CourseCompetencies', () => {
         );
         vi.spyOn(mockCourseStorageService, 'getCourse').mockReturnValue({} as any);
 
-        courseCompetenciesComponent.isCollapsed = false;
         courseCompetenciesComponentFixture.detectChanges();
 
         expect(getAllCourseCompetenciesForCourseSpy).toHaveBeenCalledOnce();

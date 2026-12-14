@@ -18,6 +18,18 @@
             "masteryDescription": "A weighted metric of your progress, which shows your overall advancement towards competency mastery.",
             "masteredStudents": "Mastered students",
             "mastered": "Mastered",
+            "noMaterial": {
+                "title": "No learning material yet",
+                "description": "Your instructor has not linked exercises or lecture content to this competency yet. You will see them here as soon as they are added.",
+                "progress": "Progress starts once your instructor links exercises or lecture content."
+            },
+            "status": {
+                "all": "All",
+                "inProgress": "In progress",
+                "notStarted": "Not started",
+                "noMaterial": "No material yet"
+            },
+            "noCompetenciesWithStatus": "No competencies or prerequisites have this status.",
             "competencies": "Competencies",
             "confidenceReasons": {
                 "NO_REASON": "The confidence is roughly the same as the mastery",
@@ -150,7 +162,7 @@
             "competencyCard": {
                 "connectedLectureUnits": "Linked Lecture Content",
                 "connectedLectureUnitsExplanation": "The following lecture content is linked to this competency:",
-                "ringsTooltip": "Your route to competency mastery. (Red = Mastery, Green = Progress)",
+                "ringsTooltip": "Your mastery of this competency. The darker part of the ring marks the mastery threshold.",
                 "exerciseNote": "Please note that we take always the last submission into account for exercises. Even submissions after the due date. This means for example that you can improve your progress by re-trying a quiz as often as you like. It is therefore normal, that the score here might differ from the score you officially achieved in an exercise.",
                 "delete": {
                     "question": "Do you really want to delete the competency <strong>{{ title }}</strong>? You can not undo this action!",
@@ -333,6 +345,8 @@
         },
         "prerequisite": {
             "title": "Prerequisites",
+            "label": "Prerequisite",
+            "mastered": "Prerequisites mastered",
             "created": "Prerequisite created",
             "deleted": "Prerequisite deleted",
             "updated": "Prerequisite updated",

@@ -16,10 +16,32 @@ svg {
 
 svg .ring {
     transform-origin: 50%;
+    transform: rotate(-90deg);
+}
+
+svg circle {
+    fill: none;
+}
+
+svg .track {
+    stroke: var(--tumaet-ui-border-color);
+}
+
+svg .track.no-data {
+    stroke-dasharray: 2 2;
+}
+
+svg .threshold-zone {
+    stroke: var(--tumaet-ui-control-border-color);
 }
 
 svg .progressbar {
+    stroke: var(--tumaet-ui-primary-color);
     stroke-linecap: round;
+}
+
+svg .progressbar.mastered {
+    stroke: var(--tumaet-ui-state-success);
 }
 
 svg .progressbar-anim {
@@ -29,45 +51,8 @@ svg .progressbar-anim {
         opacity 1s linear;
 }
 
-svg .progressbar.hidden {
-    /* Use opacity: 0 instead of display: none to prevent animation when appearing */
-    opacity: 0;
-}
-
-svg circle {
-    fill: none;
-}
-
-svg .mastery-ring {
-    transform: scale(0.75) rotate(-90deg);
-}
-
-svg .mastery-ring .background {
-    stroke: var(--competency-rings-red-bg);
-}
-
-svg .mastery-ring .progressbar {
-    stroke: var(--competency-rings-red);
-}
-
-svg .mastery-ring .progressbar-anim {
-    animation-duration: 1.3s;
-    transition-duration: 1.3s;
-}
-
-svg .progress-ring {
-    transform: scale(0.5) rotate(-90deg);
-}
-
-svg .progress-ring .background {
-    stroke: var(--competency-rings-green-bg);
-}
-
-svg .progress-ring .progressbar {
-    stroke: var(--competency-rings-green);
-}
-
-svg .progress-ring .progressbar-anim {
-    animation-duration: 1s;
-    transition-duration: 1s;
+svg .value {
+    fill: var(--body-color);
+    font-size: 8px;
+    font-weight: 700;
 }

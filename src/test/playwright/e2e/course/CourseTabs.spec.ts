@@ -235,10 +235,8 @@ test.describe('Course overview tabs', { tag: '@fast' }, () => {
         await openCourseTab(page, course.id!, 'competencies');
 
         await expect(page.getByText(competencyTitle).first()).toBeVisible();
-        // Prerequisites live behind their own collapsed section, so the count in its header is what proves they arrived
-        const prerequisiteSection = page.getByTestId('prerequisites-toggle').filter({ hasText: '1' });
-        await expect(prerequisiteSection).toBeVisible();
-        await prerequisiteSection.click();
+        // Prerequisites have their own section, expanded by default
+        await expect(page.getByTestId('prerequisites-toggle')).toBeVisible();
         await expect(page.getByText(prerequisiteTitle).first()).toBeVisible();
 
         await expectLoadsOnceAndRefreshesOnReselect(page, course.id!, 'competencies', competencyRequests);

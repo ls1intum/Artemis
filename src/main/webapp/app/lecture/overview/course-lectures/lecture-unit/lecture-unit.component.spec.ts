@@ -70,6 +70,19 @@ describe('LectureUnitComponent', () => {
         expect(component).toBeTruthy();
     });
 
+    it('should use the competency card style only in the competency variant', () => {
+        fixture.detectChanges();
+        const card = (): HTMLElement => fixture.nativeElement.querySelector('.lecture-unit-card');
+        expect(card().classList).not.toContain('lecture-unit-card--competency');
+
+        fixture.componentRef.setInput('variant', 'competency');
+        fixture.componentRef.setInput('relevanceWeight', 1);
+        fixture.detectChanges();
+
+        expect(card().classList).toContain('lecture-unit-card--competency');
+        expect(fixture.nativeElement.querySelector('[data-testid="competency-relevance-high"]')).not.toBeNull();
+    });
+
     it('should keep the collapse button separate from the lecture toolbar', () => {
         fixture.componentRef.setInput('showOriginalVersionButton', true);
         fixture.componentRef.setInput('showFullscreenButton', true);

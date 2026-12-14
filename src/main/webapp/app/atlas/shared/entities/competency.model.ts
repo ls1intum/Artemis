@@ -70,6 +70,19 @@ export const LOW_COMPETENCY_LINK_WEIGHT = 0.25;
 export const LOW_COMPETENCY_LINK_WEIGHT_CUT_OFF = 0.375; // halfway between low and medium
 export const MEDIUM_COMPETENCY_LINK_WEIGHT_CUT_OFF = 0.75; // halfway between medium and high
 
+export type CompetencyRelevance = 'low' | 'medium' | 'high';
+
+/**
+ * The relevance shown to students for the weight of a link between a competency and an exercise or lecture unit
+ * @param weight The weight of the link
+ */
+export function getCompetencyRelevance(weight: number): CompetencyRelevance {
+    if (weight >= HIGH_COMPETENCY_LINK_WEIGHT) {
+        return 'high';
+    }
+    return weight >= MEDIUM_COMPETENCY_LINK_WEIGHT ? 'medium' : 'low';
+}
+
 /** Instantiated and/or deserialized from server data; fields are populated after construction. */
 export abstract class BaseCompetency implements BaseEntity {
     id?: number;
@@ -266,6 +279,24 @@ export function getConfidence(competencyProgress: CompetencyProgress | undefined
 export function getMastery(competencyProgress: CompetencyProgress | undefined): number {
     // clamp the value between 0 and 100
     return Math.min(100, Math.max(0, Math.round(getProgress(competencyProgress) * getConfidence(competencyProgress))));
+}
+
+export enum CompetencyStatus {
+    NOT_STARTED = 'notStarted',
+    IN_PROGRESS = 'inProgress',
+    MASTERED = 'mastered',
+}
+
+/**
+ * The status shown to students: mastered once the mastery reaches the mastery threshold, in progress as soon as there is any progress
+ * @param competencyProgress The progress in the competency
+ * @param masteryThreshold The mastery threshold of the competency, 100 if not set
+ */
+export function getCompetencyStatus(competencyProgress: CompetencyProgress | undefined, masteryThreshold = 100): CompetencyStatus {
+    if (getMastery(competencyProgress) >= masteryThreshold) {
+        return CompetencyStatus.MASTERED;
+    }
+    return getProgress(competencyProgress) > 0 ? CompetencyStatus.IN_PROGRESS : CompetencyStatus.NOT_STARTED;
 }
 
 /**

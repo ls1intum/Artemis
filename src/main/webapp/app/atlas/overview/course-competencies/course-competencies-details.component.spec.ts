@@ -14,11 +14,10 @@ import { ExerciseUnitComponent } from 'app/lecture/overview/course-lectures/exer
 import { TextUnitComponent } from 'app/lecture/overview/course-lectures/text-unit/text-unit.component';
 import { OnlineUnitComponent } from 'app/lecture/overview/course-lectures/online-unit/online-unit.component';
 import { CompetencyRingsComponent } from 'app/atlas/shared/competency-rings/competency-rings.component';
-import { SidePanelComponent } from 'app/shared-ui/side-panel/side-panel.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { Competency, CompetencyExerciseLink, CompetencyLectureUnitLink, CompetencyProgress } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyExerciseLink, CompetencyLectureUnitLink, CompetencyProgress, CourseCompetencyType } from 'app/atlas/shared/entities/competency.model';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { TextUnit } from 'app/lecture/shared/entities/lecture-unit/textUnit.model';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
@@ -64,7 +63,6 @@ describe('CourseCompetenciesDetails', () => {
                 MockComponent(TextUnitComponent),
                 MockComponent(OnlineUnitComponent),
                 MockComponent(CompetencyRingsComponent),
-                MockComponent(SidePanelComponent),
                 MockComponent(HelpIconComponent),
                 MockComponent(FireworksComponent),
                 MockPipe(ArtemisTimeAgoPipe),
@@ -147,6 +145,22 @@ describe('CourseCompetenciesDetails', () => {
         expect(exerciseUnit).not.toBeNull();
     });
 
+    it('should pass the real link weights to the units as relevance', () => {
+        const competency = {
+            id: 1,
+            lectureUnitLinks: [new CompetencyLectureUnitLink(this, new TextUnit(), 0.25)],
+            exerciseLinks: [new CompetencyExerciseLink(this, { id: 5 } as ModelingExercise, 1)],
+        } as Competency;
+        vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: competency })));
+
+        fixture.detectChanges();
+
+        const exerciseUnit = fixture.debugElement.query(By.directive(ExerciseUnitComponent)).componentInstance as ExerciseUnitComponent;
+        const textUnit = fixture.debugElement.query(By.directive(TextUnitComponent)).componentInstance as TextUnitComponent;
+        expect(exerciseUnit.relevanceWeight()).toBe(1);
+        expect(textUnit.relevanceWeight()).toBe(0.25);
+    });
+
     it('should show fireworks when competency was mastered', () => {
         const competency = {
             id: 1,
@@ -175,6 +189,24 @@ describe('CourseCompetenciesDetails', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('should detect whether learning material is linked', () => {
+        component.competency.set({ lectureUnitLinks: [] } as unknown as Competency);
+        expect(component.hasLearningMaterial).toBeFalsy();
+
+        component.competency.set({ lectureUnitLinks: [new CompetencyLectureUnitLink(new Competency(), new TextUnit(), 1)] } as Competency);
+        expect(component.hasLearningMaterial).toBeTruthy();
+    });
+
+    it('should show the prerequisite tag only for prerequisites', () => {
+        vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: { id: 1, type: CourseCompetencyType.PREREQUISITE } as Competency })));
+        fixture.detectChanges();
+        expect(fixture.debugElement.query(By.css('[data-testid="prerequisite-badge"]'))).not.toBeNull();
+
+        component.competency.set({ id: 1, type: CourseCompetencyType.COMPETENCY } as Competency);
+        fixture.detectChanges();
+        expect(fixture.debugElement.query(By.css('[data-testid="prerequisite-badge"]'))).toBeNull();
     });
 
     it('should detect if due date is passed', () => {
