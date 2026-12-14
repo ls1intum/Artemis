@@ -276,9 +276,9 @@ final class HyperionQuizQuestionChecks {
     }
 
     /**
-     * Detects an option or an explanation that names an option by its position, letter or number, outside code and math. The title and the
-     * question text are checked only for an ordinal before "option" or "answer" (see {@link #STEM_POSITION_REFERENCE}), since they come before the
-     * options and may name lines or variants.
+     * Detects an option or an explanation that names an option by its position, letter or number, outside code and math. The question text is
+     * checked only for an ordinal before "option" or "answer" (see {@link #STEM_POSITION_REFERENCE}), since it comes before the options and may
+     * name lines or variants.
      */
     private static boolean namesAnOptionByPosition(GeneratedQuizQuestionDTO question) {
         List<String> texts = new ArrayList<>();
