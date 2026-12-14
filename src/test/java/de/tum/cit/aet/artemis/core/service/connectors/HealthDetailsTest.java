@@ -89,6 +89,13 @@ class HealthDetailsTest {
     }
 
     @Test
+    void aPasswordWithAQueryCharacterIsRemovedFromAMessage() {
+        assertThat(HealthDetails.redactSecrets("failed for https://user:pa?ss@host/api")).isEqualTo("failed for https://host/api");
+        assertThat(HealthDetails.redactSecrets("failed for https://user:pa#ss@host/api")).isEqualTo("failed for https://host/api");
+        assertThat(HealthDetails.redactSecrets("failed for https://host:8080?token=a@b")).isEqualTo("failed for https://host:8080?token=***");
+    }
+
+    @Test
     void parametersWhoseNameSaysSecretAreMasked() {
         assertThat(HealthDetails.redactSecrets("GET https://m/api?client_secret=abc&X-Amz-Signature=def&apikey=ghi&page=2"))
                 .isEqualTo("GET https://m/api?client_secret=***&X-Amz-Signature=***&apikey=***&page=2");
