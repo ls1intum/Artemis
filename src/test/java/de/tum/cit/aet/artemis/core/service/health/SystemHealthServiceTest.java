@@ -278,8 +278,8 @@ class SystemHealthServiceTest {
     @Test
     void anIndicatorThatDoesNotAnswerInTimeIsDownAndDoesNotDelayTheOthers() {
         var quickService = new SystemHealthService(registry, new LocalDataProviderService(), Duration.ofMillis(300));
-        register("db", Health.up().build());
-        registry.registerContributor("pyris", (HealthIndicator) () -> {
+        register("pyris", Health.up().build());
+        registry.registerContributor("db", (HealthIndicator) () -> {
             try {
                 Thread.sleep(Duration.ofSeconds(20));
             }
@@ -293,9 +293,31 @@ class SystemHealthServiceTest {
         var overview = quickService.getOverview(NOW);
 
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
-        assertThat(find(overview, "db").status()).isEqualTo("UP");
-        assertThat(find(overview, "pyris").status()).isEqualTo("DOWN");
-        assertThat(find(overview, "pyris").details().get("error").toString()).contains("No answer");
+        assertThat(find(overview, "pyris").status()).isEqualTo("UP");
+        assertThat(find(overview, "db").status()).isEqualTo("DOWN");
+        assertThat(find(overview, "db").details().get("error").toString()).contains("No answer");
+        assertThat(overview.status()).isEqualTo("DOWN");
+        quickService.shutdown();
+    }
+
+    @Test
+    void anOptionalSystemThatDoesNotAnswerInTimeIsDegradedAndNotDown() {
+        var quickService = new SystemHealthService(registry, new LocalDataProviderService(), Duration.ofMillis(300));
+        register("db", Health.up().build());
+        registry.registerContributor("pyris", (HealthIndicator) () -> {
+            try {
+                Thread.sleep(Duration.ofSeconds(20));
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Health.up().build();
+        });
+
+        var overview = quickService.getOverview(NOW);
+
+        assertThat(find(overview, "pyris").status()).isEqualTo("DEGRADED");
+        assertThat(overview.status()).isEqualTo("DEGRADED");
         quickService.shutdown();
     }
 

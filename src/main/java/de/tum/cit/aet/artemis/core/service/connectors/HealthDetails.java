@@ -15,7 +15,7 @@ import de.tum.cit.aet.artemis.core.dto.health.HealthMetricDTO;
 /**
  * The names of the details that a health indicator reports under the same key, so that the health page can show them in the same place for every service.
  * <p>
- * An indicator that knows the answer puts it into its {@link org.springframework.boot.health.contributor.Health} details with one of these keys. The health page
+ * An indicator that knows the answer puts it into its {@code Health} details with one of these keys. The health page
  * shows these details prominently and removes them from the raw property list:
  * <ul>
  * <li>{@link #PRODUCT}: the exact name of the product behind the service, for example {@code PostgreSQL} or {@code Redis}.</li>
@@ -61,6 +61,8 @@ public final class HealthDetails {
             .compile("(?i)([?&;][^=&;?#\\s]*(?:password|passwd|pwd|secret|token|key|auth|signature|sig|credential)[^=&;?#\\s]*=)(?:'[^']*'|\"[^\"]*\"|[^&;\\s]+)");
 
     /** Where the parameters of an address start: a query ({@code ?}), a fragment ({@code #}) or the JDBC style of SQL Server ({@code ;}). */
+    private static final Pattern KEY_VALUE_SECRET = Pattern.compile("(?i)(?:password|passwd|pwd|secret|token)\\s*=");
+
     private static final char[] AUTHORITY_TERMINATORS = { '/', '?', '#' };
 
     private static final char[] PARAMETER_SEPARATORS = { '?', ';', '#' };
@@ -113,7 +115,7 @@ public final class HealthDetails {
 
     /**
      * The address of a service as it can be shown to an administrator. The user info ({@code user:password@}), the parameters ({@code ?token=...}, {@code ;password=...})
-     * and the fragment are removed, because any of them may carry a secret. This works for a JDBC URL as well, which {@link java.net.URI} treats as opaque and
+     * and the fragment are removed, because any of them may carry a secret. This works for a JDBC URL as well, which {@code java.net.URI} treats as opaque and
      * would therefore return unchanged. If an '@' is left after that, which means that the user info could not be told from the rest of the address, nothing is shown at all: a
      * missing address is better than a leaked password.
      *
@@ -153,7 +155,8 @@ public final class HealthDetails {
             }
         }
         String result = withoutUserInfo.substring(0, end);
-        return result.isBlank() ? null : result;
+        // The key-value form of MySQL, jdbc:mysql://(host=db,user=u,password=p)/x, carries its credentials in the address itself
+        return result.isBlank() || KEY_VALUE_SECRET.matcher(result).find() ? null : result;
     }
 
     /**

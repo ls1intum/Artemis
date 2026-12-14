@@ -44,6 +44,7 @@ import de.tum.cit.aet.artemis.core.dto.health.HealthGroupDTO;
 import de.tum.cit.aet.artemis.core.dto.health.HealthMetricDTO;
 import de.tum.cit.aet.artemis.core.dto.health.ServiceHealthDTO;
 import de.tum.cit.aet.artemis.core.dto.health.SystemHealthOverviewDTO;
+import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
 import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
@@ -102,6 +103,9 @@ public class SystemHealthService {
      * The services that describe the node that answers and not the cluster. Another node recorded the history, so it would show the state of that node next to the live
      * status of this one. These services therefore show no history.
      */
+    /** The external systems that Artemis can work without. A failure of one of them degrades the system, it does not take it down. */
+    private static final Set<String> OPTIONAL_SERVICES = Set.of("pyris", "athena", "weaviate", "hyperionGenerationCapacity", "hermes", "apollon", "sharing");
+
     private static final Set<String> NODE_LOCAL_SERVICES = Set.of(DISK_SPACE, "websocketBroker", "ssl", "ping", "livenessState", "readinessState");
 
     /**
@@ -196,7 +200,9 @@ public class SystemHealthService {
         catch (TimeoutException _) {
             future.cancel(true);
             log.warn("Health check of {} did not answer within {}", name, checkTimeout);
-            return new CheckedIndicator(name, Health.down().withDetail("error", "No answer within " + checkTimeout.toSeconds() + " seconds").build(), checkTimeout.toMillis());
+            // An optional system that does not answer is degraded, like it is on /management/health, where its own, longer timeout ends in DEGRADED as well
+            Health.Builder unanswered = OPTIONAL_SERVICES.contains(name) ? Health.status(ConnectorHealth.DEGRADED) : Health.down();
+            return new CheckedIndicator(name, unanswered.withDetail("error", "No answer within " + checkTimeout.toSeconds() + " seconds").build(), checkTimeout.toMillis());
         }
         catch (InterruptedException _) {
             Thread.currentThread().interrupt();

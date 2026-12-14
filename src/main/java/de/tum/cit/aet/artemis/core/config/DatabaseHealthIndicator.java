@@ -40,7 +40,16 @@ public class DatabaseHealthIndicator extends DataSourceHealthIndicator {
 
     @Override
     protected void doHealthCheck(Health.Builder builder) throws Exception {
-        super.doHealthCheck(builder);
+        try {
+            super.doHealthCheck(builder);
+        }
+        finally {
+            // also while the database is down, because that is when an administrator needs to know which one it is
+            addIdentity(builder);
+        }
+    }
+
+    private void addIdentity(Health.Builder builder) {
         DatabaseIdentity known = identity.get();
         if (known == null) {
             known = readIdentity();
