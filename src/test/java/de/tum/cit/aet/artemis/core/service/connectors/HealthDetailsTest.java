@@ -84,15 +84,17 @@ class HealthDetailsTest {
 
     @Test
     void aQueryValueWithAnAtSignIsMaskedAndKeepsTheHost() {
-        assertThat(HealthDetails.redactSecrets("GET https://host?token=prefix@suffix failed")).isEqualTo("GET https://host?token=*** failed");
-        assertThat(HealthDetails.redactSecrets("GET https://host#frag?x=1&token=a@b")).isEqualTo("GET https://host#frag?x=1&token=***");
+        assertThat(HealthDetails.redactSecrets("GET https://host?token=prefix@suffix failed")).isEqualTo("GET https://*** failed");
+        assertThat(HealthDetails.redactSecrets("GET https://host/p?x=1&token=a@b")).isEqualTo("GET https://host/p?x=1&token=***");
     }
 
     @Test
     void aPasswordWithAQueryCharacterIsRemovedFromAMessage() {
-        assertThat(HealthDetails.redactSecrets("failed for https://user:pa?ss@host/api")).isEqualTo("failed for https://host/api");
-        assertThat(HealthDetails.redactSecrets("failed for https://user:pa#ss@host/api")).isEqualTo("failed for https://host/api");
-        assertThat(HealthDetails.redactSecrets("failed for https://host:8080?token=a@b")).isEqualTo("failed for https://host:8080?token=***");
+        assertThat(HealthDetails.redactSecrets("failed for https://user:pa?ss@host/api")).isEqualTo("failed for https://***/api");
+        assertThat(HealthDetails.redactSecrets("failed for https://user:pa#ss@host/api")).isEqualTo("failed for https://***/api");
+        assertThat(HealthDetails.redactSecrets("failed for https://user:pa?key=abc@host/api")).isEqualTo("failed for https://***/api");
+        assertThat(HealthDetails.redactSecrets("failed for https://host:8080?token=a@b")).isEqualTo("failed for https://***");
+        assertThat(HealthDetails.redactSecrets("failed for https://user:p&w;x@host/api")).isEqualTo("failed for https://host/api");
     }
 
     @Test

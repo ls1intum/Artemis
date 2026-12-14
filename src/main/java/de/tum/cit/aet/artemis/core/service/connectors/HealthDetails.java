@@ -42,6 +42,9 @@ public final class HealthDetails {
     /** The longest version string that is shown. A longer value is not a version, it is something that was put into the field by mistake. */
     private static final int MAX_VERSION_LENGTH = 64;
 
+    /** The part of an address in a text between {@code ://} and the path, if a '?' or '#' is followed by an '@' in it. */
+    private static final Pattern AMBIGUOUS_AUTHORITY_IN_TEXT = Pattern.compile("(?<=://)[^/\\s\"']*[?#][^/\\s\"']*@[^/\\s\"']*");
+
     /** A user info with a password inside a longer text. The password may contain a '?' or '#', so this runs up to the last '@' in front of the path. */
     private static final Pattern USER_INFO_WITH_PASSWORD_IN_TEXT = Pattern.compile("(?<=://)[^/\\s@\"']*:[^/\\s\"']*@");
 
@@ -158,10 +161,12 @@ public final class HealthDetails {
      * @return the text without such secrets
      */
     public static String redactSecrets(String text) {
-        // The parameters come first: a value like "token=a@b" must be masked as a whole before its '@' is taken for the end of a user info.
-        String withMaskedParameters = SECRET_PARAMETER_IN_TEXT.matcher(text).replaceAll("$1***");
-        String withoutPasswordUserInfo = USER_INFO_WITH_PASSWORD_IN_TEXT.matcher(withMaskedParameters).replaceAll("");
-        return USER_INFO_IN_TEXT.matcher(withoutPasswordUserInfo).replaceAll("");
+        // A '?' or '#' in front of an '@' before the path is either a password with such a character or a parameter value with an '@'. Which one cannot be told,
+        // so all of it is masked, and neither order of the steps below could leave a part of the secret.
+        String withoutAmbiguousAuthority = AMBIGUOUS_AUTHORITY_IN_TEXT.matcher(text).replaceAll("***");
+        String withoutPasswordUserInfo = USER_INFO_WITH_PASSWORD_IN_TEXT.matcher(withoutAmbiguousAuthority).replaceAll("");
+        String withoutUserInfo = USER_INFO_IN_TEXT.matcher(withoutPasswordUserInfo).replaceAll("");
+        return SECRET_PARAMETER_IN_TEXT.matcher(withoutUserInfo).replaceAll("$1***");
     }
 
     /** The only part of a health response that is read here, every other field is ignored. */
