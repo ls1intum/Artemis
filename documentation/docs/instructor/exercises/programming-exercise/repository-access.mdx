@@ -76,6 +76,22 @@ For example, if the course ends on Friday and a student's individual deadline is
 
 Students and staff can never reset a student repository in an **exam exercise**. Their submission window follows the exam schedule. The course-end rules above apply to programming exercises. Quiz, text and modeling practice keep their usual rules.
 
+## Archived Repositories
+
+Thirty days after a repository was closed, Artemis stores it as a single ZIP file to save space on the server. This happens by default and needs nothing from you. When a repository counts as closed depends on its kind:
+
+| Repository | Closed at |
+| --- | --- |
+| Graded student repository of a course exercise | The individual due date, else the due date of the exercise, else the course end date |
+| Student practice repository | The course end date |
+| Template, solution, tests and auxiliary repositories | The course end date |
+| Student repository of a real exam | The end of the exam |
+| Student repository of a test or practice exam | The course end date |
+
+An archived repository is read-only for everyone, including instructors and editors, who can otherwise still push to the graded repositories of students. Students and staff can still clone and fetch it, and Artemis still shows its code.
+
+If you move the course end date, the due date of a programming exercise or an individual due date into the future and this makes archived repositories writable again, Artemis tells you how many repositories it has to restore. After you confirm, it restores them and then saves the date. If you decline, nothing is saved. This takes a few seconds. When you change the dates of several programming exercises at once, or the dates of a variant group, Artemis restores the repositories without asking first. Exam dates do not trigger this step.
+
 ## Access Rights Table
 
 | Repository Type               | Role               | Time Period  | Access |

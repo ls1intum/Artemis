@@ -18,6 +18,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -43,6 +44,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise_;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisCategory;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.dto.ArchiveExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ExerciseAndCourseTitlesDTO;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseNamesDTO;
@@ -364,6 +366,84 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             WHERE pe.projectKey = :projectKey
             """)
     List<GitRepositoryAccessDTO> findAccessProjectionByProjectKey(@Param("projectKey") String projectKey);
+
+    /**
+     * Reads, in the order of their ids, the programming exercises after the given id that may have repositories to archive: those whose course or exam ended or whose due date
+     * passed before the threshold. This is only the first filter, {@code RepositoryArchivePolicy} decides for each repository. The course is taken from the exercise group's
+     * exam when there is one, as for the access projection.
+     *
+     * @param afterId   the id of the last exercise of the previous page, 0 for the first page
+     * @param threshold the latest date that has to be past, the current time minus the margin
+     * @param pageable  the size of the page
+     * @return the exercises of the page
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveExerciseDTO(
+                pe.id,
+                pe.projectKey,
+                pe.dueDate,
+                CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END,
+                e.endDate,
+                e.examMode)
+            FROM ProgrammingExercise pe
+                LEFT JOIN pe.course c
+                LEFT JOIN pe.exerciseGroup eg
+                LEFT JOIN eg.exam e
+                LEFT JOIN e.course ec
+            WHERE pe.id > :afterId
+                AND pe.projectKey IS NOT NULL
+                AND (c.endDate < :threshold OR ec.endDate < :threshold OR pe.dueDate < :threshold OR e.endDate < :threshold)
+            ORDER BY pe.id
+            """)
+    List<ArchiveExerciseDTO> findArchiveCandidatesAfter(@Param("afterId") long afterId, @Param("threshold") ZonedDateTime threshold, Pageable pageable);
+
+    /**
+     * Reads the archive dates of the programming exercises of a course, including the exercises of its exams.
+     *
+     * @param courseId the course
+     * @return the exercises of the course
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveExerciseDTO(
+                pe.id,
+                pe.projectKey,
+                pe.dueDate,
+                CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END,
+                e.endDate,
+                e.examMode)
+            FROM ProgrammingExercise pe
+                LEFT JOIN pe.course c
+                LEFT JOIN pe.exerciseGroup eg
+                LEFT JOIN eg.exam e
+                LEFT JOIN e.course ec
+            WHERE (c.id = :courseId OR ec.id = :courseId)
+                AND pe.projectKey IS NOT NULL
+            """)
+    List<ArchiveExerciseDTO> findArchiveExercisesByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Reads the archive dates of one programming exercise.
+     *
+     * @param exerciseId the exercise
+     * @return the exercise, empty if it does not exist or has no project key
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveExerciseDTO(
+                pe.id,
+                pe.projectKey,
+                pe.dueDate,
+                CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END,
+                e.endDate,
+                e.examMode)
+            FROM ProgrammingExercise pe
+                LEFT JOIN pe.course c
+                LEFT JOIN pe.exerciseGroup eg
+                LEFT JOIN eg.exam e
+                LEFT JOIN e.course ec
+            WHERE pe.id = :exerciseId
+                AND pe.projectKey IS NOT NULL
+            """)
+    Optional<ArchiveExerciseDTO> findArchiveExerciseById(@Param("exerciseId") long exerciseId);
 
     /**
      * Reads the titles of an exercise and of its course, for messages that name the exercise a user accessed. As for the access projection, the course is taken from the

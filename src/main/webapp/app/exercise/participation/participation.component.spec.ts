@@ -9,6 +9,7 @@ import { ActivatedRoute, Params, Router, convertToParamMap } from '@angular/rout
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { FilterProp, ParticipationComponent } from 'app/exercise/participation/participation.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Course } from 'app/course/shared/entities/course.model';
@@ -968,6 +969,34 @@ describe('ParticipationComponent', () => {
 
             expect(errorSpy).toHaveBeenCalledOnce();
             expect(component.isSaving()).toBe(false);
+        });
+
+        describe('of a programming exercise', () => {
+            beforeEach(() => {
+                component.exercise.set({ ...exercise, type: ExerciseType.PROGRAMMING });
+                component.startEditDueDate(sampleDto);
+                component.setPendingDueDate(sampleDto.participationId, dayjs().add(2, 'days'));
+            });
+
+            it('should save the due date once archived repositories are restored', () => {
+                const prepareStub = vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareIndividualDueDate').mockReturnValue(of(true));
+                const updateStub = vi.spyOn(participationService, 'updateIndividualDueDates').mockReturnValue(of(new HttpResponse({ body: [] })));
+
+                component.saveIndividualDueDate(sampleDto);
+
+                expect(prepareStub).toHaveBeenCalledWith(exercise.id, sampleDto.participationId, expect.anything(), expect.anything());
+                expect(updateStub).toHaveBeenCalledOnce();
+            });
+
+            it('should not save the due date when the instructor declined to restore archived repositories', () => {
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareIndividualDueDate').mockReturnValue(of(false));
+                const updateStub = vi.spyOn(participationService, 'updateIndividualDueDates');
+
+                component.saveIndividualDueDate(sampleDto);
+
+                expect(updateStub).not.toHaveBeenCalled();
+                expect(component.isSaving()).toBe(false);
+            });
         });
     });
 

@@ -7,7 +7,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, FormsModule, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
-import { Observable, firstValueFrom, forkJoin, of, tap } from 'rxjs';
+import { EMPTY, Observable, firstValueFrom, forkJoin, of, switchMap, tap } from 'rxjs';
 import { regexValidator } from 'app/shared-ui/form/shortname-validator.directive';
 import { integerValidator } from 'app/shared-ui/form/integer-validator.directive';
 import { Course, CourseInformationSharingConfiguration, isCommunicationEnabled, isMessagingEnabled, unsetCourseIcon } from 'app/course/shared/entities/course.model';
@@ -54,6 +54,7 @@ import { applySemesterToDates, getSemesters } from 'app/foundation/util/semester
 import { ImageCropperModalComponent } from 'app/course/manage/image-cropper-modal/image-cropper-modal.component';
 import { scrollToTopOfPage } from 'app/foundation/util/utils';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { NgTemplateOutlet } from '@angular/common';
@@ -157,6 +158,7 @@ export class CourseUpdateComponent implements OnInit {
     private readonly eventManager = inject(EventManager);
     private readonly courseManagementService = inject(CourseManagementService);
     private readonly courseAdminService = inject(CourseAdminService);
+    private readonly repositoryReopenService = inject(RepositoryReopenService);
     private readonly activatedRoute = inject(ActivatedRoute);
     private readonly fileService = inject(FileService);
     private readonly alertService = inject(AlertService);
@@ -197,6 +199,10 @@ export class CourseUpdateComponent implements OnInit {
     private timeZoneQuery = '';
     /** The time zone the course was loaded with; a course keeps it once set, so the field is required from then on. */
     readonly originalTimeZone = signal<string | undefined>(undefined);
+
+    /** The end date the course had when it was loaded, to notice whether saving moves it. */
+    private originalEndDate?: dayjs.Dayjs;
+
     /** The browser's time zone, in which the course dates are entered. */
     protected readonly currentTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -330,6 +336,7 @@ export class CourseUpdateComponent implements OnInit {
                     this.initialOrganizationIds = this.toOrganizationIdSet(organizations);
                 });
                 this.originalTimeZone.set(this.course.timeZone);
+                this.originalEndDate = this.course.endDate;
                 // complaints are only enabled when at least one complaint is allowed and the complaint duration is positive
                 this.complaintsEnabled.set(
                     (this.course.maxComplaints! > 0 || this.course.maxTeamComplaints! > 0) &&
@@ -700,11 +707,26 @@ export class CourseUpdateComponent implements OnInit {
             course.enrollmentConfirmationMessage = undefined;
         }
 
-        if (this.course.id !== undefined) {
-            this.courseManagementService.update(this.course.id, course, file).subscribe({
-                next: (response) => this.completeSave(response.body?.id, response.body ?? undefined),
-                error: (res: HttpErrorResponse) => this.onSaveError(res),
-            });
+        const courseId = this.course.id;
+        if (courseId !== undefined) {
+            // A later end date can make archived repositories writable again, so they are restored before the date is saved.
+            const endDateChanged = !!course.endDate && !course.endDate.isSame(this.originalEndDate);
+            const readyToSave = endDateChanged ? this.repositoryReopenService.prepareCourseEnd(courseId, course.endDate, this.destroyRef) : of(true);
+            readyToSave
+                .pipe(
+                    switchMap((ready) => {
+                        if (!ready) {
+                            // The instructor declined to restore the repositories, so nothing is saved.
+                            this.isSaving.set(false);
+                            return EMPTY;
+                        }
+                        return this.courseManagementService.update(courseId, course, file);
+                    }),
+                )
+                .subscribe({
+                    next: (response) => this.completeSave(response.body?.id, response.body ?? undefined),
+                    error: (res: HttpErrorResponse) => this.onSaveError(res),
+                });
         } else {
             this.courseAdminService.create(course, file).subscribe({
                 next: (response) => this.completeSave(response.body?.id),
