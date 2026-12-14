@@ -105,6 +105,9 @@ final class HyperionQuizQuestionPoolMaterial {
     /** A rendered line of speech, such as {@code [p7.t1] (spoken, minute 12) So a stub …}. */
     private static final Pattern SPOKEN_LINE = Pattern.compile("^\\[p\\d{1,6}\\.t\\d{1,6}\\] ", Pattern.MULTILINE);
 
+    /** The ID at the start of a line that {@link #render} shows, such as {@code p14.16} of {@code [p14.16] Arrange, act, assert} or {@code l7} of a text. */
+    private static final Pattern RENDERED_LINE_ID = Pattern.compile("^\\[(p\\d{1,6}\\.[it]?\\d{1,6}|l\\d{1,6})\\] ", Pattern.MULTILINE);
+
     private static final Pattern MARKDOWN_HEADING = Pattern.compile("^\\s{0,3}#{1,6}\\s");
 
     /** A credit line of a slide, such as {@code Folien: Jan Wagener 4} or {@code Source: …}. */
@@ -490,6 +493,26 @@ final class HyperionQuizQuestionPoolMaterial {
             }
             notes = withCopies;
         }
+    }
+
+    /**
+     * Returns the IDs of the first and the last line that rendered material shows. Since {@link #render} leaves out the lines that hold nothing
+     * to test, such as a title or a credit line, they can differ from the first and the last line of the material.
+     *
+     * @param rendered the material as {@link #render} rendered it
+     * @return the two IDs, the same ID twice when a single line is shown, or an empty list when no line is shown
+     */
+    static List<String> firstAndLastShown(String rendered) {
+        Matcher matcher = RENDERED_LINE_ID.matcher(rendered);
+        String first = null;
+        String last = null;
+        while (matcher.find()) {
+            if (first == null) {
+                first = matcher.group(1);
+            }
+            last = matcher.group(1);
+        }
+        return first == null ? List.of() : List.of(first, last);
     }
 
     /**
