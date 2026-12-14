@@ -196,7 +196,7 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
 
     @ParameterizedTest
     @CsvSource({ "SESSIONS,total active", "MESSAGES,user llm total", "NO_RESPONSE_RATE,rate count", "RESPONSE_TIME,avg p50 p95", "RATINGS,thumbsUp thumbsDown total",
-            "TOKEN_COST,chat other total", "ENGAGEMENT,rate activeSessions totalSessions" })
+            "TOKEN_COST,chat other total unpricedRequests", "ENGAGEMENT,rate activeSessions totalSessions" })
     @WithMockUser(username = "admin", roles = "ADMIN")
     void timeSeries_allMetrics_keepCompleteNumericMaps(String metric, String expectedKeys) throws Exception {
         JsonNode body = request.get(dashboardUrl("time-series&span=DAY&metric=" + metric), HttpStatus.OK, JsonNode.class);
