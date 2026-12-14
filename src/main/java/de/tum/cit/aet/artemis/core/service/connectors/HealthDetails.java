@@ -103,7 +103,8 @@ public final class HealthDetails {
     /**
      * The address of a service as it can be shown to an administrator. The user info ({@code user:password@}), the parameters ({@code ?token=...}, {@code ;password=...})
      * and the fragment are removed, because any of them may carry a secret. This works for a JDBC URL as well, which {@link java.net.URI} treats as opaque and
-     * would therefore return unchanged. If a user info is still recognizable after that, nothing is shown at all: a missing address is better than a leaked password.
+     * would therefore return unchanged. If an '@' is left after that, which means that the user info could not be told from the rest of the address, nothing is shown at all: a
+     * missing address is better than a leaked password.
      *
      * @param url the configured address, may be {@code null} or blank
      * @return the address without credentials and parameters, or {@code null} if there is nothing safe to show
@@ -114,7 +115,7 @@ public final class HealthDetails {
         }
         String trimmed = url.trim();
         int authorityStart = trimmed.contains("//") ? trimmed.indexOf("//") + 2 : 0;
-        // The authority ends at the path, the query or the fragment. An '@' inside a parameter, as in "?token=a@b", is no user info.
+        // The authority ends at the path, the query or the fragment, so the user info is the part before the last '@' in front of that
         int authorityEnd = trimmed.length();
         for (char terminator : AUTHORITY_TERMINATORS) {
             int index = trimmed.indexOf(terminator, authorityStart);
@@ -122,17 +123,17 @@ public final class HealthDetails {
                 authorityEnd = Math.min(authorityEnd, index);
             }
         }
-        if (authorityEnd < trimmed.length() && trimmed.charAt(authorityEnd) != '/' && trimmed.indexOf('@', authorityEnd) >= 0) {
-            // An '@' after a '?' or '#' that follows the host is either part of a parameter value ("?token=a@b") or the end of a user info whose password contains
-            // an unencoded '?' ("user:pa?ss@host"). Which one cannot be told, and guessing would show a part of the password.
-            return null;
-        }
         int userInfoEnd = trimmed.lastIndexOf('@', authorityEnd - 1);
         if (userInfoEnd >= authorityStart && trimmed.substring(authorityStart, userInfoEnd).indexOf(';') >= 0) {
             // A ';' before the '@' is either part of the password or the start of the parameters of SQL Server with a password that contains an '@'. Which one cannot be told.
             return null;
         }
         String withoutUserInfo = userInfoEnd >= authorityStart ? trimmed.substring(0, authorityStart) + trimmed.substring(userInfoEnd + 1) : trimmed;
+        if (withoutUserInfo.indexOf('@') >= 0) {
+            // An '@' that is left is either part of a parameter value ("?token=a@b") or the end of a user info whose password contains a '/', '?' or '#' ("user:pa?ss@host").
+            // Which one cannot be told, and guessing would show a part of the password, so nothing is shown.
+            return null;
+        }
         int end = withoutUserInfo.length();
         for (char separator : PARAMETER_SEPARATORS) {
             int index = withoutUserInfo.indexOf(separator);
@@ -141,8 +142,7 @@ public final class HealthDetails {
             }
         }
         String result = withoutUserInfo.substring(0, end);
-        // Something like Oracle's user/password@host that the rules above do not know: do not guess
-        return result.isBlank() || result.indexOf('@') >= 0 ? null : result;
+        return result.isBlank() ? null : result;
     }
 
     /**
