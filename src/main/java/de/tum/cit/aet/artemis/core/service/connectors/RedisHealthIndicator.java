@@ -78,7 +78,7 @@ public class RedisHealthIndicator implements HealthIndicator {
             Properties info = connection.serverCommands().info("server");
             return HealthDetails.sanitizeVersion(info == null ? null : info.getProperty("redis_version"));
         }
-        catch (RuntimeException e) {
+        catch (RuntimeException _) {
             return Optional.empty();
         }
     }

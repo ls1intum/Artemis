@@ -42,6 +42,9 @@ public final class HealthDetails {
     /** The longest version string that is shown. A longer value is not a version, it is something that was put into the field by mistake. */
     private static final int MAX_VERSION_LENGTH = 64;
 
+    /** The longest text that {@link #redactSecrets(String)} looks at, which bounds the time the backtracking patterns need. */
+    private static final int MAX_REDACTED_TEXT_LENGTH = 4096;
+
     /** The part of an address in a text between {@code ://} and the path, if a '?', '#' or ';' is followed by an '@' in it. */
     private static final Pattern AMBIGUOUS_AUTHORITY_IN_TEXT = Pattern.compile("(?<=://)[^/\\s\"']*[?#;][^/\\s\"']*@[^/\\s\"']*");
 
@@ -85,7 +88,7 @@ public final class HealthDetails {
             }
             return sanitizeVersion(reported.version() != null ? reported.version() : reported.versionNumber());
         }
-        catch (JacksonException e) {
+        catch (JacksonException _) {
             // not JSON or not an object, the service is still shown without a version
             return Optional.empty();
         }
@@ -157,10 +160,14 @@ public final class HealthDetails {
      * Removes what looks like a user name and password in an address and the value of a parameter that usually holds a secret from a text. Exception messages of a failed
      * request quote the address, so they would show the secret that {@link #displayUrl(String)} keeps out of the address field.
      *
-     * @param text a detail of an indicator, for example an error message
+     * @param text a detail of an indicator, for example an error message; what is longer than 4096 characters is cut off
      * @return the text without such secrets
      */
     public static String redactSecrets(String text) {
+        // The patterns backtrack, so the time they need grows faster than the text. An error message of a connector is short, a longer text is cut.
+        if (text.length() > MAX_REDACTED_TEXT_LENGTH) {
+            text = text.substring(0, MAX_REDACTED_TEXT_LENGTH);
+        }
         // A '?', '#' or ';' in front of an '@' before the path is either a password with such a character or a parameter value with an '@'. Which one cannot be told,
         // so all of it is masked, and neither order of the steps below could leave a part of the secret.
         String withoutAmbiguousAuthority = AMBIGUOUS_AUTHORITY_IN_TEXT.matcher(text).replaceAll("***");

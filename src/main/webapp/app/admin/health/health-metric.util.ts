@@ -12,7 +12,8 @@ export function formatBytes(bytes: number): string {
         value /= 1024;
         unit++;
     }
-    return `${unit === 0 ? value : value.toFixed(value >= 100 ? 0 : 1)} ${BYTE_UNITS[unit]}`;
+    const digits = value >= 100 ? 0 : 1;
+    return `${unit === 0 ? value : value.toFixed(digits)} ${BYTE_UNITS[unit]}`;
 }
 
 /** Formats the value of a metric as `used / total` if it has a total, and as a plain number if it has none. */

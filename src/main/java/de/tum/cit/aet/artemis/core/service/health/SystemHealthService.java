@@ -78,6 +78,8 @@ public class SystemHealthService {
 
     static final String STATUS_DEGRADED = "DEGRADED";
 
+    private static final String DISK_SPACE = "diskSpace";
+
     static final String STATUS_DOWN = "DOWN";
 
     static final String STATUS_UNKNOWN = "UNKNOWN";
@@ -100,14 +102,14 @@ public class SystemHealthService {
      * The services that describe the node that answers and not the cluster. Another node recorded the history, so it would show the state of that node next to the live
      * status of this one. These services therefore show no history.
      */
-    private static final Set<String> NODE_LOCAL_SERVICES = Set.of("diskSpace", "websocketBroker", "ssl", "ping", "livenessState", "readinessState");
+    private static final Set<String> NODE_LOCAL_SERVICES = Set.of(DISK_SPACE, "websocketBroker", "ssl", "ping", "livenessState", "readinessState");
 
     /**
      * The group of every known service, in the order that the services are shown in. A service that is not listed here (a new indicator that nobody has assigned yet)
      * is shown in the {@link #DEFAULT_GROUP} behind the others.
      */
     private static final Map<String, List<String>> GROUPS = Map.of("infrastructure",
-            List.of("db", "redis", "websocketBroker", "diskSpace", "ping", "ssl", "livenessState", "readinessState"), "build", List.of("continuousIntegrationServer"),
+            List.of("db", "redis", "websocketBroker", DISK_SPACE, "ping", "ssl", "livenessState", "readinessState"), "build", List.of("continuousIntegrationServer"),
             "intelligence", List.of("pyris", "athena", "weaviate", "hyperionGenerationCapacity"), "integrations", List.of("mail", "hermes", "apollon", "sharing"));
 
     /** The order in which the groups are shown. */
@@ -191,12 +193,12 @@ public class SystemHealthService {
         try {
             return future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
         }
-        catch (TimeoutException e) {
+        catch (TimeoutException _) {
             future.cancel(true);
             log.warn("Health check of {} did not answer within {}", name, checkTimeout);
             return new CheckedIndicator(name, Health.down().withDetail("error", "No answer within " + checkTimeout.toSeconds() + " seconds").build(), checkTimeout.toMillis());
         }
-        catch (InterruptedException e) {
+        catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             future.cancel(true);
             return new CheckedIndicator(name, Health.unknown().withDetail("error", "The check was interrupted").build(), 0);
@@ -260,7 +262,13 @@ public class SystemHealthService {
         long degraded = services.stream().filter(service -> STATUS_DEGRADED.equals(service.status())).count();
         long down = services.stream().filter(service -> STATUS_DOWN.equals(service.status())).count();
         long unknown = services.stream().filter(service -> STATUS_UNKNOWN.equals(service.status())).count();
-        String overall = down > 0 ? STATUS_DOWN : degraded > 0 ? STATUS_DEGRADED : STATUS_UP;
+        String overall = STATUS_UP;
+        if (down > 0) {
+            overall = STATUS_DOWN;
+        }
+        else if (degraded > 0) {
+            overall = STATUS_DEGRADED;
+        }
         return new SystemHealthOverviewDTO(overall, services.size(), (int) degraded, (int) down, (int) unknown, checkedAt, (int) SAMPLE_INTERVAL.toSeconds(), groups);
     }
 
@@ -284,7 +292,7 @@ public class SystemHealthService {
         }
         // The indicators of Spring Boot do not know our conventions, so what they report is translated here
         switch (service.key()) {
-            case "diskSpace" -> diskSpaceMetric(details).ifPresent(metrics::add);
+            case DISK_SPACE -> diskSpaceMetric(details).ifPresent(metrics::add);
             case "mail" -> {
                 product = product != null ? product : "SMTP";
                 url = url != null ? url : HealthDetails.displayUrl(stringDetail(details.remove("location")));
@@ -302,7 +310,7 @@ public class SystemHealthService {
 
     private static Optional<HealthMetricDTO> diskSpaceMetric(Map<String, Object> details) {
         if (details.get("total") instanceof Number total && details.get("free") instanceof Number free && total.longValue() > 0) {
-            return Optional.of(HealthMetricDTO.bytes("diskSpace", total.longValue() - free.longValue(), total.longValue()));
+            return Optional.of(HealthMetricDTO.bytes(DISK_SPACE, total.longValue() - free.longValue(), total.longValue()));
         }
         return Optional.empty();
     }
@@ -322,11 +330,11 @@ public class SystemHealthService {
         try {
             return reading.get(checkTimeout.toNanos(), TimeUnit.NANOSECONDS);
         }
-        catch (TimeoutException e) {
+        catch (TimeoutException _) {
             reading.cancel(true);
             log.warn("The health history was not available within {}", checkTimeout);
         }
-        catch (InterruptedException e) {
+        catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
         catch (ExecutionException e) {
@@ -388,7 +396,7 @@ public class SystemHealthService {
     static String normalize(Status status) {
         return switch (status.getCode().toUpperCase(Locale.ROOT)) {
             case "UP" -> STATUS_UP;
-            case "DEGRADED" -> STATUS_DEGRADED;
+            case STATUS_DEGRADED -> STATUS_DEGRADED;
             case "DOWN", "OUT_OF_SERVICE" -> STATUS_DOWN;
             default -> STATUS_UNKNOWN;
         };

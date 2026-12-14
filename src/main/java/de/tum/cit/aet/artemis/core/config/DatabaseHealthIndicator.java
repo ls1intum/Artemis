@@ -6,6 +6,7 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.sql.DataSource;
 
@@ -30,7 +31,7 @@ public class DatabaseHealthIndicator extends DataSourceHealthIndicator {
 
     private final DataSource dataSource;
 
-    private volatile DatabaseIdentity identity;
+    private final AtomicReference<DatabaseIdentity> identity = new AtomicReference<>();
 
     public DatabaseHealthIndicator(DataSource dataSource) {
         super(dataSource, null);
@@ -40,10 +41,10 @@ public class DatabaseHealthIndicator extends DataSourceHealthIndicator {
     @Override
     protected void doHealthCheck(Health.Builder builder) throws Exception {
         super.doHealthCheck(builder);
-        DatabaseIdentity known = identity;
+        DatabaseIdentity known = identity.get();
         if (known == null) {
             known = readIdentity();
-            identity = known;
+            identity.set(known);
         }
         if (known != null) {
             builder.withDetail(HealthDetails.PRODUCT, known.product());
@@ -59,7 +60,7 @@ public class DatabaseHealthIndicator extends DataSourceHealthIndicator {
             return new DatabaseIdentity(metaData.getDatabaseProductName(), HealthDetails.sanitizeVersion(metaData.getDatabaseProductVersion()),
                     Optional.ofNullable(HealthDetails.displayUrl(metaData.getURL())));
         }
-        catch (SQLException e) {
+        catch (SQLException _) {
             return null;
         }
     }

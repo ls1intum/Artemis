@@ -100,6 +100,13 @@ class HealthDetailsTest {
     }
 
     @Test
+    void aVeryLongTextIsCutInsteadOfBeingSearchedForSecretsForever() {
+        String text = "https://" + "a?".repeat(100_000);
+
+        assertThat(HealthDetails.redactSecrets(text).length()).isLessThanOrEqualTo(4096);
+    }
+
+    @Test
     void parametersWhoseNameSaysSecretAreMasked() {
         assertThat(HealthDetails.redactSecrets("GET https://m/api?client_secret=abc&X-Amz-Signature=def&apikey=ghi&page=2"))
                 .isEqualTo("GET https://m/api?client_secret=***&X-Amz-Signature=***&apikey=***&page=2");

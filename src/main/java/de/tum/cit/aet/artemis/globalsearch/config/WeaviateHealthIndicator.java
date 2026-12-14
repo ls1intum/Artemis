@@ -21,6 +21,8 @@ import io.weaviate.client6.v1.api.WeaviateClient;
 @Component
 public class WeaviateHealthIndicator implements HealthIndicator {
 
+    private static final String PRODUCT_NAME = "Weaviate";
+
     private final WeaviateClient client;
 
     private final WeaviateConfigurationProperties properties;
@@ -35,12 +37,13 @@ public class WeaviateHealthIndicator implements HealthIndicator {
         String address = properties.scheme() + "://" + properties.httpHost() + ":" + properties.httpPort();
         try {
             if (client.isReady()) {
-                return Health.up().withDetail(HealthDetails.PRODUCT, "Weaviate").withDetail(HealthDetails.URL, address).build();
+                return Health.up().withDetail(HealthDetails.PRODUCT, PRODUCT_NAME).withDetail(HealthDetails.URL, address).build();
             }
-            return Health.status(ConnectorHealth.DEGRADED).withDetail(HealthDetails.PRODUCT, "Weaviate").withDetail(HealthDetails.URL, address).withDetail("ready", false).build();
+            return Health.status(ConnectorHealth.DEGRADED).withDetail(HealthDetails.PRODUCT, PRODUCT_NAME).withDetail(HealthDetails.URL, address).withDetail("ready", false)
+                    .build();
         }
         catch (Exception e) {
-            return Health.status(ConnectorHealth.DEGRADED).withException(e).withDetail(HealthDetails.PRODUCT, "Weaviate").withDetail(HealthDetails.URL, address).build();
+            return Health.status(ConnectorHealth.DEGRADED).withException(e).withDetail(HealthDetails.PRODUCT, PRODUCT_NAME).withDetail(HealthDetails.URL, address).build();
         }
     }
 }
