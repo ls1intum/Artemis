@@ -55,7 +55,7 @@ public final class HealthDetails {
      * A parameter whose name says that it carries a secret ({@code token}, {@code client_secret}, {@code X-Amz-Signature}, ...), as it appears in the address in an error message.
      */
     private static final Pattern SECRET_PARAMETER_IN_TEXT = Pattern
-            .compile("(?i)([?&;][\\w.-]*(?:password|passwd|pwd|secret|token|key|auth|signature|sig|credential)[\\w.-]*=)(?:'[^']*'|\"[^\"]*\"|[^&;\\s]+)");
+            .compile("(?i)([?&;][^=&;?#\\s]*(?:password|passwd|pwd|secret|token|key|auth|signature|sig|credential)[^=&;?#\\s]*=)(?:'[^']*'|\"[^\"]*\"|[^&;\\s]+)");
 
     /** Where the parameters of an address start: a query ({@code ?}), a fragment ({@code #}) or the JDBC style of SQL Server ({@code ;}). */
     private static final char[] AUTHORITY_TERMINATORS = { '/', '?', '#' };

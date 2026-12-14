@@ -106,6 +106,12 @@ class HealthDetailsTest {
     }
 
     @Test
+    void parametersWithBracketsOrEncodedCharactersInTheirNameAreMasked() {
+        assertThat(HealthDetails.redactSecrets("GET https://m/api?token[]=abc&page=2")).isEqualTo("GET https://m/api?token[]=***&page=2");
+        assertThat(HealthDetails.redactSecrets("GET https://m/api?token%5B%5D=abc&page=2")).isEqualTo("GET https://m/api?token%5B%5D=***&page=2");
+    }
+
+    @Test
     void quotedAndOddSecretValuesAreRemovedCompletely() {
         assertThat(HealthDetails.redactSecrets("GET https://m/api?token='abc def'&x=1")).isEqualTo("GET https://m/api?token=***&x=1");
         assertThat(HealthDetails.redactSecrets("GET https://m/api?token=\"abc\"")).isEqualTo("GET https://m/api?token=***");
