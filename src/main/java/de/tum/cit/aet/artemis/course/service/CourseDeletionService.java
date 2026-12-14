@@ -333,7 +333,7 @@ public class CourseDeletionService {
             // Step 14: Delete the course itself (cascades user_course_role rows via FK onDelete=CASCADE)
             progressService.updateProgress(operationClaim, "Deleting course", stepsCompleted, TOTAL_DELETE_STEPS, calculateProgressPercent(completedWeight, totalWeight));
             // The foreign keys clear the link of its test courses; a series that loses its last course is deleted with it.
-            Long seriesId = courseRepository.findSeriesIdByCourseId(courseId).orElse(null);
+            Long seriesId = courseLinkService.findSeriesId(courseId);
             courseRepository.deleteById(courseId);
             courseLinkService.deleteSeriesIfWithoutCourses(seriesId);
             stepsCompleted++;

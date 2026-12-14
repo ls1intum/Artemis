@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseRelation;
 import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exam.api.ExamRepositoryApi;
 import de.tum.cit.aet.artemis.exam.api.ExerciseGroupApi;
@@ -67,6 +68,8 @@ public class CourseService {
 
     private final CourseRepository courseRepository;
 
+    private final CourseLinkRepository courseLinkRepository;
+
     private final CourseLinkService courseLinkService;
 
     private final StudentParticipationRepository studentParticipationRepository;
@@ -76,8 +79,10 @@ public class CourseService {
     public CourseService(Optional<LectureApi> ignoredLectureApi, CourseRepository courseRepository, ExerciseService exerciseService, AuthorizationCheckService authCheckService,
             Optional<CompetencyApi> ignoredCompetencyApi, Optional<ExamRepositoryApi> ignoredExamRepositoryApi, Optional<ExerciseGroupApi> exerciseGroupApi,
             StudentParticipationRepository studentParticipationRepository, ExerciseRepository exerciseRepository, Optional<TutorialGroupApi> ignoredTutorialGroupApi,
-            Optional<PlagiarismCaseApi> ignoredPlagiarismCaseApi, Optional<PrerequisitesApi> ignoredPrerequisitesApi, CourseLinkService courseLinkService) {
+            Optional<PlagiarismCaseApi> ignoredPlagiarismCaseApi, Optional<PrerequisitesApi> ignoredPrerequisitesApi, CourseLinkService courseLinkService,
+            CourseLinkRepository courseLinkRepository) {
         this.courseLinkService = courseLinkService;
+        this.courseLinkRepository = courseLinkRepository;
         this.courseRepository = courseRepository;
         this.exerciseService = exerciseService;
         this.authCheckService = authCheckService;
@@ -113,10 +118,10 @@ public class CourseService {
         final var searchTerm = search.getSearchTerm();
         final Page<Course> coursePage;
         if (authCheckService.isCurrentUserAdminAccessEnabled()) {
-            coursePage = courseRepository.findByTitleRankedForImport(searchTerm, targetCourseId, links.previousCourseId(), links.seriesId(), links.mainCourseId(), pageable);
+            coursePage = courseLinkRepository.findByTitleRankedForImport(searchTerm, targetCourseId, links.previousCourseId(), links.seriesId(), links.mainCourseId(), pageable);
         }
         else {
-            coursePage = courseRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, user.getId(), targetCourseId, links.previousCourseId(), links.seriesId(),
+            coursePage = courseLinkRepository.findByTitleInCoursesWhereInstructorOrEditor(searchTerm, user.getId(), targetCourseId, links.previousCourseId(), links.seriesId(),
                     links.mainCourseId(), pageable);
         }
         final Course target = targetCourse;

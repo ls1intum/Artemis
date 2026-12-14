@@ -12,7 +12,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
-import de.tum.cit.aet.artemis.course.repository.CourseRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseSeriesRepository;
 
 /**
@@ -29,14 +29,14 @@ public class CourseLinkService {
 
     private static final String ENTITY_NAME = "course";
 
-    private final CourseRepository courseRepository;
+    private final CourseLinkRepository courseLinkRepository;
 
     private final CourseSeriesRepository courseSeriesRepository;
 
     private final AuthorizationCheckService authCheckService;
 
-    public CourseLinkService(CourseRepository courseRepository, CourseSeriesRepository courseSeriesRepository, AuthorizationCheckService authCheckService) {
-        this.courseRepository = courseRepository;
+    public CourseLinkService(CourseLinkRepository courseLinkRepository, CourseSeriesRepository courseSeriesRepository, AuthorizationCheckService authCheckService) {
+        this.courseLinkRepository = courseLinkRepository;
         this.courseSeriesRepository = courseSeriesRepository;
         this.authCheckService = authCheckService;
     }
@@ -50,7 +50,7 @@ public class CourseLinkService {
     public CourseLinksDTO getLinks(Course course) {
         Long previousCourseId = null;
         if (course.getSeriesId() != null && !course.isTestCourse()) {
-            previousCourseId = courseRepository.findPreviousInstance(course.getSeriesId(), course.getStartDate(), course.getId()).map(Course::getId).orElse(null);
+            previousCourseId = courseLinkRepository.findPreviousInstance(course.getSeriesId(), course.getStartDate(), course.getId()).map(Course::getId).orElse(null);
         }
         return new CourseLinksDTO(course.getSeriesId(), course.getMainCourseId(), previousCourseId);
     }
@@ -116,8 +116,18 @@ public class CourseLinkService {
         if (seriesId == null) {
             return;
         }
-        courseRepository.updateSeriesId(course.getId(), null);
+        courseLinkRepository.updateSeriesId(course.getId(), null);
         deleteSeriesIfWithoutCourses(seriesId);
+    }
+
+    /**
+     * Reads the series a course is in, as it is stored now.
+     *
+     * @param courseId the course
+     * @return the id of its series, null if it is in none
+     */
+    public Long findSeriesId(long courseId) {
+        return courseLinkRepository.findSeriesIdByCourseId(courseId).orElse(null);
     }
 
     /**
@@ -150,6 +160,6 @@ public class CourseLinkService {
             throw new BadRequestAlertException("A test course cannot be the main course of another test course", ENTITY_NAME, "courseLinkMainCourseIsTestCourse");
         }
         // The main course is checked again under its lock, because a settings save may have turned it into a test course since it was read
-        courseRepository.linkToMainCourse(testCourse.getId(), mainCourse.getId());
+        courseLinkRepository.linkToMainCourse(testCourse.getId(), mainCourse.getId());
     }
 }

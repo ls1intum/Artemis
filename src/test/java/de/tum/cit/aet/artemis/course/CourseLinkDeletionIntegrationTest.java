@@ -16,6 +16,7 @@ import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseSeries;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseSeriesRepository;
 import de.tum.cit.aet.artemis.exercise.util.AsyncDeletionTestUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -34,6 +35,9 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
     private CourseTestRepository courseRepository;
 
     @Autowired
+    private CourseLinkRepository courseLinkRepository;
+
+    @Autowired
     private CourseSeriesRepository courseSeriesRepository;
 
     @Autowired
@@ -49,7 +53,7 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
     void deleteCourse_withTestCourses_keepsThemWithoutMainCourse() throws Exception {
         Course mainCourse = createCourse(false);
         Course testCourse = createCourse(true);
-        courseRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
+        courseLinkRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
         request.delete("/api/admin/courses/" + mainCourse.getId(), HttpStatus.ACCEPTED);
         asyncDeletionTestUtilService.awaitCourseDeletion(mainCourse.getId());
@@ -81,7 +85,7 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
     void updateCourse_turningTestCourseOnWhileItHasTestCourses_isRejected() throws Exception {
         Course mainCourse = createCourse(false);
         Course testCourse = createCourse(true);
-        courseRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
+        courseLinkRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
         mainCourse.setTestCourse(true);
         request.putWithMultipartFile("/api/course/courses/" + mainCourse.getId(), mainCourse, "course", null, CourseManagementDTO.class, HttpStatus.BAD_REQUEST, null);
@@ -107,7 +111,7 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
     void updateCourse_turningTestCourseOffClearsTheMainCourse() throws Exception {
         Course mainCourse = createCourse(false);
         Course testCourse = createCourse(true);
-        courseRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
+        courseLinkRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
         testCourse.setTestCourse(false);
         request.putWithMultipartFile("/api/course/courses/" + testCourse.getId(), testCourse, "course", null, CourseManagementDTO.class, HttpStatus.OK, null);

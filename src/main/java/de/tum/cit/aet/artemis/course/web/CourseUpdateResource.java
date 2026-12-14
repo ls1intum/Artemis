@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.course.service.CourseValidator;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.CourseSearchableEntityDTO;
@@ -85,6 +86,8 @@ public class CourseUpdateResource {
 
     private final CourseRepository courseRepository;
 
+    private final CourseLinkRepository courseLinkRepository;
+
     private final CourseConfigurationRepository courseConfigurationRepository;
 
     private final CourseAthenaConfigRepository courseAthenaConfigRepository;
@@ -97,9 +100,9 @@ public class CourseUpdateResource {
 
     public CourseUpdateResource(Optional<LtiApi> ltiApi, AuthorizationCheckService authCheckService, Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi,
             Optional<LearningPathApi> learningPathApi, ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi,
-            Optional<CourseAutoOrchestrationApi> autoOrchestrationApi, CourseRepository courseRepository, CourseConfigurationRepository courseConfigurationRepository,
-            CourseAthenaConfigRepository courseAthenaConfigRepository, UserRepository userRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService,
-            Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService) {
+            Optional<CourseAutoOrchestrationApi> autoOrchestrationApi, CourseRepository courseRepository, CourseLinkRepository courseLinkRepository,
+            CourseConfigurationRepository courseConfigurationRepository, CourseAthenaConfigRepository courseAthenaConfigRepository, UserRepository userRepository,
+            Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService) {
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.authCheckService = authCheckService;
@@ -109,6 +112,7 @@ public class CourseUpdateResource {
         this.conductAgreementService = conductAgreementService;
         this.learnerProfileApi = learnerProfileApi;
         this.courseRepository = courseRepository;
+        this.courseLinkRepository = courseLinkRepository;
         this.courseConfigurationRepository = courseConfigurationRepository;
         this.courseAthenaConfigRepository = courseAthenaConfigRepository;
         this.userRepository = userRepository;
@@ -189,7 +193,8 @@ public class CourseUpdateResource {
         // Apply DTO values to the existing course entity - this preserves all relationships
         courseUpdateDTO.applyTo(existingCourse);
         existingCourse.setId(courseId); // Ensure the ID is correct
-        CourseValidator.validateTestCourseChange(existingCourse, oldTestCourse, !oldTestCourse && existingCourse.isTestCourse() && courseRepository.existsByMainCourseId(courseId));
+        CourseValidator.validateTestCourseChange(existingCourse, oldTestCourse,
+                !oldTestCourse && existingCourse.isTestCourse() && courseLinkRepository.existsByMainCourseId(courseId));
         CourseValidator.validateEnrollmentConfirmationMessage(existingCourse);
         CourseValidator.validateComplaintsAndRequestMoreFeedbackConfig(existingCourse);
         CourseValidator.validateOnlineCourseAndEnrollmentEnabled(existingCourse);
@@ -223,7 +228,7 @@ public class CourseUpdateResource {
         // Configurations live for the lifetime of the course. Toggling online mode only changes the course flag.
         Course result;
         try {
-            result = courseRepository.saveKeepingSeries(existingCourse, oldTestCourse);
+            result = courseLinkRepository.saveKeepingSeries(existingCourse, oldTestCourse);
         }
         catch (RuntimeException e) {
             if (uploadedCourseIcon != null) {
