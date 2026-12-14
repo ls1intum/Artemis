@@ -455,13 +455,13 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionCourseSettings narrow = new HyperionCourseSettings(false, 120, true, 120, 2, 3, 20, 50, 30, false, false, false);
 
         assertThat(List.of(1L, 2L, 3L, 4L, 5L).stream()
-                .map(id -> HyperionQuizQuestionPoolBuildService.correctOptionCountFor(item(id, QuizQuestionGenerationType.MULTIPLE_CHOICE), defaults)).toList())
+                .map(id -> HyperionQuizQuestionPoolGenerationService.correctOptionCountFor(item(id, QuizQuestionGenerationType.MULTIPLE_CHOICE), defaults)).toList())
                 .containsExactly(2, 3, 4, 1, 2);
         assertThat(List.of(1L, 2L, 3L, 4L).stream()
-                .map(id -> HyperionQuizQuestionPoolBuildService.correctOptionCountFor(item(id, QuizQuestionGenerationType.MULTIPLE_CHOICE), narrow)).toList())
+                .map(id -> HyperionQuizQuestionPoolGenerationService.correctOptionCountFor(item(id, QuizQuestionGenerationType.MULTIPLE_CHOICE), narrow)).toList())
                 .containsExactly(3, 2, 3, 2);
-        assertThat(HyperionQuizQuestionPoolBuildService.correctOptionCountFor(item(2L, QuizQuestionGenerationType.SINGLE_CHOICE), defaults)).isEqualTo(1);
-        assertThat(HyperionQuizQuestionPoolBuildService.correctOptionCountFor(item(2L, QuizQuestionGenerationType.TRUE_FALSE), defaults)).isEqualTo(1);
+        assertThat(HyperionQuizQuestionPoolGenerationService.correctOptionCountFor(item(2L, QuizQuestionGenerationType.SINGLE_CHOICE), defaults)).isEqualTo(1);
+        assertThat(HyperionQuizQuestionPoolGenerationService.correctOptionCountFor(item(2L, QuizQuestionGenerationType.TRUE_FALSE), defaults)).isEqualTo(1);
     }
 
     @Test
@@ -476,7 +476,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(answer.reading()).isEqualTo(Reading.STRICT);
         assertThat(questions).extracting(MappedQuestion::defect).containsExactly(Defect.CORRECT_COUNT, null, Defect.MISSING);
         assertThat(questions.get(1).question().title()).isEqualTo("Beta");
-        assertThat(HyperionQuizQuestionPoolBuildService.noValidQuestion(Defect.CORRECT_COUNT)).isEqualTo("NO_VALID_QUESTION:CORRECT_COUNT");
+        assertThat(HyperionQuizQuestionPoolGenerationService.noValidQuestion(Defect.CORRECT_COUNT)).isEqualTo("NO_VALID_QUESTION:CORRECT_COUNT");
     }
 
     @Test
@@ -538,11 +538,12 @@ class HyperionQuizQuestionPoolBuildServiceTest {
                         new GeneratedQuizAnswerOptionDTO("PATCH", false, null, "A patch may apply relative changes.")),
                 "Think of repeated requests.", "Idempotent methods have the same effect once or many times.");
 
-        GeneratedQuizQuestionDTO shuffled = HyperionQuizQuestionPoolBuildService.withShuffledOptions(question, HyperionQuizQuestionPoolBuildService.optionOrderSeed(3L, 1));
+        GeneratedQuizQuestionDTO shuffled = HyperionQuizQuestionPoolGenerationService.withShuffledOptions(question,
+                HyperionQuizQuestionPoolGenerationService.optionOrderSeed(3L, 1));
 
         assertThat(shuffled.options()).containsExactlyInAnyOrderElementsOf(question.options());
         assertThat(shuffled).usingRecursiveComparison().ignoringFields("options").isEqualTo(question);
-        assertThat(HyperionQuizQuestionPoolBuildService.withShuffledOptions(question, HyperionQuizQuestionPoolBuildService.optionOrderSeed(3L, 1))).isEqualTo(shuffled);
+        assertThat(HyperionQuizQuestionPoolGenerationService.withShuffledOptions(question, HyperionQuizQuestionPoolGenerationService.optionOrderSeed(3L, 1))).isEqualTo(shuffled);
     }
 
     @Test
@@ -554,8 +555,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         int[] correctAt = new int[4];
 
         for (long itemId = 1; itemId <= 4_000; itemId++) {
-            List<GeneratedQuizAnswerOptionDTO> options = HyperionQuizQuestionPoolBuildService
-                    .withShuffledOptions(question, HyperionQuizQuestionPoolBuildService.optionOrderSeed(itemId, 1)).options();
+            List<GeneratedQuizAnswerOptionDTO> options = HyperionQuizQuestionPoolGenerationService
+                    .withShuffledOptions(question, HyperionQuizQuestionPoolGenerationService.optionOrderSeed(itemId, 1)).options();
             correctAt[IntStream.range(0, 4).filter(position -> options.get(position).correct()).findFirst().orElseThrow()]++;
         }
 
@@ -564,8 +565,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void optionOrderSeed_changesWithEveryGenerationAttemptOfAnItem() {
-        assertThat(List.of(HyperionQuizQuestionPoolBuildService.optionOrderSeed(3L, 1), HyperionQuizQuestionPoolBuildService.optionOrderSeed(3L, 2),
-                HyperionQuizQuestionPoolBuildService.optionOrderSeed(3L, 3), HyperionQuizQuestionPoolBuildService.optionOrderSeed(4L, 1))).doesNotHaveDuplicates();
+        assertThat(List.of(HyperionQuizQuestionPoolGenerationService.optionOrderSeed(3L, 1), HyperionQuizQuestionPoolGenerationService.optionOrderSeed(3L, 2),
+                HyperionQuizQuestionPoolGenerationService.optionOrderSeed(3L, 3), HyperionQuizQuestionPoolGenerationService.optionOrderSeed(4L, 1))).doesNotHaveDuplicates();
     }
 
     @Test
@@ -872,7 +873,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
             if (calls.incrementAndGet() <= HyperionQuizQuestionPoolBuildService.MAX_ATTEMPTS) {
                 throw new IllegalStateException("400: the prompt is rejected");
             }
-            return answerWith(question("Q2", HyperionQuizQuestionPoolBuildService.correctOptionCountFor(items.get(1), HyperionCourseSettings.defaultSettings())));
+            return answerWith(question("Q2", HyperionQuizQuestionPoolGenerationService.correctOptionCountFor(items.get(1), HyperionCourseSettings.defaultSettings())));
         });
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         String leaseToken = service.tryStart(5L);
@@ -904,7 +905,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
             if (invocation.<Prompt>getArgument(0).getUserMessage().getText().contains("Language: en")) {
                 throw new IllegalStateException("400: the prompt is rejected");
             }
-            return answerWith(question("Q2", HyperionQuizQuestionPoolBuildService.correctOptionCountFor(german, HyperionCourseSettings.defaultSettings())));
+            return answerWith(question("Q2", HyperionQuizQuestionPoolGenerationService.correctOptionCountFor(german, HyperionCourseSettings.defaultSettings())));
         });
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
 
@@ -966,7 +967,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
                 throw new IllegalStateException("400: the prompt is rejected");
             }
             return answerWith(items.subList(0, 3).stream()
-                    .map(item -> question("Q" + item.getId(), HyperionQuizQuestionPoolBuildService.correctOptionCountFor(item, HyperionCourseSettings.defaultSettings())))
+                    .map(item -> question("Q" + item.getId(), HyperionQuizQuestionPoolGenerationService.correctOptionCountFor(item, HyperionCourseSettings.defaultSettings())))
                     .toArray(String[]::new));
         });
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
@@ -1082,7 +1083,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         // three paragraphs of 25 lines at calls of one question: the first call asks about the first paragraph, lines l1 to l25
         List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(1, 1);
         stubFilterAcceptingEveryGeneratedItem(items);
-        int correct = HyperionQuizQuestionPoolBuildService.correctOptionCountFor(items.getFirst(), HyperionCourseSettings.defaultSettings());
+        int correct = HyperionQuizQuestionPoolGenerationService.correctOptionCountFor(items.getFirst(), HyperionCourseSettings.defaultSettings());
         AtomicInteger calls = new AtomicInteger();
         when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
             String lines = switch (calls.incrementAndGet()) {
@@ -1201,7 +1202,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     /** Answers every generation call with a valid question, with the number of correct options it asks for, for each item the call claimed. */
     private void stubGeneratorWritingAValidQuestionForEveryClaimedItem(List<QuizQuestionPoolItem> items) {
         when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> answerWith(items.stream().filter(item -> item.getState() == QuizQuestionPoolItemState.GENERATING)
-                .map(item -> question("Q" + item.getId(), HyperionQuizQuestionPoolBuildService.correctOptionCountFor(item, HyperionCourseSettings.defaultSettings())))
+                .map(item -> question("Q" + item.getId(), HyperionQuizQuestionPoolGenerationService.correctOptionCountFor(item, HyperionCourseSettings.defaultSettings())))
                 .toArray(String[]::new)));
     }
 
@@ -1298,7 +1299,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         GeneratedQuizQuestionDTO asWritten = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.MULTIPLE_CHOICE, "Beta", "Which claims about base cases hold?", written, null,
                 "The marked claims follow from the material.");
         assertThat(second.getQuestion().options()).containsExactlyElementsOf(
-                HyperionQuizQuestionPoolBuildService.withShuffledOptions(asWritten, HyperionQuizQuestionPoolBuildService.optionOrderSeed(2L, 1)).options());
+                HyperionQuizQuestionPoolGenerationService.withShuffledOptions(asWritten, HyperionQuizQuestionPoolGenerationService.optionOrderSeed(2L, 1)).options());
     }
 
     @Test
@@ -1366,11 +1367,11 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void rangeCount_givesEveryTenQuestionsARangeOfAtLeastTwentyFiveTestableLines() {
-        assertThat(HyperionQuizQuestionPoolBuildService.rangeCount(25, 300, 10)).isEqualTo(3);
-        assertThat(HyperionQuizQuestionPoolBuildService.rangeCount(25, 60, 10)).isEqualTo(2);
-        assertThat(HyperionQuizQuestionPoolBuildService.rangeCount(25, 20, 10)).isEqualTo(1);
-        assertThat(HyperionQuizQuestionPoolBuildService.rangeCount(5, 1_000, 10)).isEqualTo(1);
-        assertThat(HyperionQuizQuestionPoolBuildService.rangeCount(0, 0, 10)).isEqualTo(1);
+        assertThat(HyperionQuizQuestionPoolSections.rangeCount(25, 300, 10)).isEqualTo(3);
+        assertThat(HyperionQuizQuestionPoolSections.rangeCount(25, 60, 10)).isEqualTo(2);
+        assertThat(HyperionQuizQuestionPoolSections.rangeCount(25, 20, 10)).isEqualTo(1);
+        assertThat(HyperionQuizQuestionPoolSections.rangeCount(5, 1_000, 10)).isEqualTo(1);
+        assertThat(HyperionQuizQuestionPoolSections.rangeCount(0, 0, 10)).isEqualTo(1);
     }
 
     @Test
@@ -1384,8 +1385,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         // a lecture that starts at the same instant, written in another time zone, comes after the lecture with the lower id
         QuizQuestionPoolPendingUnitDTO sameStartLaterLecture = pendingUnit(6L, QuizQuestionGenerationType.SINGLE_CHOICE, 10L, monday.withZoneSameInstant(ZoneId.of("UTC")), 0);
 
-        assertThat(HyperionQuizQuestionPoolBuildService
-                .inCourseOrder(List.of(undated, nextWeek, sameStartLaterLecture, secondOfLecture, firstOfLectureMultipleChoice, firstOfLecture)))
+        assertThat(HyperionQuizQuestionPoolSections.inCourseOrder(List.of(undated, nextWeek, sameStartLaterLecture, secondOfLecture, firstOfLectureMultipleChoice, firstOfLecture)))
                 .containsExactly(firstOfLecture, firstOfLectureMultipleChoice, secondOfLecture, sameStartLaterLecture, nextWeek, undated);
     }
 
@@ -1395,33 +1395,33 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         List<Integer> firstPages = List.of(1, 5, 9, 13);
         Map<String, Integer> pageOf = Map.of("p2.1", 2, "p6.1", 6, "p6.2", 6, "p10.1", 10, "p14.i1", 14, "p16.t1", 16);
 
-        assertThat(HyperionQuizQuestionPoolBuildService.sectionOf(List.of("p2.1", "p6.1", "p6.2"), 1, 4, firstPages, pageOf)).as("most of its lines, whatever it was generated on")
+        assertThat(HyperionQuizQuestionPoolSections.sectionOf(List.of("p2.1", "p6.1", "p6.2"), 1, 4, firstPages, pageOf)).as("most of its lines, whatever it was generated on")
                 .isEqualTo(1);
-        assertThat(HyperionQuizQuestionPoolBuildService.sectionOf(List.of("p10.1", "p2.1"), null, null, firstPages, pageOf)).as("the earlier section on a tie").isZero();
-        assertThat(HyperionQuizQuestionPoolBuildService.sectionOf(List.of("p14.i1", "p16.t1"), null, null, firstPages, pageOf)).as("figure and speech lines count for their page")
+        assertThat(HyperionQuizQuestionPoolSections.sectionOf(List.of("p10.1", "p2.1"), null, null, firstPages, pageOf)).as("the earlier section on a tie").isZero();
+        assertThat(HyperionQuizQuestionPoolSections.sectionOf(List.of("p14.i1", "p16.t1"), null, null, firstPages, pageOf)).as("figure and speech lines count for their page")
                 .isEqualTo(3);
-        assertThat(HyperionQuizQuestionPoolBuildService.sectionOf(List.of("p99.1"), 5, 10, firstPages, pageOf)).as("no line of the material: the middle of its section, page 7")
+        assertThat(HyperionQuizQuestionPoolSections.sectionOf(List.of("p99.1"), 5, 10, firstPages, pageOf)).as("no line of the material: the middle of its section, page 7")
                 .isEqualTo(1);
-        assertThat(HyperionQuizQuestionPoolBuildService.sectionOf(List.of(), 9, 16, firstPages, pageOf)).isEqualTo(2);
-        assertThat(HyperionQuizQuestionPoolBuildService.sectionOf(null, null, null, firstPages, pageOf)).as("neither: the first section").isZero();
+        assertThat(HyperionQuizQuestionPoolSections.sectionOf(List.of(), 9, 16, firstPages, pageOf)).isEqualTo(2);
+        assertThat(HyperionQuizQuestionPoolSections.sectionOf(null, null, null, firstPages, pageOf)).as("neither: the first section").isZero();
     }
 
     @Test
     void nextSection_takesTheFirstSectionShortOfItsShareOrTheSectionWithTheFewestQuestionsForItsShare() {
-        assertThat(IntStream.range(0, 3).map(section -> HyperionQuizQuestionPoolBuildService.shareOf(section, 3, 50)).toArray()).containsExactly(16, 17, 17);
-        assertThat(IntStream.range(0, 4).map(section -> HyperionQuizQuestionPoolBuildService.shareOf(section, 4, 40)).toArray()).containsExactly(10, 10, 10, 10);
+        assertThat(IntStream.range(0, 3).map(section -> HyperionQuizQuestionPoolSections.shareOf(section, 3, 50)).toArray()).containsExactly(16, 17, 17);
+        assertThat(IntStream.range(0, 4).map(section -> HyperionQuizQuestionPoolSections.shareOf(section, 4, 40)).toArray()).containsExactly(10, 10, 10, 10);
 
-        assertThat(HyperionQuizQuestionPoolBuildService.nextSection(new int[] { 10, 10, 3, 0 }, 40, Set.of())).isEqualTo(2);
-        assertThat(HyperionQuizQuestionPoolBuildService.nextSection(new int[] { 10, 9, 10, 10 }, 40, Set.of())).as("a rejected question is generated again where it is missing")
+        assertThat(HyperionQuizQuestionPoolSections.nextSection(new int[] { 10, 10, 3, 0 }, 40, Set.of())).isEqualTo(2);
+        assertThat(HyperionQuizQuestionPoolSections.nextSection(new int[] { 10, 9, 10, 10 }, 40, Set.of())).as("a rejected question is generated again where it is missing")
                 .isEqualTo(1);
-        assertThat(HyperionQuizQuestionPoolBuildService.nextSection(new int[] { 14, 10, 12, 10 }, 40, Set.of())).as("every section holds its share while items are pending")
+        assertThat(HyperionQuizQuestionPoolSections.nextSection(new int[] { 14, 10, 12, 10 }, 40, Set.of())).as("every section holds its share while items are pending")
                 .isEqualTo(1);
-        assertThat(HyperionQuizQuestionPoolBuildService.nextSection(new int[] { 3 }, 0, Set.of())).isZero();
+        assertThat(HyperionQuizQuestionPoolSections.nextSection(new int[] { 3 }, 0, Set.of())).isZero();
         // the sections the build gave up on are left out, and when only they fall short, the pending items wait for the next build
-        assertThat(HyperionQuizQuestionPoolBuildService.nextSection(new int[] { 2, 10, 3, 0 }, 40, Set.of(0))).isEqualTo(2);
-        assertThat(HyperionQuizQuestionPoolBuildService.nextSection(new int[] { 2, 10, 10, 10 }, 40, Set.of(0))).isEqualTo(-1);
-        assertThat(HyperionQuizQuestionPoolBuildService.nextSection(new int[] { 14, 10, 12, 10 }, 40, Set.of(1))).isEqualTo(3);
-        assertThat(HyperionQuizQuestionPoolBuildService.nextSection(new int[] { 10 }, 10, Set.of(0))).isEqualTo(-1);
+        assertThat(HyperionQuizQuestionPoolSections.nextSection(new int[] { 2, 10, 3, 0 }, 40, Set.of(0))).isEqualTo(2);
+        assertThat(HyperionQuizQuestionPoolSections.nextSection(new int[] { 2, 10, 10, 10 }, 40, Set.of(0))).isEqualTo(-1);
+        assertThat(HyperionQuizQuestionPoolSections.nextSection(new int[] { 14, 10, 12, 10 }, 40, Set.of(1))).isEqualTo(3);
+        assertThat(HyperionQuizQuestionPoolSections.nextSection(new int[] { 10 }, 10, Set.of(0))).isEqualTo(-1);
     }
 
     @Test
@@ -1441,17 +1441,17 @@ class HyperionQuizQuestionPoolBuildServiceTest {
             }
         }
 
-        List<QuizQuestionPoolItem> picked = HyperionQuizQuestionPoolBuildService.byMissingDifficulty(pending, 10);
+        List<QuizQuestionPoolItem> picked = HyperionQuizQuestionPoolSections.byMissingDifficulty(pending, 10);
 
         // 8, 20 and 12 pending items give a call of ten questions 2 easy, 5 medium and 3 hard ones, listed round-robin, the lowest indices first
         assertThat(picked).extracting(QuizQuestionPoolItem::getDifficulty).containsExactly(QuizQuestionDifficulty.EASY, QuizQuestionDifficulty.MEDIUM, QuizQuestionDifficulty.HARD,
                 QuizQuestionDifficulty.EASY, QuizQuestionDifficulty.MEDIUM, QuizQuestionDifficulty.HARD, QuizQuestionDifficulty.MEDIUM, QuizQuestionDifficulty.HARD,
                 QuizQuestionDifficulty.MEDIUM, QuizQuestionDifficulty.MEDIUM);
         assertThat(picked).filteredOn(item -> item.getDifficulty() == QuizQuestionDifficulty.MEDIUM).extracting(QuizQuestionPoolItem::getItemIndex).containsExactly(0, 1, 2, 3, 4);
-        assertThat(HyperionQuizQuestionPoolBuildService.byMissingDifficulty(pending, 10)).as("the same pending items give the same call").containsExactlyElementsOf(picked);
-        assertThat(HyperionQuizQuestionPoolBuildService.byMissingDifficulty(pending.subList(0, 13), 1)).as("one question of the difficulty most items are missing for")
+        assertThat(HyperionQuizQuestionPoolSections.byMissingDifficulty(pending, 10)).as("the same pending items give the same call").containsExactlyElementsOf(picked);
+        assertThat(HyperionQuizQuestionPoolSections.byMissingDifficulty(pending.subList(0, 13), 1)).as("one question of the difficulty most items are missing for")
                 .extracting(QuizQuestionPoolItem::getDifficulty).containsExactly(QuizQuestionDifficulty.HARD);
-        assertThat(HyperionQuizQuestionPoolBuildService.byMissingDifficulty(pending, 100)).hasSize(40);
+        assertThat(HyperionQuizQuestionPoolSections.byMissingDifficulty(pending, 100)).hasSize(40);
     }
 
     @Test
@@ -1804,9 +1804,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     void rangeName_namesPagesOfSlidesAndParagraphsOfATextInclusively() {
         List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Mocks\nVerify calls", "Stubs\nReturn answers", "Spies\nRecord calls"));
 
-        assertThat(HyperionQuizQuestionPoolBuildService.rangeName(slides)).isEqualTo("pages 1 to 3");
-        assertThat(HyperionQuizQuestionPoolBuildService.rangeName(slides.subList(2, 4))).isEqualTo("page 2");
-        assertThat(HyperionQuizQuestionPoolBuildService.rangeName(HyperionQuizQuestionPoolMaterial.numberText("A loop.\n\nA base case."))).isEqualTo("paragraphs 1 to 2");
+        assertThat(HyperionQuizQuestionPoolSections.rangeName(slides)).isEqualTo("pages 1 to 3");
+        assertThat(HyperionQuizQuestionPoolSections.rangeName(slides.subList(2, 4))).isEqualTo("page 2");
+        assertThat(HyperionQuizQuestionPoolSections.rangeName(HyperionQuizQuestionPoolMaterial.numberText("A loop.\n\nA base case."))).isEqualTo("paragraphs 1 to 2");
     }
 
     @Test
@@ -2076,11 +2076,11 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         PoolQuestionOutput rekeyed = singleChoice("PUT, which replaces the resource", false, "POST, which creates a new resource each time", true);
         HyperionCourseSettings settings = HyperionCourseSettings.defaultSettings();
 
-        assertThat(HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, fixed, settings)).isNotNull();
-        assertThat(HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, stillLongest, settings)).isNull();
-        assertThat(HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, nowShortest, settings)).isNull();
-        assertThat(HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, rekeyed, settings)).isNull();
-        assertThat(HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, null, settings)).isNull();
+        assertThat(HyperionQuizQuestionPoolFilterStepService.usableLengthRepair(original, fixed, settings)).isNotNull();
+        assertThat(HyperionQuizQuestionPoolFilterStepService.usableLengthRepair(original, stillLongest, settings)).isNull();
+        assertThat(HyperionQuizQuestionPoolFilterStepService.usableLengthRepair(original, nowShortest, settings)).isNull();
+        assertThat(HyperionQuizQuestionPoolFilterStepService.usableLengthRepair(original, rekeyed, settings)).isNull();
+        assertThat(HyperionQuizQuestionPoolFilterStepService.usableLengthRepair(original, null, settings)).isNull();
     }
 
     @Test
@@ -2095,9 +2095,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         PoolQuestionOutput sameQuestion = new PoolQuestionOutput(null, "http", "Which  method is idempotent? ", null, evened, "Another explanation.", null, null, null);
         HyperionCourseSettings settings = HyperionCourseSettings.defaultSettings();
 
-        assertThat(HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, otherTitle, settings)).isNull();
-        assertThat(HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, otherStem, settings)).isNull();
-        GeneratedQuizQuestionDTO repaired = HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, sameQuestion, settings);
+        assertThat(HyperionQuizQuestionPoolFilterStepService.usableLengthRepair(original, otherTitle, settings)).isNull();
+        assertThat(HyperionQuizQuestionPoolFilterStepService.usableLengthRepair(original, otherStem, settings)).isNull();
+        GeneratedQuizQuestionDTO repaired = HyperionQuizQuestionPoolFilterStepService.usableLengthRepair(original, sameQuestion, settings);
         assertThat(repaired).isNotNull();
         assertThat(repaired.title()).isEqualTo("HTTP");
         assertThat(repaired.questionText()).isEqualTo("Which method is idempotent?");
@@ -2108,14 +2108,14 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void optionInstructions_askForPlausibleEquallyLongOptionsAndForbidStatingTheNumberOfCorrectOptions() {
-        assertThat(HyperionQuizQuestionPoolBuildService.optionInstructions(QuizQuestionGenerationType.SINGLE_CHOICE))
+        assertThat(HyperionQuizQuestionPoolGenerationService.optionInstructions(QuizQuestionGenerationType.SINGLE_CHOICE))
                 .startsWith(" Build each wrong option from one specific mistake").contains("plausible miscalculation").contains("never the opposite")
                 .contains("Before you output a question, check each wrong option").contains("about the same length").doesNotContain("longer than it")
                 .doesNotContain("how many of its options are correct");
-        assertThat(HyperionQuizQuestionPoolBuildService.optionInstructions(QuizQuestionGenerationType.MULTIPLE_CHOICE))
+        assertThat(HyperionQuizQuestionPoolGenerationService.optionInstructions(QuizQuestionGenerationType.MULTIPLE_CHOICE))
                 .startsWith(" Build each wrong option from one specific mistake").contains("about the same length").doesNotContain("the longest option must be a wrong one")
                 .contains("Never say in a question how many of its options are correct").contains("the single best");
-        assertThat(HyperionQuizQuestionPoolBuildService.optionInstructions(QuizQuestionGenerationType.TRUE_FALSE)).isEmpty();
+        assertThat(HyperionQuizQuestionPoolGenerationService.optionInstructions(QuizQuestionGenerationType.TRUE_FALSE)).isEmpty();
     }
 
     /** A single-choice repair whose first option is {@code first} and second {@code second}, with two short wrong options. */
@@ -2134,17 +2134,18 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         }
         List<MaterialLine> range = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("A\nB", "C\nD")).subList(2, 4);
 
-        assertThat(HyperionQuizQuestionPoolBuildService.contextPages(List.of("p5.1", "p5.2", "p12.1", "p20.1", "x9"), pageOf, range)).containsExactly(4, 5, 6, 11, 12, 13, 19, 20);
-        assertThat(HyperionQuizQuestionPoolBuildService.contextPages(List.of("p1.1"), pageOf, range)).containsExactly(1, 2);
-        assertThat(HyperionQuizQuestionPoolBuildService.contextPages(List.of("p99.1"), pageOf, range)).containsExactly(2);
-        assertThat(HyperionQuizQuestionPoolBuildService.contextPages(null, pageOf, range)).containsExactly(2);
+        assertThat(HyperionQuizQuestionPoolFilterStepService.contextPages(List.of("p5.1", "p5.2", "p12.1", "p20.1", "x9"), pageOf, range)).containsExactly(4, 5, 6, 11, 12, 13, 19,
+                20);
+        assertThat(HyperionQuizQuestionPoolFilterStepService.contextPages(List.of("p1.1"), pageOf, range)).containsExactly(1, 2);
+        assertThat(HyperionQuizQuestionPoolFilterStepService.contextPages(List.of("p99.1"), pageOf, range)).containsExactly(2);
+        assertThat(HyperionQuizQuestionPoolFilterStepService.contextPages(null, pageOf, range)).containsExactly(2);
     }
 
     @Test
     void pagesName_joinsConsecutivePages() {
-        assertThat(HyperionQuizQuestionPoolBuildService.pagesName(new TreeSet<>(List.of(4, 5, 6, 11, 12, 13)), true)).isEqualTo("pages 4 to 6 and 11 to 13");
-        assertThat(HyperionQuizQuestionPoolBuildService.pagesName(new TreeSet<>(List.of(2)), true)).isEqualTo("page 2");
-        assertThat(HyperionQuizQuestionPoolBuildService.pagesName(new TreeSet<>(List.of(1, 3)), false)).isEqualTo("paragraphs 1 and 3");
+        assertThat(HyperionQuizQuestionPoolFilterStepService.pagesName(new TreeSet<>(List.of(4, 5, 6, 11, 12, 13)), true)).isEqualTo("pages 4 to 6 and 11 to 13");
+        assertThat(HyperionQuizQuestionPoolFilterStepService.pagesName(new TreeSet<>(List.of(2)), true)).isEqualTo("page 2");
+        assertThat(HyperionQuizQuestionPoolFilterStepService.pagesName(new TreeSet<>(List.of(1, 3)), false)).isEqualTo("paragraphs 1 and 3");
     }
 
     @Test
@@ -2291,9 +2292,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void constructor_rejectsAnEmptyLease() {
-        assertThatThrownBy(() -> new HyperionQuizQuestionPoolBuildService(mock(HyperionQuizQuestionPoolModelService.class), planService(), new HyperionPromptTemplateService(),
-                materialService, preparationService(), filterService, llmTokenUsageService, itemRepository, settingsService, courseRepository, buildRepository,
-                distributedDataProvider, 8, 30, 0)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("build-lease-minutes");
+        assertThatThrownBy(() -> new HyperionQuizQuestionPoolBuildService(mock(HyperionQuizQuestionPoolModelService.class), planService(), preparationService(),
+                mock(HyperionQuizQuestionPoolGenerationService.class), mock(HyperionQuizQuestionPoolFilterStepService.class), itemRepository, settingsService, courseRepository,
+                buildRepository, distributedDataProvider, 8, 30, 0)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("build-lease-minutes");
     }
 
     @Test
@@ -2685,10 +2686,10 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         child.setId(12L);
         List<CourseCompetency> competencies = List.of(parent, child);
 
-        assertThat(HyperionQuizQuestionPoolBuildService.competencyIdsOf(List.of("C2"), competencies, 5L, 4L)).containsExactly(12L);
-        assertThat(HyperionQuizQuestionPoolBuildService.competencyIdsOf(List.of(" c1 ", "C2", "C2"), competencies, 5L, 4L)).containsExactly(9L, 12L);
-        assertThat(HyperionQuizQuestionPoolBuildService.competencyIdsOf(List.of("C3", "Recursion"), competencies, 5L, 4L)).containsExactly(9L, 12L);
-        assertThat(HyperionQuizQuestionPoolBuildService.competencyIdsOf(List.of(), competencies, 5L, 4L)).containsExactly(9L, 12L);
+        assertThat(HyperionQuizQuestionPoolGenerationService.competencyIdsOf(List.of("C2"), competencies, 5L, 4L)).containsExactly(12L);
+        assertThat(HyperionQuizQuestionPoolGenerationService.competencyIdsOf(List.of(" c1 ", "C2", "C2"), competencies, 5L, 4L)).containsExactly(9L, 12L);
+        assertThat(HyperionQuizQuestionPoolGenerationService.competencyIdsOf(List.of("C3", "Recursion"), competencies, 5L, 4L)).containsExactly(9L, 12L);
+        assertThat(HyperionQuizQuestionPoolGenerationService.competencyIdsOf(List.of(), competencies, 5L, 4L)).containsExactly(9L, 12L);
     }
 
     @Test
@@ -2794,16 +2795,16 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     void correctOptionCounts_listsTheCountOfEveryMultipleChoiceQuestion() {
         HyperionCourseSettings settings = new HyperionCourseSettings(false, 0, true, 60, 1, 3, 20, 50, 30, false, false, false);
 
-        assertThat(HyperionQuizQuestionPoolBuildService.correctOptionCounts(
+        assertThat(HyperionQuizQuestionPoolGenerationService.correctOptionCounts(
                 List.of(indexedItem(3L, 0, QuizQuestionGenerationType.MULTIPLE_CHOICE), indexedItem(4L, 1, QuizQuestionGenerationType.MULTIPLE_CHOICE)), settings))
                 .isEqualTo("- question 1: exactly 1 of its 4 options correct, 3 wrong\n- question 2: exactly 2 of its 4 options correct, 2 wrong");
-        assertThat(HyperionQuizQuestionPoolBuildService.correctOptionCounts(List.of(item(3L, QuizQuestionGenerationType.SINGLE_CHOICE)), settings))
+        assertThat(HyperionQuizQuestionPoolGenerationService.correctOptionCounts(List.of(item(3L, QuizQuestionGenerationType.SINGLE_CHOICE)), settings))
                 .isEqualTo("- every question: exactly 1 correct option");
     }
 
     @Test
     void saveIfStillOwned_savesAnItemWhoseClaimHolds() {
-        HyperionQuizQuestionPoolBuildService service = service();
+        HyperionQuizQuestionPoolGenerationService service = generationService(mock(HyperionQuizQuestionPoolModelService.class));
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();
         item.setId(3L);
         when(itemRepository.save(item)).thenReturn(item);
@@ -2813,7 +2814,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void saveIfStillOwned_discardsTheResultWhenAnotherNodeTookTheItem() {
-        HyperionQuizQuestionPoolBuildService service = service();
+        HyperionQuizQuestionPoolGenerationService service = generationService(mock(HyperionQuizQuestionPoolModelService.class));
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();
         item.setId(3L);
         when(itemRepository.save(item)).thenThrow(new ObjectOptimisticLockingFailureException(QuizQuestionPoolItem.class, 3L));
@@ -3055,9 +3056,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     private HyperionQuizQuestionPoolBuildService service() {
         var models = new HyperionQuizQuestionPoolModelService(mock(LlmClientService.class), new HyperionPromptTemplateService(), "", "");
-        return new HyperionQuizQuestionPoolBuildService(models, planService(), new HyperionPromptTemplateService(), materialService, preparationService(), filterService,
-                llmTokenUsageService, itemRepository, settingsService, courseRepository, buildRepository, distributedDataProvider, generationBatchSize, 30,
-                (int) LEASE_DURATION.toMinutes());
+        return service(models);
     }
 
     private HyperionQuizQuestionPoolBuildService serviceWithChatClient() {
@@ -3066,8 +3065,19 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         lenient().when(llmClientService.structuredOutputOptions(eq("generator"), anyString())).thenAnswer(_ -> ChatOptions.builder());
         lenient().when(llmClientService.preset("generator")).thenReturn(LlmTestCatalog.preset("logos", "generator-x", Api.RESPONSES));
         var models = new HyperionQuizQuestionPoolModelService(llmClientService, new HyperionPromptTemplateService(), "generator", "judge");
-        return new HyperionQuizQuestionPoolBuildService(models, planService(), new HyperionPromptTemplateService(), materialService, preparationService(), filterService,
-                llmTokenUsageService, itemRepository, settingsService, courseRepository, buildRepository, distributedDataProvider, generationBatchSize, 30,
-                (int) LEASE_DURATION.toMinutes());
+        return service(models);
+    }
+
+    /** The build service under test with its generation and filter steps, all of them on the mocks of this test and the given models. */
+    private HyperionQuizQuestionPoolBuildService service(HyperionQuizQuestionPoolModelService models) {
+        HyperionQuizQuestionPoolGenerationService generationService = generationService(models);
+        var filterStepService = new HyperionQuizQuestionPoolFilterStepService(filterService, materialService, generationService, itemRepository);
+        return new HyperionQuizQuestionPoolBuildService(models, planService(), preparationService(), generationService, filterStepService, itemRepository, settingsService,
+                courseRepository, buildRepository, distributedDataProvider, generationBatchSize, 30, (int) LEASE_DURATION.toMinutes());
+    }
+
+    private HyperionQuizQuestionPoolGenerationService generationService(HyperionQuizQuestionPoolModelService models) {
+        return new HyperionQuizQuestionPoolGenerationService(models, new HyperionPromptTemplateService(), materialService, llmTokenUsageService, itemRepository,
+                generationBatchSize);
     }
 }
