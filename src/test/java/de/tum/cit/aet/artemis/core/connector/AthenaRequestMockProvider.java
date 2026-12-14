@@ -332,7 +332,7 @@ public class AthenaRequestMockProvider {
         }
         final ObjectNode modules = mapper.createObjectNode();
         final ObjectNode moduleExampleNode = mapper.createObjectNode();
-        moduleExampleNode.set("url", mapper.valueToTree("http://localhost:5001"));
+        moduleExampleNode.set("url", mapper.valueToTree("http://localhost:5001?token=module-secret"));
         moduleExampleNode.set("type", mapper.valueToTree("programming"));
         moduleExampleNode.set("healthy", mapper.valueToTree(exampleModuleHealthy));
         modules.set("module_example", moduleExampleNode);

@@ -28,6 +28,7 @@ class HealthDetailsTest {
         assertThat(HealthDetails.versionFromJson(mapper, "{\"status\":\"ok\"}")).isEmpty();
         assertThat(HealthDetails.versionFromJson(mapper, "OK")).isEmpty();
         assertThat(HealthDetails.versionFromJson(mapper, "[1,2]")).isEmpty();
+        assertThat(HealthDetails.versionFromJson(mapper, "null")).isEmpty();
         assertThat(HealthDetails.versionFromJson(mapper, "")).isEmpty();
         assertThat(HealthDetails.versionFromJson(mapper, null)).isEmpty();
     }
@@ -55,13 +56,16 @@ class HealthDetailsTest {
             user:secret@smtp.example.org:587 | smtp.example.org:587
             smtp.example.org:587 | smtp.example.org:587
             http://localhost:8080 | http://localhost:8080
+            https://host?token=prefix@suffix | https://host
+            https://host/api?token=a@b#c | https://host/api
             """)
     void anAddressIsShownWithoutCredentialsAndParameters(String configured, String shown) {
         assertThat(HealthDetails.displayUrl(configured)).isEqualTo(shown);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "jdbc:oracle:thin:scott/tiger@//db.example.org:1521/artemis", "https://host/path@somewhere", "?token=abc" })
+    @ValueSource(strings = { "jdbc:oracle:thin:scott/tiger@//db.example.org:1521/artemis", "https://host/path@somewhere", "?token=abc", "https://user:pa;ss@host/api",
+            "jdbc:sqlserver://h:1433;databaseName=db;password=p@ss" })
     void anAddressWithASecretThatIsNotRecognizedIsNotShownAtAll(String configured) {
         assertThat(HealthDetails.displayUrl(configured)).isNull();
     }
@@ -76,5 +80,13 @@ class HealthDetailsTest {
     void secretsInAMessageAreRemoved() {
         assertThat(HealthDetails.redactSecrets("failed for https://user:pw@host:8080/x?password=abc;token=def")).isEqualTo("failed for https://host:8080/x?password=***;token=***");
         assertThat(HealthDetails.redactSecrets("connection refused")).isEqualTo("connection refused");
+    }
+
+    @Test
+    void quotedAndOddSecretValuesAreRemovedCompletely() {
+        assertThat(HealthDetails.redactSecrets("GET https://m/api?token='abc def'&x=1")).isEqualTo("GET https://m/api?token=***&x=1");
+        assertThat(HealthDetails.redactSecrets("GET https://m/api?token=\"abc\"")).isEqualTo("GET https://m/api?token=***");
+        assertThat(HealthDetails.redactSecrets("GET https://m/api?token=abc'def")).isEqualTo("GET https://m/api?token=***");
+        assertThat(HealthDetails.redactSecrets("GET https://m/api?token='unterminated")).isEqualTo("GET https://m/api?token=***");
     }
 }

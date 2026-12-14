@@ -25,8 +25,10 @@
             <div class="min-w-0 flex-1" role="status">
                 <h2 class="m-0 text-xl font-semibold" data-testid="overall-status-text">{{ 'health.overall.' + o.status | artemisTranslate }}</h2>
                 <p class="m-0 text-muted-color" data-testid="overall-status-summary">
-                    @if (o.status === 'UP') {
+                    @if (o.status === 'UP' && !o.unknownCount) {
                         {{ 'health.overall.summary.allUp' | artemisTranslate: { total: o.serviceCount } }}
+                    } @else if (o.status === 'UP') {
+                        {{ 'health.overall.summary.unknown' | artemisTranslate: { unknown: o.unknownCount, total: o.serviceCount } }}
                     } @else {
                         {{ 'health.overall.summary.issues' | artemisTranslate: { down: o.downCount ?? 0, degraded: o.degradedCount ?? 0, total: o.serviceCount } }}
                     }

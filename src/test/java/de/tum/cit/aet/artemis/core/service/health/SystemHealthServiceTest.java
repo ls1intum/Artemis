@@ -362,6 +362,27 @@ class SystemHealthServiceTest {
     }
 
     @Test
+    void theOverviewDoesNotWaitLongerThanACheckMayTakeForTheHistory() {
+        DistributedDataProvider provider = mock(DistributedDataProvider.class);
+        DistributedMap<Long, String> hangingHistory = mock();
+        when(provider.<Long, String>getExpiringMap(anyString(), any())).thenReturn(hangingHistory);
+        when(hangingHistory.getAll(any())).thenAnswer(invocation -> {
+            Thread.sleep(Duration.ofSeconds(20));
+            return Map.of();
+        });
+        var withHangingHistory = new SystemHealthService(registry, provider, Duration.ofMillis(300));
+        register("athena", Health.up().build());
+
+        long start = System.nanoTime();
+        var athena = find(withHangingHistory.getOverview(NOW), "athena");
+
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+        assertThat(athena.status()).isEqualTo("UP");
+        assertThat(athena.history().getLast()).isEqualTo("UP");
+        withHangingHistory.shutdown();
+    }
+
+    @Test
     void theOverviewIsShownEvenIfTheHistoryCannotBeRead() {
         DistributedDataProvider provider = mock(DistributedDataProvider.class);
         DistributedMap<Long, String> brokenHistory = mock();

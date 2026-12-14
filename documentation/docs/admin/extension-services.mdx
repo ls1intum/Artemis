@@ -40,12 +40,12 @@ The continuous integration server, for example, shows the build agents that are 
 When Redis is configured, it is shown as **Middleware**. The local provider of a single node has no such row.
 
 The bars next to every component show its status for each of the last 30 minutes, one bar per minute, the newest on the right. A grey bar means that no sample exists for that minute.
-One node with the `scheduling` profile checks every component once a minute and records the result in the distributed data, so every core node shows the same history. The newest bar shows the worse of the latest recorded result and the current check, so it never contradicts the status next to it.
+One node with the `scheduling` profile checks every component once a minute and records the result in the distributed data, so every core node shows the same history. The newest bar shows the worse of the latest recorded result and the current check. It never shows a better status than the one next to it, but it can still show a failure of the same minute after the component has recovered.
 The services that describe only the node that answers (disk space, the websocket broker, SSL, ping, liveness and readiness) show no history, because another node recorded it.
 Results expire after 35 minutes. With Redis, the history survives a restart of a node and of the whole cluster. With the local provider of a single node, it starts empty after a restart. Set `artemis.health.sampling-enabled: false` to stop recording.
 
 The page loads its data from `/api/core/admin/health`, which only administrators can call, and refreshes it every minute while the tab is visible. The checks run side by side. A component that does not answer within 10 seconds is shown as `DOWN`, so one unreachable system does not stall the page.
-Secrets are kept out of the page: user names, passwords and parameters such as `token=` are removed from addresses and from the text of error messages.
+Secrets are kept out of the page: the user name and password and the parameters of an address are removed, and so are the user name and password of an address and the values of parameters such as `token=` in the text of an error message. Other text of an error message is shown as it is.
 
 The page shows a version only when the component reports one. Artemis reads the version from the health response of the component:
 

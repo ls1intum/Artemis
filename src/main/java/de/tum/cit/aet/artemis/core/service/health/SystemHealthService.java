@@ -150,9 +150,9 @@ public class SystemHealthService {
     SystemHealthOverviewDTO getOverview(Instant now) {
         List<CheckedIndicator> checked = checkAll();
         long currentSlot = slotOf(now);
-        Map<Long, Map<String, String>> recorded = readHistory(currentSlot);
+        Map<Long, Map<String, String>> recorded = readHistoryWithinDeadline(currentSlot);
         // The current minute may be recorded already, from a check that is up to a minute old. The newest bar shows the worse of that and of what was just measured, so
-        // that it never contradicts the status above it.
+        // that it never shows a better status than the one above it. It may still show an earlier failure of the same minute after the service has recovered.
         recorded.merge(currentSlot, statusByKey(checked), SystemHealthService::worseOfEach);
 
         List<ServiceHealthDTO> services = checked.stream()
@@ -311,6 +311,28 @@ public class SystemHealthService {
 
     private static long slotOf(Instant instant) {
         return instant.toEpochMilli() / SAMPLE_INTERVAL.toMillis();
+    }
+
+    /**
+     * Reads the history, but waits for it no longer than a check may take. Connecting to the distributed data can take much longer than a failure that is reported at once, and
+     * the live status, which is what an administrator needs during an outage, must not wait for it.
+     */
+    private Map<Long, Map<String, String>> readHistoryWithinDeadline(long currentSlot) {
+        Future<Map<Long, Map<String, String>>> reading = checkExecutor.submit(() -> readHistory(currentSlot));
+        try {
+            return reading.get(checkTimeout.toNanos(), TimeUnit.NANOSECONDS);
+        }
+        catch (TimeoutException e) {
+            reading.cancel(true);
+            log.warn("The health history was not available within {}", checkTimeout);
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        catch (ExecutionException e) {
+            log.warn("The health history could not be read: {}", e.getMessage());
+        }
+        return new LinkedHashMap<>();
     }
 
     private Map<Long, Map<String, String>> readHistory(long currentSlot) {

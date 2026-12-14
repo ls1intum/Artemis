@@ -61,6 +61,7 @@
             "DOWN": "Schwerwiegende Störung",
             "affected": "Benötigt Aufmerksamkeit:",
             "summary": {
+                "unknown": "Es wurde kein Problem gefunden, aber der Zustand von {{ unknown }} von {{ total }} Diensten ist unbekannt.",
                 "allUp": "Alle {{ total }} Dienste funktionieren.",
                 "issues": "{{ down }} ausgefallen, {{ degraded }} eingeschränkt, von {{ total }} Diensten."
             }

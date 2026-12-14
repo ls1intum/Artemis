@@ -42,12 +42,15 @@ public final class HealthDetails {
     /** The longest version string that is shown. A longer value is not a version, it is something that was put into the field by mistake. */
     private static final int MAX_VERSION_LENGTH = 64;
 
-    /** Where the parameters of an address start: a query ({@code ?}), a fragment ({@code #}) or the JDBC style of SQL Server ({@code ;}). */
     /** The user info of an address inside a longer text, for example {@code https://user:secret@host/} in the message of a failed request. */
     private static final Pattern USER_INFO_IN_TEXT = Pattern.compile("(?<=://)[^/\\s@\"']+@");
 
     /** A parameter that usually carries a secret, as it appears in the address in an error message. */
-    private static final Pattern SECRET_PARAMETER_IN_TEXT = Pattern.compile("(?i)([?&;](?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?token|auth)=)[^&;\\s\"']+");
+    private static final Pattern SECRET_PARAMETER_IN_TEXT = Pattern
+            .compile("(?i)([?&;](?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?token|auth)=)(?:'[^']*'|\"[^\"]*\"|[^&;\\s]+)");
+
+    /** Where the parameters of an address start: a query ({@code ?}), a fragment ({@code #}) or the JDBC style of SQL Server ({@code ;}). */
+    private static final char[] AUTHORITY_TERMINATORS = { '/', '?', '#' };
 
     private static final char[] PARAMETER_SEPARATORS = { '?', ';', '#' };
 
@@ -68,6 +71,10 @@ public final class HealthDetails {
         }
         try {
             ReportedVersion reported = mapper.readValue(body, ReportedVersion.class);
+            if (reported == null) {
+                // the body is the JSON literal null
+                return Optional.empty();
+            }
             return sanitizeVersion(reported.version() != null ? reported.version() : reported.versionNumber());
         }
         catch (JacksonException e) {
@@ -107,9 +114,19 @@ public final class HealthDetails {
         }
         String trimmed = url.trim();
         int authorityStart = trimmed.contains("//") ? trimmed.indexOf("//") + 2 : 0;
-        int pathStart = trimmed.indexOf('/', authorityStart);
-        int authorityEnd = pathStart >= 0 ? pathStart : trimmed.length();
+        // The authority ends at the path, the query or the fragment. An '@' inside a parameter, as in "?token=a@b", is no user info.
+        int authorityEnd = trimmed.length();
+        for (char terminator : AUTHORITY_TERMINATORS) {
+            int index = trimmed.indexOf(terminator, authorityStart);
+            if (index >= 0) {
+                authorityEnd = Math.min(authorityEnd, index);
+            }
+        }
         int userInfoEnd = trimmed.lastIndexOf('@', authorityEnd - 1);
+        if (userInfoEnd >= authorityStart && trimmed.substring(authorityStart, userInfoEnd).indexOf(';') >= 0) {
+            // A ';' before the '@' is either part of the password or the start of the parameters of SQL Server with a password that contains an '@'. Which one cannot be told.
+            return null;
+        }
         String withoutUserInfo = userInfoEnd >= authorityStart ? trimmed.substring(0, authorityStart) + trimmed.substring(userInfoEnd + 1) : trimmed;
         int end = withoutUserInfo.length();
         for (char separator : PARAMETER_SEPARATORS) {

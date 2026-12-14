@@ -62,6 +62,7 @@
             "affected": "Needs attention:",
             "summary": {
                 "allUp": "All {{ total }} services are working.",
+                "unknown": "No problem was found, but the state of {{ unknown }} of {{ total }} services is unknown.",
                 "issues": "{{ down }} down, {{ degraded }} degraded, of {{ total }} services."
             }
         },

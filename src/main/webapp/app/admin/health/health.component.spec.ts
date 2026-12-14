@@ -159,6 +159,20 @@ describe('HealthComponent', () => {
         expect(banner.querySelectorAll('[data-testid="affected-services"] tumaet-ui-tag')).toHaveLength(2);
     });
 
+    it('should not claim that all services work while the state of one is unknown', () => {
+        const element = create({ ...OVERVIEW, status: 'UP', downCount: 0, degradedCount: 0, unknownCount: 1 });
+
+        const summary = element.querySelector('[data-testid="overall-status-summary"]')!.textContent!;
+        expect(summary).toContain('health.overall.summary.unknown');
+        expect(summary).not.toContain('health.overall.summary.allUp');
+    });
+
+    it('should say that all services work if every one of them is up', () => {
+        const element = create({ ...OVERVIEW, status: 'UP', downCount: 0, degradedCount: 0, unknownCount: 0 });
+
+        expect(element.querySelector('[data-testid="overall-status-summary"]')!.textContent).toContain('health.overall.summary.allUp');
+    });
+
     it('should group the services and show the status of each one', () => {
         const element = create();
 

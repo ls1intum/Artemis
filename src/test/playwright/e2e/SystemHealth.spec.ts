@@ -36,9 +36,10 @@ test.describe('Check artemis system health', { tag: '@fast' }, () => {
         await expect(overallStatus).not.toHaveAttribute('data-status', 'DOWN');
     });
 
-    test('Identifies the database and shows the build capacity of the continuous integration server', async () => {
+    test('Identifies the database and the continuous integration server', async () => {
+        // The figures of the build capacity are only reported by LocalCI, so that they are covered by the unit tests, while every provider names its product
         await expect(page.locator('[data-testid="healthCheck"] #db [data-testid="product-info"]')).toHaveText(/\S/, { timeout: 5000 });
-        await expect(page.locator('[data-testid="healthCheck"] #continuousIntegrationServer [data-testid="metric-buildAgents"]')).toBeVisible({ timeout: 5000 });
+        await expect(page.locator('[data-testid="healthCheck"] #continuousIntegrationServer [data-testid="product-info"]')).toHaveText(/\S/, { timeout: 5000 });
     });
 
     // WebSocket connection test handled separately with reload mechanism since

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.athena.config;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,7 +55,8 @@ public class AthenaHealthIndicator implements HealthIndicator {
 
     private static String moduleHealthToString(AthenaModuleHealth moduleHealth) {
         var healthString = moduleHealth.healthy ? GREEN_CIRCLE : RED_CIRCLE;
-        healthString += " " + moduleHealth.url + " (" + moduleHealth.exerciseType + ")";
+        // the address of a module may carry a token in its query, which must not be shown
+        healthString += " " + Objects.toString(HealthDetails.displayUrl(moduleHealth.url), "") + " (" + moduleHealth.exerciseType + ")";
         return healthString;
     }
 

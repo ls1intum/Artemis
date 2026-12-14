@@ -33,6 +33,14 @@ class AthenaHealthIndicatorTest extends AbstractAthenaTest {
     }
 
     @Test
+    void theAddressOfAModuleIsShownWithoutItsParameters() {
+        athenaRequestMockProvider.mockHealthStatusSuccess(true);
+        final Health health = athenaHealthIndicator.health();
+        assertThat(health.getDetails().get(MODULE_EXAMPLE).toString()).contains("http://localhost:5001").doesNotContain("module-secret").doesNotContain("token");
+        athenaRequestMockProvider.verify();
+    }
+
+    @Test
     void reportsTheVersionThatAthenaAnnounces() {
         athenaRequestMockProvider.mockHealthStatusSuccess(true, "2.1.0");
         final Health health = athenaHealthIndicator.health();

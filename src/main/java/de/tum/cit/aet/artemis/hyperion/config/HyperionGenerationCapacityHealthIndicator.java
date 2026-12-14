@@ -47,6 +47,7 @@ public class HyperionGenerationCapacityHealthIndicator implements HealthIndicato
         int available = workers.availableWorkers();
         int capable = workers.capableWorkers();
         return (capable == 0 ? Health.status(ConnectorHealth.DEGRADED) : Health.up()).withDetail("reachableWorkers", reachable).withDetail("capableWorkers", capable)
-                .withDetail("availableWorkers", available).withDetail(HealthDetails.METRICS, List.of(HealthMetricDTO.count("generationWorkers", available, capable))).build();
+                .withDetail("availableWorkers", available)
+                .withDetail(HealthDetails.METRICS, List.of(HealthMetricDTO.count("generationWorkers", Math.min(available, capable), capable))).build();
     }
 }
