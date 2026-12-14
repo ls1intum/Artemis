@@ -106,12 +106,14 @@ public class SandboxPolicySuggestionService {
      * Starts a suggestion for the head commit of the tests repository. It replaces the previous suggestion of the exercise.
      *
      * @param exercise the programming exercise, with its template and solution participation
+     * @param courseId the course of the exercise, for which the token usage of the model is recorded
+     * @param userId   the instructor who starts the suggestion, for whom the token usage of the model is recorded
      * @return the state of the suggestion right after its start
      * @throws BadRequestAlertException         if the exercise is no Java exercise or its sandbox is not active and configured
      * @throws ConflictException                if a suggestion for the exercise is already running
      * @throws ServiceUnavailableAlertException if too many suggestions are running
      */
-    public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise) {
+    public SandboxPolicySuggestionDTO start(ProgrammingExercise exercise, long courseId, long userId) {
         SandboxPolicyService.Snapshot snapshot = policyService.getSnapshot(exercise);
         if (snapshot.status() != SandboxStatus.CONFIGURED) {
             throw new BadRequestAlertException("A policy can only be suggested while the sandbox is active and configured.", ENTITY_NAME, "sandboxSuggestionNotConfigured");
@@ -120,7 +122,8 @@ public class SandboxPolicySuggestionService {
         Progress progress = new Progress(ZonedDateTime.now(), snapshot.policies().baseCommitHash());
         progress.stored = claim(key, progress.at(PolicySuggestionState.COLLECTING));
         try {
-            executor.execute(() -> run(key, exercise, snapshot, progress));
+            SandboxPolicySuggestionModelService.Caller caller = new SandboxPolicySuggestionModelService.Caller(courseId, exercise.getId(), userId);
+            executor.execute(() -> run(key, exercise, snapshot, progress, caller));
         }
         catch (TaskRejectedException e) {
             // Only the slot this request took is given back, not the one of a suggestion that replaced it meanwhile.
@@ -166,7 +169,7 @@ public class SandboxPolicySuggestionService {
      * Makes the suggestion and stores how it ended. Every failure ends in a stored state, so that the client never waits for a suggestion that is gone. Only
      * a suggestion that lost the slot of its exercise stores nothing: the client then reads the suggestion that took the slot.
      */
-    private void run(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress) {
+    private void run(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, SandboxPolicySuggestionModelService.Caller caller) {
         try {
             SandboxPolicySuggestionDTO ended;
             try {
@@ -176,7 +179,7 @@ public class SandboxPolicySuggestionService {
                 PolicySuggestionPrompt.Data data = PolicySuggestionPrompt.data(input, snapshot.policies(), snapshot.structure());
                 progress.builds = PolicySuggestionResults.builds(input.builds(), snapshot.structure());
                 progress.inputTruncated = data.truncated();
-                ended = suggest(key, exercise, snapshot, progress, data.text());
+                ended = suggest(key, exercise, snapshot, progress, data.text(), caller);
             }
             catch (RuntimeException e) {
                 log.error("The policy suggestion for programming exercise {} failed", exercise.getId(), e);
@@ -195,15 +198,15 @@ public class SandboxPolicySuggestionService {
      * @return the suggestion as it ended
      * @throws SupersededException if the suggestion has lost the slot of its exercise
      */
-    private SandboxPolicySuggestionDTO suggest(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, String data)
-            throws SupersededException {
+    private SandboxPolicySuggestionDTO suggest(String key, ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, Progress progress, String data,
+            SandboxPolicySuggestionModelService.Caller caller) throws SupersededException {
         List<String> problems = List.of();
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             // The model is only asked by the suggestion that still has the slot of the exercise.
             store(key, progress, progress.at(PolicySuggestionState.ASKING_MODEL));
             Optional<PolicySuggestionAnswer> answer;
             try {
-                answer = modelService.ask(data, problems);
+                answer = modelService.ask(data, problems, caller);
             }
             catch (RuntimeException e) {
                 log.warn("The language model did not answer the policy suggestion for programming exercise {}", exercise.getId(), e);

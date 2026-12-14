@@ -28,6 +28,8 @@ import org.springframework.util.StreamUtils;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxPolicySuggestionConfiguration;
@@ -56,7 +58,12 @@ public class SandboxPolicySuggestionModelService {
 
     private static final int SENTINEL_BYTES = 16;
 
+    /** The pipeline under which the token usage of a request is recorded, next to the usage of the other features that call a language model. */
+    public static final String PIPELINE_ID = "SANDBOX_POLICY_SUGGESTION";
+
     private final LlmClientService llmClientService;
+
+    private final LLMTokenUsageService tokenUsageService;
 
     private final JsonMapper jsonMapper;
 
@@ -66,22 +73,34 @@ public class SandboxPolicySuggestionModelService {
 
     private final Map<String, String> templates = new ConcurrentHashMap<>();
 
-    public SandboxPolicySuggestionModelService(LlmClientService llmClientService, JsonMapper jsonMapper,
+    public SandboxPolicySuggestionModelService(LlmClientService llmClientService, LLMTokenUsageService tokenUsageService, JsonMapper jsonMapper,
             @Value("${" + SandboxPolicySuggestionConfiguration.LLM_PRESET_KEY + ":}") String preset) {
         this.llmClientService = llmClientService;
+        this.tokenUsageService = tokenUsageService;
         this.jsonMapper = jsonMapper;
         this.preset = preset.strip();
     }
 
     /**
-     * Asks the model once.
+     * For whom a request to the model is made, which its token usage is recorded for.
+     *
+     * @param courseId   the course of the exercise
+     * @param exerciseId the exercise whose policies are suggested
+     * @param userId     the instructor who started the suggestion
+     */
+    public record Caller(long courseId, long exerciseId, long userId) {
+    }
+
+    /**
+     * Asks the model once and records the token usage of the request, also of an answer that cannot be read: the model was used either way.
      *
      * @param data     the data of the exercise, see {@link PolicySuggestionPrompt#data}
      * @param problems what the checks refused in the previous answer to the same data; empty for the first request
+     * @param caller   for whom the request is made
      * @return the answer; empty if the model gave none that can be read, e.g. no JSON object or one that was cut off at the output limit
      * @throws RuntimeException if the model cannot be reached, takes too long or answers with an error
      */
-    public Optional<PolicySuggestionAnswer> ask(String data, List<String> problems) {
+    public Optional<PolicySuggestionAnswer> ask(String data, List<String> problems, Caller caller) {
         BeanOutputConverter<PolicySuggestionAnswer> converter = new BeanOutputConverter<>(PolicySuggestionAnswer.class, jsonMapper);
         byte[] sentinelBytes = new byte[SENTINEL_BYTES];
         random.nextBytes(sentinelBytes);
@@ -90,6 +109,11 @@ public class SandboxPolicySuggestionModelService {
         String user = PolicySuggestionPrompt.fill(template(USER_PROMPT),
                 Map.of("sentinel", sentinel, "data", data, "problems", refusal(problems), "format", converter.getFormat()));
         ChatResponse response = llmClientService.chatModel(preset).call(new Prompt(List.of(new SystemMessage(system), new UserMessage(user))));
+        if (response != null) {
+            // Recording never fails the request: a usage that cannot be stored is logged and the suggestion goes on.
+            tokenUsageService.trackModelCallTokenUsage(response, LLMServiceType.SANDBOX, PIPELINE_ID,
+                    builder -> builder.withCourse(caller.courseId()).withExercise(caller.exerciseId()).withUser(caller.userId()));
+        }
         Generation generation = response == null ? null : response.getResult();
         if (generation == null || generation.getOutput().getText() == null || generation.getOutput().getText().isBlank()) {
             return Optional.empty();

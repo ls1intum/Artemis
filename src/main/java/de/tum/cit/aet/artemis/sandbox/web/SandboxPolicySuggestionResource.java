@@ -82,7 +82,9 @@ public class SandboxPolicySuggestionResource {
     public ResponseEntity<SandboxPolicySuggestionDTO> startPolicySuggestion(@PathVariable long exerciseId) {
         log.debug("REST request to suggest the sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
-        return ResponseEntity.ok(suggestionService.start(exercise));
+        // The token usage of the model is recorded for the course and the instructor, like that of every other feature that calls a language model.
+        long courseId = programmingExerciseRepository.findCourseIdById(exerciseId).orElseThrow();
+        return ResponseEntity.ok(suggestionService.start(exercise, courseId, userRepository.getUser().getId()));
     }
 
     /**

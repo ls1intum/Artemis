@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -25,6 +26,8 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -35,6 +38,10 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageRequest;
+import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
+import de.tum.cit.aet.artemis.admin.repository.LLMTokenUsageTraceRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
@@ -64,6 +71,7 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.BuildDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.FindingDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.ViolationDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxSuggestionSaveResultDTO;
+import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionModelService;
 
 /**
  * Tests the endpoints of the policy suggestion against real LocalVC repositories and build results in the database, with the chat model mocked: who may ask
@@ -148,6 +156,9 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     private DistributedDataProvider distributedDataProvider;
 
     @Autowired
+    private LLMTokenUsageTraceRepository tokenUsageTraceRepository;
+
+    @Autowired
     private JsonMapper jsonMapper;
 
     private LocalVCTestRepository testsRepository;
@@ -224,6 +235,11 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
     }
 
+    private static ChatResponse response(String text, int promptTokens, int completionTokens) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))),
+                ChatResponseMetadata.builder().model("suggestion-model").usage(new DefaultUsage(promptTokens, completionTokens)).build());
+    }
+
     /**
      * @return the requests the model got, each as its system message and its user message
      */
@@ -258,6 +274,28 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
     private DistributedMap<String, String> suggestions() {
         return distributedDataProvider.getExpiringMap("sandboxPolicySuggestions", Duration.ofHours(2));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void theTokenUsageOfEveryRequestToTheModelIsRecordedForTheCourseTheExerciseAndTheInstructor() throws Exception {
+        // The first answer cannot be read, so the model is asked twice; both requests used the model.
+        when(azureOpenAiChatModel.call(any(Prompt.class))).thenReturn(response("No JSON here.", 1200, 300), response(ANSWER, 1500, 400));
+
+        assertThat(startSuggestion(HttpStatus.OK).state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
+
+        long instructorId = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getId();
+        List<LLMTokenUsageTrace> traces = tokenUsageTraceRepository.findAllWithRequestsByCourseId(course.getId()).stream()
+                .filter(trace -> programmingExercise.getId().equals(trace.getExerciseId())).toList();
+        assertThat(traces).hasSize(2).allSatisfy(trace -> {
+            assertThat(trace.getServiceType()).isEqualTo(LLMServiceType.SANDBOX);
+            assertThat(trace.getUserId()).isEqualTo(instructorId);
+        });
+        assertThat(traces).flatExtracting(LLMTokenUsageTrace::getLLMRequests)
+                .extracting(LLMTokenUsageRequest::getServicePipelineId, LLMTokenUsageRequest::getModel, LLMTokenUsageRequest::getNumInputTokens,
+                        LLMTokenUsageRequest::getNumOutputTokens)
+                .containsExactlyInAnyOrder(tuple(SandboxPolicySuggestionModelService.PIPELINE_ID, "suggestion-model", 1200, 300),
+                        tuple(SandboxPolicySuggestionModelService.PIPELINE_ID, "suggestion-model", 1500, 400));
     }
 
     @Test

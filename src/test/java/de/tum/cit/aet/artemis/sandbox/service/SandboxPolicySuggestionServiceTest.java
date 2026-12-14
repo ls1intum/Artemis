@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -51,6 +52,10 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 class SandboxPolicySuggestionServiceTest {
 
     private static final long EXERCISE_ID = 42L;
+
+    private static final long COURSE_ID = 7L;
+
+    private static final long USER_ID = 3L;
 
     private static final String KEY = String.valueOf(EXERCISE_ID);
 
@@ -110,7 +115,7 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aQueuedSuggestionThatLostItsSlotReadsNothingAndStoresNothing() {
         SandboxPolicySuggestionService service = service(queued::add);
-        assertThat(service.start(exercise).state()).isEqualTo(PolicySuggestionState.COLLECTING);
+        assertThat(service.start(exercise, COURSE_ID, USER_ID).state()).isEqualTo(PolicySuggestionState.COLLECTING);
         String other = anotherSuggestionTakesTheSlot();
 
         queued.remove().run();
@@ -128,7 +133,7 @@ class SandboxPolicySuggestionServiceTest {
             return new PolicySuggestionInput(null, Map.of(), Map.of(), Map.of(), List.of());
         });
 
-        service(Runnable::run).start(exercise);
+        service(Runnable::run).start(exercise, COURSE_ID, USER_ID);
 
         assertThat(suggestions().get(KEY)).isEqualTo(other[0]);
         verifyNoInteractions(modelService);
@@ -138,16 +143,17 @@ class SandboxPolicySuggestionServiceTest {
     void aSuggestionThatLosesItsSlotWhileTheModelAnswersStoresNothingAndDoesNotAskAgain() {
         String[] other = new String[1];
         // An answer that cannot be read is asked for again, but not by a suggestion that has lost its slot.
-        when(modelService.ask(anyString(), anyList())).thenAnswer(_ -> {
+        when(modelService.ask(anyString(), anyList(), any())).thenAnswer(_ -> {
             other[0] = anotherSuggestionTakesTheSlot();
             return Optional.<PolicySuggestionAnswer>empty();
         });
 
-        SandboxPolicySuggestionDTO read = service(Runnable::run).start(exercise);
+        SandboxPolicySuggestionDTO read = service(Runnable::run).start(exercise, COURSE_ID, USER_ID);
 
         assertThat(suggestions().get(KEY)).isEqualTo(other[0]);
         assertThat(read.state()).isEqualTo(PolicySuggestionState.ASKING_MODEL);
-        verify(modelService, times(1)).ask(anyString(), anyList());
+        // The request is made for the course, the exercise and the instructor who started the suggestion, whose token usage it is.
+        verify(modelService, times(1)).ask(anyString(), anyList(), eq(new SandboxPolicySuggestionModelService.Caller(COURSE_ID, EXERCISE_ID, USER_ID)));
     }
 
     @Test
@@ -158,7 +164,7 @@ class SandboxPolicySuggestionServiceTest {
             throw new IllegalStateException("The repository cannot be read");
         });
 
-        service(Runnable::run).start(exercise);
+        service(Runnable::run).start(exercise, COURSE_ID, USER_ID);
 
         assertThat(suggestions().get(KEY)).isEqualTo(other[0]);
     }
@@ -166,7 +172,7 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aSuggestionWhoseEntryExpiredStoresNothing() {
         SandboxPolicySuggestionService service = service(queued::add);
-        service.start(exercise);
+        service.start(exercise, COURSE_ID, USER_ID);
         suggestions().remove(KEY);
 
         queued.remove().run();
@@ -177,9 +183,9 @@ class SandboxPolicySuggestionServiceTest {
 
     @Test
     void aSuggestionThatKeepsItsSlotStoresHowItEnded() {
-        when(modelService.ask(anyString(), anyList())).thenThrow(new IllegalStateException("connection refused"));
+        when(modelService.ask(anyString(), anyList(), any())).thenThrow(new IllegalStateException("connection refused"));
         SandboxPolicySuggestionService service = service(queued::add);
-        service.start(exercise);
+        service.start(exercise, COURSE_ID, USER_ID);
 
         queued.remove().run();
 
@@ -194,12 +200,12 @@ class SandboxPolicySuggestionServiceTest {
             throw new TaskRejectedException("The queue is full");
         });
 
-        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise));
+        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID));
 
         assertThat(suggestions().get(KEY)).isNull();
         // The exercise is not blocked: the next suggestion starts as soon as a worker is free.
-        assertThat(service(queued::add).start(exercise).state()).isEqualTo(PolicySuggestionState.COLLECTING);
-        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service(queued::add).start(exercise));
+        assertThat(service(queued::add).start(exercise, COURSE_ID, USER_ID).state()).isEqualTo(PolicySuggestionState.COLLECTING);
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> service(queued::add).start(exercise, COURSE_ID, USER_ID));
     }
 
     @Test
@@ -210,7 +216,7 @@ class SandboxPolicySuggestionServiceTest {
             throw new TaskRejectedException("The queue is full");
         });
 
-        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise));
+        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID));
 
         assertThat(suggestions().get(KEY)).isEqualTo(other[0]);
     }
@@ -224,7 +230,7 @@ class SandboxPolicySuggestionServiceTest {
         long previousDeadline = deadlineOf(KEY);
         long before = System.nanoTime();
 
-        SandboxPolicySuggestionDTO started = service(queued::add).start(exercise);
+        SandboxPolicySuggestionDTO started = service(queued::add).start(exercise, COURSE_ID, USER_ID);
 
         // The previous suggestion was still stored when the new one took the slot, so the slot was not simply free.
         assertThat(System.nanoTime()).isLessThan(previousDeadline);
