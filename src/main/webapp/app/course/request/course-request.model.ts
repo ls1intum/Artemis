@@ -25,6 +25,8 @@ export interface CourseRequestInstructorCourse {
     title?: string;
     shortName?: string;
     semester?: string;
+    /** A test course cannot be the previous instance of a requested course. */
+    testCourse?: boolean;
 }
 
 /**

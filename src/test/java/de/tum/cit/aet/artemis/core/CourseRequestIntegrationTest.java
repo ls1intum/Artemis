@@ -513,6 +513,9 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         Course oldest = createCourseStartingAt("PREVINSA", now.minusYears(2));
         Course newest = createCourseStartingAt("PREVINSB", now.minusMonths(1));
         Course middle = createCourseStartingAt("PREVINSC", now.minusYears(1));
+        // a test course stays in the list and the count, and is marked so the admin dialog does not offer it as the previous instance
+        middle.setTestCourse(true);
+        middle = courseRepository.save(middle);
         Course ofSecondRequester = createCourseStartingAt("PREVINSD", now.minusMonths(6));
         Course taughtAsTutor = createCourseStartingAt("PREVTUTOR", now.minusMonths(2));
         Course ofSomeoneElse = createCourseStartingAt("PREVOTHER", now.minusMonths(3));
@@ -538,6 +541,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
             assertThat(course.title()).isNotBlank();
             assertThat(course.semester()).isNotBlank();
         });
+        assertThat(first.instructorCourses()).extracting(CourseRequestInstructorCourseDTO::testCourse).containsExactly(false, true, false);
         assertThat(first.instructorCourseCount()).isEqualTo(first.instructorCourses().size());
         CourseRequestDTO second = findPending(result, "PREVREQ2");
         assertThat(second.instructorCourses()).extracting(CourseRequestInstructorCourseDTO::id).containsExactly(ofSecondRequester.getId());

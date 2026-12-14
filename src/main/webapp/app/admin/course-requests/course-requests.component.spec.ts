@@ -690,6 +690,18 @@ describe('CourseRequestsComponent', () => {
                 expect(component.previousCourseOptions()).toEqual([{ id: 5, label: 'Software Engineering (WS24/25)' }]);
             });
 
+            it('should not offer a test course of the requester as the previous course', () => {
+                component.openEditModal({
+                    ...mockRequest,
+                    instructorCourses: [
+                        { id: 5, title: 'Software Engineering', semester: 'WS24/25' },
+                        { id: 6, title: 'Test: Software Engineering', semester: 'WS24/25', testCourse: true },
+                    ],
+                });
+
+                expect(component.previousCourseOptions()).toEqual([{ id: 5, label: 'Software Engineering (WS24/25)' }]);
+            });
+
             it('should never send a previous course for a test course', () => {
                 component.openEditModal({ ...mockRequest, previousCourseId: 5 });
                 component.editForm.patchValue({ title: 'Updated Course', shortName: 'UC1', semester: 'WS25/26', reason: 'Updated reason', testCourse: true });
