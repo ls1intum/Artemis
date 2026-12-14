@@ -60,7 +60,9 @@ jobs:
       # move to RestClient, because then nothing creates RestTemplateConfiguration at startup.
       # 169 rather than 167 since git access for agent tokens: LocalVCServletService injects LocalVCAgentTokenService, which in turn
       # injects ProgrammingExerciseDraftGuardService, so both start with the servlet service. Measured: 167 startup beans on develop and 169 with it.
-      MAX_INSTANTIATED_BEANS: 169
+      # 170 rather than 169 since the team assessment queue: SubmissionService, which is created at startup, injects
+      # TeamAssessmentService, which applies the team assessment rules in lockSubmission for every exercise type.
+      MAX_INSTANTIATED_BEANS: 170
       MIN_DEFERRED_CHAIN_LENGTH: 1
 
     steps:
@@ -135,13 +137,13 @@ jobs:
           echo "✅ All thresholds match between Java file and GitHub Action"
 
       - name: Set up JDK
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '${{ env.java }}'
           # `cache: 'gradle'` is the legacy path; `setup-gradle@v6` below owns Gradle caching.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Build application
         shell: bash

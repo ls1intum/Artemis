@@ -2,7 +2,7 @@ import { Service, Signal, computed, effect, inject, signal, untracked } from '@a
 import { HttpClient, HttpContext, HttpParams, HttpResponse } from '@angular/common/http';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { BehaviorSubject, Observable, lastValueFrom, of } from 'rxjs';
-import { catchError, distinctUntilChanged, map } from 'rxjs/operators';
+import { catchError, distinctUntilChanged, map, tap } from 'rxjs/operators';
 import { Course } from 'app/course/shared/entities/course.model';
 import { User } from 'app/account/user/user.model';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -11,7 +11,7 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { Exercise, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Authority, IS_AT_LEAST_ADMIN, IS_AT_LEAST_SUPER_ADMIN, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { TranslateService } from '@ngx-translate/core';
-import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 import dayjs from 'dayjs/esm';
 import { MODULE_FEATURE_PASSKEY, MODULE_FEATURE_PASSKEY_REQUIRE_ADMIN, addPublicFilePrefix } from 'app/app.constants';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
@@ -296,7 +296,7 @@ export class AccountService implements IAccountService {
     }
 
     /**
-     * Whether the user may create personal access tokens for agent access, as the server decides: an editor or instructor of at least one course who is not
+     * Whether the user may create agent tokens for agent access, as the server decides: an editor or instructor of at least one course who is not
      * an administrator.
      */
     mayCreateAgentTokens(): boolean {
@@ -428,18 +428,25 @@ export class AccountService implements IAccountService {
      * Sends a request to the server to revoke the user's deprecated personal VCS access token
      */
     deleteUserVcsAccessToken(): Observable<void> {
-        return this.http.delete<void>('api/account/user-vcs-access-token');
+        return this.http.delete<void>('api/account/user-vcs-access-token').pipe(
+            tap(() => {
+                const user = this.userIdentity();
+                if (user) {
+                    this.authenticate(cloneWith(user, { vcsAccessTokenExpiryDate: undefined }));
+                }
+            }),
+        );
     }
 
     /**
-     * Sends a request to the server to obtain the VCS access token for a specific participation.
-     * Users can use this access token to clone the repository belonging to a participation.
+     * Sends a request to the server to obtain the student git token for a specific participation.
+     * Students can use this git token to clone the repository belonging to their participation.
      *
-     * @param participationId The participation for which the VCS access token is requested
+     * @param participationId The participation for which the student git token is requested
      */
-    getVcsAccessToken(participationId: number): Observable<HttpResponse<string>> {
+    getStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
         const params = new HttpParams().set('participationId', participationId);
-        return this.http.get<string>('api/account/participation-vcs-access-token', {
+        return this.http.get<string>('api/account/student-git-token', {
             observe: 'response',
             params,
             responseType: 'text' as 'json',
@@ -447,14 +454,14 @@ export class AccountService implements IAccountService {
     }
 
     /**
-     * Sends a request to the server, to create a VCS access token for a specific participation.
-     * Users can use this access token to clone the repository belonging to a participation.
+     * Sends a request to the server to create a student git token for a specific participation.
+     * Students can use this git token to clone the repository belonging to their participation.
      *
-     * @param participationId The participation for which the VCS access token should get created
+     * @param participationId The participation for which the student git token should be created
      */
-    createVcsAccessToken(participationId: number): Observable<HttpResponse<string>> {
+    createStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
         const params = new HttpParams().set('participationId', participationId);
-        return this.http.put<string>('api/account/participation-vcs-access-token', null, {
+        return this.http.put<string>('api/account/student-git-token', null, {
             observe: 'response',
             params,
             responseType: 'text' as 'json',

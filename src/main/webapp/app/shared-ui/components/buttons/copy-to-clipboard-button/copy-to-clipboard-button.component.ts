@@ -3,7 +3,7 @@ import { faCopy } from '@fortawesome/free-regular-svg-icons/faCopy';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { CdkCopyToClipboard } from '@angular/cdk/clipboard';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiButtonDirective, type TumAetUiButtonVariant } from '@tumaet/ui-angular/button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
@@ -18,6 +18,8 @@ export class CopyToClipboardButtonComponent {
 
     copyText = input.required<string>();
     class = input<string>('');
+    variant = input<TumAetUiButtonVariant>('text');
+    labelKey = input('global.generic.copy');
 
     wasCopied = signal<boolean>(false);
 

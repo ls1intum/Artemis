@@ -705,7 +705,7 @@ Artemis knows two kinds of roles:
 
 To give or remove a course role in server code, call `CourseAccessService.addUserToCourse()` or
 `CourseAccessService.removeUserFromCourse()`. They change the `user_course_role` entry and do what belongs to the change,
-such as creating the learning path of a new student and creating or removing the repository access tokens of staff. The
+such as creating the learning path of a new student and creating or removing staff Git tokens. The
 methods of `UserService` with the same names only change the entry.
 
 To reject unauthorized requests as early as possible, Artemis employs two solutions:
@@ -821,9 +821,9 @@ To enforce minimal access for external tools, Artemis provides `@AllowedTools`. 
 **Example:**
 ```java
 @AllowedTools(ToolTokenType.SCORPIO)
-public ResponseEntity<String> getVcsAccessToken(@RequestParam("participationId") Long participationId) {
+public ResponseEntity<String> getStudentGitToken(@RequestParam("participationId") Long participationId) {
     [...]
-    return ResponseEntity.ok(vcsAccessToken);
+    return ResponseEntity.ok(gitToken);
 }
 ```
 
@@ -840,9 +840,9 @@ public ResponseEntity<String> getVcsAccessToken(@RequestParam("participationId")
 ### Endpoints That Create a Credential
 
 A token that has been issued cannot be revoked, so a session that was in use during an intrusion keeps working until its token
-expires, even after the password was reset. If that session could add a passkey, an SSH key or an access token, the new
-credential would outlive the reset. Every endpoint that creates a credential of that kind therefore calls
-`SessionFreshnessService.requireCurrentSession()` before it does anything else:
+expires, even after the password was reset. If that session could add a passkey, an SSH key, a Git token or an agent token, the new
+credential would outlive the reset. Every endpoint that creates such a credential therefore requires a current session before it does
+anything else:
 
 ```java
 @PostMapping({ "public-keys", "public-key" })
@@ -856,7 +856,7 @@ public ResponseEntity<Void> addSshPublicKey(@RequestBody UserSshPublicKeyDTO ssh
 * The method compares the start of the session, the `iat` claim of its token, to the time the credentials of the account last
   changed. It throws a `SessionOutdatedException`, which answers `401` with the error key `sessionOutdated`. The client signs the
   user out on the server and returns to the page after the next sign-in, for every request that goes through `HttpClient`.
-* The same holds for an endpoint that **reads a credential back**, such as the access token of a participation, and for one that
+* The same holds for an endpoint that **reads a credential back**, such as the Git token of a participation, and for one that
   turns a session into another token. In a servlet filter, which has to write the response itself, use `isCurrentSession` and
   `SessionOutdatedResponse`.
 * Do not add the check to ordinary reads. It costs a lookup of the account and of its credential change time. When the account is

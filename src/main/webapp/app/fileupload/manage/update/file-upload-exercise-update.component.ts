@@ -1,3 +1,4 @@
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { NgTemplateOutlet } from '@angular/common';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -67,6 +68,7 @@ function normalizedExtension(extension: string): string {
     styleUrl: '../../../exercise/shared/exercise-update-grading-layout.css',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
+        CdkScrollable,
         FormsModule,
         NgTemplateOutlet,
         TumAetUiButtonDirective,

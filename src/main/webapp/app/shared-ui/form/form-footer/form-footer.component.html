@@ -1,9 +1,9 @@
-<div class="update-footer flex-wrap gap-x-6 gap-y-2">
-    <div class="min-w-0 max-w-full text-left">
+<div class="page-bottom-bar" data-testid="form-footer">
+    <div class="shrink-0 text-left">
         @if (isSimpleMode() !== undefined && switchEditMode() !== undefined) {
             <div class="flex items-center gap-1">
                 <div
-                    class="min-w-0 max-w-full max-sm:[&_button]:h-auto! max-sm:[&_button]:max-w-full max-sm:[&_button]:whitespace-normal!"
+                    class="shrink-0"
                     [tumAetUiTooltip]="
                         areAuxiliaryRepositoriesValid()
                             ? undefined
@@ -18,14 +18,18 @@
                     />
                 </div>
                 <jhi-help-icon
-                    class="shrink-0"
+                    class="page-bottom-bar-optional shrink-0"
                     [text]="isSimpleMode() ? 'artemisApp.programmingExercise.home.advancedModeTooltip' : 'artemisApp.programmingExercise.home.simpleModeTooltip'"
                 />
             </div>
         }
     </div>
     @if (!isCreation() && !isImport()) {
-        <jhi-exercise-update-notification class="min-w-0 flex-[1_1_12rem]" [notificationText]="notificationText()" (notificationTextChange)="notificationTextChange.emit($event)" />
+        <jhi-exercise-update-notification
+            class="min-w-16 max-w-80 flex-[1_1_12rem] [&_input]:w-full"
+            [notificationText]="notificationText()"
+            (notificationTextChange)="notificationTextChange.emit($event)"
+        />
     }
     <!-- The tooltip would only describe its host while open, so it leaves aria-describedby to this permanent list. -->
     @if (invalidReasons().length) {
@@ -35,7 +39,7 @@
             }
         </ul>
     }
-    <div class="ms-auto flex gap-2 text-right">
+    <div class="ms-auto flex shrink-0 gap-2 text-right">
         @if (isSaving()) {
             <tumaet-ui-tag severity="secondary" size="sm" class="self-center" data-testid="form-footer-saving"><span jhiTranslate="entity.action.saving"></span></tumaet-ui-tag>
         }
@@ -49,7 +53,7 @@
             (click)="onCancel.emit()"
         >
             <fa-icon [fixedWidth]="true" [icon]="faBan" class="sm" />
-            <span class="hidden sm:inline" jhiTranslate="entity.action.cancel"></span>
+            <span class="page-bottom-bar-label" jhiTranslate="entity.action.cancel"></span>
         </button>
         <button
             tumAetUiButton
@@ -70,7 +74,7 @@
             } @else {
                 <fa-icon [fixedWidth]="true" [icon]="faSave" class="sm" />
             }
-            <span class="hidden sm:inline" [jhiTranslate]="saveTitle()"></span>
+            <span class="page-bottom-bar-label" [jhiTranslate]="saveTitle()"></span>
         </button>
     </div>
 </div>
