@@ -111,11 +111,12 @@ class CourseAthenaConfigResourceIntegrationTest extends AbstractSpringIntegratio
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void updateAthenaConfig_switchingOneFlagKeepsTheOther() throws Exception {
-        persistAthenaConfig(true, false);
+        // Nonzero style defaults, so that a flag-only update that cleared them would show
+        persistAthenaConfig(true, false, 3, 1);
 
         request.patchWithResponseBody(configPath, new CourseAthenaConfigUpdateDTO(null, true, null, null), CourseAthenaConfigDTO.class, HttpStatus.OK);
 
-        assertThat(storedConfig()).isEqualTo(new CourseAthenaConfigDTO(true, true, 0, 0));
+        assertThat(storedConfig()).isEqualTo(new CourseAthenaConfigDTO(true, true, 3, 1));
     }
 
     @Test

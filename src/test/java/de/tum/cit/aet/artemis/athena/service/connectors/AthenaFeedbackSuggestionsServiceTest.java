@@ -801,6 +801,30 @@ class AthenaFeedbackSuggestionsServiceTest extends AbstractAthenaTest {
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testFeedbackSuggestionsTextNonGradedSendsCourseDefault() throws NetworkingException {
+        textExercise.setCourse(autoCourse);
+        autoCourse.setId(999L);
+        var currentUser = ((StudentParticipation) textSubmission.getParticipation()).getStudent().orElseThrow();
+
+        LearnerProfile profile = new LearnerProfile();
+        profile.setId(42L);
+        profile.setHasSetupFeedbackPreferences(false);
+        stubLearnerProfile(profile);
+
+        CourseAthenaConfigRepository mockConfigRepository = mock(CourseAthenaConfigRepository.class);
+        when(mockConfigRepository.findConfigByCourseId(999L)).thenReturn(Optional.of(new CourseAthenaConfigDTO(false, true, 3, 1)));
+        ReflectionTestUtils.setField(athenaFeedbackSuggestionsService, "courseAthenaConfigRepository", mockConfigRepository);
+
+        athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text", jsonPath("$.isGraded").value(false), jsonPath("$.learnerProfile.feedbackDetail").value(3),
+                jsonPath("$.learnerProfile.feedbackFormality").value(1));
+
+        athenaFeedbackSuggestionsService.getTextFeedbackSuggestions(textExercise, textSubmission, false, currentUser);
+
+        athenaRequestMockProvider.verify();
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testFeedbackSuggestionsTextGradedDoesNotApplyCourseDefault() throws NetworkingException {
         textExercise.getCourseViaExerciseGroupOrCourseMember().setId(999L);
