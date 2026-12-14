@@ -140,10 +140,11 @@ jobs:
       - name: Prepare client sources
         run: pnpm run prebuild
         if: ${{ !cancelled() && inputs.check_test_types }}
-      - name: Compile TypeScript Test Files With Typechecking
+      - name: Type Check Client and Angular Signal Rules
         if: inputs.check_test_types
-        # Reuses the prebuild outputs of the step above, so the UI package is built once.
-        run: pnpm exec tsc --project config/client/tsconfig.spec.json
+        # Reuses the prebuild outputs of the step above, so the UI package is built once. The two type-aware Angular signal rules
+        # run on the same TypeScript program (supporting_scripts/client/type-check/type-check-client.mjs).
+        run: pnpm run type-check:client
       - name: Install Playwright Dependencies
         run: pnpm install --frozen-lockfile
         working-directory: src/test/playwright

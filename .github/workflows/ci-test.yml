@@ -520,7 +520,8 @@ jobs:
           cache: true
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile
-      - name: Compile TypeScript Test Files With Typechecking
+      - name: Type Check Client and Angular Signal Rules
+        # Also runs the two type-aware Angular signal rules on the same TypeScript program.
         run: pnpm run compile:tests
       - name: TypeScript Test Without Typechecking
         id: client-tests
@@ -538,8 +539,9 @@ jobs:
             echo "::warning::Cannot fetch the comparison branch; using the full client suite."
             pnpm run test:ci:affected --full --prebuilt
           fi
-      - name: Custom ESLint Rule Tests
-        # Runs the RuleTester specs (config/eslint/rules/*.spec.mjs) for our guardrail ESLint rules. Uses a
+      - name: Custom Lint Rule Tests
+        # Runs the RuleTester specs (config/eslint/rules/*.spec.mjs) for our guardrail lint rules (Oxlint runs the TypeScript rules,
+        # ESLint the template rules) and the specs of supporting_scripts. Uses a
         # separate Vitest config (config/eslint/rules/vitest.config.mjs, plain-Node env) so these .spec.mjs do
         # not run under the Angular jsdom/Vite environment of the client suite above.
         run: pnpm run test:rules
