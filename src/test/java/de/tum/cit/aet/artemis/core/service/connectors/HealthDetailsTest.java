@@ -83,6 +83,18 @@ class HealthDetailsTest {
     }
 
     @Test
+    void aQueryValueWithAnAtSignIsMaskedAndKeepsTheHost() {
+        assertThat(HealthDetails.redactSecrets("GET https://host?token=prefix@suffix failed")).isEqualTo("GET https://host?token=*** failed");
+        assertThat(HealthDetails.redactSecrets("GET https://host#frag?x=1&token=a@b")).isEqualTo("GET https://host#frag?x=1&token=***");
+    }
+
+    @Test
+    void parametersWhoseNameSaysSecretAreMasked() {
+        assertThat(HealthDetails.redactSecrets("GET https://m/api?client_secret=abc&X-Amz-Signature=def&apikey=ghi&page=2"))
+                .isEqualTo("GET https://m/api?client_secret=***&X-Amz-Signature=***&apikey=***&page=2");
+    }
+
+    @Test
     void quotedAndOddSecretValuesAreRemovedCompletely() {
         assertThat(HealthDetails.redactSecrets("GET https://m/api?token='abc def'&x=1")).isEqualTo("GET https://m/api?token=***&x=1");
         assertThat(HealthDetails.redactSecrets("GET https://m/api?token=\"abc\"")).isEqualTo("GET https://m/api?token=***");

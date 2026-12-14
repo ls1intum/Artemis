@@ -43,11 +43,13 @@ public final class HealthDetails {
     private static final int MAX_VERSION_LENGTH = 64;
 
     /** The user info of an address inside a longer text, for example {@code https://user:secret@host/} in the message of a failed request. */
-    private static final Pattern USER_INFO_IN_TEXT = Pattern.compile("(?<=://)[^/\\s@\"']+@");
+    private static final Pattern USER_INFO_IN_TEXT = Pattern.compile("(?<=://)[^/?#\\s@\"']+@");
 
-    /** A parameter that usually carries a secret, as it appears in the address in an error message. */
+    /**
+     * A parameter whose name says that it carries a secret ({@code token}, {@code client_secret}, {@code X-Amz-Signature}, ...), as it appears in the address in an error message.
+     */
     private static final Pattern SECRET_PARAMETER_IN_TEXT = Pattern
-            .compile("(?i)([?&;](?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?token|auth)=)(?:'[^']*'|\"[^\"]*\"|[^&;\\s]+)");
+            .compile("(?i)([?&;][\\w.-]*(?:password|passwd|pwd|secret|token|key|auth|signature|sig|credential)[\\w.-]*=)(?:'[^']*'|\"[^\"]*\"|[^&;\\s]+)");
 
     /** Where the parameters of an address start: a query ({@code ?}), a fragment ({@code #}) or the JDBC style of SQL Server ({@code ;}). */
     private static final char[] AUTHORITY_TERMINATORS = { '/', '?', '#' };
