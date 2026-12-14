@@ -12,7 +12,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { ExternalCloningService } from 'app/programming/shared/services/external-cloning.service';
 import { TheiaService } from 'app/programming/shared/services/theia.service';
-import { RepositoryAuthenticationMethod } from './code-button.component';
+import { RepositoryAuthenticationMethod } from './repository-authentication-method.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { Mocked, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthenticationMethodData, CodeButtonPopoverContentComponent, NonEmptyArray, TheiaLinkData } from './code-button-popover-content.component';
@@ -397,7 +397,7 @@ describe('CodeButtonPopoverContentComponent', () => {
 
             (translatedElement('artemisApp.exerciseActions.showAlternatives') as HTMLButtonElement).click();
             fixture.detectChanges();
-            (translatedElement('artemisApp.exerciseActions.openOnlineIDE')?.closest('a') as HTMLAnchorElement).click();
+            (translatedElement('artemisApp.exerciseActions.openOnlineIDE')!.closest('a') as HTMLAnchorElement).click();
 
             expect(theiaService.startOnlineIDE).toHaveBeenCalledWith(
                 theiaLinkData.theiaPortalURL,

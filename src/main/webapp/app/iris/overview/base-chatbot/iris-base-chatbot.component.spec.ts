@@ -176,34 +176,6 @@ describe('IrisBaseChatbotComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it('keeps modal focus when messages arrive while the chat is hidden, then resumes chat autofocus after dismissal', () => {
-        vi.useFakeTimers();
-        const modalButton = document.createElement('button');
-        document.body.appendChild(modalButton);
-        modalButton.focus();
-        const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
-        try {
-            fixture.nativeElement.setAttribute('aria-hidden', 'true');
-            chatService.messages.next([mockServerMessage]);
-            fixture.detectChanges();
-            vi.advanceTimersByTime(150);
-            expect(document.activeElement).toBe(modalButton);
-
-            // Closing the dialog removes its button, so the focus is no longer elsewhere on the page.
-            fixture.nativeElement.removeAttribute('aria-hidden');
-            modalButton.remove();
-            chatService.messages.next([mockServerMessage, { ...mockServerMessage, id: 999 }]);
-            fixture.detectChanges();
-            vi.advanceTimersByTime(150);
-            expect(document.activeElement).toBe(textarea);
-        } finally {
-            fixture.nativeElement.removeAttribute('aria-hidden');
-            modalButton.remove();
-            vi.clearAllTimers();
-            vi.useRealTimers();
-        }
-    });
-
     it('names the native icon controls and keeps the composer as a TUM textarea', () => {
         fixture.componentRef.setInput('fullSize', false);
         fixture.componentRef.setInput('showCloseButton', true);
@@ -431,13 +403,29 @@ describe('IrisBaseChatbotComponent', () => {
         expect(mockOnboardingService.showOnboardingIfNeeded).toHaveBeenCalled();
     });
 
-    describe('initial focus', () => {
+    describe('message input focus', () => {
         let focusedFixture: ComponentFixture<IrisBaseChatbotComponent>;
-        let outside: HTMLButtonElement;
+        let outside: HTMLDivElement;
+
+        const messageInput = () => focusedFixture.nativeElement.querySelector('textarea');
+
+        /** Adds an element to the page outside the chat. */
+        function addOutside(tagName: string, attributes: Record<string, string> = {}): HTMLElement {
+            const element = outside.appendChild(document.createElement(tagName));
+            Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
+            return element;
+        }
+
+        function receiveMessages(messages: IrisAssistantMessage[]): void {
+            chatService.messages.next(messages);
+            focusedFixture.detectChanges();
+        }
 
         beforeEach(() => {
+            // The chat of the outer setup scheduled its focus on real timers, which could fire in the middle of a test
+            fixture.destroy();
             vi.useFakeTimers();
-            outside = document.body.appendChild(document.createElement('button'));
+            outside = document.body.appendChild(document.createElement('div'));
             focusedFixture = TestBed.createComponent(IrisBaseChatbotComponent);
             focusedFixture.nativeElement.querySelector('.chat-body').scrollTo = vi.fn();
             document.body.appendChild(focusedFixture.nativeElement);
@@ -452,13 +440,105 @@ describe('IrisBaseChatbotComponent', () => {
 
         it('focuses the message input when nothing else is focused', () => {
             vi.advanceTimersByTime(150);
-            expect(document.activeElement).toBe(focusedFixture.nativeElement.querySelector('textarea'));
+            expect(document.activeElement).toBe(messageInput());
         });
 
-        it('keeps the focus on an element outside the chat, e.g. the tab that opened it', () => {
-            outside.focus();
+        it('takes the focus from the link outside the chat that led to it, e.g. in the course sidebar', () => {
+            const link = addOutside('a', { href: '#' });
+            link.focus();
             vi.advanceTimersByTime(150);
-            expect(document.activeElement).toBe(outside);
+            expect(document.activeElement).toBe(messageInput());
+        });
+
+        it('keeps the focus in the tab list that opened the chat, so the arrow keys still move between its tabs', () => {
+            const tab = addOutside('div', { role: 'tablist' }).appendChild(document.createElement('button'));
+            tab.setAttribute('role', 'tab');
+            tab.focus();
+            vi.advanceTimersByTime(150);
+            expect(document.activeElement).toBe(tab);
+        });
+
+        it.each([
+            ['a textarea', 'textarea', {}],
+            ['a code editor', 'div', { role: 'textbox', tabindex: '0' }],
+            ['the message editor', 'div', { contenteditable: 'true', tabindex: '0' }],
+        ])('keeps the focus in %s outside the chat as the chat opens', (_editor, tagName, attributes) => {
+            const editor = addOutside(tagName, attributes);
+            editor.focus();
+            vi.advanceTimersByTime(150);
+            expect(document.activeElement).toBe(editor);
+        });
+
+        it('keeps the focus in a dialog that hides the chat as it opens', () => {
+            const dialogButton = addOutside('button');
+            focusedFixture.nativeElement.setAttribute('aria-hidden', 'true');
+            dialogButton.focus();
+            vi.advanceTimersByTime(150);
+            expect(document.activeElement).toBe(dialogButton);
+        });
+
+        it('keeps the welcome dialog focus while it hides the chat, then takes the focus from the trigger the dialog returned it to', () => {
+            const trigger = addOutside('a', { href: '#' });
+            const dialogButton = addOutside('button');
+            trigger.focus();
+            // The dialog hides the rest of the page from assistive technology and moves the focus into itself
+            focusedFixture.nativeElement.setAttribute('aria-hidden', 'true');
+            dialogButton.focus();
+            receiveMessages([mockServerMessage]);
+            vi.advanceTimersByTime(100);
+            expect(document.activeElement).toBe(dialogButton);
+
+            // Closing it shows the page again and returns the focus to the element that had it before
+            focusedFixture.nativeElement.removeAttribute('aria-hidden');
+            dialogButton.remove();
+            trigger.focus();
+            vi.advanceTimersByTime(50);
+            expect(document.activeElement).toBe(messageInput());
+        });
+
+        it.each([
+            ['takes the focus from the trigger link', () => addOutside('a', { href: '#' }), true],
+            ['leaves the focus in the tab list', () => addOutside('div', { role: 'tablist' }).appendChild(document.createElement('button')), false],
+        ])('%s once a welcome dialog that stayed open past the opening closes', async (_case, createTrigger, inputGetsFocus) => {
+            let closeDialog!: () => void;
+            const callsBefore = mockOnboardingService.showOnboardingIfNeeded.mock.calls.length;
+            mockOnboardingService.showOnboardingIfNeeded.mockReturnValueOnce(new Promise((resolve) => (closeDialog = () => resolve(undefined))));
+            focusedFixture.destroy();
+            focusedFixture.nativeElement.remove();
+            focusedFixture = TestBed.createComponent(IrisBaseChatbotComponent);
+            focusedFixture.nativeElement.querySelector('.chat-body').scrollTo = vi.fn();
+            document.body.appendChild(focusedFixture.nativeElement);
+            focusedFixture.detectChanges();
+            expect(mockOnboardingService.showOnboardingIfNeeded.mock.calls.length).toBe(callsBefore + 1);
+
+            const trigger = createTrigger();
+            const dialogButton = addOutside('button');
+            // The dialog hides the rest of the page from assistive technology and keeps the focus past the opening
+            focusedFixture.nativeElement.setAttribute('aria-hidden', 'true');
+            dialogButton.focus();
+            vi.advanceTimersByTime(150);
+            expect(document.activeElement).toBe(dialogButton);
+
+            // Closing it shows the page again and returns the focus to the element that had it before
+            focusedFixture.nativeElement.removeAttribute('aria-hidden');
+            dialogButton.remove();
+            trigger.focus();
+            closeDialog();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(document.activeElement).toBe(inputGetsFocus ? messageInput() : trigger);
+        });
+
+        it('takes the focus for a new message only while nothing outside the chat has it', () => {
+            receiveMessages([mockServerMessage]);
+            vi.advanceTimersByTime(10);
+            expect(document.activeElement).toBe(messageInput());
+
+            // e.g. the student went on to work on the exercise while Iris answers
+            const button = addOutside('button');
+            button.focus();
+            receiveMessages([mockServerMessage, { ...mockServerMessage, id: 999 }]);
+            vi.advanceTimersByTime(10);
+            expect(document.activeElement).toBe(button);
         });
     });
 
