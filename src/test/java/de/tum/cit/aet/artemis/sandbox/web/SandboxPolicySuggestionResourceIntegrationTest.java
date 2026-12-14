@@ -17,6 +17,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -136,6 +137,9 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
             + " read File /var/tmp/testing-dir/data/input.txt via java.nio.file.Files.readString(java.nio.file.Path) (called by de.example.SortingTest.sorts) | Reason: No allow"
             + " rule configured for this resource type. but was blocked by Ares.";
 
+    /** When the builds of the fixtures completed; only their order matters, not their distance to now. */
+    private static final ZonedDateTime BUILT_AT = ZonedDateTime.parse("2026-12-01T10:00:00Z");
+
     /** An answer that lets one test case read the input and names what no policy can permit. */
     private static final String ANSWER = """
             {
@@ -216,7 +220,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     }
 
     private Result result(ProgrammingSubmission submission, double score) {
-        return participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now(), submission, score == 100, true, score);
+        return participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, BUILT_AT, submission, score == 100, true, score);
     }
 
     private String pushedHead() throws Exception {
@@ -407,6 +411,42 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void thePreviewRefusesAnAssignmentOfATestThatDoesNotExistAsTheSaveDoes() throws Exception {
+        theModelAnswers(ANSWER);
+        SandboxPolicyChangeDTO suggested = startSuggestion(HttpStatus.OK).change();
+        String head = pushedHead();
+        SandboxPolicyChangeDTO.PolicyChangeDTO first = suggested.policies().getFirst();
+        List<String> assigned = Stream.concat(first.assignedTests().stream(), Stream.of("de.example.SortingTest#doesNotExist")).toList();
+        List<SandboxPolicyChangeDTO.PolicyChangeDTO> policies = Stream
+                .concat(Stream.of(new SandboxPolicyChangeDTO.PolicyChangeDTO(first.previousPolicyPath(), first.document(), assigned)), suggested.policies().stream().skip(1))
+                .toList();
+        SandboxPolicyChangeDTO invalid = new SandboxPolicyChangeDTO(suggested.baseCommitHash(), "Assign a test that does not exist", policies, suggested.removedPolicyPaths());
+
+        request.postWithResponseBody(basePath + "/policy-suggestion/preview", invalid, SandboxPolicyPreviewDTO.class, HttpStatus.BAD_REQUEST);
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), invalid, SandboxSuggestionSaveResultDTO.class, HttpStatus.BAD_REQUEST);
+        assertThat(pushedHead()).isEqualTo(head);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void aSavedChangeThatWritesWhatTheFilesHoldAlreadyNamesTheCommitItWasMadeFor() throws Exception {
+        theModelAnswers(ANSWER);
+        SandboxPolicyChangeDTO suggested = startSuggestion(HttpStatus.OK).change();
+        request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), suggested, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK);
+        String savedHead = pushedHead();
+        // The same policies once more, now as the files of the saved commit: nothing changes, so no commit is made.
+        List<SandboxPolicyChangeDTO.PolicyChangeDTO> unchanged = suggested.policies().stream()
+                .map(policy -> new SandboxPolicyChangeDTO.PolicyChangeDTO(policy.document().policyPath(), policy.document(), policy.assignedTests())).toList();
+        SandboxPolicyChangeDTO noChange = new SandboxPolicyChangeDTO(savedHead, "Save the same policies", unchanged, List.of());
+
+        SandboxSuggestionSaveResultDTO saved = request.putWithResponseBody(savePath(TEST_PREFIX + "instructor1"), noChange, SandboxSuggestionSaveResultDTO.class, HttpStatus.OK);
+
+        assertThat(saved.commitHash()).isEqualTo(savedHead);
+        assertThat(pushedHead()).isEqualTo(savedHead);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void aSuggestedChangeIsPreviewedAndSavedWhileTheTestsRepositoryHasTheCommitItWasMadeFor() throws Exception {
         theModelAnswers(ANSWER);
         SandboxPolicyChangeDTO suggested = startSuggestion(HttpStatus.OK).change();
@@ -490,8 +530,23 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         assertThat(suggestion.change().policies()).hasSize(2);
         List<Map<MessageType, String>> requests = requestsToTheModel(2);
         assertThat(requests.getFirst().get(MessageType.USER)).doesNotContain("Your previous answer was refused");
-        assertThat(requests.getLast().get(MessageType.USER)).contains("Your previous answer was refused for these reasons:",
-                "- The tests repository has no test \"de.example.UnknownTest\". Use only the tests that are listed.");
+        assertThat(requests.getLast().get(MessageType.USER)).contains("Your previous answer was refused for the reasons between the following markers.",
+                "- The tests repository has no test \"de.example.UnknownTest\". Use only the tests that are listed.\n---END REFUSAL ");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void anObjectWithoutTheTwoListsIsAskedForAgainInsteadOfReadAsAnAnswerThatPermitsNothing() throws Exception {
+        String headBefore = pushedHead();
+        theModelAnswers("{ \"message\": \"unavailable\" }", "{ \"tests\": [] }");
+
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
+
+        assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.FAILED);
+        assertThat(suggestion.failure()).isEqualTo(PolicySuggestionFailure.INVALID_ANSWER);
+        assertThat(suggestion.change()).isNull();
+        assertThat(requestsToTheModel(2).getLast().get(MessageType.USER)).contains("Your previous answer was refused");
+        assertThat(pushedHead()).isEqualTo(headBefore);
     }
 
     @Test
@@ -541,7 +596,8 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         assertThat(suggestion.change()).isNull();
         assertThat(suggestion.tests()).isEmpty();
         // The second request says that the first answer could not be read.
-        assertThat(requestsToTheModel(2).getLast().get(MessageType.USER)).contains("Your previous answer was refused for these reasons:\n- " + suggestion.problems().getFirst());
+        assertThat(requestsToTheModel(2).getLast().get(MessageType.USER)).contains("Your previous answer was refused for the reasons between the following markers.",
+                "---\n- " + suggestion.problems().getFirst() + "\n---END REFUSAL ");
         assertThat(pushedHead()).isEqualTo(headBefore);
     }
 
@@ -578,11 +634,11 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void theEndOfTheBuildLogIsGivenToTheModelIfTheBuildFailedBeforeTheTests() throws Exception {
         ProgrammingSubmission failedBuild = programmingExerciseUtilService.createProgrammingSubmission(solutionParticipation, true, "c".repeat(40));
-        Result failedResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().plusMinutes(1), failedBuild, false, true, 0);
+        Result failedResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, BUILT_AT.plusMinutes(1), failedBuild, false, true, 0);
         // The solution participation is no participation of the exercise in the database, so the logs are stored under the exercise of the result.
         failedBuild = programmingSubmissionRepository.findByResultId(failedResult.getId()).orElseThrow();
-        buildLogEntryService.saveBuildLogs(List.of(new BuildLogEntry(ZonedDateTime.now(), "error: UNIQUE_COMPILE_ERROR_MARKER", failedBuild)), failedBuild, failedResult);
-        theModelAnswers("{}");
+        buildLogEntryService.saveBuildLogs(List.of(new BuildLogEntry(BUILT_AT.plusMinutes(1), "error: UNIQUE_COMPILE_ERROR_MARKER", failedBuild)), failedBuild, failedResult);
+        theModelAnswers("{ \"tests\": [], \"findings\": [] }");
 
         SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 

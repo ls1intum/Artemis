@@ -84,8 +84,8 @@ class SandboxPolicySuggestionServiceTest {
         distributedDataProvider = new LocalDataProviderService();
         exercise = mock(ProgrammingExercise.class);
         when(exercise.getId()).thenReturn(EXERCISE_ID);
-        SandboxPoliciesDTO policies = new SandboxPoliciesDTO(BASE_COMMIT, new SandboxPoliciesDTO.CommitDTO(BASE_COMMIT, "Ada", ZonedDateTime.now()), "2.2.1", false, List.of(),
-                null);
+        SandboxPoliciesDTO policies = new SandboxPoliciesDTO(BASE_COMMIT, new SandboxPoliciesDTO.CommitDTO(BASE_COMMIT, "Ada", ZonedDateTime.parse("2026-12-01T09:00:00Z")),
+                "2.2.1", false, List.of(), null);
         when(policyService.getSnapshot(exercise))
                 .thenReturn(new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, policies, new SandboxTestStructureDTO(List.of()), Map.of(), null, Set.of()));
         when(inputService.collect(any(), any())).thenReturn(new PolicySuggestionInput("Sort the numbers.", Map.of(), Map.of(), Map.of(), List.of()));
@@ -101,7 +101,8 @@ class SandboxPolicySuggestionServiceTest {
     }
 
     /**
-     * Lets another suggestion take the slot of the exercise, as a request on another node does once the running one counts as interrupted.
+     * Lets another suggestion take the slot of the exercise, as a request on another node does once the running one counts as interrupted. It starts now,
+     * because a running suggestion that started more than {@link SandboxPolicySuggestionService#RUNNING_TIMEOUT} ago counts as interrupted itself.
      *
      * @return the stored state of the other suggestion
      */
@@ -219,6 +220,43 @@ class SandboxPolicySuggestionServiceTest {
         assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID));
 
         assertThat(suggestions().get(KEY)).isEqualTo(other[0]);
+    }
+
+    @Test
+    void aSuggestionThatFindsNoFreeWorkerPutsThePreviousOneBackForTheRestOfItsTime() {
+        // The previous suggestion started half an hour ago, so it is kept for another hour and a half.
+        String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(30), BASE_COMMIT, false,
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+        suggestions().put(KEY, previous);
+        long before = System.nanoTime();
+        SandboxPolicySuggestionService busy = service(_ -> {
+            throw new TaskRejectedException("The queue is full");
+        });
+
+        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, USER_ID));
+
+        assertThat(suggestions().get(KEY)).isEqualTo(previous);
+        assertThat(deadlineOf(KEY)).isBetween(before + Duration.ofMinutes(89).toNanos(), before + Duration.ofMinutes(91).toNanos());
+    }
+
+    @Test
+    void aSuggestionThatCountsAsInterruptedIsStoredAsFailedSoThatItsWorkerCannotStoreAResultAfterwards() {
+        String stale = jsonMapper.writeValueAsString(
+                new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, ZonedDateTime.now().minus(SandboxPolicySuggestionService.RUNNING_TIMEOUT).minusMinutes(1),
+                        BASE_COMMIT, false, List.of(), false, List.of(), List.of(), null, List.of(), null, List.of()));
+        suggestions().put(KEY, stale);
+        SandboxPolicySuggestionService service = service(queued::add);
+
+        Optional<SandboxPolicySuggestionDTO> found = service.find(exercise);
+
+        assertThat(found).hasValueSatisfying(suggestion -> {
+            assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.FAILED);
+            assertThat(suggestion.failure()).isEqualTo(PolicySuggestionFailure.INTERRUPTED);
+        });
+        // The running state the worker would replace is gone, so the worker loses the slot at its next step.
+        assertThat(suggestions().get(KEY)).isNotEqualTo(stale);
+        assertThat(jsonMapper.readValue(suggestions().get(KEY), SandboxPolicySuggestionDTO.class)).isEqualTo(found.orElseThrow());
+        assertThat(service.find(exercise)).isEqualTo(found);
     }
 
     @Test
