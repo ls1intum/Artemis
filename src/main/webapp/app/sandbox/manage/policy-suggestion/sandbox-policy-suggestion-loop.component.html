@@ -1,0 +1,138 @@
+@let prefix = 'artemisApp.sandbox.suggestion.loop.';
+@let current = loop();
+@if (failure(); as message) {
+    <tumaet-ui-message severity="error" [icon]="faCircleXmark" data-testid="sandbox-loop-failure">
+        <span class="text-sm">{{ message }}</span>
+    </tumaet-ui-message>
+}
+@if (loadFailed()) {
+    <tumaet-ui-message class="sp-message-fill" severity="error" [icon]="faCircleXmark" data-testid="sandbox-loop-load-failed">
+        <span class="sp-message-row">
+            <span class="sp-grow text-sm" [jhiTranslate]="prefix + 'loadFailed'"></span>
+            <button type="button" tumAetUiButton severity="secondary" variant="outlined" size="small" (click)="load()" data-testid="sandbox-loop-reload">
+                {{ 'entity.action.retry' | artemisTranslate }}
+            </button>
+        </span>
+    </tumaet-ui-message>
+}
+@if (current) {
+    <div class="sp-file sp-stack-3 p-3" data-testid="sandbox-loop">
+        @if (isRunning()) {
+            <div class="sp-row" data-testid="sandbox-loop-running">
+                <tumaet-ui-progress-spinner class="m-0" [style.width.rem]="1.5" [style.height.rem]="1.5" [ariaLabel]="'loading' | artemisTranslate" />
+                <span class="sp-grow">
+                    @if (current.stopRequested) {
+                        {{ prefix + 'stopping' | artemisTranslate }}
+                    } @else if ((current.round ?? 1) > (current.maxRounds ?? 1)) {
+                        {{ prefix + 'finalCheck' | artemisTranslate }}
+                    } @else {
+                        {{ prefix + 'step.' + (current.step ?? 'SUGGESTING') | artemisTranslate: { round: current.round ?? 1, maxRounds: current.maxRounds ?? 1 } }}
+                    }
+                </span>
+                @if (!current.stopRequested) {
+                    <button type="button" tumAetUiButton severity="danger" variant="outlined" size="small" [disabled]="busy()" (click)="stop()" data-testid="sandbox-loop-stop">
+                        {{ prefix + 'stop' | artemisTranslate }}
+                    </button>
+                }
+            </div>
+            <div class="sp-info-line">
+                <fa-icon [icon]="faCircleInfo" />
+                <span>{{ prefix + 'runningHint' | artemisTranslate: { login: current.startedBy ?? '' } }}</span>
+            </div>
+        } @else {
+            <tumaet-ui-message
+                [severity]="endSeverity()"
+                [icon]="endSeverity() === 'success' ? faCircleCheck : endSeverity() === 'warn' ? faTriangleExclamation : faCircleXmark"
+                data-testid="sandbox-loop-ended"
+            >
+                <span class="sp-strong block" [jhiTranslate]="prefix + 'ended.' + (current.state ?? 'FAILED')"></span>
+                <span class="text-sm">
+                    {{ prefix + 'outcome.' + (current.outcome ?? 'ERROR') | artemisTranslate: { maxRounds: current.maxRounds ?? 1 } }}
+                    @if (current.failure) {
+                        {{ 'artemisApp.sandbox.suggestion.failed.' + current.failure | artemisTranslate }}
+                    }
+                </span>
+            </tumaet-ui-message>
+        }
+        @if (current.rounds?.length) {
+            <ul class="sp-assignments text-sm" data-testid="sandbox-loop-rounds">
+                @for (round of current.rounds ?? []; track round.round) {
+                    <li data-testid="sandbox-loop-round">
+                        <span class="sp-strong">{{
+                            prefix + ((round.round ?? 1) > (current.maxRounds ?? 1) ? 'checkRound' : 'round') | artemisTranslate: { round: round.round ?? 1 }
+                        }}</span>
+                        @if (round.baseCommitHash) {
+                            <tumaet-ui-tag
+                                severity="secondary"
+                                size="sm"
+                                [value]="countKey(prefix + 'blocked', round.blockedAccesses ?? 0) | artemisTranslate: { count: round.blockedAccesses ?? 0 }"
+                            />
+                            <tumaet-ui-tag
+                                severity="info"
+                                size="sm"
+                                [value]="countKey(prefix + 'tests', round.testsWithAccess ?? 0) | artemisTranslate: { count: round.testsWithAccess ?? 0 }"
+                            />
+                        }
+                        <span class="sp-mut basis-full">
+                            @if (round.savedCommitHash) {
+                                {{ prefix + 'saved' | artemisTranslate: { count: round.changedPolicies ?? 0, hash: round.savedCommitHash.substring(0, 7) } }}
+                                @if (round.buildsFinishedAt) {
+                                    {{ prefix + 'buildsFinished' | artemisTranslate }}
+                                }
+                            } @else if (!round.baseCommitHash) {
+                                {{ prefix + 'suggesting' | artemisTranslate }}
+                            } @else if (round.changedPolicies) {
+                                {{ countKey(prefix + 'notSaved', round.changedPolicies) | artemisTranslate: { count: round.changedPolicies } }}
+                            } @else {
+                                {{ prefix + 'noChange' | artemisTranslate }}
+                            }
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+}
+@if (!isRunning() && !loadFailed()) {
+    <details class="sp-file" data-testid="sandbox-loop-offer">
+        <summary>
+            <fa-icon class="sp-chevron" [icon]="faChevronRight" />
+            <fa-icon [icon]="faRepeat" />
+            <span class="sp-strong" [jhiTranslate]="prefix + 'offer.title'"></span>
+            <span class="sp-mut text-xs" [jhiTranslate]="prefix + 'offer.where'"></span>
+        </summary>
+        <div class="sp-stack-3 p-3">
+            <p class="m-0 text-sm" [jhiTranslate]="prefix + 'offer.description'"></p>
+            <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-loop-warning">
+                <span class="text-sm"><strong [jhiTranslate]="prefix + 'offer.warningTitle'"></strong> {{ prefix + 'offer.warning' | artemisTranslate }}</span>
+            </tumaet-ui-message>
+            <div class="sp-row">
+                <span class="sp-strong text-sm" id="sandboxLoopRounds" [jhiTranslate]="prefix + 'offer.rounds'"></span>
+                <tumaet-ui-select-button
+                    aria-labelledby="sandboxLoopRounds"
+                    [options]="roundOptions"
+                    [ngModel]="maxRounds()"
+                    (ngModelChange)="maxRounds.set($event)"
+                    size="small"
+                    [allowEmpty]="false"
+                    data-testid="sandbox-loop-rounds-choice"
+                />
+            </div>
+            <label class="sp-row text-sm">
+                <tumaet-ui-checkbox inputId="sandboxLoopConfirm" [(checked)]="confirmed" data-testid="sandbox-loop-confirm" />
+                <span [jhiTranslate]="prefix + 'offer.confirm'"></span>
+            </label>
+            @if (!startAllowed()) {
+                <div class="sp-info-line" data-testid="sandbox-loop-not-now">
+                    <fa-icon [icon]="faCircleInfo" />
+                    <span [jhiTranslate]="prefix + 'offer.notNow'"></span>
+                </div>
+            }
+            <div>
+                <button type="button" tumAetUiButton [disabled]="!canStart()" (click)="start()" data-testid="sandbox-loop-start">
+                    {{ prefix + 'offer.start' | artemisTranslate: { maxRounds: maxRounds() } }}
+                </button>
+            </div>
+        </div>
+    </details>
+}

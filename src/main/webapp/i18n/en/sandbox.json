@@ -752,6 +752,66 @@
                         "one": "1 policy file changes",
                         "other": "{{ count }} policy files change"
                     }
+                },
+                "loop": {
+                    "loadFailed": "The automatic application could not be loaded.",
+                    "startFailed": "The automatic application could not be started.",
+                    "stopFailed": "The automatic application could not be stopped. It continues.",
+                    "stop": "Stop",
+                    "stopping": "Stopping after the current step…",
+                    "runningHint": "Started by {{ login }}. You can close this dialog: the application continues on the server. Meanwhile, nobody can start or save a policy suggestion for this exercise.",
+                    "step": {
+                        "SUGGESTING": "Round {{ round }} of {{ maxRounds }}: suggesting the policies…",
+                        "SAVING": "Round {{ round }} of {{ maxRounds }}: saving the suggested change…",
+                        "WAITING_FOR_BUILDS": "Round {{ round }} of {{ maxRounds }}: waiting for the template and solution builds of the saved change…"
+                    },
+                    "finalCheck": "Checking the saved policies with one more suggestion, which is not saved…",
+                    "ended": {
+                        "FINISHED": "Automatic application finished",
+                        "STOPPED": "Automatic application stopped",
+                        "FAILED": "Automatic application failed"
+                    },
+                    "outcome": {
+                        "NO_BLOCKED_ACCESS": "The latest solution build shows no blocked access.",
+                        "NOTHING_TO_ALLOW": "The latest suggestion allows nothing that the policies do not allow already. Check the accesses that stay blocked in the suggestion.",
+                        "ROUND_LIMIT": "It saved {{ maxRounds }} changes, as many as you chose. Check the latest suggestion and the latest builds.",
+                        "STOPPED_BY_INSTRUCTOR": "It was stopped before its next step. The changes it saved stay in the tests repository.",
+                        "REPOSITORY_CHANGED": "The tests repository changed while it ran, so it saved nothing more.",
+                        "BUILDS_TIMED_OUT": "The builds of the saved change did not finish in time, so it stopped.",
+                        "SUGGESTION_FAILED": "A suggestion failed:",
+                        "SAVE_FAILED": "A suggested change could not be saved.",
+                        "INTERRUPTED": "It stopped reporting, for example because the server restarted. The changes it saved stay in the tests repository.",
+                        "ERROR": "An unexpected error occurred."
+                    },
+                    "round": "Round {{ round }}",
+                    "checkRound": "Final check",
+                    "blocked": {
+                        "one": "{{ count }} blocked access",
+                        "other": "{{ count }} blocked accesses"
+                    },
+                    "tests": {
+                        "one": "{{ count }} test with an access",
+                        "other": "{{ count }} tests with an access"
+                    },
+                    "suggesting": "Suggesting…",
+                    "saved": "Saved as commit {{ hash }}.",
+                    "buildsFinished": "Its builds finished.",
+                    "notSaved": {
+                        "one": "The change of {{ count }} policy file was not saved.",
+                        "other": "The change of {{ count }} policy files was not saved."
+                    },
+                    "noChange": "No change.",
+                    "offer": {
+                        "title": "Apply suggestions automatically",
+                        "where": "suggest, save and build again in rounds",
+                        "description": "Artemis suggests the policies, saves the suggested change, waits for the template and solution builds of the new commit and suggests again from their results. It stops when the solution build shows no blocked access, when a suggestion allows nothing new, or after the number of saved changes you choose.",
+                        "warningTitle": "Every change is saved without your review.",
+                        "warning": "Each round sends the solution and the other parts listed above to the language model again and saves its change as one commit in the tests repository, authored by you. Review the commits afterwards, like a change of a colleague.",
+                        "rounds": "Changes to save at most",
+                        "confirm": "I understand that every round sends the solution to the language model and saves its change without a review.",
+                        "notNow": "Wait until the running suggestion or the open save is settled.",
+                        "start": "Start ({{ maxRounds }} rounds at most)"
+                    }
                 }
             }
         }

@@ -18,6 +18,8 @@ import { SandboxPolicySuggestion } from 'app/openapi/model/sandbox-policy-sugges
 import { SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
 import { PENDING_SAVE_KEY } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
 import { POLL_INTERVAL, SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
+import { LOOP_POLL_INTERVAL } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
+import { SandboxPolicySuggestionLoop } from 'app/openapi/model/sandbox-policy-suggestion-loop';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
 const HASH = 'a'.repeat(40);
@@ -115,6 +117,9 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         startPolicySuggestion: ReturnType<typeof vi.fn>;
         previewSuggestedPolicies: ReturnType<typeof vi.fn>;
         saveSuggestedPolicies: ReturnType<typeof vi.fn>;
+        getPolicySuggestionLoop: ReturnType<typeof vi.fn>;
+        startPolicySuggestionLoop: ReturnType<typeof vi.fn>;
+        stopPolicySuggestionLoop: ReturnType<typeof vi.fn>;
     };
 
     /** The account that is signed in. */
@@ -151,6 +156,10 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             // The change of a suggestion goes through its own preview and save, which refuse it once the tests repository changed.
             previewSuggestedPolicies: vi.fn().mockReturnValue(of(PREVIEW)),
             saveSuggestedPolicies: vi.fn().mockReturnValue(of({ commitHash: 'd'.repeat(40) })),
+            // The exercise has no automatic application of suggestions unless a test says so.
+            getPolicySuggestionLoop: vi.fn().mockReturnValue(of(null)),
+            startPolicySuggestionLoop: vi.fn(),
+            stopPolicySuggestionLoop: vi.fn(),
         };
         configure();
         create();
@@ -1439,5 +1448,73 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
         expect(comp.blockedAccesses()).toBe(121);
         expect(element('sandbox-suggestion-builds')?.textContent).toContain(`${PREFIX}.builds.blocked.other`);
+    });
+    describe('automatic application', () => {
+        const runningLoop = (extra: Partial<SandboxPolicySuggestionLoop> = {}): SandboxPolicySuggestionLoop => ({
+            state: 'RUNNING',
+            step: 'WAITING_FOR_BUILDS',
+            round: 1,
+            maxRounds: 3,
+            startedAt: '2026-12-15T10:00:00Z',
+            startedBy: 'instructor2',
+            rounds: [{ round: 1, baseCommitHash: HASH, changedPolicies: 2 }],
+            ...extra,
+        });
+
+        it('neither starts nor saves a suggestion while an application runs, and reads the suggestion again once it saved a change', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop()));
+            openWith(succeeded());
+
+            expect(comp.loopRunning()).toBe(true);
+            expect(button('sandbox-suggestion-again').disabled).toBe(true);
+            expect(button('sandbox-suggestion-review').disabled).toBe(true);
+            expect(element('sandbox-loop-running')).not.toBeNull();
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledOnce();
+
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(
+                of(runningLoop({ state: 'FINISHED', step: undefined, outcome: 'NO_BLOCKED_ACCESS', rounds: [{ round: 1, savedCommitHash: 'e'.repeat(40) }] })),
+            );
+            vi.advanceTimersByTime(LOOP_POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.loopRunning()).toBe(false);
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+            expect(button('sandbox-suggestion-again').disabled).toBe(false);
+        });
+
+        it('offers an application only where a suggestion can be started', () => {
+            openWith(running());
+            expect(comp.loopStartAllowed()).toBe(false);
+
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+            expect(comp.loopStartAllowed()).toBe(true);
+            expect(element('sandbox-loop-offer')).not.toBeNull();
+        });
+
+        it('says why the server refuses a suggestion while an application that another instructor started runs', () => {
+            suggestionApi.startPolicySuggestion.mockReturnValue(refused(409, { message: 'error.sandboxSuggestionLoopRunning' }));
+            open();
+
+            button('sandbox-suggestion-start').click();
+            fixture.detectChanges();
+
+            expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxSuggestionLoopRunning');
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps a reviewed change that the server refuses to save while an application runs, without calling it outdated', () => {
+            suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxSuggestionLoopRunning' }));
+            openWith(succeeded());
+            handlers.review();
+            handlers.save('Allow reading the input');
+            fixture.detectChanges();
+
+            expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxSuggestionLoopRunning');
+            expect(comp.suggestion()?.outdated).toBeFalsy();
+            expect(comp.pendingSave()).toBeUndefined();
+            expect(pendingSaveInStorage()).toBeNull();
+        });
     });
 });

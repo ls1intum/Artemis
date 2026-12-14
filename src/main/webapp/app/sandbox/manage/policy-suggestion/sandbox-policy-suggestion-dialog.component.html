@@ -251,6 +251,7 @@
                 </span>
             </div>
         }
+        <jhi-sandbox-policy-suggestion-loop [exerciseId]="exerciseId()" [active]="visible()" [startAllowed]="loopStartAllowed()" [(running)]="loopRunning" (progressed)="load()" />
     </div>
     <ng-template #footer>
         <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" data-testid="sandbox-suggestion-close">
