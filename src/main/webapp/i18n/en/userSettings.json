@@ -380,7 +380,6 @@
                 "conversationScope": "Across all courses. Deletion is permanent.",
                 "chatCountLabel": "Chats",
                 "messageCountLabel": "Messages",
-                "noData": "You have no saved Iris chats.",
                 "deleteQuestion": "Are you sure you want to delete all your AI interactions? This action cannot be undone.",
                 "deleteSuccess": "All AI interactions have been successfully deleted.",
                 "deleteFailure": "Failed to delete AI data. Please try again.",
