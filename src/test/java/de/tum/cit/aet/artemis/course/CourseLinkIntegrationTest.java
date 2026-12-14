@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.course.domain.CourseRelation;
 import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
 import de.tum.cit.aet.artemis.course.dto.SetPreviousCourseDTO;
+import de.tum.cit.aet.artemis.course.repository.CourseLinkRepository;
 import de.tum.cit.aet.artemis.course.service.CourseArchiveService;
 import de.tum.cit.aet.artemis.course.service.CourseLinkService;
 import de.tum.cit.aet.artemis.course.service.CourseOperationProgressService;
@@ -51,6 +52,9 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Autowired
     private CourseTestRepository courseRepository;
+
+    @Autowired
+    private CourseLinkRepository courseLinkRepository;
 
     @Autowired
     private CourseLinkService courseLinkService;
@@ -156,7 +160,7 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getCoursesForImport_withCourseId_ranksTestCourseBeforeUnrelatedCourses() throws Exception {
         Course testCourse = createCourse(FIXED_START, true);
-        courseRepository.updateMainCourseId(testCourse.getId(), course.getId());
+        courseLinkRepository.updateMainCourseId(testCourse.getId(), course.getId());
         Course other = createCourse(FIXED_START, false);
 
         List<CourseForImportDTO> courses = searchCoursesForImport(course.getId());
@@ -169,7 +173,7 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getCoursesForImport_forTestCourse_marksItsMainCourse() throws Exception {
         Course testCourse = createCourse(FIXED_START, true);
-        courseRepository.updateMainCourseId(testCourse.getId(), course.getId());
+        courseLinkRepository.updateMainCourseId(testCourse.getId(), course.getId());
 
         List<CourseForImportDTO> courses = searchCoursesForImport(testCourse.getId());
 
@@ -239,10 +243,10 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
         Long seriesId = courseRepository.findByIdElseThrow(course.getId()).getSeriesId();
         assertThat(seriesId).isNotNull();
 
-        courseRepository.updateSeriesId(course.getId(), null);
+        courseLinkRepository.updateSeriesId(course.getId(), null);
         var exporter = mock(CourseExamExportService.class);
         when(exporter.exportCourseForArchive(eq(beforeLink), eq(directory), any(), any(), isNull())).thenAnswer(_ -> {
-            courseRepository.updateSeriesId(course.getId(), seriesId);
+            courseLinkRepository.updateSeriesId(course.getId(), seriesId);
             return Optional.of(directory.resolve("archive.zip"));
         });
         var archive = new CourseArchiveService(courseRepository, exporter, null, null, null, Optional.empty(), Optional.empty(), null, mock(CourseOperationProgressService.class));
@@ -253,13 +257,13 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
         assertThat(archived.getCourseArchivePath()).isEqualTo("archive.zip");
         assertThat(archived.getSeriesId()).isEqualTo(seriesId);
 
-        courseRepository.updateSeriesId(course.getId(), null);
+        courseLinkRepository.updateSeriesId(course.getId(), null);
         archived.setTitle("Edited after archive");
         courseRepository.saveAndFlush(archived);
         assertThat(courseRepository.findByIdElseThrow(course.getId()).getSeriesId()).isNull();
 
         Course testCourse = createCourse(FIXED_START, true);
-        courseRepository.updateMainCourseId(testCourse.getId(), previous.getId());
+        courseLinkRepository.updateMainCourseId(testCourse.getId(), previous.getId());
         testCourse.setTitle("Edited after linking");
         courseRepository.saveAndFlush(testCourse);
         assertThat(courseRepository.findByIdElseThrow(testCourse.getId()).getMainCourseId()).isEqualTo(previous.getId());
@@ -276,7 +280,7 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
         assertThat(read.getSeriesId()).isNull();
 
         read.setTitle("New title");
-        courseRepository.saveKeepingSeries(read, false);
+        courseLinkRepository.saveKeepingSeries(read, false);
 
         Course stored = courseRepository.findByIdElseThrow(course.getId());
         assertThat(stored.getTitle()).isEqualTo("New title");
@@ -291,7 +295,7 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
         read.setTestCourse(true);
 
-        assertThatThrownBy(() -> courseRepository.saveKeepingSeries(read, false)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("series");
+        assertThatThrownBy(() -> courseLinkRepository.saveKeepingSeries(read, false)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("series");
         Course stored = courseRepository.findByIdElseThrow(course.getId());
         assertThat(stored.isTestCourse()).isFalse();
         assertThat(stored.getSeriesId()).isNotNull();
@@ -307,7 +311,7 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
         read.setTestCourse(true);
 
-        assertThatThrownBy(() -> courseRepository.saveKeepingSeries(read, false)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("test courses");
+        assertThatThrownBy(() -> courseLinkRepository.saveKeepingSeries(read, false)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("test courses");
         assertThat(courseRepository.findByIdElseThrow(course.getId()).isTestCourse()).isFalse();
         assertThat(courseRepository.findByIdElseThrow(testCourse.getId()).getMainCourseId()).isEqualTo(course.getId());
     }
@@ -319,7 +323,7 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
         Course readMainCourse = courseRepository.findByIdElseThrow(course.getId());
         Course stored = courseRepository.findByIdForUpdateElseThrow(course.getId());
         stored.setTestCourse(true);
-        courseRepository.saveKeepingSeries(stored, false);
+        courseLinkRepository.saveKeepingSeries(stored, false);
         Course testCourse = createCourse(FIXED_START, true);
 
         assertThatThrownBy(() -> courseLinkService.setMainCourse(testCourse, readMainCourse)).isInstanceOf(BadRequestAlertException.class)
