@@ -217,12 +217,16 @@ describe('StructuredGradingInstructionsAssessmentLayoutComponent', () => {
 
         it('supports arming, unarming and single-application stepper actions', () => {
             const arm = fixture.nativeElement.querySelector('[data-testid="arm-instruction"]') as HTMLButtonElement;
+            const name = arm.getAttribute('aria-label');
             arm.click();
             fixture.detectChanges();
             expect(arm.getAttribute('aria-pressed')).toBe('true');
+            // A toggle keeps its name; aria-pressed tells whether it is armed
+            expect(arm.getAttribute('aria-label')).toBe(name);
             arm.click();
             fixture.detectChanges();
             expect(arm.getAttribute('aria-pressed')).toBe('false');
+            expect(arm.getAttribute('aria-label')).toBe(name);
             fixture.nativeElement.querySelector('[data-testid="increase-instruction-usage"]').click();
             expect(host.applyInstruction).toHaveBeenCalledExactlyOnceWith(instruction);
             setApplicationCount(2);

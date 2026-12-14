@@ -62,10 +62,7 @@
                                             [disabled]="!selectionService.isArmed(instruction) && !isDraggable(instruction)"
                                             [attr.aria-pressed]="selectionService.isArmed(instruction)"
                                             [attr.aria-describedby]="armHintId"
-                                            [attr.aria-label]="
-                                                (selectionService.isArmed(instruction) ? 'artemisApp.exercise.unarmInstruction' : 'artemisApp.exercise.armInstruction')
-                                                    | artemisTranslate
-                                            "
+                                            [attr.aria-label]="'artemisApp.exercise.armInstruction' | artemisTranslate"
                                             (click)="selectionService.toggleArmedInstruction(instruction)"
                                         >
                                             <fa-icon [icon]="faClipboard" />
