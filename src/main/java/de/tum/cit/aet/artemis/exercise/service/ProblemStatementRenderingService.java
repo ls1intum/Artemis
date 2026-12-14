@@ -41,6 +41,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
@@ -306,6 +307,11 @@ public class ProblemStatementRenderingService {
                 rawSvg = rawSvg.replace("background:#FFFFFF;", "");
                 String sanitized = SvgSanitizer.sanitize(rawSvg);
                 inlineSvg = sanitized != null ? sanitized : "<div class=\"alert alert-danger\">Failed to render diagram</div>";
+            }
+            catch (BadRequestAlertException e) {
+                // The diagram itself is not supported (e.g. it uses a directive other than !theme or !pragma): nothing on the server failed
+                log.warn("Diagram {} in stateless render was not rendered: {}", diagramId, e.getMessage());
+                inlineSvg = "<div class=\"alert alert-danger\">Failed to render diagram</div>";
             }
             catch (Exception e) {
                 log.error("Failed to generate inline SVG for diagram {} in stateless render", diagramId, e);
