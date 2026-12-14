@@ -118,6 +118,25 @@ class HealthDetailsTest {
     }
 
     @Test
+    void aPasswordWithAnApostropheIsRemovedFromAMessage() {
+        assertThat(HealthDetails.redactSecrets("failed for https://user:pa'ss@host/api")).isEqualTo("failed for https://host/api");
+        assertThat(HealthDetails.redactSecrets("failed for https://us'er@host/api")).isEqualTo("failed for https://host/api");
+    }
+
+    @Test
+    void anUnclosedQuoteMasksTheRestOfTheText() {
+        assertThat(HealthDetails.redactSecrets("GET https://m/api?token='abc def ghi")).isEqualTo("GET https://m/api?token=***");
+        String longText = "x ".repeat(2040) + "https://m/api?token='abc def ghi jkl";
+        assertThat(HealthDetails.redactSecrets(longText)).doesNotContain("abc").doesNotContain("def");
+    }
+
+    @Test
+    void parametersInAFragmentAndKeyValueCredentialsInAMessageAreMasked() {
+        assertThat(HealthDetails.redactSecrets("GET https://m/api#token=abc")).isEqualTo("GET https://m/api#token=***");
+        assertThat(HealthDetails.redactSecrets("failed for jdbc:mysql://(host=db,user=u,password=abc)/x")).doesNotContain("abc");
+    }
+
+    @Test
     void parametersWhoseNameSaysSecretAreMasked() {
         assertThat(HealthDetails.redactSecrets("GET https://m/api?client_secret=abc&X-Amz-Signature=def&apikey=ghi&page=2"))
                 .isEqualTo("GET https://m/api?client_secret=***&X-Amz-Signature=***&apikey=***&page=2");

@@ -13,6 +13,12 @@ describe('health metric util', () => {
         expect(formatBytes(bytes)).toBe(expected);
     });
 
+    it('uses the decimal separator of the language', () => {
+        expect(formatBytes(1536, 'de')).toBe('1,5 KB');
+        expect(formatBytes(1536, 'en')).toBe('1.5 KB');
+        expect(formatMetricValue({ id: 'diskSpace', unit: 'BYTES', value: 1024, max: 2048 }, 'de')).toBe('1,0 KB / 2,0 KB');
+    });
+
     it('formats a count with a total as used / total and a lone count as a number', () => {
         expect(formatMetricValue({ id: 'buildAgents', unit: 'COUNT', value: 3, max: 4 })).toBe('3 / 4');
         expect(formatMetricValue({ id: 'queuedJobs', unit: 'COUNT', value: 7 })).toBe('7');

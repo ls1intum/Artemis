@@ -5,20 +5,20 @@ export type HealthMetricSeverity = 'secondary' | 'warn' | 'danger';
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
 
 /** Formats a number of bytes with the largest unit that keeps the number above one, for example `1.5 GB`. */
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number, locale = 'en'): string {
     let value = Math.max(0, bytes);
     let unit = 0;
     while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
         value /= 1024;
         unit++;
     }
-    const digits = value >= 100 ? 0 : 1;
-    return `${unit === 0 ? value : value.toFixed(digits)} ${BYTE_UNITS[unit]}`;
+    const digits = unit === 0 || value >= 100 ? 0 : 1;
+    return `${value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${BYTE_UNITS[unit]}`;
 }
 
 /** Formats the value of a metric as `used / total` if it has a total, and as a plain number if it has none. */
-export function formatMetricValue(metric: HealthMetric): string {
-    const format = (value: number) => (metric.unit === 'BYTES' ? formatBytes(value) : String(value));
+export function formatMetricValue(metric: HealthMetric, locale = 'en'): string {
+    const format = (value: number) => (metric.unit === 'BYTES' ? formatBytes(value, locale) : String(value));
     return metric.max === undefined ? format(metric.value) : `${format(metric.value)} / ${format(metric.max)}`;
 }
 

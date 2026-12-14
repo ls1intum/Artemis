@@ -195,14 +195,13 @@ public class SystemHealthService {
 
     private CheckedIndicator resultOf(String name, Future<CheckedIndicator> future, long deadline) {
         try {
-            return future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            CheckedIndicator answer = future.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+            // All checks start together, so a check that took longer than the deadline finished too late, even if it was collected before this thread noticed
+            return answer.responseTimeMs() > checkTimeout.toMillis() ? unanswered(name) : answer;
         }
         catch (TimeoutException _) {
             future.cancel(true);
-            log.warn("Health check of {} did not answer within {}", name, checkTimeout);
-            // An optional system that does not answer is degraded, like it is on /management/health, where its own, longer timeout ends in DEGRADED as well
-            Health.Builder unanswered = OPTIONAL_SERVICES.contains(name) ? Health.status(ConnectorHealth.DEGRADED) : Health.down();
-            return new CheckedIndicator(name, unanswered.withDetail("error", "No answer within " + checkTimeout.toSeconds() + " seconds").build(), checkTimeout.toMillis());
+            return unanswered(name);
         }
         catch (InterruptedException _) {
             Thread.currentThread().interrupt();
@@ -214,6 +213,13 @@ public class SystemHealthService {
             log.warn("Health check of {} failed unexpectedly", name, e);
             return new CheckedIndicator(name, Health.down(e.getCause() != null ? e.getCause() : e).build(), 0);
         }
+    }
+
+    private CheckedIndicator unanswered(String name) {
+        log.warn("Health check of {} did not answer within {}", name, checkTimeout);
+        // An optional system that does not answer is degraded, like it is on /management/health, where its own, longer timeout ends in DEGRADED as well
+        Health.Builder health = OPTIONAL_SERVICES.contains(name) ? Health.status(ConnectorHealth.DEGRADED) : Health.down();
+        return new CheckedIndicator(name, health.withDetail("error", "No answer within " + checkTimeout.toSeconds() + " seconds").build(), checkTimeout.toMillis());
     }
 
     private static CheckedIndicator check(String name, HealthContributor contributor) {

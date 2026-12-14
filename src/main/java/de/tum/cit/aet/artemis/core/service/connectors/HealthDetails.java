@@ -46,25 +46,26 @@ public final class HealthDetails {
     private static final int MAX_REDACTED_TEXT_LENGTH = 4096;
 
     /** The part of an address in a text between {@code ://} and the path, if a '?', '#' or ';' is followed by an '@' in it. */
-    private static final Pattern AMBIGUOUS_AUTHORITY_IN_TEXT = Pattern.compile("(?<=://)[^/\\s\"']*[?#;][^/\\s\"']*@[^/\\s\"']*");
+    private static final Pattern AMBIGUOUS_AUTHORITY_IN_TEXT = Pattern.compile("(?<=://)[^/\\s\"]*[?#;][^/\\s\"]*@[^/\\s\"]*");
 
     /** A user info with a password inside a longer text. The password may contain a '?' or '#', so this runs up to the last '@' in front of the path. */
-    private static final Pattern USER_INFO_WITH_PASSWORD_IN_TEXT = Pattern.compile("(?<=://)[^/\\s@\"']*:[^/\\s\"']*@");
+    private static final Pattern USER_INFO_WITH_PASSWORD_IN_TEXT = Pattern.compile("(?<=://)[^/\\s@\"]*:[^/\\s\"]*@");
 
     /** The user info of an address inside a longer text, for example {@code https://user:secret@host/} in the message of a failed request. */
-    private static final Pattern USER_INFO_IN_TEXT = Pattern.compile("(?<=://)[^/?#\\s@\"']+@");
+    private static final Pattern USER_INFO_IN_TEXT = Pattern.compile("(?<=://)[^/?#\\s@\"]+@");
 
     /**
      * A parameter whose name says that it carries a secret ({@code token}, {@code client_secret}, {@code X-Amz-Signature}, ...), as it appears in the address in an error message.
      */
-    private static final Pattern SECRET_PARAMETER_IN_TEXT = Pattern
-            .compile("(?i)([?&;][^=&;?#\\s]*(?:password|passwd|pwd|secret|token|key|auth|signature|sig|credential)[^=&;?#\\s]*=)(?:'[^']*'|\"[^\"]*\"|[^&;\\s]+)");
+    private static final Pattern SECRET_PARAMETER_IN_TEXT = Pattern.compile(
+            "(?i)([?&;#,(][^=&;?#,()\\s]*(?:password|passwd|pwd|secret|token|key|auth|signature|sig|credential)[^=&;?#,()\\s]*=)(?:'[^']*'|\"[^\"]*\"|['\"][^'\"]*$|[^&;\\s]+)");
 
-    /** Where the parameters of an address start: a query ({@code ?}), a fragment ({@code #}) or the JDBC style of SQL Server ({@code ;}). */
+    /** The key-value form of MySQL and similar addresses, which carry their credentials as assignments in the address. */
     private static final Pattern KEY_VALUE_SECRET = Pattern.compile("(?i)(?:password|passwd|pwd|secret|token)\\s*=");
 
     private static final char[] AUTHORITY_TERMINATORS = { '/', '?', '#' };
 
+    /** Where the parameters of an address start: a query ({@code ?}), a fragment ({@code #}) or the JDBC style of SQL Server ({@code ;}). */
     private static final char[] PARAMETER_SEPARATORS = { '?', ';', '#' };
 
     private HealthDetails() {

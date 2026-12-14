@@ -301,6 +301,35 @@ class SystemHealthServiceTest {
     }
 
     @Test
+    void aResultThatCameAfterTheDeadlineIsNotTakenForAnAnswer() {
+        var quickService = new SystemHealthService(registry, new LocalDataProviderService(), Duration.ofMillis(400));
+        registry.registerContributor("db", (HealthIndicator) () -> {
+            try {
+                Thread.sleep(Duration.ofMillis(900));
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Health.up().build();
+        });
+        registry.registerContributor("athena", (HealthIndicator) () -> {
+            try {
+                Thread.sleep(Duration.ofMillis(500));
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return Health.up().build();
+        });
+
+        var overview = quickService.getOverview(NOW);
+
+        assertThat(find(overview, "db").status()).isEqualTo("DOWN");
+        assertThat(find(overview, "athena").status()).isEqualTo("DEGRADED");
+        quickService.shutdown();
+    }
+
+    @Test
     void anOptionalSystemThatDoesNotAnswerInTimeIsDegradedAndNotDown() {
         var quickService = new SystemHealthService(registry, new LocalDataProviderService(), Duration.ofMillis(300));
         register("db", Health.up().build());

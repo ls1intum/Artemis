@@ -16,6 +16,7 @@ import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
 import { faTowerBroadcast } from '@fortawesome/free-solid-svg-icons/faTowerBroadcast';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { faUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faUpRightFromSquare';
+import { TranslateService } from '@ngx-translate/core';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
@@ -71,6 +72,7 @@ const BANNER_STYLE: Record<Exclude<HealthStatus, 'UNKNOWN'>, { container: string
 export class HealthComponent implements OnInit {
     private readonly healthService = inject(HealthService);
     private readonly websocketService = inject(WebsocketService);
+    private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
 
     /** The result of the latest check. It stays visible while the next check runs, and when a check fails. */
@@ -190,7 +192,7 @@ export class HealthComponent implements OnInit {
     }
 
     metricLabel(metric: HealthMetric): string {
-        return formatMetricValue(metric);
+        return formatMetricValue(metric, this.translateService.getCurrentLang() ?? 'en');
     }
 
     metricSeverity(metric: HealthMetric): HealthMetricSeverity {
