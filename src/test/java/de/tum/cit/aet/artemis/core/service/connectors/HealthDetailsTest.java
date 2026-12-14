@@ -94,7 +94,9 @@ class HealthDetailsTest {
         assertThat(HealthDetails.redactSecrets("failed for https://user:pa#ss@host/api")).isEqualTo("failed for https://***/api");
         assertThat(HealthDetails.redactSecrets("failed for https://user:pa?key=abc@host/api")).isEqualTo("failed for https://***/api");
         assertThat(HealthDetails.redactSecrets("failed for https://host:8080?token=a@b")).isEqualTo("failed for https://***");
-        assertThat(HealthDetails.redactSecrets("failed for https://user:p&w;x@host/api")).isEqualTo("failed for https://host/api");
+        assertThat(HealthDetails.redactSecrets("failed for https://user:p&w;x@host/api")).isEqualTo("failed for https://***/api");
+        assertThat(HealthDetails.redactSecrets("failed for https://user:p&w@host/api")).isEqualTo("failed for https://host/api");
+        assertThat(HealthDetails.redactSecrets("failed for jdbc:sqlserver://db:1433;password=a@b")).isEqualTo("failed for jdbc:sqlserver://***");
     }
 
     @Test
