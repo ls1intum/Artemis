@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +59,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildStartDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
@@ -238,7 +241,7 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void getProgress_carriesTheSettingsOfTheRunningBuild() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(false, 5, false, 12, 1, 4, 20, 50, 30);
+        HyperionCourseSettings settings = new HyperionCourseSettings(false, 5, false, 12, 1, 4, 20, 50, 30, false, false);
         when(buildService.isRunning(5L)).thenReturn(true);
         when(buildService.settingsOfRunningBuild(5L)).thenReturn(settings);
         when(itemRepository.countByStateForCourse(5L)).thenReturn(List.of());
@@ -311,17 +314,37 @@ class HyperionQuizQuestionPoolServiceTest {
         TextUnit unit = unitOfCourse(4L, "Arrays in Java", 5L);
         TextUnit other = unitOfCourse(6L, "Arrays, continued", 5L);
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(unit, other)));
-        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
-        record.setLectureUnitId(6L);
-        record.setExcluded(true);
-        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record));
+        when(lectureUnitRepository.findSummariesByCourseId(5L)).thenReturn(List.of(new QuizQuestionPoolLectureUnitSummaryDTO(6L, true, null, null)));
         when(itemRepository.countByLectureUnitForCourse(5L, QuizQuestionReviewState.APPROVED)).thenReturn(List.of(new QuizQuestionPoolLectureUnitCountDTO(4L, 12L, 3L, 1L)));
 
         List<QuizQuestionPoolLectureUnitDTO> units = service.getLectureUnits(5L);
 
         assertThat(units).hasSize(2);
-        assertThat(units.getFirst()).isEqualTo(new QuizQuestionPoolLectureUnitDTO(9L, "Arrays", 4L, "Arrays in Java", "Lecture 1", false, true, 12, 3, null));
-        assertThat(units.get(1)).isEqualTo(new QuizQuestionPoolLectureUnitDTO(9L, "Arrays", 6L, "Arrays, continued", "Lecture 1", true, false, 0, 0, null));
+        assertThat(units.getFirst()).isEqualTo(new QuizQuestionPoolLectureUnitDTO(9L, "Arrays", 4L, "Arrays in Java", "Lecture 1", false, true, 12, 3, null, null));
+        assertThat(units.get(1)).isEqualTo(new QuizQuestionPoolLectureUnitDTO(9L, "Arrays", 6L, "Arrays, continued", "Lecture 1", true, false, 0, 0, null, null));
+    }
+
+    @Test
+    void getLectureUnits_countsTheTestableSlidePagesOfEveryNumberedSlideUnit() {
+        Competency competency = new Competency();
+        competency.setId(9L);
+        competency.setTitle("Arrays");
+        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
+        TextUnit slides = unitOfCourse(4L, "Arrays in Java", 5L);
+        TextUnit text = unitOfCourse(6L, "Arrays, continued", 5L);
+        TextUnit notBuilt = unitOfCourse(8L, "Arrays, at last", 5L);
+        when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(slides, text, notBuilt)));
+        when(lectureUnitRepository.findSummariesByCourseId(5L)).thenReturn(List.of(numberedRecord(4L, List.of(1, 2, 3, 5, 6)), numberedRecord(6L, null)));
+
+        List<QuizQuestionPoolLectureUnitDTO> units = service.getLectureUnits(5L);
+
+        assertThat(units).extracting(QuizQuestionPoolLectureUnitDTO::lectureUnitId, QuizQuestionPoolLectureUnitDTO::testableSlides).containsExactly(tuple(4L, 5), tuple(6L, null),
+                tuple(8L, null));
+    }
+
+    /** The summary of a lecture unit whose slide pages a build numbered, with the pages that hold something to test, or none for a text. */
+    private static QuizQuestionPoolLectureUnitSummaryDTO numberedRecord(long lectureUnitId, @Nullable List<Integer> testablePages) {
+        return new QuizQuestionPoolLectureUnitSummaryDTO(lectureUnitId, false, null, testablePages);
     }
 
     @Test
