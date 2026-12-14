@@ -1,0 +1,80 @@
+package de.tum.cit.aet.artemis.core.service.connectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import tools.jackson.databind.json.JsonMapper;
+
+class HealthDetailsTest {
+
+    private final JsonMapper mapper = JsonMapper.builder().build();
+
+    @Test
+    void readsTheVersionOfAnExternalHealthResponse() {
+        assertThat(HealthDetails.versionFromJson(mapper, "{\"status\":\"ok\",\"version\":\"2.4.1\",\"modules\":{}}")).contains("2.4.1");
+    }
+
+    @Test
+    void readsTheVersionNumberOfHermes() {
+        assertThat(HealthDetails.versionFromJson(mapper, "{\"isApnsConnected\":true,\"versionNumber\":\"1.2.3\"}")).contains("1.2.3");
+    }
+
+    @Test
+    void aResponseWithoutVersionOrNotJsonHasNoVersionAndDoesNotThrow() {
+        assertThat(HealthDetails.versionFromJson(mapper, "{\"status\":\"ok\"}")).isEmpty();
+        assertThat(HealthDetails.versionFromJson(mapper, "OK")).isEmpty();
+        assertThat(HealthDetails.versionFromJson(mapper, "[1,2]")).isEmpty();
+        assertThat(HealthDetails.versionFromJson(mapper, "")).isEmpty();
+        assertThat(HealthDetails.versionFromJson(mapper, null)).isEmpty();
+    }
+
+    @Test
+    void aNumericVersionIsAccepted() {
+        assertThat(HealthDetails.versionFromJson(mapper, "{\"version\":3}")).contains("3");
+    }
+
+    @Test
+    void aBlankOrImplausiblyLongVersionIsDropped() {
+        assertThat(HealthDetails.sanitizeVersion("  ")).isEmpty();
+        assertThat(HealthDetails.sanitizeVersion("x".repeat(65))).isEmpty();
+        assertThat(HealthDetails.sanitizeVersion(" 1.0 ")).contains("1.0");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            https://user:secret@athena.example.org:8443/api?token=abc#fragment | https://athena.example.org:8443/api
+            jdbc:postgresql://user:secret@db.example.org:5432/artemis | jdbc:postgresql://db.example.org:5432/artemis
+            jdbc:postgresql://db.example.org:5432/artemis?user=artemis&password=secret | jdbc:postgresql://db.example.org:5432/artemis
+            jdbc:mysql://h:3306/db?useSSL=false | jdbc:mysql://h:3306/db
+            jdbc:sqlserver://h:1433;databaseName=db;password=x | jdbc:sqlserver://h:1433
+            redis://:secret@redis.example.org:6379 | redis://redis.example.org:6379
+            user:secret@smtp.example.org:587 | smtp.example.org:587
+            smtp.example.org:587 | smtp.example.org:587
+            http://localhost:8080 | http://localhost:8080
+            """)
+    void anAddressIsShownWithoutCredentialsAndParameters(String configured, String shown) {
+        assertThat(HealthDetails.displayUrl(configured)).isEqualTo(shown);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "jdbc:oracle:thin:scott/tiger@//db.example.org:1521/artemis", "https://host/path@somewhere", "?token=abc" })
+    void anAddressWithASecretThatIsNotRecognizedIsNotShownAtAll(String configured) {
+        assertThat(HealthDetails.displayUrl(configured)).isNull();
+    }
+
+    @Test
+    void aMissingAddressHasNothingToShow() {
+        assertThat(HealthDetails.displayUrl(null)).isNull();
+        assertThat(HealthDetails.displayUrl("  ")).isNull();
+    }
+
+    @Test
+    void secretsInAMessageAreRemoved() {
+        assertThat(HealthDetails.redactSecrets("failed for https://user:pw@host:8080/x?password=abc;token=def")).isEqualTo("failed for https://host:8080/x?password=***;token=***");
+        assertThat(HealthDetails.redactSecrets("connection refused")).isEqualTo("connection refused");
+    }
+}

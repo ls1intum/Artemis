@@ -314,9 +314,22 @@ public class AthenaRequestMockProvider {
      * @param exampleModuleHealthy Example module health status (in addition to the general status)
      */
     public void mockHealthStatusSuccess(boolean exampleModuleHealthy) {
+        mockHealthStatusSuccess(exampleModuleHealthy, null);
+    }
+
+    /**
+     * Mocks the /health API endpoint from Athena like {@link #mockHealthStatusSuccess(boolean)}, with the version that a newer Athena reports
+     *
+     * @param exampleModuleHealthy Example module health status (in addition to the general status)
+     * @param version              the version that Athena reports, or {@code null} for an Athena that does not report one
+     */
+    public void mockHealthStatusSuccess(boolean exampleModuleHealthy, String version) {
         // Response: {"status":"ok","modules":{"module_example":{"url":"http://localhost:5001","type":"programming","healthy":true}}
         final ObjectNode node = mapper.createObjectNode();
         node.set("status", mapper.valueToTree("ok"));
+        if (version != null) {
+            node.set("version", mapper.valueToTree(version));
+        }
         final ObjectNode modules = mapper.createObjectNode();
         final ObjectNode moduleExampleNode = mapper.createObjectNode();
         moduleExampleNode.set("url", mapper.valueToTree("http://localhost:5001"));

@@ -10,6 +10,7 @@ import org.springframework.boot.health.contributor.Status;
 import de.tum.cit.aet.artemis.athena.AbstractAthenaTest;
 import de.tum.cit.aet.artemis.athena.config.AthenaHealthIndicator;
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 
 class AthenaHealthIndicatorTest extends AbstractAthenaTest {
 
@@ -28,6 +29,23 @@ class AthenaHealthIndicatorTest extends AbstractAthenaTest {
         final Health health = athenaHealthIndicator.health();
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails().get(MODULE_EXAMPLE).toString()).contains(GREEN_CIRCLE);
+        athenaRequestMockProvider.verify();
+    }
+
+    @Test
+    void reportsTheVersionThatAthenaAnnounces() {
+        athenaRequestMockProvider.mockHealthStatusSuccess(true, "2.1.0");
+        final Health health = athenaHealthIndicator.health();
+        assertThat(health.getDetails()).containsEntry(HealthDetails.PRODUCT, "Athena").containsEntry(HealthDetails.VERSION, "2.1.0");
+        athenaRequestMockProvider.verify();
+    }
+
+    @Test
+    void anAthenaWithoutVersionIsStillShown() {
+        athenaRequestMockProvider.mockHealthStatusSuccess(true);
+        final Health health = athenaHealthIndicator.health();
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).containsEntry(HealthDetails.PRODUCT, "Athena").doesNotContainKey(HealthDetails.VERSION);
         athenaRequestMockProvider.verify();
     }
 

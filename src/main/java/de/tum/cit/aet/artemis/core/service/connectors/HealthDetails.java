@@ -1,0 +1,142 @@
+package de.tum.cit.aet.artemis.core.service.connectors;
+
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+import org.jspecify.annotations.Nullable;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+import de.tum.cit.aet.artemis.core.dto.health.HealthMetricDTO;
+
+/**
+ * The names of the details that a health indicator reports under the same key, so that the health page can show them in the same place for every service.
+ * <p>
+ * An indicator that knows the answer puts it into its {@link org.springframework.boot.health.contributor.Health} details with one of these keys. The health page
+ * shows these details prominently and removes them from the raw property list:
+ * <ul>
+ * <li>{@link #PRODUCT}: the exact name of the product behind the service, for example {@code PostgreSQL} or {@code Redis}.</li>
+ * <li>{@link #VERSION}: the version of that product.</li>
+ * <li>{@link #URL}: where the service is reachable. The health page passes it through {@link #displayUrl(String)}, which removes credentials and parameters.</li>
+ * <li>{@link #METRICS}: a {@code List<}{@link HealthMetricDTO}{@code >} with the numbers an administrator wants to see without opening the details,
+ * for example the number of available build agents.</li>
+ * </ul>
+ * <p>
+ * <b>External systems.</b> Artemis can only show the version of an external system (Athena, Pyris, Apollon, Hermes, Weaviate, ...) if that system tells it.
+ * The convention is that the JSON body of the health endpoint of the external system carries a top-level {@code version} field with the version string.
+ * {@link #versionFromJson(JsonMapper, String)} reads it and ignores a body that has none, so a system that does not report a version yet is still shown.
+ */
+public final class HealthDetails {
+
+    public static final String PRODUCT = "product";
+
+    public static final String VERSION = "version";
+
+    public static final String URL = "url";
+
+    public static final String METRICS = "metrics";
+
+    /** The longest version string that is shown. A longer value is not a version, it is something that was put into the field by mistake. */
+    private static final int MAX_VERSION_LENGTH = 64;
+
+    /** Where the parameters of an address start: a query ({@code ?}), a fragment ({@code #}) or the JDBC style of SQL Server ({@code ;}). */
+    /** The user info of an address inside a longer text, for example {@code https://user:secret@host/} in the message of a failed request. */
+    private static final Pattern USER_INFO_IN_TEXT = Pattern.compile("(?<=://)[^/\\s@\"']+@");
+
+    /** A parameter that usually carries a secret, as it appears in the address in an error message. */
+    private static final Pattern SECRET_PARAMETER_IN_TEXT = Pattern.compile("(?i)([?&;](?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?token|auth)=)[^&;\\s\"']+");
+
+    private static final char[] PARAMETER_SEPARATORS = { '?', ';', '#' };
+
+    private HealthDetails() {
+        // utility class
+    }
+
+    /**
+     * Reads the version out of the JSON body of the health endpoint of an external system.
+     *
+     * @param mapper the mapper that parses the body
+     * @param body   the response body, which may be {@code null}, blank or not JSON at all
+     * @return the version, or empty if the body does not carry one; this never throws, because a missing version must not make a health check fail
+     */
+    public static Optional<String> versionFromJson(JsonMapper mapper, @Nullable String body) {
+        if (body == null || body.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            ReportedVersion reported = mapper.readValue(body, ReportedVersion.class);
+            return sanitizeVersion(reported.version() != null ? reported.version() : reported.versionNumber());
+        }
+        catch (JacksonException e) {
+            // not JSON or not an object, the service is still shown without a version
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Trims a reported version and drops it if it is empty or implausibly long.
+     *
+     * @param version the reported version, may be {@code null}
+     * @return the version that can be shown, or empty
+     */
+    public static Optional<String> sanitizeVersion(@Nullable String version) {
+        if (version == null) {
+            return Optional.empty();
+        }
+        String trimmed = version.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_VERSION_LENGTH) {
+            return Optional.empty();
+        }
+        return Optional.of(trimmed);
+    }
+
+    /**
+     * The address of a service as it can be shown to an administrator. The user info ({@code user:password@}), the parameters ({@code ?token=...}, {@code ;password=...})
+     * and the fragment are removed, because any of them may carry a secret. This works for a JDBC URL as well, which {@link java.net.URI} treats as opaque and
+     * would therefore return unchanged. If a user info is still recognizable after that, nothing is shown at all: a missing address is better than a leaked password.
+     *
+     * @param url the configured address, may be {@code null} or blank
+     * @return the address without credentials and parameters, or {@code null} if there is nothing safe to show
+     */
+    public static @Nullable String displayUrl(@Nullable String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        String trimmed = url.trim();
+        int authorityStart = trimmed.contains("//") ? trimmed.indexOf("//") + 2 : 0;
+        int pathStart = trimmed.indexOf('/', authorityStart);
+        int authorityEnd = pathStart >= 0 ? pathStart : trimmed.length();
+        int userInfoEnd = trimmed.lastIndexOf('@', authorityEnd - 1);
+        String withoutUserInfo = userInfoEnd >= authorityStart ? trimmed.substring(0, authorityStart) + trimmed.substring(userInfoEnd + 1) : trimmed;
+        int end = withoutUserInfo.length();
+        for (char separator : PARAMETER_SEPARATORS) {
+            int index = withoutUserInfo.indexOf(separator);
+            if (index >= 0) {
+                end = Math.min(end, index);
+            }
+        }
+        String result = withoutUserInfo.substring(0, end);
+        // Something like Oracle's user/password@host that the rules above do not know: do not guess
+        return result.isBlank() || result.indexOf('@') >= 0 ? null : result;
+    }
+
+    /**
+     * Removes what looks like a user name and password in an address and the value of a parameter that usually holds a secret from a text. Exception messages of a failed
+     * request quote the address, so they would show the secret that {@link #displayUrl(String)} keeps out of the address field.
+     *
+     * @param text a detail of an indicator, for example an error message
+     * @return the text without such secrets
+     */
+    public static String redactSecrets(String text) {
+        String withoutUserInfo = USER_INFO_IN_TEXT.matcher(text).replaceAll("");
+        return SECRET_PARAMETER_IN_TEXT.matcher(withoutUserInfo).replaceAll("$1***");
+    }
+
+    /** The only part of a health response that is read here, every other field is ignored. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ReportedVersion(@Nullable String version, @Nullable String versionNumber) {
+    }
+}

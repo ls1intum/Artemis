@@ -13,7 +13,11 @@
             "running": "Running:",
             "version": "Version:",
             "started": "Started:",
-            "noBuildAgents": "No build agents reported."
+            "noBuildAgents": "No build agents reported.",
+            "product": "Product",
+            "versionLabel": "Version",
+            "url": "Address",
+            "responseTime": "Response time"
         },
         "indicator": {
             "diskSpace": "Disk space",
@@ -31,18 +35,64 @@
             "ssl": "SSL",
             "hermes": "Hermes Push Notifications",
             "sharing": "Sharing Platform Connector",
-            "redis": "Redis",
-            "weaviate": "Weaviate"
+            "redis": "Middleware",
+            "weaviate": "Weaviate",
+            "websocketClient": "Websocket connection (this browser to the server)",
+            "hyperionGenerationCapacity": "Exercise generation workers"
         },
         "table": {
             "service": "Service name",
-            "status": "Status"
+            "status": "Status",
+            "history": "Last 30 minutes"
         },
         "status": {
             "UNKNOWN": "UNKNOWN",
             "UP": "UP",
             "DOWN": "DOWN",
-            "DEGRADED": "DEGRADED"
+            "DEGRADED": "DEGRADED",
+            "NO_DATA": "No data"
+        },
+        "loadFailed": "The health of the services could not be loaded. The server may be unreachable, try again in a moment.",
+        "checkedAt": "Checked at {{ time }}",
+        "autoRefresh": "Refreshes every minute",
+        "overall": {
+            "UP": "All systems operational",
+            "DEGRADED": "Partially degraded",
+            "DOWN": "Major outage",
+            "affected": "Needs attention:",
+            "summary": {
+                "allUp": "All {{ total }} services are working.",
+                "issues": "{{ down }} down, {{ degraded }} degraded, of {{ total }} services."
+            }
+        },
+        "group": {
+            "infrastructure": "Core infrastructure",
+            "build": "Build system",
+            "intelligence": "AI and learning services",
+            "integrations": "Integrations and communication",
+            "other": "Other services",
+            "client": "This browser",
+            "operational": "{{ up }} of {{ total }} operational"
+        },
+        "metric": {
+            "buildAgents": "Build agents online",
+            "buildJobs": "Jobs running",
+            "queuedJobs": "Jobs queued",
+            "diskSpace": "Disk used",
+            "connectedNodes": "Connected nodes",
+            "generationWorkers": "Workers available"
+        },
+        "history": {
+            "summary": "Last 30 minutes: {{ up }} minutes up, {{ degraded }} degraded, {{ down }} down, {{ noData }} without result",
+            "now": "now",
+            "minutesAgo": "{{ minutes }} min ago"
+        },
+        "footer": {
+            "services": "{{ total }} services",
+            "up": "{{ count }} up",
+            "degraded": "{{ count }} degraded",
+            "down": "{{ count }} down",
+            "legend": "Each bar is one minute, the newest on the right. Degraded means an optional external system is not available."
         }
     }
 }
