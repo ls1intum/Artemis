@@ -202,23 +202,23 @@ describe('ProgrammingExamSummaryComponent', () => {
         expect(codeButtonComponent).toBeTruthy();
     });
 
-    it("should request a participation token for the current user's participation", () => {
+    it("should request a student git token for the current user's participation", () => {
         programmingParticipation.student!.login = 'student1';
         accountService.userIdentity.set({ login: 'student1' } as User);
         fixture.detectChanges();
 
         const codeButton = fixture.debugElement.query(By.directive(CodeButtonComponent)).componentInstance as CodeButtonComponent;
-        expect(codeButton.vcsAccessTokenSourceInfo()).toEqual({ returnedTokenType: 'participation-token', participationId: programmingParticipation.id });
+        expect(codeButton.gitTokenSourceInfo()).toEqual({ tokenType: 'student', participationId: programmingParticipation.id });
     });
 
-    it("should request a repository token when inspecting another user's participation", () => {
+    it("should request a staff git token when inspecting another user's participation", () => {
         programmingParticipation.student!.login = 'student1';
         accountService.userIdentity.set({ login: 'instructor1' } as User);
         fixture.detectChanges();
 
         const codeButton = fixture.debugElement.query(By.directive(CodeButtonComponent)).componentInstance as CodeButtonComponent;
-        expect(codeButton.vcsAccessTokenSourceInfo()).toEqual({
-            returnedTokenType: 'repository-token',
+        expect(codeButton.gitTokenSourceInfo()).toEqual({
+            tokenType: 'staff',
             repositoryType: RepositoryType.USER,
             participationId: programmingParticipation.id,
         });

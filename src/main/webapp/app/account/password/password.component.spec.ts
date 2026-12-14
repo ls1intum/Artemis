@@ -105,7 +105,7 @@ describe('Password Component Tests', () => {
 
             await comp.changePassword();
 
-            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: false, vcsAccessTokens: true });
+            expect(confirmSpy).toHaveBeenCalledExactlyOnceWith({ passkeys: true, sshKeys: false, gitTokens: true });
         });
 
         it('should call Auth.changePassword when passwords match', async () => {
@@ -140,7 +140,7 @@ describe('Password Component Tests', () => {
             comp.revokeSshKeys.set(false);
             await comp.changePassword();
 
-            expect(service.changePassword).toHaveBeenCalledWith('myPassword', 'oldPassword', { passkeys: true, sshKeys: false, vcsAccessTokens: true });
+            expect(service.changePassword).toHaveBeenCalledWith('myPassword', 'oldPassword', { passkeys: true, sshKeys: false, gitTokens: true });
         });
 
         it('should revoke nothing again when the user unticks the compromise question', async () => {
@@ -160,14 +160,14 @@ describe('Password Component Tests', () => {
             // selected, while silently keeping a credential they would expect to be revoked.
             comp.onPasswordMayBeCompromisedChange(true);
             comp.revokeSshKeys.set(false);
-            comp.revokeVcsAccessTokens.set(false);
+            comp.revokeGitTokens.set(false);
 
             comp.onPasswordMayBeCompromisedChange(false);
             comp.onPasswordMayBeCompromisedChange(true);
 
             expect(comp.revokePasskeys()).toBe(true);
             expect(comp.revokeSshKeys()).toBe(true);
-            expect(comp.revokeVcsAccessTokens()).toBe(true);
+            expect(comp.revokeGitTokens()).toBe(true);
         });
 
         it('should set success to true upon success', async () => {
@@ -312,7 +312,7 @@ describe('Password Component Tests', () => {
             for (const [inputId, signal] of [
                 ['revokePasskeys', comp.revokePasskeys],
                 ['revokeSshKeys', comp.revokeSshKeys],
-                ['revokeVcsAccessTokens', comp.revokeVcsAccessTokens],
+                ['revokeGitTokens', comp.revokeGitTokens],
             ] as const) {
                 expect(signal()).toBe(true);
                 options.get(inputId)!.changed.emit({ originalEvent: new Event('change'), checked: false });

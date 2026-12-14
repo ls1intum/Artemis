@@ -35,7 +35,7 @@
             },
             "revocation": {
                 "title": "Andere Zugangsdaten widerrufen",
-                "explanation": "Wer Ihr altes Passwort gesehen hat, könnte weiterhin Ihre Passkeys, SSH-Schlüssel und Repository-Zugriffstokens verwenden, da jedes davon für sich allein funktioniert. Sie werden standardmäßig widerrufen. Wenn Sie Ihr Passwort nur vergessen haben und es niemand gesehen hat, können Sie sie behalten und müssen Ihre Geräte und Schlüssel nicht neu einrichten."
+                "explanation": "Wer Ihr altes Passwort gesehen hat, könnte weiterhin Ihre Passkeys, SSH-Schlüssel und Git-Tokens verwenden, da jedes davon für sich allein funktioniert. Sie werden standardmäßig widerrufen. Wenn Sie Ihr Passwort nur vergessen haben und es niemand gesehen hat, können Sie sie behalten und müssen Ihre Geräte und Schlüssel nicht neu einrichten."
             }
         }
     }

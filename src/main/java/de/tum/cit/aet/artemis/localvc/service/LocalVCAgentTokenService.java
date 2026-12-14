@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
-import static de.tum.cit.aet.artemis.core.config.Constants.PERSONAL_ACCESS_TOKEN_PREFIX;
+import static de.tum.cit.aet.artemis.core.config.Constants.AGENT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 
 import java.util.Optional;
@@ -12,9 +12,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.service.PersonalAccessTokenService;
+import de.tum.cit.aet.artemis.account.service.AgentTokenService;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
@@ -26,7 +26,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDraftGuardS
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
- * Lets a coding agent use git with a personal access token, within the limits that every other use of a token has.
+ * Lets a coding agent use git with an agent token, within the limits that every other use of a token has.
  * <p>
  * The token is the password of the HTTPS credentials, and the user name is the login of its owner, so that git clients need nothing but their
  * standard credential handling. What the token opens is narrower than what its owner may open:
@@ -50,7 +50,7 @@ public class LocalVCAgentTokenService {
     private static final String REJECTED_MESSAGE = "The token is unknown, expired or revoked, its owner may not use tokens, or it does not belong to the user name. Use the login of the owner of the token as the user name.";
 
     /** Present only when agent access is enabled. */
-    private final Optional<PersonalAccessTokenService> personalAccessTokenService;
+    private final Optional<AgentTokenService> agentTokenService;
 
     private final AuxiliaryRepositoryService auxiliaryRepositoryService;
 
@@ -58,26 +58,26 @@ public class LocalVCAgentTokenService {
 
     private final AuthorizationCheckService authorizationCheckService;
 
-    public LocalVCAgentTokenService(Optional<PersonalAccessTokenService> personalAccessTokenService, AuxiliaryRepositoryService auxiliaryRepositoryService,
+    public LocalVCAgentTokenService(Optional<AgentTokenService> agentTokenService, AuxiliaryRepositoryService auxiliaryRepositoryService,
             ProgrammingExerciseDraftGuardService programmingExerciseDraftGuardService, AuthorizationCheckService authorizationCheckService) {
-        this.personalAccessTokenService = personalAccessTokenService;
+        this.agentTokenService = agentTokenService;
         this.auxiliaryRepositoryService = auxiliaryRepositoryService;
         this.programmingExerciseDraftGuardService = programmingExerciseDraftGuardService;
         this.authorizationCheckService = authorizationCheckService;
     }
 
     /**
-     * Whether the password of a git request is a personal access token rather than a password or a VCS access token.
+     * Whether the password of a git request is an agent token rather than a password or a VCS access token.
      *
      * @param passwordOrToken the password of the credentials
-     * @return true if it has the prefix of personal access tokens
+     * @return true if it has the prefix of agent tokens
      */
     public static boolean isAgentToken(String passwordOrToken) {
-        return passwordOrToken.startsWith(PERSONAL_ACCESS_TOKEN_PREFIX);
+        return passwordOrToken.startsWith(AGENT_TOKEN_PREFIX);
     }
 
     /**
-     * Authenticates a git request that presented a personal access token as its password. Such a secret is never tried as a password, so that a
+     * Authenticates a git request that presented an agent token as its password. Such a secret is never tried as a password, so that a
      * wrong token cannot lead to a login attempt.
      *
      * @param user   the user named in the credentials
@@ -85,11 +85,11 @@ public class LocalVCAgentTokenService {
      * @return the authentication of the token, with its id and scopes
      * @throws LocalVCAuthException if the token is unknown, expired or revoked, its owner may not use tokens, or it belongs to another user; the message is the same for each
      */
-    public PersonalAccessTokenAuthentication authenticate(User user, String secret) throws LocalVCAuthException {
-        Optional<PersonalAccessTokenAuthentication> authentication = personalAccessTokenService.flatMap(service -> service.authenticate(secret));
+    public AgentTokenAuthentication authenticate(User user, String secret) throws LocalVCAuthException {
+        Optional<AgentTokenAuthentication> authentication = agentTokenService.flatMap(service -> service.authenticate(secret));
         // One answer for every reason, so that a caller cannot tell a token that exists but belongs to someone else from one that does not exist.
         if (authentication.isEmpty() || !authentication.get().getName().equals(user.getLogin())) {
-            log.info("user={} git authentication with a personal access token was rejected", user.getLogin());
+            log.info("user={} git authentication with an agent token was rejected", user.getLogin());
             throw new LocalVCAuthException(REJECTED_MESSAGE);
         }
         return authentication.get();
@@ -105,8 +105,8 @@ public class LocalVCAgentTokenService {
      * @param repositoryAction whether the request reads or writes
      * @throws LocalVCForbiddenException if the token may not do this
      */
-    public void authorize(PersonalAccessTokenAuthentication token, User user, GitRepositoryAccessDTO exercise, LocalVCRepositoryUri repositoryUri,
-            RepositoryActionType repositoryAction) throws LocalVCForbiddenException {
+    public void authorize(AgentTokenAuthentication token, User user, GitRepositoryAccessDTO exercise, LocalVCRepositoryUri repositoryUri, RepositoryActionType repositoryAction)
+            throws LocalVCForbiddenException {
         String repositoryTypeOrUserName = repositoryUri.getRepositoryTypeOrUserName();
         try {
             requireAllowed(token, user, exercise, repositoryUri, repositoryAction);
@@ -120,22 +120,21 @@ public class LocalVCAgentTokenService {
                 repositoryAction, exercise.exerciseId(), repositoryTypeOrUserName);
     }
 
-    private void requireAllowed(PersonalAccessTokenAuthentication token, User user, GitRepositoryAccessDTO exercise, LocalVCRepositoryUri repositoryUri,
+    private void requireAllowed(AgentTokenAuthentication token, User user, GitRepositoryAccessDTO exercise, LocalVCRepositoryUri repositoryUri,
             RepositoryActionType repositoryAction) throws LocalVCForbiddenException {
         if (!token.getScopes().contains(AgentScope.PROGRAMMING_REPOSITORIES)) {
             throw new LocalVCForbiddenException("The token does not have the scope " + AgentScope.PROGRAMMING_REPOSITORIES.getValue() + ".");
         }
         if (!authorizationCheckService.isAtLeastEditorInCourse(exercise.courseId(), user)) {
-            throw new LocalVCForbiddenException("A personal access token opens repositories only in courses where its owner is at least an editor.");
+            throw new LocalVCForbiddenException("An agent token opens repositories only in courses where its owner is at least an editor.");
         }
         if (exercise.examId() != null) {
-            throw new LocalVCForbiddenException("Exam exercises cannot be accessed with a personal access token.");
+            throw new LocalVCForbiddenException("Exam exercises cannot be accessed with an agent token.");
         }
         // The name that the URI yields leaves out a "practice-" marker and digits after the project key, which would let the repository of a student whose login is
         // "tests" pass for the tests repository. The slug has to be exactly the project key and the name.
         if (!repositoryUri.isSlugCanonical() || !isStaffRepository(exercise, repositoryUri.getRepositoryTypeOrUserName())) {
-            throw new LocalVCForbiddenException(
-                    "A personal access token opens only the template, solution, tests and auxiliary repositories of an exercise, not those of students.");
+            throw new LocalVCForbiddenException("An agent token opens only the template, solution, tests and auxiliary repositories of an exercise, not those of students.");
         }
         if (repositoryAction == RepositoryActionType.WRITE) {
             Optional<String> blocked = programmingExerciseDraftGuardService.repositoryPushBlockedReason(exercise.exerciseId(), exercise.releaseDate(), exercise.startDate(),
