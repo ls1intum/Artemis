@@ -457,39 +457,57 @@ describe('UnifiedFeedbackComponent', () => {
         expect(component.inferredAlertClass()).toBe('unified-feedback--success');
     });
 
-    it('should expose a stripped display title and mark an accepted suggestion as adapted on title edit', () => {
+    /** An editable card that shows an accepted suggestion, as the assessment page renders it. */
+    async function renderAcceptedSuggestion(): Promise<void> {
         fixture.componentRef.setInput('assessmentLayout', true);
         fixture.componentRef.setInput('editable', true);
-        component.feedbackTitle.set('FeedbackSuggestion:accepted:Missing null check');
-        fixture.detectChanges();
-        expect(component.displayTitle()).toBe('Missing null check');
+        const acceptedTitle = `${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Missing null check`;
+        fixture.componentRef.setInput('feedback', { type: FeedbackType.MANUAL_UNREFERENCED, text: acceptedTitle } as Feedback);
+        fixture.componentRef.setInput('feedbackTitle', acceptedTitle);
+        await settle();
+    }
 
-        component.onTitleInput('Null check is missing');
-        expect(component.feedbackTitle()).toBe('FeedbackSuggestion:adapted:Null check is missing');
+    function suggestionBadgeText(): string | undefined {
+        return fixture.debugElement.query(By.directive(FeedbackSuggestionBadgeComponent))?.componentInstance.feedbackText();
+    }
+
+    it('should show the title without the suggestion prefix and mark an accepted suggestion as adapted on title edit', async () => {
+        await renderAcceptedSuggestion();
+        const title = fixture.nativeElement.querySelector('.unified-feedback-title-input') as HTMLTextAreaElement;
+        expect(title.value).toBe('Missing null check');
+
+        title.value = 'Null check is missing';
+        title.dispatchEvent(new Event('input'));
+        await settle();
+
+        expect(component.feedbackTitle()).toBe(`${FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER}Null check is missing`);
+        expect(title.value).toBe('Null check is missing');
+        expect(suggestionBadgeText()).toBe(`${FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER}Null check is missing`);
     });
 
-    it('should mark an accepted suggestion as adapted when only the description is edited', () => {
-        fixture.componentRef.setInput('assessmentLayout', true);
-        fixture.componentRef.setInput('editable', true);
-        component.feedbackTitle.set(`${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Missing null check`);
-        fixture.detectChanges();
+    it('should mark an accepted suggestion as adapted when only the description is edited', async () => {
+        await renderAcceptedSuggestion();
+        const detail = fixture.nativeElement.querySelector('[data-testid="feedback-detail"]') as HTMLTextAreaElement;
 
-        component.onDetailChange('More context about the issue');
+        detail.value = 'More context about the issue';
+        detail.dispatchEvent(new Event('input'));
+        await settle();
 
         expect(component.feedbackDetail()).toBe('More context about the issue');
         expect(component.feedbackTitle()).toBe(`${FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER}Missing null check`);
+        expect(suggestionBadgeText()).toBe(`${FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER}Missing null check`);
     });
 
-    it('should mark an accepted suggestion as adapted when only the score is edited', () => {
-        fixture.componentRef.setInput('assessmentLayout', true);
-        fixture.componentRef.setInput('editable', true);
-        component.feedbackTitle.set(`${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Missing null check`);
-        fixture.detectChanges();
+    it('should mark an accepted suggestion as adapted when only the score is edited', async () => {
+        await renderAcceptedSuggestion();
 
-        component.onCreditsChange(2);
+        typeIntoInputNumber(creditsInputElement(), '2');
+        await settle();
 
         expect(component.feedbackCredits()).toBe(2);
+        expect(creditsInputElement().value).toBe('2');
         expect(component.feedbackTitle()).toBe(`${FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER}Missing null check`);
+        expect(suggestionBadgeText()).toBe(`${FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER}Missing null check`);
     });
 
     it('should not touch a non-suggestion title when editing', () => {
