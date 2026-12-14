@@ -180,7 +180,7 @@
         @if (editable() && !readOnly() && feedback()?.gradingInstruction) {
             <jhi-grading-instruction-link-icon [feedback]="feedback()!" (linkRemoved)="instructionUnlinked.emit()" />
         }
-        @if (!readOnly()) {
+        @if (!readOnly() && deletable()) {
             <jhi-confirm-icon
                 class="assessment-delete"
                 data-testid="delete-feedback"

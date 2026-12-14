@@ -95,11 +95,13 @@ describe('CodeEditorContainerComponent', () => {
         component.selectedFile = 'Current.java';
 
         component.selectedFile = 'Next.java';
-        component.flushInlineFeedback();
+        monacoEditorStub.flushInlineFeedback.mockReturnValueOnce(true);
 
+        expect(component.flushInlineFeedback()).toBe(true);
         expect(component.selectedFile).toBe('Next.java');
         expect(alertService.error).not.toHaveBeenCalled();
         expect(monacoEditorStub.flushInlineFeedback).toHaveBeenCalledOnce();
+        expect(component.flushInlineFeedback()).toBe(false);
     });
 
     it('should initialize defaults', () => {

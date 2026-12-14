@@ -98,8 +98,18 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
 
     protected readonly saveEnabled = computed(() => {
         const feedback = this.currentFeedback();
-        return !this.readOnly() && Number.isFinite(feedback.credits) && Feedback.hasContent(feedback);
+        return !this.readOnly() && Number.isFinite(feedback.credits) && Feedback.hasContent(feedback) && this.linkFitsUsageLimit(feedback);
     });
+
+    /**
+     * A link on the working copy only counts once it is saved, so another card may have used the last application of its
+     * instruction in the meantime.
+     */
+    private linkFitsUsageLimit(workingCopy: Feedback): boolean {
+        const instruction = workingCopy.gradingInstruction;
+        const savedFeedback = this.feedback();
+        return !instruction || !savedFeedback || this.structuredGradingCriterionService.canLinkInstruction(savedFeedback, instruction);
+    }
 
     protected readonly displayTitle = computed(() => {
         const feedback = this.currentFeedback();
@@ -165,13 +175,18 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
         }, INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS);
     }
 
-    /** Reports a change that is still waiting for the debounce, for example before the assessment is saved. */
-    flushPendingCommit(): void {
+    /**
+     * Reports a change that is still waiting for the debounce, for example before the assessment is saved.
+     * @returns whether a change was reported
+     */
+    flushPendingCommit(): boolean {
         this.clearCommitTimer();
-        if (this.commitPending) {
-            this.commitPending = false;
-            this.commitFeedback();
+        if (!this.commitPending) {
+            return false;
         }
+        this.commitPending = false;
+        this.commitFeedback();
+        return true;
     }
 
     private clearCommitTimer(): void {
@@ -192,8 +207,12 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
     }
 
     private prepareForAssessment(feedback: Feedback, edited: boolean): void {
+        // A manual feedback keeps the reference of its first report. Its card may report a last change while the editor
+        // already loads another file.
+        if (feedback.type !== FeedbackType.MANUAL || !feedback.reference) {
+            feedback.reference = `file:${this.selectedFile()}_line:${this.codeLine()}`;
+        }
         feedback.type = FeedbackType.MANUAL;
-        feedback.reference = `file:${this.selectedFile()}_line:${this.codeLine()}`;
         if (!feedback.text) {
             feedback.text = `File ${this.selectedFile()} at line ${this.codeLine() + 1}`;
         } else if (edited) {
@@ -214,7 +233,6 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
      * without any content is removed instead, as nothing would be kept.
      */
     closeFeedback(): void {
-        this.unifiedFeedback()?.onCreditsCommit();
         this.flushPendingCommit();
         if (!this.newCard()) {
             this.viewOnly.set(true);
@@ -234,7 +252,6 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
         if (!workingCopy || !this.saveEnabled()) {
             return;
         }
-        this.unifiedFeedback()?.onCreditsCommit();
         const feedback = deepClone(workingCopy);
         this.prepareForAssessment(feedback, this.edited());
         this.closeWorkingCopy();
@@ -256,8 +273,9 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
         this.edited.set(false);
     }
 
+    /** Deletes a manual feedback, or closes a new card that has none yet. Automatic feedback stays in the assessment. */
     removeFeedback(): void {
-        if (this.readOnly()) {
+        if (this.readOnly() || !this.isManual()) {
             return;
         }
         this.clearCommitTimer();

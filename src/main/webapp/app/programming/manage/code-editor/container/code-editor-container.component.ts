@@ -164,9 +164,12 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
         this.selectedFileValue.set(file);
     }
 
-    /** Reports the inline feedback edits that are still waiting for their debounce, for example before the assessment is saved. */
-    flushInlineFeedback(): void {
-        this.monacoEditor()?.flushInlineFeedback();
+    /**
+     * Reports the inline feedback edits that are still waiting for their debounce, for example before the assessment is saved.
+     * @returns whether any edit was reported
+     */
+    flushInlineFeedback(): boolean {
+        return this.monacoEditor()?.flushInlineFeedback() ?? false;
     }
 
     get problemStatementIdentifier(): string {

@@ -21,6 +21,7 @@
     (feedbackDetailChange)="setField('detailText', $event)"
     (feedbackCreditsChange)="setField('credits', $event)"
     (instructionUnlinked)="onInstructionUnlinked()"
+    [deletable]="isManual()"
     (onDelete)="removeFeedback()"
     (drop)="updateFeedbackOnDrop($event)"
     (dragover)="$event.preventDefault()"

@@ -285,6 +285,7 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         const flush = vi.fn(() => {
             feedback.credits = 2;
             comp.onUpdateFeedback([feedback]);
+            return true;
         });
         vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({ flushInlineFeedback: flush } as unknown as CodeEditorContainerComponent);
         const save = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment').mockReturnValue(new Subject<HttpResponse<Result>>());
@@ -298,6 +299,59 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         expect(flush).toHaveBeenCalledOnce();
         expect(flush.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
         expect(save.mock.calls[0][1].feedbacks?.[0].credits).toBe(2);
+    });
+
+    it.each([false, true])('does not send an assessment that the edit a card reports on flush leaves invalid (%s)', async (submit) => {
+        // The header enabled Save and Submit, for example for Ctrl+S, before the card reported that the tutor cleared the points.
+        const feedback = { id: 406, type: FeedbackType.MANUAL, reference: 'file:file1.java_line:1', detailText: 'Comment', credits: 1 } as Feedback;
+        result.feedbacks = [feedback];
+        comp.participation.set(participation);
+        comp.exercise.set(exercise);
+        comp.submission.set(submission);
+        comp.manualResult.set(result);
+        comp.onUpdateFeedback([feedback]);
+        expect(comp.assessmentsAreValid()).toBe(true);
+        const flush = vi.fn(() => {
+            feedback.credits = undefined;
+            comp.onUpdateFeedback([feedback]);
+            return true;
+        });
+        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({ flushInlineFeedback: flush } as unknown as CodeEditorContainerComponent);
+        const save = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment').mockReturnValue(new Subject<HttpResponse<Result>>());
+        const errorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+
+        if (submit) {
+            await comp.submit();
+        } else {
+            comp.save();
+        }
+
+        expect(save).not.toHaveBeenCalled();
+        expect(errorSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.programmingAssessment.invalidAssessments');
+        expect(comp.saveBusy()).toBe(false);
+        expect(comp.submitBusy()).toBe(false);
+    });
+
+    it('still saves incomplete feedback with an assessment note, like the Save button', () => {
+        const feedback = { id: 407, type: FeedbackType.MANUAL, reference: 'file:file1.java_line:1', detailText: 'Comment', credits: 1 } as Feedback;
+        result.feedbacks = [feedback];
+        result.assessmentNote = { note: 'Check this again' };
+        comp.participation.set(participation);
+        comp.exercise.set(exercise);
+        comp.submission.set(submission);
+        comp.manualResult.set(result);
+        const flush = vi.fn(() => {
+            feedback.credits = undefined;
+            comp.onUpdateFeedback([feedback]);
+            return true;
+        });
+        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({ flushInlineFeedback: flush } as unknown as CodeEditorContainerComponent);
+        const save = vi.spyOn(programmingAssessmentManualResultService, 'saveAssessment').mockReturnValue(new Subject<HttpResponse<Result>>());
+
+        comp.save();
+
+        expect(comp.assessmentsAreValid()).toBe(false);
+        expect(save).toHaveBeenCalledOnce();
     });
 
     it('lets the tutor leave without a prompt when nothing changed', () => {
@@ -1010,6 +1064,29 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         const sentFeedbacks: Feedback[] = updateAfterComplaintStub.mock.calls[0][0] as Feedback[];
         expect(sentFeedbacks.map((feedback) => feedback.detailText)).toEqual(['REF', 'UNREF', 'AUTO']);
         expect(sentFeedbacks.some((feedback) => feedback.detailText === 'STALE')).toBe(false);
+    });
+
+    it('reports the edits inline cards still debounce before it updates the assessment after a complaint', async () => {
+        comp.ngOnInit();
+        await flushMicrotasks();
+        const feedback = { detailText: 'Before', credits: 1, reference: 'file:1', type: FeedbackType.MANUAL } as Feedback;
+        comp.referencedFeedback.set([feedback]);
+        const validateSpy = vi.spyOn(comp, 'validateFeedback').mockImplementation(() => comp.assessmentsAreValid.set(true));
+        // A card that was still waiting for its debounce reports its last change on flush.
+        const flush = vi.fn(() => {
+            feedback.detailText = 'After';
+            comp.onUpdateFeedback([feedback]);
+            return true;
+        });
+        vi.spyOn(comp, 'codeEditorContainer').mockReturnValue({ flushInlineFeedback: flush } as unknown as CodeEditorContainerComponent);
+
+        comp.onUpdateAssessmentAfterComplaint({ complaintResponse: new ComplaintResponse(), onSuccess: () => {}, onError: () => {} });
+
+        expect(flush).toHaveBeenCalledOnce();
+        expect(flush.mock.invocationCallOrder[0]).toBeLessThan(validateSpy.mock.invocationCallOrder.at(-1)!);
+        expect(updateAfterComplaintStub).toHaveBeenCalledOnce();
+        const sentFeedbacks: Feedback[] = updateAfterComplaintStub.mock.calls[0][0] as Feedback[];
+        expect(sentFeedbacks.map((sent) => sent.detailText)).toContain('After');
     });
 
     it('should validate assessments after submission is received during component init', async () => {

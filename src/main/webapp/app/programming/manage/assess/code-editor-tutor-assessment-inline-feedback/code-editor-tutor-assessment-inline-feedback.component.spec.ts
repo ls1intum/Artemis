@@ -1,5 +1,6 @@
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { CodeEditorTutorAssessmentInlineFeedbackComponent, INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS } from './code-editor-tutor-assessment-inline-feedback.component';
@@ -136,8 +137,46 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         fixture.nativeElement.dispatchEvent(new FocusEvent('focusout', { relatedTarget: insideCard }));
         expect(updated).toHaveBeenCalledOnce();
 
-        comp.flushPendingCommit();
+        expect(comp.flushPendingCommit()).toBe(true);
         expect(updated).toHaveBeenCalledTimes(2);
+        expect(comp.flushPendingCommit()).toBe(false);
+        expect(updated).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps points off the half-point grid that the tutor did not touch on Done and Save', async () => {
+        const manual = { ...savedFeedback(), credits: 0.1 };
+        await open(manual);
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+
+        fixture.nativeElement.querySelector('[data-testid="feedback-done"]').click();
+        fixture.detectChanges();
+
+        expect(manual.credits).toBe(0.1);
+        expect(updated).not.toHaveBeenCalled();
+
+        await open({ ...automaticFeedback(), credits: -0.25 });
+        typeComment('Tutor comment');
+        fixture.nativeElement.querySelector('[data-testid="feedback-save"]').click();
+        await settle();
+
+        expect(updated).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detailText: 'Tutor comment', credits: -0.25 }));
+    });
+
+    it('keeps the reference of its first report when the editor shows another file before the last one', async () => {
+        await openNewCard();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        vi.useFakeTimers();
+        typeComment('First edit');
+        typeComment('Second edit');
+
+        fixture.componentRef.setInput('selectedFile', 'otherFile');
+        fixture.detectChanges();
+        fixture.destroy();
+
+        expect(updated).toHaveBeenCalledTimes(2);
+        expect(updated.mock.calls[1][0]).toMatchObject({ detailText: 'Second edit', reference: 'file:testFile_line:1', text: 'File testFile at line 2' });
     });
 
     it('closes a saved card with Done and keeps its edits in the assessment', async () => {
@@ -243,6 +282,58 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         expect(save().disabled).toBe(true);
     });
 
+    it('disables Save of automatic feedback once another card used the last application of its linked instruction', async () => {
+        const feedback = automaticFeedback();
+        await open(feedback);
+        selection.toggleArmedInstruction({ id: 7, credits: 2, usageCount: 1 } as GradingInstruction);
+        comp.applyArmedInstruction();
+        await settle();
+        const save = () => fixture.nativeElement.querySelector('[data-testid="feedback-save"]') as HTMLButtonElement;
+        expect(comp.currentFeedback().gradingInstruction?.id).toBe(7);
+        expect(save().disabled).toBe(false);
+
+        // Another card saves the same instruction first. The working copy's link is not counted until its own Save.
+        selection.register({
+            appliedInstructionIds: signal<ReadonlySet<number>>(new Set([7])),
+            appliedInstructionCounts: signal<ReadonlyMap<number, number>>(new Map([[7, 1]])),
+            removableInstructionIds: signal<ReadonlySet<number>>(new Set()),
+            applyInstruction: vi.fn(),
+            unapplyOneInstruction: vi.fn(),
+            unapplyInstruction: vi.fn(),
+        });
+        await settle();
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+
+        expect(save().disabled).toBe(true);
+        comp.updateFeedback();
+        expect(updated).not.toHaveBeenCalled();
+        expect(feedback.gradingInstruction).toBeUndefined();
+    });
+
+    it('offers to delete manual feedback only, as automatic feedback stays in the assessment', async () => {
+        const deleteControl = () => fixture.nativeElement.querySelector('[data-testid="delete-feedback"]');
+        fixture.componentRef.setInput('feedback', savedFeedback());
+        await settle();
+        expect(deleteControl()).not.toBeNull();
+
+        const feedback = automaticFeedback();
+        fixture.componentRef.setInput('feedback', feedback);
+        await settle();
+        expect(deleteControl()).toBeNull();
+        comp.editFeedback();
+        await settle();
+        expect(deleteControl()).toBeNull();
+
+        const deleted = vi.fn();
+        const canceled = vi.fn();
+        comp.onDeleteFeedback.subscribe(deleted);
+        comp.onCancelFeedback.subscribe(canceled);
+        comp.removeFeedback();
+        expect(deleted).not.toHaveBeenCalled();
+        expect(canceled).not.toHaveBeenCalled();
+    });
+
     it('marks an accepted suggestion as adapted once it is edited', async () => {
         const feedback = savedFeedback();
         feedback.text = `${FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER}Suggestion title`;
@@ -285,6 +376,25 @@ describe('CodeEditorTutorAssessmentInlineFeedbackComponent', () => {
         expect(comp.viewOnly()).toBe(false);
         expect(feedback.gradingInstruction?.id).toBe(7);
         expect(updated).toHaveBeenCalledExactlyOnceWith(feedback);
+    });
+
+    it('reports a dropped instruction at once even while an earlier edit waits for the debounce', async () => {
+        const feedback = savedFeedback();
+        await open(feedback);
+        const updated = vi.fn();
+        comp.onUpdateFeedback.subscribe(updated);
+        vi.useFakeTimers();
+        typeComment('First edit');
+        typeComment('Second edit');
+        expect(updated).toHaveBeenCalledOnce();
+        const event = { preventDefault: vi.fn(), dataTransfer: { getData: () => JSON.stringify({ id: 7, credits: 2 }) } } as unknown as Event;
+
+        comp.updateFeedbackOnDrop(event);
+
+        expect(updated).toHaveBeenCalledTimes(2);
+        expect(updated.mock.calls[1][0]).toMatchObject({ detailText: 'Second edit', credits: 2, gradingInstruction: { id: 7 } });
+        vi.advanceTimersByTime(INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS);
+        expect(updated).toHaveBeenCalledTimes(2);
     });
 
     it('rechecks the live usage limit before dropping an instruction onto a card', async () => {

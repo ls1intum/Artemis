@@ -638,16 +638,36 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         this.codeEditorContainer()!.highlightLines(firstLine + 1, lastLine + 1);
     }
 
-    /** Inline cards debounce their reports, so their last edit has to reach the result before it is sent. */
-    private flushInlineFeedback(): void {
-        this.codeEditorContainer()?.flushInlineFeedback();
+    /**
+     * Inline cards debounce their reports, so their last edit has to reach the result before it is sent.
+     * @returns whether an edit was reported
+     */
+    private flushInlineFeedback(): boolean {
+        return this.codeEditorContainer()?.flushInlineFeedback() ?? false;
+    }
+
+    /**
+     * Reports the edits the inline cards still hold back. The header enabled Save or Submit without them, for example on
+     * Ctrl+S right after typing, so the assessment is checked again when an edit arrives.
+     * @param incompleteAllowed whether the assessment may be sent even if it is not valid
+     * @returns whether the assessment may be sent
+     */
+    private flushInlineFeedbackBeforeSending(incompleteAllowed: boolean): boolean {
+        if (!this.flushInlineFeedback() || incompleteAllowed || this.assessmentsAreValid()) {
+            return true;
+        }
+        this.alertService.error('artemisApp.programmingAssessment.invalidAssessments');
+        return false;
     }
 
     /**
      * Save the assessment
      */
     save(): void {
-        this.flushInlineFeedback();
+        // Like the Save button, an assessment note allows saving incomplete feedback.
+        if (!this.flushInlineFeedbackBeforeSending(Result.hasNonEmptyAssessmentNote(this.manualResult()))) {
+            return;
+        }
         this.saveBusy.set(true);
         this.handleSaveOrSubmit(undefined, 'artemisApp.textAssessment.saveSuccessful');
     }
@@ -656,7 +676,9 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * Submit the assessment
      */
     async submit(): Promise<void> {
-        this.flushInlineFeedback();
+        if (!this.flushInlineFeedbackBeforeSending(false)) {
+            return;
+        }
         this.submitBusy.set(true);
         this.handleSaveOrSubmit(true, 'artemisApp.textAssessment.submitSuccessful');
     }
@@ -902,7 +924,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         );
     }
 
-    /** Inline cards stay closed while a save or submit is in flight, so no edit can be lost to the response. */
+    /** Inline cards are read-only while a save or submit is in flight, so no edit can be lost to the response. */
     readonly inlineFeedbackReadOnly = computed(() => this.readOnly() || this.saveBusy() || this.submitBusy());
 
     private handleSaveOrSubmitSuccessWithAlert(response: HttpResponse<Result>, translationKey: string): void {

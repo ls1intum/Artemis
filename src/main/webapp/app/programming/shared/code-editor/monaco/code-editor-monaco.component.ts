@@ -574,9 +574,12 @@ export class CodeEditorMonacoComponent implements OnDestroy {
         }
     }
 
-    /** Reports the edits inline cards are still holding back for their debounce, for example before the assessment is saved. */
-    flushInlineFeedback(): void {
-        this.inlineFeedbackComponents().forEach((component) => component.flushPendingCommit());
+    /**
+     * Reports the edits inline cards are still holding back for their debounce, for example before the assessment is saved.
+     * @returns whether any card reported an edit
+     */
+    flushInlineFeedback(): boolean {
+        return this.inlineFeedbackComponents().filter((component) => component.flushPendingCommit()).length > 0;
     }
 
     /** Removes the new cards of the lines that match; a feedback such a card already added stays in the assessment. */
@@ -592,32 +595,39 @@ export class CodeEditorMonacoComponent implements OnDestroy {
     }
 
     /**
-     * Updates a feedback of the assessment, or adds the feedback of a new card with its first change.
-     *
-     * Manual feedback reaches this while the tutor types, debounced by its card. Neither case re-renders a widget: an
-     * existing card keeps its widget, and a new card keeps its component among the new cards until it is closed.
+     * Updates a feedback of the assessment. Manual feedback reaches this while the tutor types, debounced by its card. The
+     * card keeps its widget, so nothing is re-rendered.
      * @param feedback The feedback item to save.
      * @param originalFeedback The bound item whose edit emitted this feedback, which may be a working copy.
      */
     updateFeedback(feedback: Feedback, originalFeedback = feedback) {
-        const line = Feedback.getReferenceLine(feedback);
         const existingFeedbackIndex = this.feedbackInternal().findIndex((f) => f === originalFeedback || (feedback.id !== undefined && f.id === feedback.id));
-        if (existingFeedbackIndex !== -1) {
-            // Existing feedback -> update content only, no widget re-render needed.
-            const feedbackArray = [...this.feedbackInternal()];
-            // Automatic feedback emits a working copy. Keep its card and focused input when that copy is committed.
-            this.feedbackWidgetKeys.set(feedback, this.getFeedbackKey(feedbackArray[existingFeedbackIndex]));
-            feedbackArray[existingFeedbackIndex] = feedback;
-            this.feedbackInternal.set(feedbackArray);
-        } else if (line !== undefined && this.newFeedbackLines().includes(line)) {
-            // Only a new card adds feedback, with its first change.
-            this.feedbackInternal.set([...this.feedbackInternal(), feedback]);
-            this.newCardFeedback.set(new Map(this.newCardFeedback()).set(line, feedback));
-        } else {
+        if (existingFeedbackIndex === -1) {
             // The feedback left the assessment while its card still had an edit to report, so it stays out.
             return;
         }
+        const feedbackArray = [...this.feedbackInternal()];
+        // Automatic feedback emits a working copy. Keep its card and focused input when that copy is committed.
+        this.feedbackWidgetKeys.set(feedback, this.getFeedbackKey(feedbackArray[existingFeedbackIndex]));
+        feedbackArray[existingFeedbackIndex] = feedback;
+        this.feedbackInternal.set(feedbackArray);
         this.onUpdateFeedback.emit(this.feedbackInternal());
+    }
+
+    /**
+     * Adds the feedback of a new card with its first change and updates it with the later ones. The card keeps its
+     * component among the new cards until it is closed, so the tutor keeps typing in the same fields.
+     * @param feedback The feedback the new card reported.
+     * @param line The line of the new card.
+     */
+    updateNewCardFeedback(feedback: Feedback, line: number) {
+        if (this.newCardFeedback().get(line) === feedback) {
+            this.updateFeedback(feedback);
+        } else if (this.newFeedbackLines().includes(line) && !this.newCardFeedback().has(line) && !this.feedbackInternal().includes(feedback)) {
+            this.feedbackInternal.set([...this.feedbackInternal(), feedback]);
+            this.newCardFeedback.set(new Map(this.newCardFeedback()).set(line, feedback));
+            this.onUpdateFeedback.emit(this.feedbackInternal());
+        }
     }
 
     /**

@@ -138,6 +138,8 @@ export class UnifiedFeedbackComponent {
     titleEditable = input<boolean>(true);
     /** Hides generated file/line titles when an assessment editor supplies its own context. */
     showTitle = input(true);
+    /** Whether the toolbar offers to delete the feedback. Automatic feedback, for example, can be edited but not deleted. */
+    deletable = input(true);
 
     feedbackTitle = model<string | undefined>(undefined);
     feedbackDetail = model<string | undefined>(undefined);

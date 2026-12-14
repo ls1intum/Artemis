@@ -30,7 +30,7 @@
                     [readOnly]="readOnlyManualFeedback()"
                     [course]="course()"
                     [gradingCriteria]="gradingCriteria()"
-                    (onUpdateFeedback)="updateFeedback($event)"
+                    (onUpdateFeedback)="updateNewCardFeedback($event, line)"
                     (onDeleteFeedback)="deleteFeedback($event)"
                     (onCancelFeedback)="cancelFeedback($event)"
                 />
