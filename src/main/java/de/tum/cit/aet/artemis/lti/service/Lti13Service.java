@@ -53,6 +53,7 @@ import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.config.LectureApiNotPresentException;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
@@ -141,6 +142,8 @@ public class Lti13Service {
 
     private final RestClient restClient;
 
+    private final ExerciseDateService exerciseDateService;
+
     private static final Map<String, DeepLinkingType> TARGET_LINK_PATTERNS = Map.of(COMPETENCY_PATH_PATTERN, DeepLinkingType.COMPETENCY, LEARNING_PATH_PATH_PATTERN,
             DeepLinkingType.LEARNING_PATH, IRIS_PATH_PATTERN, DeepLinkingType.IRIS, IRIS_LEGACY_DASHBOARD_PATH_PATTERN, DeepLinkingType.IRIS, LECTURE_PATH_PATTERN,
             DeepLinkingType.LECTURE);
@@ -150,7 +153,7 @@ public class Lti13Service {
             Lti13TokenRetriever tokenRetriever, OnlineCourseConfigurationService onlineCourseConfigurationService, @Qualifier("ltiRestClient") RestClient restClient,
             ArtemisAuthenticationProvider artemisAuthenticationProvider, LtiPlatformConfigurationRepository ltiPlatformConfigurationRepository,
             OnlineCourseConfigurationRepository onlineCourseConfigurationRepository, ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService,
-            LtiOidcSignInService ltiOidcSignInService) {
+            ExerciseDateService exerciseDateService, LtiOidcSignInService ltiOidcSignInService) {
         this.userRepository = userRepository;
         this.exerciseRepository = exerciseRepository;
         this.lectureRepositoryApi = lectureRepositoryApi;
@@ -165,6 +168,7 @@ public class Lti13Service {
         this.artemisAuthenticationProvider = artemisAuthenticationProvider;
         this.ltiPlatformConfigurationRepository = ltiPlatformConfigurationRepository;
         this.onlineCourseConfigurationRepository = onlineCourseConfigurationRepository;
+        this.exerciseDateService = exerciseDateService;
         this.ltiOidcSignInService = ltiOidcSignInService;
     }
 
@@ -403,7 +407,13 @@ public class Lti13Service {
             programmingFeedbackSynthesizerService.attachSynthesizedFeedback(result.get(), programmingExercise, false);
         }
 
-        String concatenatedFeedbacks = result.get().getFeedbacks().stream().map(Feedback::getDetailText).collect(Collectors.joining(". "));
+        // The comment is shown to the learner, so it holds no feedback of tests that the learner cannot read in Artemis, decided by the rules of the views of a course
+        // exercise: none of tests that are never shown, and none of tests that are shown after the due date while they are hidden. The comment of an exam exercise has no
+        // feedback of tests that are shown after the due date. The feedback of assessors is sent with the score: the comment is sent only when a result is created or
+        // assessed, so it would never reach the platform if it were held back until the assessment due date.
+        boolean hideAfterDueDateFeedback = exercise.isExamExercise() || exerciseDateService.isAfterDueDateFeedbackHidden(participation, result.get().getAssessmentType());
+        String concatenatedFeedbacks = result.get().getFeedbacks().stream().filter(feedback -> !feedback.isInvisible() && !(hideAfterDueDateFeedback && feedback.isAfterDueDate()))
+                .map(Feedback::getDetailText).collect(Collectors.joining(". "));
         Double score = result.get().getScore();
 
         launches.forEach(launch -> {
