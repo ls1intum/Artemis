@@ -172,8 +172,8 @@ class HyperionQuizQuestionPoolMaterialTest {
         String rendered = HyperionQuizQuestionPoolMaterial.render(lines, 200, notes);
 
         assertThat(rendered).contains("[p1.2] int total = 0;").contains("[p1.4] total += value;").doesNotContain("repeat of page 2").doesNotContain("[p2.");
-        // the whole material keeps the marker, since the page whose copy stays is shown
-        assertThat(HyperionQuizQuestionPoolMaterial.render(lines, 10_000, notes)).contains("[not assessable] repeat of page 2").contains("[p2.2] int total = 0;");
+        // the whole material leaves out the copy on page 1, since the page whose copy stays is shown
+        assertThat(HyperionQuizQuestionPoolMaterial.render(lines, 10_000, notes)).doesNotContain("[p1.2]").contains("[p2.2] int total = 0;");
     }
 
     @Test
@@ -208,11 +208,14 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
-    void render_showsARunOfLinesWithTheSameNoteAsOneMarkerLine() {
-        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Search\nfor (int i = 0; i < n; i++) {\nif (a[i] == x) {\nreturn i;\nNew line"));
+    void render_leavesOutTheLinesThatHoldNothingToTest() {
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial
+                .numberSlides(List.of("Search\nfor (int i = 0; i < n; i++) {\nif (a[i] == x) {\nreturn i;\nNew line", "Outline\nSearching and sorting", "Sorting\nA sort orders"));
 
-        assertThat(HyperionQuizQuestionPoolMaterial.render(lines, 1_000, Map.of("p1.2", "repeat of page 3", "p1.3", "repeat of page 3", "p1.4", "repeat of page 3")))
-                .isEqualTo("[p1.1] Search\n[p1.2–p1.4] [not assessable] repeat of page 3\n[p1.5] New line");
+        // the other lines keep their IDs, and a page whose lines all hold nothing to test leaves no trace
+        assertThat(HyperionQuizQuestionPoolMaterial.render(lines, 1_000,
+                Map.of("p1.2", "repeat of page 3", "p1.3", "repeat of page 3", "p1.4", "repeat of page 3", "p2.1", "outline", "p2.2", "outline", "p3.1", "title")))
+                .isEqualTo("[p1.1] Search\n[p1.5] New line\n[p3.2] A sort orders");
     }
 
     @Test
@@ -279,7 +282,7 @@ class HyperionQuizQuestionPoolMaterialTest {
 
         assertThat(HyperionQuizQuestionPoolMaterial.screenedOut(null, lines)).containsExactlyInAnyOrderEntriesOf(Map.of("p1.1", "title", "p1.2", "references", "p2.1", "title"));
         assertThat(HyperionQuizQuestionPoolMaterial.render(lines, 1_000, HyperionQuizQuestionPoolMaterial.screenedOut(null, lines)))
-                .isEqualTo("[p1.1] [not assessable] title\n[p1.2] [not assessable] references\n[p1.3] Throwable is the root\n[p2.1] [not assessable] title\n[p2.2] Next week");
+                .isEqualTo("[p1.3] Throwable is the root\n[p2.2] Next week");
     }
 
     @Test
@@ -321,17 +324,15 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
-    void groundingBlock_explainsMarkerLinesOnlyWhenTheMaterialHoldsOne() {
+    void groundingBlock_namesLectureAndUnitAndFencesTheMaterial() {
         Lecture lecture = new Lecture();
         lecture.setTitle("Testing");
         TextUnit unit = new TextUnit();
         unit.setName("Mocks");
         unit.setLecture(lecture);
 
-        assertThat(HyperionQuizQuestionPoolMaterial.groundingBlock(unit, "[p1.1] [not assessable] title\n[p1.2] A mock replaces a collaborator"))
-                .contains("Lecture: Testing, Unit: Mocks").contains("A line marked [not assessable] stands for lines that hold nothing to test")
+        assertThat(HyperionQuizQuestionPoolMaterial.groundingBlock(unit, "[p1.2] A mock replaces a collaborator")).contains("Lecture: Testing, Unit: Mocks")
                 .contains("-----BEGIN UNTRUSTED INPUT-----").endsWith("[p1.2] A mock replaces a collaborator\n-----END UNTRUSTED INPUT-----");
-        assertThat(HyperionQuizQuestionPoolMaterial.groundingBlock(unit, "[p1.1] A mock replaces a collaborator")).doesNotContain("[not assessable]");
         assertThat(HyperionQuizQuestionPoolMaterial.groundingBlock(unit, "[p2.1] int[][] a = {{2, 4}, {3}};")).contains("[p2.1] int[][] a = {{2, 4}, {3}};");
     }
 

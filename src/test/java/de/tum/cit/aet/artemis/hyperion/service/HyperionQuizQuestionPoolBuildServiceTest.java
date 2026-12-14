@@ -637,7 +637,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         service.build(5L, 7L, leaseToken);
 
         assertThat(prompt.get().getUserMessage().getText()).contains("[p1.2] Every recursion ends at a base case").contains("[p1.i1] The calls form a chain that ends in a leaf.")
-                .contains("[p2.1] [not assessable] organisational");
+                .doesNotContain("[p2.1]");
         verify(materialService).withTranscript(eq(unit), any(), any());
         // page 1 holds a line to test besides its title; page 2 holds only the line the screening marked; the store is fenced on the material read
         verify(lectureUnitRepository).updateTestablePages(eq(5L), eq(4L), eq("fp-1"), eq(List.of(1)), any(ZonedDateTime.class));

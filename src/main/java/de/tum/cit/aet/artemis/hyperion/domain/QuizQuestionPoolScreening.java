@@ -9,8 +9,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 /**
  * Which ranges of a lecture unit's material offer nothing to test, as the pool's judge model found them, stored as JSON with the unit's
- * record: title pages, schedules, outlines, learning goals, references, organisational notes and closing slides. Such lines stay in the
- * material a prompt shows, collapsed into one marker line per range. The screening belongs to one version of the material: a change of the
+ * record: title pages, schedules, outlines, learning goals, references, organisational notes and closing slides. A prompt leaves such lines
+ * out of the material it shows. The screening belongs to one version of the material: a change of the
  * material clears it, and the next build screens the material again.
  *
  * @param ranges the ranges that offer nothing to test, empty when every line offers something

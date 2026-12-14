@@ -34,7 +34,7 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
  * PDF page 14, {@code l7} for the 7th line of a text, {@code p14.i1} for the 1st sentence of the description of the figure on page 14 (see
  * {@link #withFigures}), and {@code p14.t2} for the 2nd line of speech that {@link HyperionQuizQuestionPoolTranscript#attach} attaches to page 14.
  * Boilerplate such as footers, page numbers and running headers is dropped before numbering, so the IDs of a document stay the same from build to
- * build. Lines that hold nothing to test are shown as one marker line per run (see {@link #screenedOut}): the other copies of a block of slides that
+ * build. Prompts leave out the lines that hold nothing to test (see {@link #screenedOut}): the other copies of a block of slides that
  * a deck shows again, such as code repeated with one line added, slide titles and credit lines, and the ranges the judge model screened out, such as
  * an outline or learning goals.
  */
@@ -373,7 +373,7 @@ final class HyperionQuizQuestionPoolMaterial {
     }
 
     /**
-     * Returns why each line holds nothing to test, as {@link #render} shows it: first the lines of a block the deck shows again
+     * Returns why each line holds nothing to test, the lines that {@link #render} leaves out: first the lines of a block the deck shows again
      * ({@code repeat of page 12}, see {@link #repeats}), then the slide titles and credit lines ({@code title}, {@code references}, see
      * {@link #titlesAndCredits}), then the ranges of the unit's screening ({@code learning goals}); a later source overrides an earlier one for
      * the same line. A range whose first or last line the material does not hold is left out.
@@ -439,15 +439,15 @@ final class HyperionQuizQuestionPoolMaterial {
         return lines.subList(Math.min(fromIndex, toIndex), Math.max(fromIndex, toIndex) + 1).stream().map(MaterialLine::id).toList();
     }
 
-    /** The name of a category as a marker line shows it, such as {@code learning goals}. */
+    /** The name of a category as the note of a line gives it, such as {@code learning goals}. */
     private static String label(@Nullable Category category) {
         return Objects.requireNonNullElse(category, Category.OTHER).name().toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 
     /**
      * Renders lines as a prompt shows them, one per line with its ID in brackets, such as {@code [p14.16] Arrange, act, assert}, within a
-     * character budget. A run of consecutive lines of one page with the same note is shown as one marker line instead, such as
-     * {@code [p5.1–p5.4] [not assessable] repeat of page 12}. Whole pages (or paragraphs) are taken in order as long as they fit, so a prompt
+     * character budget. The lines that hold nothing to test are left out; the other lines keep their IDs, so a page can start at
+     * {@code [p5.5]}. Whole pages (or paragraphs) are taken in order as long as they fit, so a prompt
      * never ends in the middle of a page; only a first page that alone exceeds the budget is cut, after its last line that fits, or inside its
      * first line, which keeps its ID, when not even that fits. When the budget leaves out the page whose copy of a repeated block stays (see
      * {@link #repeats}), the last page shown that marks its block as a repeat of that page shows its copy in full instead, so that the block
@@ -510,11 +510,11 @@ final class HyperionQuizQuestionPoolMaterial {
         int used = 0;
         int index = 0;
         for (List<MaterialLine> pageLines : pagesOf(lines)) {
-            List<Integer> ends = new ArrayList<>();
-            List<String> page = renderPage(pageLines, notAssessable, ends);
+            List<Integer> starts = new ArrayList<>();
+            List<String> page = renderPage(pageLines, notAssessable, starts);
             int pageLength = page.stream().mapToInt(line -> line.length() + 1).sum();
-            if (used + pageLength > maxCharacters) {
-                return index + (rendered.isEmpty() ? renderFirstPageCut(page, ends, maxCharacters, rendered) : 0);
+            if (!page.isEmpty() && used + pageLength > maxCharacters) {
+                return index + (rendered.isEmpty() ? renderFirstPageCut(page, starts, maxCharacters, rendered) : 0);
             }
             rendered.addAll(page);
             used += pageLength;
@@ -527,22 +527,22 @@ final class HyperionQuizQuestionPoolMaterial {
      * Renders the lines of a first page that alone exceeds the budget into {@code rendered} as long as they fit, or the start of its first line
      * when not even that fits, see {@link #render}.
      *
-     * @param page the rendered lines of the page
-     * @param ends for every rendered line, the number of the page's lines up to the last one it shows
-     * @return the number of the page's lines up to the last one shown
+     * @param page   the rendered lines of the page, which together exceed the budget
+     * @param starts for every rendered line, the number of the page's lines before it
+     * @return the number of the page's lines before the first rendered line that is not shown in full, since left-out lines take no room
      */
-    private static int renderFirstPageCut(List<String> page, List<Integer> ends, int maxCharacters, List<String> rendered) {
+    private static int renderFirstPageCut(List<String> page, List<Integer> starts, int maxCharacters, List<String> rendered) {
         int used = 0;
-        int shown = 0;
-        for (int line = 0; line < page.size() && used + page.get(line).length() + 1 <= maxCharacters; line++) {
+        int line = 0;
+        while (line < page.size() && used + page.get(line).length() + 1 <= maxCharacters) {
             rendered.add(page.get(line));
             used += page.get(line).length() + 1;
-            shown = ends.get(line);
+            line++;
         }
         if (rendered.isEmpty()) {
             rendered.add(prefixOf(page.getFirst(), maxCharacters - 1));
         }
-        return shown;
+        return starts.get(line);
     }
 
     /**
@@ -579,38 +579,26 @@ final class HyperionQuizQuestionPoolMaterial {
     }
 
     /**
-     * Renders the lines of one page, a run of lines with the same note as one marker line.
+     * Renders the lines of one page that hold something to test, leaving out the lines that {@code notAssessable} names.
      *
-     * @param ends receives, for every rendered line, the number of the page's lines up to the last one it shows
+     * @param starts receives, for every rendered line, the number of the page's lines before it
      */
-    private static List<String> renderPage(List<MaterialLine> page, Map<String, String> notAssessable, List<Integer> ends) {
+    private static List<String> renderPage(List<MaterialLine> page, Map<String, String> notAssessable, List<Integer> starts) {
         List<String> rendered = new ArrayList<>();
-        int index = 0;
-        while (index < page.size()) {
+        for (int index = 0; index < page.size(); index++) {
             MaterialLine line = page.get(index);
-            String note = notAssessable.get(line.id());
-            if (note == null) {
+            if (!notAssessable.containsKey(line.id())) {
                 rendered.add("[" + line.id() + "] " + line.text());
-                index++;
-                ends.add(index);
-                continue;
+                starts.add(index);
             }
-            int end = index;
-            while (end + 1 < page.size() && note.equals(notAssessable.get(page.get(end + 1).id()))) {
-                end++;
-            }
-            String span = end == index ? line.id() : line.id() + "–" + page.get(end).id();
-            rendered.add("[" + span + "] [not assessable] " + note);
-            index = end + 1;
-            ends.add(index);
         }
         return rendered;
     }
 
     /**
      * Renders the fenced material of a prompt: the lecture and unit, how lines are named, and the rendered lines between untrusted-input
-     * markers. When the material holds marker lines, it also says what they stand for, when it holds the description of a figure (see
-     * {@link #withFigures}), that students do not see the figure, and when it holds lines of speech (see
+     * markers. When the material holds the description of a figure (see {@link #withFigures}), it also says that students do not see the
+     * figure, and when it holds lines of speech (see
      * {@link HyperionQuizQuestionPoolTranscript#attach}), what they are and how to test them. Template expressions such as {@code {{a}}} are
      * kept, since they are code such as the array literal {@code {{2, 4}, {3}}}, and prompts substitute their variables in a single pass.
      *
@@ -622,9 +610,6 @@ final class HyperionQuizQuestionPoolMaterial {
         String lectureTitle = unit.getLecture() != null ? Objects.requireNonNullElse(unit.getLecture().getTitle(), "") : "";
         String header = "Lecture: " + sanitizeInput(lectureTitle) + ", Unit: " + sanitizeInput(Objects.requireNonNullElse(unit.getName(), "")) + "\n"
                 + "Every line starts with its ID in brackets: [p3.2] is line 2 of page 3 of the slides, [l7] line 7 of a text.\n"
-                + (text.contains("[not assessable]")
-                        ? "A line marked [not assessable] stands for lines that hold nothing to test: a repeat of an earlier page, a title, an outline and the like.\n"
-                        : "")
                 + (FIGURE_LINE.matcher(text).find()
                         ? "Lines with IDs such as [p11.i1] describe the figure on a page (sentence 1 of the description of the figure on page 11). Ask about what such a line states, never about the figure itself, since students do not see it.\n"
                         : "")

@@ -58,8 +58,8 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolPreparati
  * <p>
  * A unit's material reaches the prompts as numbered lines (see {@link HyperionQuizQuestionPoolMaterial}), which
  * {@link HyperionQuizQuestionPoolPreparationService} prepares once per build: the first time a build renders
- * a unit, a material that was never screened, or changed since, is screened for lines that hold nothing to test, which the prompt shows
- * as marker lines, and the slide pages left with something to test are stored with the unit. For a course with visual analysis on, the
+ * a unit, a material that was never screened, or changed since, is screened for lines that hold nothing to test, which the prompt leaves
+ * out, and the slide pages left with something to test are stored with the unit. For a course with visual analysis on, the
  * pool's generator model also describes the figure on every slide page once per version of the material, and for a course with transcripts
  * on, the lecturer's speech is attached to the slide pages it explains.
  * <p>
