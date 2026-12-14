@@ -148,7 +148,7 @@ export function toLectureUnit<T extends LectureUnit = LectureUnit>(unit: AnyGene
  */
 export function toAttachment(attachment: AnyGeneratedAttachment): Attachment {
     const { releaseDate, uploadDate, ...fields } = attachment as GeneratedAttachment & LectureDetailsAttachment;
-    const result = hydrate(new Attachment(), fields) as Attachment;
+    const result: Attachment = hydrate(new Attachment(), fields);
     result.releaseDate = convertDateStringFromServer(releaseDate);
     result.uploadDate = convertDateStringFromServer(uploadDate);
     result.linkUrl = addPublicFilePrefix(result.link);
