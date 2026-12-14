@@ -2831,6 +2831,12 @@ public class ProgrammingExerciseTestService {
     // TEST
     public void exportExamSolutionRepository_shouldReturnFileOrForbidden() throws Exception {
         Exam exam = examExercise.getExerciseGroup().getExam();
+        // the working time of the attempt is over, so that the example solution date alone decides
+        exam.setVisibleDate(ZonedDateTime.now().minusHours(6));
+        exam.setStartDate(ZonedDateTime.now().minusHours(5));
+        exam.setEndDate(ZonedDateTime.now().minusHours(3));
+        exam.setWorkingTime(2 * 60 * 60);
+        exam = examTestRepository.save(exam);
         examUtilService.addStudentExamWithUser(exam, userRepo.getUser());
         exercise = examExercise;
 
