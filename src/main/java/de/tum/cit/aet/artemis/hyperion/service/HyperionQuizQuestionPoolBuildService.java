@@ -90,7 +90,7 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Reading
  * vary in how many options are correct, and source code a question carries as plain text is set in Markdown code before the question
  * is stored. Before a unit's material first goes into a prompt, {@link HyperionQuizQuestionPoolPreparationService} prepares it once per
  * build: the pool's judge model screens it for lines that hold nothing to test,
- * such as a title page or an outline (see {@link HyperionQuizQuestionPoolScreeningService}); the prompts show such lines as marker lines.
+ * such as a title page or an outline (see {@link HyperionQuizQuestionPoolScreeningService}); the prompts leave such lines out.
  * For a course with visual analysis on, the pool's generator model also describes the figure on every slide page once per version of the
  * material (see {@link HyperionQuizQuestionPoolFigureService}), and the descriptions become lines of their pages. A build that is asked to
  * stop ends after its current unit of work and drops the items it has not generated yet.

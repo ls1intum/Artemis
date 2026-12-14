@@ -37,7 +37,7 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 /**
  * Prepares the material of the lecture units a quiz question pool build works on: the competencies linked to a unit, the unit, and its
  * numbered material as the prompts show it. The first time a build renders a unit, a material that was never screened, or changed since, is
- * screened for lines that hold nothing to test (see {@link HyperionQuizQuestionPoolScreeningService}); those lines are shown as marker lines,
+ * screened for lines that hold nothing to test (see {@link HyperionQuizQuestionPoolScreeningService}); the prompts leave those lines out,
  * and the slide pages left with something to test are stored with the unit. When the course has visual analysis on, the description of the
  * figure on every page of a unit with slides is added to the page (see {@link HyperionQuizQuestionPoolFigureService}), which makes a page
  * testable whose own lines hold nothing to test. When the course uses transcripts, the speech of a unit with slides is then attached to the

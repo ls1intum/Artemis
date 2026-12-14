@@ -2148,7 +2148,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
-    void build_showsScreenedRangesTitlesAndCreditsAsMarkerLinesAndStoresWhichSlidePagesHoldSomethingToTest() {
+    void build_leavesOutScreenedRangesTitlesAndCreditsAndStoresWhichSlidePagesHoldSomethingToTest() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         stubOneMultipleChoiceItemOfUnitFour();
         List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Recursion\nFolien: Jan Wagener\nEvery recursion ends at a base case.",
@@ -2160,8 +2160,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         service.build(5L, 7L, service.tryStart(5L));
 
-        assertThat(prompts.getFirst().getUserMessage().getText()).contains("A line marked [not assessable] stands for lines that hold nothing to test").contains(
-                "[p1.1] [not assessable] title\n[p1.2] [not assessable] references\n[p1.3] Every recursion ends at a base case.\n" + "[p2.1–p2.3] [not assessable] learning goals");
+        assertThat(prompts.getFirst().getUserMessage().getText()).doesNotContain("[not assessable]").doesNotContain("[p1.1] Recursion")
+                .contains("[p1.3] Every recursion ends at a base case.\n[p3.1] A call stack grows");
         verify(screeningService).screeningOf(eq(course), eq(7L), any(LectureUnit.class), eq(material(lines)), any());
         // the learning goals screen out page 2 as a whole; pages 1 and 3 keep a line to test
         verify(lectureUnitRepository).updateTestablePages(eq(5L), eq(4L), eq("fp-1"), eq(List.of(1, 3)), any(ZonedDateTime.class));
@@ -2186,7 +2186,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         service.build(5L, 7L, service.tryStart(5L));
 
         assertThat(prompts.getFirst().getUserMessage().getText()).contains("Lines with IDs such as [p7.t1] are what the lecturer said about that page in the lecture video")
-                .contains("[p1.1–p1.2] [not assessable] learning goals\n[p1.t1] (spoken, minute 0) Today you learn to name a base case.\n"
+                .doesNotContain("[not assessable]").contains("[p1.t1] (spoken, minute 0) Today you learn to name a base case.\n"
                         + "[p2.1] Every recursion ends at a base case.\n[p2.t1] (spoken, minute 1) A base case returns without calling itself.");
         // the screening sees the slides only, and the speech attached to the learning goals makes no testable page of them
         verify(screeningService).screeningOf(eq(course), eq(7L), any(LectureUnit.class), eq(material(slides)), any());
@@ -2228,8 +2228,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         service.build(5L, 7L, service.tryStart(5L));
 
-        assertThat(prompts.getFirst().getUserMessage().getText()).contains("Lines with IDs such as [p11.i1] describe the figure on a page")
-                .contains("[p1.1–p1.3] [not assessable] other\n[p1.i1] The client sends every request to the server.\n[p2.1] Every layer only calls the layer below it.\n"
+        assertThat(prompts.getFirst().getUserMessage().getText()).contains("Lines with IDs such as [p11.i1] describe the figure on a page").doesNotContain("[not assessable]")
+                .contains("[p1.i1] The client sends every request to the server.\n[p2.1] Every layer only calls the layer below it.\n"
                         + "[p2.t1] (spoken, minute 1) Layers keep a change local.");
         // the screening sees the slides only, and the description of the figure makes a testable page of its labels
         verify(screeningService).screeningOf(eq(course), eq(7L), eq(slideUnit), eq(material(slides)), any());
