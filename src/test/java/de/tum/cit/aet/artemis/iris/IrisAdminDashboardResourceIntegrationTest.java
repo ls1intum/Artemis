@@ -214,9 +214,9 @@ class IrisAdminDashboardResourceIntegrationTest extends AbstractIrisIntegrationT
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
-    void overview_emptyWindow_serializesAllTwentyZeroMetrics() throws Exception {
+    void overview_emptyWindow_serializesAllZeroMetrics() throws Exception {
         JsonNode body = request.get(dashboardUrl("overview"), HttpStatus.OK, JsonNode.class);
-        assertThat(body.size()).isEqualTo(20);
+        assertThat(body.size()).isEqualTo(IrisDashboardOverviewDTO.class.getRecordComponents().length);
         for (var component : IrisDashboardOverviewDTO.class.getRecordComponents()) {
             assertThat(body.has(component.getName())).as(component.getName()).isTrue();
             assertThat(body.get(component.getName()).isNumber()).isTrue();
