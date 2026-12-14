@@ -14,6 +14,7 @@ import org.springframework.web.client.RestClient;
 
 import de.tum.cit.aet.artemis.core.connector.apollon.ApollonRequestMockProvider;
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.modeling.service.apollon.ApollonHealthIndicator;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -40,6 +41,7 @@ class ApollonHealthIndicatorTest extends AbstractSpringIntegrationIndependentTes
         apollonRequestMockProvider.mockStatus(true);
         final Health health = apollonHealthIndicator.health();
         assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).containsEntry(HealthDetails.PRODUCT, "Apollon converter").containsKey(HealthDetails.URL);
     }
 
     @Test
