@@ -241,9 +241,14 @@
             @default never;
         }
         @if (shown === 'failed' || shown === 'succeeded') {
+            <!-- The instructor who starts again may not be the one who started before, so the restart names everything that the intro names before a start. -->
             <div class="sp-info-line" data-testid="sandbox-suggestion-sends-again">
                 <fa-icon [icon]="faPaperPlane" />
-                <span [jhiTranslate]="prefix + 'sendsAgain'"></span>
+                <span>
+                    {{ prefix + 'sendsAgain' | artemisTranslate }}
+                    <strong [jhiTranslate]="prefix + 'intro.readsTitle'"></strong> {{ prefix + 'intro.reads' | artemisTranslate }}
+                    {{ prefix + 'intro.sends' | artemisTranslate }}
+                </span>
             </div>
         }
     </div>

@@ -110,6 +110,43 @@ describe('AccountService', () => {
         expect(accountService.isAuthenticated()).toBe(true);
     });
 
+    it('should not sign the account in again when a read of the identity is answered after a sign-out cleared it', async () => {
+        accountService.userIdentity.set(user);
+        const identityPromise = accountService.identity(true);
+        const req = httpMock.expectOne({ method: 'GET', url: getUserUrl });
+
+        // The account signs out while the identity is read.
+        accountService.authenticate(undefined);
+        req.flush(user);
+
+        expect(await identityPromise).toBeUndefined();
+        expect(accountService.userIdentity()).toBeUndefined();
+        expect(accountService.isAuthenticated()).toBe(false);
+    });
+
+    it('should keep the identity set meanwhile when an outdated read of the identity fails', async () => {
+        const identityPromise = accountService.identity(true);
+        const req = httpMock.expectOne({ method: 'GET', url: getUserUrl });
+
+        // The account signs in, e.g. with a passkey, while an older read is still under way.
+        accountService.authenticate(user2);
+        req.flush(null, { status: 500, statusText: 'Server Error' });
+
+        expect(await identityPromise).toEqual(user2);
+        expect(accountService.userIdentity()).toEqual(user2);
+    });
+
+    it('should apply a read of the identity that started after the sign-out', async () => {
+        accountService.userIdentity.set(user);
+        accountService.authenticate(undefined);
+
+        const identityPromise = accountService.identity(true);
+        httpMock.expectOne({ method: 'GET', url: getUserUrl }).flush(user2);
+
+        expect(await identityPromise).toEqual(user2);
+        expect(accountService.userIdentity()).toEqual(user2);
+    });
+
     it('should NOT fetch the user on identity if the userIdentity is defined (force=false)', async () => {
         accountService.userIdentity.set(user);
         expect(accountService.userIdentity()).toEqual(user);

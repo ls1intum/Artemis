@@ -1,12 +1,19 @@
 import { Service, inject, signal } from '@angular/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
+import { Observable } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 
 import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { LtiLoginContinuationService } from 'app/lti/overview/lti13-exercise-launch/lti-login-continuation.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
+
+/**
+ * How long a sign-in waits at most for the answer to a sign-out that is still under way. The answer expires the authentication cookie, so a sign-in that
+ * finishes before it would lose its cookie; a server that does not answer at all must not keep the account from signing in, though.
+ */
+export const LOGOUT_ANSWER_WAIT_MS = 10_000;
 
 @Service()
 export class LoginService {
@@ -38,64 +45,84 @@ export class LoginService {
     private sessionLogin?: string;
     /** How many sign-outs of this session that the account asked for wait for the answer of the server. */
     private ownLogoutsUnderWay = 0;
+    /** The sign-outs, of any session, whose request to the server has not been answered yet. Each one settles once its answer or its failure arrived. */
+    private readonly serverLogoutsUnderWay = new Set<Promise<void>>();
 
     /**
-     * Login the user with the given credentials.
+     * Resolves once every sign-out that waits for the server has its answer, or after {@link LOGOUT_ANSWER_WAIT_MS} at most. The answer to a sign-out
+     * expires the authentication cookie, which a sign-in sets anew, so a sign-in waits for it before it asks the server: otherwise the answer of a sign-out
+     * that started before could expire the cookie of the new session, which then looks signed in to the client while the server refuses its requests.
+     */
+    async logoutsSettled(): Promise<void> {
+        if (!this.serverLogoutsUnderWay.size) {
+            return;
+        }
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([Promise.all([...this.serverLogoutsUnderWay]), new Promise<void>((resolve) => (timeout = setTimeout(resolve, LOGOUT_ANSWER_WAIT_MS)))]);
+        clearTimeout(timeout);
+    }
+
+    /**
+     * Login the user with the given credentials. The request is sent once the sign-outs that wait for the server have their answer.
      * @param credentials {Credentials} Credentials of the user to login.
      */
-    login(credentials: Credentials) {
-        return new Promise<void>((resolve, reject) => {
-            this.authServerProvider.login(credentials).subscribe({
-                next: () => {
-                    this.signedIn();
-                    void this.accountService.identity(true).then(() => {
-                        resolve();
-                    });
-                },
-                error: (err) => {
-                    this.ltiLoginContinuation.preserveForLoginRetry(() => this.logout(false));
-                    this.logoutWasForceful = false;
-                    reject(err);
-                },
-            });
-        });
+    login(credentials: Credentials): Promise<void> {
+        return this.afterLogouts(() => this.signInWith(this.authServerProvider.login(credentials)));
     }
 
     /**
-     * Login the user with SAML2.
+     * Login the user with SAML2. The request is sent once the sign-outs that wait for the server have their answer.
      * @param rememberMe whether or not to remember the user
      */
-    loginSAML2(rememberMe: boolean) {
-        return new Promise<void>((resolve, reject) => {
-            this.authServerProvider.loginSAML2(rememberMe).subscribe({
-                next: () => {
-                    this.signedIn();
-                    void this.accountService.identity(true).then(() => {
-                        resolve();
-                    });
-                },
-                error: (err) => {
-                    this.ltiLoginContinuation.preserveForLoginRetry(() => this.logout(false));
-                    this.logoutWasForceful = false;
-                    reject(err);
-                },
-            });
-        });
+    loginSAML2(rememberMe: boolean): Promise<void> {
+        return this.afterLogouts(() => this.signInWith(this.authServerProvider.loginSAML2(rememberMe)));
     }
 
     /**
-     * Login the user with OIDC.
+     * Login the user with OIDC. The browser leaves the page once the sign-outs that wait for the server have their answer.
      * @param rememberMe whether or not to remember the user
      */
     loginOIDC(rememberMe: boolean): Promise<void> {
+        return this.afterLogouts(
+            () =>
+                new Promise<void>((resolve, reject) => {
+                    try {
+                        this.authServerProvider.loginOIDC(rememberMe);
+                        resolve();
+                    } catch (err) {
+                        this.logoutWasForceful = false;
+                        reject(err);
+                    }
+                }),
+        );
+    }
+
+    /**
+     * Runs a sign-in at once if no sign-out waits for the server, and otherwise once those sign-outs have their answer (see {@link logoutsSettled}).
+     */
+    private afterLogouts(signIn: () => Promise<void>): Promise<void> {
+        return this.serverLogoutsUnderWay.size ? this.logoutsSettled().then(signIn) : signIn();
+    }
+
+    /**
+     * Signs in with the request of a sign-in method and reads the identity of the account afterwards.
+     * @param request the request of the sign-in method, sent when this is called
+     */
+    private signInWith(request: Observable<unknown>): Promise<void> {
         return new Promise<void>((resolve, reject) => {
-            try {
-                this.authServerProvider.loginOIDC(rememberMe);
-                resolve();
-            } catch (err) {
-                this.logoutWasForceful = false;
-                reject(err);
-            }
+            request.subscribe({
+                next: () => {
+                    this.signedIn();
+                    void this.accountService.identity(true).then(() => {
+                        resolve();
+                    });
+                },
+                error: (err) => {
+                    this.ltiLoginContinuation.preserveForLoginRetry(() => this.logout(false));
+                    this.logoutWasForceful = false;
+                    reject(err);
+                },
+            });
         });
     }
 
@@ -147,10 +174,15 @@ export class LoginService {
      */
     private logoutOnServer(forceful: boolean, afterLogout?: () => void): void {
         const session = this.session;
+        let answered!: () => void;
+        const underWay = new Promise<void>((resolve) => (answered = resolve));
+        this.serverLogoutsUnderWay.add(underWay);
         this.authServerProvider
             .logout()
             .pipe(
                 finalize(() => {
+                    this.serverLogoutsUnderWay.delete(underWay);
+                    answered();
                     if (session !== this.currentSession()) {
                         return;
                     }

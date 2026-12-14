@@ -256,15 +256,20 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(element('sandbox-suggestion-sends-again')).toBeNull();
     });
 
-    it('says that another suggestion sends the exercise again, wherever one can be started', () => {
+    it('says what another suggestion reads and sends, as the intro does, wherever one can be started', () => {
         // The instructor may never have seen the first dialog, because someone else made the suggestion that is shown.
+        const disclosure = [`${PREFIX}.sendsAgain`, `${PREFIX}.intro.readsTitle`, `${PREFIX}.intro.reads`, `${PREFIX}.intro.sends`];
         openWith(succeeded());
-        expect(element('sandbox-suggestion-sends-again')?.textContent).toContain(`${PREFIX}.sendsAgain`);
+        for (const text of disclosure) {
+            expect(element('sandbox-suggestion-sends-again')?.textContent).toContain(text);
+        }
 
         comp.visible.set(false);
         fixture.detectChanges();
         openWith({ state: 'FAILED', failure: 'MODEL_FAILED' });
-        expect(element('sandbox-suggestion-sends-again')?.textContent).toContain(`${PREFIX}.sendsAgain`);
+        for (const text of disclosure) {
+            expect(element('sandbox-suggestion-sends-again')?.textContent).toContain(text);
+        }
     });
 
     it('asks how far a running suggestion is until it has ended', () => {

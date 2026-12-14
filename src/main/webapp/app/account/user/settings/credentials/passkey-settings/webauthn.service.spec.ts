@@ -45,7 +45,7 @@ describe('WebauthnService', () => {
     let alertService: MockedAlertService;
     let accountService: MockedAccountService;
     /** What a sign-in with a passkey tells the login service, which only learns of it this way. */
-    const loginServiceMock = { signedIn: vi.fn() };
+    const loginServiceMock = { signedIn: vi.fn(), logoutsSettled: vi.fn(() => Promise.resolve()) };
 
     const mockUser: User = {
         id: 1,
@@ -94,6 +94,7 @@ describe('WebauthnService', () => {
         alertService = TestBed.inject(AlertService) as unknown as MockedAlertService;
         accountService = TestBed.inject(AccountService) as unknown as MockedAccountService;
         loginServiceMock.signedIn.mockClear();
+        loginServiceMock.logoutsSettled.mockReset().mockImplementation(() => Promise.resolve());
 
         // Mock navigator.credentials
         Object.defineProperty(navigator, 'credentials', {
@@ -175,6 +176,25 @@ describe('WebauthnService', () => {
             expect(loginServiceMock.signedIn).toHaveBeenCalledOnce();
             expect(signedInBeforeIdentity).toBe(true);
             expect(alertService.addErrorAlert).not.toHaveBeenCalled();
+        });
+
+        it('should send the passkey only once a sign-out that waits for the server has its answer, which would expire the new cookie', async () => {
+            vi.spyOn(navigator.credentials, 'get').mockResolvedValue(mockPublicKeyCredential);
+            vi.spyOn(credentialUtil, 'getLoginCredentialWithGracefullyHandlingAuthenticatorIssues').mockReturnValue(mockPublicKeyCredential as any);
+            webauthnApiService.loginWithPasskey.mockResolvedValue({ success: true } as any);
+            accountService.identity.mockResolvedValue({} as any);
+            let answerTheSignOut!: () => void;
+            loginServiceMock.logoutsSettled.mockReturnValue(new Promise<void>((resolve) => (answerTheSignOut = resolve)));
+
+            const signIn = service.loginWithPasskey();
+            await vi.waitFor(() => expect(loginServiceMock.logoutsSettled).toHaveBeenCalledOnce());
+            await Promise.resolve();
+
+            expect(webauthnApiService.loginWithPasskey).not.toHaveBeenCalled();
+            answerTheSignOut();
+            await signIn;
+            expect(webauthnApiService.loginWithPasskey).toHaveBeenCalledWith(mockPublicKeyCredential);
+            expect(loginServiceMock.signedIn).toHaveBeenCalledOnce();
         });
 
         it('should throw InvalidCredentialError when credential is null', async () => {

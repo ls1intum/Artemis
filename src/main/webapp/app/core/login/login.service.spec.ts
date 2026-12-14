@@ -6,7 +6,7 @@ import { MockAuthServerProviderService } from 'test/helpers/mocks/service/mock-a
 import { AccountService } from 'app/core/auth/account.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
-import { LoginService } from 'app/core/login/login.service';
+import { LOGOUT_ANSWER_WAIT_MS, LoginService } from 'app/core/login/login.service';
 import { TestBed } from '@angular/core/testing';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
@@ -272,31 +272,92 @@ describe('LoginService', () => {
             expect(authenticateStub).not.toHaveBeenCalled();
         });
 
-        it('should start a new session when an account signs in before the sign-out from before has finished', async () => {
+        it('should sign in only after the answer to a sign-out from before, which ends the session it was asked to end', async () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             const beforeTheSignIn = new Subject<object>();
             authServerProviderLogoutStub.mockReturnValue(beforeTheSignIn);
-            vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            const loginStub = vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
             vi.spyOn(accountService, 'identity').mockImplementation(async () => {
                 signInAgain();
                 return undefined;
             });
             signInAgain();
 
-            // The account asks to leave and signs in again before the server answers that, without a sign-out in between.
+            // The account asks to leave and signs in again before the server answers that.
             loginService.logout(true);
-            await loginService.login(new Credentials('testuser', 'password', true));
-            authenticateStub.mockClear();
-            navigateByUrlStub.mockClear();
-            const reportedBefore = loginService.lastLogout();
-            beforeTheSignIn.complete();
+            const signIn = loginService.login(new Credentials('testuser', 'password', true));
+            await Promise.resolve();
 
-            // The new session is neither signed out nor reported as ended, and the sign-out from before does not count for it.
-            expect(authenticateStub).not.toHaveBeenCalled();
-            expect(navigateByUrlStub).not.toHaveBeenCalled();
-            expect(loginService.lastLogout()).toBe(reportedBefore);
+            // The answer expires the authentication cookie, so the sign-in waits for it instead of setting a cookie that the answer would expire.
+            expect(loginStub).not.toHaveBeenCalled();
+            beforeTheSignIn.complete();
+            await signIn;
+
+            // The sign-out ended the session it was asked to end, then the account signed in to a new one, which a forced sign-out ends as forced.
+            expect(loginStub).toHaveBeenCalledOnce();
+            expect(authenticateStub).toHaveBeenCalledWith(undefined);
+            expect(authenticateStub.mock.invocationCallOrder[0]).toBeLessThan(loginStub.mock.invocationCallOrder[0]);
             loginService.logout(false);
             expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
+        it('should wait for every sign-out that waits for the server before signing in, also with SAML2 and OIDC', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const first = new Subject<object>();
+            const second = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValueOnce(first).mockReturnValueOnce(second);
+            const samlStub = vi.spyOn(authServerProvider, 'loginSAML2').mockReturnValue(of({}));
+            authServerProvider.loginOIDC ??= () => of({});
+            const oidcStub = vi.spyOn(authServerProvider, 'loginOIDC').mockReturnValue(of({}));
+            vi.spyOn(accountService, 'identity').mockResolvedValue(undefined);
+            signInAgain();
+
+            loginService.logout(true);
+            loginService.logoutWithServerSession('/courses');
+            const saml = loginService.loginSAML2(true);
+            const oidc = loginService.loginOIDC(true);
+            first.complete();
+            await Promise.resolve();
+            expect(samlStub).not.toHaveBeenCalled();
+            expect(oidcStub).not.toHaveBeenCalled();
+
+            second.complete();
+            await Promise.all([saml, oidc]);
+            expect(samlStub).toHaveBeenCalledOnce();
+            expect(oidcStub).toHaveBeenCalledOnce();
+        });
+
+        it('should sign in without the answer to a sign-out once the server took too long to give it', async () => {
+            vi.useFakeTimers();
+            try {
+                navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+                authServerProviderLogoutStub.mockReturnValue(new Subject<object>());
+                const loginStub = vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+                vi.spyOn(accountService, 'identity').mockResolvedValue(undefined);
+                signInAgain();
+
+                loginService.logout(true);
+                const signIn = loginService.login(new Credentials('testuser', 'password', true));
+                await vi.advanceTimersByTimeAsync(LOGOUT_ANSWER_WAIT_MS - 1);
+                expect(loginStub).not.toHaveBeenCalled();
+
+                await vi.advanceTimersByTimeAsync(1);
+                await signIn;
+                expect(loginStub).toHaveBeenCalledOnce();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('should sign in at once when no sign-out waits for the server', async () => {
+            const loginStub = vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            vi.spyOn(accountService, 'identity').mockResolvedValue(undefined);
+
+            const signIn = loginService.login(new Credentials('testuser', 'password', true));
+            await Promise.resolve();
+
+            expect(loginStub).toHaveBeenCalledOnce();
+            await signIn;
         });
 
         it('should start a new session when another account is signed in before the sign-out from before has finished', () => {

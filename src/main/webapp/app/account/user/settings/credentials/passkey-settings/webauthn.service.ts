@@ -215,6 +215,8 @@ export class WebauthnService {
                 throw new InvalidCredentialError();
             }
 
+            // The answer to a sign-out that is still under way expires the cookie that this sign-in sets, so it has to arrive first.
+            await this.loginService.logoutsSettled();
             await this.webauthnApiService.loginWithPasskey(credential);
             // The session of the account that signed in here begins now, whatever the client was doing with the session before it.
             this.loginService.signedIn();

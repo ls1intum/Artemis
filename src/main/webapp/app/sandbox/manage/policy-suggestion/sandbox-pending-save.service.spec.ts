@@ -8,7 +8,7 @@ import { MockProvider } from 'ng-mocks';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 
 import { AccountService } from 'app/core/auth/account.service';
-import { LoginService } from 'app/core/login/login.service';
+import { LOGOUT_ANSWER_WAIT_MS, LoginService } from 'app/core/login/login.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { LtiLoginContinuationService } from 'app/lti/overview/lti13-exercise-launch/lti-login-continuation.service';
@@ -562,27 +562,33 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
     });
 
     it('keeps the save of a session that began before the sign-out of the session before it was answered', async () => {
-        // The account asks to leave and signs in again before the server answers that.
-        loginService.logout(true);
-        const signingIn = loginService.login({ username: LOGIN, password: 'password', rememberMe: false });
-        TestBed.inject(HttpTestingController).expectOne('api/core/public/authenticate').flush({});
-        account.set({ login: LOGIN });
-        await signingIn;
-        TestBed.tick();
-        service.keep(EXERCISE_ID, SAVE);
+        vi.useFakeTimers();
+        try {
+            // The account asks to leave and signs in again. The sign-in waits for the answer to the sign-out, which the server does not give in time.
+            loginService.logout(true);
+            const signingIn = loginService.login({ username: LOGIN, password: 'password', rememberMe: false });
+            await vi.advanceTimersByTimeAsync(LOGOUT_ANSWER_WAIT_MS);
+            TestBed.inject(HttpTestingController).expectOne('api/core/public/authenticate').flush({});
+            account.set({ login: LOGIN });
+            await signingIn;
+            TestBed.tick();
+            service.keep(EXERCISE_ID, SAVE);
 
-        signedOutAtServer();
-        TestBed.tick();
+            signedOutAtServer();
+            TestBed.tick();
 
-        // The answer belongs to the session before, so it says nothing about this one.
-        expect(inStorage()).toContain(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
-        // A forced sign-out of this session keeps the save for its account, as it does in any other session.
-        loginService.logout(false);
-        TestBed.tick();
-        expect(inStorage()).toContain(LOGIN);
-        signIn(LOGIN);
-        expect(service.open(EXERCISE_ID)).toEqual(KEPT);
+            // The answer belongs to the session before, so it says nothing about this one.
+            expect(inStorage()).toContain(LOGIN);
+            expect(service.open(EXERCISE_ID)).toEqual(KEPT);
+            // A forced sign-out of this session keeps the save for its account, as it does in any other session.
+            loginService.logout(false);
+            TestBed.tick();
+            expect(inStorage()).toContain(LOGIN);
+            signIn(LOGIN);
+            expect(service.open(EXERCISE_ID)).toEqual(KEPT);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('keeps no save of an account that signs out itself while the client reads again who is signed in', () => {
