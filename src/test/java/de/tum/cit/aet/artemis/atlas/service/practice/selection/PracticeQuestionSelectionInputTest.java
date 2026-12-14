@@ -5,18 +5,12 @@ import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionT
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.state;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
-import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
 class PracticeQuestionSelectionInputTest {
-
-    @Test
-    void testRequiresTheTimeOfTheSelection() {
-        assertThatNullPointerException().isThrownBy(() -> new PracticeQuestionSelectionInput(candidates(1, 3), 3, List.of(state(1)), 0, null));
-    }
 
     @Test
     void testKeepsTheTimeOfTheSelection() {

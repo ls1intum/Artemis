@@ -1,7 +1,8 @@
 package de.tum.cit.aet.artemis.atlas.service.practice.selection;
 
 import java.time.Duration;
-import java.util.Objects;
+
+import org.jspecify.annotations.NonNull;
 
 /**
  * The settings under {@code artemis.atlas.practice} that the strategies are created from.
@@ -17,14 +18,13 @@ import java.util.Objects;
  * @param gamma                          the exponent of the weights of Proportional and Decay-aware, at least 0
  * @param halfLife                       the time after which a signal has halved in Decay-aware, positive
  */
-public record PracticeSelectionSettings(SignalSource signalSource, int weakestFirstTargetCompetencies, double globalThreshold, int nearMasteryTargetCompetencies, double gamma,
-        Duration halfLife) {
+public record PracticeSelectionSettings(@NonNull SignalSource signalSource, int weakestFirstTargetCompetencies, double globalThreshold, int nearMasteryTargetCompetencies,
+        double gamma, @NonNull Duration halfLife) {
 
     /**
      * Rejects any value that a strategy would reject.
      */
     public PracticeSelectionSettings {
-        Objects.requireNonNull(signalSource, "The signal source is required");
         WeakestFirstSelectionStrategy.requireValidTargetCompetencies(weakestFirstTargetCompetencies);
         ThresholdSelectionStrategy.requireValidThreshold(globalThreshold);
         WeakestFirstSelectionStrategy.requireValidTargetCompetencies(nearMasteryTargetCompetencies);

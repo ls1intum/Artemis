@@ -4,9 +4,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
@@ -35,19 +35,18 @@ public final class DecayAwareSelectionStrategy implements PracticeQuestionSelect
      * @param delegate the strategy that selects the questions with the decayed signals
      * @param halfLife the time after which a signal has halved, positive
      */
-    public DecayAwareSelectionStrategy(PracticeQuestionSelectionStrategy delegate, Duration halfLife) {
-        this.delegate = Objects.requireNonNull(delegate, "The delegate is required");
+    public DecayAwareSelectionStrategy(@NonNull PracticeQuestionSelectionStrategy delegate, @NonNull Duration halfLife) {
+        this.delegate = delegate;
         this.halfLife = requireValidHalfLife(halfLife);
     }
 
     /**
-     * Rejects a missing half-life and one that is not positive.
+     * Rejects a half-life that is not positive.
      *
      * @param halfLife the time after which a signal has halved
      * @return the half-life
      */
-    static Duration requireValidHalfLife(Duration halfLife) {
-        Objects.requireNonNull(halfLife, "The half-life is required");
+    static Duration requireValidHalfLife(@NonNull Duration halfLife) {
         if (halfLife.isNegative() || halfLife.isZero()) {
             throw new IllegalArgumentException("The half-life must be positive, but was " + halfLife);
         }

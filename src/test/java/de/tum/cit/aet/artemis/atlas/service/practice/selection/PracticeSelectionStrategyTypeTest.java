@@ -6,7 +6,6 @@ import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionT
 import static de.tum.cit.aet.artemis.atlas.service.practice.selection.SelectionTestData.state;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
-import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -94,7 +93,5 @@ class PracticeSelectionStrategyTypeTest {
         assertThatIllegalArgumentException().isThrownBy(() -> new PracticeSelectionSettings(SignalSource.MASTERY, 2, 0.9, 0, 1.0, HALF_LIFE));
         assertThatIllegalArgumentException().isThrownBy(() -> new PracticeSelectionSettings(SignalSource.MASTERY, 2, 0.9, 2, -0.1, HALF_LIFE));
         assertThatIllegalArgumentException().isThrownBy(() -> new PracticeSelectionSettings(SignalSource.MASTERY, 2, 0.9, 2, 1.0, Duration.ZERO));
-        assertThatNullPointerException().isThrownBy(() -> new PracticeSelectionSettings(null, 2, 0.9, 2, 1.0, HALF_LIFE));
-        assertThatNullPointerException().isThrownBy(() -> new PracticeSelectionSettings(SignalSource.MASTERY, 2, 0.9, 2, 1.0, null));
     }
 }
