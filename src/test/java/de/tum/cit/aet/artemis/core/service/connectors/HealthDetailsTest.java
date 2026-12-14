@@ -107,6 +107,17 @@ class HealthDetailsTest {
     }
 
     @Test
+    void aCutInsideAnAddressDoesNotLeaveAPartOfTheUserInfo() {
+        String address = "https://user:secretpassword@host/api";
+        String text = "x ".repeat(2000) + "y".repeat(4096 - 4000 - "https://user:secre".length()) + address;
+
+        String redacted = HealthDetails.redactSecrets(text);
+
+        assertThat(redacted).doesNotContain("secre").doesNotContain("user:");
+        assertThat(redacted.length()).isLessThanOrEqualTo(4096);
+    }
+
+    @Test
     void parametersWhoseNameSaysSecretAreMasked() {
         assertThat(HealthDetails.redactSecrets("GET https://m/api?client_secret=abc&X-Amz-Signature=def&apikey=ghi&page=2"))
                 .isEqualTo("GET https://m/api?client_secret=***&X-Amz-Signature=***&apikey=***&page=2");

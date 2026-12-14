@@ -166,7 +166,7 @@ public final class HealthDetails {
     public static String redactSecrets(String text) {
         // The patterns backtrack, so the time they need grows faster than the text. An error message of a connector is short, a longer text is cut.
         if (text.length() > MAX_REDACTED_TEXT_LENGTH) {
-            text = text.substring(0, MAX_REDACTED_TEXT_LENGTH);
+            text = withoutUnfinishedAddress(text.substring(0, MAX_REDACTED_TEXT_LENGTH));
         }
         // A '?', '#' or ';' in front of an '@' before the path is either a password with such a character or a parameter value with an '@'. Which one cannot be told,
         // so all of it is masked, and neither order of the steps below could leave a part of the secret.
@@ -174,6 +174,20 @@ public final class HealthDetails {
         String withoutPasswordUserInfo = USER_INFO_WITH_PASSWORD_IN_TEXT.matcher(withoutAmbiguousAuthority).replaceAll("");
         String withoutUserInfo = USER_INFO_IN_TEXT.matcher(withoutPasswordUserInfo).replaceAll("");
         return SECRET_PARAMETER_IN_TEXT.matcher(withoutUserInfo).replaceAll("$1***");
+    }
+
+    /**
+     * The cut of a long text may fall inside an address, so that its user info is no longer followed by the '@' that the patterns look for. What follows the last
+     * {@code ://} is then dropped, unless it is already finished by a path or a space.
+     */
+    private static String withoutUnfinishedAddress(String cut) {
+        int schemeEnd = cut.lastIndexOf("://");
+        if (schemeEnd < 0) {
+            return cut;
+        }
+        String rest = cut.substring(schemeEnd + 3);
+        boolean finished = rest.chars().anyMatch(character -> character == '/' || Character.isWhitespace(character) || character == '"' || character == '\'');
+        return finished ? cut : cut.substring(0, schemeEnd + 3) + "***";
     }
 
     /** The only part of a health response that is read here, every other field is ignored. */
