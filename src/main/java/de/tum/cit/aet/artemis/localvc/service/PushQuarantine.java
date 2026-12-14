@@ -66,8 +66,10 @@ public final class PushQuarantine implements AutoCloseable {
         Path objects = fileRepository.getObjectDatabase().getDirectory().toPath();
         // The directory is created when the push is received, see prepare(): a request that is refused before that, as by an authentication that fails, costs no disk space
         Path directory = repository.getDirectory().toPath().resolve(DIRECTORY_PREFIX + UUID.randomUUID());
-        Repository quarantined = new FileRepositoryBuilder().setGitDir(repository.getDirectory()).setObjectDirectory(directory.toFile())
-                .addAlternateObjectDirectory(objects.toFile()).build();
+        FileRepositoryBuilder options = new FileRepositoryBuilder().setGitDir(repository.getDirectory()).setObjectDirectory(directory.toFile())
+                .addAlternateObjectDirectory(objects.toFile());
+        options.setup();
+        Repository quarantined = new QuarantineRepository(options);
         return new PushQuarantine(directory, objects, quarantined);
     }
 

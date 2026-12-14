@@ -93,6 +93,7 @@
                 "exerciseNotFound": "The exercise could not be found.",
                 "saveFailed": "Saving failed. {{ connectionIssue }}",
                 "submitFailed": "Submitting failed. {{ connectionIssue }}",
+                "commitLimitReached": "Your changes are saved. You have submitted very often within the last minute, so please submit again in a minute.",
                 "refreshFailed": "Refresh failed. {{ connectionIssue }}",
                 "loadingFailed": "Loading file failed. {{ connectionIssue }}",
                 "noPermissions": "You don't have the necessary permissions.",
