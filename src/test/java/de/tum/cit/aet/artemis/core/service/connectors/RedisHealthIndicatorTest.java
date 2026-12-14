@@ -5,13 +5,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.health.contributor.Status;
 import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.RedisServerCommands;
 
+import de.tum.cit.aet.artemis.core.dto.health.HealthMetricDTO;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.redisson.RedisClientListResolver;
 
@@ -38,6 +42,38 @@ class RedisHealthIndicatorTest {
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails()).containsEntry("Artemis Clients", members).containsEntry("Unique Artemis clients", 2).containsEntry("This node client name", "artemis-core");
         verify(connection).close();
+    }
+
+    @Test
+    void reportsProductVersionAndAddress() {
+        var connection = mock(RedisConnection.class);
+        var server = mock(RedisServerCommands.class);
+        var info = new Properties();
+        info.setProperty("redis_version", "7.4.2");
+        when(factory.getConnection()).thenReturn(connection);
+        when(connection.ping()).thenReturn("PONG");
+        when(connection.serverCommands()).thenReturn(server);
+        when(server.info("server")).thenReturn(info);
+        when(clients.getUniqueClients()).thenReturn(Set.of("artemis-core"));
+        when(provider.getLocalMemberAddress()).thenReturn("artemis-core");
+
+        var details = indicator.health().getDetails();
+        assertThat(details).containsEntry(HealthDetails.PRODUCT, "Redis").containsEntry(HealthDetails.VERSION, "7.4.2").containsEntry(HealthDetails.URL, "redis://null:0");
+        assertThat(details.get(HealthDetails.METRICS)).isEqualTo(List.of(HealthMetricDTO.count("connectedNodes", 1)));
+    }
+
+    @Test
+    void staysUpWhenTheVersionCannotBeRead() {
+        var connection = mock(RedisConnection.class);
+        when(factory.getConnection()).thenReturn(connection);
+        when(connection.ping()).thenReturn("PONG");
+        when(connection.serverCommands()).thenThrow(new IllegalStateException("no info"));
+        when(clients.getUniqueClients()).thenReturn(Set.of());
+        when(provider.getLocalMemberAddress()).thenReturn("artemis-core");
+
+        var health = indicator.health();
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION);
     }
 
     @Test
