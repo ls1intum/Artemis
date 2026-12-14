@@ -346,6 +346,8 @@ export function messageToEditorFragment(source: string): DocumentFragment {
         ALLOW_DATA_ATTR: false,
         RETURN_DOM_FRAGMENT: true,
     });
+    // DOMPurify returns null only for input it cannot parse, which markdown-it output never is.
+    if (!fragment) return document.createDocumentFragment();
     fragment.normalize();
     protectMessagePostReferences(fragment);
     splitProtectedMessageMarks(fragment);

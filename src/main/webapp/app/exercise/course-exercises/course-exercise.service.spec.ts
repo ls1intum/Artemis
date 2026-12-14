@@ -244,8 +244,8 @@ describe('Course Management Service', () => {
         const req = httpMock.expectOne({ method: 'POST', url: `api/exercise/exercises/${exerciseId}/participations` });
         req.flush(participationDTO);
         expect(participation?.submissions?.[0]).toBeInstanceOf(TextSubmission);
-        expect((participation?.submissions?.[0] as TextSubmission).text).toBe('Saved exam answer');
-        expect((participation?.submissions?.[0] as TextSubmission).language).toBe(Language.ENGLISH);
+        expect((participation!.submissions![0] as TextSubmission).text).toBe('Saved exam answer');
+        expect((participation!.submissions![0] as TextSubmission).language).toBe(Language.ENGLISH);
     });
 
     it('should restore the file download URL when starting an exercise again', () => {
@@ -271,7 +271,7 @@ describe('Course Management Service', () => {
         const req = httpMock.expectOne({ method: 'POST', url: `api/exercise/exercises/${exerciseId}/participations` });
         req.flush(participationDTO);
         expect(participation?.submissions?.[0]).toBeInstanceOf(FileUploadSubmission);
-        expect((participation?.submissions?.[0] as FileUploadSubmission).filePathUrl).toBe('api/core/files/file-upload-exercises/123/submissions/23456/answer.pdf');
+        expect((participation!.submissions![0] as FileUploadSubmission).filePathUrl).toBe('api/core/files/file-upload-exercises/123/submissions/23456/answer.pdf');
     });
 
     it.each([true, false])('should start practice', (useGradedParticipation: boolean) => {

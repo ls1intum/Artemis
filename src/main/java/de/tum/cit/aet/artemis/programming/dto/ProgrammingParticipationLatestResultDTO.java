@@ -111,6 +111,17 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
     }
 
     /**
+     * The result for a user who does not teach the course, see {@link ProgrammingExerciseResponseDTO#withoutStaffContent()}.
+     *
+     * @return a copy whose exercise has no content that is meant for the teaching staff
+     */
+    public ProgrammingParticipationLatestResultDTO withoutStaffContentOfExercise() {
+        return new ProgrammingParticipationLatestResultDTO(id, exerciseId, completionDate, successful, score, rated,
+                submission == null ? null : submission.withoutStaffContentOfExercise(), feedbacks, assessmentType, correctionRound, hasComplaint, exampleResult, testCaseCount,
+                passedTestCaseCount, codeIssueCount, assessor, assessmentNote);
+    }
+
+    /**
      * The feedback slice nested under {@link ProgrammingParticipationLatestResultDTO}.
      * <p>
      * This is deliberately not {@link ResultDTO.FeedbackDTO}: that record is shared with the websocket surfaces and
@@ -259,6 +270,11 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
                     buildLogEntries, participation == null ? null : participation.withoutParticipantInformation());
         }
 
+        private SubmissionRefDTO withoutStaffContentOfExercise() {
+            return new SubmissionRefDTO(id, submissionDate, commitHash, type, submissionExerciseType, submitted, exampleSubmission, buildFailed, empty, durationInMinutes,
+                    buildLogEntries, participation == null ? null : participation.withoutStaffContentOfExercise());
+        }
+
         /**
          * Converts a {@link Submission} into a {@link SubmissionRefDTO}. Only {@link ProgrammingSubmission}s are
          * supported; any other submission type maps to {@code null} (this route only ever serves programming
@@ -325,6 +341,12 @@ public record ProgrammingParticipationLatestResultDTO(Long id, Long exerciseId, 
         private ParticipationRefDTO withoutParticipantInformation() {
             return new ParticipationRefDTO(id, type, initializationState, initializationDate, individualDueDate, testRun, attempt, presentationScore, null, null, null, null, null,
                     null, null, null, exercise, programmingExercise);
+        }
+
+        private ParticipationRefDTO withoutStaffContentOfExercise() {
+            return new ParticipationRefDTO(id, type, initializationState, initializationDate, individualDueDate, testRun, attempt, presentationScore, student, team,
+                    participantIdentifier, participantName, repositoryUri, buildPlanId, branch, userIndependentRepositoryUri,
+                    exercise == null ? null : exercise.withoutStaffContent(), programmingExercise == null ? null : programmingExercise.withoutStaffContent());
         }
 
         /**

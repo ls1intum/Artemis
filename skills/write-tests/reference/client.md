@@ -7,7 +7,7 @@ pnpm exec vitest run <path/to/spec.ts>   # a single file
 pnpm run vitest                          # watch mode
 pnpm run vitest:run                      # the whole suite
 pnpm run test-diff                       # only specs affected by the diff against develop
-pnpm run compile:tests                   # the strict spec tsc that CI runs
+pnpm run compile:tests                   # the strict type check that CI runs
 ```
 
 `pnpm run vitest:run -- <path>` does **not** filter. The argument is swallowed and the whole suite
@@ -15,7 +15,7 @@ runs.
 
 ## The type check CI runs is stricter than Vitest
 
-`pnpm run compile:tests` type-checks against `config/client/tsconfig.spec.json` and enforces member visibility.
+`pnpm run compile:tests` type-checks against `config/client/tsconfig.check.json` (the settings of `config/client/tsconfig.spec.json`) and enforces member visibility.
 Vitest does not. A spec reaching a private member directly compiles under Vitest and fails in CI.
 
 ```typescript
