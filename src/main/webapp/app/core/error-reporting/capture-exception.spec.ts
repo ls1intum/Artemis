@@ -103,6 +103,17 @@ describe('ClientErrorReporter', () => {
             expect(reportOf(0).severity).toBe(expected);
         });
 
+        it('should report the answer that the service worker makes up without a network as information, also as the cause of an error', () => {
+            const madeUpByServiceWorker = () => new HttpErrorResponse({ status: 504, statusText: 'Gateway Timeout', url: '/api/public/time' });
+            reporter.report(madeUpByServiceWorker());
+            reporter.report(new Error('Passkey autocomplete error', { cause: madeUpByServiceWorker() }));
+            // a gateway that really timed out has no status text over HTTP/2, and another one over HTTP/1.1
+            reporter.report(new HttpErrorResponse({ status: 504, statusText: 'Gateway Time-out', url: '/api/core/courses' }));
+
+            expect(send.mock.calls.map(([report]) => report.severity)).toEqual(['INFO', 'INFO', 'WARN']);
+            expect(reportOf(0).message).toBe('Http failure response for /api/public/time: 504 Gateway Timeout');
+        });
+
         it('should classify an error that failed because of a failed request like the request', () => {
             reporter.report(new Error('Passkey autocomplete error', { cause: new HttpErrorResponse({ status: 504 }) }));
             reporter.report(new Error('Passkey autocomplete error', { cause: new HttpErrorResponse({ status: 0 }) }));
