@@ -53,7 +53,7 @@ const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
 @Component({
     selector: 'jhi-sandbox-configuration-card',
     templateUrl: './sandbox-configuration-card.component.html',
-    styleUrl: './sandbox-configuration-card.component.scss',
+    styleUrl: './sandbox-configuration-card.component.css',
     providers: [TumAetUiConfirmationService],
     imports: [
         FormsModule,
