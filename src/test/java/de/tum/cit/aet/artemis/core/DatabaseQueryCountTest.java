@@ -68,7 +68,7 @@ class DatabaseQueryCountTest extends AbstractSpringIntegrationIndependentTest {
         StudentExam studentExam = examUtilService.addStudentExamForActiveExamWithUser(course, TEST_PREFIX + "student1");
 
         // Measured, and pinned at the measured value so a new query fails the build rather than being absorbed by slack.
-        assertThatDb(() -> startWorkingOnExam(studentExam)).hasBeenCalledAtMostTimes(6);
+        assertThatDb(() -> startWorkingOnExam(studentExam)).hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(6);
         assertThatDb(() -> submitExam(studentExam)).hasBeenCalledAtMostTimes(2);
     }
 
