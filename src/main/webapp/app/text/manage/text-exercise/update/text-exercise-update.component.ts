@@ -1,3 +1,4 @@
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
@@ -57,6 +58,7 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
     templateUrl: './text-exercise-update.component.html',
     styleUrl: '../../../../exercise/shared/exercise-update-grading-layout.css',
     imports: [
+        CdkScrollable,
         FormsModule,
         TranslateDirective,
         DocumentationButtonComponent,

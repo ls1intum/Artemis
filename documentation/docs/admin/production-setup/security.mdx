@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -298,11 +298,11 @@ uses. Docker applies a subnet only when it creates a network, so run `docker com
     the credential pair stays, because Jenkins is not an Artemis build agent and has neither a key nor a build job.
 </Callout>
 
-#### RSA keys of users
+#### Key types of users
 
-Users can no longer add RSA keys, including certificates for an RSA key. The settings page tells them to create an Ed25519 key. RSA keys that users added earlier keep working, so that nobody loses access without a reason.
+Users can add ECDSA keys on the curves P-384 and P-521 and RSA keys with at least 3072 bits. Artemis refuses every other key, for example Ed25519 keys, ECDSA keys on P-256, shorter RSA keys, DSA keys and security keys (`sk-...`). It also refuses certificates, whatever key they name: a user can only authenticate with a public key, so the holder of a certificate adds the public key itself. The settings page tells users to create an ECDSA key on P-521 with `ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa_artemis`. Keys of other types that users added earlier keep working, so that nobody loses access without a reason.
 
-If you want to stop these keys, switch off the feature toggle **Git over SSH with RSA keys** under Administration > Feature Toggles. It is on by default. While it is off, a user whose SSH key is an RSA key cannot authenticate over SSH and uses HTTPS with a token instead, or adds an Ed25519 key. The toggle is read for every SSH authentication, so it takes effect on all nodes at once and needs no restart. Sessions that are already open are not closed. It does not apply to build agents, whose keys are managed as described above.
+If you want to stop these earlier keys, switch off the feature toggle **Git over SSH with key types that can no longer be added** under Administration > Feature Toggles. It is on by default. While it is off, a user whose SSH key could no longer be added cannot authenticate over SSH and uses HTTPS with a token instead, or adds a key of an accepted type. Artemis sends the SSH client a notice with a link to the credentials settings. The client can still offer another key in the same connection. Keys of the accepted types are never affected. The toggle is read for every SSH authentication, so it takes effect on all nodes at once and needs no restart. Sessions that are already open are not closed. It does not apply to build agents, whose keys are managed as described above.
 
 #### Host key of the SSH server
 
@@ -628,7 +628,7 @@ artemis:
   Review the git setting on every installation, whether you raised, lowered or never set the login limit, see [10.7 in the Upgrade Guide](/admin/upgrade-guide#107-rate-limit-of-git-operations).
 - Re-evaluation of all results of a programming exercise and the update of an exercise with a re-evaluation, in one bucket of their own, `re-evaluation-requests-per-minute`. It is counted per signed-in user and not per client address, so instructors who share an address do not draw on each other's budget. The default is 6 per minute, which is far above what an instructor needs, because the request recalculates and saves every latest result of the exercise.
 - [Client error reports](/admin/client-error-reports) of clients that are not signed in
-- Requests of signed-in users that start a comparatively expensive operation, counted per user instead of per client address, each in a bucket of its own: the conversion of a modeling diagram to a PDF document (`apollon-conversion-requests-per-minute`), joining a quiz batch with its password (`quiz-batch-join-requests-per-minute`, every attempt counts), the manual build of a programming exercise participation (`programming-build-trigger-requests-per-minute`) and sending a course request (`course-request-requests-per-minute`)
+- Requests of signed-in users that start a comparatively expensive operation, counted per user instead of per client address, each in a bucket of its own: the conversion of a modeling diagram to a PDF document (`apollon-conversion-requests-per-minute`), joining a quiz batch with its password (`quiz-batch-join-requests-per-minute`, every attempt counts), the manual build of a programming exercise participation and commits in the online code editor, which share one bucket (`programming-build-trigger-requests-per-minute`) and sending a course request (`course-request-requests-per-minute`)
 - Failed checks of the shared secrets that Athena, Pyris and the sharing platform present to Artemis, in a bucket of their own, `service-credential-failure-requests-per-minute`. Only a failed check spends a token, so a service with the right secret is never limited. Once an address has used up its tokens, Artemis refuses its further requests with 429 without comparing the secret.
 
 We plan to add the rate-limit to more endpoints (like Oauth2) in the future.

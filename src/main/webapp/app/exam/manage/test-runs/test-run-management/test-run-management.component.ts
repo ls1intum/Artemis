@@ -30,7 +30,7 @@ import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/cours
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
-import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
 @Component({
@@ -52,6 +52,7 @@ import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
         TumAetUiTableSortableColumnComponent,
         TumAetUiTooltipDirective,
         CreateTestRunModalComponent,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
     ],
 })

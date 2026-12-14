@@ -434,6 +434,8 @@ public class ProgrammingExerciseParticipationResource {
             throw new BadRequestAlertException("Cannot reset repository in an exam", ENTITY_NAME, "noRepoResetInExam");
         }
 
+        repositoryAccessService.checkCourseOpenElseThrow(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate());
+
         LocalVCRepositoryUri sourceUri;
         if (gradedParticipationId != null) {
             if (gradedParticipationId.equals(participationId)) {

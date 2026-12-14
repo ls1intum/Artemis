@@ -31,6 +31,8 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ProgrammingExerciseInstructorExerciseStatusComponent } from '../../status/programming-exercise-instructor-exercise-status.component';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { isPracticeMode } from 'app/exercise/shared/entities/participation/student-participation.model';
+import { isCourseEnded } from 'app/exercise/util/exercise.utils';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -502,6 +504,11 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
             (this.generationSupported() && activity.statusLoadFailed())
         );
     });
+
+    protected isRepositoryEditable(exercise: ProgrammingExercise): boolean {
+        const gradedAssignment = this.selectedRepository === RepositoryType.ASSIGNMENT && !isPracticeMode(this.selectedParticipation);
+        return !this.isProblemStatementEditingLocked() && (gradedAssignment || !isCourseEnded(exercise));
+    }
 
     protected readonly isProblemStatementEditingLocked = computed(() => {
         const activity = this.generationActivity;

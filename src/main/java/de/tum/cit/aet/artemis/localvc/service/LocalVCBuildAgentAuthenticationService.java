@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.UsernameAndPassword;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import inet.ipaddr.IPAddress;
@@ -354,9 +355,14 @@ public class LocalVCBuildAgentAuthenticationService {
     public void saveBuildAgentVcsAccessLog(LocalVCRepositoryUri localVCRepositoryUri, String agentName, String buildJobId, String ipAddress, AuthenticationMechanism mechanism) {
         try {
             ProgrammingExercise exercise = getProgrammingExerciseOrThrow(localVCRepositoryUri.getProjectKey());
+            String commitHash = repositoryResolver.getCommitHash(localVCRepositoryUri);
+            if (RepositoryType.TESTS.toString().equals(localVCRepositoryUri.getRepositoryTypeOrUserName())) {
+                // The participation lookup answers the solution participation for the tests repository, which would log every build as a clone of the solution
+                vcsAccessLogService.ifPresent(service -> service.saveBuildAgentTestsRepositoryAccessLog(exercise.getId(), agentName, buildJobId, commitHash, ipAddress, mechanism));
+                return;
+            }
             var participation = programmingExerciseParticipationService.fetchParticipationWithSubmissionsByRepository(localVCRepositoryUri.getRepositoryTypeOrUserName(),
                     localVCRepositoryUri.toString(), exercise);
-            String commitHash = repositoryResolver.getCommitHash(localVCRepositoryUri);
             vcsAccessLogService.ifPresent(service -> service.saveBuildAgentAccessLog(participation, agentName, buildJobId, commitHash, ipAddress, mechanism));
         }
         catch (EntityNotFoundException _) {

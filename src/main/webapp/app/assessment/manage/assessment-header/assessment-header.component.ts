@@ -56,6 +56,8 @@ export class AssessmentHeaderComponent {
     readonly isTestRun = input(false);
     readonly exerciseDashboardLink = input.required<string[]>();
     readonly canOverride = input.required<boolean>();
+    /** Another user cancelled or took over the assessment: the result still names the user as its assessor, but the server refuses their changes. */
+    readonly lockLost = input(false);
 
     readonly exercise = input<Exercise>();
     readonly result = input<Result>();
@@ -110,7 +112,7 @@ export class AssessmentHeaderComponent {
     get saveDisabledWithAssessmentNotePresent() {
         // this is almost identical to submitDisabled, but without the assessmentsAreValid check
         // otherwise, we wouldn't be able to save the assessment note without making prior changes to the feedback
-        return !this.isAssessor() || this.saveBusy() || this.submitBusy() || this.cancelBusy();
+        return !this.isAssessor() || this.lockLost() || this.saveBusy() || this.submitBusy() || this.cancelBusy();
     }
 
     get saveDisabledWithoutAssessmentNotePresent() {
@@ -118,12 +120,12 @@ export class AssessmentHeaderComponent {
     }
 
     get submitDisabled() {
-        return !this.assessmentsAreValid() || !this.isAssessor() || this.saveBusy() || this.submitBusy() || this.cancelBusy();
+        return !this.assessmentsAreValid() || !this.isAssessor() || this.lockLost() || this.saveBusy() || this.submitBusy() || this.cancelBusy();
     }
 
     get overrideDisabled() {
         if (this.overrideVisible) {
-            return !this.assessmentsAreValid() || this.submitBusy();
+            return !this.assessmentsAreValid() || this.lockLost() || this.submitBusy();
         } else {
             return true;
         }

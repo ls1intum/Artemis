@@ -356,14 +356,14 @@
                         (isInstructor() ? 'artemisApp.hyperion.quizQuestionPool.progress.empty' : 'artemisApp.hyperion.quizQuestionPool.setup.editor') | artemisTranslate
                     "
                 >
-                    <ng-container tumAetUiEmptyStateActions>
+                    <ng-template tumAetUiEmptyStateActions>
                         @if (isInstructor()) {
                             <button tumAetUiButton type="button" size="small" [disabled]="isStartingBuild() || isRunning() || isModelMissing()" (click)="startBuild()">
                                 <fa-icon [icon]="faPlay" class="me-1" />
                                 <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.build"></span>
                             </button>
                         }
-                    </ng-container>
+                    </ng-template>
                 </tumaet-ui-empty-state>
             }
             @if (isInstructor() && settings()) {

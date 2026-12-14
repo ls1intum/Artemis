@@ -28,6 +28,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
+import de.tum.cit.aet.artemis.account.service.user.UserService;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
@@ -74,6 +75,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Autowired
     private ExamRegistrationService examRegistrationService;
+
+    @Autowired
+    private UserService userService;
 
     @Autowired
     private StudentExamService studentExamService;
@@ -270,6 +274,94 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         var generated = studentExamRepository.findWithExercisesByUserIdAndExamId(userUtilService.getUserByLogin(login).getId(), examId, false).orElseThrow();
         int expectedExercises = exam.getNumberOfExercisesInExam();
         await().untilAsserted(() -> assertThat(studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(generated, false)).hasSize(expectedExercises));
+    }
+
+    /**
+     * Another request registers one student of the list while this one resolves the others, so that this request does not see that registration when it decides who to
+     * create. The unique constraint rejects its insert of that student, which must not keep the other students out of the exam.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testRegisterUsersInExam_studentRegisteredAtTheSameTimeDoesNotFailTheOthers() throws Exception {
+        Exam exam = examUtilService.addExam(course1);
+        examUtilService.addExamChannel(exam, "concurrent-registration");
+        User raced = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        User other = userUtilService.getUserByLogin(TEST_PREFIX + "student2");
+        User onlyInOtherImport = userUtilService.getUserByLogin(TEST_PREFIX + "student3");
+        String ldapLogin = TEST_PREFIX + "ldapstudent";
+        var ldapStudent = new LdapUserDto().firstName("Ldap").lastName("Student").login(ldapLogin).registrationNumber("79870123").email(ldapLogin + "@tum.de");
+        var registeredFirst = new ExamUser();
+        registeredFirst.setExam(exam);
+        registeredFirst.setUser(raced);
+        registeredFirst.setDidCheckName(true);
+        registeredFirst.setPlannedSeat("11");
+        var otherRegistration = new ExamUser();
+        otherRegistration.setExam(exam);
+        otherRegistration.setUser(onlyInOtherImport);
+        doAnswer(invocation -> {
+            // The other import registers an overlapping student and one absent from this list after this request loaded the exam.
+            examUserRepository.saveAll(List.of(registeredFirst, otherRegistration));
+            return Optional.of(ldapStudent);
+        }).when(ldapUserService).findByLogin(ldapLogin);
+
+        var racedRow = new ExamUserDTO(raced.getLogin(), "", "", "", "", "", "101", "", false, false, false, false, "", null, null, null, null, null, null, null);
+        var otherRow = new ExamUserDTO(other.getLogin(), "", "", "", "", "", "", "", false, false, false, false, "", null, null, null, null, null, null, null);
+        var ldapRow = new ExamUserDTO(ldapLogin, "", "", "", "", "", "", "", false, false, false, false, "", null, null, null, null, null, null, null);
+
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/students", List.of(racedRow, otherRow, ldapRow), HttpStatus.OK, null);
+
+        var registrations = examUserRepository.findAllByExamId(exam.getId());
+        assertThat(registrations).as("every student is registered, once").extracting(registration -> registration.getUser().getLogin()).containsExactlyInAnyOrder(raced.getLogin(),
+                other.getLogin(), ldapLogin, onlyInOtherImport.getLogin());
+        assertThat(registrations).extracting(ExamUser::getId).contains(registeredFirst.getId(), otherRegistration.getId());
+        assertThat(examUserRepository.findByExamIdAndUserId(exam.getId(), raced.getId()).orElseThrow())
+                .as("the import updates the room and preserves the existing seat and attendance check").satisfies(registration -> {
+                    assertThat(registration.getPlannedRoom()).isEqualTo("101");
+                    assertThat(registration.getPlannedSeat()).isEqualTo("11");
+                    assertThat(registration.getDidCheckName()).as("the attendance check of the student is not reset").isTrue();
+                });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void repeatedCourseRegistrationRetriesTheBatchWithoutWritingEachExistingStudent() {
+        var firstRequest = examRepository.findByIdWithExamUsersElseThrow(exam1.getId());
+        var secondRequest = examRepository.findByIdWithExamUsersElseThrow(exam1.getId());
+        examRegistrationService.addAllStudentsOfCourseToExam(course1.getId(), firstRequest);
+        var registeredUserIds = examUserRepository.findUserIdsByExamId(exam1.getId());
+        assertThat(registeredUserIds).hasSizeGreaterThan(1);
+
+        queryInterceptor.startQueryCount();
+        examRegistrationService.addAllStudentsOfCourseToExam(course1.getId(), secondRequest);
+
+        // The stale request attempts one insert before it reads the registrations made by the first request.
+        assertThat(queryInterceptor.getStatements()).filteredOn(sql -> sql.contains("insert into exam_user ")).hasSize(1);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.contains("update exam_user "));
+        assertThat(examUserRepository.findUserIdsByExamId(exam1.getId())).isEqualTo(registeredUserIds);
+    }
+
+    /**
+     * Two imports of the same list enroll the same students in the course at the same time. Whoever inserts second hits the unique constraint on user, course and role, which
+     * must not fail the enrollment of the students that are left.
+     */
+    @Test
+    void testAddUsersToCourse_concurrentRequestsEnrollEveryUserOnce() throws Exception {
+        List<User> users = userUtilService.addUsers(TEST_PREFIX + "bulk", 300, 0, 0, 0);
+        Course notEnrolledCourse = courseUtilService.addEmptyCourse();
+        var startTogether = new CyclicBarrier(2);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Callable<Void> enroll = () -> {
+                startTogether.await();
+                userService.addUsersToCourse(users, notEnrolledCourse, CourseRole.STUDENT);
+                return null;
+            };
+            // Both requests must succeed, whichever of them inserts a user first
+            for (Future<Void> result : executor.invokeAll(List.of(enroll, enroll))) {
+                result.get();
+            }
+        }
+
+        assertThat(userCourseRoleTestRepository.findByCourse_IdAndRole(notEnrolledCourse.getId(), CourseRole.STUDENT)).hasSize(users.size());
     }
 
     @Test

@@ -132,6 +132,10 @@ artemis:
             display-name: "Artemis Build Agent 1"
 
     compatible-versions:
+      # The exam attendance checker has its own release numbers. Version 3.2.2 supports the practice exam modes in Artemis 10.9.
+      exam-attendance:
+        min: "3.2.2"
+        recommended: "3.2.2"
       android:
         min: "3.2.1"
         recommended: "3.2.1"

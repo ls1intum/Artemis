@@ -84,7 +84,7 @@ export function clipboardToEditorFragment(html: string): DocumentFragment | unde
         RETURN_DOM_FRAGMENT: true,
     });
     // The composer has no table model. The clipboard's plain text retains its row/cell separators.
-    if (fragment.querySelector('table') || !fragment.textContent?.trim()) return undefined;
+    if (!fragment || fragment.querySelector('table') || !fragment.textContent?.trim()) return undefined;
     fragment.querySelectorAll('br[data-message-placeholder]').forEach((placeholder) => placeholder.remove());
     for (const element of Array.from(fragment.querySelectorAll<HTMLElement>('*')).reverse()) {
         const style = element.style;

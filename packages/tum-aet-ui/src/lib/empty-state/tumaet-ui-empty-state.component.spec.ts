@@ -5,6 +5,7 @@ import { faList } from '@fortawesome/free-solid-svg-icons';
 import { By } from '@angular/platform-browser';
 
 import { TumAetUiEmptyStateComponent } from './tumaet-ui-empty-state.component';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateDocumentationDirective } from './tumaet-ui-empty-state-slot.directive';
 
 describe('TumAetUiEmptyStateComponent', () => {
     let fixture: ComponentFixture<TumAetUiEmptyStateComponent>;
@@ -46,6 +47,14 @@ describe('TumAetUiEmptyStateComponent', () => {
         expect(fixture.nativeElement.querySelector('p')).toBeNull();
     });
 
+    it('supports a description without a title', () => {
+        fixture.componentRef.setInput('title', undefined);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('h2')).toBeNull();
+        expect(fixture.nativeElement.querySelector('p')?.textContent.trim()).toBe('Exercises will be listed here.');
+    });
+
     it('uses the outlined variant by default and supports the other icon variants', () => {
         expect(fixture.nativeElement.getAttribute('data-variant')).toBe('outlined');
 
@@ -61,18 +70,20 @@ describe('TumAetUiEmptyStateComponent', () => {
     it('allows actions and documentation to be omitted', () => {
         expect(fixture.nativeElement.querySelector('button')).toBeNull();
         expect(fixture.nativeElement.querySelector('a')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.tumaet-ui-empty-state-actions')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.tumaet-ui-empty-state-documentation')).toBeNull();
     });
 });
 
 @Component({
     template: `
         <tumaet-ui-empty-state [icon]="icon" title="No content" description="Nothing has been added yet.">
-            <button tumAetUiEmptyStateActions type="button">Add content</button>
-            <button tumAetUiEmptyStateActions type="button">Import content</button>
-            <a tumAetUiEmptyStateDocumentation href="/documentation">Documentation</a>
+            <ng-template tumAetUiEmptyStateActions><button type="button">Add content</button></ng-template>
+            <ng-template tumAetUiEmptyStateActions><button type="button">Import content</button></ng-template>
+            <ng-template tumAetUiEmptyStateDocumentation><a href="/documentation">Documentation</a></ng-template>
         </tumaet-ui-empty-state>
     `,
-    imports: [TumAetUiEmptyStateComponent, FontAwesomeTestingModule],
+    imports: [TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiEmptyStateDocumentationDirective, FontAwesomeTestingModule],
 })
 class EmptyStateHostComponent {
     readonly icon = faList;
@@ -100,21 +111,21 @@ describe('TumAetUiEmptyStateComponent (content projection)', () => {
     template: `
         @if (showView) {
             <tumaet-ui-empty-state [icon]="icon" title="No content">
-                <ng-container tumAetUiEmptyStateActions>
+                <ng-template tumAetUiEmptyStateActions>
                     @if (showActions) {
                         <button type="button">Add content</button>
                         <button type="button">Import content</button>
                     }
-                </ng-container>
-                <ng-container tumAetUiEmptyStateDocumentation>
+                </ng-template>
+                <ng-template tumAetUiEmptyStateDocumentation>
                     @if (showDocumentation) {
                         <a href="/documentation">Documentation</a>
                     }
-                </ng-container>
+                </ng-template>
             </tumaet-ui-empty-state>
         }
     `,
-    imports: [TumAetUiEmptyStateComponent, FontAwesomeTestingModule],
+    imports: [TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiEmptyStateDocumentationDirective, FontAwesomeTestingModule],
     preserveWhitespaces: true,
 })
 class ConditionalEmptyStateHostComponent {

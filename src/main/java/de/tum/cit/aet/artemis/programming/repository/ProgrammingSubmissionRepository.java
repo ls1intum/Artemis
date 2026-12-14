@@ -302,6 +302,9 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @EntityGraph(type = LOAD, attributePaths = { "results", "results.feedbacks", "results.assessor" })
     Optional<ProgrammingSubmission> findWithEagerResultsFeedbacksAssessorById(long submissionId);
 
+    @EntityGraph(type = LOAD, attributePaths = { "results", "results.feedbacks", "results.assessor", "results.assessmentNote" })
+    Optional<ProgrammingSubmission> findWithEagerResultsFeedbacksAssessorAndAssessmentNoteById(long submissionId);
+
     @EntityGraph(type = LOAD, attributePaths = { "buildLogEntries" })
     Optional<ProgrammingSubmission> findWithEagerBuildLogEntriesById(long submissionId);
 
@@ -323,6 +326,18 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @NonNull
     default ProgrammingSubmission findByIdWithResultsFeedbacksAssessor(long submissionId) {
         return getValueElseThrow(findWithEagerResultsFeedbacksAssessorById(submissionId), submissionId);
+    }
+
+    /**
+     * Get the programming submission with the given id from the database. In addition to {@link #findByIdWithResultsFeedbacksAssessor(long)}, the assessment note of every result
+     * is loaded, because the note is lazy and an assessor who reopens a draft has to get it back. Throws an EntityNotFoundException if no submission could be found.
+     *
+     * @param submissionId the id of the submission that should be loaded from the database
+     * @return the programming submission with the given id
+     */
+    @NonNull
+    default ProgrammingSubmission findByIdWithResultsFeedbacksAssessorAndAssessmentNote(long submissionId) {
+        return getValueElseThrow(findWithEagerResultsFeedbacksAssessorAndAssessmentNoteById(submissionId), submissionId);
     }
 
     @NonNull
