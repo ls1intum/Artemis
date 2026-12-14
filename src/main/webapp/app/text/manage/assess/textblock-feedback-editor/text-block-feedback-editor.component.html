@@ -57,6 +57,7 @@
                                         tumAetUiMenuItem
                                         class="w-full py-1!"
                                         [style.background-color]="getInstrColour(instruction)"
+                                        [disabled]="!canChooseInstruction(instruction)"
                                         (triggered)="updateAssessmentWithDropdown(instruction)"
                                     >
                                         <span class="min-w-11 font-bold">{{ instruction.credits }}P</span>

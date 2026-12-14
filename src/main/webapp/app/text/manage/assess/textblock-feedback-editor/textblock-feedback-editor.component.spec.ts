@@ -8,7 +8,8 @@ import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { MockProvider } from 'ng-mocks';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
-import { ChangeDetectorRef } from '@angular/core';
+import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
+import { ChangeDetectorRef, signal } from '@angular/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
@@ -327,6 +328,42 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(component.feedback().gradingInstruction).toEqual(instruction);
         expect(component.feedback().credits).toBe(1);
         expect(component.feedback().correctionStatus).toBeUndefined();
+    });
+
+    it('should not link an instruction from the menu once its usage limit is reached', async () => {
+        const exhausted = { id: 2, credits: 1, usageCount: 1, instructionDescription: 'Used up' } as GradingInstruction;
+        const available = { id: 3, credits: 2, instructionDescription: 'Still free' } as GradingInstruction;
+        // The assessment already applies the exhausted instruction once, elsewhere
+        TestBed.inject(GradingInstructionSelectionService).register({
+            appliedInstructionIds: signal<ReadonlySet<number>>(new Set([2])),
+            appliedInstructionCounts: signal<ReadonlyMap<number, number>>(new Map([[2, 1]])),
+            removableInstructionIds: signal<ReadonlySet<number>>(new Set()),
+            applyInstruction: vi.fn(),
+            unapplyOneInstruction: vi.fn(),
+            unapplyInstruction: vi.fn(),
+        });
+        fixture.componentRef.setInput('criteria', [{ id: 1, title: 'Correctness', structuredGradingInstructions: [exhausted, available] } as GradingCriterion]);
+        fixture.detectChanges();
+        const changeSpy = vi.spyOn(component.feedbackChange, 'emit');
+
+        (compiled.querySelector('[data-testid="feedback-instruction-menu"]') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        await TestbedHarnessEnvironment.documentRootLoader(fixture).getHarness(MenuHarness);
+        const [exhaustedItem, availableItem] = Array.from(document.querySelectorAll<HTMLElement>('tumaet-ui-menu [tumAetUiMenuItem]'));
+        expect(exhaustedItem.getAttribute('aria-disabled')).toBe('true');
+        expect(availableItem.getAttribute('aria-disabled')).not.toBe('true');
+
+        exhaustedItem.click();
+        component.updateAssessmentWithDropdown(exhausted);
+
+        expect(component.feedback().gradingInstruction).toBeUndefined();
+        expect(changeSpy).not.toHaveBeenCalled();
+
+        // A feedback that already carries the instruction keeps it selectable, since relinking it adds no application
+        component.feedback().gradingInstruction = exhausted;
+        reapplyFeedback();
+        component.updateAssessmentWithDropdown(exhausted);
+        expect(changeSpy).toHaveBeenCalledOnce();
     });
 
     it('should colour a grading instruction by its credits', () => {

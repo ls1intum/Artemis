@@ -127,14 +127,20 @@ export class TextBlockFeedbackEditorComponent {
         }
     }
 
+    /** Whether the menu offers the instruction: once its usage limit is reached, it can only stay linked where it already is. */
+    protected canChooseInstruction(instruction: GradingInstruction): boolean {
+        return this.structuredGradingCriterionService.canLinkInstruction(this.feedback(), instruction);
+    }
+
     /**
-     * Connects the feedback with the structured grading instruction that was chosen in the menu.
+     * Connects the feedback with the structured grading instruction that was chosen in the menu, within the instruction's usage limit.
      * @param instruction the chosen grading instruction
      */
     updateAssessmentWithDropdown(instruction: GradingInstruction): void {
         const feedbackValue = this.feedback();
-        feedbackValue.gradingInstruction = instruction;
-        feedbackValue.credits = instruction.credits;
+        if (!this.structuredGradingCriterionService.linkInstruction(feedbackValue, instruction)) {
+            return;
+        }
 
         // Reset the feedback correction status upon setting grading instruction in order to hide it.
         feedbackValue.correctionStatus = undefined;

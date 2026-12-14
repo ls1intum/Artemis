@@ -52,7 +52,7 @@ export class StructuredGradingCriterionService {
             return false;
         }
         // The criterion title only travels with the drag for Apollon and is never stored with the feedback.
-        return this.applyInstructionToFeedback(feedback, withoutCriterionTitle(instruction));
+        return this.linkInstruction(feedback, withoutCriterionTitle(instruction));
     }
 
     /**
@@ -61,12 +61,20 @@ export class StructuredGradingCriterionService {
      */
     applyArmedInstructionToFeedback(feedback: Feedback): boolean {
         const instruction = this.selectionService.consumeArmedInstruction();
-        return !!instruction && this.applyInstructionToFeedback(feedback, instruction);
+        return !!instruction && this.linkInstruction(feedback, instruction);
     }
 
-    /** Every way of linking an instruction ends here, so the usage limit applies to all of them. Relinking the same instruction adds no application. */
-    private applyInstructionToFeedback(feedback: Feedback, instruction: GradingInstruction): boolean {
-        if (feedback.gradingInstruction?.id !== instruction.id && !this.selectionService.canApplyInstruction(instruction)) {
+    /** Whether the instruction can be linked to the feedback: it is linked there already, or its usage limit allows another application. */
+    canLinkInstruction(feedback: Feedback, instruction: GradingInstruction): boolean {
+        return feedback.gradingInstruction?.id === instruction.id || this.selectionService.canApplyInstruction(instruction);
+    }
+
+    /**
+     * Every way of linking an instruction ends here, so the usage limit applies to all of them. Relinking the same instruction adds no application.
+     * @returns whether the instruction was linked; false for an exhausted usage limit
+     */
+    linkInstruction(feedback: Feedback, instruction: GradingInstruction): boolean {
+        if (!this.canLinkInstruction(feedback, instruction)) {
             return false;
         }
         feedback.gradingInstruction = instruction;
