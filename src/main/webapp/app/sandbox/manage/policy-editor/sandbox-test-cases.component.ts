@@ -54,7 +54,7 @@ const PREFIX = 'artemisApp.sandbox.editor.tests';
 @Component({
     selector: 'jhi-sandbox-test-cases',
     templateUrl: './sandbox-test-cases.component.html',
-    styleUrl: './sandbox-policy-editor.scss',
+    styleUrl: './sandbox-policy-editor.css',
     imports: [
         NgTemplateOutlet,
         TumAetUiButtonDirective,

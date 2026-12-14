@@ -35,7 +35,7 @@ const PREFIX = 'artemisApp.sandbox.editor.policy';
 @Component({
     selector: 'jhi-sandbox-policy-panel',
     templateUrl: './sandbox-policy-panel.component.html',
-    styleUrl: './sandbox-policy-editor.scss',
+    styleUrl: './sandbox-policy-editor.css',
     imports: [
         FormsModule,
         TumAetUiPanelComponent,
