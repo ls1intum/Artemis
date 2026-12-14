@@ -202,6 +202,7 @@ public class ProgrammingExerciseParticipationResource {
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.ofForStudent(participation.getProgrammingExercise(),
                 programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(participation.getProgrammingExercise().getId()));
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
+        response = withExerciseContentForRequester(participation, response);
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
@@ -241,6 +242,7 @@ public class ProgrammingExerciseParticipationResource {
                 .map(submission -> ProgrammingSubmissionWithResultsDTO.of(submission, hideResults ? List.of() : mapResults(submission.getResults()))).toList();
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.of(participation.getProgrammingExercise());
         var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
+        response = withExerciseContentForRequester(participation, response);
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
@@ -323,8 +325,12 @@ public class ProgrammingExerciseParticipationResource {
         result.ifPresent(value -> resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, List.of(value)));
 
         boolean hideParticipant = participation instanceof ProgrammingExerciseStudentParticipation studentParticipation && !canSeeParticipantInformation(studentParticipation);
+        boolean teachesExercise = authCheckService.isAtLeastTeachingAssistantForExercise(participation.getExercise());
         return result.map(value -> {
             var response = ProgrammingParticipationLatestResultDTO.of(value);
+            if (!teachesExercise) {
+                response = response.withoutStaffContentOfExercise();
+            }
             return ResponseEntity.ok(hideParticipant ? response.withoutParticipantInformation() : response);
         }).orElseGet(() -> ResponseEntity.ok(null));
     }
@@ -776,6 +782,13 @@ public class ProgrammingExerciseParticipationResource {
                 && !authCheckService.isAtLeastEditorForExercise(studentParticipation.getExercise())) {
             throw new AccessForbiddenException("Direct repository access is unavailable during anonymous assessment. Use the assessment dashboard.");
         }
+    }
+
+    /** Only the teaching staff of the exercise receives its staff content, such as the grading instructions. */
+    private ProgrammingExerciseStudentParticipationDTO withExerciseContentForRequester(ProgrammingExerciseStudentParticipation participation,
+            ProgrammingExerciseStudentParticipationDTO response) {
+        ProgrammingExercise exercise = participation.getProgrammingExercise();
+        return exercise != null && authCheckService.isAtLeastTeachingAssistantForExercise(exercise) ? response : response.withoutStaffContentOfExercise();
     }
 
     private boolean canSeeParticipantInformation(ProgrammingExerciseStudentParticipation participation) {

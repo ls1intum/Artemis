@@ -549,7 +549,7 @@ describe('FeedbackComponent', () => {
 
         comp.ngOnInit();
 
-        const feedbackItem = (comp.feedbackItemNodes()?.[0] as FeedbackGroup).members[0];
+        const feedbackItem = (comp.feedbackItemNodes()![0] as FeedbackGroup).members[0];
         expect(feedbackItem.codeReference).toEqual({ filePath: 'src/main/java/Example.java', line: 2 });
         expect(comp.isLoading()).toBe(false);
         expect(comp.loadingFailed()).toBe(false);

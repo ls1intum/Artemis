@@ -692,6 +692,13 @@ public class LocalVCServletService {
      */
     public Optional<ProgrammingExerciseParticipation> authorizeUser(String repositoryTypeOrUserName, User user, ProgrammingExercise exercise,
             RepositoryActionType repositoryActionType, LocalVCRepositoryUri localVCRepositoryUri, boolean usingSSH) throws LocalVCForbiddenException {
+        // The same rule as over HTTPS, where it is checked right after the authentication
+        try {
+            repositoryAccessService.checkHasAccessToOfflineIDEElseThrow(exercise, user);
+        }
+        catch (AccessForbiddenException e) {
+            throw new LocalVCForbiddenException(e);
+        }
         return authorizeUser(repositoryTypeOrUserName, user, GitRepositoryAccessDTO.of(exercise), repositoryActionType, localVCRepositoryUri, usingSSH,
                 participationResolver(repositoryTypeOrUserName, localVCRepositoryUri, exercise.getId()));
     }

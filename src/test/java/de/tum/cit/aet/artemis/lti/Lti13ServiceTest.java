@@ -32,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
@@ -57,7 +58,9 @@ import de.tum.cit.aet.artemis.account.security.ArtemisAuthenticationProvider;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
+import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.repository.ResultGradeRepository;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -70,6 +73,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.lecture.api.LectureRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lti.config.Lti13TokenRetriever;
@@ -115,6 +119,9 @@ class Lti13ServiceTest {
     private ResultGradeRepository resultGradeRepository;
 
     @Mock
+    private ExerciseDateService exerciseDateService;
+
+    @Mock
     private OnlineCourseConfigurationService onlineCourseConfigurationService;
 
     @Mock
@@ -151,7 +158,7 @@ class Lti13ServiceTest {
         server = MockRestServiceServer.bindTo(restClientBuilder).build();
         lti13Service = new Lti13Service(userRepository, exerciseRepository, Optional.of(lectureRepositoryApi), courseRepository, launchRepository, ltiService,
                 resultGradeRepository, tokenRetriever, onlineCourseConfigurationService, restClientBuilder.build(), artemisAuthenticationProvider,
-                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService);
+                ltiPlatformConfigurationRepository, onlineCourseConfigurationRepository, programmingFeedbackSynthesizerService, exerciseDateService);
         clientRegistrationId = "clientId";
         onlineCourseConfiguration = new OnlineCourseConfiguration();
         onlineCourseConfiguration.setUserPrefix("prefix");
@@ -654,26 +661,40 @@ class Lti13ServiceTest {
         server.verify();
     }
 
-    @Test
-    void onNewResult() throws JacksonException {
+    @ParameterizedTest
+    // feedback of tests shown after the due date hidden in the views | assessment type | assessment due date passed | comment
+    // the feedback of the assessor is part of the comment also before the assessment due date, since the comment is not sent again at that date
+    @CsvSource(delimiter = '|', value = { "true|AUTOMATIC|true|Good job. Not so good", "false|AUTOMATIC|true|Good job. Not so good. Shown after the due date",
+            "true|SEMI_AUTOMATIC|true|Good job. Not so good", "false|SEMI_AUTOMATIC|true|Good job. Not so good. Shown after the due date",
+            "true|SEMI_AUTOMATIC|false|Good job. Not so good", "false|SEMI_AUTOMATIC|false|Good job. Not so good. Shown after the due date",
+            "false|AUTOMATIC|false|Good job. Not so good. Shown after the due date" })
+    void onNewResult(boolean afterDueDateFeedbackHidden, AssessmentType assessmentType, boolean assessmentDueDatePassed, String expectedComment) throws JacksonException {
         Result result = new Result();
         double scoreGiven = 60D;
         result.setScore(scoreGiven);
+        result.setAssessmentType(assessmentType);
 
-        Feedback feedback1 = new Feedback();
-        Feedback feedback2 = new Feedback();
+        Feedback feedback1 = new Feedback().type(FeedbackType.AUTOMATIC);
+        Feedback feedback2 = new Feedback().type(FeedbackType.MANUAL);
         feedback1.setDetailText("Good job");
         feedback2.setDetailText("Not so good");
 
         result.addFeedback(feedback1);
         result.addFeedback(feedback2);
+        // feedback that the learner cannot read in Artemis is not part of the comment
+        result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Never shown").visibility(Visibility.NEVER));
+        result.addFeedback(new Feedback().type(FeedbackType.AUTOMATIC).detailText("Shown after the due date").visibility(Visibility.AFTER_DUE_DATE));
 
         State state = getValidStateForNewResult(result);
 
         LtiResourceLaunch launch = state.ltiResourceLaunch;
         User user = state.user();
         Exercise exercise = state.exercise();
+        // the views decide when the feedback of tests shown after the due date becomes visible
+        exercise.setDueDate(ZonedDateTime.now().minusDays(1));
+        exercise.setAssessmentDueDate(ZonedDateTime.now().plusDays(assessmentDueDatePassed ? -1 : 1));
         StudentParticipation participation = state.participation();
+        doReturn(afterDueDateFeedbackHidden).when(exerciseDateService).isAfterDueDateFeedbackHidden(participation, assessmentType);
         Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
         course.setOnlineCourse(true);
         ClientRegistration clientRegistration = state.clientRegistration();
@@ -710,7 +731,7 @@ class Lti13ServiceTest {
         assertThat(body.get("activityProgress").asString()).as("Parameter missing in score publish request: activityProgress").isNotNull();
         assertThat(body.get("gradingProgress").asString()).as("Parameter missing in score publish request: gradingProgress").isNotNull();
 
-        assertThat(body.get("comment").asString()).as("Invalid parameter in score publish request: comment").isEqualTo("Good job. Not so good");
+        assertThat(body.get("comment").asString()).as("Invalid parameter in score publish request: comment").isEqualTo(expectedComment);
         assertThat(body.get("scoreGiven").asDouble()).as("Invalid parameter in score publish request: scoreGiven").isEqualTo(scoreGiven);
         assertThat(body.get("scoreMaximum").asDouble()).as("Invalid parameter in score publish request: scoreMaximum").isEqualTo(100d);
 
