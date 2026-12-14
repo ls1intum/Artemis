@@ -4,7 +4,7 @@ import { StarRatingComponent } from 'app/assessment/manage/rating/star-rating/st
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { AccountService } from 'app/core/auth/account.service';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 
 @Component({
@@ -20,6 +20,7 @@ export class RatingComponent {
     public readonly rating = signal<number>(undefined!);
     public readonly disableRating = signal(false);
     private previousResultId?: number;
+    private ratingRequest?: Subscription;
 
     readonly result = input<Result>();
     participation = input.required<StudentParticipation>();
@@ -48,6 +49,10 @@ export class RatingComponent {
     }
 
     loadRating() {
+        // The rating belongs to one result: a response still pending for the previous one must not overwrite the next, whose
+        // first click would then update a rating that does not exist instead of creating it.
+        this.ratingRequest?.unsubscribe();
+        this.rating.set(undefined!);
         const result = this.result();
         const participation = this.participation();
         if (!result?.id || !participation) {
@@ -56,7 +61,7 @@ export class RatingComponent {
         if (!(this.isOwnerOfParticipation() ?? this.accountService.isOwnerOfParticipation(participation))) {
             return;
         }
-        this.ratingApi.getRatingForResult(result.id).subscribe((rating) => {
+        this.ratingRequest = this.ratingApi.getRatingForResult(result.id).subscribe((rating) => {
             this.rating.set(rating ?? 0);
         });
     }

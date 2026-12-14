@@ -129,6 +129,28 @@ describe('RatingComponent', () => {
         expect(ratingComponent.rating()).toBe(2);
     });
 
+    it('should ignore the pending rating of a replaced result and show the rating of the new one', () => {
+        ratingComponentFixture.detectChanges();
+        const pendingRequest = http.expectOne(ratingUrl(89));
+
+        ratingComponentFixture.componentRef.setInput('result', { id: 90 } as Result);
+        ratingComponentFixture.detectChanges();
+        expect(pendingRequest.cancelled).toBe(true);
+        http.expectOne(ratingUrl(90)).flush(0);
+
+        expect(ratingComponent.rating()).toBe(0);
+    });
+
+    it('should not keep the rating of a previous result when the new one cannot be rated', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(4);
+
+        ratingComponentFixture.componentRef.setInput('result', undefined);
+        ratingComponentFixture.detectChanges();
+
+        expect(ratingComponent.rating()).toBeUndefined();
+    });
+
     it('should not call loadRating if result ID remains the same', () => {
         ratingComponentFixture.componentRef.setInput('result', { id: 90 } as Result);
         ratingComponentFixture.detectChanges();

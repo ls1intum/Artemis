@@ -1,5 +1,5 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { Component, ElementRef, Injector, OnInit, afterNextRender, inject, input, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, OnInit, afterNextRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Exercise, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Complaint, ComplaintType } from 'app/assessment/shared/entities/complaint.model';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
@@ -67,7 +67,29 @@ export class ComplaintsStudentViewComponent implements OnInit {
 
     faInfoCircle = faInfoCircle;
 
+    /** The result the state above was computed for, by id; undefined until the first initialization. */
+    private initializedResult?: { id?: number };
+
+    constructor() {
+        // A host may replace the result while this view stays mounted, as when a newer assessment arrives over the websocket.
+        // The complaint state belongs to the result, so it is computed again for the new one.
+        effect(() => {
+            const resultId = this.result()?.id;
+            untracked(() => {
+                if (this.initializedResult && this.initializedResult.id !== resultId) {
+                    this.complaint.set(undefined);
+                    this.formComplaintType.set(undefined);
+                    this.showSection.set(false);
+                    this.timeOfFeedbackRequestValid.set(false);
+                    this.timeOfComplaintValid.set(false);
+                    this.ngOnInit();
+                }
+            });
+        });
+    }
+
     ngOnInit(): void {
+        this.initializedResult = { id: this.result()?.id };
         this.course.set(getCourseFromExercise(this.exercise()));
         this.isExamMode.set(this.exam() != undefined);
         const participation = this.participation();
