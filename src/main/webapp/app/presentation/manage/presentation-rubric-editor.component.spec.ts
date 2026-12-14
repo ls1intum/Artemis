@@ -4,8 +4,11 @@ import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AlertService } from 'app/foundation/service/alert.service';
+import * as downloadUtil from 'app/foundation/util/download.util';
 import { PresentationRubricEditorComponent } from 'app/presentation/manage/presentation-rubric-editor.component';
 import { RubricForm, createRubricForm } from 'app/presentation/manage/presentation-rubric-form';
+import { readRubricTemplate, writeRubricTemplate } from 'app/presentation/manage/presentation-rubric-template';
 import { PresentationRubricScale } from 'app/presentation/shared/entities/presentation-assessment.model';
 import { provideArtemisTumAetUiTranslator } from 'app/shared-ui/tum-aet-ui-integration/artemis-tumaet-ui-translator';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -56,6 +59,7 @@ describe('PresentationRubricEditorComponent', () => {
     it('should offer to add the first criterion of an empty rubric, which takes the whole weight', () => {
         const form = render(createRubricForm());
         expect(query('rubric-empty')).not.toBeNull();
+        expect(query('rubric-export-template')!.querySelector('button')!.disabled).toBe(true);
 
         click('rubric-add-first-criterion');
 
@@ -231,6 +235,67 @@ describe('PresentationRubricEditorComponent', () => {
         expect(query('rubric-locked-hint')).not.toBeNull();
         expect(query('rubric-add-criterion')).toBeNull();
         expect(query('rubric-remove-criterion-0')).toBeNull();
+        expect(query('rubric-import-template')).toBeNull();
         expect(form.at(0).controls.scale.disabled).toBe(true);
+    });
+
+    describe('templates', () => {
+        /** Chooses the file in the hidden file input and waits until it is read. */
+        async function chooseTemplate(content: string): Promise<void> {
+            const input = query('rubric-template-file') as HTMLInputElement;
+            Object.defineProperty(input, 'files', { value: [new File([content], 'rubric-template.json', { type: 'application/json' })], configurable: true });
+            input.dispatchEvent(new Event('change'));
+            await fixture.whenStable();
+            fixture.detectChanges();
+        }
+
+        it('should download the criteria as shown as a template', async () => {
+            const downloadSpy = vi.spyOn(downloadUtil, 'downloadFile').mockImplementation(() => {});
+            render(createRubricForm([rubricCriterion('Content', 100, PresentationRubricScale.FIVE_POINT, { id: 1, texts: true })]));
+
+            click('rubric-export-template');
+
+            const [blob, filename] = downloadSpy.mock.calls[0];
+            expect(filename).toBe('rubric-template.json');
+            expect(readRubricTemplate(await blob.text())).toEqual([rubricCriterion('Content', 100, PresentationRubricScale.FIVE_POINT, { texts: true })]);
+        });
+
+        it('should import a template into an empty rubric at once', async () => {
+            const form = render(createRubricForm());
+
+            await chooseTemplate(writeRubricTemplate([rubricCriterion('Content', 60), rubricCriterion('Delivery', 40, PresentationRubricScale.THREE_POINT)]));
+
+            expect(confirmation()).toBeUndefined();
+            expect(form.getRawValue().map((criterion) => [criterion.name, criterion.weight, criterion.scale])).toEqual([
+                ['Content', 60, PresentationRubricScale.FIVE_POINT],
+                ['Delivery', 40, PresentationRubricScale.THREE_POINT],
+            ]);
+            expect(form.dirty).toBe(true);
+            expect(query('rubric-criterion-1')).not.toBeNull();
+        });
+
+        it('should replace existing criteria only once confirmed', async () => {
+            const form = render(createRubricForm([rubricCriterion('Old', 100, PresentationRubricScale.FIVE_POINT, { id: 1 })]));
+
+            await chooseTemplate(writeRubricTemplate([rubricCriterion('New', 100)]));
+            expect(form.at(0).controls.name.value).toBe('Old');
+
+            confirmation()!.accept();
+
+            expect(form.length).toBe(1);
+            expect(form.at(0).controls.name.value).toBe('New');
+            expect(form.at(0).controls.id.value).toBeUndefined();
+        });
+
+        it('should keep the criteria and report a file that is no template', async () => {
+            const errorSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+            const form = render(createRubricForm([rubricCriterion('Content', 100)]));
+
+            await chooseTemplate('{}');
+
+            expect(errorSpy).toHaveBeenCalledWith('artemisApp.presentationAssessment.rubric.template.invalid');
+            expect(confirmation()).toBeUndefined();
+            expect(form.at(0).controls.name.value).toBe('Content');
+        });
     });
 });

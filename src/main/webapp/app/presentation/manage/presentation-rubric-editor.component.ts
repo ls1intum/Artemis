@@ -7,6 +7,8 @@ import { merge, startWith, switchMap } from 'rxjs';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
 import { faChevronUp } from '@fortawesome/free-solid-svg-icons/faChevronUp';
+import { faFileExport } from '@fortawesome/free-solid-svg-icons/faFileExport';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faTableCellsLarge } from '@fortawesome/free-solid-svg-icons/faTableCellsLarge';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
@@ -21,10 +23,13 @@ import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { PresentationRubricScale } from 'app/presentation/shared/entities/presentation-assessment.model';
+import { AlertService } from 'app/foundation/service/alert.service';
+import { downloadFile } from 'app/foundation/util/download.util';
+import { PresentationRubricCriterion, PresentationRubricScale } from 'app/presentation/shared/entities/presentation-assessment.model';
 import { MAX_DESCRIPTION_LENGTH, MAX_RUBRIC_CRITERIA, RUBRIC_WEIGHT_SUM, rubricLevelCount, rubricLevelKey } from 'app/presentation/shared/presentation-rubric.util';
 import { levelPositionsHighestFirst } from 'app/presentation/shared/presentation.util';
-import { RubricCriterionForm, RubricForm, createCriterionForm, createLevelForms, rubricTotalWeight } from 'app/presentation/manage/presentation-rubric-form';
+import { RubricCriterionForm, RubricForm, createCriterionForm, createLevelForms, readRubricForm, rubricTotalWeight } from 'app/presentation/manage/presentation-rubric-form';
+import { MAX_TEMPLATE_FILE_SIZE, readRubricTemplate, writeRubricTemplate } from 'app/presentation/manage/presentation-rubric-template';
 import { PresentationLabelDirective } from 'app/presentation/manage/presentation-label.directive';
 
 @Component({
@@ -50,6 +55,7 @@ import { PresentationLabelDirective } from 'app/presentation/manage/presentation
     ],
 })
 export class PresentationRubricEditorComponent {
+    private readonly alertService = inject(AlertService);
     private readonly confirmationService = inject(TumAetUiConfirmationService);
     private readonly translateService = inject(TranslateService);
     private readonly translationChanges = toSignal(merge(this.translateService.onLangChange, this.translateService.onTranslationChange));
@@ -63,6 +69,8 @@ export class PresentationRubricEditorComponent {
 
     protected readonly faChevronDown = faChevronDown;
     protected readonly faChevronUp = faChevronUp;
+    protected readonly faFileExport = faFileExport;
+    protected readonly faFileImport = faFileImport;
     protected readonly faPlus = faPlus;
     protected readonly faTableCellsLarge = faTableCellsLarge;
     protected readonly faTrash = faTrash;
@@ -171,5 +179,50 @@ export class PresentationRubricEditorComponent {
             accept: replaceLevels,
             reject: () => previousScale && criterion.controls.scale.setValue(previousScale),
         });
+    }
+
+    /** Downloads the criteria as shown, including unsaved changes, as a template for other rubrics. */
+    protected exportTemplate(): void {
+        const template = writeRubricTemplate(readRubricForm(this.form()));
+        downloadFile(new Blob([template], { type: 'application/json' }), 'rubric-template.json');
+    }
+
+    /** Replaces the criteria with those of the chosen template; existing criteria are replaced only after a confirmation. */
+    protected async importTemplate(event: Event): Promise<void> {
+        const input = event.target as HTMLInputElement;
+        const file = input.files?.[0];
+        // Clearing the input lets the same file be chosen again after a rejected import
+        input.value = '';
+        if (!file) {
+            return;
+        }
+        const criteria = file.size <= MAX_TEMPLATE_FILE_SIZE ? readRubricTemplate(await file.text()) : undefined;
+        if (!criteria) {
+            this.alertService.error('artemisApp.presentationAssessment.rubric.template.invalid');
+            return;
+        }
+        const replaceCriteria = () => this.replaceCriteria(criteria);
+        if (this.form().length === 0) {
+            replaceCriteria();
+            return;
+        }
+        this.confirmationService.confirm({
+            header: this.translateService.instant('artemisApp.presentationAssessment.rubric.template.replace.header'),
+            message: this.translateService.instant('artemisApp.presentationAssessment.rubric.template.replace.message'),
+            acceptLabel: this.translateService.instant('artemisApp.presentationAssessment.rubric.template.replace.confirm'),
+            rejectLabel: this.translateService.instant('entity.action.cancel'),
+            acceptSeverity: 'danger',
+            accept: replaceCriteria,
+        });
+    }
+
+    private replaceCriteria(criteria: PresentationRubricCriterion[]): void {
+        const form = this.form();
+        form.clear();
+        for (const criterion of criteria) {
+            form.push(createCriterionForm(criterion));
+        }
+        form.markAsDirty();
+        form.markAllAsTouched();
     }
 }

@@ -180,6 +180,16 @@
                 "maxCriteriaReached": "A rubric can have at most {{ max }} criteria.",
                 "totalWeight": "Total weight",
                 "lockedHint": "Some presentations have already been assessed. Criteria can no longer be added or removed, and their scale is fixed.",
+                "template": {
+                    "import": "Import template",
+                    "export": "Export as template",
+                    "invalid": "The file is not a valid rubric template.",
+                    "replace": {
+                        "header": "Replace the criteria?",
+                        "message": "Importing the template replaces all current criteria and their scales.",
+                        "confirm": "Replace criteria"
+                    }
+                },
                 "scaleChange": {
                     "header": "Change scale",
                     "message": "Changing the scale discards the level descriptions of this criterion.",
