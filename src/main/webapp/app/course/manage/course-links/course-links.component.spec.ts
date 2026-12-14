@@ -362,6 +362,52 @@ describe('CourseLinksComponent', () => {
         expect(alertService.success).not.toHaveBeenCalled();
     });
 
+    it('should not let a read of the links that was overtaken by a later save restore the earlier links', () => {
+        const firstSave = new Subject<{ seriesId: number; previousCourseId: number }>();
+        const removal = new Subject<Record<string, never>>();
+        linksService.setPreviousCourse.mockReturnValueOnce(firstSave).mockReturnValueOnce(removal);
+        createComponent();
+        component['selected'].set(8);
+        component['save']();
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('courseId', 5);
+        fixture.detectChanges();
+        // the answer of the first save starts a read of the links, whose answer is delayed
+        const delayedRead = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.getLinks.mockReturnValueOnce(delayedRead);
+        firstSave.next({ seriesId: 2, previousCourseId: 8 });
+        component['removeFromSeries']();
+        removal.next({});
+        expect(component['links']()).toEqual({});
+
+        delayedRead.next({ seriesId: 2, previousCourseId: 8 });
+
+        // the removal stays visible
+        expect(component['links']()).toEqual({});
+        expect(component['selected']()).toBeNull();
+    });
+
+    it('should show a read of the links when no save started or was answered since', () => {
+        const firstSave = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.setPreviousCourse.mockReturnValue(firstSave);
+        createComponent();
+        component['selected'].set(8);
+        component['save']();
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('courseId', 5);
+        fixture.detectChanges();
+        const delayedRead = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.getLinks.mockReturnValueOnce(delayedRead);
+        firstSave.next({ seriesId: 2, previousCourseId: 8 });
+
+        delayedRead.next({ seriesId: 2, previousCourseId: 8 });
+
+        expect(component['links']()).toEqual({ seriesId: 2, previousCourseId: 8 });
+        expect(component['selected']()).toBe(8);
+    });
+
     it('should not read the links again when the answer of a save arrives while another course is shown', () => {
         const firstSave = new Subject<{ seriesId: number; previousCourseId: number }>();
         linksService.setPreviousCourse.mockReturnValue(firstSave);
