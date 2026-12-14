@@ -122,6 +122,11 @@ public final class HealthDetails {
                 authorityEnd = Math.min(authorityEnd, index);
             }
         }
+        if (authorityEnd < trimmed.length() && trimmed.charAt(authorityEnd) != '/' && trimmed.indexOf('@', authorityEnd) >= 0) {
+            // An '@' after a '?' or '#' that follows the host is either part of a parameter value ("?token=a@b") or the end of a user info whose password contains
+            // an unencoded '?' ("user:pa?ss@host"). Which one cannot be told, and guessing would show a part of the password.
+            return null;
+        }
         int userInfoEnd = trimmed.lastIndexOf('@', authorityEnd - 1);
         if (userInfoEnd >= authorityStart && trimmed.substring(authorityStart, userInfoEnd).indexOf(';') >= 0) {
             // A ';' before the '@' is either part of the password or the start of the parameters of SQL Server with a password that contains an '@'. Which one cannot be told.

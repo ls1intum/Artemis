@@ -56,7 +56,7 @@ class HealthDetailsTest {
             user:secret@smtp.example.org:587 | smtp.example.org:587
             smtp.example.org:587 | smtp.example.org:587
             http://localhost:8080 | http://localhost:8080
-            https://host?token=prefix@suffix | https://host
+            https://host?token=abc | https://host
             https://host/api?token=a@b#c | https://host/api
             """)
     void anAddressIsShownWithoutCredentialsAndParameters(String configured, String shown) {
@@ -65,7 +65,7 @@ class HealthDetailsTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "jdbc:oracle:thin:scott/tiger@//db.example.org:1521/artemis", "https://host/path@somewhere", "?token=abc", "https://user:pa;ss@host/api",
-            "jdbc:sqlserver://h:1433;databaseName=db;password=p@ss" })
+            "https://host?token=prefix@suffix", "https://user:pa?ss@host/api", "https://user:pa#ss@host/api", "jdbc:sqlserver://h:1433;databaseName=db;password=p@ss" })
     void anAddressWithASecretThatIsNotRecognizedIsNotShownAtAll(String configured) {
         assertThat(HealthDetails.displayUrl(configured)).isNull();
     }
