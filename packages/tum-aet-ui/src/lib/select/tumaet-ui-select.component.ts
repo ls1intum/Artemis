@@ -72,6 +72,14 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     readonly filter = input(false, { transform: booleanAttribute });
 
     /**
+     * The text of the search field, trimmed, whenever it changes, and an empty string when the panel closes with text in the search field
+     * (a panel that closes with an empty search field emits nothing, since the consumer has no search to reset). For option sets too long to
+     * hand over at once: the consumer searches on its server and replaces `options`, while the filter keeps narrowing what it was given.
+     * Every keystroke emits, so debounce the server search.
+     */
+    readonly filterTextChange = output<string>();
+
+    /**
      * Comma-separated property names searched by the filter, for object options whose match should not be
      * limited to the visible label — `"name,login"`, say. Defaults to the label alone.
      */
@@ -306,9 +314,13 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
         this.overlayRef?.dispose();
         this.overlayRef = undefined;
         this.isOpen.set(false);
-        this.filterText.set('');
-        this.resetTypeahead();
+        // A form that updates on blur commits the selection only now, so a consumer that answers the search reset sees the selected value.
         this.onTouchedCallback();
+        if (this.filterText() !== '') {
+            this.filterText.set('');
+            this.filterTextChange.emit('');
+        }
+        this.resetTypeahead();
         if (restoreFocus && !this.isDisabled()) {
             this.trigger().nativeElement.focus();
         }
@@ -415,7 +427,9 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     }
 
     protected onFilterInput(event: Event): void {
-        this.filterText.set((event.target as HTMLInputElement).value);
+        const text = (event.target as HTMLInputElement).value;
+        this.filterText.set(text);
+        this.filterTextChange.emit(text.trim());
         // The previous active option may have been filtered away, so start again at the first option of what is left that can be chosen; -1 if none can be chosen.
         this.keyManager.setActiveItem(this.visibleOptions().findIndex((option) => !this.isOptionDisabled(option)));
     }
@@ -483,6 +497,7 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
         }
         return `${base} ${size} ${state}`;
     }
+
     protected isOptionDisabled(option: unknown): boolean {
         const key = this.optionDisabled();
         return !!(key && option !== null && typeof option === 'object' && (option as Record<string, unknown>)[key]);

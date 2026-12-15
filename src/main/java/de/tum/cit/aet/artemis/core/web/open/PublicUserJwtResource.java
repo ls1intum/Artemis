@@ -23,6 +23,7 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AccountStatusException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.ProviderNotFoundException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -44,6 +45,7 @@ import de.tum.cit.aet.artemis.account.service.OIDCExchangeCodeService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.dto.vm.LoginVM;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.security.allowedTools.ToolTokenType;
@@ -104,8 +106,8 @@ public class PublicUserJwtResource {
      *         of them, so that the response does not say which check refused. A malformed request still answers 400 and an
      *         exhausted rate limit 429, both before the credentials are looked at. The rate limit also holds for one login name: once it has had
      *         {@link RateLimitType#FAILED_LOGIN} wrong passwords in a minute, further logins for it are answered with 429 until the budget refills, whatever the
-     *         client address. A system problem behind
-     *         authentication (an unreachable directory, for instance) stays a 500.
+     *         client address. When the credentials cannot be checked,
+     *         for instance because the LDAP directory is not reachable, the answer is 503 (service unavailable).
      */
     @PostMapping("authenticate")
     @EnforceNothing
@@ -158,13 +160,19 @@ public class PublicUserJwtResource {
             //
             // AuthenticationServiceException is deliberately not caught here: by its contract it means the request could not
             // be processed - a directory that is unreachable, a repository that failed - and answering that with 401 would
-            // hide an outage behind "wrong credentials". It stays a 500, which is what it is.
+            // hide an outage behind "wrong credentials". It is answered as an unavailable service below.
             log.warn("Login for user {} was refused ({}): {}", loginVM.getUsername(), ex.getClass().getSimpleName(), ex.getMessage());
             // An unknown login ends here as ProviderNotFoundException and keeps the reserved token, so that trying names is throttled like trying passwords
             if (!(ex instanceof ProviderNotFoundException)) {
                 rateLimitService.refundBudget(failedLoginKey, RateLimitType.FAILED_LOGIN);
             }
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        catch (AuthenticationServiceException ex) {
+            // The credentials could not be checked, for example because the LDAP directory is not available. The provider has logged the cause, and the user
+            // is told to try again later instead of getting an error of the server. It is no failed login, so the reserved token is given back.
+            rateLimitService.refundBudget(failedLoginKey, RateLimitType.FAILED_LOGIN);
+            throw new ServiceUnavailableException("The credentials could not be checked, please try again later");
         }
         catch (RuntimeException ex) {
             // The login failed for a reason that is not about the credentials, so it does not count against the budget. A reservation that the successful
