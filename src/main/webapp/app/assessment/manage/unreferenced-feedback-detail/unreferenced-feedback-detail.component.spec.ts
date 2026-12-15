@@ -30,6 +30,7 @@ describe('Unreferenced Feedback Detail Component', () => {
             .then(() => {
                 fixture = TestBed.createComponent(UnreferencedFeedbackDetailComponent);
                 comp = fixture.componentInstance;
+                fixture.componentRef.setInput('readOnly', false);
                 feedbackService = TestBed.inject(FeedbackService);
                 sgiService = TestBed.inject(StructuredGradingCriterionService);
             });
@@ -51,7 +52,7 @@ describe('Unreferenced Feedback Detail Component', () => {
         fixture.detectChanges();
         const emitSpy = vi.spyOn(comp.onFeedbackChange, 'emit');
 
-        fixture.debugElement.query((element) => element.name === 'jhi-unified-feedback').componentInstance.removeGradingInstructionLink();
+        fixture.debugElement.query((element) => element.name === 'jhi-grading-instruction-link-icon').componentInstance.removeLink();
 
         expect(feedback.gradingInstruction).toBeUndefined();
         expect(emitSpy).toHaveBeenCalledExactlyOnceWith(feedback);
@@ -102,6 +103,7 @@ describe('Unreferenced Feedback Detail Component', () => {
         const serviceSpy = vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((currentFeedback) => {
             currentFeedback.gradingInstruction = instruction;
             currentFeedback.credits = instruction.credits;
+            return true;
         });
 
         // Spy on the component's output to verify it emits the change
@@ -123,7 +125,7 @@ describe('Unreferenced Feedback Detail Component', () => {
         fixture.componentRef.setInput('readOnly', false);
         fixture.detectChanges();
         const card = fixture.debugElement.query((element) => element.name === 'jhi-unified-feedback');
-        card.componentInstance.removeGradingInstructionLink();
+        card.query((element) => element.name === 'jhi-grading-instruction-link-icon').componentInstance.removeLink();
         fixture.detectChanges();
         expect(card.nativeElement.querySelector('[data-testid="linked-criterion"]')).toBeNull();
 
@@ -131,11 +133,31 @@ describe('Unreferenced Feedback Detail Component', () => {
         vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((currentFeedback) => {
             currentFeedback.gradingInstruction = instruction;
             currentFeedback.credits = instruction.credits;
+            return true;
         });
         card.nativeElement.dispatchEvent(new Event('drop', { bubbles: true }));
         fixture.detectChanges();
 
         expect(card.nativeElement.querySelector('[data-testid="linked-criterion"]')).not.toBeNull();
+    });
+
+    it('stops read-only drops without changing feedback or emitting events', () => {
+        const feedback = { id: 1, detailText: 'Original', credits: 1.5 } as Feedback;
+        fixture.componentRef.setInput('feedback', feedback);
+        fixture.componentRef.setInput('readOnly', true);
+        const update = vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent');
+        const change = vi.spyOn(comp.onFeedbackChange, 'emit');
+        const deletion = vi.spyOn(comp.onFeedbackDelete, 'emit');
+        const event = new Event('drop', { bubbles: true });
+        const stop = vi.spyOn(event, 'stopPropagation');
+
+        comp.updateFeedbackOnDrop(event);
+
+        expect(stop).toHaveBeenCalledOnce();
+        expect(update).not.toHaveBeenCalled();
+        expect(comp.feedback()).toEqual({ id: 1, detailText: 'Original', credits: 1.5 });
+        expect(change).not.toHaveBeenCalled();
+        expect(deletion).not.toHaveBeenCalled();
     });
 
     it('should mark an accepted suggestion as adapted when a grading instruction is dropped onto it', () => {
@@ -151,6 +173,7 @@ describe('Unreferenced Feedback Detail Component', () => {
         vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((currentFeedback) => {
             currentFeedback.gradingInstruction = instruction;
             currentFeedback.credits = instruction.credits;
+            return true;
         });
         const emitSpy = vi.spyOn(comp.onFeedbackChange, 'emit');
 

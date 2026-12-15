@@ -3,7 +3,10 @@
     <jhi-unified-feedback
         (drop)="updateFeedbackOnDrop($event)"
         (dragover)="$event.preventDefault()"
+        [assessmentLayout]="true"
+        (applyInstruction)="applyArmedInstruction()"
         [editable]="true"
+        (instructionUnlinked)="emitChanges()"
         [readOnly]="readOnly()"
         [feedback]="feedback()"
         [highlightDifferences]="highlightDifferences()"
@@ -13,7 +16,6 @@
         (feedbackTitleChange)="emitChanges()"
         (feedbackDetailChange)="emitChanges()"
         (feedbackCreditsChange)="emitChanges()"
-        (gradingInstructionUnlinked)="emitChanges()"
         (onDelete)="delete()"
     />
     <jhi-grading-instruction-usage-warning

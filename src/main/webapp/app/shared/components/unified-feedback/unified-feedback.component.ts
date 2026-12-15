@@ -1,31 +1,19 @@
-import {
-    Component,
-    DestroyRef,
-    ElementRef,
-    WritableSignal,
-    afterNextRender,
-    afterRenderEffect,
-    computed,
-    effect,
-    inject,
-    input,
-    model,
-    output,
-    signal,
-    viewChild,
-} from '@angular/core';
-import { NgClass } from '@angular/common';
+import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
+import { Component, ElementRef, WritableSignal, afterRenderEffect, computed, effect, inject, input, model, output, signal, viewChild } from '@angular/core';
+import { NgClass, NgTemplateOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
 import { faInfo } from '@fortawesome/free-solid-svg-icons/faInfo';
 import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
-import { faLinkSlash } from '@fortawesome/free-solid-svg-icons/faLinkSlash';
 import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { faTrashAlt } from '@fortawesome/free-solid-svg-icons/faTrashAlt';
+import { faPaste } from '@fortawesome/free-solid-svg-icons/faPaste';
 import {
     FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER,
     FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER,
@@ -39,12 +27,13 @@ import { AssessmentNamesForModelId } from 'app/modeling/manage/assess/modeling-a
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
 import { ConfirmIconComponent } from 'app/shared-ui/confirm-icon/confirm-icon.component';
-import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
+import { GradingInstructionLinkIconComponent } from 'app/shared-ui/grading-instruction-link-icon/grading-instruction-link-icon.component';
 import { FeedbackSuggestionBadgeComponent } from 'app/exercise/feedback/feedback-suggestion-badge/feedback-suggestion-badge.component';
 import { AssessmentCorrectionRoundBadgeComponent } from 'app/assessment/manage/unreferenced-feedback-detail/assessment-correction-round-badge/assessment-correction-round-badge.component';
 import { FormsModule } from '@angular/forms';
-import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
+import { POINTS_MAX_FRACTION_DIGITS, PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { autogrowTextarea } from 'app/foundation/util/textarea-autogrow.util';
+import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 
 export type FeedbackType = 'correct' | 'needs_revision' | 'not_attempted' | 'non_compliant';
 
@@ -60,21 +49,24 @@ interface FeedbackTypeConfig {
     styleUrls: ['./unified-feedback.component.css'],
     imports: [
         NgClass,
+        NgTemplateOutlet,
+        MarkdownDirective,
         FaIconComponent,
         TumAetUiTooltipDirective,
+        TumAetUiButtonDirective,
         FormsModule,
         ConfirmIconComponent,
+        GradingInstructionLinkIconComponent,
         FeedbackSuggestionBadgeComponent,
         AssessmentCorrectionRoundBadgeComponent,
-        ArtemisTranslatePipe,
         PointsInputComponent,
+        ArtemisTranslatePipe,
     ],
 })
 export class UnifiedFeedbackComponent {
+    protected readonly selectionService = inject(GradingInstructionSelectionService);
     private artemisTranslatePipe = inject(ArtemisTranslatePipe);
     private localeConversionService = inject(LocaleConversionService);
-    private destroyRef = inject(DestroyRef);
-    private gradingInstructionSelectionService = inject(GradingInstructionSelectionService);
 
     constructor() {
         // afterRenderEffect (not effect): the textarea DOM read/write here must happen after the view -
@@ -90,12 +82,8 @@ export class UnifiedFeedbackComponent {
             }
         });
 
-        // Re-measuring only on feedbackDetail/feedbackTitle changes misses the case where a textarea's own
-        // available width shrinks later (e.g. a modeling exercise's Apollon diagram finishes laying out after an
-        // AI feedback suggestion already landed) - the text then wraps into more lines than the height that was
-        // computed at mount time, with nothing left to trigger a re-measure. Watch width specifically (not
-        // the observed box as a whole) so our own height writes below don't retrigger this callback.
-        afterNextRender(() => {
+        // Watch each mounted textarea's width; viewChild changes when an assessment card opens or closes.
+        afterRenderEffect((onCleanup) => {
             const detailTextarea = this.detailTextarea()?.nativeElement;
             const titleTextarea = this.titleTextarea()?.nativeElement;
             if (!detailTextarea && !titleTextarea) {
@@ -103,6 +91,8 @@ export class UnifiedFeedbackComponent {
             }
             let lastDetailWidth = detailTextarea?.clientWidth;
             let lastTitleWidth = titleTextarea?.clientWidth;
+            // Render-effect cleanup disconnects on both textarea replacement and component destruction.
+            // eslint-disable-next-line localRules/enforce-cleanup-on-destroy
             const resizeObserver = new ResizeObserver((entries) => {
                 for (const entry of entries) {
                     const width = entry.contentRect.width;
@@ -121,7 +111,7 @@ export class UnifiedFeedbackComponent {
             if (titleTextarea) {
                 resizeObserver.observe(titleTextarea);
             }
-            this.destroyRef.onDestroy(() => resizeObserver.disconnect());
+            onCleanup(() => resizeObserver.disconnect());
         });
 
         // The title and the criterion chip repeat themselves in a tooltip once a narrow card cuts them off
@@ -139,28 +129,35 @@ export class UnifiedFeedbackComponent {
     assessmentsNames = input<AssessmentNamesForModelId | undefined>(undefined);
     showReference = input<boolean>(true);
 
+    /** Assessment card presentation; other feedback views keep their existing layout. */
+    assessmentLayout = input(false);
+
+    /** Shows the editing controls. Set it only together with {@link assessmentLayout}, because only that header has the title, points and delete controls. */
     editable = input<boolean>(false);
     readOnly = input<boolean>(false);
+    highlightDifferences = input<boolean>(false);
     /**
      * Whether the title may be edited while {@link editable} is true. Consumers that derive the title themselves on
      * save (e.g. the programming inline feedback, which auto-generates "File X at line Y" for non-suggestions) set
      * this to false so the UI never invites editing a value that would be discarded. Defaults to true.
      */
     titleEditable = input<boolean>(true);
-    highlightDifferences = input<boolean>(false);
+    /** Hides generated file/line titles when an assessment editor supplies its own context. */
+    showTitle = input(true);
+    /** Whether the toolbar offers to delete the feedback. Automatic feedback, for example, can be edited but not deleted. */
+    deletable = input(true);
 
     feedbackTitle = model<string | undefined>(undefined);
     feedbackDetail = model<string | undefined>(undefined);
     feedbackCredits = model<number | undefined>(0);
 
     readonly onDelete = output<void>();
-    /** Emitted after the assessor removed the link to a grading instruction, which changes the feedback without changing its fields. */
-    readonly gradingInstructionUnlinked = output<void>();
+    readonly applyInstruction = output<void>();
+    readonly instructionUnlinked = output<void>();
 
     private readonly detailTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('detailTextarea');
     private readonly titleTextarea = viewChild<ElementRef<HTMLTextAreaElement>>('titleTextarea');
-    // By reference: the unlink control of a linked criterion is a ConfirmIconComponent too, and comes first.
-    private readonly deleteConfirmIcon = viewChild('deleteConfirmIcon', { read: ConfirmIconComponent });
+    private readonly confirmIcon = viewChild(ConfirmIconComponent);
     private readonly titleText = viewChild<ElementRef<HTMLElement>>('titleText');
     /** Whether a read-only feedback cuts off its title, which its tooltip then repeats in full. */
     readonly titleTruncated = signal(false);
@@ -168,6 +165,12 @@ export class UnifiedFeedbackComponent {
     private readonly gradingScaleSegment = viewChild<ElementRef<HTMLElement>>('gradingScaleSegment');
     /** Whether the criterion chip cuts off the criterion's name or its grading scale, which its tooltip then repeats in full. */
     readonly linkedCriterionTruncated = signal(false);
+
+    private static nextDetailInputId = 0;
+    /** Connects the visible Feedback label of the assessment card to its textarea. */
+    protected readonly detailInputId = `unified-feedback-detail-${UnifiedFeedbackComponent.nextDetailInputId}`;
+    /** Connects the visible Title label of the assessment card to its textarea. */
+    protected readonly titleInputId = `unified-feedback-title-${UnifiedFeedbackComponent.nextDetailInputId++}`;
 
     private readonly feedbackTypeConfigs: Record<FeedbackType, FeedbackTypeConfig> = {
         correct: { icon: faCheck, alertClass: 'unified-feedback--success' },
@@ -242,16 +245,19 @@ export class UnifiedFeedbackComponent {
         return this.feedbackTypeConfigs[this.inferredType()].alertClass;
     });
 
-    /** Signed, compact points label for the read-only pill, e.g. `+10`, `-5`, `0` (no "Point(s)" word). */
+    /**
+     * Signed, compact points label for the read-only pill, e.g. `+10`, `-5`, `0` (no "Point(s)" word).
+     * Assessment cards show the exact credits the tutor gives, which may have more digits than the course rounds scores to.
+     */
     readonly pointsLabel = computed(() => {
-        const points = this.points();
-        const formatted = this.localeConversionService.toLocaleString(points, this.scoreAccuracy());
+        const points = this.effectivePoints();
+        const formatted = this.localeConversionService.toLocaleString(points, this.assessmentLayout() ? POINTS_MAX_FRACTION_DIGITS : this.scoreAccuracy());
         return points > 0 ? `+${formatted}` : formatted;
     });
 
     /** Read-only pill color: follows the sign of the points value directly, independent of the inferred/explicit type. */
     readonly pointsSeverity = computed<'positive' | 'negative' | 'neutral'>(() => {
-        const points = this.points();
+        const points = this.effectivePoints();
         if (points > 0) {
             return 'positive';
         }
@@ -265,7 +271,7 @@ export class UnifiedFeedbackComponent {
 
     readonly defaultTitlePlaceholder = computed(() => this.artemisTranslatePipe.transform(this.feedbackTypeTitleKeys[this.inferredType()]));
 
-    /** Plain method, not computed: see {@link linkedCriterionTitle} for why this must re-read on every call. */
+    /** Plain method, not computed: see {@link gradingInstructionText} for why this must re-read on every call. */
     canDismissWithoutConfirm(): boolean {
         return (
             (this.feedbackCredits() ?? 0) === 0 &&
@@ -278,15 +284,15 @@ export class UnifiedFeedbackComponent {
 
     readonly detailPlaceholder = computed(() => this.artemisTranslatePipe.transform('artemisApp.assessment.feedbackCommentPlaceholder'));
 
-    /** Plain method, not computed: see {@link linkedCriterionTitle} for why this must re-read on every call. */
+    /** Plain method, not computed: see {@link gradingInstructionText} for why this must re-read on every call. */
     isDetailMissing(): boolean {
         return this.editable() && !this.feedback()?.reference && !this.feedbackDetail() && !this.feedback()?.gradingInstruction?.feedback;
     }
 
+    readonly rubricHint = computed(() => this.artemisTranslatePipe.transform('artemisApp.assessment.feedbackHint'));
     readonly dismissTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedback'));
     readonly dismissConfirmTooltip = computed(() => this.artemisTranslatePipe.transform('artemisApp.textAssessment.feedbackEditor.dismissFeedbackConfirmation'));
     readonly pointsAriaLabel = computed(() => this.artemisTranslatePipe.transform('artemisApp.exercise.score'));
-    readonly feedbackDetailAriaLabel = computed(() => this.artemisTranslatePipe.transform('artemisApp.assessment.feedback'));
     /**
      * Keeps `truncated` telling whether any of the segments is cut off by its ellipsis. The segments come and go with
      * the feedback (e.g. a dropped grading instruction), so the observer follows them rather than being set up once.
@@ -305,6 +311,15 @@ export class UnifiedFeedbackComponent {
     }
 
     /**
+     * A plain method, not a computed: consumers (drag-and-drop rubric assignment, the rubric dropdown) mutate
+     * `feedback().gradingInstruction` in place rather than replacing the feedback object, so a computed signal
+     * keyed on the `feedback` input would never see its dependency change and would keep returning a stale value.
+     */
+    gradingInstructionText(): string | undefined {
+        return this.feedback()?.gradingInstruction?.feedback;
+    }
+
+    /**
      * The title of the criterion the feedback is linked to, shown as a chip beside its reference.
      * A plain method, not a computed: consumers (drag-and-drop rubric assignment, the rubric dropdown) mutate
      * `feedback().gradingInstruction` in place rather than replacing the feedback object, so a computed signal
@@ -316,7 +331,7 @@ export class UnifiedFeedbackComponent {
         if (!instruction || !this.editable()) {
             return undefined;
         }
-        return this.gradingInstructionSelectionService.criterionTitleOf(instruction) ?? this.artemisTranslatePipe.transform('artemisApp.assessment.linkedCriterionFallback');
+        return this.selectionService.criterionTitleOf(instruction) ?? this.artemisTranslatePipe.transform('artemisApp.assessment.linkedCriterionFallback');
     }
 
     /**
@@ -325,7 +340,7 @@ export class UnifiedFeedbackComponent {
      */
     isLinkedCriterionKnown(): boolean {
         const instruction = this.feedback()?.gradingInstruction;
-        return !!instruction && !!this.gradingInstructionSelectionService.criterionTitleOf(instruction);
+        return !!instruction && !!this.selectionService.criterionTitleOf(instruction);
     }
 
     /**
@@ -374,7 +389,8 @@ export class UnifiedFeedbackComponent {
     protected readonly faTimes = faTimes;
     protected readonly faTrashAlt = faTrashAlt;
     protected readonly faLink = faLink;
-    protected readonly faLinkSlash = faLinkSlash;
+    protected readonly faPaste = faPaste;
+    protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly faExclamationTriangle = faExclamationTriangle;
     protected readonly faMinus = faMinus;
 
@@ -423,18 +439,10 @@ export class UnifiedFeedbackComponent {
         }
     }
 
-    /**
-     * Unlinks the feedback from its grading instruction, which makes its points editable again, and tells the host, whose applied
-     * instructions and score depend on the link. For an accepted AI suggestion this is an edit like any other, so it becomes adapted.
-     */
-    removeGradingInstructionLink(): void {
-        const feedback = this.feedback();
-        if (!feedback) {
-            return;
-        }
-        feedback.gradingInstruction = undefined;
+    /** Tells the host, whose applied instructions and score depend on the link. For an accepted AI suggestion, unlinking is an edit like any other. */
+    onInstructionLinkRemoved(): void {
         this.markAdaptedIfSuggestion();
-        this.gradingInstructionUnlinked.emit();
+        this.instructionUnlinked.emit();
     }
 
     onTitleInput(value: string): void {
@@ -466,6 +474,9 @@ export class UnifiedFeedbackComponent {
      * The points input shows the snapped value again because {@link feedbackCredits} is bound to it with `[ngModel]`.
      */
     onCreditsCommit(): void {
+        if (this.feedback()?.gradingInstruction) {
+            return;
+        }
         const normalized = this.normalizedCredits(this.feedbackCredits());
         if (normalized !== this.feedbackCredits()) {
             this.feedbackCredits.set(normalized);
@@ -483,11 +494,18 @@ export class UnifiedFeedbackComponent {
         this.onDelete.emit();
     }
 
+    /**
+     * Handles Escape in the text block feedback editor. A new, empty feedback is removed right away because nothing would be lost.
+     * Any other feedback only arms the inline delete confirmation, like the first click on the delete control.
+     */
     toggleDeleteConfirm(): void {
+        if (this.readOnly()) {
+            return;
+        }
         if (this.canDismissWithoutConfirm()) {
             this.handleDeleteConfirmed();
         } else {
-            this.deleteConfirmIcon()?.toggle();
+            this.confirmIcon()?.toggle();
         }
     }
 
@@ -517,7 +535,16 @@ export class UnifiedFeedbackComponent {
         autogrowTextarea(textarea);
     }
 
+    stopToolbarEnterPropagation(event: Event): void {
+        if (!(event as KeyboardEvent).ctrlKey) {
+            event.stopPropagation();
+        }
+    }
+
     private getReferencedFeedbackTitle(feedback: Feedback): string {
+        if (this.assessmentLayout() && feedback.gradingInstruction) {
+            return '';
+        }
         if (feedback.text) {
             // An assessor may clear a suggestion's title, leaving only its prefix; show the same default title the
             // editor offered as placeholder instead of an empty heading.
