@@ -13,7 +13,13 @@
                     [attr.aria-expanded]="!isCollapsed()"
                     class="lecture-unit-toggle-button min-w-0 flex-1 items-center justify-start border-0 p-0! text-left focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
-                    <fa-icon class="lecture-unit-icon me-3" size="lg" [icon]="icon()" />
+                    <fa-icon
+                        class="lecture-unit-icon me-3"
+                        size="lg"
+                        [icon]="icon()"
+                        [tumAetUiTooltip]="iconTooltip() | artemisTranslate"
+                        [attr.data-testid]="'lecture-unit-' + lectureUnit().id + '-icon'"
+                    />
                     <span
                         class="min-w-0 truncate text-sm font-medium leading-tight @md:text-base"
                         [class.font-semibold]="variant() === 'competency'"
