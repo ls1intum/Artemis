@@ -4,8 +4,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
  * Bordered, vertically stacked list of {@link TumAetUiListItemDirective} entries, for a settings section, a
  * navigation column, or a short record of label / value rows.
  *
- * The list owns the outer border and radius and the rows own the divider between them, so a host never has
- * to reach for a border colour of its own:
+ * The list renders the `<ul>` itself, so project `<li tumAetUiListItem>` elements directly. It owns the outer border
+ * and radius and the rows own the divider between them, so a host never has to reach for a border colour of its own:
  *
  * ```html
  * <tumaet-ui-list ariaLabel="User settings">

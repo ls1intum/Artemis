@@ -20,6 +20,7 @@ interface EmptyStateStoryArgs {
 const meta = {
     title: 'Data Display/Empty State',
     component: TumAetUiEmptyStateComponent,
+    subcomponents: { EmptyStateActions: TumAetUiEmptyStateActionsDirective, EmptyStateDocumentation: TumAetUiEmptyStateDocumentationDirective },
     args: {
         title: 'No exercises yet',
         description: 'Exercises you create for this course will be listed here. You can also import exercises from an existing course.',
@@ -31,7 +32,7 @@ const meta = {
             options: variants,
         },
         actions: {
-            description: 'Optional content projected into the action area using the `[tumAetUiEmptyStateActions]` attribute.',
+            description: 'Optional actions, each in an `<ng-template tumAetUiEmptyStateActions>`.',
             control: false,
             table: {
                 category: 'Content projection',
@@ -40,7 +41,7 @@ const meta = {
             },
         },
         documentation: {
-            description: 'Optional link projected below the actions using the `[tumAetUiEmptyStateDocumentation]` attribute.',
+            description: 'Optional link below the actions, in an `<ng-template tumAetUiEmptyStateDocumentation>`.',
             control: false,
             table: {
                 category: 'Content projection',

@@ -42,6 +42,11 @@ const STRIPED_CLASSES = 'tumaet:[&_tbody_tr:nth-child(odd)]:bg-table-striped-bac
 
 const HOVER_CLASSES = 'tumaet:[&_tbody_tr:hover]:bg-hover-background';
 
+/**
+ * Styles a native `<table>` as a kit data table, with a 30px column header that sticks to the top of its scroll container.
+ * Sorting is controlled: put `tumAetUiSortableColumn` on the header cells, sort the rows on `sortChange` and bind `sortField`
+ * and `sortOrder` back. Inside `tumaet-ui-table-layout` the table becomes the scrolling body of the data table frame.
+ */
 @Directive({
     selector: 'table[tumAetUiTable]',
     host: {
@@ -49,18 +54,26 @@ const HOVER_CLASSES = 'tumaet:[&_tbody_tr:hover]:bg-hover-background';
     },
 })
 export class TumAetUiTableDirective {
+    /** Padding of the cells. Column headers stay 30px high at every size. */
     readonly size = input<TumAetUiTableSize>('normal');
 
     readonly striped = input(false, { transform: booleanAttribute });
 
     readonly rowHover = input(false, { transform: booleanAttribute });
 
+    /** Field the rows are currently sorted by, matched against the `tumAetUiSortableColumn` of each header. */
     readonly sortField = input<string | undefined>(undefined);
 
+    /** Direction of `sortField`: 1 ascending, -1 descending, 0 unsorted. */
     readonly sortOrder = input(1, { transform: numberAttribute });
 
+    /** Order requested when the reader sorts by a column other than `sortField`. Sorting by `sortField` again inverts `sortOrder`. */
     readonly defaultSortOrder = input(1, { transform: numberAttribute });
 
+    /**
+     * Emits the `field` and `order` the reader requests by activating a sortable header. The directive does not reorder rows or change
+     * `sortField` and `sortOrder`: the consumer sorts and binds both back.
+     */
     readonly sortChange = output<TumAetUiTableSortEvent>();
 
     protected readonly hostClasses = computed(() => {

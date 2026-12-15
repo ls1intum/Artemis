@@ -18,6 +18,7 @@ const meta = {
     component: TumAetUiButtonGroupComponent,
     subcomponents: {
         Button: TumAetUiButtonComponent,
+        ButtonDirective: TumAetUiButtonDirective,
     },
     decorators: [
         moduleMetadata({

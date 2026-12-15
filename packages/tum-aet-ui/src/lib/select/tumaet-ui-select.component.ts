@@ -40,7 +40,11 @@ const TRIGGER_SIZE: Record<'small' | 'default' | 'large', string> = {
 let nextSelectId = 0;
 const TYPEAHEAD_DEBOUNCE_MS = 500;
 
-/** Single-value ControlValueAccessor backed by a listbox overlay. */
+/**
+ * Dropdown for choosing one value from a list of options, as a form control for `ngModel` or a reactive form. The value is the chosen
+ * option, or its `optionValue` property. The open panel has a backdrop: a click outside closes the panel and does not reach the element
+ * underneath.
+ */
 @Component({
     selector: 'tumaet-ui-select',
     templateUrl: './tumaet-ui-select.component.html',
@@ -60,9 +64,13 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     private readonly injector = inject(Injector);
     private readonly formField = inject(TUM_AET_UI_FORM_FIELD, { optional: true });
 
-    /** Keep the panel aligned to the trigger; disable for content-sized menus. */
+    /**
+     * Makes the panel as wide as the trigger, truncating long option labels. Turn it off for a panel sized to its content, at least as
+     * wide as the trigger, whose labels wrap.
+     */
     readonly matchTriggerWidth = input(true, { transform: booleanAttribute });
 
+    /** Shows a button that clears the selection while an option is selected and the select is enabled. Clearing writes `undefined`. */
     readonly showClear = input(false, { transform: booleanAttribute });
 
     /** Object property containing a Font Awesome IconProp to display before the option label in the list and the trigger. */
@@ -81,10 +89,11 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
 
     /**
      * Comma-separated property names searched by the filter, for object options whose match should not be
-     * limited to the visible label — `"name,login"`, say. Defaults to the label alone.
+     * limited to the visible label, such as `"name,login"`. Defaults to the label alone.
      */
     readonly filterBy = input<string>();
 
+    /** Placeholder of the search field; defaults to the translated "Filter options". */
     readonly filterPlaceholder = input<string>();
 
     /**
@@ -102,9 +111,19 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     readonly inputId = input<string>();
     readonly name = input<string>();
     readonly ariaLabel = input<string>();
+    /** Accessible name of the clear button; defaults to the translated "Clear selection". */
     readonly clearAriaLabel = input<string>();
+    /**
+     * Shown in the panel when `options` is empty; defaults to the translated "No available options". A search without
+     * matches shows "No matching options" instead.
+     */
     readonly emptyMessage = input<string>();
+    /** Accessible name of the search field; defaults to the translated "Filter options". */
     readonly filterAriaLabel = input<string>();
+    /**
+     * Emits the new value when the user selects an option, and `undefined` when the user clears it. Choosing the option that is
+     * already selected emits nothing, and neither does a value that the form writes.
+     */
     readonly selectionChange = output<unknown>();
 
     protected readonly faChevronDown = faChevronDown;

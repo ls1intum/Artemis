@@ -3,7 +3,9 @@ import { TabContent, TabPanel, Tabs } from '@angular/aria/tabs';
 import { TumAetUiTabsSelectedColor, TumAetUiTabsService, TumAetUiTabsSize, TumAetUiTabsSurface } from './tumaet-ui-tabs.service';
 
 /**
- * Coordinates an accessible tab list with its associated tab panels.
+ * Tabs that switch between views of one area. Put a `tumaet-ui-tab` per view into a `tumaet-ui-tab-list`, named with
+ * `aria-label`, and the content of each view into a `tumaet-ui-tab-panel` with the same `value` inside a
+ * `tumaet-ui-tab-panels`.
  *
  * Built on the Angular Aria tabs: `tumaet-ui-tab-list` is the aria tab list, every `tumaet-ui-tab` an aria tab, and every
  * `tumaet-ui-tab-panel` holds an aria tab panel. The panels are optional. Without them the tab list switches a view the host
@@ -30,7 +32,10 @@ import { TumAetUiTabsSelectedColor, TumAetUiTabsService, TumAetUiTabsSize, TumAe
 export class TumAetUiTabsComponent {
     protected readonly tabsService = inject(TumAetUiTabsService);
 
-    /** Value shared by the active tab and tab panel. */
+    /**
+     * Value of the selected tab, whose panel is shown. A value that matches no enabled tab selects the first enabled tab
+     * instead, which `valueChange` then reports.
+     */
     readonly value = model<number | string>();
     /** `small` tabs use the small font size and tighter padding, to fit a compact header such as the title row of a panel. */
     readonly size = input<TumAetUiTabsSize>('medium');

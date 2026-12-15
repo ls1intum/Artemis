@@ -28,7 +28,10 @@ export interface TumAetUiConfirmationRequest {
     key?: string;
 }
 
-/** Coordinates confirmation requests with dialogs in the same injector scope. */
+/**
+ * Coordinates confirmation requests with the `tumaet-ui-confirm-dialog` elements in the same injector scope. It is not
+ * provided in root, so provide it where the dialog is rendered.
+ */
 @Injectable()
 export class TumAetUiConfirmationService {
     private readonly requests = signal<ReadonlyMap<string | undefined, TumAetUiConfirmationRequest>>(new Map());
@@ -37,6 +40,7 @@ export class TumAetUiConfirmationService {
         return this.requests().get(key);
     }
 
+    /** Shows the request in the dialog with the same `key`. An open request with that key is replaced without calling its `reject`. */
     confirm(request: TumAetUiConfirmationRequest): void {
         const next = new Map(this.requests());
         next.set(request.key, request);
