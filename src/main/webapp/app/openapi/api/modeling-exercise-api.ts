@@ -31,7 +31,7 @@ export class ModelingExerciseApi {
 
     /**
      * Create a modeling exercise
-     * Creates a modeling exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with a personal access token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, so the instructor must review it before that date and can move the date in the Artemis web interface. title, diagramType, maxPoints, includedInOverallScore and courseId are required, and the diagram type cannot be changed later.
+     * Creates a modeling exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with an agent token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, so the instructor must review it before that date and can move the date in the Artemis web interface. title, diagramType, maxPoints, includedInOverallScore and courseId are required, and the diagram type cannot be changed later.
      * @param updateModelingExercise
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
@@ -76,7 +76,7 @@ export class ModelingExerciseApi {
 
     /**
      * Get a modeling exercise
-     * Returns all fields of a modeling exercise. Exercises of exams cannot be read with a personal access token.
+     * Returns all fields of a modeling exercise. Exercises of exams cannot be read with an agent token.
      * @param exerciseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
@@ -103,12 +103,12 @@ export class ModelingExerciseApi {
      * @param page
      * @param pageSize
      * @param sortingOrder
+     * @param sortedColumn
      * @param isCourseFilter
      * @param isExamFilter
-     * @param sortedColumn
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getModelingExercisesOnPage(searchTerm: string, page?: number, pageSize?: number, sortingOrder?: SortingOrder, isCourseFilter?: boolean, isExamFilter?: boolean, sortedColumn?: string, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOModelingExerciseListItem> {
+    getModelingExercisesOnPage(searchTerm: string, page: number, pageSize: number, sortingOrder: SortingOrder, sortedColumn: string, isCourseFilter?: boolean, isExamFilter?: boolean, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOModelingExerciseListItem> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'searchTerm', searchTerm);
         appendQueryParam(queryParams, 'page', page);
@@ -155,7 +155,7 @@ export class ModelingExerciseApi {
 
     /**
      * Update a modeling exercise
-     * Replaces the editable fields of an existing modeling exercise, so send the whole exercise. A request with a personal access token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must keep releaseDate in the future. Published exercises can be changed only in the Artemis web interface.
+     * Replaces the editable fields of an existing modeling exercise, so send the whole exercise. An agent token can change only an exercise that students cannot see yet (its releaseDate is in the future), and the change must keep releaseDate in the future. Published exercises can be changed only in the Artemis web interface.
      * @param updateModelingExercise
      * @param notificationText
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name

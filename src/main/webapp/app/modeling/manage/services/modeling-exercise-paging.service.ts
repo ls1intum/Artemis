@@ -19,16 +19,16 @@ export class ModelingExercisePagingService extends PagingService<ModelingExercis
      * @returns one page of matching modeling exercises, each carrying only the fields of the search row
      */
     public override search(pageable: SearchTermPageableSearch, options: { isCourseFilter: boolean; isExamFilter: boolean }): Observable<SearchResult<ModelingExercise>> {
-        // The generated method takes the search term first and the sorted column last, unlike the quiz search.
+        // The generated method takes the search term first, unlike the quiz search.
         return this.modelingExerciseApi
             .getModelingExercisesOnPage(
                 pageable.searchTerm,
                 pageable.page,
                 pageable.pageSize,
                 pageable.sortingOrder,
+                pageable.sortedColumn,
                 options.isCourseFilter,
                 options.isExamFilter,
-                pageable.sortedColumn,
             )
             .pipe(
                 map((page) => ({

@@ -463,15 +463,15 @@ paths:
         schema: {type: string}
       - name: page
         in: query
-        required: false
+        required: true
         schema: {type: integer, format: int32}
       - name: pageSize
         in: query
-        required: false
+        required: true
         schema: {type: integer, format: int32}
       - name: sortingOrder
         in: query
-        required: false
+        required: true
         schema: {$ref: '#/components/schemas/SortingOrder'}
       - name: isCourseFilter
         in: query
@@ -483,6 +483,7 @@ paths:
         schema: {type: boolean, default: true}
       - name: sortedColumn
         in: query
+        required: true
         schema: {type: string}
       responses:
         '200':
@@ -494,10 +495,10 @@ paths:
       tags: [modeling-exercise]
       summary: Update a modeling exercise
       description: Replaces the editable fields of an existing modeling exercise,
-        so send the whole exercise. A request with a personal access token can change
-        only an exercise that students cannot see yet (its releaseDate is in the future),
-        and the change must keep releaseDate in the future. Published exercises can
-        be changed only in the Artemis web interface.
+        so send the whole exercise. An agent token can change only an exercise that
+        students cannot see yet (its releaseDate is in the future), and the change
+        must keep releaseDate in the future. Published exercises can be changed only
+        in the Artemis web interface.
       operationId: updateModelingExercise
       parameters:
       - name: notificationText
@@ -519,8 +520,8 @@ paths:
       tags: [modeling-exercise]
       summary: Create a modeling exercise
       description: Creates a modeling exercise in a course (set courseId; exercise
-        groups of exams are not available to tokens). A request with a personal access
-        token must set releaseDate to a time in the future. The exercise becomes visible
+        groups of exams are not available to tokens). A request with an agent token
+        must set releaseDate to a time in the future. The exercise becomes visible
         automatically at releaseDate, so the instructor must review it before that
         date and can move the date in the Artemis web interface. title, diagramType,
         maxPoints, includedInOverallScore and courseId are required, and the diagram
@@ -3759,7 +3760,7 @@ paths:
       tags: [modeling-exercise]
       summary: Get a modeling exercise
       description: Returns all fields of a modeling exercise. Exercises of exams cannot
-        be read with a personal access token.
+        be read with an agent token.
       operationId: getModelingExercise
       parameters:
       - name: exerciseId
@@ -4961,15 +4962,15 @@ paths:
         schema: {type: string}
       - name: page
         in: query
-        required: false
+        required: true
         schema: {type: integer, format: int32}
       - name: pageSize
         in: query
-        required: false
+        required: true
         schema: {type: integer, format: int32}
       - name: sortingOrder
         in: query
-        required: false
+        required: true
         schema: {$ref: '#/components/schemas/SortingOrder'}
       responses:
         '200':
@@ -5071,19 +5072,19 @@ paths:
           items: {type: string}
       - name: page
         in: query
-        required: false
+        required: true
         schema: {type: integer, format: int32}
       - name: pageSize
         in: query
-        required: false
+        required: true
         schema: {type: integer, format: int32}
       - name: sortingOrder
         in: query
-        required: false
+        required: true
         schema: {$ref: '#/components/schemas/SortingOrder'}
       - name: sortedColumn
         in: query
-        required: false
+        required: true
         schema: {type: string}
       responses:
         '200':
