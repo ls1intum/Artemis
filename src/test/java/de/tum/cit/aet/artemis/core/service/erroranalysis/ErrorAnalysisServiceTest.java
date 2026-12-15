@@ -136,13 +136,18 @@ class ErrorAnalysisServiceTest {
         });
     }
 
-    @Test
-    void aClientCannotPushTheErrorsOfTheServerOutOfTheCluster() {
-        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS; i++) {
+    /** Counts as many different errors of the server on the first node as the cluster may keep groups of the server, one per second, and hands them to the cluster. */
+    private void fillTheClusterWithGroupsOfTheServer() {
+        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION; i++) {
             bufferOfNode1.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "error kind " + (char) ('a' + i % 26) + (char) ('a' + i / 26 % 26) + (char) ('a' + i / 676));
             clock.advance(Duration.ofSeconds(1));
         }
         node1.flush();
+    }
+
+    @Test
+    void aClientCannotPushTheErrorsOfTheServerOutOfTheCluster() {
+        fillTheClusterWithGroupsOfTheServer();
 
         for (int i = 0; i < 5; i++) {
             node2.recordClientError(ErrorSeverity.ERROR, RELEASE, "client error " + (char) ('a' + i));
@@ -151,20 +156,56 @@ class ErrorAnalysisServiceTest {
         }
 
         List<ErrorGroupDTO> groups = errorsOfTheLastDay(node1);
-        assertThat(groups).hasSize(ErrorAnalysisBuffer.MAX_GROUPS);
-        assertThat(groups).filteredOn(group -> group.location() == ErrorLocation.SERVER).hasSize(ErrorAnalysisBuffer.MAX_GROUPS);
-        assertThat(groups).filteredOn(group -> group.location() == ErrorLocation.CLIENT).isEmpty();
+        assertThat(groups).filteredOn(group -> group.location() == ErrorLocation.SERVER).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
+        assertThat(groups).filteredOn(group -> group.location() == ErrorLocation.CLIENT).hasSize(5);
+    }
+
+    @Test
+    void theServerCannotPushTheErrorsOfTheClientsOutOfTheCluster() {
+        node2.recordClientError(ErrorSeverity.ERROR, RELEASE, "reported before the server logged its errors");
+        clock.advance(Duration.ofSeconds(1));
+        node2.flush();
+        fillTheClusterWithGroupsOfTheServer();
+
+        // the cluster keeps as many groups of the server as it may: every further one takes the place of a group of the server, not of a client
+        for (int i = 0; i < 5; i++) {
+            bufferOfNode1.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "one more " + (char) ('a' + i));
+            clock.advance(Duration.ofSeconds(1));
+            node1.flush();
+        }
+        node2.recordClientError(ErrorSeverity.ERROR, RELEASE, "reported after the server logged its errors");
+        node2.flush();
+
+        List<ErrorGroupDTO> groups = errorsOfTheLastDay(node1);
+        assertThat(groups).filteredOn(group -> group.location() == ErrorLocation.SERVER).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
+        assertThat(groups).filteredOn(group -> group.location() == ErrorLocation.CLIENT).extracting(ErrorGroupDTO::message)
+                .containsExactlyInAnyOrder("reported before the server logged its errors", "reported after the server logged its errors");
+    }
+
+    @Test
+    void keepsAtMostTheAllowedNumberOfGroupsOfTheClientsAndForgetsTheOneSeenLongestAgo() {
+        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION; i++) {
+            node2.recordClientError(ErrorSeverity.ERROR, RELEASE, "client error " + (char) ('a' + i % 26) + (char) ('a' + i / 26 % 26) + (char) ('a' + i / 676));
+            clock.advance(Duration.ofSeconds(1));
+        }
+        node2.flush();
+        bufferOfNode1.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "an error of the server");
+        node1.flush();
+
+        node2.recordClientError(ErrorSeverity.ERROR, RELEASE, "one more client error");
+        node2.flush();
+
+        List<ErrorGroupDTO> groups = errorsOfTheLastDay(node1);
+        assertThat(groups).filteredOn(group -> group.location() == ErrorLocation.SERVER).extracting(ErrorGroupDTO::message).containsExactly("an error of the server");
+        assertThat(groups).filteredOn(group -> group.location() == ErrorLocation.CLIENT).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION).extracting(ErrorGroupDTO::message)
+                .contains("one more client error").doesNotContain("client error aaa");
     }
 
     @Test
     void theCountsOfAGroupThatWasForgottenAreForgottenWithIt() {
-        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS; i++) {
-            bufferOfNode1.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "error kind " + (char) ('a' + i % 26) + (char) ('a' + i / 26 % 26) + (char) ('a' + i / 676));
-            clock.advance(Duration.ofSeconds(1));
-        }
-        node1.flush();
+        fillTheClusterWithGroupsOfTheServer();
         DistributedMap<String, Long> counts = cluster.getExpiringMap("error-analysis-counts", Duration.ofDays(31));
-        assertThat(counts.size()).isEqualTo(ErrorAnalysisBuffer.MAX_GROUPS);
+        assertThat(counts.size()).isEqualTo(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
 
         for (int i = 0; i < 20; i++) {
             bufferOfNode2.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "one more " + (char) ('a' + i));
@@ -172,14 +213,14 @@ class ErrorAnalysisServiceTest {
             node2.flush();
         }
 
-        assertThat(counts.size()).isEqualTo(ErrorAnalysisBuffer.MAX_GROUPS);
+        assertThat(counts.size()).isEqualTo(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
     }
 
     @Test
     void theClusterIsBroughtBackToTheLimitByTheNextGroupThatIsAdded() {
         DistributedMap<String, ErrorGroupState> groups = cluster.getExpiringMap("error-analysis-groups", Duration.ofDays(31));
         // what two nodes that added a group at the same moment leave behind: more groups than the limit
-        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS + 3; i++) {
+        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION + 3; i++) {
             groups.put("SERVER|ERROR|10.6|group " + i, new ErrorGroupState(ErrorLocation.SERVER, ErrorSeverity.ERROR, RELEASE, "group " + i, START.toEpochMilli() + 3_600_000 + i,
                     START.toEpochMilli() + 3_600_000 + i));
         }
@@ -188,7 +229,7 @@ class ErrorAnalysisServiceTest {
         clock.advance(Duration.ofMinutes(1));
         node1.flush();
 
-        assertThat(groups.size()).isEqualTo(ErrorAnalysisBuffer.MAX_GROUPS);
+        assertThat(groups.size()).isEqualTo(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
     }
 
     @Test
@@ -322,18 +363,14 @@ class ErrorAnalysisServiceTest {
 
     @Test
     void keepsAtMostTheAllowedNumberOfGroupsInTheClusterAndForgetsTheOneSeenLongestAgo() {
-        for (int i = 0; i < ErrorAnalysisBuffer.MAX_GROUPS; i++) {
-            bufferOfNode1.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "error kind " + (char) ('a' + i % 26) + (char) ('a' + i / 26 % 26) + (char) ('a' + i / 676));
-            clock.advance(Duration.ofSeconds(1));
-        }
-        node1.flush();
-        assertThat(errorsOfTheLastDay(node2)).hasSize(ErrorAnalysisBuffer.MAX_GROUPS);
+        fillTheClusterWithGroupsOfTheServer();
+        assertThat(errorsOfTheLastDay(node2)).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
 
         bufferOfNode2.count(ErrorLocation.SERVER, ErrorSeverity.ERROR, null, "one more");
         node2.flush();
 
         List<ErrorGroupDTO> groups = errorsOfTheLastDay(node1);
-        assertThat(groups).hasSize(ErrorAnalysisBuffer.MAX_GROUPS);
+        assertThat(groups).hasSize(ErrorAnalysisBuffer.MAX_GROUPS_PER_LOCATION);
         assertThat(groups).extracting(ErrorGroupDTO::message).contains("one more");
         assertThat(groups).extracting(ErrorGroupDTO::firstSeen).doesNotContain(START);
     }

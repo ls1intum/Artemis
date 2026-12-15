@@ -294,6 +294,24 @@ public record ProgrammingExerciseResponseDTO(Long id, String type, String title,
     }
 
     /**
+     * The response for a user who does not teach the course: without the grading instructions and criteria, which are written for assessors, without the locations of
+     * the test, template, solution and auxiliary repositories and their build plans, and without the plagiarism detection configuration. The build configuration stays, as it
+     * is already reduced to what the online editor needs, such as the build time window.
+     *
+     * @return a copy without the content that is meant for the teaching staff
+     */
+    public ProgrammingExerciseResponseDTO withoutStaffContent() {
+        return new ProgrammingExerciseResponseDTO(id, type, title, shortName, channelName, problemStatement, categories, difficulty, mode, teamMode, teamAssignmentConfig,
+                maxPoints, bonusPoints, includedInOverallScore, releaseDate, startDate, dueDate, assessmentDueDate, exampleSolutionPublicationDate,
+                buildAndTestStudentSubmissionsAfterDueDate, assessmentType, allowComplaintsForAutomaticAssessments, presentationScoreEnabled, secondCorrectionEnabled, null, null,
+                competencyLinks, null, programmingLanguage, packageName, projectType, projectKey, null, staticCodeAnalysisEnabled, maxStaticCodeAnalysisPenalty,
+                showTestNamesToStudents, releaseTestsWithExampleSolution, testCasesChanged, allowOnlineEditor, allowOfflineIde, allowOnlineIde, gradingInstructionFeedbackUsed,
+                buildConfig, submissionPolicy, course, exerciseGroup, templateParticipation == null ? null : templateParticipation.withoutRepository(),
+                solutionParticipation == null ? null : solutionParticipation.withoutRepository(), exerciseVariantGroup, studentParticipations, null, exerciseType,
+                visibleToStudents, studentAssignedTeamIdComputed, defaultTestCaseVisibility);
+    }
+
+    /**
      * Copies the exercise categories into a detached set. {@code categories} is a LAZY {@code @ElementCollection}:
      * the live Hibernate collection must never be stored in a record, because a {@code toString()} after the session
      * closed would throw.

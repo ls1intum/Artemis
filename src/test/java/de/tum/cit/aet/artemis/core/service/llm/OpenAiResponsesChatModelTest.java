@@ -9,6 +9,7 @@ import static de.tum.cit.aet.artemis.core.service.llm.OpenAiResponsesTestFixture
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,10 +28,15 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.EmptyUsage;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.content.Media;
 import org.springframework.ai.tool.function.FunctionToolCallback;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.util.MimeType;
+import org.springframework.util.MimeTypeUtils;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -286,6 +292,28 @@ class OpenAiResponsesChatModelTest {
         assertThat(requests.getLast()).containsEntry("input", List.of()).doesNotContainKeys("temperature", "reasoning", "tools");
         assertThat(requests.getFirst().get("input")).isEqualTo(List.of(Map.of("type", "message", "role", "assistant", "content", ""),
                 Map.of("type", "function_call_output", "call_id", "call-1", "output", ""), Map.of("type", "function_call_output", "call_id", "call-2", "output", "result")));
+    }
+
+    @Test
+    void sendsTheImagesOfAUserMessageAsInputImagesAfterItsText() {
+        var adapter = modelRespondingWith(response(List.of(message("done")), "image"));
+        var user = UserMessage.builder().text("Describe the figure.").media(new Media(MimeTypeUtils.IMAGE_JPEG, new ByteArrayResource(new byte[] { 1, 2, 3 })),
+                new Media(MimeTypeUtils.IMAGE_PNG, URI.create("https://example.org/f.png"))).build();
+
+        adapter.call(new Prompt(List.of(user)));
+
+        assertThat(requests.getFirst().get("input"))
+                .isEqualTo(List.of(Map.of("type", "message", "role", "user", "content", List.of(Map.of("type", "input_text", "text", "Describe the figure."),
+                        Map.of("type", "input_image", "image_url", "data:image/jpeg;base64,AQID"), Map.of("type", "input_image", "image_url", "https://example.org/f.png")))));
+    }
+
+    @Test
+    void refusesUserMediaOtherThanImagesBeforeDispatch() {
+        var adapter = modelRespondingWith(Map.of());
+        var user = UserMessage.builder().text("Listen.").media(new Media(MimeType.valueOf("audio/mpeg"), new ByteArrayResource(new byte[] { 1 }))).build();
+
+        assertThatThrownBy(() -> adapter.call(new Prompt(List.of(user)))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("user media of type audio/mpeg");
+        assertThat(requests).isEmpty();
     }
 
     @ParameterizedTest

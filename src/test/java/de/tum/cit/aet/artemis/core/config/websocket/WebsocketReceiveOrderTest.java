@@ -97,6 +97,34 @@ class WebsocketReceiveOrderTest {
         verifyNoInteractions(fixture.messagingService);
     }
 
+    @Test
+    void repeatedSubscriptionReachesTheBrokerOnceAndStaysRegistered() {
+        var fixture = new ProtocolFixture(WebsocketTopicRegistry.Decision.ALLOWED);
+
+        // what a client sends that uses the destination as the id and subscribes twice
+        fixture.receive("SUBSCRIBE\nid:" + DESTINATION + "\ndestination:" + DESTINATION + "\n\n\0");
+        fixture.receive("SUBSCRIBE\nid:" + DESTINATION + "\ndestination:" + DESTINATION + "\n\n\0");
+        fixture.drain();
+
+        // a second SUBSCRIBE frame with the same id would make the broker end the session
+        assertThat(fixture.delivered).extracting(message -> StompHeaderAccessor.wrap(message).getCommand()).containsExactly(StompCommand.SUBSCRIBE);
+        assertThat(fixture.userRegistry.getUser("student").getSession("session").getSubscriptions()).hasSize(1);
+    }
+
+    @Test
+    void deniedRepetitionOfASubscriptionRevokesItsAuthorization() {
+        var fixture = new ProtocolFixture(WebsocketTopicRegistry.Decision.ALLOWED);
+        fixture.receive("SUBSCRIBE\nid:editor\ndestination:" + DESTINATION + "\n\n\0");
+        fixture.drain();
+
+        // the user lost the access meanwhile: the repetition is rejected by the authorization and not silently ignored as a repetition
+        when(fixture.topicRegistry.authorizeSubscription(fixture.principal, DESTINATION)).thenReturn(WebsocketTopicRegistry.Decision.DENIED);
+        fixture.receive("SUBSCRIBE\nid:editor\ndestination:" + DESTINATION + "\n\n\0");
+        fixture.drain();
+
+        assertThat(fixture.userRegistry.getUser("student").getSession("session").getSubscriptions()).isEmpty();
+    }
+
     private static class ProtocolFixture {
 
         private final Queue<Runnable> tasks = new ArrayDeque<>();
@@ -132,6 +160,7 @@ class WebsocketReceiveOrderTest {
             assertThat(userRegistry).isNotNull();
             var controller = new ExerciseEditorSyncWebsocketController(messagingService, userRegistry);
             inbound.addInterceptor(new WebsocketSubscriptionInterceptor(() -> topicRegistry));
+            inbound.addInterceptor(new RepeatedSubscriptionInterceptor());
             inbound.addInterceptor(new ImmutableMessageChannelInterceptor());
             OrderedMessageChannelDecorator.configureInterceptor(inbound, true);
             inbound.subscribe(message -> {
