@@ -230,6 +230,14 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
             .last(),
     );
 
+    /** The assessment the student can rate. Unlike a complaint, a rating does not need a rated result: the assessment of a late submission has none. */
+    readonly latestTutorAssessment = computed(() =>
+        getAllResultsOfAllSubmissions(this.gradedStudentParticipation()?.submissions)
+            .filter((result: Result) => !!result.completionDate && (result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC))
+            .sort(this.resultSortFunction)
+            .last(),
+    );
+
     private readonly _complaint = signal<Complaint | undefined>(undefined);
     readonly complaint = this._complaint.asReadonly();
 
