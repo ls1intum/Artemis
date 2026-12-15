@@ -2,7 +2,7 @@
 id: create-an-exam
 title: Create an Exam
 sidebar_label: Create an Exam
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-10
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -127,6 +127,8 @@ described under [second correction](/instructor/exams/assess-an-exam#assessment-
 questions, their answers, and the PDF export. Leave it empty and the summary appears immediately after submission.
 Setting it later matters for an exam written in several shifts, so that early submitters cannot pass the content on
 to a later shift. It has to fall after the end of working time and no later than the release date of results.
+Until then, the content is also withheld from a student who did not hand in once their working time and the grace
+period are over.
 
 **Begin of Student Review** and **End of Student Review** bound the window in which students may inspect their
 assessed exam and object to it. See [Student Review and Complaints](/instructor/exams/review-and-complaints).
@@ -136,7 +138,8 @@ assessed exam and object to it. See [Student Review and Complaints](/instructor/
 ### Exam Solutions
 
 **Example Solution Publication Date** is when students who participated can see the example solutions of every
-exercise in the exam. Leave it blank to publish no solutions at all.
+exercise in the exam. Leave it blank to publish no solutions at all. The date cannot lie before the end of any
+student's working time, including individual extensions, and an extension cannot reach past it. Move the date first.
 
 ### Exam Texts
 
