@@ -22,6 +22,7 @@ import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { ApollonDiagramApi } from 'app/openapi/api/apollon-diagram-api';
 
 @Component({
     selector: 'jhi-apollon-diagram-list',
@@ -41,6 +42,7 @@ import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 })
 export class ApollonDiagramListComponent {
     private apollonDiagramsService = inject(ApollonDiagramService);
+    private apollonDiagramApi = inject(ApollonDiagramApi);
     private alertService = inject(AlertService);
     private dialogService = inject(TumAetUiDialogService);
     private translateService = inject(TranslateService);
@@ -87,9 +89,9 @@ export class ApollonDiagramListComponent {
      */
     loadDiagrams() {
         this.apollonDiagramsService.getDiagramsByCourse(this.internalCourseId()).subscribe({
-            next: (response) => {
+            next: (diagrams) => {
                 // Sorted on arrival so the rows match the sort indicator the header already shows.
-                this.apollonDiagrams.set(this.sorted(response.body!));
+                this.apollonDiagrams.set(this.sorted(diagrams));
                 this.isLoading.set(false);
             },
             error: () => {
@@ -104,7 +106,7 @@ export class ApollonDiagramListComponent {
      * @param apollonDiagram
      */
     delete(apollonDiagram: ApollonDiagram) {
-        this.apollonDiagramsService.delete(apollonDiagram.id!, this.internalCourseId()).subscribe({
+        this.apollonDiagramApi.deleteApollonDiagram(apollonDiagram.id!, this.internalCourseId()).subscribe({
             next: () => {
                 this.alertService.success('artemisApp.apollonDiagram.delete.success', { title: apollonDiagram.title });
                 this.apollonDiagrams.update((diagrams) => diagrams.filter((diagram) => diagram.id !== apollonDiagram.id));

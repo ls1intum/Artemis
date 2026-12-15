@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ApollonDiagram } from 'app/modeling/shared/entities/apollon-diagram.model';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { ApollonDiagramDetailComponent } from 'app/quiz/manage/apollon-diagrams/detail/apollon-diagram-detail.component';
 import { TranslateService } from '@ngx-translate/core';
@@ -157,8 +157,7 @@ describe('ApollonDiagramDetail Component', () => {
 
     describe('ngOnInit', () => {
         it('should load the diagram on initialization', () => {
-            const response = new HttpResponse({ body: diagram });
-            vi.spyOn(apollonDiagramService, 'find').mockReturnValue(of(response));
+            vi.spyOn(apollonDiagramService, 'find').mockReturnValue(of(diagram));
 
             fixture.detectChanges();
 
@@ -333,8 +332,7 @@ describe('ApollonDiagramDetail Component', () => {
         it('should save diagram and show success alert', async () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
             fixture.componentInstance.apollonDiagram.set(diagram);
-            const response = new HttpResponse({ body: diagram, status: 200 });
-            const updateSpy = vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(response));
+            const updateSpy = vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(diagram));
             const successSpy = vi.spyOn(alertService, 'success');
 
             await fixture.componentInstance.initializeApollonEditor(v3Model);
@@ -345,25 +343,6 @@ describe('ApollonDiagramDetail Component', () => {
             expect(updateSpy).toHaveBeenCalledOnce();
             expect(successSpy).toHaveBeenCalledWith('artemisApp.apollonDiagram.updated', { title: diagram.title });
             expect(fixture.componentInstance.isSaved()).toBe(true);
-
-            fixture.componentInstance.ngOnDestroy();
-        });
-
-        it('should return false and show error when save fails', async () => {
-            vi.spyOn(console, 'error').mockImplementation(() => {});
-            fixture.componentInstance.apollonDiagram.set(diagram);
-            // Mock a response where ok is false (simulating server error)
-            const response = new HttpResponse({ body: diagram, status: 500 });
-            Object.defineProperty(response, 'ok', { value: false });
-            vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(response));
-            const errorSpy = vi.spyOn(alertService, 'error');
-
-            await fixture.componentInstance.initializeApollonEditor(v3Model);
-
-            const result = await fixture.componentInstance.saveDiagram();
-
-            expect(result).toBe(false);
-            expect(errorSpy).toHaveBeenCalledWith('artemisApp.apollonDiagram.update.error');
 
             fixture.componentInstance.ngOnDestroy();
         });
@@ -402,8 +381,7 @@ describe('ApollonDiagramDetail Component', () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
             fixture.componentInstance.apollonDiagram.set(diagram);
 
-            const response = new HttpResponse({ body: diagram, status: 200 });
-            vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(response));
+            vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(diagram));
 
             await fixture.componentInstance.initializeApollonEditor(v3Model);
 
@@ -425,9 +403,7 @@ describe('ApollonDiagramDetail Component', () => {
             fixture.componentInstance.apollonDiagram.set(diagram);
 
             // Mock save to fail
-            const response = new HttpResponse({ body: diagram, status: 500 });
-            Object.defineProperty(response, 'ok', { value: false });
-            vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(response));
+            vi.spyOn(apollonDiagramService, 'update').mockReturnValue(throwError(() => new Error('Save failed')));
 
             await fixture.componentInstance.initializeApollonEditor(v3Model);
 
@@ -438,7 +414,7 @@ describe('ApollonDiagramDetail Component', () => {
 
             const emitSpy = vi.spyOn(fixture.componentInstance.closeEdit, 'emit');
 
-            await fixture.componentInstance.generateExercise();
+            await expect(fixture.componentInstance.generateExercise()).rejects.toThrow('Save failed');
 
             expect(emitSpy).not.toHaveBeenCalled();
             fixture.componentInstance.ngOnDestroy();
@@ -544,8 +520,7 @@ describe('ApollonDiagramDetail Component', () => {
 
     describe('Auto-save timer', () => {
         it('should set autoSaveInterval on initialization', () => {
-            const response = new HttpResponse({ body: diagram, status: 200 });
-            vi.spyOn(apollonDiagramService, 'find').mockReturnValue(of(response));
+            vi.spyOn(apollonDiagramService, 'find').mockReturnValue(of(diagram));
             const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
 
             fixture.detectChanges();
@@ -560,8 +535,7 @@ describe('ApollonDiagramDetail Component', () => {
         it('should reset timer after successful save', async () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
             fixture.componentInstance.apollonDiagram.set(diagram);
-            const response = new HttpResponse({ body: diagram, status: 200 });
-            vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(response));
+            vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(diagram));
 
             await fixture.componentInstance.initializeApollonEditor(v3Model);
 
@@ -606,8 +580,7 @@ describe('ApollonDiagramDetail Component', () => {
 
     describe('title', () => {
         it('should seed the title from the loaded diagram', () => {
-            const response = new HttpResponse({ body: diagram });
-            vi.spyOn(apollonDiagramService, 'find').mockReturnValue(of(response));
+            vi.spyOn(apollonDiagramService, 'find').mockReturnValue(of(diagram));
 
             fixture.detectChanges();
 
@@ -641,8 +614,7 @@ describe('ApollonDiagramDetail Component', () => {
         it('should persist the edited title', async () => {
             vi.spyOn(console, 'error').mockImplementation(() => {});
             fixture.componentInstance.apollonDiagram.set(diagram);
-            const response = new HttpResponse({ body: diagram, status: 200 });
-            const updateSpy = vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(response));
+            const updateSpy = vi.spyOn(apollonDiagramService, 'update').mockReturnValue(of(diagram));
 
             await fixture.componentInstance.initializeApollonEditor(v3Model);
             fixture.componentInstance.title.set('  Renamed diagram  ');
