@@ -9,7 +9,7 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiEmptyStateDocumentationDirective } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -93,7 +93,9 @@ const VIEW_STORAGE_KEY = 'artemis.exerciseManagement.view';
         TumAetUiPanelComponent,
         TumAetUiButtonComponent,
         TumAetUiButtonDirective,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
+        TumAetUiEmptyStateDocumentationDirective,
         TumAetUiTooltipDirective,
         FaIconComponent,
         ExerciseTableComponent,
@@ -366,7 +368,7 @@ export class CourseManagementExercisesComponent implements OnInit {
             // Register before subscribing because the shared BehaviorSubject may replay a result immediately.
             this.participationResultSubscriptions.set(id, { subscription, exercise });
             subscription.add(
-                this.participationWebsocketService.subscribeForLatestResultOfParticipation(id, false, exercise.id).subscribe((result) => {
+                this.participationWebsocketService.subscribeForLatestResultOfParticipation(id, false, exercise).subscribe((result) => {
                     const current = this.exercises().find<ProgrammingExercise>((candidate): candidate is ProgrammingExercise => candidate.id === exercise.id);
                     const participation = current?.[field];
                     if (result && current && participation?.id === id) {

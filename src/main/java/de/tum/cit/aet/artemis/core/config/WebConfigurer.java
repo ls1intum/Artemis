@@ -162,7 +162,7 @@ public class WebConfigurer implements ServletContextInitializer, WebServerFactor
         // not track, so widening the patterns cannot start counting anything unintended.
         registry.addInterceptor(featureUsageInterceptor).addPathPatterns("/api/**", "/.well-known/**");
         registry.addInterceptor(toolsInterceptor).addPathPatterns("/api/**").excludePathPatterns("/api/*/public/**");
-        // Default-deny for personal access tokens: only endpoints annotated with @AllowedScopes are reachable with one.
+        // Default-deny for agent tokens: only endpoints annotated with @AllowedScopes are reachable with one.
         // Includes /api/*/public/** on purpose; a token never needs a public endpoint and none opts in.
         registry.addInterceptor(new AllowedScopesInterceptor()).addPathPatterns("/api/**");
         // Tags responses on every API request that resolved to a multi-path controller (legacy + canonical

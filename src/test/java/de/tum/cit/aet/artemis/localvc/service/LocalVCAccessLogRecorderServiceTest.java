@@ -50,8 +50,8 @@ import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.RepositoryVCSAccessToken;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.domain.StaffGitToken;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
@@ -66,7 +66,7 @@ class LocalVCAccessLogRecorderServiceTest {
     private ProgrammingExerciseParticipationService programmingExerciseParticipationService;
 
     @Mock
-    private RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository;
+    private StaffGitTokenRepository staffGitTokenRepository;
 
     @Mock
     private VcsAccessLogService vcsAccessLogService;
@@ -208,7 +208,7 @@ class LocalVCAccessLogRecorderServiceTest {
     }
 
     @Test
-    void aPersonalAccessTokenOfACodingAgentIsLoggedAsSuch() throws Exception {
+    void aAgentTokenOfACodingAgentIsLoggedAsSuch() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
         String authHeader = "Basic " + java.util.Base64.getEncoder().encodeToString(("user:art_pat_" + "a".repeat(43)).getBytes());
         when(request.getHeader(HttpHeaders.AUTHORIZATION)).thenReturn(authHeader);
@@ -227,16 +227,15 @@ class LocalVCAccessLogRecorderServiceTest {
         String authHeader = "Basic " + java.util.Base64.getEncoder().encodeToString(("user:" + token).getBytes());
         when(request.getHeader(HttpHeaders.AUTHORIZATION)).thenReturn(authHeader);
 
-        RepositoryVCSAccessToken repositoryToken = new RepositoryVCSAccessToken();
-        repositoryToken.setVcsAccessToken(token);
-        when(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(testUser.getId(), "http://localhost/git/TEST/EXERCISE-template.git"))
-                .thenReturn(Optional.of(repositoryToken));
+        StaffGitToken repositoryToken = new StaffGitToken();
+        repositoryToken.setToken(token);
+        when(staffGitTokenRepository.findByUserIdAndRepositoryUri(testUser.getId(), "http://localhost/git/TEST/EXERCISE-template.git")).thenReturn(Optional.of(repositoryToken));
 
         AuthenticationContext.Request context = new AuthenticationContext.Request(request);
 
         AuthenticationMechanism result = accessLogRecorder.resolveAuthenticationMechanismFromSessionOrRequest(context, testUser, testRepositoryUri);
 
-        assertThat(result).isEqualTo(AuthenticationMechanism.REPOSITORY_VCS_ACCESS_TOKEN);
+        assertThat(result).isEqualTo(AuthenticationMechanism.STAFF_GIT_TOKEN);
     }
 
     @Test
@@ -260,7 +259,7 @@ class LocalVCAccessLogRecorderServiceTest {
         AuthenticationMechanism result = accessLogRecorder.resolveAuthenticationMechanismFromSessionOrRequest(new AuthenticationContext.Request(request), testUser,
                 testRepositoryUri);
 
-        assertThat(result).isEqualTo(AuthenticationMechanism.PARTICIPATION_VCS_ACCESS_TOKEN);
+        assertThat(result).isEqualTo(AuthenticationMechanism.STUDENT_GIT_TOKEN);
     }
 
     private MockHttpServletRequest authorizedRequest(String method, AuthenticationMechanism mechanism) {

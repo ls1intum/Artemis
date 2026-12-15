@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.hyperion.domain;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,6 +10,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
@@ -16,9 +19,10 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
- * What the quiz question pool knows about one lecture unit of a course: the fingerprint of the unit's material at the last build,
- * whether an instructor excluded the unit from generation, and when it was last built. A row exists once a build has seen the
- * unit or an instructor has excluded it.
+ * What the quiz question pool knows about one lecture unit of a course: the fingerprint of the unit's material at the last build, the
+ * screening of that material and which of its slide pages hold something to test, whether an instructor excluded the unit from generation,
+ * and when it was last built. The descriptions of the figures on its slides are stored per page, see {@link QuizQuestionPoolFigureDescription}.
+ * A row exists once a build has seen the unit or an instructor has excluded it.
  */
 @Entity
 @Table(name = "quiz_question_pool_lecture_unit")
@@ -36,6 +40,25 @@ public class QuizQuestionPoolLectureUnit extends DomainObject {
     @Column(name = "fingerprint")
     @Nullable
     private String fingerprint;
+
+    /**
+     * The ranges of the material that offer nothing to test; {@code null} until a build screened the material, and again after it changed.
+     * Written only through {@code QuizQuestionPoolLectureUnitRepository#updateScreening}, which leaves the rest of the record untouched.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "screening", columnDefinition = "json")
+    @Nullable
+    private QuizQuestionPoolScreening screening;
+
+    /**
+     * The slide pages of the material that hold a line not marked as holding nothing to test, in ascending order; {@code null} for a text,
+     * until a build numbered the slides, and again after the material changed. Written only through
+     * {@code QuizQuestionPoolLectureUnitRepository#updateTestablePages}, which leaves the rest of the record untouched.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "testable_pages", columnDefinition = "json")
+    @Nullable
+    private List<Integer> testablePages;
 
     @Column(name = "excluded", nullable = false)
     private boolean excluded;
@@ -72,6 +95,16 @@ public class QuizQuestionPoolLectureUnit extends DomainObject {
         this.fingerprint = fingerprint;
     }
 
+    @Nullable
+    public QuizQuestionPoolScreening getScreening() {
+        return screening;
+    }
+
+    @Nullable
+    public List<Integer> getTestablePages() {
+        return testablePages;
+    }
+
     public boolean isExcluded() {
         return excluded;
     }
@@ -95,5 +128,22 @@ public class QuizQuestionPoolLectureUnit extends DomainObject {
 
     public void setUpdatedAt(ZonedDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    /**
+     * Equal when both are the same row, as {@link DomainObject} defines it. The row stays the same while each build updates the unit's fingerprint, screening and pages, so these
+     * fields take no part.
+     */
+    @Override
+    public boolean equals(Object obj) {
+        return super.equals(obj);
+    }
+
+    /**
+     * The hash code of the row's id, consistent with {@link #equals(Object)}.
+     */
+    @Override
+    public int hashCode() {
+        return super.hashCode();
     }
 }
