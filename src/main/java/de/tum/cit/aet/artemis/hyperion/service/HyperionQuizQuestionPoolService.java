@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolDeletionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitSummaryDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
@@ -222,7 +223,8 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Lists the lecture units the pool can generate from, per competency they are linked to, with their counts and exclusion.
+     * Lists the lecture units the pool can generate from, per competency they are linked to, with their counts and exclusion. A slide unit
+     * that a build numbered also gets how many of its slide pages hold something to test.
      *
      * @param courseId the course
      * @return the units in competency order, each with the competency it is listed under
@@ -237,18 +239,20 @@ public class HyperionQuizQuestionPoolService {
             competencyIds.add(competency.getId());
             titles.put(competency.getId(), competency.getTitle());
         });
-        Map<Long, QuizQuestionPoolLectureUnit> records = lectureUnitRepository.findAllByCourseId(courseId).stream()
-                .collect(Collectors.toMap(QuizQuestionPoolLectureUnit::getLectureUnitId, record -> record, (first, second) -> first));
+        Map<Long, QuizQuestionPoolLectureUnitSummaryDTO> summaries = lectureUnitRepository.findSummariesByCourseId(courseId).stream()
+                .collect(Collectors.toMap(QuizQuestionPoolLectureUnitSummaryDTO::lectureUnitId, summary -> summary, (first, second) -> first));
         Map<Long, QuizQuestionPoolLectureUnitCountDTO> counts = itemRepository.countByLectureUnitForCourse(courseId, QuizQuestionReviewState.APPROVED).stream()
                 .collect(Collectors.toMap(QuizQuestionPoolLectureUnitCountDTO::lectureUnitId, count -> count, (first, second) -> first));
         List<QuizQuestionPoolLectureUnitDTO> units = new ArrayList<>();
         materialService.findGroundableUnits(competencyIds).forEach((competencyId, lectureUnits) -> {
             for (LectureUnit unit : lectureUnits) {
-                QuizQuestionPoolLectureUnit record = records.get(unit.getId());
+                QuizQuestionPoolLectureUnitSummaryDTO summary = summaries.get(unit.getId());
                 QuizQuestionPoolLectureUnitCountDTO count = counts.get(unit.getId());
+                List<Integer> testablePages = summary == null ? null : summary.testablePages();
                 units.add(new QuizQuestionPoolLectureUnitDTO(competencyId, titles.get(competencyId), unit.getId(), unit.getName(),
-                        unit.getLecture() != null ? unit.getLecture().getTitle() : null, record != null && record.isExcluded(), count != null && count.materialChanged() > 0,
-                        count == null ? 0 : count.total().intValue(), count == null ? 0 : count.approved().intValue(), record == null ? null : record.getLastBuiltAt()));
+                        unit.getLecture() != null ? unit.getLecture().getTitle() : null, summary != null && summary.excluded(), count != null && count.materialChanged() > 0,
+                        count == null ? 0 : count.total().intValue(), count == null ? 0 : count.approved().intValue(), summary == null ? null : summary.lastBuiltAt(),
+                        testablePages == null ? null : testablePages.size()));
             }
         });
         return units;

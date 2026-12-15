@@ -114,7 +114,12 @@
                     "summaryPlanned": "{{ count }} Fragen geplant",
                     "nextBuildHeader": "Ein Lauf ist aktiv",
                     "nextBuildMessage": "Der aktive Lauf behält die Einstellungen, mit denen er gestartet wurde. Die gespeicherten Einstellungen gelten ab dem nächsten Lauf.",
-                    "nextBuildAccept": "Für den nächsten Lauf speichern"
+                    "nextBuildAccept": "Für den nächsten Lauf speichern",
+                    "transcriptsEnabled": "Vorlesungstranskripte zum Material hinzufügen",
+                    "transcriptsHelp": "Ergänzt das Material von Einheiten mit Folien um das, was die Lehrperson im Vorlesungsvideo sagt. Das verdoppelt jede Anfrage an das Sprachmodell und brachte in unseren Tests keine zusätzlichen brauchbaren Fragen.",
+                    "visualAnalysisEnabled": "Abbildungen auf Folien beschreiben",
+                    "visualAnalysisHelp": "Ergänzt eine Beschreibung der Abbildung auf jeder Folie durch ein Sprachmodell, sodass Fragen auch Diagramme prüfen können. In einem Test waren 4 % der Beschreibungssätze falsch, prüfe Fragen zu einem Diagramm daher anhand der Folie.",
+                    "notRecommended": "Nicht empfohlen"
                 },
                 "filter": {
                     "competency": "Kompetenz",
@@ -226,7 +231,8 @@
                     "excludeBlocked": "Während ein Lauf läuft, können keine Vorlesungseinheiten ausgeschlossen werden.",
                     "excluded": "Vorlesungseinheit ausgeschlossen.",
                     "included": "Vorlesungseinheit einbezogen. Der nächste Lauf generiert ihre Fragen.",
-                    "relevanceFailed": "Die Änderung konnte nicht gespeichert werden."
+                    "relevanceFailed": "Die Änderung konnte nicht gespeichert werden.",
+                    "testableSlides": "{{ count }} Folien mit prüfbarem Inhalt"
                 }
             }
         }
