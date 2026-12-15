@@ -730,9 +730,11 @@
                     "SOLUTION": "Solution",
                     "result": "commit {{ commit }} · {{ failed }} of {{ total }} test cases failed",
                     "failed": "commit {{ commit }} · the build failed before the tests ran",
+                    "noTests": "commit {{ commit }} · the build has no test results",
                     "none": "no build result yet",
                     "solutionMissing": "The solution has no build result yet, so it shows no access that Ares2 blocked. For a better suggestion, wait for the build of the solution and suggest again.",
-                    "solutionFailed": "The latest build of the solution failed before the tests ran, so it shows no access that Ares2 blocked. For a better suggestion, fix the build of the solution and suggest again."
+                    "solutionFailed": "The latest build of the solution failed before the tests ran, so it shows no access that Ares2 blocked. For a better suggestion, fix the build of the solution and suggest again.",
+                    "solutionNoTests": "The latest build of the solution has no test results, so it shows no access that Ares2 blocked. For a better suggestion, check that the tests run in the build of the solution and suggest again."
                 },
                 "noChange": "The suggestion proposes no change to the security policies, so there is nothing to save.",
                 "disclaimer": "A language model made this suggestion and can be wrong. Before you save, check that each access is really needed: every access a policy allows is one the students' code may use in these tests, too.",
@@ -741,8 +743,8 @@
                 "reviewAndSave": "Review and Save",
                 "saved": {
                     "title": "Saved",
-                    "text": "Saved as commit {{ hash }}. The builds of the template and solution it started show whether the tests pass with the new policies. Once they have finished, suggest again to see whether Ares2 still blocks an access.",
-                    "textUnknown": "The change is saved. The builds of the template and solution it started show whether the tests pass with the new policies. Once they have finished, suggest again to see whether Ares2 still blocks an access."
+                    "text": "Saved as commit {{ hash }}. Artemis now builds the solution and then the template with the new policies; their results show whether the tests pass. Once both have finished, suggest again to see whether Ares2 still blocks an access.",
+                    "textUnknown": "The change is saved. Artemis now builds the solution and then the template with the new policies; their results show whether the tests pass. Once both have finished, suggest again to see whether Ares2 still blocks an access."
                 },
                 "unprocessed": "The change is saved, but Artemis could not start the builds of the template and solution. Retry to start them.",
                 "unconfirmed": "The server did not confirm that the change was saved. Retry to send the same change again: if it was saved after all, it is not saved twice.",

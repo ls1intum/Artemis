@@ -56,6 +56,7 @@ import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
@@ -253,8 +254,8 @@ class SandboxPolicyServiceTest {
         SandboxConfigurationService configurationService = new SandboxConfigurationService(bareGitRepositoryService, buildConfigRepository, resourceLoaderService, "main",
                 new String[] { "2.2.1" });
         SandboxTestRepositoryService testRepositoryService = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService,
-                Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), new LocalDataProviderService(),
-                configurationService);
+                Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), mock(BuildJobRepository.class),
+                new LocalDataProviderService(), configurationService);
         activationService = new SandboxActivationService(configurationService, testRepositoryService, resourceLoaderService);
         policyService = new SandboxPolicyService(configurationService, testRepositoryService, bareGitRepositoryService, JsonMapper.builder().build());
     }

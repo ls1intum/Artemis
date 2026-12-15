@@ -8,7 +8,7 @@ import { MockProvider } from 'ng-mocks';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 
 import { AccountService } from 'app/core/auth/account.service';
-import { LOGOUT_ANSWER_WAIT_MS, LoginService } from 'app/core/login/login.service';
+import { LOGOUT_ANSWER_WAIT_MS, LoginService, SignOutPendingError } from 'app/core/login/login.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { LtiLoginContinuationService } from 'app/lti/overview/lti13-exercise-launch/lti-login-continuation.service';
@@ -29,16 +29,18 @@ const KEPT: KeptSave = { ...SAVE, login: LOGIN };
 const account = signal<{ login: string } | undefined>(undefined);
 /** The latest sign-out of the client, as its login service reports it. */
 const lastSignOut = signal<{ forceful: boolean } | undefined>(undefined);
+const signOutRequested = signal<object | undefined>(undefined);
 let service: SandboxPendingSaveService;
 
 /** Creates the service anew, as after the page was loaded again: only the session storage and who is signed in are as they were. */
 function create(): void {
     TestBed.resetTestingModule();
     lastSignOut.set(undefined);
+    signOutRequested.set(undefined);
     TestBed.configureTestingModule({
         providers: [
             { provide: AccountService, useValue: { userIdentity: account } },
-            { provide: LoginService, useValue: { lastLogout: lastSignOut } },
+            { provide: LoginService, useValue: { lastLogout: lastSignOut, signOutRequested } },
         ],
     });
     service = TestBed.inject(SandboxPendingSaveService);
@@ -451,6 +453,41 @@ describe('SandboxPendingSaveService', () => {
         service.keep(EXERCISE_ID, SAVE);
         expect(service.open(EXERCISE_ID)).toEqual(expect.objectContaining({ change: SAVE.change, login: LOGIN }));
     });
+
+    it('does not offer a settled save again after the storage refused the save that was to replace it', () => {
+        service.keep(EXERCISE_ID, SAVE);
+        const remove = vi.spyOn(TestBed.inject(SessionStorageService), 'remove').mockImplementation(() => {
+            throw new DOMException('The operation is insecure.', 'SecurityError');
+        });
+        service.settle(EXERCISE_ID);
+        // Another save of the exercise, which the storage refuses as well.
+        const store = refuseToStore();
+        expect(service.keep(EXERCISE_ID, { ...SAVE, startedAt: '2026-12-08T11:00:00Z' })).toEqual({ notKept: 'storage' });
+
+        remove.mockRestore();
+        store.mockRestore();
+        // The storage still holds the settled save, which must not come back.
+        expect(inStorage()).toContain(SAVE.startedAt!);
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+    });
+
+    it('marks a kept save as saved by the server, also while no account is signed in for a moment, and keeps no save anew', () => {
+        const { kept } = service.keep(EXERCISE_ID, SAVE);
+        // The client reads the identity of the account again.
+        account.set(undefined);
+        TestBed.tick();
+
+        expect(service.markSaved(EXERCISE_ID, kept!)).toEqual({ ...KEPT, saved: true });
+        expect(JSON.parse(inStorage()!)).toEqual({ ...KEPT, saved: true });
+        signIn(LOGIN);
+        expect(service.open(EXERCISE_ID)).toEqual({ ...KEPT, saved: true });
+
+        // A save that was settled meanwhile, e.g. by a sign-out, is not kept again.
+        service.settle(EXERCISE_ID);
+        expect(service.markSaved(EXERCISE_ID, kept!)).toBeUndefined();
+        expect(inStorage()).toBeNull();
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+    });
 });
 
 /** The saves with the sign-out of the client itself, which sets who is signed in, empties the storages and reports the sign-out in its own order. */
@@ -571,23 +608,26 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
         expect(service.open(EXERCISE_ID)).toEqual(KEPT);
     });
 
-    it('keeps the save of a session that began before the sign-out of the session before it was answered', async () => {
+    it('keeps the save of a session that began once the sign-out of the session before it was answered', async () => {
         vi.useFakeTimers();
         try {
-            // The account asks to leave and signs in again. The sign-in waits for the answer to the sign-out, which the server does not give in time.
+            // The account asks to leave and signs in again. The sign-in waits for the answer to the sign-out, which the server does not give in time, so it
+            // is not sent: the late answer would end the new session.
             loginService.logout(true);
-            const signingIn = loginService.login({ username: LOGIN, password: 'password', rememberMe: false });
+            const refused = expect(loginService.login({ username: LOGIN, password: 'password', rememberMe: false })).rejects.toBeInstanceOf(SignOutPendingError);
             await vi.advanceTimersByTimeAsync(LOGOUT_ANSWER_WAIT_MS);
+            await refused;
+            TestBed.inject(HttpTestingController).expectNone('api/core/public/authenticate');
+
+            signedOutAtServer();
+            TestBed.tick();
+            const signingIn = loginService.login({ username: LOGIN, password: 'password', rememberMe: false });
             TestBed.inject(HttpTestingController).expectOne('api/core/public/authenticate').flush({});
             account.set({ login: LOGIN });
             await signingIn;
             TestBed.tick();
             service.keep(EXERCISE_ID, SAVE);
 
-            signedOutAtServer();
-            TestBed.tick();
-
-            // The answer belongs to the session before, so it says nothing about this one.
             expect(inStorage()).toContain(LOGIN);
             expect(service.open(EXERCISE_ID)).toEqual(KEPT);
             // A forced sign-out of this session keeps the save for its account, as it does in any other session.
@@ -599,6 +639,18 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('keeps no save once the account asks to sign out, also if the page is loaded again before the server answered', () => {
+        expect(inStorage()).toContain(LOGIN);
+
+        loginService.logout(true);
+        TestBed.tick();
+
+        // The server has not answered the sign-out yet.
+        expect(inStorage()).toBeNull();
+        loadThePageAgain();
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
     });
 
     it('keeps no save of an account that signs out itself while the client reads again who is signed in', () => {
@@ -769,6 +821,10 @@ describe('SandboxPendingSaveService in every short sequence of sign-ins and sign
                 // Checked first, because handing the save out would also write it.
                 expect(stored, `${steps}: the save is in the session storage again for its account`).toContain(LOGIN);
                 expect(service.open(EXERCISE_ID), `${steps}: the account gets its save back`).toEqual(KEPT);
+            } else {
+                // While no account is signed in, the save waits in the session storage, so that it is still there if the page is loaded again before the
+                // account signs in; a later sign-in must not be what restores it.
+                expect(stored ? JSON.parse(stored) : stored, `${steps}: the session storage holds the very request while its account is signed out`).toEqual(KEPT);
             }
         } else if (!world.readAgain) {
             expect(stored, `${steps}: the session storage holds nothing after the account signed out itself or another one signed in`).toBeNull();

@@ -15,11 +15,25 @@ import { SessionStorageService } from 'app/foundation/service/session-storage.se
  */
 export const LOGOUT_ANSWER_WAIT_MS = 10_000;
 
-/** Rejects a sign-in that waited for a sign-out while the page that started it was left, so it was not sent. Nothing is wrong, so nothing is shown. */
+/**
+ * Rejects a sign-in that waited for a sign-out and was not sent, because the user went elsewhere meanwhile: the page that started it was left or went back,
+ * or the user chose another way to sign in, which took its place. Nothing is wrong, so nothing is shown.
+ */
 export class SignInCancelledError extends Error {
     constructor() {
-        super('The sign-in was cancelled, because the page that started it was left while it waited for a sign-out');
+        super('The sign-in was cancelled while it waited for a sign-out, because the user went elsewhere or signed in another way');
         this.name = 'SignInCancelledError';
+    }
+}
+
+/**
+ * Rejects a sign-in that waited {@link LOGOUT_ANSWER_WAIT_MS} for the answer to a sign-out in vain. It is not sent: the late answer could still expire the
+ * cookie of the new session. Signing in again a moment later works once the answer arrived.
+ */
+export class SignOutPendingError extends Error {
+    constructor() {
+        super('The sign-in was not sent, because the server has not answered a sign-out yet');
+        this.name = 'SignOutPendingError';
     }
 }
 
@@ -45,6 +59,11 @@ export class LoginService {
      * arrives once an account has signed in again ends nothing and reports nothing.
      */
     readonly lastLogout = signal<{ forceful: boolean } | undefined>(undefined);
+    /**
+     * The latest request of an account to sign out, set as soon as it asks and before the server answered; undefined until the first one. The page may be
+     * loaded again before that answer arrives, so what an account keeps only until it signs out itself is dropped already now.
+     */
+    readonly signOutRequested = signal<object | undefined>(undefined);
     /** The session this client is in. A sign-out belongs to the session it started in, whatever session the client is in once the server answers it. */
     private session = {};
     /** Whether the session this client was in has ended, so that the next account that signs in starts a new one. */
@@ -55,25 +74,61 @@ export class LoginService {
     private ownLogoutsUnderWay = 0;
     /** The sign-outs, of any session, whose request to the server has not been answered yet. Each one settles once its answer or its failure arrived. */
     private readonly serverLogoutsUnderWay = new Set<Promise<void>>();
+    /** The sign-in that waits for those sign-outs. A later sign-in, by whatever method, takes its place: only the one the user chose last is sent. */
+    private waitingSignIn?: AbortController;
 
     /**
      * Resolves once every sign-out that waits for the server has its answer, or after {@link LOGOUT_ANSWER_WAIT_MS} at most. The answer to a sign-out
      * expires the authentication cookie, which a sign-in sets anew, so a sign-in waits for it before it asks the server: otherwise the answer of a sign-out
      * that started before could expire the cookie of the new session, which then looks signed in to the client while the server refuses its requests.
      */
-    async logoutsSettled(): Promise<void> {
+    async logoutsSettled(): Promise<boolean> {
+        if (!this.serverLogoutsUnderWay.size) {
+            return true;
+        }
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        const settled = await Promise.race([
+            Promise.all([...this.serverLogoutsUnderWay]).then(() => true),
+            new Promise<boolean>((resolve) => (timeout = setTimeout(() => resolve(false), LOGOUT_ANSWER_WAIT_MS))),
+        ]);
+        clearTimeout(timeout);
+        return settled;
+    }
+
+    /**
+     * Waits until a sign-in may be sent: once every sign-out that waits for the server has its answer. A sign-in that waits here takes the place of one that
+     * waited before, which is then not sent; a sign-in that goes through this service waits here itself, and one that only reads the identity of the
+     * account, like signing in with a passkey, calls this before it sends its credential.
+     *
+     * @param cancelled aborted when the page that started the sign-in is left or goes back
+     * @throws SignInCancelledError if the sign-in was cancelled or a later sign-in took its place while it waited
+     * @throws SignOutPendingError if a sign-out still had no answer after {@link LOGOUT_ANSWER_WAIT_MS}
+     */
+    async readyToSignIn(cancelled?: AbortSignal): Promise<void> {
+        this.waitingSignIn?.abort();
+        this.waitingSignIn = undefined;
         if (!this.serverLogoutsUnderWay.size) {
             return;
         }
-        let timeout: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([Promise.all([...this.serverLogoutsUnderWay]), new Promise<void>((resolve) => (timeout = setTimeout(resolve, LOGOUT_ANSWER_WAIT_MS)))]);
-        clearTimeout(timeout);
+        const own = new AbortController();
+        this.waitingSignIn = own;
+        const settled = await this.logoutsSettled();
+        if (this.waitingSignIn === own) {
+            this.waitingSignIn = undefined;
+        }
+        if (own.signal.aborted || cancelled?.aborted) {
+            throw new SignInCancelledError();
+        }
+        if (!settled) {
+            throw new SignOutPendingError();
+        }
     }
 
     /**
      * Login the user with the given credentials. The request is sent once the sign-outs that wait for the server have their answer.
      * @param credentials {Credentials} Credentials of the user to login.
-     * @param cancelled aborted when the page that started the sign-in is left; a sign-in that still waits is then not sent, see {@link SignInCancelledError}
+     * @param cancelled aborted when the page that started the sign-in is left or goes back; a sign-in that still waits is then not sent, see
+     *                  {@link SignInCancelledError}
      */
     login(credentials: Credentials, cancelled?: AbortSignal): Promise<void> {
         return this.afterLogouts(() => this.signInWith(this.authServerProvider.login(credentials)), cancelled);
@@ -82,7 +137,8 @@ export class LoginService {
     /**
      * Login the user with SAML2. The request is sent once the sign-outs that wait for the server have their answer.
      * @param rememberMe whether or not to remember the user
-     * @param cancelled aborted when the page that started the sign-in is left; a sign-in that still waits is then not sent, see {@link SignInCancelledError}
+     * @param cancelled aborted when the page that started the sign-in is left or goes back; a sign-in that still waits is then not sent, see
+     *                  {@link SignInCancelledError}
      */
     loginSAML2(rememberMe: boolean, cancelled?: AbortSignal): Promise<void> {
         return this.afterLogouts(() => this.signInWith(this.authServerProvider.loginSAML2(rememberMe)), cancelled);
@@ -91,7 +147,7 @@ export class LoginService {
     /**
      * Login the user with OIDC. The browser leaves the page once the sign-outs that wait for the server have their answer.
      * @param rememberMe whether or not to remember the user
-     * @param cancelled aborted when the page that started the sign-in is left; a sign-in that still waits then does not leave the page, see
+     * @param cancelled aborted when the page that started the sign-in is left or goes back; a sign-in that still waits then does not leave the page, see
      *                  {@link SignInCancelledError}
      */
     loginOIDC(rememberMe: boolean, cancelled?: AbortSignal): Promise<void> {
@@ -111,22 +167,21 @@ export class LoginService {
     }
 
     /**
-     * Runs a sign-in at once if no sign-out waits for the server, and otherwise once those sign-outs have their answer (see {@link logoutsSettled}). A
-     * sign-in whose page was left meanwhile is not run: it would sign in after the user went elsewhere, e.g. to the registration.
+     * Runs a sign-in at once if no sign-out waits for the server, and otherwise once those sign-outs have their answer (see {@link readyToSignIn}). A
+     * sign-in that was cancelled meanwhile is not run: it would sign in after the user went elsewhere, e.g. to the registration, or chose another way.
      *
-     * @param cancelled aborted when the page that started the sign-in is left
+     * @param cancelled aborted when the page that started the sign-in is left or goes back
      * @throws SignInCancelledError if the sign-in waited and was cancelled meanwhile
+     * @throws SignOutPendingError if a sign-out still had no answer after {@link LOGOUT_ANSWER_WAIT_MS}
      */
     private afterLogouts(signIn: () => Promise<void>, cancelled?: AbortSignal): Promise<void> {
         if (!this.serverLogoutsUnderWay.size) {
+            // A sign-in that still waits from before is not sent once another one is.
+            this.waitingSignIn?.abort();
+            this.waitingSignIn = undefined;
             return signIn();
         }
-        return this.logoutsSettled().then(() => {
-            if (cancelled?.aborted) {
-                throw new SignInCancelledError();
-            }
-            return signIn();
-        });
+        return this.readyToSignIn(cancelled).then(signIn);
     }
 
     /**
@@ -170,6 +225,7 @@ export class LoginService {
         this.logoutWasForceful = !wasInitiatedByUser;
 
         if (wasInitiatedByUser) {
+            this.signOutRequested.set({});
             this.ownLogoutsUnderWay++;
             this.logoutOnServer(false);
         } else {

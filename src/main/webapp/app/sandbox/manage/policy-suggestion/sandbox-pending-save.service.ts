@@ -5,6 +5,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { LoginService } from 'app/core/login/login.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 /** The session storage keeps the save of an exercise that is not settled yet under this key, followed by the id of the exercise. */
 export const PENDING_SAVE_KEY = 'artemis.sandbox.policySuggestion.pendingSave.';
@@ -44,7 +45,8 @@ export type KeepResult = { kept: KeptSave; notKept?: undefined } | { kept?: unde
  * which the service learns from the {@link LoginService}:
  * - If the sign-out was forced, because the server ended the session wherever the account was in Artemis or because an attempt to sign in failed, the saves
  *   are put back. They wait for their account, which is offered them after it signed in again.
- * - If the account signed out itself, nothing of it is kept.
+ * - If the account signed out itself, nothing of it is kept, from the moment it asks for the sign-out: the page may be loaded again before the server
+ *   answered it.
  *
  * A save never reaches another account: it is only handed to the account that sent it, and as soon as another account is signed in, every save is removed,
  * also one that the session storage still holds from before the page was loaded.
@@ -67,8 +69,14 @@ export class SandboxPendingSaveService {
     private readonly settledButStored = new Map<number, KeptSave>();
     /** The sign-out of the client that the service dealt with last. */
     private signOutDealtWith?: object;
+    /** The request of an account to sign out that the service dealt with last. */
+    private signOutRequestDealtWith?: object;
 
     constructor() {
+        effect(() => {
+            const request = this.loginService.signOutRequested();
+            untracked(() => this.onSignOutRequested(request));
+        });
         effect(() => {
             const signOut = this.loginService.lastLogout();
             const login = this.accountService.userIdentity()?.login;
@@ -80,7 +88,10 @@ export class SandboxPendingSaveService {
         // The page may go away right after a sign-out, before the service dealt with it. The saves that are put back then have to be in the session storage
         // for the page that is loaded next.
         const view = inject(DOCUMENT).defaultView;
-        const beforeThePageGoes = () => this.onSignOut(this.loginService.lastLogout());
+        const beforeThePageGoes = () => {
+            this.onSignOutRequested(this.loginService.signOutRequested());
+            this.onSignOut(this.loginService.lastLogout());
+        };
         view?.addEventListener('pagehide', beforeThePageGoes);
         inject(DestroyRef).onDestroy(() => view?.removeEventListener('pagehide', beforeThePageGoes));
     }
@@ -131,6 +142,29 @@ export class SandboxPendingSaveService {
         return kept;
     }
 
+    /**
+     * Records that the server committed the change of a kept save, so that only its builds are missing. Only the save that is still kept is changed, also
+     * while the client reads the identity of the account again and no account is signed in for a moment; a save that a sign-out or another account removed
+     * meanwhile is not kept again.
+     *
+     * @param save the save as it was sent
+     * @returns the save as it is kept now; undefined if the same request is no longer kept
+     */
+    markSaved(exerciseId: number, save: KeptSave): KeptSave | undefined {
+        const current = this.kept.get(exerciseId) ?? this.read(exerciseId);
+        if (!current || !isSameRequest(current, save)) {
+            return undefined;
+        }
+        const marked = cloneWith(current, { saved: true });
+        this.kept.set(exerciseId, marked);
+        const stored = this.read(exerciseId);
+        if (stored && isSameRequest(stored, marked)) {
+            // The storage holds the same request, which now says that the change is saved; nothing new is written for an account that is not signed in.
+            this.write(exerciseId, marked);
+        }
+        return marked;
+    }
+
     /** Forgets the save of an exercise, because the server gave its verdict. */
     settle(exerciseId: number): void {
         const settled = this.kept.get(exerciseId) ?? this.read(exerciseId);
@@ -160,6 +194,25 @@ export class SandboxPendingSaveService {
                 // The account signed out itself.
                 this.settle(exerciseId);
             }
+        }
+    }
+
+    /**
+     * Deals with the request of an account to sign out, once: nothing of it is kept from then on, also if the page is loaded again before the server answered
+     * the sign-out. The saves that are kept are those of the account that is signed in, see {@link onAccount}.
+     *
+     * @param request the latest request to sign out; undefined if there was none since the page was loaded
+     */
+    private onSignOutRequested(request: object | undefined): void {
+        if (!request || request === this.signOutRequestDealtWith) {
+            return;
+        }
+        this.signOutRequestDealtWith = request;
+        for (const exerciseId of [...this.kept.keys()]) {
+            this.settle(exerciseId);
+        }
+        for (const key of this.storedKeys()) {
+            this.settle(Number(key.substring(PENDING_SAVE_KEY.length)));
         }
     }
 
@@ -254,6 +307,7 @@ export class SandboxPendingSaveService {
     /** @returns whether the session storage holds the request of the save afterwards: the same change of the same suggestion, sent by the same account */
     private write(exerciseId: number, save: KeptSave): boolean {
         // The save written now is open, even if it is the same request as one that was settled before.
+        const settled = this.settledButStored.get(exerciseId);
         this.settledButStored.delete(exerciseId);
         try {
             this.sessionStorageService.store(PENDING_SAVE_KEY + exerciseId, save);
@@ -262,7 +316,12 @@ export class SandboxPendingSaveService {
         }
         // A browser may also ignore what is written without an error.
         const stored = this.read(exerciseId);
-        return !!stored && isSameRequest(stored, save);
+        const written = !!stored && isSameRequest(stored, save);
+        if (!written && settled) {
+            // The storage may still hold the settled save, which must not be offered again because this write did not replace it.
+            this.settledButStored.set(exerciseId, settled);
+        }
+        return written;
     }
 }
 

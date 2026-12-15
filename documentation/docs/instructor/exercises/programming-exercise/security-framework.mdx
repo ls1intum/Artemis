@@ -387,17 +387,18 @@ example because the connection was lost, the dialog says so and offers **Retry**
 again: Artemis recognizes a change it already saved, saves nothing twice and starts the builds. It is refused if a
 policy, a test case assignment or the pinned Ares version changed in the tests repository since, as it is refused
 when the repository changed before the save; suggest the policies again in that case. The dialog keeps this offer
-for you while you close it and when you load the page again in the same browser tab, until you sign out, and it
-starts no other suggestion before the save is settled. If Artemis signs you out because your session ended, the
+for you while you close it and when you load the page again in the same browser tab, until you click **Sign out**,
+and it starts no other suggestion before the save is settled. If the dialog gets no answer within a minute, it treats
+the save like one whose answer was lost and offers **Retry** as well. If Artemis signs you out because your session ended, the
 offer is still there after you signed in again in that tab, for your account only. A save names the account that
 reviewed the change, and Artemis refuses a save that another account sends. Signing another account in in this tab
 drops the offer: only the request Artemis kept can be sent again, and it is not kept for anyone else.
 
 A language model can be wrong. Before you save, check that each access is really needed, because the student code
 may use every access a policy allows in these tests. The dialog warns you if the exercise is larger than what
-Artemis sends, so that the model saw only a part of it. It also warns you if the solution has no build result yet
-or its latest build failed before the tests ran: the solution then shows no access that Ares 2 blocked, which is what
-the model learns most from.
+Artemis sends, so that the model saw only a part of it. It also warns you if the solution has no build result yet,
+its latest build failed before the tests ran or that build has no test results: the solution then shows no access
+that Ares 2 blocked, which is what the model learns most from.
 
 ### Apply Suggestions Automatically
 

@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
@@ -97,19 +98,23 @@ public class SandboxTestRepositoryService {
 
     private final ProgrammingSubmissionRepository programmingSubmissionRepository;
 
+    private final BuildJobRepository buildJobRepository;
+
     private final DistributedDataProvider distributedDataProvider;
 
     private final SandboxConfigurationService configurationService;
 
     public SandboxTestRepositoryService(GitService gitService, BareGitRepositoryService bareGitRepositoryService, TempFileUtilService tempFileUtilService,
             Optional<LocalVCPushProcessingService> localVCPushProcessingService, SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository,
-            ProgrammingSubmissionRepository programmingSubmissionRepository, DistributedDataProvider distributedDataProvider, SandboxConfigurationService configurationService) {
+            ProgrammingSubmissionRepository programmingSubmissionRepository, BuildJobRepository buildJobRepository, DistributedDataProvider distributedDataProvider,
+            SandboxConfigurationService configurationService) {
         this.gitService = gitService;
         this.bareGitRepositoryService = bareGitRepositoryService;
         this.tempFileUtilService = tempFileUtilService;
         this.localVCPushProcessingService = localVCPushProcessingService;
         this.solutionParticipationRepository = solutionParticipationRepository;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
+        this.buildJobRepository = buildJobRepository;
         this.distributedDataProvider = distributedDataProvider;
         this.configurationService = configurationService;
     }
@@ -246,6 +251,13 @@ public class SandboxTestRepositoryService {
                 pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
             }
             catch (RuntimeException e) {
+                if (buildsScheduled(exercise, commitHash)) {
+                    // The processing failed after it queued the build of the solution, which then builds the template, too. Running it again would only
+                    // queue the builds a second time, so the change counts as processed.
+                    log.warn("The processing of the sandbox commit {} of the tests repository {} failed after it queued the builds", commitHash, testRepositoryUri, e);
+                    pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
+                    return;
+                }
                 // The change itself is pushed. Retrying the same action resumes the processing, see unprocessedSandboxCommit.
                 log.error("Could not process the sandbox commit {} of the tests repository {}", commitHash, testRepositoryUri, e);
                 throw new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started. Please retry.", ENTITY_NAME,
@@ -255,29 +267,41 @@ public class SandboxTestRepositoryService {
     }
 
     /**
-     * A sandbox commit is unprocessed if its processing has not completed: either it is still recorded as pending, or, as the head, the solution
-     * participation has no submission for it. The pending entry covers a processing that failed after it had saved the submission, e.g. while triggering the
-     * builds. The submission check covers a pending entry that is gone, e.g. after all nodes restarted, as long as the processing failed before saving the
-     * submission. Only the latest sandbox commit counts: once its processing completed, it built every earlier one. If others pushed after it, the
-     * processing of the head builds it, too. A pending commit is resumed even if the head has a submission, because the processing of the head saves the
-     * submission before it triggers the builds and may have failed in between, too.
+     * A sandbox commit is unprocessed if the builds of the head were not scheduled and either the commit is still recorded as pending or it is the head
+     * itself. The builds of the head count as scheduled once the solution participation has a build job or a result for the head: the processing queues the
+     * build of the solution, which then builds the template, too. A submission is no such evidence, because the processing saves it before it queues the
+     * builds and may fail in between. The pending entry covers a sandbox commit that others pushed on top of before its processing completed, as long as it
+     * is kept; once it is gone, e.g. after all nodes restarted or after {@link #PENDING_PROCESSING_TIME_TO_LIVE}, only the head is checked. Only the latest
+     * sandbox commit counts: once its processing completed, it built every earlier one, and the processing of the head builds it, too.
      *
      * @return the latest sandbox commit up to the head, if its processing has not completed
      */
     private Optional<String> unprocessedSandboxCommit(ProgrammingExercise exercise, Repository repository, String head) throws IOException {
-        boolean headProcessed = solutionParticipationRepository.findByProgrammingExerciseId(exercise.getId())
-                .map(solutionParticipation -> programmingSubmissionRepository.existsByParticipationIdAndCommitHash(solutionParticipation.getId(), head)).orElse(true);
+        if (buildsScheduled(exercise, head)) {
+            return Optional.empty();
+        }
         try (RevWalk revWalk = new RevWalk(repository)) {
             revWalk.markStart(revWalk.parseCommit(repository.resolve(head)));
             for (RevCommit commit : revWalk) {
                 if (commit.getFooterLines(COMMIT_TRAILER_KEY).contains(COMMIT_TRAILER_VALUE)) {
                     boolean isHead = commit.name().equals(head);
                     boolean pending = pendingProcessing().get(pendingProcessingKey(exercise, commit.name())) != null;
-                    return pending || (isHead && !headProcessed) ? Optional.of(commit.name()) : Optional.empty();
+                    return pending || isHead ? Optional.of(commit.name()) : Optional.empty();
                 }
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Whether the builds of a commit of the tests repository were scheduled: the solution participation has a build job or a result for it. An exercise
+     * without a solution participation has nothing to build.
+     */
+    private boolean buildsScheduled(ProgrammingExercise exercise, String commitHash) {
+        return solutionParticipationRepository.findByProgrammingExerciseId(exercise.getId())
+                .map(solution -> buildJobRepository.existsByParticipationIdAndCommitHash(solution.getId(), commitHash)
+                        || programmingSubmissionRepository.existsResultForParticipationAndCommitHash(solution.getId(), commitHash))
+                .orElse(true);
     }
 
     /**
