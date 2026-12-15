@@ -376,7 +376,9 @@
                     "problem": {
                         "pathRequired": "Enter a path.",
                         "pathCharacters": "A path cannot contain a line break or a NUL character.",
+                        "pathParent": "A path cannot contain a .. part, which leads out of its directory.",
                         "hostRequired": "Enter a host name or IP address without spaces.",
+                        "hostFormat": "Enter *, localhost, an IP address or a DNS name such as example.org.",
                         "portRange": "Enter a port between 0 and 65535.",
                         "commandRequired": "Enter a command.",
                         "commandCharacters": "A command and its arguments cannot contain a line break or a NUL character.",

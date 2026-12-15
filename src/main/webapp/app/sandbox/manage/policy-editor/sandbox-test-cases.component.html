@@ -57,7 +57,7 @@
                                             <span class="sp-mut text-xs" [jhiTranslate]="prefix + 'allTestCases'"></span>
                                             <ng-container
                                                 [ngTemplateOutlet]="entryActions"
-                                                [ngTemplateOutletContext]="{ entry: node.qualifiedName, state: node.whole, label: node.simpleName }"
+                                                [ngTemplateOutletContext]="{ entry: node.qualifiedName, state: node.whole, label: node.simpleName, testCase: false }"
                                             />
                                         </span>
                                     </li>
@@ -66,9 +66,7 @@
                                     <li>
                                         <span class="sp-li-row">
                                             <span class="sp-mono">{{ node.simpleName }}</span>
-                                            <span class="sp-mut text-xs">{{
-                                                countKey(prefix + 'testCaseCount', node.testCases.length) | artemisTranslate: { count: node.testCases.length }
-                                            }}</span>
+                                            <span class="sp-mut text-xs">{{ node.testCaseCountKey | artemisTranslate: { count: node.testCases.length } }}</span>
                                         </span>
                                         <ul class="sp-l3">
                                             @for (testCase of node.testCases; track testCase.entry) {
@@ -81,6 +79,7 @@
                                                                 entry: testCase.entry,
                                                                 state: testCase.state,
                                                                 label: node.simpleName + '.' + testCase.name,
+                                                                testCase: true,
                                                             }"
                                                         />
                                                     </span>
@@ -165,7 +164,7 @@
     </div>
 </div>
 
-<ng-template #entryActions let-entry="entry" let-state="state" let-label="label">
+<ng-template #entryActions let-entry="entry" let-state="state" let-label="label" let-testCase="testCase">
     @if (state === 'removed') {
         <tumaet-ui-tag severity="danger" size="sm" [tumAetUiTooltip]="prefix + 'testRemovedHelp' | artemisTranslate" tabindex="0">
             <span [jhiTranslate]="prefix + 'removed'"></span>
@@ -176,7 +175,7 @@
             severity="primary"
             variant="text"
             size="small"
-            [disabled]="disabled() || undoOwners().has(entry) || waitsForStructure(entry)"
+            [disabled]="disabled() || undoOwners().has(entry) || (testCase && testCasesWaitForStructure())"
             [attr.aria-label]="(prefix + 'undoLabel' | artemisTranslate) + ' ' + label"
             [attr.aria-describedby]="undoOwners().has(entry) ? 'sandbox-undo-owner-' + entry : null"
             (click)="undoTest(entry)"
@@ -198,7 +197,7 @@
         <button
             type="button"
             class="sp-help"
-            [disabled]="disabled() || waitsForStructure(entry)"
+            [disabled]="disabled() || (testCase && testCasesWaitForStructure())"
             [attr.aria-label]="(prefix + 'removeLabel' | artemisTranslate) + ' ' + label"
             [tumAetUiTooltip]="prefix + 'removeLabel' | artemisTranslate"
             (click)="askRemove('test', entry)"

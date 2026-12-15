@@ -62,11 +62,7 @@
                         <span class="sp-stack">
                             <span class="sp-message-row">
                                 <span class="sp-grow sp-row">
-                                    <tumaet-ui-tag
-                                        severity="warn"
-                                        size="sm"
-                                        [value]="countKey(prefix + 'unsavedCount', totalChanges()) | artemisTranslate: { count: totalChanges() }"
-                                    />
+                                    <tumaet-ui-tag severity="warn" size="sm" [value]="unsavedCountKey() | artemisTranslate: { count: totalChanges() }" />
                                     <span class="text-sm">{{ changeText() }}. {{ prefix + 'saveBar.notEnforced' | artemisTranslate }}</span>
                                 </span>
                                 <span class="sp-row">

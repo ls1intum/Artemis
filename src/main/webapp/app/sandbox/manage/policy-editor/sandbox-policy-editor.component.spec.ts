@@ -204,6 +204,13 @@ describe('SandboxPolicyEditorComponent', () => {
         fixture.detectChanges();
         expect(api.getPolicies).toHaveBeenCalledTimes(2);
         expect(comp.totalChanges()).toBeGreaterThan(0);
+
+        // Once the unsaved changes are discarded, the change of the card that was not read is, so the next changes start from it.
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        handlers.discard();
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledTimes(3);
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
     });
 
     it('pauses editing while the policies are read again, whose answer replaces them', () => {
@@ -427,6 +434,40 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
         expect(comp.totalChanges()).toBe(0);
         // The answer did not bring the configuration the save committed, so the card reads it again.
+        expect(stale).toBe(1);
+    });
+
+    it('translates the save bar and the problems again when the language changes', () => {
+        create();
+        editFirstPolicy();
+        const translateService = TestBed.inject(TranslateService) as unknown as MockTranslateService;
+        let language = 'en';
+        vi.spyOn(translateService, 'instant').mockImplementation((key: string | string[]) => `${language}:${key}`);
+        expect(comp.changeText()).toContain('en:');
+
+        language = 'de';
+        translateService.use('de');
+
+        expect(comp.changeText()).toContain('de:');
+        expect(comp.changeText()).not.toContain('en:');
+    });
+
+    it('asks the card to read the configuration once reading the saved policies succeeds, also after a failed first read', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+        api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        let stale = 0;
+        comp.configurationStale.subscribe(() => stale++);
+
+        handlers.save();
+        expect(comp.loadFailed()).toBe(true);
+        expect(stale).toBe(0);
+
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        (comp as unknown as { retryLoad(): void }).retryLoad();
+
+        expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
         expect(stale).toBe(1);
     });
 

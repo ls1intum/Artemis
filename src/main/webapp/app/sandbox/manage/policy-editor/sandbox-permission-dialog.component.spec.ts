@@ -207,6 +207,58 @@ describe('SandboxPermissionDialogComponent', () => {
         expect(comp.problem()).toBeUndefined();
     });
 
+    it.each(['org.class', 'class.example'])('refuses the package %s, whose part is a reserved word, like the server', (packageName) => {
+        open('packages');
+        comp.packageName.set(packageName);
+        expect(comp.problem()).toBe(PROBLEM + 'packageName');
+    });
+
+    it('refuses a reserved word or a restricted type name as a thread class, but keeps a package named like a restricted type', () => {
+        open('threads');
+        comp.maxThreadsText.set('2');
+        comp.threadClass.set('org.record');
+        expect(comp.problem()).toBe(PROBLEM + 'className');
+        comp.threadClass.set('org.class.Worker');
+        expect(comp.problem()).toBe(PROBLEM + 'className');
+        comp.threadClass.set('org.record.Worker');
+        expect(comp.problem()).toBeUndefined();
+        comp.threadClass.set('<implicit-thread-op:parallelStream>');
+        expect(comp.problem()).toBeUndefined();
+
+        open('packages');
+        comp.packageName.set('org.record');
+        expect(comp.problem()).toBeUndefined();
+    });
+
+    it.each(['../data.txt', 'data/../secret.txt', 'data\\..'])('refuses the path %s, which leads out of its directory, like the server', (path) => {
+        open('files');
+        comp.path.set(path);
+        handlers.setFileAction('read', true);
+        expect(comp.problem()).toBe(PROBLEM + 'pathParent');
+    });
+
+    it('accepts a path whose name only contains two dots', () => {
+        open('files');
+        comp.path.set('data/notes..txt');
+        handlers.setFileAction('read', true);
+        expect(comp.problem()).toBeUndefined();
+    });
+
+    it.each(['bad/host', 'exa mple', '-example.org', '256.1.1.1'])('refuses the host %s, which the server does not accept', (host) => {
+        open('network');
+        comp.host.set(host);
+        comp.portText.set('80');
+        expect(comp.problem()).toBe(PROBLEM + (host.includes(' ') ? 'hostRequired' : 'hostFormat'));
+    });
+
+    it.each(['*', 'localhost', 'example.org', '192.168.0.1', '::1', '2001:db8::1', 'fe80::1:2', '::ffff:10.0.0.1'])('accepts the host %s', (host) => {
+        open('network');
+        comp.host.set(host);
+        comp.portText.set('80');
+        handlers.setNetworkAction('open', true);
+        expect(comp.problem()).not.toBe(PROBLEM + 'hostFormat');
+    });
+
     it('keeps a quoted path with a comma as one path, so the row grants exactly that file', () => {
         open('files');
         comp.path.set('"data/a,b.csv", src/');

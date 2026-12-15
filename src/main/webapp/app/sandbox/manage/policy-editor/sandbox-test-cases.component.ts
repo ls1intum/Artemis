@@ -26,6 +26,8 @@ interface ClassEntries {
     /** The state of the entry of the whole class; absent if only single test cases are listed. */
     whole?: EntryState;
     testCases: { name: string; entry: string; state: EntryState }[];
+    /** The translation key of the number of its listed test cases. */
+    testCaseCountKey?: string;
 }
 
 /** A package of the Assigned column. */
@@ -70,7 +72,6 @@ const PREFIX = 'artemisApp.sandbox.editor.tests';
     ],
 })
 export class SandboxTestCasesComponent {
-    protected readonly countKey = countKey;
     protected readonly faPlus = faPlus;
     protected readonly faXmark = faXmark;
 
@@ -111,6 +112,7 @@ export class SandboxTestCasesComponent {
         }
         const byPackage = new Map<string, ClassEntries[]>();
         for (const node of [...byClass.values()].sort((first, second) => first.simpleName.localeCompare(second.simpleName))) {
+            node.testCaseCountKey = countKey(`${PREFIX}.testCaseCount`, node.testCases.length);
             const packageName = node.qualifiedName.substring(0, Math.max(0, node.qualifiedName.lastIndexOf('.')));
             byPackage.set(packageName, [...(byPackage.get(packageName) ?? []), node]);
         }

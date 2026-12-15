@@ -376,7 +376,9 @@
                     "problem": {
                         "pathRequired": "Gib einen Pfad ein.",
                         "pathCharacters": "Ein Pfad darf keinen Zeilenumbruch und kein NUL-Zeichen enthalten.",
+                        "pathParent": "Ein Pfad darf keinen ..-Teil enthalten, der aus seinem Verzeichnis führt.",
                         "hostRequired": "Gib einen Hostnamen oder eine IP-Adresse ohne Leerzeichen ein.",
+                        "hostFormat": "Gib *, localhost, eine IP-Adresse oder einen DNS-Namen wie example.org ein.",
                         "portRange": "Gib einen Port zwischen 0 und 65535 ein.",
                         "commandRequired": "Gib einen Befehl ein.",
                         "commandCharacters": "Ein Befehl und seine Argumente dürfen keinen Zeilenumbruch und kein NUL-Zeichen enthalten.",

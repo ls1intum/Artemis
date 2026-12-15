@@ -1,6 +1,7 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare';
@@ -106,6 +107,9 @@ export class SandboxPolicyEditorComponent {
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
 
+    /** Changes when the language or its translations change, so the texts translated in code, e.g. the save bar and the problems, follow the navbar. */
+    private readonly translationChanges = toSignal(merge(this.translateService.onLangChange, this.translateService.onTranslationChange));
+
     protected readonly countKey = countKey;
     protected readonly faArrowUpRightFromSquare = faArrowUpRightFromSquare;
     protected readonly faCircleCheck = faCircleCheck;
@@ -164,6 +168,13 @@ export class SandboxPolicyEditorComponent {
     private readonly recovering = signal(false);
     /** The configuration of the last save, which the card settles on; the editor read the policies of that commit already. */
     private savedConfiguration: SandboxConfiguration | undefined;
+    /** Whether a change of the card was not read because of unsaved changes; the policies are read once those are discarded or undone. */
+    private reloadDeferred = false;
+    /**
+     * Whether a pushed save changed the configuration without bringing it, so the card has to read it again once the saved policies are read; it stays set
+     * while reading them fails, until a read succeeds or a save brings the configuration.
+     */
+    private configurationRefreshPending = false;
 
     readonly exerciseId = computed(() => this.programmingExercise().id);
     /** Saving needs an instructor of the course, like the server requires; the card shows the editor only to them, and anyone else sees it read-only. */
@@ -242,8 +253,12 @@ export class SandboxPolicyEditorComponent {
 
     readonly totalChanges = computed(() => this.changeParts().total);
 
+    /** The translation key of the number of unsaved changes, which the save bar shows. */
+    readonly unsavedCountKey = computed(() => countKey(`${PREFIX}.unsavedCount`, this.totalChanges()));
+
     /** The unsaved changes as the save bar lists them, e.g. "2 allowed resource accesses · 1 assigned test case". */
     readonly changeText = computed(() => {
+        this.translationChanges();
         const parts = this.changeParts();
         return CHANGE_KINDS.filter((kind) => parts[kind] > 0)
             .map((kind) => this.translateService.instant(countKey(`${PREFIX}.saveBar.${kind}`, parts[kind]), { count: parts[kind] }) as string)
@@ -270,6 +285,7 @@ export class SandboxPolicyEditorComponent {
 
     /** What keeps the changes from being saved, translated; empty if they can be saved. */
     readonly problems = computed(() => {
+        this.translationChanges();
         const problems: string[] = [];
         const paths = new Map<string, number>();
         for (const policy of this.policies()) {
@@ -302,6 +318,7 @@ export class SandboxPolicyEditorComponent {
 
     /** The commit message of a save, e.g. "Update Stress Tests (3 changes)". */
     readonly commitMessage = computed(() => {
+        this.translationChanges();
         const changed = this.policies()
             .filter((policy) => (this.summaries().get(policy.id)?.total ?? 0) > 0)
             .map((policy) => policy.name);
@@ -329,7 +346,22 @@ export class SandboxPolicyEditorComponent {
             const configuration = this.configuration();
             untracked(() => {
                 const ownSave = configuration !== undefined && configuration === this.savedConfiguration;
-                if (exerciseId !== undefined && !ownSave && !this.isSaving() && (!this.loaded() || this.totalChanges() === 0)) {
+                if (exerciseId === undefined || ownSave || this.isSaving()) {
+                    return;
+                }
+                if (!this.loaded() || this.totalChanges() === 0) {
+                    this.load(exerciseId);
+                } else {
+                    this.reloadDeferred = true;
+                }
+            });
+        });
+        // A change of the card that was not read because of unsaved changes is read once they are gone, e.g. after Discard, so new changes start from it.
+        effect(() => {
+            const clean = this.totalChanges() === 0;
+            untracked(() => {
+                const exerciseId = this.exerciseId();
+                if (clean && this.reloadDeferred && exerciseId !== undefined && !this.isSaving()) {
                     this.load(exerciseId);
                 }
             });
@@ -338,6 +370,7 @@ export class SandboxPolicyEditorComponent {
 
     /** Loads the policies and replaces every unsaved change. */
     private load(exerciseId: number): void {
+        this.reloadDeferred = false;
         const request = ++this.loadRequests;
         this.loading.set(true);
         this.loadFailed.set(false);
@@ -347,12 +380,12 @@ export class SandboxPolicyEditorComponent {
             .subscribe({
                 next: (policies) => {
                     if (request === this.loadRequests) {
-                        const recovered = this.recovering();
                         this.apply(toLoadedPolicies(policies));
                         this.loading.set(false);
                         this.recovering.set(false);
-                        if (recovered) {
+                        if (this.configurationRefreshPending) {
                             // The save changed the configuration, too, e.g. the test classes a policy lists, but its answer did not bring it.
+                            this.configurationRefreshPending = false;
                             this.configurationStale.emit();
                         }
                     }
@@ -538,6 +571,7 @@ export class SandboxPolicyEditorComponent {
                         this.apply(toLoadedPolicies(result.policies));
                     }
                     if (result.configuration) {
+                        this.configurationRefreshPending = false;
                         this.savedConfiguration = result.configuration;
                         this.configurationChange.emit(result.configuration);
                     }
@@ -551,6 +585,7 @@ export class SandboxPolicyEditorComponent {
                         this.unprocessed.set(undefined);
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedButNotRead`) });
                         this.recovering.set(true);
+                        this.configurationRefreshPending = true;
                         this.retryLoad();
                     } else if (errorKey === 'error.sandboxProcessingFailed') {
                         // The push succeeded, so the saved policies are the pushed ones. Retry sends the same request again, whose processing the server resumes
@@ -558,6 +593,7 @@ export class SandboxPolicyEditorComponent {
                         this.unprocessed.set(change);
                         this.banner.set({ kind: 'processingFailed' });
                         this.recovering.set(true);
+                        this.configurationRefreshPending = true;
                         this.retryLoad();
                     } else if (this.unprocessed()) {
                         // A retry of a save whose processing failed: the change stays committed, so the banner keeps saying so and shows why the retry failed.
