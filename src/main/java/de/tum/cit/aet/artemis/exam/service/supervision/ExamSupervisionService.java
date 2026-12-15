@@ -92,8 +92,7 @@ public class ExamSupervisionService {
         Collator collator = Collator.getInstance(Locale.GERMAN);
         Comparator<ExamSupervisionSeatingPlanEntryDTO> byLabelThenSeat = Comparator.comparing(ExamSupervisionSeatingPlanEntryDTO::label, Comparator.nullsLast(collator::compare))
                 .thenComparing(ExamSupervisionSeatingPlanEntryDTO::seat, Comparator.nullsLast(Comparator.naturalOrder()));
-        List<ExamSupervisionSeatingPlanEntryDTO> entries = examUserRepository.findSupervisionLocationsByExamId(examId).stream()
-                .filter(student -> roomKey.equals(effectiveRoomKey(student)))
+        List<ExamSupervisionSeatingPlanEntryDTO> entries = examUserRepository.findSupervisionLocationsByExamIdAndRoomKey(examId, roomKey).stream()
                 .map(student -> new ExamSupervisionSeatingPlanEntryDTO(labelOf(student, identifier), effectiveSeat(student))).sorted(byLabelThenSeat).toList();
         return new ExamSupervisionSeatingPlanDTO(room.id(), room.roomNumber(), room.name(), identifier, entries);
     }
