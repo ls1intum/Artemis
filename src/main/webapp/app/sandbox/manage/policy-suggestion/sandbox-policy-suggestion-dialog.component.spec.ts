@@ -18,7 +18,7 @@ import { SandboxPolicySuggestion } from 'app/openapi/model/sandbox-policy-sugges
 import { SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
 import { PENDING_SAVE_KEY } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
 import { POLL_INTERVAL, POLL_REQUEST_TIMEOUT, SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
-import { LOOP_POLL_INTERVAL } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
+import { LOOP_POLL_INTERVAL, SandboxPolicySuggestionLoopComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
 import { SandboxPolicySuggestionLoop } from 'app/openapi/model/sandbox-policy-suggestion-loop';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
@@ -1539,6 +1539,25 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             expect(comp.loopRunning()).toBe(false);
             expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
             expect(button('sandbox-suggestion-again').disabled).toBe(false);
+        });
+
+        it('asks for the suggestion of an application that was just started until it is there', () => {
+            open();
+            expect(comp.view()).toBe('intro');
+            suggestionApi.startPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', rounds: [{ round: 1 }] })));
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', rounds: [{ round: 1 }] })));
+            const loop = fixture.debugElement.query(By.directive(SandboxPolicySuggestionLoopComponent)).componentInstance as SandboxPolicySuggestionLoopComponent;
+            loop.confirmed.set(true);
+            (loop as unknown as { start(): void }).start();
+            fixture.detectChanges();
+            // The application has not started its suggestion yet.
+            expect(comp.view()).toBe('intro');
+
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(running('COLLECTING')));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.view()).toBe('running');
         });
 
         it('offers an application only where a suggestion can be started', () => {

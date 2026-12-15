@@ -274,6 +274,15 @@ export class SandboxPolicySuggestionDialogComponent {
                 }
             });
         });
+        effect(() => {
+            // An automatic application starts its suggestion a moment after it was started, so the dialog asks for it until it is there.
+            const waitsForTheSuggestionOfALoop = this.loopRunning() && this.visible() && !this.suggestion() && !this.loading();
+            untracked(() => {
+                if (waitsForTheSuggestionOfALoop && (!this.poll || this.poll.closed)) {
+                    this.pollLater();
+                }
+            });
+        });
         this.destroyRef.onDestroy(() => this.poll?.unsubscribe());
     }
 
@@ -551,7 +560,7 @@ export class SandboxPolicySuggestionDialogComponent {
         // The server answers without content if no suggestion was made.
         this.suggestion.set(outdated && suggestion ? cloneWith(suggestion, { outdated: true }) : (suggestion ?? undefined));
         this.failedPolls = 0;
-        if (this.view() === 'running') {
+        if (this.view() === 'running' || (this.loopRunning() && !this.suggestion())) {
             this.pollLater();
         }
     }
