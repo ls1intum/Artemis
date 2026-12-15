@@ -13,6 +13,7 @@ import { MetisDashboard } from 'app/openapi/model/metis-dashboard';
 import { MetisExerciseConfig } from 'app/openapi/model/metis-exercise-config';
 import { MetisGroupWindow } from 'app/openapi/model/metis-group-window';
 import { MetisQuestion } from 'app/openapi/model/metis-question';
+import { MetisReviewPage } from 'app/openapi/model/metis-review-page';
 import { MetisStudentCheck } from 'app/openapi/model/metis-student-check';
 
 const WINDOW_START = '2026-11-03T09:00:00Z';
@@ -46,14 +47,14 @@ function serverConfig(overrides: Partial<MetisExerciseConfig> = {}): MetisExerci
 describe('MetisService', () => {
     let service: MetisService;
     let exerciseConfigApi: { getConfig: Mock; updateConfig: Mock; getGroupWindows: Mock; updateGroupWindows: Mock; getTutorialGroups: Mock };
-    let dashboardApi: { getDashboard: Mock; exportCsv: Mock; generateChecks: Mock };
-    let questionReviewApi: { approveQuestion: Mock; approveAllQuestions: Mock; updateQuestionText: Mock; regenerateQuestion: Mock };
+    let dashboardApi: { getDashboard: Mock; getQuestions: Mock; exportCsv: Mock; generateChecks: Mock };
+    let questionReviewApi: { getReviewPage: Mock; approveQuestion: Mock; approveAllQuestions: Mock; updateQuestionText: Mock; regenerateQuestion: Mock };
     let studentCheckApi: { getExerciseStatus: Mock; getOwnCheck: Mock; startOwnCheck: Mock; submitAnswer: Mock };
 
     beforeEach(() => {
         exerciseConfigApi = { getConfig: vi.fn(), updateConfig: vi.fn(), getGroupWindows: vi.fn(), updateGroupWindows: vi.fn(), getTutorialGroups: vi.fn() };
-        dashboardApi = { getDashboard: vi.fn(), exportCsv: vi.fn(), generateChecks: vi.fn() };
-        questionReviewApi = { approveQuestion: vi.fn(), approveAllQuestions: vi.fn(), updateQuestionText: vi.fn(), regenerateQuestion: vi.fn() };
+        dashboardApi = { getDashboard: vi.fn(), getQuestions: vi.fn(), exportCsv: vi.fn(), generateChecks: vi.fn() };
+        questionReviewApi = { getReviewPage: vi.fn(), approveQuestion: vi.fn(), approveAllQuestions: vi.fn(), updateQuestionText: vi.fn(), regenerateQuestion: vi.fn() };
         studentCheckApi = { getExerciseStatus: vi.fn(), getOwnCheck: vi.fn(), startOwnCheck: vi.fn(), submitAnswer: vi.fn() };
         TestBed.configureTestingModule({
             providers: [
@@ -189,7 +190,7 @@ describe('MetisService', () => {
     });
 
     describe('dashboard', () => {
-        it('should map the summary, the checks and the questions', async () => {
+        it('should map the summary, the checks and their ratings', async () => {
             const dashboard: MetisDashboard = {
                 summary: {
                     participants: 2,
@@ -197,7 +198,6 @@ describe('MetisService', () => {
                     inProgress: 0,
                     notStarted: 0,
                     skippedOrFailed: 1,
-                    awaitingReview: 0,
                     averageScore: 3.5,
                     followUps: 1,
                     windowEnd: WINDOW_END,
@@ -219,27 +219,16 @@ describe('MetisService', () => {
                             startedAt: SHOWN_AT,
                             completedAt: ANSWERED_AT,
                         },
-                        questions: [
-                            serverQuestion({
-                                focusFilePath: 'BubbleSort.java',
-                                focusFileChangedLines: 12,
-                                approvedAt: WINDOW_START,
-                                shownAt: SHOWN_AT,
-                                answerText: 'The last i positions are final.',
-                                answeredAt: ANSWERED_AT,
-                                llmScore: 3,
-                                llmRationale: 'Partly correct.',
-                                llmRatedAt: ANSWERED_AT,
-                            }),
-                            serverQuestion({ id: 102, questionOrder: 2, parentQuestionId: 101, shownAt: ANSWERED_AT }),
-                        ],
+                        ratings: [{ focusFilePath: 'BubbleSort.java', llmScore: 3 }, { focusFilePath: 'SortUtils.java' }],
+                        followUps: 1,
                     },
                     {
                         participationId: 2,
                         studentName: 'ben',
                         studentLogin: 'ben',
                         check: { id: 22, participationId: 2, status: 'SKIPPED', failureReason: 'NO_SUBMISSION' },
-                        questions: [],
+                        ratings: [],
+                        followUps: 0,
                     },
                 ],
             };
@@ -256,8 +245,43 @@ describe('MetisService', () => {
             expect(anna.check.startedAt?.isSame(dayjs(SHOWN_AT))).toBe(true);
             expect(anna.check.completedAt?.isSame(dayjs(ANSWERED_AT))).toBe(true);
             expect(anna.check).toMatchObject({ id: 11, participationId: 1, commitHash: 'a3f9c21', llmModel: 'qwen3-coder:30b', promptVersion: 'v1' });
-            expect(anna.questions.map((question) => question.id)).toEqual([101, 102]);
-            const [main, followUp] = anna.questions;
+            expect(anna.ratings).toEqual([
+                { focusFilePath: 'BubbleSort.java', llmScore: 3 },
+                { focusFilePath: 'SortUtils.java', llmScore: undefined },
+            ]);
+            expect(anna.followUps).toBe(1);
+            expect(ben.tutorialGroupTitle).toBeUndefined();
+            expect(ben.check.status).toBe(MetisCheckStatus.SKIPPED);
+            expect(ben.check.failureReason).toBe('NO_SUBMISSION');
+            expect(ben.check.generatedAt).toBeUndefined();
+            expect(ben.ratings).toEqual([]);
+        });
+
+        it('should read the questions of a check in thread order with their dates', async () => {
+            dashboardApi.getQuestions.mockReturnValue(
+                of([
+                    serverQuestion({
+                        focusFilePath: 'BubbleSort.java',
+                        focusFileChangedLines: 12,
+                        approvedAt: WINDOW_START,
+                        shownAt: SHOWN_AT,
+                        answerText: 'The last i positions are final.',
+                        answeredAt: ANSWERED_AT,
+                        llmScore: 3,
+                        llmRationale: 'Partly correct.',
+                        llmRatedAt: ANSWERED_AT,
+                    }),
+                    serverQuestion({ id: 103, questionOrder: 4, parentQuestionId: 101, shownAt: ANSWERED_AT }),
+                    serverQuestion({ id: 102, questionOrder: 2 }),
+                ]),
+            );
+
+            const questions = await result(service.questionsOfCheck(5, 11));
+
+            expect(dashboardApi.getQuestions).toHaveBeenCalledOnce();
+            expect(dashboardApi.getQuestions).toHaveBeenCalledWith(5, 11);
+            expect(questions.map((question) => question.id)).toEqual([101, 103, 102]);
+            const [main, followUp] = questions;
             expect(main).toMatchObject({
                 focusFilePath: 'BubbleSort.java',
                 focusFileChangedLines: 12,
@@ -272,11 +296,6 @@ describe('MetisService', () => {
             expect(followUp.approvedAt).toBeUndefined();
             expect(followUp.answeredAt).toBeUndefined();
             expect(followUp.llmScore).toBeUndefined();
-            expect(ben.tutorialGroupTitle).toBeUndefined();
-            expect(ben.check.status).toBe(MetisCheckStatus.SKIPPED);
-            expect(ben.check.failureReason).toBe('NO_SUBMISSION');
-            expect(ben.check.generatedAt).toBeUndefined();
-            expect(ben.questions).toEqual([]);
         });
 
         it.each([
@@ -291,8 +310,8 @@ describe('MetisService', () => {
         ] as const)('should map the status %s of a dashboard row', async (status, expected) => {
             dashboardApi.getDashboard.mockReturnValue(
                 of({
-                    summary: { participants: 1, completed: 0, inProgress: 0, notStarted: 0, skippedOrFailed: 0, awaitingReview: 0, followUps: 0 },
-                    rows: [{ participationId: 1, studentName: 'anna', studentLogin: 'anna', check: { id: 1, participationId: 1, status }, questions: [] }],
+                    summary: { participants: 1, completed: 0, inProgress: 0, notStarted: 0, skippedOrFailed: 0, followUps: 0 },
+                    rows: [{ participationId: 1, studentName: 'anna', studentLogin: 'anna', check: { id: 1, participationId: 1, status }, ratings: [], followUps: 0 }],
                 }),
             );
 
@@ -331,6 +350,49 @@ describe('MetisService', () => {
     });
 
     describe('question review', () => {
+        const serverPage: MetisReviewPage = {
+            page: 1,
+            totalRows: 21,
+            statusCounts: { IN_REVIEW: 21, SKIPPED: 2 },
+            tutorialGroupTitles: ['Gruppe 1', 'Gruppe 2'],
+            rows: [
+                {
+                    participationId: 2,
+                    studentName: 'Ben Gruber',
+                    tutorialGroupTitle: 'Gruppe 2',
+                    check: { id: 22, participationId: 2, status: 'IN_REVIEW', generatedAt: WINDOW_START },
+                    questions: [serverQuestion({ id: 201, checkId: 22, approvedAt: WINDOW_START }), serverQuestion({ id: 202, checkId: 22, questionOrder: 2 })],
+                },
+            ],
+        };
+
+        it('should read a page of the review with the filters and map its checks and questions', async () => {
+            questionReviewApi.getReviewPage.mockReturnValue(of(serverPage));
+
+            const page = await result(
+                service.reviewPage(5, { tutorialGroupTitle: 'Gruppe 2', statuses: [MetisCheckStatus.PENDING, MetisCheckStatus.IN_REVIEW], page: 1, size: 20 }),
+            );
+
+            expect(questionReviewApi.getReviewPage).toHaveBeenCalledOnce();
+            expect(questionReviewApi.getReviewPage).toHaveBeenCalledWith(5, 'Gruppe 2', ['PENDING', 'IN_REVIEW'], 1, 20);
+            expect(page).toMatchObject({ page: 1, totalRows: 21, statusCounts: { IN_REVIEW: 21, SKIPPED: 2 }, tutorialGroupTitles: ['Gruppe 1', 'Gruppe 2'] });
+            const [ben] = page.rows;
+            expect(ben).toMatchObject({ participationId: 2, studentName: 'Ben Gruber', tutorialGroupTitle: 'Gruppe 2' });
+            expect(ben.check.status).toBe(MetisCheckStatus.IN_REVIEW);
+            expect(ben.check.generatedAt?.isSame(dayjs(WINDOW_START))).toBe(true);
+            expect(ben.questions.map((question) => question.id)).toEqual([201, 202]);
+            expect(ben.questions[0].approvedAt?.isSame(dayjs(WINDOW_START))).toBe(true);
+            expect(ben.questions[1].approvedAt).toBeUndefined();
+        });
+
+        it('should leave out the filters that keep every student', async () => {
+            questionReviewApi.getReviewPage.mockReturnValue(of(serverPage));
+
+            await result(service.reviewPage(5, { page: 0, size: 20 }));
+
+            expect(questionReviewApi.getReviewPage).toHaveBeenCalledWith(5, undefined, undefined, 0, 20);
+        });
+
         it('should approve a question of the exercise and map the stored question', async () => {
             questionReviewApi.approveQuestion.mockReturnValue(of(serverQuestion({ approvedAt: WINDOW_START })));
 

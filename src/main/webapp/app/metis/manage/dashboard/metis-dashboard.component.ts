@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -15,6 +15,7 @@ import { faListCheck } from '@fortawesome/free-solid-svg-icons/faListCheck';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { TumAetUiSearchFieldComponent } from '@tumaet/ui-angular/search-field';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
@@ -25,7 +26,6 @@ import { EMPTY, Subscription, catchError, concat, concatMap, from, switchMap, ta
 import { CourseTitleBarTitleComponent } from 'app/course/shared/course-title-bar-title/course-title-bar-title.component';
 import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/course-title-bar-actions.directive';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
@@ -34,9 +34,9 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { AlertService } from 'app/foundation/service/alert.service';
 import { downloadFile } from 'app/foundation/util/download.util';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
+import { QuestionThreadComponent } from 'app/metis/manage/dashboard/question-thread/question-thread.component';
 import { RatingDistributionComponent } from 'app/metis/manage/dashboard/rating-distribution/rating-distribution.component';
-import { METIS_DEFAULT_CONFIG, MetisCheckStatus, MetisDashboardDTO, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
-import { FocusChipComponent } from 'app/metis/shared/focus-chip/focus-chip.component';
+import { METIS_DEFAULT_CONFIG, MetisCheckStatus, MetisDashboardDTO, MetisDashboardRowDTO, MetisDashboardSummaryDTO } from 'app/metis/shared/entities/metis.model';
 import { RatingSquareComponent } from 'app/metis/shared/rating-square/rating-square.component';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { tutorialGroupFilterOptions } from 'app/metis/shared/tutorial-group-filter.util';
@@ -44,6 +44,9 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 
 /** The filter value that keeps every row. */
 const ALL = 'ALL';
+
+/** How many rows the table shows at a time; the dashboard loads the rows of all students, which can be thousands. */
+const PAGE_SIZE = 50;
 
 /** The status groups the status filter offers; "not started" covers every state before the student opened the check. */
 export type StatusFilter = 'ALL' | 'COMPLETED' | 'IN_PROGRESS' | 'NOT_STARTED' | 'SKIPPED' | 'FAILED';
@@ -59,18 +62,14 @@ interface SelectOption<T> {
     value: T;
 }
 
-/** One table row: the DTO plus the figures the columns show, computed once per render instead of once per cell. */
+/** One table row: the DTO plus the figures the columns show, computed once per read of the rows instead of once per cell. */
 export interface DashboardRowView {
     row: MetisDashboardRowDTO;
-    /** The questions generated up front; follow-ups hang below them and are only counted. */
-    mainQuestions: MetisQuestionDTO[];
-    followUps: number;
     /** The mean first-answer rating of the main questions, or undefined while none is rated. */
     average?: number;
     completedAt?: dayjs.Dayjs;
     /** The translation key of the reason why a skipped or failed check has no questions, when the server names one. */
     failureReasonKey?: string;
-    expanded: boolean;
 }
 
 /** The states of a check that ended without questions, for which the server stores the reason. */
@@ -134,7 +133,7 @@ function sortValue(view: DashboardRowView, field: SortField): string | number | 
         case 'status':
             return view.row.check.status;
         case 'followUps':
-            return view.followUps;
+            return view.row.followUps;
         case 'average':
             return view.average;
         case 'completedAt':
@@ -146,17 +145,13 @@ function isSortField(field: string): field is SortField {
     return SORT_FIELDS.some((candidate) => candidate === field);
 }
 
-function toRowView(row: MetisDashboardRowDTO, expanded: boolean): DashboardRowView {
-    const mainQuestions = row.questions.filter((question) => question.parentQuestionId === undefined);
-    const scores = mainQuestions.map((question) => question.llmScore).filter((score): score is number => score !== undefined);
+function toRowView(row: MetisDashboardRowDTO): DashboardRowView {
+    const scores = row.ratings.map((rating) => rating.llmScore).filter((score): score is number => score !== undefined);
     return {
         row,
-        mainQuestions,
-        followUps: row.questions.length - mainQuestions.length,
         average: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : undefined,
         completedAt: row.check.completedAt,
         failureReasonKey: UNAVAILABLE_STATES.includes(row.check.status) && row.check.failureReason ? `artemisApp.metis.failureReason.${row.check.failureReason}` : undefined,
-        expanded,
     };
 }
 
@@ -177,7 +172,7 @@ function compareRowViews(a: DashboardRowView, b: DashboardRowView, field: SortFi
 
 /**
  * The instructor's view of a comprehension check: how far the cohort is, how the ratings are distributed, and one
- * row per participation that opens into the student's question thread.
+ * row per participation that opens into the student's question thread, which is read when the row is opened.
  *
  * The page reads the exercise the route resolved and everything else through {@link MetisService}. Instructors can
  * also have the missing checks generated at once, for an exercise whose due date the scheduler no longer sweeps.
@@ -201,14 +196,14 @@ function compareRowViews(a: DashboardRowView, b: DashboardRowView, field: SortFi
         TumAetUiButtonDirective,
         TumAetUiTooltipDirective,
         TumAetUiTagComponent,
+        TumAetUiPaginatorComponent,
         TumAetUiTableDirective,
         TumAetUiTableSortableColumnComponent,
         TumAetUiSelectComponent,
         TumAetUiSearchFieldComponent,
+        QuestionThreadComponent,
         RatingDistributionComponent,
         RatingSquareComponent,
-        FocusChipComponent,
-        MarkdownDirective,
     ],
 })
 export class MetisDashboardComponent implements OnInit {
@@ -226,6 +221,10 @@ export class MetisDashboardComponent implements OnInit {
     /** The points of the exercise's Likert scale, from its configuration; every rating is read against it. */
     protected readonly points = signal(METIS_DEFAULT_CONFIG.likertScalePoints);
 
+    /** The card of the table with its filters. */
+    private readonly tableCard = viewChild.required<ElementRef<HTMLElement>>('tableCard');
+
+    protected readonly pageSize = PAGE_SIZE;
     protected readonly faArrowLeft = faArrowLeft;
     protected readonly faChevronDown = faChevronDown;
     protected readonly faChevronRight = faChevronRight;
@@ -258,7 +257,8 @@ export class MetisDashboardComponent implements OnInit {
 
     protected readonly groupOptions = computed<SelectOption<string>[]>(() => {
         this.locale();
-        return tutorialGroupFilterOptions(this.rows(), { label: this.translateService.instant('artemisApp.metis.dashboard.filters.allGroups'), value: ALL });
+        const titles = this.rows().map((row) => row.tutorialGroupTitle);
+        return tutorialGroupFilterOptions(titles, { label: this.translateService.instant('artemisApp.metis.dashboard.filters.allGroups'), value: ALL });
     });
 
     protected readonly statusOptions = computed<SelectOption<StatusFilter>[]>(() => {
@@ -276,12 +276,10 @@ export class MetisDashboardComponent implements OnInit {
         SORT_PRESET_KEYS.find((preset) => SORT_PRESETS[preset].field === this.sortField() && SORT_PRESETS[preset].order === this.sortOrder()),
     );
 
-    private readonly rowViews = computed<DashboardRowView[]>(() => {
-        const expanded = this.expandedIds();
-        return this.rows().map((row) => toRowView(row, expanded.has(row.participationId)));
-    });
+    private readonly rowViews = computed<DashboardRowView[]>(() => this.rows().map(toRowView));
 
-    readonly visibleRows = computed<DashboardRowView[]>(() => {
+    /** Every row that the filters and the search keep, in the chosen order. */
+    protected readonly matchingRows = computed<DashboardRowView[]>(() => {
         const group = this.groupFilter();
         const statusFilter = this.statusFilter();
         const statuses = statusFilter === ALL ? undefined : STATUS_FILTERS[statusFilter];
@@ -295,10 +293,22 @@ export class MetisDashboardComponent implements OnInit {
             .sort((a, b) => compareRowViews(a, b, field, order));
     });
 
+    /** The page the table was asked for; another filter, search term or order starts at the first page again. */
+    private readonly requestedPage = linkedSignal({
+        source: () => [this.groupFilter(), this.statusFilter(), this.searchTerm(), this.sortField(), this.sortOrder()],
+        computation: () => 0,
+    });
+
+    /** The page on screen: the one asked for, or the last one when a new read of the rows left fewer of them. */
+    protected readonly page = computed(() => Math.min(this.requestedPage(), Math.max(0, Math.ceil(this.matchingRows().length / PAGE_SIZE) - 1)));
+
+    /** The rows on the current page. */
+    readonly visibleRows = computed<DashboardRowView[]>(() => this.matchingRows().slice(this.page() * PAGE_SIZE, (this.page() + 1) * PAGE_SIZE));
+
     protected readonly totalCount = computed(() => this.rows().length);
 
     /** How many main questions a student gets, for the ratings column header. */
-    protected readonly questionCount = computed(() => Math.max(0, ...this.rowViews().map((view) => view.mainQuestions.length)));
+    protected readonly questionCount = computed(() => Math.max(0, ...this.rows().map((row) => row.ratings.length)));
 
     ngOnInit(): void {
         this.load();
@@ -357,6 +367,12 @@ export class MetisDashboardComponent implements OnInit {
         }
         this.sortField.set(event.field);
         this.sortOrder.set(event.order);
+    }
+
+    /** Shows another page of the table from its top; the paginator sits below the rows, so the page would otherwise open at its end. */
+    protected onPageChange(page: number): void {
+        this.requestedPage.set(page);
+        this.tableCard().nativeElement.scrollIntoView({ block: 'start' });
     }
 
     statusSeverity(status: MetisCheckStatus): TumAetUiTagSeverity {

@@ -61,6 +61,7 @@ import de.tum.cit.aet.artemis.metis.dto.MetisGenerationTargetDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisGroupMembershipDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisOwnParticipationDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisParticipationRowDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisQuestionFiguresDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisStudentGroupWindowDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisTutorialGroupDTO;
 import de.tum.cit.aet.artemis.metis.repository.MetisCheckRepository;
@@ -252,6 +253,17 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
                     completed.getId(), MetisCheckStatus.COMPLETED, HASH_A, MetisUtilService.TEST_LLM_MODEL, MetisUtilService.TEST_PROMPT_VERSION, null, DUE.plusHours(1),
                     DUE.plusHours(2), DUE.plusHours(3), null);
             assertThat(checkRepository.findDashboardRows(exercise.getId())).usingRecursiveComparison(SAME_INSTANTS).isEqualTo(List.of(expectedFirst, expectedSecond));
+        }
+
+        @Test
+        void shouldFindACheckOnlyThroughItsOwnExercise() {
+            MetisCheck check = check("student1", MetisCheckStatus.READY);
+            ProgrammingExercise other = otherExercise("METISB", DUE);
+
+            assertThat(checkRepository.findByIdAndExerciseId(check.getId(), exercise.getId())).map(MetisCheck::getId).contains(check.getId());
+            assertThat(checkRepository.findByIdAndExerciseIdElseThrow(check.getId(), exercise.getId()).getId()).isEqualTo(check.getId());
+            assertThat(checkRepository.findByIdAndExerciseId(check.getId(), other.getId())).isEmpty();
+            assertThatThrownBy(() -> checkRepository.findByIdAndExerciseIdElseThrow(check.getId(), other.getId())).isInstanceOf(EntityNotFoundException.class);
         }
 
         @Test
@@ -800,17 +812,34 @@ class MetisRepositoryQueryIntegrationTest extends AbstractProgrammingIntegration
     class QuestionQueries {
 
         @Test
-        void shouldLoadTheQuestionsOfTheExerciseOrderedByCheckAndOrder() {
-            MetisCheck firstCheck = check("student1", MetisCheckStatus.READY);
+        void shouldReadTheFiguresOfTheQuestionsOfTheExerciseOrderedByCheckAndOrder() {
+            MetisCheck firstCheck = check("student1", MetisCheckStatus.IN_PROGRESS);
             MetisCheck secondCheck = check("student2", MetisCheckStatus.READY);
-            MetisQuestion firstOfSecondCheck = mainQuestion(secondCheck, 1);
+            MetisQuestion ofSecondCheck = mainQuestion(secondCheck, 1);
             MetisQuestion secondOfFirstCheck = mainQuestion(firstCheck, 2);
-            MetisQuestion firstOfFirstCheck = mainQuestion(firstCheck, 1);
+            MetisQuestion firstOfFirstCheck = rated(answered(mainQuestion(firstCheck, 1), DUE.plusMinutes(10)));
+            MetisQuestion followUp = questionRepository.save(unsavedFollowUp(firstCheck, firstOfFirstCheck, 3, DUE.plusMinutes(11)));
             MetisCheck otherExerciseCheck = metisUtilService.saveCheck(participation(otherExercise("METISB", DUE), "student3").getId(), MetisCheckStatus.READY);
             mainQuestion(otherExerciseCheck, 1);
 
-            List<Long> expectedOrder = List.of(firstOfFirstCheck.getId(), secondOfFirstCheck.getId(), firstOfSecondCheck.getId());
-            assertThat(questionRepository.findAllByExerciseId(exercise.getId())).extracting(MetisQuestion::getId).containsExactlyElementsOf(expectedOrder);
+            assertThat(questionRepository.findFiguresByExerciseId(exercise.getId())).containsExactly(figures(firstOfFirstCheck), figures(secondOfFirstCheck), figures(followUp),
+                    figures(ofSecondCheck));
+        }
+
+        private static MetisQuestionFiguresDTO figures(MetisQuestion question) {
+            return new MetisQuestionFiguresDTO(question.getCheckId(), question.getParentQuestionId(), question.getFocusFilePath(), question.getLlmScore());
+        }
+
+        @Test
+        void shouldReadTheQuestionsOfTheGivenChecksOnly() {
+            MetisCheck firstCheck = check("student1", MetisCheckStatus.READY);
+            MetisCheck secondCheck = check("student2", MetisCheckStatus.READY);
+            MetisQuestion ofFirstCheck = mainQuestion(firstCheck, 1);
+            MetisQuestion ofSecondCheck = mainQuestion(secondCheck, 1);
+            mainQuestion(check("student3", MetisCheckStatus.READY), 1);
+
+            assertThat(questionRepository.findAllByCheckIdIn(List.of(firstCheck.getId(), secondCheck.getId()))).extracting(MetisQuestion::getId)
+                    .containsExactlyInAnyOrder(ofFirstCheck.getId(), ofSecondCheck.getId());
         }
 
         @Test

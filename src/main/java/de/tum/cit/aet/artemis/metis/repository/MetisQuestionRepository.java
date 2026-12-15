@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
 import de.tum.cit.aet.artemis.metis.domain.MetisExerciseConfig;
 import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
+import de.tum.cit.aet.artemis.metis.dto.MetisQuestionFiguresDTO;
 
 /**
  * Spring Data JPA repository for the {@link MetisQuestion} entity, the main and follow-up questions of a Metis check with their answers and ratings.
@@ -46,20 +47,29 @@ public interface MetisQuestionRepository extends ArtemisJpaRepository<MetisQuest
     List<MetisQuestion> findAllByCheckIdOrderByQuestionOrderAsc(long checkId);
 
     /**
-     * All questions of all checks of an exercise in one statement, for the dashboard and the export.
+     * All questions of several checks with their answers and rationales. An exercise can have tens of thousands of questions, each with up to 11,000 characters
+     * of text, so callers pass the checks of one page or one batch, never those of a whole exercise.
+     *
+     * @param checkIds the checks the questions belong to
+     * @return the questions, in no particular order
+     */
+    List<MetisQuestion> findAllByCheckIdIn(Collection<Long> checkIds);
+
+    /**
+     * The figures of all questions of all checks of an exercise in one statement, for the dashboard, which shows no text before a check is opened.
      *
      * @param exerciseId the exercise
-     * @return the questions, ordered by check and then by their order inside the check
+     * @return one entry per question, ordered by check and then by their order inside the check
      */
     @Query("""
-            SELECT q
+            SELECT new de.tum.cit.aet.artemis.metis.dto.MetisQuestionFiguresDTO(q.checkId, q.parentQuestionId, q.focusFilePath, q.llmScore)
             FROM MetisQuestion q
                 JOIN MetisCheck c ON c.id = q.checkId
                 JOIN StudentParticipation p ON p.id = c.participationId
             WHERE p.exercise.id = :exerciseId
             ORDER BY q.checkId ASC, q.questionOrder ASC
             """)
-    List<MetisQuestion> findAllByExerciseId(@Param("exerciseId") long exerciseId);
+    List<MetisQuestionFiguresDTO> findFiguresByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
      * One question, provided it belongs to a check of the given exercise. An endpoint that authorizes the caller for an exercise reads the question through

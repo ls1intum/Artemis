@@ -8,7 +8,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { ChartMultiSeriesEntry, ChartSeriesEntry } from 'app/shared-ui/chart/chart-data.model';
 import { TumAetUiChartData, normalizedStackedBarChart } from 'app/shared-ui/chart/tum-aet-ui-chart-adapters';
-import { MetisCheckStatus, MetisDashboardRowDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisCheckStatus, MetisDashboardRowDTO, MetisRatingDTO } from 'app/metis/shared/entities/metis.model';
 import { RatingSeverity, ratingSeverity } from 'app/metis/shared/rating-scale.util';
 
 /** What the bars are grouped by: the student's tutorial group, or the file a question was about. */
@@ -54,13 +54,9 @@ function isSeriesEntry(meta: unknown): meta is ChartSeriesEntry {
     return typeof meta === 'object' && meta !== null && 'value' in meta;
 }
 
-function mainQuestions(row: MetisDashboardRowDTO): MetisQuestionDTO[] {
-    return row.questions.filter((question) => question.parentQuestionId === undefined);
-}
-
-/** The rating of the first answer to each main question; follow-ups are questions of their own and stay out. */
-function firstAnswerScores(questions: MetisQuestionDTO[]): number[] {
-    return questions.map((question) => question.llmScore).filter((score): score is number => score !== undefined);
+/** The scores of the rated answers; a question without a rating stays out. */
+function givenScores(ratings: MetisRatingDTO[]): number[] {
+    return ratings.map((rating) => rating.llmScore).filter((score): score is number => score !== undefined);
 }
 
 function average(scores: number[]): number | undefined {
@@ -143,19 +139,19 @@ export class RatingDistributionComponent {
             return [
                 {
                     name: this.translateService.instant('artemisApp.metis.dashboard.distribution.allStudents'),
-                    scores: rows.flatMap((row) => firstAnswerScores(mainQuestions(row))),
+                    scores: rows.flatMap((row) => givenScores(row.ratings)),
                 },
                 ...groups.map((group) => ({
                     name: group,
-                    scores: rows.filter((row) => row.tutorialGroupTitle === group).flatMap((row) => firstAnswerScores(mainQuestions(row))),
+                    scores: rows.filter((row) => row.tutorialGroupTitle === group).flatMap((row) => givenScores(row.ratings)),
                 })),
             ];
         }
-        const filePaths = rows.flatMap((row) => mainQuestions(row).map((question) => question.focusFilePath)).filter((file): file is string => !!file);
+        const filePaths = rows.flatMap((row) => row.ratings.map((rating) => rating.focusFilePath)).filter((file): file is string => !!file);
         const files = [...new Set(filePaths)].sort((a, b) => a.localeCompare(b));
         return files.map((file) => ({
             name: file,
-            scores: rows.flatMap((row) => firstAnswerScores(mainQuestions(row).filter((question) => question.focusFilePath === file))),
+            scores: rows.flatMap((row) => givenScores(row.ratings.filter((rating) => rating.focusFilePath === file))),
         }));
     });
 

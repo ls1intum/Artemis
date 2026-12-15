@@ -2,14 +2,14 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { MockDirective, MockPipe, MockProvider } from 'ng-mocks';
+import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { Subject, of, throwError } from 'rxjs';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import dayjs from 'dayjs/esm';
-import { MetisQuestionReviewComponent } from 'app/metis/manage/question-review/metis-question-review.component';
-import { MetisCheckStatus, MetisDashboardDTO, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisQuestionReviewComponent, ReviewStatusFilter } from 'app/metis/manage/question-review/metis-question-review.component';
+import { MetisCheckStatus, MetisQuestionDTO, MetisReviewPageDTO, MetisReviewPageRequest, MetisReviewRowDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisTextComponent } from 'app/metis/shared/metis-text/metis-text.component';
 import { MetisService } from 'app/metis/shared/services/metis.service';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -26,12 +26,11 @@ function question(overrides: Partial<MetisQuestionDTO> & Pick<MetisQuestionDTO, 
 }
 
 /** Anna is approved, Ben waits for the review, Clara handed nothing in, David's generation failed, Eva has started with one question that nobody approved. */
-function createRows(): MetisDashboardRowDTO[] {
+function createRows(): MetisReviewRowDTO[] {
     return [
         {
             participationId: 1,
             studentName: 'Anna Huber',
-            studentLogin: 'anna',
             tutorialGroupTitle: 'Gruppe 1',
             check: { id: 11, participationId: 1, status: MetisCheckStatus.READY, commitHash: 'a3f9c21', llmModel: 'qwen3-coder:30b', promptVersion: 'v1', generatedAt },
             questions: [
@@ -43,7 +42,6 @@ function createRows(): MetisDashboardRowDTO[] {
         {
             participationId: 2,
             studentName: 'Ben Gruber',
-            studentLogin: 'ben',
             tutorialGroupTitle: 'Gruppe 2',
             check: { id: 22, participationId: 2, status: MetisCheckStatus.IN_REVIEW, commitHash: 'b7e2d10', llmModel: 'qwen3-coder:30b', promptVersion: 'v1', generatedAt },
             questions: [
@@ -55,7 +53,6 @@ function createRows(): MetisDashboardRowDTO[] {
         {
             participationId: 3,
             studentName: 'Clara Bauer',
-            studentLogin: 'clara',
             tutorialGroupTitle: 'Gruppe 1',
             check: { id: 33, participationId: 3, status: MetisCheckStatus.SKIPPED, failureReason: 'NO_SUBMISSION' },
             questions: [],
@@ -63,7 +60,6 @@ function createRows(): MetisDashboardRowDTO[] {
         {
             participationId: 4,
             studentName: 'David Wagner',
-            studentLogin: 'david',
             tutorialGroupTitle: 'Gruppe 2',
             check: { id: 44, participationId: 4, status: MetisCheckStatus.FAILED, failureReason: 'LLM_UNAVAILABLE' },
             questions: [],
@@ -71,7 +67,6 @@ function createRows(): MetisDashboardRowDTO[] {
         {
             participationId: 5,
             studentName: 'Eva Pichler',
-            studentLogin: 'eva',
             tutorialGroupTitle: 'Gruppe 1',
             check: { id: 55, participationId: 5, status: MetisCheckStatus.IN_PROGRESS, commitHash: 'c1d2e3f', generatedAt },
             questions: [
@@ -82,10 +77,23 @@ function createRows(): MetisDashboardRowDTO[] {
     ];
 }
 
-const summary: MetisDashboardSummaryDTO = { participants: 5, completed: 0, inProgress: 1, notStarted: 2, skippedOrFailed: 2, awaitingReview: 1, followUps: 0 };
+/** The given number of further students whose questions wait for the review, with participation ids from 1001 on. */
+function moreRowsInReview(count: number): MetisReviewRowDTO[] {
+    return Array.from({ length: count }, (_, index) => {
+        const participationId = 1001 + index;
+        const checkId = 10 * participationId;
+        return {
+            participationId,
+            studentName: `Student ${participationId}`,
+            tutorialGroupTitle: 'Gruppe 1',
+            check: { id: checkId, participationId, status: MetisCheckStatus.IN_REVIEW, generatedAt },
+            questions: [question({ id: checkId + 1, checkId, questionOrder: 1 })],
+        };
+    });
+}
 
 interface FakeMetisService {
-    dashboard: Mock;
+    reviewPage: Mock;
     approveQuestion: Mock;
     approveAllQuestions: Mock;
     updateQuestionText: Mock;
@@ -93,24 +101,48 @@ interface FakeMetisService {
 }
 
 /**
- * A stateful stand-in for the server of an exercise that requires a review: every mutation changes the stored rows and
- * answers with a copy of the changed question, approving everything releases the checks in review, a regeneration
- * returns a released check to review, and the next load hands out fresh copies of the rows, as two requests would.
+ * A stateful stand-in for the server of an exercise that requires a review: it filters and pages the stored rows and counts all of them, and every
+ * mutation changes the stored rows and answers with a copy of the changed question. The last approval of a check and approving everything release
+ * a check in review, and a regeneration returns a released check to review.
  */
-function createFakeService(rows: MetisDashboardRowDTO[]): FakeMetisService {
+function createFakeService(rows: MetisReviewRowDTO[]): FakeMetisService {
     const findQuestion = (questionId: number) => rows.flatMap((row) => row.questions).find((candidate) => candidate.id === questionId)!;
-    // The checks are copied as well: the page must not see a later change of the server through an object it loaded earlier
-    const snapshot = () => ({ summary, rows: rows.map((row) => ({ ...row, check: { ...row.check }, questions: row.questions.map((candidate) => ({ ...candidate })) })) });
+    const checkOf = (target: MetisQuestionDTO) => rows.find((row) => row.questions.includes(target))!.check;
+    const unapprovedQuestions = (checkId: number) => rows.flatMap((row) => row.questions).filter((candidate) => candidate.checkId === checkId && !candidate.approvedAt);
+    // The checks and the questions are copied: the page must not see a later change of the server through an object it loaded earlier
+    const copy = (row: MetisReviewRowDTO) => ({ ...row, check: { ...row.check }, questions: row.questions.map((candidate) => ({ ...candidate })) });
+    const countOf = (status: MetisCheckStatus) => rows.filter((row) => row.check.status === status).length;
     return {
-        dashboard: vi.fn(() => of(snapshot())),
+        reviewPage: vi.fn((_exerciseId: number, { tutorialGroupTitle, statuses, page, size }: MetisReviewPageRequest) => {
+            const matching = rows
+                .filter((row) => tutorialGroupTitle === undefined || row.tutorialGroupTitle === tutorialGroupTitle)
+                .filter((row) => statuses === undefined || statuses.includes(row.check.status));
+            // A page past the end is answered with the last one
+            const shown = Math.min(page, Math.max(0, Math.ceil(matching.length / size) - 1));
+            return of<MetisReviewPageDTO>({
+                page: shown,
+                totalRows: matching.length,
+                statusCounts: Object.fromEntries(
+                    Object.values(MetisCheckStatus)
+                        .filter((status) => countOf(status) > 0)
+                        .map((status) => [status, countOf(status)]),
+                ),
+                tutorialGroupTitles: ['Gruppe 1', 'Gruppe 2'],
+                rows: matching.slice(shown * size, (shown + 1) * size).map(copy),
+            });
+        }),
         approveQuestion: vi.fn((_exerciseId: number, approved: MetisQuestionDTO) => {
             const target = findQuestion(approved.id);
             target.approvedAt = dayjs();
+            const check = checkOf(target);
+            if (check.status === MetisCheckStatus.IN_REVIEW && unapprovedQuestions(check.id).length === 0) {
+                check.status = MetisCheckStatus.READY;
+            }
             return of({ ...target });
         }),
         approveAllQuestions: vi.fn(() => {
             rows.flatMap((row) => row.questions)
-                .filter((candidate) => candidate.parentQuestionId === undefined && candidate.approvedAt === undefined)
+                .filter((candidate) => candidate.approvedAt === undefined)
                 .forEach((candidate) => (candidate.approvedAt = dayjs()));
             rows.filter((row) => row.check.status === MetisCheckStatus.IN_REVIEW).forEach((row) => (row.check.status = MetisCheckStatus.READY));
             return of(undefined);
@@ -125,7 +157,7 @@ function createFakeService(rows: MetisDashboardRowDTO[]): FakeMetisService {
             target.questionText = `Regenerated ${questionId}`;
             target.regenerationCount += 1;
             target.approvedAt = undefined;
-            const { check } = rows.find((row) => row.questions.includes(target))!;
+            const check = checkOf(target);
             if (check.status === MetisCheckStatus.READY) {
                 check.status = MetisCheckStatus.IN_REVIEW;
             }
@@ -138,13 +170,16 @@ describe('MetisQuestionReviewComponent', () => {
     let fixture: ComponentFixture<MetisQuestionReviewComponent>;
     let component: MetisQuestionReviewComponent;
     let alertService: AlertService;
+    /** What the server stores; a change shows with the next read of the page. */
+    let serverRows: MetisReviewRowDTO[];
     let metisService: FakeMetisService;
 
     const exercise = { id: 5, title: 'Bubble Sort', shortName: 'bubblesort' } as ProgrammingExercise;
     const route = { snapshot: { data: { exercise } }, parent: { snapshot: { paramMap: convertToParamMap({ courseId: '7' }) } } } as unknown as ActivatedRoute;
 
     beforeEach(async () => {
-        metisService = createFakeService(createRows());
+        serverRows = createRows();
+        metisService = createFakeService(serverRows);
         await TestBed.configureTestingModule({
             imports: [MetisQuestionReviewComponent],
             providers: [
@@ -156,8 +191,15 @@ describe('MetisQuestionReviewComponent', () => {
             ],
         })
             .overrideComponent(MetisQuestionReviewComponent, {
-                remove: { imports: [TranslateDirective, ArtemisTranslatePipe, ArtemisDatePipe] },
-                add: { imports: [MockDirective(TranslateDirective), MockPipe(ArtemisTranslatePipe, (key: string) => key), MockPipe(ArtemisDatePipe)] },
+                remove: { imports: [TranslateDirective, ArtemisTranslatePipe, ArtemisDatePipe, MetisTextComponent] },
+                add: {
+                    imports: [
+                        MockDirective(TranslateDirective),
+                        MockPipe(ArtemisTranslatePipe, (key: string) => key),
+                        MockPipe(ArtemisDatePipe),
+                        MockComponent(MetisTextComponent),
+                    ],
+                },
             })
             .compileComponents();
 
@@ -175,12 +217,15 @@ describe('MetisQuestionReviewComponent', () => {
         return fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
     }
 
-    /** The Markdown that the element with the test id renders: the question texts are rendered as the student will see them. */
-    function markdown(testId: string): string | undefined {
-        return fixture.debugElement
-            .query(By.css(`[data-testid="${testId}"]`))
-            .injector.get(MarkdownDirective)
-            .jhiMarkdown();
+    /** The text of the question as the page shows it. */
+    function questionText(questionId: number): string | undefined {
+        return fixture.debugElement.query(By.css(`[data-testid="review-text-${questionId}"]`)).componentInstance.text();
+    }
+
+    /** Reads the page again, after the test has changed what the server stores. */
+    function reload(): void {
+        component['load']();
+        fixture.detectChanges();
     }
 
     function click(testId: string): void {
@@ -193,6 +238,12 @@ describe('MetisQuestionReviewComponent', () => {
     function studentIds(): number[] {
         const sections: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('[data-testid^="review-student-"]'));
         return sections.map((section) => Number(section.dataset['testid']?.replace('review-student-', '')));
+    }
+
+    /** Clicks the button with the accessible name in the paginator below the students. */
+    function turnTo(button: 'Next page' | 'Last page'): void {
+        element('review-paginator')!.querySelector<HTMLButtonElement>(`button[aria-label="${button}"]`)!.click();
+        fixture.detectChanges();
     }
 
     /** Opens the select whose trigger carries the id and clicks the option at the index; the option list is rendered in an overlay outside the fixture. */
@@ -210,9 +261,9 @@ describe('MetisQuestionReviewComponent', () => {
         return label.injector.get(TranslateDirective).jhiTranslate();
     }
 
-    it('should load the rows of the resolved exercise and count the review states', () => {
-        expect(metisService.dashboard).toHaveBeenCalledOnce();
-        expect(metisService.dashboard).toHaveBeenCalledWith(5);
+    it('should read the first page of the resolved exercise and count the review states', () => {
+        expect(metisService.reviewPage).toHaveBeenCalledOnce();
+        expect(metisService.reviewPage).toHaveBeenCalledWith(5, { tutorialGroupTitle: undefined, statuses: undefined, page: 0, size: 20 });
         expect(studentIds()).toEqual([1, 2, 3, 4, 5]);
         expect(component.counts()).toEqual({ PREPARING: 0, AWAITING: 1, RELEASED: 2, SKIPPED: 1, FAILED: 1 });
         expect(element('review-count-awaiting')).not.toBeNull();
@@ -226,11 +277,8 @@ describe('MetisQuestionReviewComponent', () => {
     });
 
     it('should show a check whose questions are not generated yet as being prepared', () => {
-        component.rows.update((rows) => [
-            ...rows,
-            { participationId: 6, studentName: 'Felix Maier', studentLogin: 'felix', check: { id: 66, participationId: 6, status: MetisCheckStatus.PENDING }, questions: [] },
-        ]);
-        fixture.detectChanges();
+        serverRows.push({ participationId: 6, studentName: 'Felix Maier', check: { id: 66, participationId: 6, status: MetisCheckStatus.PENDING }, questions: [] });
+        reload();
 
         expect(component.counts().PREPARING).toBe(1);
         expect(element('review-count-preparing')).not.toBeNull();
@@ -240,36 +288,30 @@ describe('MetisQuestionReviewComponent', () => {
 
     it('should count the changed lines of a focus file once, however many questions ask about it', () => {
         // With fewer changed files than questions, the generation asks about the same file more than once
-        component.rows.update((rows) => [
-            ...rows,
-            {
-                participationId: 6,
-                studentName: 'Felix Maier',
-                studentLogin: 'felix',
-                check: { id: 66, participationId: 6, status: MetisCheckStatus.IN_REVIEW, generatedAt },
-                questions: [
-                    question({ id: 601, checkId: 66, questionOrder: 1, focusFileChangedLines: 40 }),
-                    question({ id: 602, checkId: 66, questionOrder: 2, focusFileChangedLines: 40 }),
-                    question({ id: 603, checkId: 66, questionOrder: 3, focusFileChangedLines: 40 }),
-                ],
-            },
-        ]);
-        fixture.detectChanges();
+        serverRows.push({
+            participationId: 6,
+            studentName: 'Felix Maier',
+            check: { id: 66, participationId: 6, status: MetisCheckStatus.IN_REVIEW, generatedAt },
+            questions: [
+                question({ id: 601, checkId: 66, questionOrder: 1, focusFileChangedLines: 40 }),
+                question({ id: 602, checkId: 66, questionOrder: 2, focusFileChangedLines: 40 }),
+                question({ id: 603, checkId: 66, questionOrder: 3, focusFileChangedLines: 40 }),
+            ],
+        });
+        reload();
 
-        const felix = component.visibleStudents().find((view) => view.row.participationId === 6);
+        const felix = component.students().find((view) => view.row.participationId === 6);
         expect(felix?.files).toBe(1);
         expect(felix?.changedLines).toBe(40);
-        const anna = component.visibleStudents().find((view) => view.row.participationId === 1);
+        const anna = component.students().find((view) => view.row.participationId === 1);
         expect(anna?.files).toBe(3);
         expect(anna?.changedLines).toBe(52);
     });
 
     it('should offer no approval for questions that were released without a review, but keep them editable', () => {
         // Without a review the questions are released at once and never approved; they can still change until the student sees them
-        component.rows.update((rows) =>
-            rows.map((row) => (row.participationId === 1 ? { ...row, questions: row.questions.map((candidate) => ({ ...candidate, approvedAt: undefined })) } : row)),
-        );
-        fixture.detectChanges();
+        serverRows[0].questions.forEach((candidate) => (candidate.approvedAt = undefined));
+        reload();
 
         expect(component.counts().RELEASED).toBe(2);
         expect(element('review-approve-student-1')).toBeNull();
@@ -285,8 +327,8 @@ describe('MetisQuestionReviewComponent', () => {
     });
 
     it('should fall back to the hint for a failed check without a reason', () => {
-        component.rows.update((rows) => rows.map((row) => (row.participationId === 4 ? { ...row, check: { ...row.check, failureReason: undefined } } : row)));
-        fixture.detectChanges();
+        serverRows[3].check.failureReason = undefined;
+        reload();
 
         expect(element('review-failure-4')?.textContent).toContain('artemisApp.metis.review.failedHint');
     });
@@ -295,17 +337,16 @@ describe('MetisQuestionReviewComponent', () => {
         expect(element('review-student-3')?.querySelector('[jhiTranslate="artemisApp.metis.review.skippedHint"]')).not.toBeNull();
         expect(element('review-skip-reason-3')?.textContent).toContain('artemisApp.metis.failureReason.NO_SUBMISSION');
 
-        component.rows.update((rows) => rows.map((row) => (row.participationId === 3 ? { ...row, check: { ...row.check, failureReason: undefined } } : row)));
-        fixture.detectChanges();
+        serverRows[2].check.failureReason = undefined;
+        reload();
 
         expect(element('review-skip-reason-3')).toBeNull();
     });
 
     it('should show the file name of a focus file in its chip and keep the full path as its tooltip', () => {
         const repositoryPath = 'src/de/tum/in/www1/example/BubbleSort.java';
-        const withRepositoryPath = (question: MetisQuestionDTO): MetisQuestionDTO => (question.id === 201 ? { ...question, focusFilePath: repositoryPath } : question);
-        component.rows.update((rows) => rows.map((row) => ({ ...row, questions: row.questions.map(withRepositoryPath) })));
-        fixture.detectChanges();
+        serverRows[1].questions[0].focusFilePath = repositoryPath;
+        reload();
 
         const chip = element('review-question-201')?.querySelector('[data-testid="metis-focus-chip"]');
         expect(chip?.querySelector('[data-testid="metis-focus-chip-file"]')?.textContent).toBe('BubbleSort.java');
@@ -313,24 +354,26 @@ describe('MetisQuestionReviewComponent', () => {
         expect(element('review-question-202')?.querySelector('[data-testid="metis-focus-chip-file"]')?.textContent).toBe('SortUtils.java');
     });
 
-    it('should approve a single question with the exercise and patch it into its row without a reload', () => {
+    it('should approve a single question with the exercise, show it at once and read the page again', () => {
         expect(element('review-approved-201')).toBeNull();
-        const otherRow = component.rows()[0];
+        const nextRead = new Subject<MetisReviewPageDTO>();
+        metisService.reviewPage.mockReturnValueOnce(nextRead);
 
         click('review-approve-201');
 
         expect(metisService.approveQuestion).toHaveBeenCalledOnce();
         // The question as the page shows it, whose text and regeneration count the server compares with what it stores
         expect(metisService.approveQuestion).toHaveBeenCalledWith(5, expect.objectContaining({ id: 201, questionText: 'Question 201', regenerationCount: 0 }));
-        expect(metisService.dashboard).toHaveBeenCalledOnce();
+        expect(metisService.reviewPage).toHaveBeenCalledTimes(2);
+        // The approval is on the page although the new read has not answered yet
+        expect(nextRead.observed).toBe(true);
         expect(element('review-approved-201')).not.toBeNull();
         expect(element('review-approve-201')).toBeNull();
+        expect(studentIds()).toEqual([1, 2, 3, 4, 5]);
         expect(component.counts().AWAITING).toBe(1);
-        // Only the row of the question is replaced.
-        expect(component.rows()[0]).toBe(otherRow);
     });
 
-    it('should approve everything that is still open for one student and patch every result', () => {
+    it('should approve everything that is still open for one student and then read the page again once', () => {
         click('review-approve-student-2');
 
         expect(metisService.approveQuestion).toHaveBeenCalledTimes(3);
@@ -339,30 +382,30 @@ describe('MetisQuestionReviewComponent', () => {
             [5, 202],
             [5, 203],
         ]);
-        expect(metisService.dashboard).toHaveBeenCalledOnce();
-        // The server releases the check with the last approval; the page only patched the questions, which suffices
+        expect(metisService.reviewPage).toHaveBeenCalledTimes(2);
+        // The server releases the check with the last approval
         expect(component.counts()).toEqual({ PREPARING: 0, AWAITING: 0, RELEASED: 3, SKIPPED: 1, FAILED: 1 });
         expect(element('review-approve-student-2')).toBeNull();
     });
 
     it('should not call the service for a student without open questions', () => {
-        component.approveStudent(component.visibleStudents()[0]);
+        component.approveStudent(component.students()[0]);
 
         expect(metisService.approveQuestion).not.toHaveBeenCalled();
     });
 
-    it('should approve all remaining questions of the exercise and reload once', () => {
+    it('should approve all remaining questions of the exercise and read the page again once', () => {
         component.approveAllRemaining();
         fixture.detectChanges();
 
         expect(metisService.approveAllQuestions).toHaveBeenCalledOnce();
         expect(metisService.approveAllQuestions).toHaveBeenCalledWith(5);
-        expect(metisService.dashboard).toHaveBeenCalledTimes(2);
+        expect(metisService.reviewPage).toHaveBeenCalledTimes(2);
         expect(component.counts().AWAITING).toBe(0);
         expect(element('review-approved-203')).not.toBeNull();
     });
 
-    it('should edit the text of a question and save it without a reload', () => {
+    it('should edit the text of a question and save it', () => {
         click('review-edit-button-201');
 
         const textarea = element('review-edit-201') as HTMLTextAreaElement;
@@ -376,9 +419,9 @@ describe('MetisQuestionReviewComponent', () => {
 
         expect(metisService.updateQuestionText).toHaveBeenCalledOnce();
         expect(metisService.updateQuestionText).toHaveBeenCalledWith(5, 201, 'What does the inner loop bound guarantee?');
-        expect(metisService.dashboard).toHaveBeenCalledOnce();
+        expect(metisService.reviewPage).toHaveBeenCalledTimes(2);
         expect(component.editingQuestionId()).toBeUndefined();
-        expect(markdown('review-text-201')).toBe('What does the inner loop bound guarantee?');
+        expect(questionText(201)).toBe('What does the inner loop bound guarantee?');
     });
 
     it('should keep an empty text out of the service and close the editor on cancel', () => {
@@ -387,7 +430,7 @@ describe('MetisQuestionReviewComponent', () => {
         fixture.detectChanges();
 
         expect((element('review-save-202') as HTMLButtonElement).disabled).toBe(true);
-        component.saveText(component.visibleStudents()[1].mainQuestions[1]);
+        component.saveText(component.students()[1].row.questions[1]);
         expect(metisService.updateQuestionText).not.toHaveBeenCalled();
 
         click('review-cancel-202');
@@ -396,13 +439,13 @@ describe('MetisQuestionReviewComponent', () => {
         expect(element('review-edit-202')).toBeNull();
     });
 
-    it('should keep the editor open and reload once when the server refuses the new text', () => {
+    it('should keep the editor open and read the page again once when the server refuses the new text', () => {
         metisService.updateQuestionText.mockReturnValue(throwError(() => new Error('409 metis.notEditable')));
         click('review-edit-button-201');
 
         click('review-save-201');
 
-        expect(metisService.dashboard).toHaveBeenCalledTimes(2);
+        expect(metisService.reviewPage).toHaveBeenCalledTimes(2);
         expect(component.editingQuestionId()).toBe(201);
     });
 
@@ -425,7 +468,7 @@ describe('MetisQuestionReviewComponent', () => {
 
     it('should leave the editor of another question open when an earlier save finishes', () => {
         const save = new Subject<MetisQuestionDTO>();
-        metisService.updateQuestionText.mockReturnValue(save);
+        metisService.updateQuestionText.mockReturnValueOnce(save);
         click('review-edit-button-201');
         component.editDraft.set('What does the inner loop bound guarantee?');
         fixture.detectChanges();
@@ -433,82 +476,82 @@ describe('MetisQuestionReviewComponent', () => {
         click('review-edit-button-202');
         component.editDraft.set('Why does the outer loop stop early?');
 
-        save.next(question({ id: 201, checkId: 22, questionOrder: 1, questionText: 'What does the inner loop bound guarantee?' }));
-        save.complete();
+        // The server stores the first text only now, and the pending request answers with it
+        metisService.updateQuestionText(5, 201, 'What does the inner loop bound guarantee?').subscribe(save);
         fixture.detectChanges();
 
         expect(component.editingQuestionId()).toBe(202);
         expect(component.editDraft()).toBe('Why does the outer loop stop early?');
-        expect(markdown('review-text-201')).toBe('What does the inner loop bound guarantee?');
+        expect(questionText(201)).toBe('What does the inner loop bound guarantee?');
     });
 
-    it('should not let a read of the rows that started before an approval undo it', () => {
-        // The regeneration of Ben's first question loads the rows again, and the editor approves his second question before that read answers
-        const staleRead = new Subject<MetisDashboardDTO>();
-        metisService.dashboard.mockReturnValueOnce(staleRead);
+    it('should not let a read of the page that started before an approval undo it', () => {
+        // The regeneration of Ben's first question reads the page again, and the editor approves his second question before that read answers
+        const staleRead = new Subject<MetisReviewPageDTO>();
+        metisService.reviewPage.mockReturnValueOnce(staleRead);
         click('review-regenerate-201');
-        let rowsBeforeTheApproval!: MetisDashboardDTO;
-        metisService.dashboard.getMockImplementation()!(5).subscribe((dashboard: MetisDashboardDTO) => (rowsBeforeTheApproval = dashboard));
+        let pageBeforeTheApproval!: MetisReviewPageDTO;
+        metisService.reviewPage(5, { page: 0, size: 20 }).subscribe((page: MetisReviewPageDTO) => (pageBeforeTheApproval = page));
         click('review-approve-202');
 
-        staleRead.next(rowsBeforeTheApproval);
+        staleRead.next(pageBeforeTheApproval);
         fixture.detectChanges();
 
         expect(staleRead.observed).toBe(false);
         expect(element('review-approved-202')).not.toBeNull();
-        expect(markdown('review-text-201')).toBe('Regenerated 201');
+        expect(questionText(201)).toBe('Regenerated 201');
     });
 
-    it('should regenerate a question with the exercise, announce the new wording and load the rows again', () => {
+    it('should regenerate a question with the exercise, announce the new wording and read the page again', () => {
         const infoSpy = vi.spyOn(alertService, 'info');
 
         click('review-regenerate-201');
 
         expect(metisService.regenerateQuestion).toHaveBeenCalledOnce();
         expect(metisService.regenerateQuestion).toHaveBeenCalledWith(5, 201);
-        expect(metisService.dashboard).toHaveBeenCalledTimes(2);
-        expect(markdown('review-text-201')).toBe('Regenerated 201');
+        expect(metisService.reviewPage).toHaveBeenCalledTimes(2);
+        expect(questionText(201)).toBe('Regenerated 201');
         expect(element('review-regeneration-count-201')).not.toBeNull();
         expect(infoSpy).toHaveBeenCalledWith('artemisApp.metis.review.regenerated', { count: 1 });
         expect(component.regeneratingIds().has(201)).toBe(false);
     });
 
     it('should show the check in review again when the new wording withdraws the approval that released it', () => {
-        // The editor approves everything while the model still writes Ben's first question: the server releases Ben's check, and the page loads it as released
+        // The editor approves everything while the model still writes Ben's first question: the server releases Ben's check, and the page shows it as released
         const regeneration = new Subject<MetisQuestionDTO>();
         metisService.regenerateQuestion.mockReturnValueOnce(regeneration);
         click('review-regenerate-201');
         component.approveAllRemaining();
         fixture.detectChanges();
-        expect(component.rows()[1].check.status).toBe(MetisCheckStatus.READY);
+        expect(component.reviewPage()?.rows[1].check.status).toBe(MetisCheckStatus.READY);
         expect(component.counts().AWAITING).toBe(0);
 
         // The model answers: the server stores the new wording without the approval and returns the check to review, and the pending request answers with it
         metisService.regenerateQuestion(5, 201).subscribe(regeneration);
         fixture.detectChanges();
 
-        expect(markdown('review-text-201')).toBe('Regenerated 201');
+        expect(questionText(201)).toBe('Regenerated 201');
         expect(component.counts().AWAITING).toBe(1);
         expect(element('review-approve-201')).not.toBeNull();
     });
 
-    it('should reload once and release the regenerate button when the regeneration fails', () => {
+    it('should read the page again once and release the regenerate button when the regeneration fails', () => {
         const infoSpy = vi.spyOn(alertService, 'info');
         metisService.regenerateQuestion.mockReturnValue(throwError(() => new Error('500 metis.llmUnavailable')));
 
         click('review-regenerate-201');
 
-        expect(metisService.dashboard).toHaveBeenCalledTimes(2);
+        expect(metisService.reviewPage).toHaveBeenCalledTimes(2);
         expect(infoSpy).not.toHaveBeenCalled();
         expect(component.regeneratingIds().has(201)).toBe(false);
     });
 
-    it('should reload once when the server refuses an approval', () => {
+    it('should read the page again once when the server refuses an approval', () => {
         metisService.approveQuestion.mockReturnValue(throwError(() => new Error('404')));
 
         click('review-approve-201');
 
-        expect(metisService.dashboard).toHaveBeenCalledTimes(2);
+        expect(metisService.reviewPage).toHaveBeenCalledTimes(2);
     });
 
     it('should keep an approved question editable and regenerable next to its approval until the student has seen it', () => {
@@ -531,7 +574,7 @@ describe('MetisQuestionReviewComponent', () => {
         expect(element('review-edit-button-201')).not.toBeNull();
         expect(element('review-regenerate-201')).not.toBeNull();
 
-        const [anna, ben, , , eva] = component.rows();
+        const [anna, ben, , , eva] = component.reviewPage()!.rows;
         expect(component.isEditable(ben, ben.questions[0])).toBe(true);
         expect(component.isEditable(anna, anna.questions[0])).toBe(true);
         expect(component.isEditable(ben, { ...ben.questions[0], shownAt: dayjs() })).toBe(false);
@@ -561,11 +604,14 @@ describe('MetisQuestionReviewComponent', () => {
         expect(regenerateLabelKey(201)).toBe('artemisApp.metis.review.regenerate');
     });
 
-    it('should filter by review state and tutorial group', () => {
+    it('should let the server filter by review state and tutorial group', () => {
         // The status select lists all, awaiting, released, being prepared, skipped and failed; the group select lists all groups, Gruppe 1 and Gruppe 2.
         selectOption('metis-review-status-filter', 4);
         expect(component.statusFilter()).toBe('SKIPPED');
         expect(studentIds()).toEqual([3]);
+        // The counts and the groups to choose from stay those of the whole exercise
+        expect(component.counts()).toEqual({ PREPARING: 0, AWAITING: 1, RELEASED: 2, SKIPPED: 1, FAILED: 1 });
+        expect(component['groupOptions']()).toHaveLength(3);
 
         selectOption('metis-review-status-filter', 0);
         selectOption('metis-review-group-filter', 2);
@@ -581,6 +627,144 @@ describe('MetisQuestionReviewComponent', () => {
         fixture.detectChanges();
         expect(studentIds()).toEqual([]);
         expect(element('review-empty')).not.toBeNull();
+    });
+
+    it.each<[ReviewStatusFilter, MetisCheckStatus[] | undefined]>([
+        ['ALL', undefined],
+        ['AWAITING', [MetisCheckStatus.IN_REVIEW]],
+        ['RELEASED', [MetisCheckStatus.READY, MetisCheckStatus.IN_PROGRESS, MetisCheckStatus.COMPLETED]],
+        ['PREPARING', [MetisCheckStatus.PENDING, MetisCheckStatus.GENERATING]],
+        ['SKIPPED', [MetisCheckStatus.SKIPPED]],
+        ['FAILED', [MetisCheckStatus.FAILED]],
+    ])('should ask the server for the check states behind the review state %s', (status, checkStatuses) => {
+        component.onGroupFilterChange('Gruppe 1');
+
+        component.onStatusFilterChange(status);
+
+        expect(metisService.reviewPage).toHaveBeenLastCalledWith(5, { tutorialGroupTitle: 'Gruppe 1', statuses: checkStatuses, page: 0, size: 20 });
+    });
+
+    it('should show that it is loading until the first page is there', () => {
+        const firstRead = new Subject<MetisReviewPageDTO>();
+        metisService.reviewPage.mockReturnValueOnce(firstRead);
+        fixture = TestBed.createComponent(MetisQuestionReviewComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+
+        expect(element('review-loading')).not.toBeNull();
+        expect(element('review-empty')).toBeNull();
+
+        metisService.reviewPage(5, { page: 0, size: 20 }).subscribe(firstRead);
+        fixture.detectChanges();
+
+        expect(element('review-loading')).toBeNull();
+        expect(studentIds()).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it('should say so when the page cannot be read, and read it again on request', () => {
+        metisService.reviewPage.mockReturnValueOnce(throwError(() => new Error('503')));
+
+        component.onGroupFilterChange('Gruppe 2');
+        fixture.detectChanges();
+
+        // The students read before are not those of the chosen group, so they are not shown any more
+        expect(element('review-load-failed')?.textContent).toContain('artemisApp.metis.questionsLoadFailed');
+        expect(studentIds()).toEqual([]);
+        expect(element('review-empty')).toBeNull();
+        expect(component['groupOptions']()).toHaveLength(3);
+
+        element('review-retry')!.querySelector('button')!.click();
+        fixture.detectChanges();
+
+        expect(element('review-load-failed')).toBeNull();
+        expect(studentIds()).toEqual([2, 4]);
+    });
+
+    describe('with more students than fit on one page', () => {
+        beforeEach(() => {
+            // jsdom does not scroll
+            Element.prototype.scrollIntoView = vi.fn();
+            serverRows.push(...moreRowsInReview(40));
+            reload();
+        });
+
+        /** The page that the last read asked for. */
+        function requestedPage(): number {
+            return metisService.reviewPage.mock.lastCall![1].page;
+        }
+
+        it('should read 20 students at a time and show each page from its top', () => {
+            expect(studentIds()).toHaveLength(20);
+            expect(studentIds().slice(4, 6)).toEqual([5, 1001]);
+
+            turnTo('Next page');
+            expect(requestedPage()).toBe(1);
+            expect(studentIds()[0]).toBe(1016);
+            expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
+            expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(element('metis-question-review'));
+
+            turnTo('Last page');
+            expect(requestedPage()).toBe(2);
+            expect(studentIds()).toEqual([1036, 1037, 1038, 1039, 1040]);
+            expect(component.counts().AWAITING).toBe(41);
+        });
+
+        it('should start at the first page again with another filter', () => {
+            turnTo('Next page');
+
+            component.onStatusFilterChange('AWAITING');
+            fixture.detectChanges();
+            expect(requestedPage()).toBe(0);
+            expect(studentIds()[0]).toBe(2);
+
+            turnTo('Next page');
+            component.onGroupFilterChange('Gruppe 1');
+            fixture.detectChanges();
+            expect(requestedPage()).toBe(0);
+            expect(studentIds()[0]).toBe(1001);
+        });
+
+        it('should follow the server to the last page when an approval leaves nothing on the page', () => {
+            // 41 students wait for the review: two full pages, and one student on the third
+            component.onStatusFilterChange('AWAITING');
+            fixture.detectChanges();
+            turnTo('Last page');
+            expect(studentIds()).toEqual([1040]);
+
+            click('review-approve-10401');
+
+            expect(studentIds()).toHaveLength(20);
+            expect(studentIds()[19]).toBe(1039);
+            reload();
+            expect(requestedPage()).toBe(1);
+        });
+
+        it('should keep the page the editor turned to while an approval was on its way', () => {
+            const approval = new Subject<MetisQuestionDTO>();
+            metisService.approveQuestion.mockReturnValueOnce(approval);
+            click('review-approve-201');
+            const slowRead = new Subject<MetisReviewPageDTO>();
+            metisService.reviewPage.mockReturnValueOnce(slowRead);
+            turnTo('Next page');
+
+            // The approval answers before the next page does; the question is still on screen, and the read starts anew
+            metisService.approveQuestion(5, question({ id: 201, checkId: 22, questionOrder: 1 })).subscribe(approval);
+            fixture.detectChanges();
+
+            expect(slowRead.observed).toBe(false);
+            expect(requestedPage()).toBe(1);
+            expect(studentIds()[0]).toBe(1016);
+        });
+
+        it('should offer no other page when the students fit on one', () => {
+            expect(element('review-paginator')).not.toBeNull();
+
+            component.onGroupFilterChange('Gruppe 2');
+            fixture.detectChanges();
+
+            expect(studentIds()).toEqual([2, 4]);
+            expect(element('review-paginator')).toBeNull();
+        });
     });
 
     it('should offer the groups and review states as filter options', () => {

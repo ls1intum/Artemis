@@ -146,8 +146,37 @@ public interface MetisCheckRepository extends ArtemisJpaRepository<MetisCheck, L
     List<MetisOwnParticipationDTO> findOwnGradedParticipations(@Param("exerciseId") long exerciseId, @Param("login") String login);
 
     /**
+     * One check, provided it belongs to the given exercise. An endpoint that authorizes the caller for an exercise reads the check through this method, so that
+     * a check id of another exercise is not found.
+     *
+     * @param checkId    the check
+     * @param exerciseId the exercise the caller is authorized for
+     * @return the check, or empty when it does not exist or belongs to another exercise
+     */
+    @Query("""
+            SELECT c
+            FROM MetisCheck c
+                JOIN StudentParticipation p ON p.id = c.participationId
+            WHERE c.id = :checkId
+                AND p.exercise.id = :exerciseId
+            """)
+    Optional<MetisCheck> findByIdAndExerciseId(@Param("checkId") long checkId, @Param("exerciseId") long exerciseId);
+
+    /**
+     * One check of an exercise, or an exception when there is none.
+     *
+     * @param checkId    the check
+     * @param exerciseId the exercise the caller is authorized for
+     * @return the check
+     * @throws de.tum.cit.aet.artemis.core.exception.EntityNotFoundException when the check does not exist or belongs to another exercise
+     */
+    default MetisCheck findByIdAndExerciseIdElseThrow(long checkId, long exerciseId) {
+        return getValueElseThrow(findByIdAndExerciseId(checkId, exerciseId), checkId);
+    }
+
+    /**
      * One row per check of an exercise with the student's login and name, every column of the check and the individual due date of its participation, so
-     * that the dashboard reads all checks in a single statement.
+     * that the dashboard, the review page and the export read all checks in a single statement.
      *
      * @param exerciseId the exercise
      * @return the rows, ordered by the student's login

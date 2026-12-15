@@ -249,6 +249,9 @@ model/metis-group-window.ts
 model/metis-question-approval-request.ts
 model/metis-question-text-request.ts
 model/metis-question.ts
+model/metis-rating.ts
+model/metis-review-page.ts
+model/metis-review-row.ts
 model/metis-student-check.ts
 model/metis-tutorial-group.ts
 model/missing-content.ts

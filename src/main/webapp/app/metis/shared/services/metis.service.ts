@@ -12,6 +12,9 @@ import {
     MetisGenerateResultDTO,
     MetisGroupWindowDTO,
     MetisQuestionDTO,
+    MetisReviewPageDTO,
+    MetisReviewPageRequest,
+    MetisReviewRowDTO,
     MetisStudentCheckDTO,
     MetisTutorialGroupDTO,
 } from 'app/metis/shared/entities/metis.model';
@@ -27,6 +30,8 @@ import { MetisExerciseConfig } from 'app/openapi/model/metis-exercise-config';
 import { MetisGenerateResult } from 'app/openapi/model/metis-generate-result';
 import { MetisGroupWindow } from 'app/openapi/model/metis-group-window';
 import { MetisQuestion } from 'app/openapi/model/metis-question';
+import { MetisReviewPage } from 'app/openapi/model/metis-review-page';
+import { MetisReviewRow } from 'app/openapi/model/metis-review-row';
 import { MetisStudentCheck } from 'app/openapi/model/metis-student-check';
 import { MetisTutorialGroup } from 'app/openapi/model/metis-tutorial-group';
 
@@ -136,7 +141,7 @@ function toQuestion(question: MetisQuestion): MetisQuestionDTO {
     };
 }
 
-/** The check of one dashboard row with its client status and dayjs dates. */
+/** The check of one participation with its client status and dayjs dates. */
 function toCheck(check: MetisCheck): MetisCheckDTO {
     return {
         id: check.id,
@@ -152,7 +157,7 @@ function toCheck(check: MetisCheck): MetisCheckDTO {
     };
 }
 
-/** One dashboard row; its questions keep the thread order the server sends. */
+/** One dashboard row; its ratings keep the order of the questions. */
 function toDashboardRow(row: MetisDashboardRow): MetisDashboardRowDTO {
     return {
         participationId: row.participationId,
@@ -160,7 +165,8 @@ function toDashboardRow(row: MetisDashboardRow): MetisDashboardRowDTO {
         studentLogin: row.studentLogin,
         tutorialGroupTitle: row.tutorialGroupTitle,
         check: toCheck(row.check),
-        questions: row.questions.map(toQuestion),
+        ratings: row.ratings.map((rating) => ({ focusFilePath: rating.focusFilePath, llmScore: rating.llmScore })),
+        followUps: row.followUps,
     };
 }
 
@@ -172,7 +178,6 @@ function toDashboardSummary(summary: MetisDashboardSummary): MetisDashboardSumma
         inProgress: summary.inProgress,
         notStarted: summary.notStarted,
         skippedOrFailed: summary.skippedOrFailed,
-        awaitingReview: summary.awaitingReview,
         averageScore: summary.averageScore,
         followUps: summary.followUps,
         windowEnd: convertDateStringFromServer(summary.windowEnd),
@@ -182,6 +187,28 @@ function toDashboardSummary(summary: MetisDashboardSummary): MetisDashboardSumma
 /** The dashboard of an exercise: its summary and one row per check. */
 function toDashboard(dashboard: MetisDashboard): MetisDashboardDTO {
     return { summary: toDashboardSummary(dashboard.summary), rows: dashboard.rows.map(toDashboardRow) };
+}
+
+/** One participation of the question review with its main questions. */
+function toReviewRow(row: MetisReviewRow): MetisReviewRowDTO {
+    return {
+        participationId: row.participationId,
+        studentName: row.studentName,
+        tutorialGroupTitle: row.tutorialGroupTitle,
+        check: toCheck(row.check),
+        questions: row.questions.map(toQuestion),
+    };
+}
+
+/** One page of the question review with the figures of the whole exercise. */
+function toReviewPage(page: MetisReviewPage): MetisReviewPageDTO {
+    return {
+        page: page.page,
+        totalRows: page.totalRows,
+        statusCounts: page.statusCounts,
+        tutorialGroupTitles: page.tutorialGroupTitles,
+        rows: page.rows.map(toReviewRow),
+    };
 }
 
 /** The student's own check with its client status, its window as dayjs dates and its questions. */
@@ -275,11 +302,30 @@ export class MetisService {
     }
 
     /**
-     * The summary tiles and one row per check of an exercise, each with its questions in thread order.
+     * The summary tiles and one row per check of an exercise, each with its ratings but without any text.
      * @param exerciseId the programming exercise
      */
     dashboard(exerciseId: number): Observable<MetisDashboardDTO> {
         return this.dashboardApi.getDashboard(exerciseId).pipe(map(toDashboard));
+    }
+
+    /**
+     * The questions of one check with their answers and ratings, in thread order: every main question is followed by its follow-ups.
+     * @param exerciseId the exercise of the check
+     * @param checkId the check
+     */
+    questionsOfCheck(exerciseId: number, checkId: number): Observable<MetisQuestionDTO[]> {
+        return this.dashboardApi.getQuestions(exerciseId, checkId).pipe(map((questions) => questions.map(toQuestion)));
+    }
+
+    /**
+     * One page of the question review: the participations the filters keep, each with its main questions.
+     * @param exerciseId the programming exercise
+     * @param request the filters, the page and its size
+     */
+    reviewPage(exerciseId: number, request: MetisReviewPageRequest): Observable<MetisReviewPageDTO> {
+        const statuses = request.statuses?.map((status) => `${status}` as const);
+        return this.questionReviewApi.getReviewPage(exerciseId, request.tutorialGroupTitle, statuses, request.page, request.size).pipe(map(toReviewPage));
     }
 
     /**

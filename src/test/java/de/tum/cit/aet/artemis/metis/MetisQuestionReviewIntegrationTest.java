@@ -11,7 +11,10 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.AdditionalAnswers;
 import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +44,8 @@ import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionApprovalRequestDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionTextRequestDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisReviewPageDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisReviewRowDTO;
 import de.tum.cit.aet.artemis.metis.repository.MetisCheckRepository;
 import de.tum.cit.aet.artemis.metis.repository.MetisQuestionRepository;
 import de.tum.cit.aet.artemis.metis.service.MetisQuestionGenerationService;
@@ -49,11 +55,13 @@ import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationIndepend
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
+import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 
 /**
- * The review of the generated questions of an exercise through its REST endpoints: approving one main question or all of them, changing the text of a main
- * question, and the checks a regeneration makes before it asks the language model, each against the roles that may and may not use them and against questions
- * of another exercise.
+ * The review of the generated questions of an exercise through its REST endpoints: the pages of the review, approving one main question or all of them, changing
+ * the text of a main question, and the checks a regeneration makes before it asks the language model, each against the roles that may and may not use them and
+ * against questions of another exercise.
  * <p>
  * The clock is frozen per method, so that the times of the approvals are known. A regeneration that passes every check needs the student's repository, which
  * this bucket cannot read, so it ends with the conflict of an unreadable repository here; {@code MetisGenerationIntegrationTest} covers the regeneration
@@ -87,6 +95,9 @@ class MetisQuestionReviewIntegrationTest extends AbstractProgrammingIntegrationI
     @Autowired
     private MetisQuestionGenerationService generationService;
 
+    @Autowired
+    private TutorialGroupUtilService tutorialGroupUtilService;
+
     private Course course;
 
     private ProgrammingExercise exercise;
@@ -113,6 +124,147 @@ class MetisQuestionReviewIntegrationTest extends AbstractProgrammingIntegrationI
     @AfterEach
     void tearDown() {
         TimeUtil.resetClock();
+    }
+
+    @Nested
+    class ReviewPage {
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldListTheMainQuestionsOfEveryStudentWithoutTheAnswers() throws Exception {
+            MetisCheck inReview = check(exercise, "student1", MetisCheckStatus.IN_REVIEW);
+            MetisQuestion second = mainQuestion(inReview, 2);
+            MetisQuestion first = approved(mainQuestion(inReview, 1), NOW.minusHours(1));
+            MetisCheck started = check(exercise, "student2", MetisCheckStatus.IN_PROGRESS);
+            MetisQuestion answered = update(shown(mainQuestion(started, 1), NOW.minusMinutes(5)), question -> {
+                question.setAnswerText("It copies the input.");
+                question.setAnsweredAt(NOW.minusMinutes(4));
+                question.setLlmScore(2);
+                question.setLlmRationale("Vague about why the input is copied.");
+                question.setLlmRatedAt(NOW.minusMinutes(4));
+            });
+            MetisQuestion followUp = metisUtilService.saveFollowUp(started.getId(), 2, answered.getId(), "Why is the copy needed?", 60);
+            // A check that went back into the queue keeps the questions of its earlier run until its next run deletes them
+            MetisCheck pending = check(exercise, "student3", MetisCheckStatus.PENDING);
+            mainQuestion(pending, 1);
+
+            String json = request.get(reviewPath(), HttpStatus.OK, String.class);
+            MetisReviewPageDTO page = reviewPage("");
+
+            assertThat(page.rows()).extracting(MetisReviewRowDTO::participationId).containsExactly(inReview.getParticipationId(), started.getParticipationId(),
+                    pending.getParticipationId());
+            assertThat(page.rows()).extracting(MetisReviewRowDTO::studentName).first().isEqualTo(TEST_PREFIX + "student1First " + TEST_PREFIX + "student1Last");
+            assertThat(page.rows()).extracting(row -> row.check().status()).containsExactly(MetisCheckStatus.IN_REVIEW, MetisCheckStatus.IN_PROGRESS, MetisCheckStatus.PENDING);
+            List<MetisQuestionDTO> questionsInReview = page.rows().getFirst().questions();
+            assertThat(questionsInReview).extracting(MetisQuestionDTO::id).containsExactly(first.getId(), second.getId());
+            assertThat(questionsInReview.getFirst().questionText()).isEqualTo(first.getQuestionText());
+            assertThat(questionsInReview.getFirst().approvedAt().toInstant()).isEqualTo(NOW.minusHours(1).toInstant());
+            assertThat(questionsInReview.getLast().approvedAt()).isNull();
+            // The question of the started check tells the page that it has been shown, and nothing about its answer; its follow-up is never reviewed
+            MetisQuestionDTO shownQuestion = page.rows().get(1).questions().getFirst();
+            assertThat(shownQuestion.shownAt()).isNotNull();
+            assertThat(page.rows().get(1).questions()).hasSize(1);
+            assertThat(json).doesNotContain(followUp.getQuestionText(), "It copies the input.", "Vague about why the input is copied.", "llmScore", "answeredAt");
+            assertThat(page.rows().getLast().questions()).isEmpty();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldFilterTheStudentsButCountEveryCheckOfTheExercise() throws Exception {
+            tutorialGroup("Metis Monday", "student1", "student2");
+            tutorialGroup("Metis A & B", "student3");
+            MetisCheck first = check(exercise, "student1", MetisCheckStatus.IN_REVIEW);
+            MetisCheck second = check(exercise, "student2", MetisCheckStatus.READY);
+            MetisCheck third = check(exercise, "student3", MetisCheckStatus.IN_REVIEW);
+            check(otherExercise(), "student1", MetisCheckStatus.FAILED);
+
+            MetisReviewPageDTO inReview = reviewPage("?statuses=IN_REVIEW");
+            MetisReviewPageDTO startable = reviewPage("?statuses=READY&statuses=IN_PROGRESS");
+            MetisReviewPageDTO ofMonday = reviewPage("?tutorialGroupTitle=Metis%20Monday");
+            MetisReviewPageDTO inReviewOfTheOtherGroup = reviewPage("?tutorialGroupTitle=Metis%20A%20%26%20B&statuses=IN_REVIEW");
+            MetisReviewPageDTO ofNoGroup = reviewPage("?tutorialGroupTitle=Metis");
+
+            assertThat(participationIds(inReview)).containsExactly(first.getParticipationId(), third.getParticipationId());
+            assertThat(participationIds(startable)).containsExactly(second.getParticipationId());
+            assertThat(participationIds(ofMonday)).containsExactly(first.getParticipationId(), second.getParticipationId());
+            assertThat(participationIds(inReviewOfTheOtherGroup)).containsExactly(third.getParticipationId());
+            assertThat(ofNoGroup.rows()).isEmpty();
+            assertThat(List.of(inReview, startable, ofMonday, inReviewOfTheOtherGroup, ofNoGroup)).allSatisfy(page -> {
+                assertThat(page.totalRows()).isEqualTo(page.rows().size());
+                assertThat(page.statusCounts()).isEqualTo(Map.of(MetisCheckStatus.IN_REVIEW, 2L, MetisCheckStatus.READY, 1L));
+                assertThat(page.tutorialGroupTitles()).containsExactly("Metis A & B", "Metis Monday");
+            });
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldReadOnePageAndAnswerARequestPastTheLastOneWithTheLastOne() throws Exception {
+            MetisCheck first = check(exercise, "student1", MetisCheckStatus.IN_REVIEW);
+            MetisCheck second = check(exercise, "student2", MetisCheckStatus.IN_REVIEW);
+            MetisCheck third = check(exercise, "student3", MetisCheckStatus.IN_REVIEW);
+
+            MetisReviewPageDTO firstPage = reviewPage("?page=0&size=2");
+            MetisReviewPageDTO secondPage = reviewPage("?page=1&size=2");
+            // The approval of the last student of a filtered page empties it, and the page asks for it again
+            MetisReviewPageDTO pastTheLast = reviewPage("?page=7&size=2");
+
+            assertThat(firstPage.page()).isZero();
+            assertThat(participationIds(firstPage)).containsExactly(first.getParticipationId(), second.getParticipationId());
+            assertThat(secondPage.page()).isEqualTo(1);
+            assertThat(participationIds(secondPage)).containsExactly(third.getParticipationId());
+            assertThat(pastTheLast).isEqualTo(secondPage);
+            assertThat(List.of(firstPage, secondPage)).extracting(MetisReviewPageDTO::totalRows).containsOnly(3);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldAnswerWithAnEmptyFirstPageWhenNoStudentHasACheck() throws Exception {
+            assertThat(reviewPage("?page=3")).isEqualTo(new MetisReviewPageDTO(0, 0, Map.of(), List.of(), List.of()));
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldReadTheQuestionsOfThePageOnlyWithOneStatement() throws Exception {
+            for (String student : List.of("student1", "student2", "student3")) {
+                MetisCheck check = check(exercise, student, MetisCheckStatus.IN_REVIEW);
+                mainQuestion(check, 1);
+                mainQuestion(check, 2);
+            }
+            // The first request of a user may load what later requests find in a cache
+            reviewPage("?size=1");
+            queryInterceptor.startQueryCount();
+            reviewPage("?size=1");
+            long statementsForOneStudent = queryInterceptor.getQueryCount();
+
+            MetisReviewPageDTO page = assertThatDb(() -> reviewPage("?size=3")).hasBeenCalledTimes(statementsForOneStudent);
+
+            assertThat(page.rows()).hasSize(3).allSatisfy(row -> assertThat(row.questions()).hasSize(2));
+            assertThat(statementsOnQuestions()).isEqualTo(1);
+            // A page whose checks have no questions of their current generation does not ask for any
+            queryInterceptor.startQueryCount();
+            reviewPage("?statuses=PENDING");
+            assertThat(statementsOnQuestions()).isZero();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = { "?page=-1", "?size=0", "?size=101", "?statuses=APPROVED" })
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldRefuseAParameterOutOfItsRange(String query) throws Exception {
+            request.get(reviewPath() + query, HttpStatus.BAD_REQUEST, MetisReviewPageDTO.class);
+        }
+
+        private static List<Long> participationIds(MetisReviewPageDTO page) {
+            return page.rows().stream().map(MetisReviewRowDTO::participationId).toList();
+        }
+
+        private long statementsOnQuestions() {
+            return queryInterceptor.getStatements().stream().filter(sql -> sql.toLowerCase(Locale.ROOT).contains("from metis_question")).count();
+        }
+
+        private TutorialGroup tutorialGroup(String title, String... students) {
+            Set<User> members = Stream.of(students).map(MetisQuestionReviewIntegrationTest.this::user).collect(Collectors.toSet());
+            return tutorialGroupUtilService.createAndSaveTutorialGroup(course.getId(), title, "", 10, false, "Garching", "English", user("tutor1"), members);
+        }
     }
 
     @Nested
@@ -537,6 +689,7 @@ class MetisQuestionReviewIntegrationTest extends AbstractProgrammingIntegrationI
             MetisQuestion first = mainQuestion(check, 1);
             MetisQuestion second = mainQuestion(check, 2);
 
+            assertThat(reviewPage("").rows()).hasSize(1);
             assertThat(updateText(first, NEW_TEXT).questionText()).isEqualTo(NEW_TEXT);
             assertThat(approve(first).approvedAt()).isNotNull();
             request.postWithoutResponseBody(approveAllPath(), HttpStatus.OK, new LinkedMultiValueMap<>());
@@ -549,6 +702,7 @@ class MetisQuestionReviewIntegrationTest extends AbstractProgrammingIntegrationI
             MetisCheck check = check(exercise, "student1", MetisCheckStatus.IN_REVIEW);
             MetisQuestion question = mainQuestion(check, 1);
 
+            request.get(reviewPath(), HttpStatus.FORBIDDEN, MetisReviewPageDTO.class);
             request.postWithResponseBody(approvePath(question), seenNow(question), MetisQuestionDTO.class, HttpStatus.FORBIDDEN);
             request.postWithoutResponseBody(approveAllPath(), HttpStatus.FORBIDDEN, new LinkedMultiValueMap<>());
             request.put(textPath(question), new MetisQuestionTextRequestDTO(NEW_TEXT), HttpStatus.FORBIDDEN);
@@ -632,6 +786,15 @@ class MetisQuestionReviewIntegrationTest extends AbstractProgrammingIntegrationI
 
     private static void freezeClockAt(ZonedDateTime time) {
         TimeUtil.setClock(Clock.fixed(time.toInstant(), ZoneOffset.UTC));
+    }
+
+    /** The review page for a query string, which may be empty. */
+    private MetisReviewPageDTO reviewPage(String query) throws Exception {
+        return request.get(reviewPath() + query, HttpStatus.OK, MetisReviewPageDTO.class);
+    }
+
+    private String reviewPath() {
+        return "/api/metis/exercises/" + exerciseId + "/review";
     }
 
     private String questionsPath() {

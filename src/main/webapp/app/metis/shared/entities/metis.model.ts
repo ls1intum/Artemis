@@ -101,14 +101,23 @@ export interface MetisStudentCheckDTO {
     failureReason?: string;
 }
 
-/** One participation on the instructor dashboard; `questions` are in thread order and main questions have no `parentQuestionId`. */
+/** The rating of the first answer to one main question, with the file the question is about. */
+export interface MetisRatingDTO {
+    focusFilePath?: string;
+    /** Undefined while the question has no rated answer. */
+    llmScore?: number;
+}
+
+/** One participation on the dashboard with its figures; its questions and answers are read when the row is opened. */
 export interface MetisDashboardRowDTO {
     participationId: number;
     studentName: string;
     studentLogin: string;
     tutorialGroupTitle?: string;
     check: MetisCheckDTO;
-    questions: MetisQuestionDTO[];
+    /** One entry per main question, in the order of the questions; empty while the check has none. */
+    ratings: MetisRatingDTO[];
+    followUps: number;
 }
 
 export interface MetisDashboardSummaryDTO {
@@ -117,7 +126,6 @@ export interface MetisDashboardSummaryDTO {
     inProgress: number;
     notStarted: number;
     skippedOrFailed: number;
-    awaitingReview: number;
     averageScore?: number;
     followUps: number;
     windowEnd?: dayjs.Dayjs;
@@ -127,6 +135,36 @@ export interface MetisDashboardSummaryDTO {
 export interface MetisDashboardDTO {
     summary: MetisDashboardSummaryDTO;
     rows: MetisDashboardRowDTO[];
+}
+
+/** One participation on the question review page; `questions` are its main questions, without the answers and their ratings. */
+export interface MetisReviewRowDTO {
+    participationId: number;
+    studentName: string;
+    tutorialGroupTitle?: string;
+    check: MetisCheckDTO;
+    questions: MetisQuestionDTO[];
+}
+
+/** The part of the question review the page asks for; a filter that is left out keeps every participation. */
+export interface MetisReviewPageRequest {
+    tutorialGroupTitle?: string;
+    statuses?: MetisCheckStatus[];
+    /** The page, from 0. */
+    page: number;
+    size: number;
+}
+
+/** One page of the question review. The counts and the group titles cover the whole exercise, whatever the filters keep. */
+export interface MetisReviewPageDTO {
+    /** The page the rows belong to: the requested one, or the last one when the requested one no longer exists. */
+    page: number;
+    /** How many participations the filters keep, on all pages together. */
+    totalRows: number;
+    /** How many checks are in each state; a state without a check is left out. */
+    statusCounts: Partial<Record<MetisCheckStatus, number>>;
+    tutorialGroupTitles: string[];
+    rows: MetisReviewRowDTO[];
 }
 
 /** What "generate now" did: the checks it created and the skipped or failed checks it put back into the queue. */

@@ -1,31 +1,40 @@
 package de.tum.cit.aet.artemis.metis.web;
 
+import java.util.List;
+
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
+import de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionApprovalRequestDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionTextRequestDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisReviewPageDTO;
+import de.tum.cit.aet.artemis.metis.service.MetisDashboardService;
 import de.tum.cit.aet.artemis.metis.service.MetisQuestionReviewService;
 
 /**
- * REST resource for the review of the generated questions of an exercise: approving one main question or all of them, changing the text of a main question and
- * replacing one with a newly generated question.
+ * REST resource for the review of the generated questions of an exercise: reading the main questions page by page, approving one of them or all, changing the
+ * text of a main question and replacing one with a newly generated question.
  * <p>
  * Every path names the exercise, which the role check needs, and the service reads the question through it, so a question of another exercise is not found.
  * Follow-up questions are never reviewed.
@@ -41,8 +50,30 @@ public class MetisQuestionReviewResource {
 
     private final MetisQuestionReviewService questionReviewService;
 
-    public MetisQuestionReviewResource(MetisQuestionReviewService questionReviewService) {
+    private final MetisDashboardService dashboardService;
+
+    public MetisQuestionReviewResource(MetisQuestionReviewService questionReviewService, MetisDashboardService dashboardService) {
         this.questionReviewService = questionReviewService;
+        this.dashboardService = dashboardService;
+    }
+
+    /**
+     * GET exercises/{exerciseId}/review : one page of the review of an exercise, the students with their main questions and without any answer.
+     *
+     * @param exerciseId         the exercise
+     * @param tutorialGroupTitle the tutorial group whose students are listed; left out for every student
+     * @param statuses           the states of the checks that are listed; left out for every state
+     * @param page               the page, from 0; a page past the last one is answered with the last one
+     * @param size               how many students a page has, from 1 to 100
+     * @return 200 with the page, its students ordered by login, and the counts and tutorial groups of the whole exercise; 400 if a parameter is out of range
+     */
+    @GetMapping("exercises/{exerciseId}/review")
+    @EnforceAtLeastEditorInExercise
+    public ResponseEntity<MetisReviewPageDTO> getReviewPage(@PathVariable long exerciseId, @RequestParam(required = false) String tutorialGroupTitle,
+            @RequestParam(required = false) List<MetisCheckStatus> statuses, @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        log.debug("REST request to get page {} of the Metis review of exercise {}", page, exerciseId);
+        return ResponseEntity.ok(dashboardService.getReviewPage(exerciseId, tutorialGroupTitle, statuses, page, size));
     }
 
     /**

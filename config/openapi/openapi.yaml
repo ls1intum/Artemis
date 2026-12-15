@@ -5266,6 +5266,42 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MetisExerciseStatus'}
+  /api/metis/exercises/{exerciseId}/review:
+    get:
+      tags: [metis-question-review]
+      operationId: getReviewPage
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: tutorialGroupTitle
+        in: query
+        required: false
+        schema: {type: string}
+      - name: statuses
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+            enum: [PENDING, GENERATING, IN_REVIEW, READY, IN_PROGRESS, COMPLETED,
+              FAILED, SKIPPED]
+      - name: page
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0, minimum: 0}
+      - name: size
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 20, maximum: 100, minimum: 1}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MetisReviewPage'}
   /api/metis/exercises/{exerciseId}/export:
     get:
       tags: [metis-dashboard]
@@ -5296,6 +5332,27 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/MetisDashboard'}
+  /api/metis/exercises/{exerciseId}/checks/{checkId}/questions:
+    get:
+      tags: [metis-dashboard]
+      operationId: getQuestions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: checkId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/MetisQuestion'}
   /api/metis/exercises/{exerciseId}/check:
     get:
       tags: [metis-student-check]
@@ -10465,12 +10522,15 @@ components:
         inProgress: {type: integer, format: int32}
         notStarted: {type: integer, format: int32}
         skippedOrFailed: {type: integer, format: int32}
-        awaitingReview: {type: integer, format: int32}
         averageScore: {type: number, format: double}
         followUps: {type: integer, format: int32}
         windowEnd: {type: string, format: date-time}
-      required: [awaitingReview, completed, followUps, inProgress, notStarted, participants,
-        skippedOrFailed]
+      required: [completed, followUps, inProgress, notStarted, participants, skippedOrFailed]
+    MetisRating:
+      type: object
+      properties:
+        focusFilePath: {type: string}
+        llmScore: {type: integer, format: int32}
     MetisQuestion:
       type: object
       properties:
@@ -10513,10 +10573,11 @@ components:
         studentLogin: {type: string}
         tutorialGroupTitle: {type: string}
         check: {$ref: '#/components/schemas/MetisCheck'}
-        questions:
+        ratings:
           type: array
-          items: {$ref: '#/components/schemas/MetisQuestion'}
-      required: [check, participationId, questions, studentLogin, studentName]
+          items: {$ref: '#/components/schemas/MetisRating'}
+        followUps: {type: integer, format: int32}
+      required: [check, followUps, participationId, ratings, studentLogin, studentName]
     MetisCheck:
       type: object
       properties:
@@ -10534,6 +10595,32 @@ components:
         startedAt: {type: string, format: date-time}
         completedAt: {type: string, format: date-time}
       required: [id, participationId, status]
+    MetisReviewPage:
+      type: object
+      properties:
+        page: {type: integer, format: int32}
+        totalRows: {type: integer, format: int32}
+        statusCounts:
+          type: object
+          additionalProperties: {type: integer, format: int64}
+        tutorialGroupTitles:
+          type: array
+          items: {type: string}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/MetisReviewRow'}
+      required: [page, rows, statusCounts, totalRows, tutorialGroupTitles]
+    MetisReviewRow:
+      type: object
+      properties:
+        participationId: {type: integer, format: int64}
+        studentName: {type: string}
+        tutorialGroupTitle: {type: string}
+        check: {$ref: '#/components/schemas/MetisCheck'}
+        questions:
+          type: array
+          items: {$ref: '#/components/schemas/MetisQuestion'}
+      required: [check, participationId, questions, studentName]
     MetisStudentCheck:
       type: object
       properties:

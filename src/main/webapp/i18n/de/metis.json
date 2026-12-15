@@ -73,6 +73,7 @@
                 "AI_OPTED_OUT": "KI-Funktionen abgelehnt",
                 "AI_UNDECIDED": "Noch keine KI-Erfahrung gewählt"
             },
+            "questionsLoadFailed": "Die Fragen konnten nicht geladen werden.",
             "settings": {
                 "enabled": "Verständnisprüfung ist aktiviert",
                 "disabled": "Verständnisprüfung ist deaktiviert",
@@ -224,7 +225,7 @@
                 "review": "Fragen prüfen",
                 "settings": "Einstellungen",
                 "back": "Zurück zur Aufgabe",
-                "showing": "{{ shown }} von {{ total }} Teilnahmen angezeigt",
+                "showing": "{{ shown }} von {{ total }} Teilnahmen",
                 "openThread": "Verlauf öffnen",
                 "notAnswered": "Nicht beantwortet",
                 "noAnswer": "Keine rechtzeitige Antwort",

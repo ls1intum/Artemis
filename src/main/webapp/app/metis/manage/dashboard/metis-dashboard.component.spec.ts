@@ -10,12 +10,12 @@ import { Subject, of, throwError } from 'rxjs';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import dayjs from 'dayjs/esm';
 import { MetisDashboardComponent } from 'app/metis/manage/dashboard/metis-dashboard.component';
+import { QuestionThreadComponent } from 'app/metis/manage/dashboard/question-thread/question-thread.component';
 import { RatingDistributionComponent } from 'app/metis/manage/dashboard/rating-distribution/rating-distribution.component';
-import { MetisCheckStatus, MetisDashboardDTO, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisCheckStatus, MetisDashboardDTO, MetisDashboardRowDTO, MetisDashboardSummaryDTO, MetisRatingDTO } from 'app/metis/shared/entities/metis.model';
 import { RatingSquareComponent } from 'app/metis/shared/rating-square/rating-square.component';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -26,11 +26,11 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { MockArtemisServerDateService } from 'test/helpers/mocks/service/mock-server-date.service';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 
-const approvedAt = dayjs('2026-11-02T23:59:00');
 const generatedAt = dayjs('2026-11-02T23:58:00');
 
-function question(overrides: Partial<MetisQuestionDTO> & Pick<MetisQuestionDTO, 'id' | 'checkId' | 'questionOrder'>): MetisQuestionDTO {
-    return { questionText: `Question ${overrides.id}`, timeLimitSeconds: 240, regenerationCount: 0, focusFilePath: 'BubbleSort.java', focusFileChangedLines: 12, ...overrides };
+/** The ratings of the three main questions, undefined for a question that has none yet. */
+function ratings(...scores: [number | undefined, number | undefined, number | undefined]): MetisRatingDTO[] {
+    return ['BubbleSort.java', 'SortUtils.java', 'BubbleSortTest.java'].map((focusFilePath, index) => ({ focusFilePath, llmScore: scores[index] }));
 }
 
 /** Anna is done (ratings 2, 4, 5 and two follow-ups), Ben is answering, Clara waits for the review, David handed nothing in. */
@@ -51,37 +51,8 @@ function createRows(): MetisDashboardRowDTO[] {
                 generatedAt,
                 completedAt: dayjs('2026-11-03T10:16:00'),
             },
-            questions: [
-                question({
-                    id: 101,
-                    checkId: 11,
-                    questionOrder: 1,
-                    llmScore: 2,
-                    answerText: 'Because that is how bubble sort works, the loop gets shorter.',
-                    llmRationale: 'Repeats what the code does without saying why.',
-                    approvedAt,
-                }),
-                question({ id: 102, checkId: 11, questionOrder: 2, parentQuestionId: 101, llmScore: 3, answerText: 'The big numbers move to the back.' }),
-                question({ id: 103, checkId: 11, questionOrder: 3, parentQuestionId: 101, llmScore: 3, answerText: 'Line 12 swaps the larger one to the right.' }),
-                question({
-                    id: 104,
-                    checkId: 11,
-                    questionOrder: 4,
-                    focusFilePath: 'SortUtils.java',
-                    llmScore: 4,
-                    answerText: 'The temporary variable keeps the first value.',
-                    approvedAt,
-                }),
-                question({
-                    id: 105,
-                    checkId: 11,
-                    questionOrder: 5,
-                    focusFilePath: 'BubbleSortTest.java',
-                    llmScore: 5,
-                    answerText: 'It checks that sorted input stays unchanged.',
-                    approvedAt,
-                }),
-            ],
+            ratings: ratings(2, 4, 5),
+            followUps: 2,
         },
         {
             participationId: 2,
@@ -89,12 +60,8 @@ function createRows(): MetisDashboardRowDTO[] {
             studentLogin: 'ben',
             tutorialGroupTitle: 'Gruppe 2',
             check: { id: 22, participationId: 2, status: MetisCheckStatus.IN_PROGRESS, commitHash: 'b7e2d10', llmModel: 'qwen3-coder:30b', promptVersion: 'v1', generatedAt },
-            questions: [
-                question({ id: 201, checkId: 22, questionOrder: 1, llmScore: 3, answerText: 'The big numbers move to the back.', llmRationale: 'Partly correct.', approvedAt }),
-                question({ id: 202, checkId: 22, questionOrder: 2, parentQuestionId: 201, shownAt: dayjs('2026-11-03T10:24:00') }),
-                question({ id: 203, checkId: 22, questionOrder: 3, focusFilePath: 'SortUtils.java', approvedAt }),
-                question({ id: 204, checkId: 22, questionOrder: 4, focusFilePath: 'BubbleSortTest.java', approvedAt }),
-            ],
+            ratings: ratings(3, undefined, undefined),
+            followUps: 1,
         },
         {
             participationId: 3,
@@ -102,11 +69,8 @@ function createRows(): MetisDashboardRowDTO[] {
             studentLogin: 'clara',
             tutorialGroupTitle: 'Gruppe 1',
             check: { id: 33, participationId: 3, status: MetisCheckStatus.IN_REVIEW, generatedAt },
-            questions: [
-                question({ id: 301, checkId: 33, questionOrder: 1 }),
-                question({ id: 302, checkId: 33, questionOrder: 2, focusFilePath: 'SortUtils.java' }),
-                question({ id: 303, checkId: 33, questionOrder: 3, focusFilePath: 'BubbleSortTest.java' }),
-            ],
+            ratings: ratings(undefined, undefined, undefined),
+            followUps: 0,
         },
         {
             participationId: 4,
@@ -114,9 +78,31 @@ function createRows(): MetisDashboardRowDTO[] {
             studentLogin: 'david',
             tutorialGroupTitle: 'Gruppe 2',
             check: { id: 44, participationId: 4, status: MetisCheckStatus.SKIPPED, failureReason: 'NO_SUBMISSION', generatedAt },
-            questions: [],
+            ratings: [],
+            followUps: 0,
         },
     ];
+}
+
+/** The given number of students who completed the check, named in the order of their participation ids; every second one is in the second group. */
+function manyRows(count: number): MetisDashboardRowDTO[] {
+    return Array.from({ length: count }, (_, index) => {
+        const id = index + 1;
+        return {
+            participationId: id,
+            studentName: `Student ${String(id).padStart(4, '0')}`,
+            studentLogin: `student${id}`,
+            tutorialGroupTitle: id % 2 === 1 ? 'Gruppe 1' : 'Gruppe 2',
+            check: { id: 1000 + id, participationId: id, status: MetisCheckStatus.COMPLETED },
+            ratings: ratings(3, 3, 3),
+            followUps: 0,
+        };
+    });
+}
+
+/** The whole numbers from the first to the last one. */
+function range(first: number, last: number): number[] {
+    return Array.from({ length: last - first + 1 }, (_, index) => first + index);
 }
 
 const summary: MetisDashboardSummaryDTO = {
@@ -125,7 +111,6 @@ const summary: MetisDashboardSummaryDTO = {
     inProgress: 1,
     notStarted: 1,
     skippedOrFailed: 1,
-    awaitingReview: 1,
     averageScore: 3.4,
     followUps: 3,
     windowEnd: dayjs('2026-11-03T10:35:00'),
@@ -173,7 +158,7 @@ describe('MetisDashboardComponent', () => {
             ],
         })
             .overrideComponent(MetisDashboardComponent, {
-                remove: { imports: [TranslateDirective, ArtemisTranslatePipe, ArtemisDatePipe, RatingSquareComponent] },
+                remove: { imports: [TranslateDirective, ArtemisTranslatePipe, ArtemisDatePipe, QuestionThreadComponent, RatingSquareComponent] },
                 add: {
                     imports: [
                         MockDirective(TranslateDirective),
@@ -182,6 +167,7 @@ describe('MetisDashboardComponent', () => {
                             formattedDates.push(args);
                             return '';
                         }),
+                        MockComponent(QuestionThreadComponent),
                         MockComponent(RatingSquareComponent),
                     ],
                 },
@@ -223,27 +209,14 @@ describe('MetisDashboardComponent', () => {
         return element(testId)?.textContent?.trim() ?? '';
     }
 
-    /** The Markdown that the element with the test id renders. */
-    function markdown(testId: string): string | undefined {
-        return fixture.debugElement
-            .query(By.css(`[data-testid="${testId}"]`))
-            .injector.get(MarkdownDirective)
-            .jhiMarkdown();
+    /** The question threads of the opened rows. */
+    function threads(): QuestionThreadComponent[] {
+        return fixture.debugElement.queryAll(By.directive(QuestionThreadComponent)).map((thread) => thread.componentInstance);
     }
 
-    /** Resolves once every element with one of the test ids has rendered its Markdown; the renderer loads lazily, so this takes a moment. */
-    function markdownRendered(...testIds: string[]): Promise<unknown> {
-        return Promise.all(
-            testIds.map(
-                (testId) =>
-                    new Promise<void>((resolve) =>
-                        fixture.debugElement
-                            .query(By.css(`[data-testid="${testId}"]`))
-                            .injector.get(MarkdownDirective)
-                            .markdownRendered.subscribe(() => resolve()),
-                    ),
-            ),
-        );
+    function openRow(participationId: number): void {
+        (element(`dashboard-expand-${participationId}`) as HTMLButtonElement).click();
+        fixture.detectChanges();
     }
 
     /** The rows of the fixture, with David's check in the given state instead of skipped. */
@@ -268,6 +241,17 @@ describe('MetisDashboardComponent', () => {
         const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid="dashboard-search"] input');
         input.value = term;
         input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+    }
+
+    function showRows(rows: MetisDashboardRowDTO[]): void {
+        component.rows.set(rows);
+        fixture.detectChanges();
+    }
+
+    /** Clicks the button with the accessible name in the paginator below the table. */
+    function turnTo(button: 'Next page' | 'Last page'): void {
+        element('dashboard-paginator')!.querySelector<HTMLButtonElement>(`button[aria-label="${button}"]`)!.click();
         fixture.detectChanges();
     }
 
@@ -312,13 +296,14 @@ describe('MetisDashboardComponent', () => {
         const distribution = fixture.debugElement.query(By.directive(RatingDistributionComponent)).componentInstance as RatingDistributionComponent;
         expect(distribution.points()).toBe(7);
 
-        (element('dashboard-expand-1') as HTMLButtonElement).click();
-        fixture.detectChanges();
-
-        // Three squares per table row with questions (Anna, Ben, Clara), plus one per rated question in Anna's open thread.
+        // Three squares per table row with questions: Anna, Ben and Clara
         const squares = fixture.debugElement.queryAll(By.directive(RatingSquareComponent));
-        expect(squares).toHaveLength(3 * 3 + 5);
+        expect(squares).toHaveLength(3 * 3);
         expect(squares.every((square) => square.componentInstance.points() === 7)).toBe(true);
+
+        openRow(1);
+
+        expect(threads()[0].points()).toBe(7);
     });
 
     it('should list every participation sorted by name', () => {
@@ -332,10 +317,10 @@ describe('MetisDashboardComponent', () => {
     it('should show the figures of a row', () => {
         const [anna, ben, clara] = component.visibleRows();
 
-        expect(anna.followUps).toBe(2);
+        expect(anna.row.followUps).toBe(2);
         expect(anna.average).toBeCloseTo(11 / 3);
         expect(anna.completedAt?.isSame(dayjs('2026-11-03T10:16:00'))).toBe(true);
-        expect(ben.followUps).toBe(1);
+        expect(ben.row.followUps).toBe(1);
         expect(ben.average).toBe(3);
         expect(clara.average).toBeUndefined();
         expect(element('dashboard-row-1')?.querySelectorAll('jhi-rating-square')).toHaveLength(3);
@@ -424,20 +409,20 @@ describe('MetisDashboardComponent', () => {
         expect(component.sortField()).toBe('average');
     });
 
-    it('should expand a row into the question thread', () => {
+    it('should open a row into the question thread of its check and close it again', () => {
         expect(element('dashboard-row-details-1')).toBeNull();
+        // The thread reads the questions, so none are read before a row is opened
+        expect(threads()).toHaveLength(0);
 
         const expander = element('dashboard-expand-1') as HTMLButtonElement;
         expander.click();
         fixture.detectChanges();
 
-        const details = element('dashboard-row-details-1');
-        expect(details).not.toBeNull();
+        expect(element('dashboard-row-details-1')).not.toBeNull();
         expect(expander.getAttribute('aria-expanded')).toBe('true');
-        expect(markdown('dashboard-question-text-101')).toBe('Question 101');
-        expect(markdown('dashboard-answer-text-101')).toBe('Because that is how bubble sort works, the loop gets shorter.');
-        expect(details?.textContent).toContain('Repeats what the code does without saying why.');
-        expect(details?.querySelectorAll('jhi-rating-square')).toHaveLength(5);
+        expect(threads()).toHaveLength(1);
+        expect(threads()[0].exerciseId()).toBe(5);
+        expect(threads()[0].check()).toBe(component.rows()[0].check);
         expect(element('dashboard-metadata-1')).not.toBeNull();
 
         (element('dashboard-open-thread-1') as HTMLButtonElement).click();
@@ -447,26 +432,19 @@ describe('MetisDashboardComponent', () => {
         expect(expander.getAttribute('aria-expanded')).toBe('false');
     });
 
-    it('should render the Markdown of a question and of its answer as the student saw them', async () => {
-        const withCode = (question: MetisQuestionDTO): MetisQuestionDTO =>
-            question.id === 101 ? { ...question, questionText: 'Why does `swap` need a temporary variable?', answerText: 'Otherwise `a[i]` is lost.' } : question;
-        component.rows.update((rows) => rows.map((row) => ({ ...row, questions: row.questions.map(withCode) })));
-        (element('dashboard-expand-1') as HTMLButtonElement).click();
-        fixture.detectChanges();
+    it('should hand the check to an open thread as it was read last', () => {
+        openRow(2);
 
-        await markdownRendered('dashboard-question-text-101', 'dashboard-answer-text-101');
-        fixture.detectChanges();
+        showRows(createRows());
 
-        expect(element('dashboard-question-text-101')?.querySelector('code')?.textContent).toBe('swap');
-        expect(element('dashboard-question-text-101')?.textContent).not.toContain('`');
-        expect(element('dashboard-answer-text-101')?.querySelector('code')?.textContent).toBe('a[i]');
+        // Another object, at which the thread reads its questions again
+        expect(threads()[0].check()).toBe(component.rows()[1].check);
     });
 
     it('should name the reason of a skipped or failed check in its row and in its details', () => {
         expect(text('dashboard-failure-reason-4')).toBe('artemisApp.metis.failureReason.NO_SUBMISSION');
         expect(element('dashboard-failure-reason-1')).toBeNull();
-        (element('dashboard-expand-4') as HTMLButtonElement).click();
-        fixture.detectChanges();
+        openRow(4);
         expect(text('dashboard-details-reason-4')).toBe('artemisApp.metis.failureReason.NO_SUBMISSION');
 
         component.rows.update((rows) =>
@@ -483,61 +461,90 @@ describe('MetisDashboardComponent', () => {
         component.rows.update((rows) =>
             rows.map((row) => (row.participationId === 4 ? { ...row, check: { ...row.check, status: MetisCheckStatus.PENDING, failureReason: 'NO_AI_CONSENT' } } : row)),
         );
-        (element('dashboard-expand-4') as HTMLButtonElement).click();
-        fixture.detectChanges();
+        openRow(4);
 
         expect(element('dashboard-failure-reason-4')).toBeNull();
         expect(element('dashboard-details-reason-4')).toBeNull();
     });
 
-    it('should say when a question has no answer yet', () => {
-        (element('dashboard-expand-3') as HTMLButtonElement).click();
-        fixture.detectChanges();
-
-        const details = element('dashboard-row-details-3');
-        expect(details?.querySelectorAll('[jhiTranslate="artemisApp.metis.dashboard.notAnswered"]')).toHaveLength(3);
-        expect(details?.querySelectorAll('jhi-rating-square')).toHaveLength(0);
-    });
-
-    it('should show the rating of an answer that did not come in time and say that none came', () => {
-        // A timer that ran out without a draft, or an answer after the grace, is stored empty with its time and rated 1 without the LLM; the server leaves
-        // the empty text out, so the question arrives without one
-        const tooLate = (question: MetisQuestionDTO): MetisQuestionDTO =>
-            question.id === 103
-                ? { ...question, answerText: undefined, answeredAt: dayjs('2026-11-03T10:12:00'), llmScore: 1, llmRationale: 'No answer was submitted.' }
-                : question;
-        component.rows.update((rows) => rows.map((row) => ({ ...row, questions: row.questions.map(tooLate) })));
-        (element('dashboard-expand-1') as HTMLButtonElement).click();
-        fixture.detectChanges();
-
-        const details = element('dashboard-row-details-1');
-        expect(details?.querySelectorAll('[jhiTranslate="artemisApp.metis.dashboard.noAnswer"]')).toHaveLength(1);
-        expect(details?.querySelectorAll('[jhiTranslate="artemisApp.metis.dashboard.notAnswered"]')).toHaveLength(0);
-        expect(details?.textContent).toContain('No answer was submitted.');
-        expect(details?.querySelectorAll('jhi-rating-square')).toHaveLength(5);
-    });
-
-    it('should describe the generation only for a check with generated questions', () => {
-        (element('dashboard-expand-4') as HTMLButtonElement).click();
-        fixture.detectChanges();
+    it('should read and describe the questions only of a check that has some', () => {
+        openRow(4);
 
         // The skipped check records when its last generation run started, but that run produced no questions to describe
         expect(element('dashboard-row-details-4')).not.toBeNull();
+        expect(threads()).toHaveLength(0);
         expect(element('dashboard-metadata-4')).toBeNull();
     });
 
-    it('should show the file name of a focus file in its chip and keep the full path as its tooltip', () => {
-        const repositoryPath = 'src/de/tum/in/www1/example/SortUtils.java';
-        const withRepositoryPath = (question: MetisQuestionDTO): MetisQuestionDTO => (question.id === 104 ? { ...question, focusFilePath: repositoryPath } : question);
-        component.rows.update((rows) => rows.map((row) => ({ ...row, questions: row.questions.map(withRepositoryPath) })));
-        (element('dashboard-expand-1') as HTMLButtonElement).click();
-        fixture.detectChanges();
+    describe('with more rows than fit on one page', () => {
+        beforeEach(() => {
+            // jsdom does not scroll
+            Element.prototype.scrollIntoView = vi.fn();
+            showRows(manyRows(120));
+        });
 
-        const chips = Array.from(element('dashboard-row-details-1')!.querySelectorAll<HTMLElement>('[data-testid="metis-focus-chip"]'));
-        expect(chips).toHaveLength(5);
-        expect(chips[3].querySelector('[data-testid="metis-focus-chip-file"]')?.textContent).toBe('SortUtils.java');
-        expect(chips[3].getAttribute('title')).toBe(repositoryPath);
-        expect(chips[0].querySelector('[data-testid="metis-focus-chip-file"]')?.textContent).toBe('BubbleSort.java');
+        it('should show 50 rows at a time, each page from its top', () => {
+            expect(rowIds()).toEqual(range(1, 50));
+
+            turnTo('Next page');
+            expect(rowIds()).toEqual(range(51, 100));
+            expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
+            expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(element('dashboard-table')!.closest('.metis-card'));
+
+            turnTo('Last page');
+            expect(rowIds()).toEqual(range(101, 120));
+        });
+
+        it('should filter, search and sort the rows of every page', () => {
+            search('student120');
+            expect(rowIds()).toEqual([120]);
+
+            search('');
+            component.onGroupFilterChange('Gruppe 2');
+            component.onSortChange({ field: 'studentName', order: -1 });
+            fixture.detectChanges();
+            expect(rowIds()).toEqual(
+                range(11, 60)
+                    .map((half) => 2 * half)
+                    .reverse(),
+            );
+            expect(component['matchingRows']()).toHaveLength(60);
+        });
+
+        it.each([
+            ['tutorial group', () => component.onGroupFilterChange('Gruppe 1')],
+            ['status', () => component.onStatusFilterChange('COMPLETED')],
+            ['search term', () => component.onSearchTermChange('student')],
+            ['column', () => component.onSortChange({ field: 'average', order: 1 })],
+            ['order', () => component.onSortChange({ field: 'studentName', order: -1 })],
+        ])('should start at the first page again with another %s', (_description, change) => {
+            turnTo('Next page');
+
+            change();
+            fixture.detectChanges();
+
+            expect(component['page']()).toBe(0);
+            expect(rowIds()).toHaveLength(50);
+        });
+
+        it('should stay on the page when the rows are read again, or on the last one when fewer are left', () => {
+            turnTo('Last page');
+
+            showRows(manyRows(119));
+            expect(rowIds()).toEqual(range(101, 119));
+
+            showRows(manyRows(60));
+            expect(rowIds()).toEqual(range(51, 60));
+        });
+
+        it('should offer no other page when the rows fit on one', () => {
+            expect(element('dashboard-paginator')).not.toBeNull();
+
+            showRows(manyRows(50));
+
+            expect(rowIds()).toEqual(range(1, 50));
+            expect(element('dashboard-paginator')).toBeNull();
+        });
     });
 
     it('should download the CSV file of the server and count the students', () => {

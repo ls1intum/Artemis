@@ -31,7 +31,7 @@
     </a>
 </div>
 
-<div class="flex flex-col gap-6" data-testid="metis-question-review">
+<div #content class="flex flex-col gap-6" data-testid="metis-question-review">
     <div class="flex flex-wrap items-center gap-2" data-testid="review-summary">
         <tumaet-ui-tag severity="warn" data-testid="review-count-awaiting" [value]="'artemisApp.metis.review.awaiting' | artemisTranslate: { count: counts().AWAITING }" />
         <tumaet-ui-tag severity="success" data-testid="review-count-released" [value]="'artemisApp.metis.review.released' | artemisTranslate: { count: counts().RELEASED }" />
@@ -69,7 +69,8 @@
         />
     </div>
 
-    @for (view of visibleStudents(); track view.row.participationId) {
+    @let shown = shownPage();
+    @for (view of students(); track view.row.participationId) {
         <section class="metis-review-card flex flex-col gap-6!" [attr.data-testid]="'review-student-' + view.row.participationId">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-2">
@@ -99,11 +100,11 @@
                     </button>
                 }
             </div>
-            @if (view.mainQuestions.length > 0) {
+            @if (view.row.questions.length > 0) {
                 <p
                     class="m-0 text-sm text-muted-color"
                     jhiTranslate="artemisApp.metis.review.generated"
-                    [translateValues]="{ count: view.mainQuestions.length, date: (view.row.check.generatedAt | artemisDate: 'short'), files: view.files, lines: view.changedLines }"
+                    [translateValues]="{ count: view.row.questions.length, date: (view.row.check.generatedAt | artemisDate: 'short'), files: view.files, lines: view.changedLines }"
                 ></p>
             }
             @if (view.status === 'FAILED') {
@@ -126,9 +127,9 @@
                     <p class="m-0 text-sm text-muted-color" [attr.data-testid]="'review-skip-reason-' + view.row.participationId">{{ reasonKey | artemisTranslate }}</p>
                 }
             }
-            @if (view.mainQuestions.length > 0) {
+            @if (view.row.questions.length > 0) {
                 <ol class="m-0 flex list-none flex-col gap-6! p-0">
-                    @for (question of view.mainQuestions; track question.id) {
+                    @for (question of view.row.questions; track question.id) {
                         <li class="flex flex-col gap-2" [attr.data-testid]="'review-question-' + question.id">
                             <div class="flex flex-wrap items-center gap-2 text-sm">
                                 <span class="font-semibold" jhiTranslate="artemisApp.metis.review.question" [translateValues]="{ order: question.questionOrder }"></span>
@@ -183,13 +184,7 @@
                                     </button>
                                 </div>
                             } @else {
-                                <!-- Rendered as the student will see it: the model writes Markdown, for instance backticks around code -->
-                                <div
-                                    class="[&>:last-child]:mb-0"
-                                    [attr.data-testid]="'review-text-' + question.id"
-                                    [jhiMarkdown]="question.questionText"
-                                    [markdownLineBreaks]="true"
-                                ></div>
+                                <jhi-metis-text [attr.data-testid]="'review-text-' + question.id" [text]="question.questionText" />
                                 <div class="flex flex-wrap items-center gap-2">
                                     @if (question.approvedAt) {
                                         <span class="text-state-success inline-flex items-center gap-1 text-sm font-semibold" [attr.data-testid]="'review-approved-' + question.id">
@@ -247,6 +242,27 @@
             }
         </section>
     } @empty {
-        <p class="m-0 text-muted-color" data-testid="review-empty" jhiTranslate="artemisApp.metis.review.empty"></p>
+        @if (loadFailed()) {
+            <div class="flex flex-col items-start gap-2">
+                <tumaet-ui-message severity="error" data-testid="review-load-failed" [text]="'artemisApp.metis.questionsLoadFailed' | artemisTranslate" />
+                <tumaet-ui-button size="small" variant="outlined" data-testid="review-retry" (clicked)="load()">
+                    <span jhiTranslate="entity.action.retry"></span>
+                </tumaet-ui-button>
+            </div>
+        } @else if (shown) {
+            <p class="m-0 text-muted-color" data-testid="review-empty" jhiTranslate="artemisApp.metis.review.empty"></p>
+        } @else {
+            <tumaet-ui-progress-spinner data-testid="review-loading" [ariaLabel]="'loading' | artemisTranslate" />
+        }
+    }
+    @if (shown && shown.totalRows > pageSize) {
+        <tumaet-ui-paginator
+            data-testid="review-paginator"
+            [totalRecords]="shown.totalRows"
+            [page]="shown.page"
+            [pageSize]="pageSize"
+            [showRowsPerPage]="false"
+            (pageChange)="onPageChange($event)"
+        />
     }
 </div>

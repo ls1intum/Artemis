@@ -1,11 +1,14 @@
 package de.tum.cit.aet.artemis.metis.web;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -22,13 +25,14 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.dto.MetisDashboardDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisGenerateResultDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisQuestionDTO;
 import de.tum.cit.aet.artemis.metis.service.MetisDashboardService;
 import de.tum.cit.aet.artemis.metis.service.MetisDashboardService.CsvExport;
 import de.tum.cit.aet.artemis.metis.service.MetisGenerationDispatchService;
 
 /**
- * REST resource for the results of the comprehension checks of an exercise: the dashboard with its summary, the export of every question and answer as CSV,
- * and "generate now", which creates the missing checks and puts the failed ones back into the queue.
+ * REST resource for the results of the comprehension checks of an exercise: the dashboard with its summary, the questions of one check, the export of every
+ * question and answer as CSV, and "generate now", which creates the missing checks and puts the failed ones back into the queue.
  * <p>
  * Tutors may read the results, as on the other dashboards of an exercise, with every row of the exercise. Only instructors may start a generation, which costs
  * LLM calls for a whole cohort.
@@ -54,8 +58,8 @@ public class MetisDashboardResource {
     }
 
     /**
-     * GET exercises/{exerciseId}/dashboard : the results of the comprehension checks of an exercise, one row per check with its student, tutorial group and
-     * questions, and their summary.
+     * GET exercises/{exerciseId}/dashboard : the results of the comprehension checks of an exercise, one row per check with its student, its tutorial group and
+     * its ratings, and their summary.
      *
      * @param exerciseId the exercise
      * @return 200 with the summary and the rows, ordered by the student's login
@@ -68,6 +72,22 @@ public class MetisDashboardResource {
     }
 
     /**
+     * GET exercises/{exerciseId}/checks/{checkId}/questions : the questions of one comprehension check with their answers and ratings, which the dashboard reads
+     * when the row of the check is opened.
+     *
+     * @param exerciseId the exercise
+     * @param checkId    the check
+     * @return 200 with the questions in thread order, none while the check has no questions of its current generation; 404 if the check does not belong to the
+     *         exercise
+     */
+    @GetMapping("exercises/{exerciseId}/checks/{checkId}/questions")
+    @EnforceAtLeastTutorInExercise
+    public ResponseEntity<List<MetisQuestionDTO>> getQuestions(@PathVariable long exerciseId, @PathVariable long checkId) {
+        log.debug("REST request to get the questions of the Metis check {} of exercise {}", checkId, exerciseId);
+        return ResponseEntity.ok(dashboardService.getQuestions(exerciseId, checkId));
+    }
+
+    /**
      * GET exercises/{exerciseId}/export : every question and answer of the comprehension checks of an exercise as a CSV file, one line per question.
      *
      * @param exerciseId the exercise
@@ -75,14 +95,14 @@ public class MetisDashboardResource {
      */
     @GetMapping(value = "exercises/{exerciseId}/export", produces = "text/csv")
     @EnforceAtLeastTutorInExercise
-    public ResponseEntity<byte[]> exportCsv(@PathVariable long exerciseId) {
+    public ResponseEntity<Resource> exportCsv(@PathVariable long exerciseId) {
         log.debug("REST request to export the Metis results of exercise {}", exerciseId);
         CsvExport export = dashboardService.exportCsv(exerciseId);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(TEXT_CSV);
         headers.setContentDispositionFormData("attachment", export.fileName());
-        headers.setContentLength(export.content().length);
-        return ResponseEntity.ok().headers(headers).body(export.content());
+        headers.setContentLength(export.contentLength());
+        return ResponseEntity.ok().headers(headers).body(new InputStreamResource(export.content()));
     }
 
     /**

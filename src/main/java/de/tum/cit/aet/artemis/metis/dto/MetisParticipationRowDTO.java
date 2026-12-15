@@ -10,8 +10,8 @@ import de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus;
 
 /**
  * One comprehension check of an exercise together with its participation, the individual due date of that participation (null without one) and the
- * student's login and name, read in one statement for the whole dashboard. A projection of {@code MetisCheckRepository.findDashboardRows}; no endpoint returns
- * it, the dashboard maps it to {@link MetisCheckDTO}.
+ * student's login and name, read in one statement for all students. A projection of {@code MetisCheckRepository.findDashboardRows}; no endpoint returns it, the
+ * dashboard, the review page and the export map it to {@link MetisCheckDTO}.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record MetisParticipationRowDTO(long participationId, long studentId, String studentLogin, @Nullable String firstName, @Nullable String lastName, long checkId,

@@ -37,10 +37,3 @@
 .metis-tile-note {
     font-size: 0.75rem;
 }
-
-.metis-answer {
-    padding: 0.5rem 0.75rem;
-    background: var(--module-bg);
-    border: 1px solid var(--border-color);
-    border-radius: 0.5rem;
-}

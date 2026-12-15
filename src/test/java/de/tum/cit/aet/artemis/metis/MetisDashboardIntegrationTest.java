@@ -1,13 +1,21 @@
 package de.tum.cit.aet.artemis.metis;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -17,6 +25,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -27,7 +36,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -37,6 +48,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -52,21 +64,26 @@ import de.tum.cit.aet.artemis.metis.dto.MetisDashboardRowDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisDashboardSummaryDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisGenerateResultDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisRatingDTO;
 import de.tum.cit.aet.artemis.metis.repository.MetisCheckRepository;
 import de.tum.cit.aet.artemis.metis.repository.MetisExerciseConfigRepository;
+import de.tum.cit.aet.artemis.metis.repository.MetisGroupWindowRepository;
 import de.tum.cit.aet.artemis.metis.repository.MetisQuestionRepository;
+import de.tum.cit.aet.artemis.metis.service.MetisAiConsentService;
 import de.tum.cit.aet.artemis.metis.service.MetisDashboardService;
 import de.tum.cit.aet.artemis.metis.service.MetisDashboardService.CsvExport;
+import de.tum.cit.aet.artemis.metis.service.MetisWindowService;
 import de.tum.cit.aet.artemis.metis.util.MetisUtilService;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupUtilService;
 
 /**
- * The results of the comprehension checks of an exercise through their REST endpoints: the dashboard with its rows and summary, the number of statements it
- * takes, the CSV export and "generate now", each against the roles that may and may not use them.
+ * The results of the comprehension checks of an exercise through their REST endpoints: the dashboard with its rows and summary, the questions of one check, the
+ * number of statements they take, the CSV export and "generate now", each against the roles that may and may not use them.
  * <p>
  * The clock is frozen per method. Every configuration a method switched on is switched off again afterwards, so that the checks "generate now" puts into the
  * queue are never claimed by a dispatch elsewhere.
@@ -118,10 +135,16 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
     private MetisQuestionRepository questionRepository;
 
     @Autowired
-    private TutorialGroupUtilService tutorialGroupUtilService;
+    private MetisGroupWindowRepository groupWindowRepository;
 
     @Autowired
-    private MetisDashboardService dashboardService;
+    private MetisWindowService windowService;
+
+    @Autowired
+    private MetisAiConsentService consentService;
+
+    @Autowired
+    private TutorialGroupUtilService tutorialGroupUtilService;
 
     private final List<Long> enabledExerciseIds = new ArrayList<>();
 
@@ -160,7 +183,7 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-        void shouldListOneRowPerCheckWithItsStudentGroupAndQuestionsInThreadOrder() throws Exception {
+        void shouldListOneRowPerCheckWithItsStudentGroupAndRatings() throws Exception {
             // student1 is in a group with a window and in one without, whose title comes first; the group of the window is the one shown
             TutorialGroup tuesday = tutorialGroup("Metis Tuesday", Set.of(user("student1"), user("student2")));
             tutorialGroup("Metis Monday", Set.of(user("student1"), user("student3")));
@@ -171,8 +194,8 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
             MetisCheck skipped = unavailableCheck("student2", MetisCheckStatus.SKIPPED, MetisFailureReason.WINDOW_CLOSED);
             mainQuestion(skipped, 1);
             MetisCheck ready = check("student3", MetisCheckStatus.READY);
-            MetisQuestion firstOfReady = mainQuestion(ready, 1);
-            MetisQuestion secondOfReady = mainQuestion(ready, 2);
+            mainQuestion(ready, 1);
+            mainQuestion(ready, 2);
             MetisCheck pending = check("student4", MetisCheckStatus.PENDING);
             mainQuestion(pending, 1);
             participation("student5");
@@ -193,25 +216,30 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
                     MetisFailureReason.WINDOW_CLOSED.name(), null, null, null);
             assertThat(rows.get(1).check()).isEqualTo(expectedSkipped);
 
-            // The follow-up of the first question was asked after the second main question in the order of the check, but comes right after its main question
-            assertThat(rows.getFirst().questions()).extracting(MetisQuestionDTO::id).containsExactly(completed.first().getId(), completed.followUp().getId(),
-                    completed.second().getId());
-            MetisQuestionDTO firstQuestion = rows.getFirst().questions().getFirst();
-            assertThat(firstQuestion.questionText()).isEqualTo(completed.first().getQuestionText());
-            assertThat(firstQuestion.approvedAt().toInstant()).isEqualTo(APPROVED_AT.toInstant());
-            assertThat(firstQuestion.answerText()).isEqualTo("It copies the input.");
-            assertThat(firstQuestion.llmScore()).isEqualTo(2);
-            assertThat(firstQuestion.llmRationale()).isEqualTo("Vague about why the input is copied.");
-            assertThat(rows.getFirst().questions().get(1).parentQuestionId()).isEqualTo(completed.first().getId());
-            // Questions left over from an earlier run of a skipped or queued check are not shown
-            assertThat(rows.get(1).questions()).isEmpty();
-            assertThat(rows.get(2).questions()).extracting(MetisQuestionDTO::id).containsExactly(firstOfReady.getId(), secondOfReady.getId());
-            assertThat(rows.get(3).questions()).isEmpty();
+            // The main questions in their order, each with the file it is about and the score of its first answer; the follow-up is only counted
+            assertThat(rows.getFirst().ratings()).containsExactly(new MetisRatingDTO("src/Sorter1.java", 2), new MetisRatingDTO("src/Sorter2.java", 5));
+            assertThat(rows.get(2).ratings()).containsExactly(new MetisRatingDTO("src/Sorter1.java", null), new MetisRatingDTO("src/Sorter2.java", null));
+            // Questions left over from an earlier run of a skipped or queued check do not count
+            assertThat(rows.get(1).ratings()).isEmpty();
+            assertThat(rows.get(3).ratings()).isEmpty();
+            assertThat(rows).extracting(MetisDashboardRowDTO::followUps).containsExactly(1, 0, 0, 0);
         }
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-        void shouldSummarizeTheRowsWithTheRulesOfTheReviewPage() throws Exception {
+        void shouldSendNoTextOfAQuestionOrAnAnswer() throws Exception {
+            CompletedCheck completed = completedCheck("student1");
+
+            String json = request.get(dashboardPath(), HttpStatus.OK, String.class);
+
+            // An exercise can have thousands of students, so the texts come only with the questions of the check that is opened
+            assertThat(json).contains("src/Sorter1.java").doesNotContain(completed.first().getQuestionText(), completed.first().getAnswerText(),
+                    completed.first().getLlmRationale(), completed.followUp().getQuestionText());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldSummarizeTheRows() throws Exception {
             metisUtilService.saveConfig(exerciseId, false, false, WINDOW_START, WINDOW_END);
             TutorialGroup tuesday = tutorialGroup("Metis Tuesday", Set.of());
             metisUtilService.saveGroupWindow(exerciseId, tuesday.getId(), WINDOW_START, WINDOW_END.plusHours(2));
@@ -238,11 +266,10 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
             MetisDashboardSummaryDTO summary = getDashboard().summary();
 
-            // Not started: student4 to student7, and student10, whose questions are being generated. Awaiting review: only student4, whose check is in review
-            // with an unapproved question; the unapproved questions of student2 (completed) and student6 (released without a review) are past any review, and
-            // student7 and student10 have no questions yet. (2 + 5 + 4) / 3 rounds to 3.7. The students who have not started are in no tutorial group, so their
-            // window is the configuration's, open until WINDOW_END; the later end of the group window does not count, since nobody of that group is among them
-            var expectedSummary = new MetisDashboardSummaryDTO(10, 2, 1, 5, 2, 1, 3.7, 2, WINDOW_END);
+            // Not started: student4 to student7, and student10, whose questions are being generated. (2 + 5 + 4) / 3 rounds to 3.7. The students who have not
+            // started are in no tutorial group, so their window is the configuration's, open until WINDOW_END; the later end of the group window does not count,
+            // since nobody of that group is among them
+            var expectedSummary = new MetisDashboardSummaryDTO(10, 2, 1, 5, 2, 3.7, 2, WINDOW_END);
             assertThat(summary).usingRecursiveComparison(SAME_INSTANTS).isEqualTo(expectedSummary);
         }
 
@@ -341,8 +368,7 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
             assertThat(dashboard.rows()).extracting(row -> row.check().failureReason()).containsExactly(MetisFailureReason.AI_OPTED_OUT.name(),
                     MetisFailureReason.AI_OPTED_OUT.name(), MetisFailureReason.AI_UNDECIDED.name());
-            List<String> statements = queryInterceptor.getStatements().stream().map(sql -> sql.toLowerCase(Locale.ROOT)).toList();
-            assertThat(statements).filteredOn(sql -> sql.contains("user_ai_preference")).hasSize(1);
+            assertThat(statements()).filteredOn(sql -> sql.contains("user_ai_preference")).hasSize(1);
         }
 
         @Test
@@ -353,7 +379,7 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
             String json = request.get(dashboardPath(), HttpStatus.OK, String.class);
             MetisDashboardDTO dashboard = getDashboard();
 
-            assertThat(dashboard).isEqualTo(new MetisDashboardDTO(new MetisDashboardSummaryDTO(0, 0, 0, 0, 0, 0, null, 0, null), List.of()));
+            assertThat(dashboard).isEqualTo(new MetisDashboardDTO(new MetisDashboardSummaryDTO(0, 0, 0, 0, 0, null, 0, null), List.of()));
             // The rows always reach the client, even when there are none; the average and the window end are left out when they are unknown
             assertThat(json).contains("\"rows\":[]").doesNotContain("averageScore").doesNotContain("windowEnd");
         }
@@ -366,7 +392,7 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
             participation("student1");
             configRepository.deleteById(exerciseId);
 
-            assertThat(getDashboard()).isEqualTo(new MetisDashboardDTO(new MetisDashboardSummaryDTO(0, 0, 0, 0, 0, 0, null, 0, null), List.of()));
+            assertThat(getDashboard()).isEqualTo(new MetisDashboardDTO(new MetisDashboardSummaryDTO(0, 0, 0, 0, 0, null, 0, null), List.of()));
             assertThat(lines(export()).records()).isEmpty();
             request.postAndExpectError(generatePath(), null, HttpStatus.CONFLICT, "metis.notEnabled");
 
@@ -391,11 +417,61 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
             MetisDashboardDTO dashboard = assertThatDb(() -> getDashboard()).hasBeenCalledTimes(statementsForOneStudent);
 
-            assertThat(dashboard.rows()).hasSize(3).allSatisfy(row -> assertThat(row.questions()).hasSize(3));
-            // Of these, Metis reads its configuration, the group windows, the checks with their students and all questions, and the tutorial group registrations
-            List<String> statements = queryInterceptor.getStatements().stream().map(sql -> sql.toLowerCase(Locale.ROOT)).toList();
+            assertThat(dashboard.rows()).hasSize(3).allSatisfy(row -> {
+                assertThat(row.ratings()).hasSize(2);
+                assertThat(row.followUps()).isOne();
+            });
+            // Of these, Metis reads its configuration, the group windows, the checks with their students and the figures of all questions, and the tutorial group
+            // registrations. No text of a question or an answer is read at all
+            List<String> statements = statements();
             assertThat(statements).filteredOn(sql -> sql.contains("metis_")).hasSize(4);
             assertThat(statements).filteredOn(sql -> sql.contains("tutorial_group_registration")).hasSize(1);
+            assertThat(statements).noneMatch(sql -> sql.contains("question_text") || sql.contains("answer_text") || sql.contains("llm_rationale"));
+        }
+    }
+
+    @Nested
+    class QuestionsOfACheck {
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldListTheQuestionsOfACheckInThreadOrderWithTheirAnswersAndRatings() throws Exception {
+            CompletedCheck completed = completedCheck("student1");
+            completedCheck("student2");
+
+            List<MetisQuestionDTO> questions = getQuestions(completed.check());
+
+            // The follow-up of the first question was asked after the second main question in the order of the check, but comes right after its main question
+            assertThat(questions).extracting(MetisQuestionDTO::id).containsExactly(completed.first().getId(), completed.followUp().getId(), completed.second().getId());
+            MetisQuestionDTO first = questions.getFirst();
+            assertThat(first.questionText()).isEqualTo(completed.first().getQuestionText());
+            assertThat(first.approvedAt().toInstant()).isEqualTo(APPROVED_AT.toInstant());
+            assertThat(first.answerText()).isEqualTo("It copies the input.");
+            assertThat(first.llmScore()).isEqualTo(2);
+            assertThat(first.llmRationale()).isEqualTo("Vague about why the input is copied.");
+            assertThat(questions.get(1).parentQuestionId()).isEqualTo(completed.first().getId());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldListNoQuestionThatIsLeftOverFromAnEarlierGeneration() throws Exception {
+            MetisCheck skipped = unavailableCheck("student1", MetisCheckStatus.SKIPPED, MetisFailureReason.WINDOW_CLOSED);
+            mainQuestion(skipped, 1);
+            MetisCheck pending = check("student2", MetisCheckStatus.PENDING);
+            mainQuestion(pending, 1);
+
+            assertThat(getQuestions(skipped)).isEmpty();
+            assertThat(getQuestions(pending)).isEmpty();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldNotFindACheckOfAnotherExercise() throws Exception {
+            CompletedCheck completed = completedCheck("student1");
+            ProgrammingExercise other = programmingExerciseUtilService.addProgrammingExerciseToCourse(course, false, ProgrammingLanguage.JAVA, "Metis other", "METISOTHER", null);
+
+            String path = "/api/metis/exercises/" + other.getId() + "/checks/" + completed.check().getId() + "/questions";
+            request.getList(path, HttpStatus.NOT_FOUND, MetisQuestionDTO.class);
         }
     }
 
@@ -403,18 +479,69 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
     class Export {
 
         @Test
-        void shouldMakeTwoExportsOfTheSameDataEqualAndKeepTheContentOutOfTheTextForm() {
+        void shouldLeaveNoTemporaryFileBehindOnceTheExportIsRead(@TempDir Path temporaryFiles) throws IOException {
             completedCheck("student1");
+            MetisDashboardService service = serviceWith(questionRepository, temporaryFiles);
 
-            CsvExport first = dashboardService.exportCsv(exerciseId);
-            CsvExport second = dashboardService.exportCsv(exerciseId);
+            CsvExport export = service.exportCsv(exerciseId);
+            byte[] content;
+            try (InputStream stream = export.content()) {
+                content = stream.readAllBytes();
+            }
 
-            // An export is a value: two exports of the same data are equal, although each holds its own array
-            assertThat(second.content()).isNotSameAs(first.content());
-            assertThat(second).isEqualTo(first).hasSameHashCodeAs(first);
-            assertThat(new CsvExport("other.csv", first.content())).isNotEqualTo(first);
-            // The text form names the size of the file, not its content, which holds the logins and the answers of the students
-            assertThat(first).hasToString("CsvExport[fileName=" + first.fileName() + ", content=" + first.content().length + " bytes]");
+            assertThat(new String(content, StandardCharsets.UTF_8)).contains("It copies the input.");
+            assertThat(export.contentLength()).isEqualTo(content.length);
+            assertThat(temporaryFiles).isEmptyDirectory();
+        }
+
+        @Test
+        void shouldLeaveNoTemporaryFileBehindWhenTheQuestionsCannotBeRead(@TempDir Path temporaryFiles) {
+            completedCheck("student1");
+            MetisQuestionRepository unreachable = mock(MetisQuestionRepository.class);
+            when(unreachable.findAllByCheckIdIn(anyCollection())).thenAnswer(invocation -> {
+                assertThat(temporaryFiles).as("the file is being written").isNotEmptyDirectory();
+                throw new DataAccessResourceFailureException("The database is not reachable.");
+            });
+            MetisDashboardService service = serviceWith(unreachable, temporaryFiles);
+
+            assertThatExceptionOfType(DataAccessResourceFailureException.class).isThrownBy(() -> service.exportCsv(exerciseId));
+
+            assertThat(temporaryFiles).isEmptyDirectory();
+        }
+
+        @Test
+        void shouldReportAnExportThatCannotBeWrittenAsAnErrorOfTheServer(@TempDir Path temporaryFiles) throws IOException {
+            completedCheck("student1");
+            // The directory of the temporary files cannot be created, because a file is in its place
+            MetisDashboardService service = serviceWith(questionRepository, Files.createFile(temporaryFiles.resolve("file")));
+
+            assertThatExceptionOfType(UncheckedIOException.class).isThrownBy(() -> service.exportCsv(exerciseId)).withMessageContaining(String.valueOf(exerciseId));
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+        void shouldExportEveryCheckOnceWhenItTakesMoreThanOneBatch() throws Exception {
+            // One check more than the export reads the questions of at a time
+            int checks = 51;
+            userUtilService.addStudents(TEST_PREFIX + "batch", 1, checks);
+            List<String> logins = IntStream.rangeClosed(1, checks).mapToObj(number -> login("batchstudent" + number)).sorted().toList();
+            for (int number = 1; number <= checks; number++) {
+                MetisCheck check = check("batchstudent" + number, MetisCheckStatus.READY);
+                update(mainQuestion(check, 1), question -> question.setQuestionText("A question for participation " + check.getParticipationId()));
+            }
+
+            queryInterceptor.startQueryCount();
+            List<CSVRecord> records = lines(export()).records();
+
+            assertThat(statements()).filteredOn(sql -> sql.contains("from metis_question")).hasSize(2);
+            assertThat(records).extracting(line -> line.get("student_login")).containsExactlyElementsOf(logins);
+            assertThat(records).allSatisfy(line -> assertThat(line.get("question_text")).isEqualTo("A question for participation " + line.get("participation_id")));
+        }
+
+        /** The service with another question repository and another directory for its temporary files. */
+        private MetisDashboardService serviceWith(MetisQuestionRepository questions, Path temporaryFiles) {
+            return new MetisDashboardService(configRepository, groupWindowRepository, checkRepository, questions, windowService, consentService,
+                    new TempFileUtilService(temporaryFiles));
         }
 
         @Test
@@ -638,10 +765,11 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
         @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
         void shouldLetATutorReadTheResultsButNotGenerate() throws Exception {
             enable();
-            check("student1", MetisCheckStatus.READY);
+            MetisCheck ready = check("student1", MetisCheckStatus.READY);
             ProgrammingExerciseStudentParticipation withoutCheck = participation("student2");
 
             assertThat(getDashboard().rows()).hasSize(1);
+            assertThat(getQuestions(ready)).isEmpty();
             assertThat(lines(export()).records()).hasSize(1);
             request.postWithResponseBody(generatePath(), null, MetisGenerateResultDTO.class, HttpStatus.FORBIDDEN);
 
@@ -652,10 +780,11 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void shouldForbidAStudentEveryEndpoint() throws Exception {
             enable();
-            check("student1", MetisCheckStatus.READY);
+            MetisCheck own = check("student1", MetisCheckStatus.READY);
             ProgrammingExerciseStudentParticipation withoutCheck = participation("student2");
 
             request.get(dashboardPath(), HttpStatus.FORBIDDEN, MetisDashboardDTO.class);
+            request.getList(questionsPath(own), HttpStatus.FORBIDDEN, MetisQuestionDTO.class);
             request.get(exportPath(), HttpStatus.FORBIDDEN, byte[].class);
             request.postWithResponseBody(generatePath(), null, MetisGenerateResultDTO.class, HttpStatus.FORBIDDEN);
 
@@ -794,6 +923,17 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
         return request.get(dashboardPath(), HttpStatus.OK, MetisDashboardDTO.class);
     }
 
+    private List<MetisQuestionDTO> getQuestions(MetisCheck check) throws Exception {
+        return request.getList(questionsPath(check), HttpStatus.OK, MetisQuestionDTO.class);
+    }
+
+    /**
+     * The statements since the interceptor was last started, in lower case.
+     */
+    private List<String> statements() {
+        return queryInterceptor.getStatements().stream().map(sql -> sql.toLowerCase(Locale.ROOT)).toList();
+    }
+
     private MockHttpServletResponse export() throws Exception {
         MockHttpServletResponse response = request.performMvcRequest(MockMvcRequestBuilders.get(new URI(exportPath()))).andExpect(status().isOk()).andReturn().getResponse();
         request.restoreSecurityContext();
@@ -825,6 +965,10 @@ class MetisDashboardIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
     private String dashboardPath() {
         return exercisePath() + "/dashboard";
+    }
+
+    private String questionsPath(MetisCheck check) {
+        return exercisePath() + "/checks/" + check.getId() + "/questions";
     }
 
     private String exportPath() {

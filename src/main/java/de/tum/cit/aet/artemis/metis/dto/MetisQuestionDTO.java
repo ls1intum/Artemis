@@ -13,8 +13,8 @@ import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
 /**
  * One question of a comprehension check, main question or follow-up, with the student's answer and its rating.
  * <p>
- * Staff see every column ({@link #ofStaff(MetisQuestion)}). Students see their own questions without the review state, and the rating only once the
- * service allows it ({@link #ofStudent(MetisQuestion, boolean)}).
+ * Staff see every column ({@link #ofStaff(MetisQuestion)}), the review page shows a main question without its answer ({@link #ofReview(MetisQuestion)}), and
+ * students see their own questions without the review state, and the rating only once the service allows it ({@link #ofStudent(MetisQuestion, boolean)}).
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record MetisQuestionDTO(@NotNull long id, @NotNull long checkId, @NotNull int questionOrder, @Nullable Long parentQuestionId, @Nullable String focusFilePath,
@@ -32,6 +32,18 @@ public record MetisQuestionDTO(@NotNull long id, @NotNull long checkId, @NotNull
         return new MetisQuestionDTO(question.getId(), question.getCheckId(), question.getQuestionOrder(), question.getParentQuestionId(), question.getFocusFilePath(),
                 question.getFocusFileChangedLines(), question.getQuestionText(), question.getTimeLimitSeconds(), question.getRegenerationCount(), question.getApprovedAt(),
                 question.getShownAt(), question.getAnswerText(), question.getAnsweredAt(), question.getLlmScore(), question.getLlmRationale(), question.getLlmRatedAt());
+    }
+
+    /**
+     * Maps a main question for the review page, which is about the question alone: the answer and its rating are left out.
+     *
+     * @param question the stored main question
+     * @return the question without its answer and rating
+     */
+    public static MetisQuestionDTO ofReview(MetisQuestion question) {
+        return new MetisQuestionDTO(question.getId(), question.getCheckId(), question.getQuestionOrder(), question.getParentQuestionId(), question.getFocusFilePath(),
+                question.getFocusFileChangedLines(), question.getQuestionText(), question.getTimeLimitSeconds(), question.getRegenerationCount(), question.getApprovedAt(),
+                question.getShownAt(), null, null, null, null, null);
     }
 
     /**

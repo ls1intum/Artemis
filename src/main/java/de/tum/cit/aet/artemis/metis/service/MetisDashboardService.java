@@ -1,12 +1,17 @@
 package de.tum.cit.aet.artemis.metis.service;
 
+import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -16,22 +21,26 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 import java.util.stream.Stream;
 
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVPrinter;
+import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
+import de.tum.cit.aet.artemis.metis.domain.MetisCheck;
 import de.tum.cit.aet.artemis.metis.domain.MetisCheckStatus;
 import de.tum.cit.aet.artemis.metis.domain.MetisExerciseConfig;
 import de.tum.cit.aet.artemis.metis.domain.MetisFailureReason;
-import de.tum.cit.aet.artemis.metis.domain.MetisGroupWindow;
 import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
 import de.tum.cit.aet.artemis.metis.dto.MetisCheckDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisDashboardDTO;
@@ -40,6 +49,10 @@ import de.tum.cit.aet.artemis.metis.dto.MetisDashboardSummaryDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisExerciseFactsDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisParticipationRowDTO;
 import de.tum.cit.aet.artemis.metis.dto.MetisQuestionDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisQuestionFiguresDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisRatingDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisReviewPageDTO;
+import de.tum.cit.aet.artemis.metis.dto.MetisReviewRowDTO;
 import de.tum.cit.aet.artemis.metis.repository.MetisCheckRepository;
 import de.tum.cit.aet.artemis.metis.repository.MetisExerciseConfigRepository;
 import de.tum.cit.aet.artemis.metis.repository.MetisGroupWindowRepository;
@@ -48,26 +61,30 @@ import de.tum.cit.aet.artemis.metis.service.MetisWindowService.EffectiveWindow;
 import de.tum.cit.aet.artemis.metis.service.MetisWindowService.ShownGroup;
 
 /**
- * The results of the comprehension checks of one exercise as staff see them: the dashboard with its summary and the export of every question and answer as
- * CSV.
+ * The comprehension checks of one exercise as staff see them: the dashboard with its summary, the questions of one check, the pages of the review, and the
+ * export of every question and answer as CSV.
  * <p>
- * The dashboard has one row per check, ordered by the student's login: the student's name and login, the tutorial group shown for the student (the group of
- * the student's window, else the alphabetically first group, chosen like the student's own window), the check with the snapshot of its generation, and its
- * questions in thread order. A participation without a check has no row; the poller creates the checks of all eligible participations shortly after their due
- * date. Questions are listed only for checks whose questions belong to the current generation (in review, ready, in progress or completed): a check that went
- * back into the queue still holds the questions of its earlier run until its next run deletes them, and so does one whose run failed unexpectedly before.
+ * All of them list one entry per check, ordered by the student's login: the student's name and login, the tutorial group shown for the student (the group of
+ * the student's window, else the alphabetically first group, chosen like the student's own window) and the check with the snapshot of its generation. A
+ * participation without a check has no entry; the poller creates the checks of all eligible participations shortly after their due date. Questions are shown
+ * only for checks whose questions belong to the current generation (in review, ready, in progress or completed): a check that went back into the queue still
+ * holds the questions of its earlier run until its next run deletes them, and so does one whose run failed unexpectedly before.
  * <p>
  * A check skipped for missing consent shows the student's current AI decision as its reason (opted out, undecided, or local AI only under a cloud model)
  * instead of the stored {@code NO_AI_CONSENT}, so that instructors see what keeps the check from being generated.
  * <p>
- * The summary is computed from the rows with the rules of the client's review page, so that the tiles, the review page and the table never disagree. The
- * dashboard and the export read everything with the same statements, however many students the exercise has: six, and a seventh for the AI decisions while
- * a check is skipped for missing consent.
+ * An exercise can have thousands of students, and a question carries up to 11,000 characters of text, so no request holds the texts of a whole exercise: a row
+ * of the dashboard has the ratings of its main questions and the number of its follow-ups, the texts of a check are read when its row is opened, the review
+ * reads the questions of one page, and the export those of {@value #EXPORT_BATCH_SIZE} checks at a time. Apart from the batches of the export, no request needs more
+ * statements for more students.
  */
 @Conditional(MetisEnabled.class)
 @Lazy
 @Service
 public class MetisDashboardService {
+
+    /** How many checks the export reads the questions of at a time. */
+    private static final int EXPORT_BATCH_SIZE = 50;
 
     /** The average score is rounded to one decimal, as the client rounds it. */
     private static final double ONE_DECIMAL = 10.0;
@@ -126,50 +143,87 @@ public class MetisDashboardService {
 
     private final MetisAiConsentService consentService;
 
+    private final TempFileUtilService tempFileUtilService;
+
     public MetisDashboardService(MetisExerciseConfigRepository configRepository, MetisGroupWindowRepository groupWindowRepository, MetisCheckRepository checkRepository,
-            MetisQuestionRepository questionRepository, MetisWindowService windowService, MetisAiConsentService consentService) {
+            MetisQuestionRepository questionRepository, MetisWindowService windowService, MetisAiConsentService consentService, TempFileUtilService tempFileUtilService) {
         this.configRepository = configRepository;
         this.groupWindowRepository = groupWindowRepository;
         this.checkRepository = checkRepository;
         this.questionRepository = questionRepository;
         this.windowService = windowService;
         this.consentService = consentService;
+        this.tempFileUtilService = tempFileUtilService;
     }
 
     /**
-     * The export of an exercise as a file. Two exports are equal when their names and their bytes are, and the text form names the size of the file instead
-     * of its content, which holds the logins and the answers of the students.
+     * The export of an exercise as a file.
      *
-     * @param fileName the name of the file, made of letters, digits, dots, underscores and hyphens only
-     * @param content  the CSV encoded as UTF-8, starting with a byte order mark
+     * @param fileName      the name of the file, made of letters, digits, dots, underscores and hyphens only
+     * @param contentLength the size of the file in bytes
+     * @param content       the CSV encoded as UTF-8, starting with a byte order mark; the caller closes it, which also removes the temporary file it is read from
      */
-    public record CsvExport(String fileName, byte[] content) {
-
-        @Override
-        public boolean equals(Object other) {
-            return other instanceof CsvExport(String otherFileName, byte[] otherContent) && fileName.equals(otherFileName) && Arrays.equals(content, otherContent);
-        }
-
-        @Override
-        public int hashCode() {
-            return 31 * fileName.hashCode() + Arrays.hashCode(content);
-        }
-
-        @Override
-        public String toString() {
-            return "CsvExport[fileName=" + fileName + ", content=" + content.length + " bytes]";
-        }
+    public record CsvExport(String fileName, long contentLength, InputStream content) {
     }
 
     /**
-     * The dashboard of an exercise: one row per check with its student, tutorial group and questions, and the summary of all rows.
+     * The dashboard of an exercise: one row per check with its student, its tutorial group, the ratings of its main questions and the number of its follow-ups,
+     * and the summary of all rows.
      *
      * @param exerciseId the exercise
      * @return the summary and the rows, ordered by the student's login; no rows while the exercise has no check
      */
     public MetisDashboardDTO getDashboard(long exerciseId) {
-        DashboardData data = load(exerciseId);
-        return new MetisDashboardDTO(summarize(data.rows(), data.windowEnd()), data.rows());
+        ExerciseChecks exercise = load(exerciseId);
+        Map<Long, List<MetisQuestionFiguresDTO>> questionsByCheck = questionRepository.findFiguresByExerciseId(exerciseId).stream()
+                .collect(Collectors.groupingBy(MetisQuestionFiguresDTO::checkId));
+        List<MetisDashboardRowDTO> rows = exercise.checks().stream().map(check -> toDashboardRow(exercise, check, questionsByCheck.getOrDefault(check.checkId(), List.of())))
+                .toList();
+        MetisExerciseConfig config = configRepository.findById(exerciseId).orElse(null);
+        return new MetisDashboardDTO(summarize(rows, latestOpenWindowEnd(exercise, config, TimeUtil.now())), rows);
+    }
+
+    /**
+     * The questions of one check with their answers and ratings, for its opened row on the dashboard.
+     *
+     * @param exerciseId the exercise the caller is authorized for
+     * @param checkId    the check
+     * @return the questions in thread order; none while the check has no questions of its current generation
+     * @throws EntityNotFoundException if the exercise has no such check
+     */
+    public List<MetisQuestionDTO> getQuestions(long exerciseId, long checkId) {
+        MetisCheck check = checkRepository.findByIdAndExerciseIdElseThrow(checkId, exerciseId);
+        if (!hasCurrentQuestions(check.getStatus())) {
+            return List.of();
+        }
+        return toThread(questionRepository.findAllByCheckIdOrderByQuestionOrderAsc(checkId));
+    }
+
+    /**
+     * One page of the review of an exercise: the checks that match the filters, each with its main questions, and the figures the page shows next to the
+     * filters, which cover every check of the exercise.
+     *
+     * @param exerciseId         the exercise
+     * @param tutorialGroupTitle the tutorial group the students have to be shown with, or null for every student
+     * @param statuses           the states the checks have to be in, or null for every state
+     * @param page               the page, from 0; a page past the last one, which an approval can empty, is answered with the last one
+     * @param size               how many checks a page has, at least 1
+     * @return the page, its checks ordered by the student's login
+     */
+    public MetisReviewPageDTO getReviewPage(long exerciseId, @Nullable String tutorialGroupTitle, @Nullable Collection<MetisCheckStatus> statuses, int page, int size) {
+        ExerciseChecks exercise = load(exerciseId);
+        List<MetisParticipationRowDTO> matching = exercise.checks().stream()
+                .filter(check -> tutorialGroupTitle == null || tutorialGroupTitle.equals(exercise.tutorialGroupTitle(check)))
+                .filter(check -> statuses == null || statuses.contains(check.status())).toList();
+        int lastPage = Math.max(0, (matching.size() - 1) / size);
+        int shownPage = Math.min(page, lastPage);
+        List<MetisParticipationRowDTO> shown = matching.stream().skip((long) shownPage * size).limit(size).toList();
+        Map<Long, List<MetisQuestion>> questionsByCheck = questionsByCheck(shown);
+        List<MetisReviewRowDTO> rows = shown.stream().map(check -> toReviewRow(exercise, check, questionsByCheck.getOrDefault(check.checkId(), List.of()))).toList();
+
+        Map<MetisCheckStatus, Long> statusCounts = exercise.checks().stream().collect(Collectors.groupingBy(MetisParticipationRowDTO::status, Collectors.counting()));
+        List<String> tutorialGroupTitles = exercise.checks().stream().map(exercise::tutorialGroupTitle).filter(Objects::nonNull).distinct().sorted().toList();
+        return new MetisReviewPageDTO(shownPage, matching.size(), statusCounts, tutorialGroupTitles, rows);
     }
 
     /**
@@ -180,56 +234,109 @@ public class MetisDashboardService {
      * The file starts with a byte order mark, so that a spreadsheet reads it as UTF-8. A text cell that a spreadsheet would read as a formula, because it starts
      * with {@code =}, {@code +}, {@code -}, {@code @}, a tab or a carriage return, gets a leading apostrophe, so that opening the export never evaluates what a
      * student or the model wrote.
+     * <p>
+     * The lines go to a temporary file, batch by batch, so that the size of the export never decides how much memory it takes, and so that a failure is
+     * reported before the response starts rather than leaving the browser with half a file.
      *
      * @param exerciseId the exercise
      * @return the file name, the short name of the exercise (or {@code exercise-} and its id without one) followed by {@code -comprehension-check.csv}, and the
-     *         content
+     *         content, which the caller closes
+     * @throws UncheckedIOException if the temporary file cannot be written or read; like after any other failure, nothing of it is left then
      */
     public CsvExport exportCsv(long exerciseId) {
-        DashboardData data = load(exerciseId);
-        StringBuilder csv = new StringBuilder().append(BYTE_ORDER_MARK);
-        try (CSVPrinter printer = new CSVPrinter(csv, CSV_FORMAT)) {
-            for (MetisDashboardRowDTO row : data.rows()) {
-                printLines(printer, row);
-            }
+        ExerciseChecks exercise = load(exerciseId);
+        Path file = null;
+        try {
+            file = tempFileUtilService.createTempFile("metis-export-", ".csv");
+            writeCsv(file, exercise);
+            // The file holds the logins and the answers of the students, so it goes with the stream instead of waiting for a clean-up
+            return new CsvExport(fileName(exerciseId, exercise.facts()), Files.size(file), Files.newInputStream(file, StandardOpenOption.DELETE_ON_CLOSE));
         }
         catch (IOException e) {
-            // Appending to a string builder cannot fail; the printer declares the exception for writers that can
-            throw new UncheckedIOException(e);
+            deleteQuietly(file);
+            throw new UncheckedIOException("Could not write the Metis export of exercise " + exerciseId, e);
         }
-        return new CsvExport(fileName(exerciseId, data.facts()), csv.toString().getBytes(StandardCharsets.UTF_8));
+        catch (RuntimeException e) {
+            deleteQuietly(file);
+            throw e;
+        }
+    }
+
+    private static void deleteQuietly(@Nullable Path file) {
+        if (file != null) {
+            FileUtils.deleteQuietly(file.toFile());
+        }
+    }
+
+    private void writeCsv(Path file, ExerciseChecks exercise) throws IOException {
+        try (BufferedWriter writer = Files.newBufferedWriter(file)) {
+            writer.append(BYTE_ORDER_MARK);
+            try (CSVPrinter printer = new CSVPrinter(writer, CSV_FORMAT)) {
+                for (List<MetisParticipationRowDTO> batch : exercise.checks().stream().gather(Gatherers.windowFixed(EXPORT_BATCH_SIZE)).toList()) {
+                    Map<Long, List<MetisQuestion>> questionsByCheck = questionsByCheck(batch);
+                    for (MetisParticipationRowDTO check : batch) {
+                        printLines(printer, checkCells(exercise, check), toThread(questionsByCheck.getOrDefault(check.checkId(), List.of())));
+                    }
+                }
+            }
+        }
     }
 
     /**
-     * What the dashboard and the export of an exercise are built from.
+     * The checks of an exercise and what staff see about their students, without any question.
      *
-     * @param facts     the facts about the exercise, or null when it is no programming exercise
-     * @param rows      one row per check, ordered by the student's login
-     * @param windowEnd the latest end among the windows that are open now for the students who have not started their check, or null when none of them has
-     *                      an open window with an end
+     * @param facts          the facts about the exercise, or null when it is no programming exercise
+     * @param checks         the checks with their students, ordered by the student's login
+     * @param groups         the tutorial group shown for each student who is in one, by the student's id
+     * @param consentReasons the reason shown for each check that is skipped for missing consent, by the student's id
      */
-    private record DashboardData(@Nullable MetisExerciseFactsDTO facts, List<MetisDashboardRowDTO> rows, @Nullable ZonedDateTime windowEnd) {
+    private record ExerciseChecks(@Nullable MetisExerciseFactsDTO facts, List<MetisParticipationRowDTO> checks, Map<Long, ShownGroup> groups, Map<Long, String> consentReasons) {
+
+        /** The title of the tutorial group shown for the student of a check, or null for a student without one. */
+        @Nullable
+        String tutorialGroupTitle(MetisParticipationRowDTO check) {
+            ShownGroup group = groups.get(check.studentId());
+            return group != null ? group.title() : null;
+        }
+
+        /** The check as staff see it: one that is skipped for missing consent names the student's current AI decision as its reason. */
+        MetisCheckDTO staffView(MetisParticipationRowDTO check) {
+            return MetisCheckDTO.of(check, isSkippedForMissingConsent(check) ? consentReasons.get(check.studentId()) : check.failureReason());
+        }
     }
 
     /**
-     * Reads everything the dashboard of an exercise shows with at most seven statements, however many students it has: the configuration, the facts about the
-     * exercise, the windows of the tutorial groups, the checks with their students, all questions of the exercise, the registrations in the tutorial groups of
-     * the course (left out for an exercise without a course), and the AI decisions of the students whose checks are skipped for missing consent (left out
-     * while there is none).
+     * Reads the checks of an exercise with at most five statements, however many students it has: the facts about the exercise, the checks with their students,
+     * the windows of the tutorial groups, the registrations in the tutorial groups of the course (left out for an exercise without a course), and the AI
+     * decisions of the students whose checks are skipped for missing consent (left out while there is none).
      */
-    private DashboardData load(long exerciseId) {
-        MetisExerciseConfig config = configRepository.findById(exerciseId).orElse(null);
+    private ExerciseChecks load(long exerciseId) {
         MetisExerciseFactsDTO facts = configRepository.findExerciseFacts(exerciseId).orElse(null);
-        List<MetisGroupWindow> groupWindows = groupWindowRepository.findAllByExerciseId(exerciseId);
         List<MetisParticipationRowDTO> checks = checkRepository.findDashboardRows(exerciseId);
-        Map<Long, List<MetisQuestion>> questionsByCheck = questionRepository.findAllByExerciseId(exerciseId).stream().collect(Collectors.groupingBy(MetisQuestion::getCheckId));
         Long courseId = facts != null ? facts.courseId() : null;
-        Map<Long, ShownGroup> groups = windowService.shownGroupsByStudent(courseId, groupWindows);
+        Map<Long, ShownGroup> groups = windowService.shownGroupsByStudent(courseId, groupWindowRepository.findAllByExerciseId(exerciseId));
         Map<Long, String> consentReasons = consentService
                 .staffSkipReasons(checks.stream().filter(MetisDashboardService::isSkippedForMissingConsent).map(MetisParticipationRowDTO::studentId).collect(Collectors.toSet()));
-        List<MetisDashboardRowDTO> rows = checks.stream().map(check -> toRow(check, questionsByCheck, groups, consentReasons)).toList();
-        ZonedDateTime dueDate = facts != null ? facts.dueDate() : null;
-        return new DashboardData(facts, rows, latestOpenWindowEnd(checks, config, groups, dueDate, TimeUtil.now()));
+        return new ExerciseChecks(facts, checks, groups, consentReasons);
+    }
+
+    /**
+     * The questions of a page or a batch of checks by their check, without the ones a check still holds from an earlier generation.
+     */
+    private Map<Long, List<MetisQuestion>> questionsByCheck(List<MetisParticipationRowDTO> checks) {
+        List<Long> checkIds = checks.stream().filter(check -> hasCurrentQuestions(check.status())).map(MetisParticipationRowDTO::checkId).toList();
+        if (checkIds.isEmpty()) {
+            return Map.of();
+        }
+        return questionRepository.findAllByCheckIdIn(checkIds).stream().collect(Collectors.groupingBy(MetisQuestion::getCheckId));
+    }
+
+    private static List<MetisQuestionDTO> toThread(List<MetisQuestion> questions) {
+        return MetisQuestionThreads.inThreadOrder(questions).stream().map(MetisQuestionDTO::ofStaff).toList();
+    }
+
+    private static boolean hasCurrentQuestions(MetisCheckStatus status) {
+        return STATES_WITH_QUESTIONS.contains(status);
     }
 
     /**
@@ -238,10 +345,10 @@ public class MetisDashboardService {
      * is resolved like the student's own view resolves it, with the individual due date of the participation where it has one.
      */
     @Nullable
-    private static ZonedDateTime latestOpenWindowEnd(List<MetisParticipationRowDTO> checks, @Nullable MetisExerciseConfig config, Map<Long, ShownGroup> groups,
-            @Nullable ZonedDateTime dueDate, ZonedDateTime now) {
-        return checks.stream().filter(check -> NOT_STARTED_STATES.contains(check.status()))
-                .map(check -> MetisWindowService.resolveForShownGroup(config, groups.get(check.studentId()),
+    private static ZonedDateTime latestOpenWindowEnd(ExerciseChecks exercise, @Nullable MetisExerciseConfig config, ZonedDateTime now) {
+        ZonedDateTime dueDate = exercise.facts() != null ? exercise.facts().dueDate() : null;
+        return exercise.checks().stream().filter(check -> NOT_STARTED_STATES.contains(check.status()))
+                .map(check -> MetisWindowService.resolveForShownGroup(config, exercise.groups().get(check.studentId()),
                         check.individualDueDate() != null ? check.individualDueDate() : dueDate))
                 .filter(window -> window.isOpen(now)).map(EffectiveWindow::end).filter(Objects::nonNull).max(Comparator.comparing(ZonedDateTime::toInstant)).orElse(null);
     }
@@ -254,21 +361,32 @@ public class MetisDashboardService {
     }
 
     /**
-     * One row of the dashboard. The name of the student falls back to the login when the account has no name, and a check skipped for missing consent shows
-     * the reason for the student's current AI decision.
+     * The name of the student of a check, which falls back to the login when the account has no name.
      */
-    private static MetisDashboardRowDTO toRow(MetisParticipationRowDTO check, Map<Long, List<MetisQuestion>> questionsByCheck, Map<Long, ShownGroup> groups,
-            Map<Long, String> consentReasons) {
-        List<MetisQuestionDTO> questions = List.of();
-        if (STATES_WITH_QUESTIONS.contains(check.status())) {
-            List<MetisQuestion> storedQuestions = questionsByCheck.getOrDefault(check.checkId(), List.of());
-            questions = MetisQuestionThreads.inThreadOrder(storedQuestions).stream().map(MetisQuestionDTO::ofStaff).toList();
-        }
-        String studentName = Objects.requireNonNullElse(User.displayName(check.firstName(), check.lastName(), check.studentLogin()), check.studentLogin());
-        ShownGroup group = groups.get(check.studentId());
-        String groupTitle = group != null ? group.title() : null;
-        String failureReason = isSkippedForMissingConsent(check) ? consentReasons.get(check.studentId()) : check.failureReason();
-        return new MetisDashboardRowDTO(check.participationId(), studentName, check.studentLogin(), groupTitle, MetisCheckDTO.of(check, failureReason), questions);
+    private static String studentName(MetisParticipationRowDTO check) {
+        return Objects.requireNonNullElse(User.displayName(check.firstName(), check.lastName(), check.studentLogin()), check.studentLogin());
+    }
+
+    /**
+     * One row of the dashboard.
+     *
+     * @param storedQuestions the figures of every stored question of the check in their order, main questions and follow-ups alike, also the ones the check still
+     *                            holds from an earlier generation, which the row leaves out
+     */
+    private static MetisDashboardRowDTO toDashboardRow(ExerciseChecks exercise, MetisParticipationRowDTO check, List<MetisQuestionFiguresDTO> storedQuestions) {
+        List<MetisQuestionFiguresDTO> questions = hasCurrentQuestions(check.status()) ? storedQuestions : List.of();
+        List<MetisRatingDTO> ratings = questions.stream().filter(question -> question.parentQuestionId() == null)
+                .map(question -> new MetisRatingDTO(question.focusFilePath(), question.llmScore())).toList();
+        return new MetisDashboardRowDTO(check.participationId(), studentName(check), check.studentLogin(), exercise.tutorialGroupTitle(check), exercise.staffView(check), ratings,
+                questions.size() - ratings.size());
+    }
+
+    /**
+     * One student on the review page. Follow-ups are asked during the conversation and never reviewed, so only the main questions are listed.
+     */
+    private static MetisReviewRowDTO toReviewRow(ExerciseChecks exercise, MetisParticipationRowDTO check, List<MetisQuestion> questions) {
+        List<MetisQuestionDTO> mainQuestions = MetisQuestionThreads.mainQuestions(questions).stream().map(MetisQuestionDTO::ofReview).toList();
+        return new MetisReviewRowDTO(check.participationId(), studentName(check), exercise.tutorialGroupTitle(check), exercise.staffView(check), mainQuestions);
     }
 
     /**
@@ -279,26 +397,12 @@ public class MetisDashboardService {
         int inProgress = countWithStatus(rows, Set.of(MetisCheckStatus.IN_PROGRESS));
         int notStarted = countWithStatus(rows, NOT_STARTED_STATES);
         int skippedOrFailed = countWithStatus(rows, SKIPPED_OR_FAILED_STATES);
-        int awaitingReview = (int) rows.stream().filter(MetisDashboardService::isAwaitingReview).count();
-        int followUps = (int) rows.stream().flatMap(row -> row.questions().stream()).filter(question -> question.parentQuestionId() != null).count();
-        return new MetisDashboardSummaryDTO(rows.size(), completed, inProgress, notStarted, skippedOrFailed, awaitingReview, averageScore(rows), followUps, windowEnd);
+        int followUps = rows.stream().mapToInt(MetisDashboardRowDTO::followUps).sum();
+        return new MetisDashboardSummaryDTO(rows.size(), completed, inProgress, notStarted, skippedOrFailed, averageScore(rows), followUps, windowEnd);
     }
 
     private static int countWithStatus(List<MetisDashboardRowDTO> rows, Set<MetisCheckStatus> statuses) {
         return (int) rows.stream().filter(row -> statuses.contains(row.check().status())).count();
-    }
-
-    /**
-     * Whether a row waits for the review, by the rule of the review page: only a check in review does, until it has main questions and all of them are approved.
-     * Without a review the questions are released at once, a check the student has started is past its review, and a check without questions yet, skipped or
-     * failed has nothing to review. Follow-ups are never reviewed, so they do not count.
-     */
-    private static boolean isAwaitingReview(MetisDashboardRowDTO row) {
-        if (row.check().status() != MetisCheckStatus.IN_REVIEW) {
-            return false;
-        }
-        List<MetisQuestionDTO> mainQuestions = row.questions().stream().filter(question -> question.parentQuestionId() == null).toList();
-        return mainQuestions.isEmpty() || mainQuestions.stream().anyMatch(question -> question.approvedAt() == null);
     }
 
     /**
@@ -309,18 +413,8 @@ public class MetisDashboardService {
      */
     @Nullable
     private static Double averageScore(List<MetisDashboardRowDTO> rows) {
-        List<Integer> scores = new ArrayList<>();
-        for (MetisDashboardRowDTO row : rows) {
-            if (row.check().status() != MetisCheckStatus.COMPLETED) {
-                continue;
-            }
-            for (MetisQuestionDTO question : row.questions()) {
-                if (question.parentQuestionId() == null && question.llmScore() != null) {
-                    scores.add(question.llmScore());
-                }
-            }
-        }
-        OptionalDouble mean = scores.stream().mapToInt(Integer::intValue).average();
+        OptionalDouble mean = rows.stream().filter(row -> row.check().status() == MetisCheckStatus.COMPLETED).flatMap(row -> row.ratings().stream()).map(MetisRatingDTO::llmScore)
+                .filter(Objects::nonNull).mapToInt(Integer::intValue).average();
         if (mean.isEmpty()) {
             return null;
         }
@@ -328,18 +422,17 @@ public class MetisDashboardService {
     }
 
     /**
-     * Prints the lines of one row of the dashboard: one per question, or one with empty question columns for a check without questions.
+     * Prints the lines of one check: one per question, or one with empty question columns for a check without questions.
      */
-    private static void printLines(CSVPrinter printer, MetisDashboardRowDTO row) throws IOException {
-        List<Object> checkCells = checkCells(row);
-        if (row.questions().isEmpty()) {
+    private static void printLines(CSVPrinter printer, List<Object> checkCells, List<MetisQuestionDTO> questions) throws IOException {
+        if (questions.isEmpty()) {
             List<Object> cells = new ArrayList<>(checkCells);
             cells.addAll(Collections.nCopies(QUESTION_COLUMNS.size(), null));
             printLine(printer, cells);
             return;
         }
-        Map<Long, Integer> orderById = row.questions().stream().collect(Collectors.toMap(MetisQuestionDTO::id, MetisQuestionDTO::questionOrder));
-        for (MetisQuestionDTO question : row.questions()) {
+        Map<Long, Integer> orderById = questions.stream().collect(Collectors.toMap(MetisQuestionDTO::id, MetisQuestionDTO::questionOrder));
+        for (MetisQuestionDTO question : questions) {
             List<Object> cells = new ArrayList<>(checkCells);
             cells.addAll(questionCells(question, orderById));
             printLine(printer, cells);
@@ -355,12 +448,12 @@ public class MetisDashboardService {
     }
 
     /**
-     * The cells of the columns that describe the check of a row; a null cell is printed empty.
+     * The cells of the columns that describe a check; a null cell is printed empty.
      */
-    private static List<Object> checkCells(MetisDashboardRowDTO row) {
-        MetisCheckDTO check = row.check();
-        return Arrays.asList(row.participationId(), row.studentLogin(), row.studentName(), row.tutorialGroupTitle(), check.status().name(), check.failureReason(),
-                check.commitHash(), check.llmModel(), check.promptVersion(), timestamp(check.generatedAt()), timestamp(check.startedAt()), timestamp(check.completedAt()));
+    private static List<Object> checkCells(ExerciseChecks exercise, MetisParticipationRowDTO check) {
+        return Arrays.asList(check.participationId(), check.studentLogin(), studentName(check), exercise.tutorialGroupTitle(check), check.status().name(),
+                exercise.staffView(check).failureReason(), check.commitHash(), check.llmModel(), check.promptVersion(), timestamp(check.generatedAt()),
+                timestamp(check.startedAt()), timestamp(check.completedAt()));
     }
 
     /**

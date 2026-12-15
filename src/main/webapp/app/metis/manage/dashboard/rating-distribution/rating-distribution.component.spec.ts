@@ -5,36 +5,26 @@ import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import dayjs from 'dayjs/esm';
 import { RatingDistributionComponent } from 'app/metis/manage/dashboard/rating-distribution/rating-distribution.component';
-import { MetisCheckStatus, MetisDashboardRowDTO, MetisQuestionDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisCheckStatus, MetisDashboardRowDTO, MetisRatingDTO } from 'app/metis/shared/entities/metis.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 const ALL_STUDENTS = 'artemisApp.metis.dashboard.distribution.allStudents';
 
-function question(id: number, checkId: number, questionOrder: number, focusFilePath: string, llmScore?: number, parentQuestionId?: number): MetisQuestionDTO {
-    return {
-        id,
-        checkId,
-        questionOrder,
-        focusFilePath,
-        focusFileChangedLines: 12,
-        questionText: `Question ${id}`,
-        timeLimitSeconds: 240,
-        regenerationCount: 0,
-        llmScore,
-        parentQuestionId,
-    };
+function rating(focusFilePath: string, llmScore?: number): MetisRatingDTO {
+    return { focusFilePath, llmScore };
 }
 
-function row(participationId: number, tutorialGroupTitle: string, status: MetisCheckStatus, questions: MetisQuestionDTO[]): MetisDashboardRowDTO {
+function row(participationId: number, tutorialGroupTitle: string, status: MetisCheckStatus, ratings: MetisRatingDTO[]): MetisDashboardRowDTO {
     return {
         participationId,
         studentName: `Student ${participationId}`,
         studentLogin: `student${participationId}`,
         tutorialGroupTitle,
         check: { id: participationId * 10, participationId, status, completedAt: status === MetisCheckStatus.COMPLETED ? dayjs('2026-11-03T10:16:00') : undefined },
-        questions,
+        ratings,
+        followUps: 1,
     };
 }
 
@@ -42,20 +32,11 @@ describe('RatingDistributionComponent', () => {
     let fixture: ComponentFixture<RatingDistributionComponent>;
     let component: RatingDistributionComponent;
 
-    // Anna: main ratings 2, 4, 5 (the follow-up rating 3 must not count); Ben: 3, 3, 5; Clara is still answering.
+    // Anna: 2, 4, 5; Ben: 3, 3, 5; Clara is still answering.
     const rows: MetisDashboardRowDTO[] = [
-        row(1, 'Gruppe 1', MetisCheckStatus.COMPLETED, [
-            question(101, 10, 1, 'BubbleSort.java', 2),
-            question(102, 10, 2, 'BubbleSort.java', 3, 101),
-            question(103, 10, 3, 'SortUtils.java', 4),
-            question(104, 10, 4, 'BubbleSortTest.java', 5),
-        ]),
-        row(2, 'Gruppe 2', MetisCheckStatus.COMPLETED, [
-            question(201, 20, 1, 'SortUtils.java', 3),
-            question(202, 20, 2, 'BubbleSortTest.java', 3),
-            question(203, 20, 3, 'BubbleSort.java', 5),
-        ]),
-        row(3, 'Gruppe 1', MetisCheckStatus.IN_PROGRESS, [question(301, 30, 1, 'BubbleSort.java', 1), question(302, 30, 2, 'SortUtils.java')]),
+        row(1, 'Gruppe 1', MetisCheckStatus.COMPLETED, [rating('BubbleSort.java', 2), rating('SortUtils.java', 4), rating('BubbleSortTest.java', 5)]),
+        row(2, 'Gruppe 2', MetisCheckStatus.COMPLETED, [rating('SortUtils.java', 3), rating('BubbleSortTest.java', 3), rating('BubbleSort.java', 5)]),
+        row(3, 'Gruppe 1', MetisCheckStatus.IN_PROGRESS, [rating('BubbleSort.java', 1), rating('SortUtils.java')]),
     ];
 
     beforeEach(async () => {
@@ -181,7 +162,7 @@ describe('RatingDistributionComponent', () => {
         expect(component['mode']()).toBe('file');
         const data = component['chartData']();
         expect(data.labels).toEqual(['BubbleSort.java', 'BubbleSortTest.java', 'SortUtils.java']);
-        // BubbleSort.java: Anna 2 and Ben 5; the follow-up on that file does not count.
+        // BubbleSort.java: Anna 2 and Ben 5.
         expect(data.series.map((series) => Math.round(series.data[0] ?? 0))).toEqual([0, 50, 0, 0, 50]);
     });
 
