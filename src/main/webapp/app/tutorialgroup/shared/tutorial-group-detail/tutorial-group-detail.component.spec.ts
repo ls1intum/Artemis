@@ -53,7 +53,7 @@ describe('TutorialGroupDetailComponent', () => {
         }).compileComponents();
 
         const lectureService = TestBed.inject(LectureService);
-        lectureService.currentTutorialLectureId = 3;
+        lectureService.currentTutorialLecture = { courseId: 1, lectureId: 3 };
 
         fixture = TestBed.createComponent(TutorialGroupDetailComponent);
         component = fixture.componentInstance;
@@ -166,6 +166,17 @@ describe('TutorialGroupDetailComponent', () => {
         fixture.detectChanges();
         const currentTutorialLectureLink = fixture.debugElement.query(By.css('[data-testid="tutorial-lecture-link"]'));
         expect(currentTutorialLectureLink).not.toBeNull();
+        // the page of a student, also when the group is shown in course management, where no tutorial lecture page exists
+        expect(currentTutorialLectureLink.injector.get(RouterLink)['routerLinkInput']()).toEqual(['/courses', 1, 'tutorial-groups', 'tutorial-lectures', 3]);
+    });
+
+    it('should not display the current lesson of another course', () => {
+        // the current tutorial lecture belongs to course 1
+        fixture.componentRef.setInput('courseId', 2);
+        fixture.componentRef.setInput('tutorialGroup', createTutorialGroupDetailData());
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.query(By.css('[data-testid="tutorial-lecture-link"]'))).toBeNull();
     });
 
     it('should not display any management action if access level is STUDENT', () => {

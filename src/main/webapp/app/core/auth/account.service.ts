@@ -50,6 +50,8 @@ export interface IAccountService {
     isAtLeastInstructorForExercise: (exercise?: Exercise) => boolean;
     isAtLeastInstructorInCourse: (course: Course) => boolean;
     isAtLeastInstructorInCourseWithId: (courseId?: number) => boolean;
+    mayReceiveAllResultsOfExercise: (exercise?: Exercise) => boolean;
+    mayReceiveAllSubmissionsOfExercise: (exercise?: Exercise) => boolean;
     isAdmin: Signal<boolean>;
     isSuperAdmin: Signal<boolean>;
     isAtLeastTutor: Signal<boolean>;
@@ -305,6 +307,34 @@ export class AccountService implements IAccountService {
      */
     isAtLeastInstructorForExercise(exercise?: Exercise): boolean {
         return this.isAtLeastInstructorInCourse(exercise?.course || exercise?.exerciseGroup?.exam?.course);
+    }
+
+    /**
+     * Whether the user may subscribe to every new result of the exercise, as the server decides for the results topic of an exercise:
+     * at least a tutor of a course exercise, at least an instructor of an exam exercise. An exercise without id has no topic.
+     * The access flags count when the exercise does not reference its course.
+     */
+    mayReceiveAllResultsOfExercise(exercise?: Exercise): boolean {
+        if (exercise?.id === undefined) {
+            return false;
+        }
+        return exercise.exerciseGroup
+            ? !!exercise.isAtLeastInstructor || this.isAtLeastInstructorForExercise(exercise)
+            : !!exercise.isAtLeastTutor || this.isAtLeastTutorForExercise(exercise);
+    }
+
+    /**
+     * Whether the user may subscribe to the new submissions and build starts of every participation of the exercise, as the server decides for these topics:
+     * at least a tutor of a course exercise, at least an editor of an exam exercise. An exercise without id has no topic.
+     * The access flags count when the exercise does not reference its course.
+     */
+    mayReceiveAllSubmissionsOfExercise(exercise?: Exercise): boolean {
+        if (exercise?.id === undefined) {
+            return false;
+        }
+        return exercise.exerciseGroup
+            ? !!exercise.isAtLeastEditor || this.isAtLeastEditorForExercise(exercise)
+            : !!exercise.isAtLeastTutor || this.isAtLeastTutorForExercise(exercise);
     }
 
     /**

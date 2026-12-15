@@ -20,7 +20,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { WebauthnService } from 'app/account/user/settings/credentials/passkey-settings/webauthn.service';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { LoginOptionsDTO } from '../auth/login-options.model';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
@@ -85,6 +85,8 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
     PASSWORD_MIN_LENGTH = PASSWORD_MIN_LENGTH;
     PASSWORD_MAX_LENGTH = PASSWORD_MAX_LENGTH;
     readonly authenticationError = signal(false);
+    /** The server could not check the credentials, for example during an outage of the LDAP directory, so the password may well be right. */
+    readonly authenticationUnavailable = signal(false);
     readonly account = signal<User | undefined>(undefined);
     password = '';
     rememberMe = true;
@@ -367,7 +369,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
                     this.externalIdpName.set(resolvedIdpName);
 
                     this.currentStage.set(2);
-                    this.authenticationError.set(false);
+                    this.clearAuthenticationErrors();
                     this.mainElementFocused = false;
                 },
                 error: () => {
@@ -375,9 +377,18 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
                     this.loginMethod.set('PASSWORD');
                     this.externalIdpName.set(null);
                     this.currentStage.set(2);
+                    this.clearAuthenticationErrors();
                     this.mainElementFocused = false;
                 },
             });
+    }
+
+    /**
+     * A new sign-in starts without the error of the previous attempt, which may have been for another account.
+     */
+    private clearAuthenticationErrors() {
+        this.authenticationError.set(false);
+        this.authenticationUnavailable.set(false);
     }
 
     /**
@@ -441,16 +452,20 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
     }
 
     /**
-     * Shows why a sign-in failed: nothing for a sign-in that was cancelled because the user went elsewhere, and a hint to try again for one that was not
-     * sent because a sign-out had no answer yet.
+     * Shows why a sign-in failed: nothing for a sign-in that was cancelled because the user went elsewhere, a hint to try again for one that was not
+     * sent because a sign-out had no answer yet, and that the credentials could not be checked when the server answers 503, for example during an
+     * outage of the LDAP directory.
      */
     private onSignInFailure(error: unknown): void {
         if (error instanceof SignOutPendingError) {
             this.authenticationError.set(false);
+            this.authenticationUnavailable.set(false);
             this.alertService.error('login.messages.error.signOutPending');
             return;
         }
-        this.authenticationError.set(!(error instanceof SignInCancelledError));
+        const unavailable = error instanceof HttpErrorResponse && error.status === 503;
+        this.authenticationUnavailable.set(unavailable);
+        this.authenticationError.set(!unavailable && !(error instanceof SignInCancelledError));
     }
 
     /**
@@ -458,6 +473,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
      */
     private handleLoginSuccess() {
         this.authenticationError.set(false);
+        this.authenticationUnavailable.set(false);
 
         if (this.router.url === '/register' || /^\/activate\//.test(this.router.url) || /^\/reset\//.test(this.router.url)) {
             void this.router.navigate(['']);

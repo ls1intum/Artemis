@@ -16,8 +16,8 @@ import { MockComponent, MockDirective, MockProvider } from 'ng-mocks';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { MockRouterLinkDirective } from 'test/helpers/mocks/directive/mock-router-link.directive';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { Subject, of } from 'rxjs';
@@ -264,6 +264,23 @@ describe('HomeComponent', () => {
             expect(component.authenticationError()).toBe(false);
         });
 
+        it.each([
+            ['the login options load', (req: TestRequest) => req.flush({ loginMethod: 'PASSWORD', idpName: 'Custom Identity Provider' })],
+            ['the login options fail', (req: TestRequest) => req.flush(null, { status: 500, statusText: 'Internal Server Error' })],
+        ])('should clear the errors of the previous attempt when %s', (_, respond) => {
+            component.authenticationUnavailable.set(true);
+            component.authenticationError.set(true);
+            component.goBack();
+            component.username = 'otherUser';
+            vi.spyOn(component, 'isIdentifierValid').mockReturnValue(true);
+
+            component.onContinue();
+            respond(httpMock.expectOne('api/core/public/login-options?usernameOrEmail=otherUser'));
+
+            expect(component.authenticationUnavailable()).toBe(false);
+            expect(component.authenticationError()).toBe(false);
+        });
+
         it('should use dynamic fallback translation when the server returns an empty or null idpName', () => {
             vi.spyOn(translateService, 'instant').mockReturnValue('University Credentials');
             component.username = 'oidcUser';
@@ -431,6 +448,29 @@ describe('HomeComponent', () => {
 
             expect(component.isSubmittingLogin()).toBe(false);
             expect(component.authenticationError()).toBe(true);
+        });
+
+        it('should not blame the password when the server could not check it', async () => {
+            vi.spyOn(loginService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' }));
+
+            component.username = 'testUser';
+            component.password = 'correctPassword';
+
+            await component.login();
+            await fixture.whenStable();
+
+            expect(component.authenticationError()).toBe(false);
+            expect(component.authenticationUnavailable()).toBe(true);
+        });
+
+        it('should blame the credentials when the server refused them', async () => {
+            vi.spyOn(loginService, 'login').mockRejectedValue(new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' }));
+
+            await component.login();
+            await fixture.whenStable();
+
+            expect(component.authenticationError()).toBe(true);
+            expect(component.authenticationUnavailable()).toBe(false);
         });
 
         it('should set and reset isSubmittingLogin flag', async () => {
