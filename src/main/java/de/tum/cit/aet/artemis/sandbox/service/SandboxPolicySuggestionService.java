@@ -120,14 +120,14 @@ public class SandboxPolicySuggestionService {
         }
         String key = String.valueOf(exercise.getId());
         Progress progress = new Progress(ZonedDateTime.now(), snapshot.policies().baseCommitHash());
-        progress.stored = claim(key, progress.at(PolicySuggestionState.COLLECTING));
+        Claim claim = claim(key, progress.at(PolicySuggestionState.COLLECTING));
+        progress.stored = claim.stored();
         try {
             SandboxPolicySuggestionModelService.Caller caller = new SandboxPolicySuggestionModelService.Caller(courseId, exercise.getId(), userId);
             executor.execute(() -> run(key, exercise, snapshot, progress, caller));
         }
         catch (TaskRejectedException e) {
-            // Only the slot this request took is given back, not the one of a suggestion that replaced it meanwhile.
-            suggestions().remove(key, progress.stored);
+            giveBack(key, claim);
             throw new ServiceUnavailableAlertException("Too many policy suggestions are running. Try again in a few minutes.", ENTITY_NAME, "sandboxSuggestionBusy");
         }
         return find(exercise).orElseGet(() -> progress.at(PolicySuggestionState.COLLECTING));
@@ -140,29 +140,69 @@ public class SandboxPolicySuggestionService {
      * @return the running suggestion or the last one that finished; empty if there is none or it is too old
      */
     public Optional<SandboxPolicySuggestionDTO> find(ProgrammingExercise exercise) {
-        return read(suggestions().get(String.valueOf(exercise.getId()))).map(suggestion -> isInterrupted(suggestion) ? interrupted(suggestion) : suggestion)
-                .map(suggestion -> withOutdated(exercise, suggestion));
+        String key = String.valueOf(exercise.getId());
+        String stored = suggestions().get(key);
+        return read(stored).map(suggestion -> isInterrupted(suggestion) ? interrupt(key, stored, suggestion) : suggestion).map(suggestion -> withOutdated(exercise, suggestion));
+    }
+
+    /**
+     * Ends a suggestion that has been running for longer than {@link #RUNNING_TIMEOUT}. Its failure is stored in place of its running state, so that its
+     * worker, which may still be waiting for the model, loses the slot and cannot store a result after the client was told that it failed.
+     *
+     * @param stored the running state as it was read
+     * @return the failed suggestion; or the state that was stored meanwhile instead, e.g. the result the worker stored just before
+     */
+    private SandboxPolicySuggestionDTO interrupt(String key, String stored, SandboxPolicySuggestionDTO suggestion) {
+        SandboxPolicySuggestionDTO failed = interrupted(suggestion);
+        DistributedMap<String, String> suggestions = suggestions();
+        if (suggestions.replace(key, stored, write(failed))) {
+            return failed;
+        }
+        return read(suggestions.get(key)).map(current -> isInterrupted(current) ? interrupted(current) : current).orElse(failed);
+    }
+
+    /**
+     * The slot of an exercise that a start took.
+     *
+     * @param stored   the state that marks the slot as taken by the new suggestion
+     * @param replaced the state of the suggestion that had the slot before; null if there was none
+     */
+    private record Claim(String stored, @Nullable String replaced) {
+    }
+
+    /**
+     * Gives back the slot of a start that could not be run. Only the slot this request took is given back, not the one of a suggestion that replaced it
+     * meanwhile, and the suggestion it replaced is put back for the rest of its time, so that a refused start does not lose it.
+     */
+    private void giveBack(String key, Claim claim) {
+        DistributedMap<String, String> suggestions = suggestions();
+        if (!suggestions.remove(key, claim.stored()) || claim.replaced() == null) {
+            return;
+        }
+        Optional<Duration> rest = read(claim.replaced()).map(previous -> Duration.between(ZonedDateTime.now(), previous.startedAt().plus(TIME_TO_LIVE)))
+                .filter(Duration::isPositive);
+        rest.ifPresent(duration -> suggestions.putIfAbsent(key, claim.replaced(), duration));
     }
 
     /**
      * Takes the slot of the exercise for a new suggestion, on whichever node the request arrived.
      *
-     * @return the stored state that marks the slot as taken by this suggestion
+     * @return the slot this suggestion took
      * @throws ConflictException if a suggestion of the exercise is running, or if another request took the slot at the same time
      */
-    private String claim(String key, SandboxPolicySuggestionDTO started) {
+    private Claim claim(String key, SandboxPolicySuggestionDTO started) {
         DistributedMap<String, String> suggestions = suggestions();
         String claimed = write(started);
         String previous = suggestions.putIfAbsent(key, claimed);
         if (previous == null) {
-            return claimed;
+            return new Claim(claimed, null);
         }
         boolean running = read(previous).filter(suggestion -> suggestion.state().isRunning() && !isInterrupted(suggestion)).isPresent();
         // The previous suggestion is removed instead of replaced, so that the new one is kept for its own time and not for what is left of the previous one.
         if (running || !suggestions.remove(key, previous) || suggestions.putIfAbsent(key, claimed) != null) {
             throw new ConflictException("A policy suggestion for this exercise is already running.", ENTITY_NAME, "sandboxSuggestionRunning");
         }
-        return claimed;
+        return new Claim(claimed, previous);
     }
 
     /**
