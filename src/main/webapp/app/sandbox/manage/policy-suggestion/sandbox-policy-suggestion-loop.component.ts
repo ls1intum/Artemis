@@ -121,6 +121,8 @@ export class SandboxPolicySuggestionLoopComponent {
 
     /** The number of requests for the application, so that only the answer to the latest one applies, and none after the dialog closed. */
     private requests = 0;
+    /** The number of starts and stops, so that only the answer to the latest one changes the buttons and the confirmation. */
+    private commands = 0;
     /** What the component last told the dialog about, see {@link progressMark}; it is kept when the dialog closes, which reads the suggestion itself. */
     private reported?: string;
     /** Whether the answer to the latest request to stop is missing, so that the application may or may not have been asked to stop. */
@@ -141,6 +143,7 @@ export class SandboxPolicySuggestionLoopComponent {
                     this.reported = undefined;
                 }
                 // A start or stop whose answer is ignored from now on no longer blocks the buttons.
+                this.commands++;
                 this.busy.set(false);
                 this.loop.set(undefined);
                 this.running.set(false);
@@ -188,6 +191,7 @@ export class SandboxPolicySuggestionLoopComponent {
             return;
         }
         const request = this.newRequest();
+        const command = ++this.commands;
         this.busy.set(true);
         this.failure.set(undefined);
         this.suggestionApi
@@ -196,16 +200,21 @@ export class SandboxPolicySuggestionLoopComponent {
             .pipe(timeout(LOOP_POLL_REQUEST_TIMEOUT), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (loop) => {
+                    if (command !== this.commands) {
+                        // The dialog was closed or opened again meanwhile, and reads the application and the suggestion itself.
+                        return;
+                    }
                     this.busy.set(false);
                     this.confirmed.set(false);
-                    // The application started a suggestion of its own, which the dialog shows instead of the one it showed before.
                     if (request === this.requests) {
+                        // The application started a suggestion of its own, which the dialog shows instead of the one it showed before.
                         this.show(loop, true);
-                    } else {
-                        this.progressed.emit();
                     }
                 },
                 error: (error: HttpErrorResponse) => {
+                    if (command !== this.commands) {
+                        return;
+                    }
                     this.busy.set(false);
                     if (request !== this.requests) {
                         return;
@@ -228,20 +237,28 @@ export class SandboxPolicySuggestionLoopComponent {
             return;
         }
         const request = this.newRequest();
+        const command = ++this.commands;
         this.busy.set(true);
         this.failure.set(undefined);
         this.stopUnconfirmed = false;
         this.suggestionApi
-            .stopPolicySuggestionLoop(this.exerciseId(), ownErrors())
+            // The request names the application the instructor sees, so that it does not stop one that another instructor started meanwhile.
+            .stopPolicySuggestionLoop(this.exerciseId(), this.loop()?.startedAt, ownErrors())
             .pipe(timeout(LOOP_POLL_REQUEST_TIMEOUT), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (loop) => {
+                    if (command !== this.commands) {
+                        return;
+                    }
                     this.busy.set(false);
                     if (request === this.requests) {
                         this.show(loop);
                     }
                 },
                 error: (error: HttpErrorResponse) => {
+                    if (command !== this.commands) {
+                        return;
+                    }
                     this.busy.set(false);
                     if (request === this.requests) {
                         // Without an answer the server may have taken the request to stop, so the message says only that it is not confirmed.
@@ -256,8 +273,11 @@ export class SandboxPolicySuggestionLoopComponent {
             });
     }
 
-    /** Shows the application and, while it runs, asks again later how far it is. */
-    /** @param started whether the application was just started here, which the dialog is told about in any case */
+    /**
+     * Shows the application and, while it runs, asks again later how far it is.
+     *
+     * @param started whether the application was just started here, which the dialog is told about in any case
+     */
     private show(loop: SandboxPolicySuggestionLoop | null | undefined, started = false): void {
         // The server answers without content if the exercise has no application.
         const shown = loop ?? undefined;

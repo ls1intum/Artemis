@@ -1522,7 +1522,8 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
         it('neither starts nor saves a suggestion while an application runs, and reads the suggestion again once it saved a change', () => {
             suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop()));
-            openWith(succeeded());
+            // The suggestion the dialog shows is the one of the application.
+            openWith(succeeded({ startedAt: '2026-12-15T10:00:05Z' }));
 
             expect(comp.loopRunning()).toBe(true);
             expect(button('sandbox-suggestion-again').disabled).toBe(true);
@@ -1558,6 +1559,21 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             fixture.detectChanges();
 
             expect(comp.view()).toBe('running');
+        });
+
+        it('follows the suggestion of an application that started after the suggestion the dialog shows', () => {
+            // A suggestion of before stays stored until the application starts its own.
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', startedAt: '2026-12-15T10:00:00Z', rounds: [{ round: 1 }] })));
+            openWith(succeeded({ startedAt: '2026-12-08T10:00:00Z' }));
+            expect(comp.view()).toBe('succeeded');
+
+            const ofTheLoop = { ...running('ASKING_MODEL'), startedAt: '2026-12-15T10:00:05Z' };
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(ofTheLoop));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.view()).toBe('running');
+            expect(comp.suggestion()?.startedAt).toBe('2026-12-15T10:00:05Z');
         });
 
         it('offers an application only where a suggestion can be started', () => {

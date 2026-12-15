@@ -142,6 +142,18 @@ export class SandboxPolicySuggestionDialogComponent {
     readonly loopRunning = signal(false);
     /** The automatic application, which the dialog asks to read its state again when the server says that one runs. */
     private readonly loop = viewChild(SandboxPolicySuggestionLoopComponent);
+    /**
+     * Whether the dialog waits for the suggestion of a running automatic application: it shows none yet, or one that was made before the application
+     * started, e.g. a suggestion an instructor reviewed by hand before another one started the application.
+     */
+    private readonly waitsForTheSuggestionOfALoop = computed(() => {
+        if (!this.loopRunning()) {
+            return false;
+        }
+        const suggestion = this.suggestion();
+        const loopStartedAt = this.loop()?.loop()?.startedAt;
+        return !suggestion || (!!loopStartedAt && !!suggestion.startedAt && Date.parse(suggestion.startedAt) < Date.parse(loopStartedAt));
+    });
 
     /** The number of requests for the suggestion, so that only the answer to the latest one applies, and none after the dialog closed. */
     private suggestionRequests = 0;
@@ -276,9 +288,9 @@ export class SandboxPolicySuggestionDialogComponent {
         });
         effect(() => {
             // An automatic application starts its suggestion a moment after it was started, so the dialog asks for it until it is there.
-            const waitsForTheSuggestionOfALoop = this.loopRunning() && this.visible() && !this.suggestion() && !this.loading();
+            const waits = this.waitsForTheSuggestionOfALoop() && this.visible() && !this.loading();
             untracked(() => {
-                if (waitsForTheSuggestionOfALoop && (!this.poll || this.poll.closed)) {
+                if (waits && (!this.poll || this.poll.closed)) {
                     this.pollLater();
                 }
             });
@@ -560,7 +572,7 @@ export class SandboxPolicySuggestionDialogComponent {
         // The server answers without content if no suggestion was made.
         this.suggestion.set(outdated && suggestion ? cloneWith(suggestion, { outdated: true }) : (suggestion ?? undefined));
         this.failedPolls = 0;
-        if (this.view() === 'running' || (this.loopRunning() && !this.suggestion())) {
+        if (this.view() === 'running' || this.waitsForTheSuggestionOfALoop()) {
             this.pollLater();
         }
     }

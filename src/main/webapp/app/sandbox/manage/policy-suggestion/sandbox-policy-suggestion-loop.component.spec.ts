@@ -203,7 +203,7 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         (element('sandbox-loop-stop') as HTMLButtonElement).click();
         fixture.detectChanges();
 
-        expect(suggestionApi.stopPolicySuggestionLoop).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, OWN_ERRORS);
+        expect(suggestionApi.stopPolicySuggestionLoop).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, STARTED_AT, OWN_ERRORS);
         expect(element('sandbox-loop-running')?.textContent).toContain(`${PREFIX}.stopping`);
         expect(element('sandbox-loop-stop')).toBeNull();
         // It still runs until it stopped, so the component keeps asking.
@@ -366,6 +366,28 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         advance();
         expect(element('sandbox-loop-failure')).toBeNull();
         expect(element('sandbox-loop-running')?.textContent).toContain(`${PREFIX}.stopping`);
+    });
+
+    it('lets the answer to a start that was superseded change neither the buttons nor the confirmation', () => {
+        const late = new Subject<SandboxPolicySuggestionLoop>();
+        suggestionApi.startPolicySuggestionLoop.mockReturnValue(late);
+        open();
+        confirm();
+        handlers.start();
+
+        // The dialog is closed and opened again; the instructor confirms again for a new start.
+        fixture.componentRef.setInput('active', false);
+        fixture.detectChanges();
+        open();
+        confirm();
+        suggestionApi.startPolicySuggestionLoop.mockReturnValue(NEVER);
+        handlers.start();
+        expect(comp.busy()).toBe(true);
+        late.next(running());
+        fixture.detectChanges();
+
+        expect(comp.busy()).toBe(true);
+        expect(progressed).not.toHaveBeenCalled();
     });
 
     it('reads the application again when the dialog asks it to', () => {
