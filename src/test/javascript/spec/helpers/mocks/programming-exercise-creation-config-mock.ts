@@ -51,7 +51,7 @@ export const programmingExerciseCreationConfigMock: ProgrammingExerciseCreationC
     staticCodeAnalysisAllowed: false,
     supportedLanguages: [],
     templateParticipationResultLoaded: false,
-    titleNamePattern: '',
+    titleNamePattern: undefined,
     updateCategories(_categories: ExerciseCategory[]): void {},
     updateCheckoutDirectory(_editedAuxiliaryRepository: AuxiliaryRepository): (newValue: any) => string | undefined {
         return function (_p1: any) {

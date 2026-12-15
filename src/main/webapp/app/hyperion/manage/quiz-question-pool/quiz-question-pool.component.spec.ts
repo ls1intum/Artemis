@@ -43,6 +43,8 @@ describe('QuizQuestionPoolComponent', () => {
         easyPercent: 20,
         mediumPercent: 50,
         hardPercent: 30,
+        transcriptsEnabled: false,
+        visualAnalysisEnabled: false,
     };
 
     function question(id: number, competencyId: number, title: string): PoolQuestion {
@@ -1586,6 +1588,32 @@ describe('QuizQuestionPoolComponent', () => {
 
         component.toggleLectureUnit(units[1]);
         expect(relevanceSpy).toHaveBeenLastCalledWith(1, 6, false);
+    });
+
+    it('should show how many slides of a numbered slide unit hold something to test, and nothing for a text', () => {
+        const unit = {
+            competencyId: 9,
+            competencyTitle: 'Arrays',
+            lectureUnitName: 'Arrays in Java',
+            excluded: false,
+            materialChanged: false,
+            questionCount: 12,
+            approvedCount: 0,
+        };
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(
+            of([
+                { ...unit, lectureUnitId: 4, testableSlides: 17 },
+                { ...unit, lectureUnitId: 6 },
+            ]),
+        );
+        component.refresh();
+        component.unitsCollapsed.set(false);
+        fixture.detectChanges();
+
+        const testable = fixture.nativeElement.querySelector('[data-testid="pool-unit-testable-slides-4"]');
+        expect(testable?.getAttribute('jhiTranslate')).toBe('artemisApp.hyperion.quizQuestionPool.units.testableSlides');
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-unit-testable-slides-6"]')).toBeNull();
     });
 
     it('should not exclude a lecture unit of a course that is no longer shown when the confirmation is accepted', () => {

@@ -67,16 +67,16 @@ VERSION_ALLOWLIST: dict[str, str] = {
 # "<page>: <property>" -> reason
 DEFAULT_ALLOWLIST: dict[str, str] = {}
 
-# Route or path segments that exist only at run time or outside the annotations (placeholders are always accepted)
+# Route or path segments outside current mappings, including documented historical paths (placeholders are always accepted)
 ROUTE_SEGMENT_ALLOWLIST: dict[str, str] = {
     "documentation/docs/admin/hyperion.mdx: otel": "path of the external Langfuse OTLP receiver",
+    "documentation/docs/admin/upgrade-guide.mdx: participation-vcs-access-token": "previous path for the student Git token endpoint",
+    "documentation/docs/admin/upgrade-guide.mdx: repository-vcs-access-token": "previous path for the staff Git token endpoint",
+    "documentation/docs/admin/upgrade-guide.mdx: vcs-access-tokens": "previous paths for listing and revoking Git tokens",
+    "documentation/docs/admin/upgrade-guide.mdx: personal-access-tokens": "previous paths for managing agent tokens",
+    "documentation/docs/admin/upgrade-guide.mdx: personal-access-token-scopes": "previous path for listing agent token scopes",
     "documentation/docs/instructor/integrations/coding-agents.mdx: agent": "path on the documentation site (docs.artemis.tum.de), not on an Artemis server",
     "documentation/docs/instructor/integrations/coding-agents.mdx: openapi.yaml": "file name on the documentation site, see above",
-    "documentation/docs/admin/upgrade-guide.mdx: participation-vcs-access-token": "previous token path that the 10.9 upgrade guide lists as removed",
-    "documentation/docs/admin/upgrade-guide.mdx: repository-vcs-access-token": "previous token path, see above",
-    "documentation/docs/admin/upgrade-guide.mdx: vcs-access-tokens": "previous token path, see above",
-    "documentation/docs/admin/upgrade-guide.mdx: personal-access-tokens": "previous token path, see above",
-    "documentation/docs/admin/upgrade-guide.mdx: personal-access-token-scopes": "previous token path, see above",
 }
 
 # "<page>: <command>" -> reason

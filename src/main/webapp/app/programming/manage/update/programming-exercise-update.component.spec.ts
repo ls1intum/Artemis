@@ -1619,7 +1619,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(comp.importOptions.recreateBuildPlans).toBe(true);
 
                 comp.importOptions.recreateBuildPlans = !comp.importOptions.recreateBuildPlans;
-                comp.onRecreateBuildPlanChange();
+                // called the way the template calls it: as a method of the creation config
+                const config = comp.getProgrammingExerciseCreationConfig();
+                expect(() => config.recreateBuildPlanChange()).not.toThrow();
 
                 // SCA should revert to the state of the original exercise, maxPenalty will revert to undefined
                 expect(comp.programmingExercise.staticCodeAnalysisEnabled).toBe(comp.originalStaticCodeAnalysisEnabled);
@@ -2136,6 +2138,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 });
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.packageName.'))).toEqual(['artemisApp.exercise.form.packageName.maxlength']);
             });
+        });
+
+        it.each([
+            ['Task 1', false],
+            ['Übung 1', false],
+            ['Task 1?', true],
+            ['Task: 1', true],
+        ])('validates the whole title %s against the pattern', (title, invalid) => {
+            comp.programmingExercise.title = title;
+
+            const titlePatternReason = { translateKey: 'artemisApp.exercise.form.title.pattern', translateValues: {} };
+            if (invalid) {
+                expect(comp.getInvalidReasons()).toContainEqual(titlePatternReason);
+            } else {
+                expect(comp.getInvalidReasons()).not.toContainEqual(titlePatternReason);
+            }
         });
 
         it('find validation errors for input values not matching the pattern', () => {
@@ -2701,6 +2719,38 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         expect(second.exerciseCategories).toBeDefined();
         expect(second.modePickerOptions).toBe(firstModePickerOptions);
         expect(second.rerenderSubject).toBe(firstRerenderSubject);
+    });
+
+    it('should run the callbacks of the creation config on this component', () => {
+        const route = TestBed.inject(ActivatedRoute);
+        route.params = of({ courseId });
+        route.url = of([{ path: 'new' } as UrlSegment]);
+        route.data = of({ programmingExercise: new ProgrammingExercise(undefined, undefined) });
+        vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockImplementation((language: ProgrammingLanguage) => getProgrammingLanguageFeature(language));
+        fixture.detectChanges();
+        const first = new AuxiliaryRepository();
+        first.name = 'assets';
+        first.checkoutDirectory = 'assets';
+        const second = new AuxiliaryRepository();
+        second.name = 'other';
+        second.checkoutDirectory = 'other';
+        comp.programmingExercise.auxiliaryRepositories = [first, second];
+
+        // the child components call these as methods of the config, as in config.updateRepositoryName(repository)
+        const config = comp.getProgrammingExerciseCreationConfig();
+        expect(config.updateRepositoryName(second)('assets')).toBe('assets');
+
+        expect(second.name).toBe('assets');
+        expect(comp.auxiliaryRepositoryDuplicateNames).toBe(true);
+
+        expect(config.updateCheckoutDirectory(second)('assets')).toBe('assets');
+        expect(comp.auxiliaryRepositoryDuplicateDirectories).toBe(true);
+
+        second.name = 'other';
+        second.checkoutDirectory = 'other';
+        config.refreshAuxiliaryRepositoryChecks();
+        expect(comp.auxiliaryRepositoryDuplicateNames).toBe(false);
+        expect(comp.auxiliaryRepositoryDuplicateDirectories).toBe(false);
     });
 
     it('stores with dependencies when changed', () => {
