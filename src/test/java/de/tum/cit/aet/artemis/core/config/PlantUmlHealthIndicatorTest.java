@@ -26,6 +26,7 @@ import org.springframework.web.client.RestClient;
 import com.sun.net.httpserver.HttpServer;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 
 class PlantUmlHealthIndicatorTest {
 
@@ -66,8 +67,12 @@ class PlantUmlHealthIndicatorTest {
         });
     }
 
+    private String rendererUrl() {
+        return "http://127.0.0.1:" + renderer.getAddress().getPort() + "/internal/plantuml";
+    }
+
     private ApplicationContextRunner core() {
-        return context.withPropertyValues("spring.profiles.active=core", "artemis.plantuml.url=http://127.0.0.1:" + renderer.getAddress().getPort() + "/internal/plantuml");
+        return context.withPropertyValues("spring.profiles.active=core", "artemis.plantuml.url=" + rendererUrl());
     }
 
     @Test
@@ -75,7 +80,11 @@ class PlantUmlHealthIndicatorTest {
         respond(200, "{\"valid\":true}");
         core().run(beans -> {
             var contributor = beans.getBean(HealthContributorRegistry.class).getContributor("plantuml");
-            assertThat(contributor).isInstanceOfSatisfying(HealthIndicator.class, indicator -> assertThat(indicator.health().getStatus()).isEqualTo(Status.UP));
+            assertThat(contributor).isInstanceOfSatisfying(HealthIndicator.class, indicator -> {
+                var health = indicator.health();
+                assertThat(health.getStatus()).isEqualTo(Status.UP);
+                assertThat(health.getDetails()).containsEntry(HealthDetails.URL, rendererUrl());
+            });
             assertThat(requestBody.get()).contains("@startuml", "@enduml");
             assertThat(requests.get()).isOne();
         });
@@ -86,7 +95,9 @@ class PlantUmlHealthIndicatorTest {
     void degradesOnAnInvalidOrMissingVerdict(String response) {
         respond(200, response);
         core().run(beans -> {
-            assertThat(beans.getBean("plantumlHealthIndicator", HealthIndicator.class).health().getStatus()).isEqualTo(ConnectorHealth.DEGRADED);
+            var health = beans.getBean("plantumlHealthIndicator", HealthIndicator.class).health();
+            assertThat(health.getStatus()).isEqualTo(ConnectorHealth.DEGRADED);
+            assertThat(health.getDetails()).containsEntry(HealthDetails.URL, rendererUrl());
             assertThat(requests.get()).isOne();
         });
     }
@@ -96,7 +107,9 @@ class PlantUmlHealthIndicatorTest {
     void reportsFailedRequestsWithoutRetrying(int status) {
         respond(status, "{}");
         core().run(beans -> {
-            assertThat(beans.getBean("plantumlHealthIndicator", HealthIndicator.class).health().getStatus()).isEqualTo(ConnectorHealth.DEGRADED);
+            var health = beans.getBean("plantumlHealthIndicator", HealthIndicator.class).health();
+            assertThat(health.getStatus()).isEqualTo(ConnectorHealth.DEGRADED);
+            assertThat(health.getDetails()).containsEntry(HealthDetails.URL, rendererUrl());
             assertThat(requests.get()).isOne();
         });
     }

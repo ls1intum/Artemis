@@ -110,6 +110,21 @@ class SystemHealthServiceTest {
     }
 
     @Test
+    void theDiagramRendererIsAnOptionalIntegrationThatShowsItsAddress() {
+        register("db", Health.up().build());
+        register("plantuml", Health.status(ConnectorHealth.DEGRADED).withDetail(HealthDetails.URL, "http://[fcfe::a:4]:8079").build());
+
+        var overview = service.getOverview(NOW);
+        var renderer = find(overview, "plantuml");
+
+        assertThat(overview.status()).isEqualTo("DEGRADED");
+        assertThat(overview.downCount()).isZero();
+        assertThat(overview.degradedCount()).isOne();
+        assertThat(overview.groups()).filteredOn(group -> group.services().contains(renderer)).extracting(HealthGroupDTO::id).containsExactly("integrations");
+        assertThat(renderer.url()).isEqualTo("http://[fcfe::a:4]:8079");
+    }
+
+    @Test
     void aCriticalComponentThatFailsWinsOverDegraded() {
         register("db", Health.down().build());
         register("athena", Health.status(ConnectorHealth.DEGRADED).build());
@@ -344,20 +359,23 @@ class SystemHealthServiceTest {
             }
             return Health.up().build();
         });
-        registry.registerContributor("athena", (HealthIndicator) () -> {
-            try {
-                Thread.sleep(Duration.ofMillis(500));
-            }
-            catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            return Health.up().build();
-        });
+        for (var optional : new String[] { "athena", "plantuml" }) {
+            registry.registerContributor(optional, (HealthIndicator) () -> {
+                try {
+                    Thread.sleep(Duration.ofMillis(500));
+                }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return Health.up().build();
+            });
+        }
 
         var overview = quickService.getOverview(NOW, true);
 
         assertThat(find(overview, "db").status()).isEqualTo("DOWN");
         assertThat(find(overview, "athena").status()).isEqualTo("DEGRADED");
+        assertThat(find(overview, "plantuml").status()).isEqualTo("DEGRADED");
         quickService.shutdown();
     }
 

@@ -37,14 +37,15 @@ public class PlantUmlConfiguration {
     /**
      * Uses the same base URL and HTTP client configuration as rendering, with short timeouts for management requests and metrics scrapes.
      *
-     * @param client the configured renderer client
+     * @param client      the configured renderer client
+     * @param environment configuration containing the base URL of the PlantUML service, which the health check reports
      * @return the core node's renderer health indicator
      */
     @Bean
     @Profile(PROFILE_CORE)
-    public static PlantUmlHealthIndicator plantumlHealthIndicator(@Qualifier("plantUmlRestClient") RestClient client) {
+    public static PlantUmlHealthIndicator plantumlHealthIndicator(@Qualifier("plantUmlRestClient") RestClient client, Environment environment) {
         var probe = client.mutate().requestFactory(requestFactory(Duration.ofSeconds(1), Duration.ofSeconds(1))).build();
-        return new PlantUmlHealthIndicator(new PlantUmlClientService(probe));
+        return new PlantUmlHealthIndicator(new PlantUmlClientService(probe), environment.getRequiredProperty("artemis.plantuml.url"));
     }
 
     private static SimpleClientHttpRequestFactory requestFactory(Duration connectTimeout, Duration readTimeout) {
