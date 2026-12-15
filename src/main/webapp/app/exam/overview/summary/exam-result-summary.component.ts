@@ -397,7 +397,7 @@ export class ExamResultSummaryComponent implements OnInit {
 
     private listenForLiveProgrammingResult(exerciseId: number, participationId: number, loadedSubmission?: Submission): Subscription {
         return this.participationWebsocketService
-            .subscribeForLatestResultOfParticipation(participationId, true, exerciseId)
+            .subscribeForLatestResultOfParticipation(participationId, true)
             .pipe(
                 filter(
                     (result): result is Result =>
