@@ -202,6 +202,8 @@ export class WebauthnService {
             if (!isConditional) {
                 this.stopConditionalMediation();
             }
+            // Aborted when the application cancels this attempt, e.g. because the sign-in page was left; see abortPendingCredentialRequest.
+            const cancelled = this.authAbortController.signal;
             const authenticatorCredential = await this.getCredential(isConditional);
 
             if (!authenticatorCredential || authenticatorCredential.type !== 'public-key') {
@@ -217,11 +219,19 @@ export class WebauthnService {
 
             // The answer to a sign-out that is still under way expires the cookie that this sign-in sets, so it has to arrive first.
             await this.loginService.logoutsSettled();
+            if (cancelled.aborted) {
+                // The attempt was cancelled while it waited, so the credential is not sent: the user went elsewhere, e.g. to the registration.
+                throw new PasskeyAbortError();
+            }
             await this.webauthnApiService.loginWithPasskey(credential);
             // The session of the account that signed in here begins now, whatever the client was doing with the session before it.
             this.loginService.signedIn();
             await this.accountService.identity(true);
         } catch (error) {
+            if (error instanceof PasskeyAbortError) {
+                // The application cancelled the attempt itself, so there is nothing to report.
+                throw error;
+            }
             if (isConditional && this.isConditionalMediationAbortError(error)) {
                 // Abort/cancel errors during conditional mediation are expected
                 // (e.g., user dismissed autofill, or we aborted to start a modal request).

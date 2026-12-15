@@ -92,7 +92,7 @@ describe('Saml2LoginComponent', () => {
 
             await component.loginSAML2();
 
-            expect(loginService.loginSAML2).toHaveBeenCalledWith(true);
+            expect(loginService.loginSAML2).toHaveBeenCalledWith(true, expect.any(AbortSignal));
             expect(broadcastSpy).toHaveBeenCalledWith({
                 name: 'authenticationSuccess',
                 content: 'Sending Authentication Success',
@@ -107,7 +107,7 @@ describe('Saml2LoginComponent', () => {
 
             await component.loginSAML2();
 
-            expect(loginService.loginSAML2).toHaveBeenCalledWith(false);
+            expect(loginService.loginSAML2).toHaveBeenCalledWith(false, expect.any(AbortSignal));
         });
 
         it('should set cookie on 401 error', async () => {

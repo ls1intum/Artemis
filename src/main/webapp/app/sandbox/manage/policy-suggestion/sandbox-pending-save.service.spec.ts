@@ -440,6 +440,16 @@ describe('SandboxPendingSaveService', () => {
 
         expect(() => service.settle(EXERCISE_ID)).not.toThrow();
         expect(service.open(EXERCISE_ID)).toBeUndefined();
+
+        // The storage could not remove the save, so it still holds it once it can be reached again; the settled save is not offered again.
+        vi.mocked(TestBed.inject(SessionStorageService).remove).mockRestore();
+        vi.mocked(TestBed.inject(SessionStorageService).retrieve).mockRestore();
+        expect(inStorage()).not.toBeNull();
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+        expect(inStorage()).toBeNull();
+        // A save that is kept afterwards is offered as usual.
+        service.keep(EXERCISE_ID, SAVE);
+        expect(service.open(EXERCISE_ID)).toEqual(expect.objectContaining({ change: SAVE.change, login: LOGIN }));
     });
 });
 

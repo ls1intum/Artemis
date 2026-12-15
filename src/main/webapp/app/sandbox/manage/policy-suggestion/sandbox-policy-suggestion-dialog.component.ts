@@ -17,7 +17,7 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { Subscription, timer } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { switchMap, timeout } from 'rxjs/operators';
 
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -43,6 +43,9 @@ export const POLL_INTERVAL = 2000;
 
 /** After this many requests in a row failed, the dialog stops asking how far the suggestion is and offers Retry. */
 const MAX_FAILED_POLLS = 3;
+
+/** How long the dialog waits for the answer to a question how far the suggestion is, after which it counts as failed, in milliseconds. */
+export const POLL_REQUEST_TIMEOUT = 15000;
 
 /** What the dialog shows, see {@link SandboxPolicySuggestionDialogComponent.view}. */
 type View = 'loading' | 'loadFailed' | 'intro' | 'running' | 'succeeded' | 'failed';
@@ -171,6 +174,8 @@ export class SandboxPolicySuggestionDialogComponent {
 
     /** The tests that need an access; a test without one keeps the policy it has and is not listed. */
     readonly testsWithAccesses = computed(() => (this.suggestion()?.tests ?? []).filter((test) => test.accesses?.length));
+    /** Whether a build ran tests, so that the number of blocked accesses says something; without one, the dialog says that there is nothing to count. */
+    readonly testsRan = computed(() => (this.suggestion()?.builds ?? []).some((build) => build.available && !build.buildFailed));
     /** How many accesses Ares blocked in the builds; of very many of them, a build lists only the first ones. */
     readonly blockedAccesses = computed(() =>
         (this.suggestion()?.builds ?? []).reduce((count, build) => count + Math.max(build.blockedAccesses ?? 0, build.violations?.length ?? 0), 0),
@@ -546,7 +551,8 @@ export class SandboxPolicySuggestionDialogComponent {
         const request = this.newSuggestionRequest();
         this.poll = timer(POLL_INTERVAL)
             .pipe(
-                switchMap(() => this.suggestionApi.getPolicySuggestion(this.exerciseId(), ownErrors())),
+                // A request that gets no answer would stop the questions, so it fails after a while and is asked again.
+                switchMap(() => this.suggestionApi.getPolicySuggestion(this.exerciseId(), ownErrors()).pipe(timeout(POLL_REQUEST_TIMEOUT))),
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({
@@ -635,7 +641,10 @@ function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined, 
     return error.status >= 400 && error.status < 500 && !passes;
 }
 
-/** Whether the server answered a request itself, so that it did not do what the request asked for. */
+/**
+ * Whether the server answered a request itself, so that it did not do what the request asked for. A gateway that reports a server it could not reach or
+ * that answered too late (502, 504) did not hear from the server, which may have done it.
+ */
 function answered(error: HttpErrorResponse): boolean {
-    return error.status >= 400 && error.status < 600;
+    return error.status >= 400 && error.status < 600 && error.status !== 502 && error.status !== 504;
 }

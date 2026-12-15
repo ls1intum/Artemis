@@ -191,7 +191,13 @@
                         <summary>
                             <fa-icon class="sp-chevron" [icon]="faChevronRight" />
                             <span class="sp-strong" [jhiTranslate]="prefix + 'builds.title'"></span>
-                            <span class="sp-mut text-xs">{{ countKey(prefix + 'builds.blocked', blockedAccesses()) | artemisTranslate: { count: blockedAccesses() } }}</span>
+                            @if (testsRan()) {
+                                <span class="sp-mut text-xs" data-testid="sandbox-suggestion-blocked-count">{{
+                                    countKey(prefix + 'builds.blocked', blockedAccesses()) | artemisTranslate: { count: blockedAccesses() }
+                                }}</span>
+                            } @else {
+                                <span class="sp-mut text-xs" data-testid="sandbox-suggestion-no-test-results" [jhiTranslate]="prefix + 'builds.noTestResults'"></span>
+                            }
                         </summary>
                         <ul class="sp-assignments text-sm">
                             @for (build of current.builds ?? []; track build.build) {

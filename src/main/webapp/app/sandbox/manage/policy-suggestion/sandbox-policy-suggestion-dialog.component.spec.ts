@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { NEVER, Observable, Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 import { AccountService } from 'app/core/auth/account.service';
@@ -17,7 +17,7 @@ import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicySuggestion } from 'app/openapi/model/sandbox-policy-suggestion';
 import { SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
 import { PENDING_SAVE_KEY } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
-import { POLL_INTERVAL, SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
+import { POLL_INTERVAL, POLL_REQUEST_TIMEOUT, SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
 import { LOOP_POLL_INTERVAL } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
 import { SandboxPolicySuggestionLoop } from 'app/openapi/model/sandbox-policy-suggestion-loop';
 
@@ -252,6 +252,8 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(options.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         expect(comp.view()).toBe('intro');
         expect(element('sandbox-suggestion-sends')?.textContent).toContain(`${PREFIX}.intro.sendsTitle`);
+        // The body says what is sent and that long parts are shortened, not only the heading.
+        expect(element('sandbox-suggestion-sends')?.textContent).toMatch(new RegExp(`${PREFIX.replaceAll('.', '\\.')}\\.intro\\.sends(?!Title)`));
         expect(element('sandbox-suggestion-sends-again')).toBeNull();
         expect(suggestionApi.startPolicySuggestion).not.toHaveBeenCalled();
 
@@ -267,17 +269,21 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
     it('says what another suggestion reads and sends, as the intro does, wherever one can be started', () => {
         // The instructor may never have seen the first dialog, because someone else made the suggestion that is shown.
-        const disclosure = [`${PREFIX}.sendsAgain`, `${PREFIX}.intro.readsTitle`, `${PREFIX}.intro.reads`, `${PREFIX}.intro.sends`];
+        // Each text on its own: a key that another one contains, like intro.reads in intro.readsTitle, must appear as itself.
+        const escaped = PREFIX.replaceAll('.', '\\.');
+        const disclosure = [`${escaped}\\.sendsAgain`, `${escaped}\\.intro\\.readsTitle`, `${escaped}\\.intro\\.reads(?!Title)`, `${escaped}\\.intro\\.sends(?!Title)`].map(
+            (pattern) => new RegExp(pattern),
+        );
         openWith(succeeded());
         for (const text of disclosure) {
-            expect(element('sandbox-suggestion-sends-again')?.textContent).toContain(text);
+            expect(element('sandbox-suggestion-sends-again')?.textContent).toMatch(text);
         }
 
         comp.visible.set(false);
         fixture.detectChanges();
         openWith({ state: 'FAILED', failure: 'MODEL_FAILED' });
         for (const text of disclosure) {
-            expect(element('sandbox-suggestion-sends-again')?.textContent).toContain(text);
+            expect(element('sandbox-suggestion-sends-again')?.textContent).toMatch(text);
         }
     });
 
@@ -1429,6 +1435,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
     });
 
     it('counts every access Ares blocked in a build, also those the build does not list', () => {
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
         openWith(
             succeeded({
                 builds: [
@@ -1448,6 +1455,58 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
         expect(comp.blockedAccesses()).toBe(121);
         expect(element('sandbox-suggestion-builds')?.textContent).toContain(`${PREFIX}.builds.blocked.other`);
+        // The summary shows the total, not the number of listed accesses.
+        expect(instant).toHaveBeenCalledWith(`${PREFIX}.builds.blocked.other`, { count: 121 });
+        expect(element('sandbox-suggestion-no-test-results')).toBeNull();
+    });
+
+    it('says that there are no test results to count instead of counting none', () => {
+        openWith(
+            succeeded({
+                builds: [
+                    { build: 'TEMPLATE', available: false },
+                    { build: 'SOLUTION', available: true, buildFailed: true, commitHash: HASH },
+                ],
+            }),
+        );
+
+        expect(element('sandbox-suggestion-blocked-count')).toBeNull();
+        expect(element('sandbox-suggestion-no-test-results')?.textContent).toContain(`${PREFIX}.builds.noTestResults`);
+    });
+
+    it('counts no blocked access of builds that ran their tests', () => {
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+        openWith(succeeded({ builds: [{ build: 'SOLUTION', available: true, testCases: 3, failedTestCases: 0, commitHash: HASH }] }));
+
+        expect(element('sandbox-suggestion-blocked-count')?.textContent).toContain(`${PREFIX}.builds.blocked.other`);
+        expect(instant).toHaveBeenCalledWith(`${PREFIX}.builds.blocked.other`, { count: 0 });
+    });
+
+    it.each([502, 504])('reads the suggestion instead of reporting a failure when a gateway answers a start with %s', (status) => {
+        suggestionApi.startPolicySuggestion.mockReturnValue(refused(status));
+        open();
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(running('ASKING_MODEL')));
+
+        button('sandbox-suggestion-start').click();
+        fixture.detectChanges();
+
+        expect(comp.failure()).toBeUndefined();
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+        expect(comp.view()).toBe('running');
+    });
+
+    it('asks again when a question how far the suggestion is gets no answer', () => {
+        openWith(running('COLLECTING'));
+        suggestionApi.getPolicySuggestion.mockReturnValue(NEVER);
+
+        vi.advanceTimersByTime(POLL_INTERVAL + POLL_REQUEST_TIMEOUT);
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
+        vi.advanceTimersByTime(POLL_INTERVAL);
+        fixture.detectChanges();
+
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(3);
+        expect(comp.view()).toBe('succeeded');
     });
     describe('automatic application', () => {
         const runningLoop = (extra: Partial<SandboxPolicySuggestionLoop> = {}): SandboxPolicySuggestionLoop => ({

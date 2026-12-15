@@ -60,6 +60,11 @@ export class SandboxPendingSaveService {
 
     /** The saves kept since the page was loaded, by the id of their exercise. They outlast the session storage, which is emptied when a session ends. */
     private readonly kept = new Map<number, KeptSave>();
+    /**
+     * The saves that were settled while the session storage could not remove them, by the id of their exercise. The storage may still hold them once it
+     * can be read again, and a settled save must not be offered again.
+     */
+    private readonly settledButStored = new Map<number, KeptSave>();
     /** The sign-out of the client that the service dealt with last. */
     private signOutDealtWith?: object;
 
@@ -128,8 +133,13 @@ export class SandboxPendingSaveService {
 
     /** Forgets the save of an exercise, because the server gave its verdict. */
     settle(exerciseId: number): void {
+        const settled = this.kept.get(exerciseId) ?? this.read(exerciseId);
         this.kept.delete(exerciseId);
-        this.remove(PENDING_SAVE_KEY + exerciseId);
+        if (this.remove(PENDING_SAVE_KEY + exerciseId)) {
+            this.settledButStored.delete(exerciseId);
+        } else if (settled) {
+            this.settledButStored.set(exerciseId, settled);
+        }
     }
 
     /**
@@ -210,26 +220,41 @@ export class SandboxPendingSaveService {
         return keys;
     }
 
-    private remove(key: string): void {
+    /** @returns whether the session storage no longer holds the key */
+    private remove(key: string): boolean {
         try {
             this.sessionStorageService.remove(key);
+            return true;
         } catch {
-            // Without the session storage there is nothing to remove.
+            // Without the session storage nothing can be removed now; a settled save is remembered, see settledButStored.
+            return false;
         }
     }
 
     /** @returns the save the session storage holds for an exercise; undefined if it holds none or something else */
     private read(exerciseId: number): KeptSave | undefined {
+        let save: KeptSave | undefined;
         try {
             const stored = this.sessionStorageService.retrieve<Partial<KeptSave>>(PENDING_SAVE_KEY + exerciseId);
-            return stored?.change && stored.login ? { change: stored.change, startedAt: stored.startedAt, saved: stored.saved === true, login: stored.login } : undefined;
+            save = stored?.change && stored.login ? { change: stored.change, startedAt: stored.startedAt, saved: stored.saved === true, login: stored.login } : undefined;
         } catch {
             return undefined;
         }
+        const settled = this.settledButStored.get(exerciseId);
+        if (save && settled && isSameRequest(save, settled)) {
+            // The save was settled while the storage could not remove it; it is removed now instead of being offered again.
+            if (this.remove(PENDING_SAVE_KEY + exerciseId)) {
+                this.settledButStored.delete(exerciseId);
+            }
+            return undefined;
+        }
+        return save;
     }
 
     /** @returns whether the session storage holds the request of the save afterwards: the same change of the same suggestion, sent by the same account */
     private write(exerciseId: number, save: KeptSave): boolean {
+        // The save written now is open, even if it is the same request as one that was settled before.
+        this.settledButStored.delete(exerciseId);
         try {
             this.sessionStorageService.store(PENDING_SAVE_KEY + exerciseId, save);
         } catch {
@@ -237,6 +262,11 @@ export class SandboxPendingSaveService {
         }
         // A browser may also ignore what is written without an error.
         const stored = this.read(exerciseId);
-        return !!stored && stored.login === save.login && stored.startedAt === save.startedAt && JSON.stringify(stored.change) === JSON.stringify(save.change);
+        return !!stored && isSameRequest(stored, save);
     }
+}
+
+/** Whether two saves are the same request: the same change of the same suggestion, sent by the same account. */
+function isSameRequest(save: KeptSave, other: KeptSave): boolean {
+    return save.login === other.login && save.startedAt === other.startedAt && JSON.stringify(save.change) === JSON.stringify(other.change);
 }
