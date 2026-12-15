@@ -191,8 +191,8 @@ final class BuildFileSyntax {
 
     private static final Pattern MAVEN_PROFILES_END = Pattern.compile("</profiles\\s*+>");
 
-    /** A double quote written as an entity in the XML of a POM, which Maven reads as the quote itself. */
-    private static final Pattern XML_QUOTE = Pattern.compile("&quot;|&#34;|&#x22;");
+    /** A character written as a reference in the XML of a POM, e.g. {@code &quot;} or {@code &#32;}, which Maven reads as the character itself. */
+    private static final Pattern XML_REFERENCE = Pattern.compile("&(?:#([0-9]{1,7})|#[xX]([0-9A-Fa-f]{1,6})|(quot|apos|lt|gt|amp));");
 
     /**
      * Which build files of a tests repository declare a dependency on the Ares 1 library.
@@ -244,13 +244,14 @@ final class BuildFileSyntax {
 
     /**
      * The arguments Surefire passes to the test JVM for an {@code argLine}: it splits the text at whitespace outside double or single quotes and removes the
-     * quotes, so {@code "-Dexample=some value"} is one argument. Quotes written as entities, e.g. {@code &quot;}, count as quotes.
+     * quotes, so {@code "-Dexample=some value"} is one argument. Characters written as references, e.g. a quote as {@code &quot;} or a space as
+     * {@code &#32;}, count as the characters themselves.
      *
      * @param argLine the text of the {@code argLine}
      * @return its arguments, in order
      */
     static List<String> argLineArguments(String argLine) {
-        String text = XML_QUOTE.matcher(argLine).replaceAll("\"").replace("&apos;", "'");
+        String text = decodeXmlReferences(argLine);
         List<String> arguments = new ArrayList<>();
         StringBuilder argument = new StringBuilder();
         char quote = 0;
@@ -285,6 +286,31 @@ final class BuildFileSyntax {
             arguments.add(argument.toString());
         }
         return arguments;
+    }
+
+    /**
+     * @param xmlText text of a POM as written in its XML
+     * @return the text as Maven reads it, with each character reference and predefined entity replaced by its character; a reference to no valid character
+     *         stays as written
+     */
+    static String decodeXmlReferences(String xmlText) {
+        return XML_REFERENCE.matcher(xmlText).replaceAll(reference -> {
+            String character;
+            if (reference.group(3) != null) {
+                character = switch (reference.group(3)) {
+                    case "quot" -> "\"";
+                    case "apos" -> "'";
+                    case "lt" -> "<";
+                    case "gt" -> ">";
+                    default -> "&";
+                };
+            }
+            else {
+                int codePoint = reference.group(1) != null ? Integer.parseInt(reference.group(1)) : Integer.parseInt(reference.group(2), 16);
+                character = Character.isValidCodePoint(codePoint) ? Character.toString(codePoint) : reference.group();
+            }
+            return Matcher.quoteReplacement(character);
+        });
     }
 
     /**

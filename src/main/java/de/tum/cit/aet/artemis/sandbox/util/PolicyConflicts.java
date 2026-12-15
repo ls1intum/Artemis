@@ -4,7 +4,9 @@ import static de.tum.cit.aet.artemis.sandbox.util.PolicyChangeRules.ENTITY_NAME;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -96,13 +98,14 @@ public final class PolicyConflicts {
     }
 
     /**
-     * Refuses a change that assigns some test cases of a class assigned as a whole if the class got test cases since the editor loaded the policies. They use
-     * the policy of the class, and splitting the class would release them although the editor never showed them. A test added to a class that stays assigned
-     * as a whole, or that is released as a whole, keeps following the class and does not conflict.
+     * Refuses a change that assigns test cases of a class one by one if the class got test cases since the editor loaded the policies, also ones that replace
+     * a loaded test under the same name. In a class assigned as a whole, they use the policy of the class, and splitting the class would release them; in a
+     * class already assigned case by case, the change would assign or release a test the editor never showed. A test added to a class that stays assigned as
+     * a whole, or that is released as a whole, keeps following the class and does not conflict, and neither does a changed body.
      */
     static void requireKnownTestCasesOfSplitClasses(Repository repository, String baseCommitHash, Map<String, PolicyAssignments.TestClass> testClasses,
-            Map<String, String> requested) throws IOException {
-        List<PolicyAssignments.TestClass> split = splitClasses(testClasses, requested);
+            Map<String, String> requested, Collection<PolicyAssignments.TestClass> reassigned) throws IOException {
+        List<PolicyAssignments.TestClass> split = splitClasses(testClasses, requested, reassigned);
         ObjectId head = repository.resolve(Constants.HEAD);
         if (split.isEmpty() || (head != null && head.name().equals(baseCommitHash))) {
             return;
@@ -126,14 +129,24 @@ public final class PolicyConflicts {
     }
 
     /**
-     * @param requested the requested assignments by their entry, e.g. {@code pkg.T#runs}
-     * @return the classes assigned as a whole of which the change assigns test cases one by one
+     * @param requested  the requested assignments by their entry, e.g. {@code pkg.T#runs}
+     * @param reassigned the classes whose annotations the change rewrites
+     * @return the classes whose test cases the change assigns or releases one by one: those it assigns case by case, and the rewritten ones that are
+     *         assigned case by case now
      */
-    private static List<PolicyAssignments.TestClass> splitClasses(Map<String, PolicyAssignments.TestClass> testClasses, Map<String, String> requested) {
-        Set<String> assignedCaseByCase = requested.keySet().stream().filter(entry -> entry.indexOf(PolicyAssignments.METHOD_SEPARATOR) >= 0).map(PolicyAssignments::testClassOf)
-                .collect(Collectors.toSet());
-        return testClasses.values().stream()
-                .filter(testClass -> testClass.entries().containsKey(testClass.qualifiedName()) && assignedCaseByCase.contains(testClass.qualifiedName())).toList();
+    private static List<PolicyAssignments.TestClass> splitClasses(Map<String, PolicyAssignments.TestClass> testClasses, Map<String, String> requested,
+            Collection<PolicyAssignments.TestClass> reassigned) {
+        Set<String> caseByCase = requested.keySet().stream().filter(PolicyConflicts::isTestCaseEntry).map(PolicyAssignments::testClassOf)
+                .collect(Collectors.toCollection(HashSet::new));
+        // The reassigned classes hold the entries after the change; whether a class is assigned case by case now tells its state before it.
+        reassigned.stream().map(testClass -> testClasses.get(testClass.qualifiedName()))
+                .filter(testClass -> testClass != null && testClass.entries().keySet().stream().anyMatch(PolicyConflicts::isTestCaseEntry))
+                .forEach(testClass -> caseByCase.add(testClass.qualifiedName()));
+        return testClasses.values().stream().filter(testClass -> caseByCase.contains(testClass.qualifiedName())).toList();
+    }
+
+    private static boolean isTestCaseEntry(String entry) {
+        return entry.indexOf(PolicyAssignments.METHOD_SEPARATOR) >= 0;
     }
 
     /**
@@ -173,8 +186,9 @@ public final class PolicyConflicts {
         Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
         Map<String, PolicyAssignments.TestClass> testClasses = PolicyAssignments.read(javaSources);
         Map<String, Annotations> annotations = new HashMap<>();
+        Set<String> shadowingTypes = TestRepositoryFiles.shadowingTypes(javaSources);
         for (PolicyAssignments.TestClass testClass : testClasses.values()) {
-            Map<String, Map<String, String>> arguments = otherArguments(testClass.sourcePath(), javaSources.get(testClass.sourcePath()));
+            Map<String, Map<String, String>> arguments = otherArguments(testClass.sourcePath(), javaSources.get(testClass.sourcePath()), shadowingTypes);
             Annotations classAnnotations = new Annotations(testClass.active(), testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.defaultMethods(),
                     testClass.switchedOff(), arguments);
             annotations.put(testClass.qualifiedName(), classAnnotations);
@@ -186,9 +200,9 @@ public final class PolicyConflicts {
      * @return the arguments of the {@code @Policy} annotations of the test class in the file other than its policy file and switch, e.g. {@code withinPath},
      *         by the test method they are on and the empty string for the class
      */
-    private static Map<String, Map<String, String>> otherArguments(String path, String source) {
+    private static Map<String, Map<String, String>> otherArguments(String path, String source, Set<String> shadowingTypes) {
         Map<String, Map<String, String>> arguments = new HashMap<>();
-        AresTestSources.relevantType(AresTestSources.analyze(path, source)).ifPresent(type -> {
+        AresTestSources.relevantType(AresTestSources.analyze(path, source, shadowingTypes)).ifPresent(type -> {
             type.policies().forEach(annotation -> arguments.put("", AresPolicyAnnotations.otherArguments(annotation)));
             type.methodPolicies().forEach((method, annotation) -> arguments.put(method, AresPolicyAnnotations.otherArguments(annotation)));
         });

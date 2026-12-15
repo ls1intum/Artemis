@@ -69,8 +69,14 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
     /** A class that extends another one, e.g. {@code class SlowTest extends Test}; groups 1 and 2 are the class and the one it extends. */
     private static final Pattern SUBCLASS = Pattern.compile("(?<![\\w$])class\\s++([A-Za-z_$][\\w$]*+)(?:\\s*+<[^<>{]*+>)?\\s++extends\\s++([A-Za-z_$][\\w$.]*+)");
 
-    /** The name of a task as a literal, e.g. {@code 'structuralTests'}; a name with an interpolation cannot be told. */
-    private static final Pattern NAME_LITERAL = Pattern.compile("(['\"])([A-Za-z_$][\\w$]*+)\\1");
+    /**
+     * The name of a task in a string literal, which may contain characters that a Groovy name cannot, e.g. {@code integration-test}; a name with an
+     * interpolation cannot be told.
+     */
+    private static final String QUOTED_NAME = "[\\w][\\w.\\-]*+";
+
+    /** The name of a task as a literal, e.g. {@code 'structuralTests'} or {@code 'integration-test'}; group 2 is the name. */
+    private static final Pattern NAME_LITERAL = Pattern.compile("(['\"])(" + QUOTED_NAME + ")\\1");
 
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_$][\\w$]*+");
 
@@ -82,7 +88,7 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
      * with its type, followed by {@code configure} or {@code get()}; group 1 or 3 is the name.
      */
     private static final Pattern TASK_REFERENCE = Pattern.compile(
-            "(?:project\\.)?tasks\\.(?:([A-Za-z_$][\\w$]*+)|(?:named|getByName)\\((['\"])([A-Za-z_$][\\w$]*+)\\2(?:,[A-Za-z_$][\\w$.]*+)?\\)(?:\\.configure|\\.get\\(\\))?)");
+            "(?:project\\.)?tasks\\.(?:([A-Za-z_$][\\w$]*+)|(?:named|getByName)\\((['\"])(" + QUOTED_NAME + ")\\2(?:,[A-Za-z_$][\\w$.]*+)?\\)(?:\\.configure|\\.get\\(\\))?)");
 
     /** The code before the brace of a method declaration, e.g. {@code def configureAgent()} or {@code void configure(Test task)}; group 1 is the method. */
     private static final Pattern METHOD_DECLARATION = Pattern.compile("(?<![\\w$.])[A-Za-z_$][\\w$<>\\[\\],?]*+\\s++([A-Za-z_$][\\w$]*+)\\s*+\\([^()]*+\\)\\s*+$");
@@ -245,7 +251,8 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
         if (compact.startsWith("tasks.") || compact.startsWith("project.tasks.")) {
             return Optional.of(Scope.UNKNOWN);
         }
-        return names.contains(compact) ? Optional.of(new Scope(Reach.ONE_TEST_TASK, compact)) : Optional.empty();
+        // Only a task whose name is a Groovy name can stand for itself, e.g. test { ... }; integration-test { ... } is a subtraction.
+        return IDENTIFIER.matcher(compact).matches() && names.contains(compact) ? Optional.of(new Scope(Reach.ONE_TEST_TASK, compact)) : Optional.empty();
     }
 
     /** The test task the block of a registration configures, e.g. of {@code tasks.register('structuralTests', Test)}; empty if the opener registers none. */
@@ -275,7 +282,7 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
     private Scope receiverScope(String receiver) {
         Matcher reference = TASK_REFERENCE.matcher(receiver);
         if (!reference.matches()) {
-            if (names.contains(receiver)) {
+            if (IDENTIFIER.matcher(receiver).matches() && names.contains(receiver)) {
                 return new Scope(Reach.ONE_TEST_TASK, receiver);
             }
             return FORK_OPTIONS.contains(receiver.substring(receiver.lastIndexOf('.') + 1)) ? Scope.NONE : Scope.UNKNOWN;
