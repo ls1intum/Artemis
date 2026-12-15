@@ -61,7 +61,7 @@
                                                 <span
                                                     class="block"
                                                     jhiTranslate="artemisApp.sandbox.desc.missingTestClasses"
-                                                    [translateValues]="{ classes: missingTestClasses().join(', ') }"
+                                                    [translateValues]="{ classes: missingTestClassesText() }"
                                                     data-testid="sandbox-missing-test-classes"
                                                 ></span>
                                                 <button
@@ -159,7 +159,7 @@
                                 optionLabel="label"
                                 optionValue="version"
                                 optionDisabled="incompatible"
-                                [ngModel]="state().frameworkVersion"
+                                [ngModel]="selectedVersion()"
                                 [ngModelOptions]="{ standalone: true }"
                                 [disabled]="isVersionSelectDisabled()"
                                 (selectionChange)="onFrameworkVersionChanged($event)"
@@ -181,7 +181,7 @@
                                 @for (compatibility of incompatibleVersions(); track compatibility.version) {
                                     <li
                                         jhiTranslate="artemisApp.sandbox.versionIncompatible"
-                                        [translateValues]="{ version: compatibility.version, details: (compatibility.incompatibilities ?? []).join('; ') }"
+                                        [translateValues]="{ version: compatibility.version, details: compatibility.details }"
                                     ></li>
                                 }
                             </ul>

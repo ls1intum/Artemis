@@ -6,7 +6,7 @@
             "activateLabel": "Security Framework aktivieren",
             "subtitle": "Sicherheitsframework für Programmieraufgaben",
             "frameworkVersion": "Framework-Version",
-            "frameworkVersionHelp": "Das Ares-Release, mit dem die Tests laufen, festgelegt in der Build-Datei des Test-Repositorys. Neuere Releases unterstützen mehr Richtlinien-Einstellungen und beheben Probleme der Sandbox, daher verwenden neue Aufgaben das neueste. Wähle ein älteres Release nur, wenn sich die Aufgabe genau wie damit verhalten muss.",
+            "frameworkVersionHelp": "Das Ares-Release, mit dem die Tests laufen, festgelegt in der Build-Datei des Test-Repositorys. Neuere Releases unterstützen mehr Richtlinien-Einstellungen und beheben Probleme der Sandbox. Eine neue Aufgabe beginnt mit dem Release, das ihre Vorlage festlegt; es kann älter sein als das neueste hier angebotene. Wähle ein älteres Release nur, wenn sich die Aufgabe genau wie damit verhalten muss.",
             "status": {
                 "loading": "Wird geladen",
                 "inactive": "Inaktiv",
