@@ -434,7 +434,8 @@ the rounds so far, also to other instructors of the exercise. While it runs, nob
 suggestion for the exercise. **Stop** ends it before its next step: a suggestion that is under way still finishes,
 but nothing more is saved, and the changes saved so far stay in the tests repository. If the server restarts, the
 application stops reporting and the dialog shows it as interrupted after 10 minutes. Artemis keeps the last
-application of an exercise for six hours.
+application of an exercise for 16 hours after its start, longer than an application can run. The server runs only a
+few applications at a time; if all of them are busy, Artemis refuses the start and you can try again later.
 
 ## Edit the Policy by Hand
 
