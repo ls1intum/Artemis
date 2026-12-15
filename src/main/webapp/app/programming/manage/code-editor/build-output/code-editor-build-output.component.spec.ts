@@ -222,6 +222,22 @@ describe('CodeEditorBuildOutputComponent', () => {
         expect(getBuildLogsStub).toHaveBeenCalledTimes(1);
     });
 
+    it('loads the logs of an earlier result that is picked, and keeps them while newer results and builds arrive', () => {
+        const participation = { id: 1, submissions: [{ id: 1, buildFailed: true, results: [{ id: 5, feedbacks: [] }] }] } as unknown as Participation;
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(of({ id: 9, successful: false } as Result));
+        getBuildLogsStub.mockReturnValue(of(buildLogs));
+
+        fixture.componentRef.setInput('fixedResultId', 5);
+        fixture.componentRef.setInput('participation', participation);
+        fixture.detectChanges();
+
+        expect(getBuildLogsStub).toHaveBeenCalledExactlyOnceWith(5);
+        expect(comp.result()?.id).toBe(5);
+        expect(comp.rawBuildLogs()).toStrictEqual(BuildLogEntryArray.fromBuildLogs(buildLogs));
+        expect(subscribeForLatestResultOfParticipationStub).not.toHaveBeenCalled();
+        expect(TestBed.inject(CodeEditorSubmissionService).getBuildingState).not.toHaveBeenCalled();
+    });
+
     describe('same-result compilation state updates', () => {
         function participationWithState(buildFailed: boolean | undefined): ProgrammingExerciseStudentParticipation {
             const result = new Result();
@@ -668,7 +684,7 @@ describe('CodeEditorBuildOutputComponent', () => {
         fixture.detectChanges();
 
         expect(getBuildLogsStub).toHaveBeenCalledTimes(1);
-        expect(getBuildLogsStub).toHaveBeenCalledWith();
+        expect(getBuildLogsStub).toHaveBeenCalledWith(undefined);
         expect(getFeedbackDetailsForResultStub).not.toHaveBeenCalled();
         expect(comp.rawBuildLogs()).toStrictEqual(BuildLogEntryArray.fromBuildLogs(buildLogs));
         const extractedErrors = comp.rawBuildLogs().extractErrors(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN);
@@ -714,7 +730,7 @@ describe('CodeEditorBuildOutputComponent', () => {
         fixture.detectChanges();
 
         expect(getBuildLogsStub).toHaveBeenCalledTimes(1);
-        expect(getBuildLogsStub).toHaveBeenCalledWith();
+        expect(getBuildLogsStub).toHaveBeenCalledWith(undefined);
         expect(getFeedbackDetailsForResultStub).not.toHaveBeenCalled();
         expect(comp.rawBuildLogs()).toStrictEqual(BuildLogEntryArray.fromBuildLogs(buildLogs));
         const extractedErrors = comp.rawBuildLogs().extractErrors(ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN);

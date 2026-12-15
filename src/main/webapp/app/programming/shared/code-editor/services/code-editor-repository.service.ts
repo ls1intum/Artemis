@@ -123,10 +123,11 @@ export class CodeEditorBuildLogService extends DomainDependentEndpointService {
         super();
     }
 
-    getBuildLogs = () => {
+    /** @param resultId the result whose logs to load; without it, those of the latest submission */
+    getBuildLogs = (resultId?: number) => {
         const [domainType, domainValue] = this.domain;
         if (domainType === DomainType.PARTICIPATION) {
-            return this.buildLogService.getBuildLogs(domainValue.id!);
+            return this.buildLogService.getBuildLogs(domainValue.id!, resultId);
         }
         return of([]);
     };

@@ -136,6 +136,8 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
      * assessment; leave it unset to show the repository as it currently is, e.g. in the online editor.
      */
     commitId = input<string | undefined>(undefined);
+    /** The earlier result the editor shows, which the build output then keeps to. */
+    readonly fixedResultId = input<number>();
     highlightFileChanges = input<boolean>(false);
     allowHiddenFiles = input<boolean>(false);
     /**

@@ -45,6 +45,9 @@ export class CodeEditorBuildOutputComponent implements OnInit, OnDestroy {
     /** Whether it shows its collapsible header. Off in a tab of the assessment's feedback panel, which names it already. */
     readonly showHeader = input(true);
 
+    /** The earlier result the editor shows: its logs stay, whatever is built or arrives meanwhile. Without it, the output follows the latest result. */
+    readonly fixedResultId = input<number>();
+
     onAnnotations = output<Array<Annotation>>();
     onToggleCollapse = output<{ event: MouseEvent; horizontal: boolean }>();
     onError = output<string>();
@@ -94,7 +97,9 @@ export class CodeEditorBuildOutputComponent implements OnInit, OnDestroy {
             this.resultFetchKey();
             untracked(() => {
                 const participation = this.participation();
-                this.setupResultWebsocket();
+                if (this.fixedResultId() === undefined) {
+                    this.setupResultWebsocket();
+                }
 
                 // If the participation has results, fetch the result details to decide if the build log should be shown
                 if (getAllResultsOfAllSubmissions(participation.submissions).length) {
@@ -131,7 +136,9 @@ export class CodeEditorBuildOutputComponent implements OnInit, OnDestroy {
     }
 
     ngOnInit(): void {
-        this.setupSubmissionWebsocket();
+        if (this.fixedResultId() === undefined) {
+            this.setupSubmissionWebsocket();
+        }
     }
 
     /**
@@ -241,7 +248,7 @@ export class CodeEditorBuildOutputComponent implements OnInit, OnDestroy {
      * @desc Gets the buildlogs for the current participation
      */
     getBuildLogs() {
-        return this.buildLogService.getBuildLogs();
+        return this.buildLogService.getBuildLogs(this.fixedResultId());
     }
 
     /**

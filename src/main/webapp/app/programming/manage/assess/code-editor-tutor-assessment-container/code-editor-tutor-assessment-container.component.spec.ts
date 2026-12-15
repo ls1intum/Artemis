@@ -1,3 +1,4 @@
+import { AssessmentNoteComponent } from 'app/assessment/manage/assessment-note/assessment-note.component';
 import { AssessmentNote } from 'app/assessment/shared/entities/assessment-note.model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -1781,17 +1782,28 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         expect(comp.hasTutorNote()).toBe(true);
     });
 
+    async function renderAssessmentWithRouteParams(params: Record<string, string | number>) {
+        TestBed.inject(ActivatedRoute).params = of(params);
+        vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of(templateFileSessionReturn));
+        vi.spyOn(repositoryFileService, 'getFile').mockReturnValue(new BehaviorSubject({ fileContent: '' }));
+        fixture.detectChanges();
+        await flushMicrotasks();
+        fixture.changeDetectorRef.detectChanges();
+    }
+
+    it('should not let a tutor who lost the lock edit the private note', async () => {
+        await renderAssessmentWithRouteParams({ courseId: 5, exerciseId: 1, submissionId: 123 });
+        const note = () => fixture.debugElement.query(By.directive(AssessmentNoteComponent)).componentInstance as AssessmentNoteComponent;
+        expect(note().readOnly()).toBe(false);
+
+        comp.lockLost.set(true);
+        fixture.changeDetectorRef.detectChanges();
+
+        expect(note().readOnly()).toBe(true);
+    });
+
     describe('commit history link', () => {
         const commitHistoryButton = () => fixture.debugElement.query(By.css('[data-testid="open-commit-history-button"]'));
-
-        async function renderAssessmentWithRouteParams(params: Record<string, string | number>) {
-            TestBed.inject(ActivatedRoute).params = of(params);
-            vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of(templateFileSessionReturn));
-            vi.spyOn(repositoryFileService, 'getFile').mockReturnValue(new BehaviorSubject({ fileContent: '' }));
-            fixture.detectChanges();
-            await flushMicrotasks();
-            fixture.changeDetectorRef.detectChanges();
-        }
 
         /** A course programming exercise, assessed manually and due in the given number of days, which is what decides whether participants are anonymous. */
         const useProgrammingExerciseDueIn = (days: number, isAtLeastEditor: boolean) => {

@@ -24,6 +24,7 @@
             [isProblemStatementVisible]="false"
             [editable]="!repositoryIsLocked() && viewedResultId() === undefined"
             [commitId]="viewedCommitHash()"
+            [fixedResultId]="viewedResultId()"
             [participation]="participation()"
             [showEditorInstructions]="!lightweight() && showEditorInstructions"
             [isTutorAssessment]="hasTutorAssessment()"
@@ -71,6 +72,7 @@
                   [showBadge]="true"
                   [participation]="participation()"
                   [personalParticipation]="!fullPage()"
+                  [fixedResult]="viewedResultId() !== undefined"
                   (onParticipationChange)="receivedNewResult()"
                   [showProgressBar]="true"
                   [showProgressBarBorder]="true"
@@ -97,6 +99,7 @@
                 [exercise]="exercise()"
                 [participation]="participation()"
                 [personalParticipation]="!fullPage()"
+                [fixedResult]="viewedResultId() !== undefined"
                 class="instructions-wrapper__content editor-panel-body p-0!"
             />
             <!-- Shown as a tab beside the build output -->

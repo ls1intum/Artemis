@@ -163,6 +163,18 @@ describe('UpdatingResultComponent', () => {
         expect(comp.result()!.id).toBe(newGradedResult.id);
     });
 
+    it('should keep an earlier result that is picked, without listening for newer results or builds', () => {
+        fixture.componentRef.setInput('exercise', { id: 20, type: ExerciseType.PROGRAMMING } as Exercise);
+        fixture.componentRef.setInput('fixedResult', true);
+        cleanInitializeUngraded({ id: 1, submissions: [{ results: [gradedResult1] }] } as StudentParticipation);
+
+        subscribeForLatestResultOfParticipationSubject.next(newGradedResult);
+
+        expect(comp.result()?.id).toBe(gradedResult1.id);
+        expect(subscribeForLatestResultOfParticipationStub).not.toHaveBeenCalled();
+        expect(getLatestPendingSubmissionStub).not.toHaveBeenCalled();
+    });
+
     it('should tear down active subscriptions when the participation becomes undefined', () => {
         cleanInitializeGraded();
         expect(comp.resultSubscription).toBeDefined();

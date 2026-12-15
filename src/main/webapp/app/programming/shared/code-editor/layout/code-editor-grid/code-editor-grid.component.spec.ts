@@ -6,6 +6,7 @@ import { InteractableEvent } from 'app/programming/manage/code-editor/file-brows
 import { CollapsableCodeEditorElement } from 'app/programming/manage/code-editor/container/code-editor-container.component';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { FeedbackSplitComponent } from 'app/exercise/feedback-bottom-panel/feedback-split.component';
 import { ResizeType } from 'app/programming/shared/code-editor/model/code-editor.model';
 
 const fileBrowserWindowName = 'FileBrowser';
@@ -187,6 +188,8 @@ describe('CodeEditorGridComponent', () => {
             expect(outerPanels[0].contains(bottom)).toBe(true);
             expect(outerPanels[0].contains(inner().nativeElement)).toBe(true);
             expect(outerPanels[1].contains(bottom)).toBe(false);
+            // The page has a fixed height on narrow screens too, so stacked panels would be cut off
+            expect(fixture.debugElement.query(By.directive(FeedbackSplitComponent)).componentInstance.stackOnNarrowScreens()).toBe(false);
         });
 
         it('shrinks a collapsed file browser to its rail', () => {

@@ -174,7 +174,13 @@
                     </tumaet-ui-tab-list>
                 </tumaet-ui-tabs>
                 <div class="code-editor-bottom-panel__build-output" [hidden]="bottomPanelTab() !== 'buildOutput'">
-                    <jhi-code-editor-build-output [participation]="participation()" [showHeader]="false" (onAnnotations)="onAnnotations($event)" (onError)="onError($event)" />
+                    <jhi-code-editor-build-output
+                        [participation]="participation()"
+                        [fixedResultId]="fixedResultId()"
+                        [showHeader]="false"
+                        (onAnnotations)="onAnnotations($event)"
+                        (onError)="onError($event)"
+                    />
                 </div>
                 <div [hidden]="bottomPanelTab() !== 'feedback'">
                     <ng-content select="[editorBottomFeedback]" />
@@ -183,6 +189,7 @@
         } @else if (buildable()) {
             <jhi-code-editor-build-output
                 [participation]="participation()"
+                [fixedResultId]="fixedResultId()"
                 [secondaryHeader]="!showNavbar()"
                 [collapsed]="grid.buildOutputIsCollapsed()"
                 (onAnnotations)="onAnnotations($event)"

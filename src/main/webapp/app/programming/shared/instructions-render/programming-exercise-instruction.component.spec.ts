@@ -253,6 +253,18 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         }
     });
 
+    it('should not listen for newer results while an earlier result is picked', () => {
+        const picked = { id: 1, feedbacks: [] } as unknown as Result;
+        fixture.componentRef.setInput('fixedResult', true);
+        fixture.componentRef.setInput('personalParticipation', true);
+        fixture.componentRef.setInput('exercise', { id: 3, problemStatement: 'Task' } as ProgrammingExercise);
+        fixture.componentRef.setInput('participation', { id: 2, submissions: [{ results: [picked] }] } as Participation);
+        fixture.detectChanges();
+
+        expect(comp.latestResult?.id).toBe(1);
+        expect(subscribeForLatestResultOfParticipationStub).not.toHaveBeenCalled();
+    });
+
     it('should not load the test cases of an exercise that is not saved yet', () => {
         const getTestCasesSpy = vi.spyOn(programmingExerciseGradingService, 'getTestCases');
         subscribeForLatestResultOfParticipationStub.mockReturnValue(of());
