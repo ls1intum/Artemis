@@ -1,5 +1,11 @@
 {
     "error": {
+        "titleInvalid": "The title is invalid. Use only letters, digits, spaces, hyphens and underscores.",
+        "titlePatternInvalid": "The title contains characters that are not allowed.",
+        "titleLengthInvalid": "The title is not set or is too short.",
+        "checkoutDirectoriesInvalid": "The checkout directory of a repository contains characters that are not allowed.",
+        "lifetimeTooLong": "The token is valid for longer than allowed. Choose a shorter lifetime.",
+        "tooManyTokens": "You reached the maximum number of tokens. Revoke a token you no longer use first.",
         "invalidKeyFormat": "Failed to save SSH key. Make sure the key is in a valid and supported format.",
         "keyNotAccepted": "Failed to save SSH key. The provided key cannot be added. Check that you have not added it before, or use a different key.",
         "keyLabelTooLong": "Failed to save SSH key. The key label is limited to 50 characters.",
@@ -305,10 +311,6 @@
             "competencyMissing": "The competency link must reference a competency.",
             "courseMissing": "The competency referenced by this link is not associated with a course."
         },
-        "Exercise": {
-            "titleLengthInvalid": "The title is not set or is too short.",
-            "titlePatternInvalid": "The title is invalid."
-        },
         "ModelingExercise": {
             "isNull": "No modeling exercise was provided.",
             "idMissing": "The modeling exercise must be saved before it can be converted.",
@@ -376,6 +378,8 @@
         "examSummaryPublicationDateAfterEnd": "The submission overview must become visible after the end of the exam.",
         "examSummaryPublicationDateEndMissing": "Set the end of the exam first. The submission overview must become visible after it.",
         "examSummaryPublicationDateBeforeRelease": "The submission overview must not become visible after the release date of results.",
+        "exampleSolutionPublicationDateBeforeIndividualEnd": "The example solutions cannot become visible before the individual end of every student, including working time extensions. Move their date first.",
+        "exampleSolutionPublicationDateConflict": "The working time cannot be extended past the date on which the example solutions become visible. Move that date first.",
         "examStudentReviewStartAfterRelease": "The begin of the student review must be after the release date of results.",
         "examStudentReviewStartReleaseMissing": "Set the release date of results first. The student review must begin after it.",
         "examExampleSolutionPublicationDateAfterEnd": "The example solution publication date must not be before the end of the exam.",

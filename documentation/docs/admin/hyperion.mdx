@@ -2,7 +2,7 @@
 id: hyperion
 title: Hyperion Service
 sidebar_label: Hyperion Setup
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-05
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -172,7 +172,7 @@ management:
 
 ## Configure the quiz question pool
 
-Hyperion can pre-generate a pool of multiple-choice questions per course, competency and linked lecture unit, each grounded in that unit's slides, transcript or text and judged by a second model call before an instructor reviews them. Instructors do not choose models; on the pool page they choose the question types, how many questions each lecture unit receives and the mix of difficulties.
+Hyperion can pre-generate a pool of multiple-choice questions per course, competency and linked lecture unit, each grounded in that unit's slides, transcript or text and judged by a second model call before an instructor reviews them. Instructors do not choose models; on the pool page they choose the question types, how many questions each lecture unit receives, the mix of difficulties, and whether lecture transcripts and descriptions of slide figures are added to the material.
 
 Smart Quizzes requires Hyperion and Atlas. On a new installation it starts off by default. To enable it at startup, set
 `artemis.hyperion.quiz-pool.enabled-on-startup` to `true` on every core node. Set it to `false` to start with the
@@ -195,11 +195,11 @@ generation settings, question pool and saved attempts.
 artemis:
   hyperion:
     quiz-pool:
-      generator-llm-preset: selfhosted # preset that generates pool questions
-      judge-llm-preset: selfhosted # preset that judges generated questions
+      generator-llm-preset: selfhosted # preset that generates pool questions and, for courses with visual analysis, describes slide figures
+      judge-llm-preset: selfhosted # preset that screens lecture material and judges generated questions
       generation-batch-size: 8 # questions requested per generation call
       stale-claim-minutes: 30 # a claim older than this counts as abandoned by a dead node and is released at the next build
-      max-material-characters: 60000 # characters of a lecture unit's text that a generation prompt receives at most
+      max-material-characters: 60000 # characters of a lecture unit's numbered material that a prompt receives at most
       schedule-cron: "0 0 0 * * *" # when the overnight run over the courses that enabled overnight generation starts, on the node with the scheduling profile
       schedule-window-hours: 7 # how long the overnight run lasts at most (1-23); a build still running at the end stops after its current unit of work
       build-lease-minutes: 10 # a build that stops renewing its lease for this long counts as dead and frees the course for the next build; keep it longer than the longest model call
@@ -212,7 +212,9 @@ artemis:
 Set both presets or neither; they are defined under `artemis.llm.presets` like every other preset (see
 [LLM configuration](./llm-configuration)). Without them the pool is off: the pool page tells instructors that no
 language models are assigned, and builds are refused. If only one of the two is set, the server does not start and
-names the missing key.
+names the missing key. The generator preset writes the questions and, in courses with visual analysis, describes the
+figure on every slide page. The judge preset screens every lecture unit's material once for parts without content to
+test, such as a title page or an outline, and judges the generated questions. Both keys can name the same preset.
 
 An institution without its own model gateway can host a model on an OpenAI-compatible server and point an endpoint at
 it. With [vLLM](https://docs.vllm.ai/), `vllm serve Qwen/Qwen3.8-27B` serves the model under the name
@@ -220,12 +222,18 @@ it. With [vLLM](https://docs.vllm.ai/), `vllm serve Qwen/Qwen3.8-27B` serves the
 `api: responses` and verify that the selected model and server version support `POST /v1/responses`. Set
 `max-completion-tokens` if the model needs an output limit.
 
-Every generation and filter call is recorded in the LLM token usage tracking. Add the models to the price list of
+Visual analysis sends each slide page as an image in the user message of a Responses API call to the generator preset,
+so its model and endpoint must accept image input. When three pages of a lecture unit in a row get no description, the
+build leaves the remaining pages of the unit and logs that the generator model may not accept images. A later build
+describes the pages left when it prepares the unit's material again, which it does only when it has questions of that
+unit to generate or check; a build that finds the unit's questions complete describes none.
+
+Every screening, generation, figure description and filter call is recorded in the LLM token usage tracking. Add the models to the price list of
 their endpoint if the endpoint does not report the cost itself.
 
 Overnight generation runs only for courses whose instructors enabled it on the pool page, and only while the course has not ended. The run starts at `schedule-cron` (default midnight) on the node that carries the `scheduling` profile and builds one course after another on the pool's own build executor, so manual builds keep a thread of their own. It ends after `schedule-window-hours` (default 7, so at seven in the morning): it then starts no further course, and the build still running stops after its current unit of work and keeps its remaining questions for the next night. Courses whose last completed build is oldest come first, and courses that never completed a build before them, so a course the window cut off continues early the next night. Expect a few minutes per course with new or changed lecture material; filling the pools of many courses for the first time can take several nights. One build per course runs at a time across the cluster.
 
-Every server log line of the pool starts with `Quiz question pool`, so `grep "Quiz question pool"` shows its activity. A build logs one line when it starts (course, user, new questions, settings and models) and one when it ends (duration, and how many questions were generated, accepted, rejected, regenerated after a rejection, and failed, with the failure reasons such as `CALL_FAILED` or `NO_MATERIAL`). Refused builds, cancel requests, deletions and settings changes are logged with the user who made them; failed model calls and lecture units without usable material are logged as warnings.
+Every server log line of the pool starts with `Quiz question pool`, so `grep "Quiz question pool"` shows its activity. A build logs one line when it starts (course, user, new questions, settings and models) and one when it ends (duration, and how many questions were generated, accepted, rejected, regenerated after a rejection, and failed, with the failure reasons such as `CALL_FAILED` or `NO_MATERIAL`). Refused builds, cancel requests, deletions and settings changes are logged with the user who made them; failed model calls, lecture units without usable material, and screenings and figure descriptions without a usable answer are logged as warnings.
 
 ## Verifying the integration
 

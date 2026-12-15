@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
@@ -132,7 +133,8 @@ public class TutorialGroupResource {
      * NOTE: Used by entity-title service in the client to resolve the title of a tutorial group for breadcrumbs
      *
      * @param tutorialGroupId the id of the tutorial group
-     * @return ResponseEntity with status 200 (OK) and with body containing the title of the tutorial group
+     * @return ResponseEntity with status 200 (OK) and with body containing the title of the tutorial group, or status 403 (Forbidden) if the requesting user may not
+     *         access the course the tutorial group belongs to
      */
     @FeatureUsage(UserFeature.TUTORIAL_GROUPS)
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
@@ -140,6 +142,8 @@ public class TutorialGroupResource {
     @EnforceAtLeastStudent
     public ResponseEntity<String> getTitle(@PathVariable Long tutorialGroupId) {
         log.debug("REST request to get title of TutorialGroup : {}", tutorialGroupId);
+        long courseId = tutorialGroupRepository.findCourseIdById(tutorialGroupId).orElseThrow(() -> new EntityNotFoundException("TutorialGroup", tutorialGroupId));
+        authorizationCheckService.checkIsAtLeastRoleInCourseElseThrow(Role.STUDENT, courseId);
         return tutorialGroupRepository.getTutorialGroupTitle(tutorialGroupId).map(ResponseEntity::ok)
                 .orElseThrow(() -> new EntityNotFoundException("TutorialGroup", tutorialGroupId));
     }

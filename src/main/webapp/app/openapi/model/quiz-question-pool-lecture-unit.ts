@@ -33,4 +33,6 @@ export interface QuizQuestionPoolLectureUnit {
     approvedCount?: number;
     /** When the unit was last built, absent before the first build */
     lastBuiltAt?: string;
+    /** Slide pages of the unit that hold something to test; absent for a text and before a build counted the unit\'s slides */
+    testableSlides?: number;
 }
