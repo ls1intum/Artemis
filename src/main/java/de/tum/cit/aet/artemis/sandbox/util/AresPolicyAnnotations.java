@@ -339,14 +339,16 @@ final class AresPolicyAnnotations {
 
     /**
      * Renders the annotation for a test method, written like the annotation of its class: with the same name and the same {@code withinPath} argument, so
-     * Ares resolves the policy file the same way.
+     * Ares resolves the policy file the same way. Where a type named {@code Policy} in the class shadows the simple name of the class annotation, e.g. an
+     * annotation type declared in the class, the fully qualified name is written instead.
      *
      * @param classAnnotation the evaluable annotation of the test class
      * @param policyPath      the validated path of the policy file relative to the repository root, without quotes and backslashes
+     * @param qualified       whether the fully qualified name must be written, because the simple name refers to another type at the method
      * @return the annotation as it should be written
      */
-    static String methodAnnotation(Annotation classAnnotation, String policyPath) {
-        StringJoiner rendered = new StringJoiner(", ", classAnnotation.name() + "(", ")");
+    static String methodAnnotation(Annotation classAnnotation, String policyPath, boolean qualified) {
+        StringJoiner rendered = new StringJoiner(", ", (qualified ? "@" + ARES_POLICY : classAnnotation.name()) + "(", ")");
         rendered.add(VALUE_ARGUMENT + " = " + quote(policyPath));
         Argument withinPath = classAnnotation.arguments().get(WITHIN_PATH_ARGUMENT);
         if (withinPath != null) {
@@ -472,6 +474,7 @@ final class AresPolicyAnnotations {
             Map<String, String> methodPolicyPaths) {
         Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source, type.simpleName());
         String lineSeparator = lineSeparatorOf(source);
+        JavaSourceIndex index = JavaSourceIndex.of(mask(source));
         methodPolicyPaths.forEach((method, target) -> {
             if (type.methodPolicies().containsKey(method)) {
                 return;
@@ -482,11 +485,12 @@ final class AresPolicyAnnotations {
             }
             int lineStart = lineStart(source, offset);
             String indentation = source.substring(lineStart, offset);
+            String annotation = methodAnnotation(classAnnotation, target, index.isShadowedAt("Policy", offset));
             if (indentation.isBlank()) {
-                edits.replace(lineStart, lineStart, indentation + methodAnnotation(classAnnotation, target) + lineSeparator);
+                edits.replace(lineStart, lineStart, indentation + annotation + lineSeparator);
             }
             else {
-                edits.replace(offset, offset, methodAnnotation(classAnnotation, target) + " ");
+                edits.replace(offset, offset, annotation + " ");
             }
         });
     }

@@ -467,6 +467,40 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(stale).toBe(1);
     });
 
+    it('translates the save bar and the problems again when the language changes', () => {
+        create();
+        editFirstPolicy();
+        const translateService = TestBed.inject(TranslateService) as unknown as MockTranslateService;
+        let language = 'en';
+        vi.spyOn(translateService, 'instant').mockImplementation((key: string | string[]) => `${language}:${key}`);
+        expect(comp.changeText()).toContain('en:');
+
+        language = 'de';
+        translateService.use('de');
+
+        expect(comp.changeText()).toContain('de:');
+        expect(comp.changeText()).not.toContain('en:');
+    });
+
+    it('asks the card to read the configuration once reading the saved policies succeeds, also after a failed first read', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+        api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        let stale = 0;
+        comp.configurationStale.subscribe(() => stale++);
+
+        save();
+        expect(comp.loadFailed()).toBe(true);
+        expect(stale).toBe(0);
+
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        (comp as unknown as { retryLoad(): void }).retryLoad();
+
+        expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+        expect(stale).toBe(1);
+    });
+
     it('resumes the processing of a pushed save with the same request, also after discarding', () => {
         create();
         editFirstPolicy();
@@ -900,6 +934,41 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.loading()).toBe(false);
         });
 
+        it('says that reading newer policies failed also without a conflict, and ends the conflict once a later reload succeeds', () => {
+            create();
+            editFirstPolicy();
+            api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+            // A change of the card reads the policies again, which fails.
+            fixture.componentRef.setInput('configuration', configured('3.3.0'));
+            fixture.detectChanges();
+            expect(comp.banner()).toEqual({ kind: 'conflict', reloadFailed: true });
+            expect(comp.totalChanges()).toBe(2);
+
+            // The next change of the card reads them, so the message about the older commit ends.
+            api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+            fixture.componentRef.setInput('configuration', configured('3.4.1'));
+            fixture.detectChanges();
+            expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+            expect(comp.banner()).toBeUndefined();
+            expect(comp.totalChanges()).toBe(2);
+        });
+
+        it('numbers a policy kept as new whose name leads to the file of another policy', () => {
+            create();
+            handlers.onPolicyChange({ ...comp.policies()[0], name: 'Sécurité' });
+            editFirstPolicy();
+            const newer = loaded('c'.repeat(40), [{ policyPath: 'test/Securite.yaml', document: { ...DOCUMENT, policyPath: 'test/Securite.yaml' }, assignedTests: [] }]);
+            newer.policies!.shift();
+            api.getPolicies.mockReturnValue(of(newer));
+
+            handlers.reload();
+
+            const kept = comp.policies().find((policy) => !policy.file);
+            expect(kept?.name).toBe('Sécurité 2');
+            expect(comp.paths().get(kept!.id)).not.toBe('test/Securite.yaml');
+        });
+
         it('ignores the lookup of a conflict that a reload superseded', () => {
             create();
             editFirstPolicy();
@@ -1058,6 +1127,23 @@ describe('SandboxPolicyEditorComponent', () => {
             api.previewPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
             handlers.renderYamlUnsaved();
             expect(comp.yamlUnsavedFailed()).toBe(true);
+
+            // A retry shows that it renders again while its answer is pending.
+            api.previewPolicies.mockReturnValue(new Subject());
+            handlers.renderYamlUnsaved();
+            expect(comp.yamlUnsavedFailed()).toBe(false);
+        });
+
+        it('says that a read-only policy without text cannot be shown instead of rendering it forever', () => {
+            api.getPolicies.mockReturnValue(of(loaded(HASH, [{ policyPath: 'test/Gone.yaml', readOnlyReason: 'YAML_ERROR' }])));
+            create();
+            handlers.openYaml(comp.policies()[1]);
+
+            handlers.renderYamlUnsaved();
+
+            expect(comp.yamlUnsaved()).toBeUndefined();
+            expect(comp.yamlUnsavedFailed()).toBe(true);
+            expect(api.previewPolicies).not.toHaveBeenCalled();
         });
 
         it('shows a read-only policy as committed and drops a rendering of the previous commit after a reload', () => {

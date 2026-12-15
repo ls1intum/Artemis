@@ -193,6 +193,27 @@ describe('SandboxTestCasesComponent', () => {
         expect(changes).toHaveLength(1);
     });
 
+    it('offers to load the test structure again for a conflict of a class assigned as a whole', () => {
+        const conflicting = { ...policy(['de.a.SortingTest']), assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: ['de.a.SortingTest#sorts'] }] };
+        fixture.componentRef.setInput('policy', conflicting);
+        fixture.componentRef.setInput('structureFailed', true);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="sandbox-test-cases-structure-retry"]')).not.toBeNull();
+    });
+
+    it('keeps a test case that another policy assigns meanwhile out of the kept removal', () => {
+        const conflicting = { ...policy(['de.a.SortingTest']), assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: ['de.a.SortingTest#sorts'] }] };
+        fixture.componentRef.setInput('policy', conflicting);
+        fixture.componentRef.setInput('otherTests', new Map([['de.a.SortingTest#merges', 'Stress']]));
+        fixture.componentRef.setInput('structure', { testClasses: [{ qualifiedName: 'de.a.SortingTest', testCases: ['sorts', 'merges', 'checks'] }] });
+        fixture.detectChanges();
+
+        (comp as unknown as { keepRemoval(view: unknown): void }).keepRemoval(comp.conflicts().get('de.a.SortingTest'));
+
+        expect(changes).toEqual([{ tests: ['de.a.SortingTest#checks'], extraClasses: [] }]);
+    });
+
     it('keeps a conflict whose removal the server would refuse because of the class-bound test cases of the newer version', () => {
         const conflictOf = (...removed: string[]) => ({
             ...policy(['de.a.SortingTest']),

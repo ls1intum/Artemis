@@ -196,8 +196,13 @@ export class SandboxAddTestCasesDialogComponent {
                     .map((node) => {
                         const classMatches = packageMatches || node.simpleName.toLowerCase().includes(query);
                         const cases = classMatches ? node.cases : node.cases.filter((testCase) => testCase.name.toLowerCase().includes(query));
-                        // Selecting a filtered class or package selects only the test cases it shows.
-                        return cloneWith(node, { cases, available: node.available.filter((key) => cases.some((testCase) => testCase.key === key)) });
+                        // Selecting a filtered class or package selects only the test cases it shows, and the class shows the state of those cases.
+                        return cloneWith(node, {
+                            cases,
+                            available: node.available.filter((key) => cases.some((testCase) => testCase.key === key)),
+                            switchedOff: cases.every((testCase) => testCase.switchedOff),
+                            lockedBy: cases.find((testCase) => testCase.coveredBy)?.coveredBy,
+                        });
                     })
                     .filter((node) => node.cases.length > 0);
                 return { packageName: group.packageName, classes, available: classes.flatMap((node) => node.available) };
