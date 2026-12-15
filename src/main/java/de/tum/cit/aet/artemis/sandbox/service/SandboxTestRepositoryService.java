@@ -9,6 +9,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -23,6 +24,7 @@ import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -129,11 +131,13 @@ public class SandboxTestRepositoryService {
      * @return the configuration after the change
      */
     public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change) {
-        return changeTestRepository(exercise, user, commitMessage, action, "", change);
+        return Objects.requireNonNull(change(exercise, user, commitMessage, action, "", change, true));
     }
 
     /**
-     * Like {@link #changeTestRepository(ProgrammingExercise, User, String, String, Consumer)}, with further trailers for the commit.
+     * Like {@link #changeTestRepository(ProgrammingExercise, User, String, String, Consumer)}, with further trailers for the commit, but without reading the
+     * configuration of the checkout afterwards: the caller reads what it needs from the pushed commit, so that a failed read after the push is not reported
+     * as a failed push.
      *
      * @param exercise      the programming exercise
      * @param user          the acting user, who authors the commit
@@ -141,10 +145,17 @@ public class SandboxTestRepositoryService {
      * @param action        what the change does, recorded in the commit
      * @param trailers      further trailer lines of the commit, each ending with a line break; empty for none
      * @param change        changes the files of the checkout
-     * @return the configuration after the change
      */
-    public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers,
-            Consumer<Repository> change) {
+    public void commitToTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change) {
+        change(exercise, user, commitMessage, action, trailers, change, false);
+    }
+
+    /**
+     * @param readConfiguration whether the configuration of the checkout is read after the change
+     * @return the configuration after the change; null if it is not read
+     */
+    private @Nullable SandboxConfigurationDTO change(ProgrammingExercise exercise, User user, String commitMessage, String action, String trailers, Consumer<Repository> change,
+            boolean readConfiguration) {
         LocalVCRepositoryUri testRepositoryUri = configurationService.testRepositoryUri(exercise);
         String branch = configurationService.repositoryBranch(exercise);
         Repository repository = null;
@@ -165,7 +176,7 @@ public class SandboxTestRepositoryService {
             else if (checkedOutHead != null) {
                 resumeProcessing(exercise, user, repository, branch, checkedOutHead);
             }
-            return configurationService.getConfiguration(repository.getLocalPath());
+            return readConfiguration ? configurationService.getConfiguration(repository.getLocalPath()) : null;
         }
         catch (GitAPIException | IOException | UncheckedIOException e) {
             // Writing a file of the checkout throws UncheckedIOException; like a failed push, it leaves nothing pushed.

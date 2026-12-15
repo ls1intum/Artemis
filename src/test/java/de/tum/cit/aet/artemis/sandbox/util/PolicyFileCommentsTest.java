@@ -121,4 +121,34 @@ class PolicyFileCommentsTest {
                 # Checked by the template build
                 """);
     }
+
+    @Test
+    void keepsTheCommentOfAnEntryOfAListAtTheIndentationOfItsKey() {
+        String previous = """
+                theFollowingClassesAreTestClasses:
+                # Required test class
+                - "de.example.AttributeTest"
+                other: 1
+                """;
+        String written = "theFollowingClassesAreTestClasses:\n  - \"de.example.AttributeTest\"\nother: 1\n";
+
+        assertThat(PolicyFileComments.keep(previous, written))
+                .isEqualTo("theFollowingClassesAreTestClasses:\n  # Required test class\n  - \"de.example.AttributeTest\"\nother: 1\n");
+    }
+
+    @Test
+    void keepsTheCommentOfAnEntryWhoseFieldsAreWrittenInAnotherOrder() {
+        String previous = """
+                files:
+                  # Logs of the tests
+                  - overwriteAllFiles: false
+                    readAllFiles: true
+                """;
+        String written = "files:\n  - readAllFiles: true\n    overwriteAllFiles: false\n";
+
+        assertThat(PolicyFileComments.keep(previous, written)).isEqualTo("files:\n  # Logs of the tests\n  - readAllFiles: true\n    overwriteAllFiles: false\n");
+        // Another value is another entry, whose comment described the old one.
+        assertThat(PolicyFileComments.keep(previous, written.replace("true", "false"))).doesNotContain("# Logs of the tests");
+    }
+
 }
