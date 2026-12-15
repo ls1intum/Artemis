@@ -1,6 +1,7 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare';
@@ -126,7 +127,9 @@ export class SandboxPolicyEditorComponent {
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
 
-    protected readonly countKey = countKey;
+    /** Changes when the language or its translations change, so the texts translated in code, e.g. the save bar and the problems, follow the navbar. */
+    private readonly translationChanges = toSignal(merge(this.translateService.onLangChange, this.translateService.onTranslationChange));
+
     protected readonly faArrowUpRightFromSquare = faArrowUpRightFromSquare;
     protected readonly faCircleCheck = faCircleCheck;
     protected readonly faCircleInfo = faCircleInfo;
@@ -201,6 +204,11 @@ export class SandboxPolicyEditorComponent {
     private yamlRequests = 0;
     /** The number of lookups of who caused a conflict, so only the one of the conflict still shown applies. */
     private conflictLookups = 0;
+    /**
+     * Whether a pushed save changed the configuration without bringing it, so the card has to read it again once the saved policies are read; it stays set
+     * while reading them fails, until a read succeeds or a save brings the configuration.
+     */
+    private configurationRefreshPending = false;
 
     readonly exerciseId = computed(() => this.programmingExercise().id);
     /** Saving needs an instructor of the course, like the server requires; the card shows the editor only to them, and anyone else sees it read-only. */
@@ -279,8 +287,15 @@ export class SandboxPolicyEditorComponent {
 
     readonly totalChanges = computed(() => this.changeParts().total);
 
+    /** The translation key of the number of unsaved changes, which the save bar shows. */
+    readonly unsavedCountKey = computed(() => countKey(`${PREFIX}.unsavedCount`, this.totalChanges()));
+    /** The translation keys of the text of a conflict, which counts the unsaved changes the editor keeps. */
+    readonly conflictTextKey = computed(() => countKey(`${PREFIX}.banner.conflictText`, this.totalChanges()));
+    readonly conflictTextUnknownKey = computed(() => countKey(`${PREFIX}.banner.conflictTextUnknown`, this.totalChanges()));
+
     /** The unsaved changes as the save bar lists them, e.g. "2 allowed resource accesses · 1 assigned test case". */
     readonly changeText = computed(() => {
+        this.translationChanges();
         const parts = this.changeParts();
         return CHANGE_KINDS.filter((kind) => parts[kind] > 0)
             .map((kind) => this.translateService.instant(countKey(`${PREFIX}.saveBar.${kind}`, parts[kind]), { count: parts[kind] }) as string)
@@ -307,6 +322,7 @@ export class SandboxPolicyEditorComponent {
 
     /** What keeps the changes from being saved, translated; empty if they can be saved. */
     readonly problems = computed(() => {
+        this.translationChanges();
         const problems: string[] = [];
         const paths = new Map<string, number>();
         for (const policy of this.policies()) {
@@ -373,6 +389,7 @@ export class SandboxPolicyEditorComponent {
 
     /** The commit message of a save, e.g. "Update Stress Tests (3 changes)". */
     readonly commitMessage = computed(() => {
+        this.translationChanges();
         const changed = this.policies()
             .filter((policy) => (this.summaries().get(policy.id)?.total ?? 0) > 0)
             .map((policy) => policy.name);
@@ -505,12 +522,12 @@ export class SandboxPolicyEditorComponent {
             .subscribe({
                 next: (policies) => {
                     if (request === this.loadRequests) {
-                        const recovered = this.recovering();
                         this.apply(toLoadedPolicies(policies));
                         this.loading.set(false);
                         this.recovering.set(false);
-                        if (recovered) {
+                        if (this.configurationRefreshPending) {
                             // The save changed the configuration, too, e.g. the test classes a policy lists, but its answer did not bring it.
+                            this.configurationRefreshPending = false;
                             this.configurationStale.emit();
                         }
                     }
@@ -587,6 +604,10 @@ export class SandboxPolicyEditorComponent {
             .subscribe({
                 next: (policies) => {
                     if (request === this.loadRequests) {
+                        // A conflict or failed reload named the commit the editor was based on, which it no longer is.
+                        if (this.banner()?.kind === 'conflict') {
+                            this.banner.set(undefined);
+                        }
                         this.rebaseOnto(toLoadedPolicies(policies), announce);
                         this.loading.set(false);
                         this.loadFailed.set(false);
@@ -595,11 +616,17 @@ export class SandboxPolicyEditorComponent {
                 error: () => {
                     if (request === this.loadRequests) {
                         this.loading.set(false);
-                        // The editor is still based on the older commit, so saving would conflict again: the banner says so and keeps offering Reload.
+                        // The editor is still based on the older commit, so saving would conflict again: the banner says so and keeps offering Reload, which
+                        // keeps the unsaved changes; also after a refused preview or a change of the card, whose reload has no conflict banner yet.
                         const banner = this.banner();
-                        if (banner?.kind === 'conflict') {
-                            this.banner.set({ kind: 'conflict', authorName: banner.authorName, hash: banner.hash, reloadFailed: true });
+                        if (banner?.kind === 'processingFailed' || banner?.kind === 'saving') {
+                            return;
                         }
+                        this.banner.set(
+                            banner?.kind === 'conflict'
+                                ? { kind: 'conflict', authorName: banner.authorName, hash: banner.hash, reloadFailed: true }
+                                : { kind: 'conflict', reloadFailed: true },
+                        );
                     }
                 },
             });
@@ -636,9 +663,14 @@ export class SandboxPolicyEditorComponent {
             ...unreadable,
         ];
         const takenNames = [...reloaded, ...added].map((policy) => policy.name);
+        // The file a kept policy is saved to is derived from its name, so two names that differ only in characters a file name drops, e.g. Sécurité and
+        // Securite, must not lead to the same file either.
+        const existingPaths = files.map((file) => file.policyPath).filter((path): path is string => !!path);
+        const takenPaths = new Set([...existingPaths, ...added.map((policy) => policyPathFor(policy.name, undefined, existingPaths))]);
         const orphaned = vanished.map((policy) => {
-            const kept = this.asNewPolicy(policy, takenNames);
+            const kept = this.asNewPolicy(policy, takenNames, (name) => takenPaths.has(policyPathFor(name, undefined, existingPaths)));
             takenNames.push(kept.name);
+            takenPaths.add(policyPathFor(kept.name, undefined, existingPaths));
             return kept;
         });
         this.policies.set([...reloaded, ...added, ...orphaned]);
@@ -656,13 +688,14 @@ export class SandboxPolicyEditorComponent {
 
     /**
      * @param takenNames the names of the other policies; the new one gets a number if its name is taken, so it is saved to a file of its own
+     * @param takesFile  whether the file a name leads to is taken already, which numbers the name as well
      * @returns the policy as a new one with all of its current rows, assignments and conflicts as unsaved changes
      */
-    private asNewPolicy(policy: EditorPolicy, takenNames: readonly string[]): EditorPolicy {
+    private asNewPolicy(policy: EditorPolicy, takenNames: readonly string[], takesFile: (name: string) => boolean): EditorPolicy {
         this.newPolicyCounter++;
         let name = policy.name;
         let number = 2;
-        while (takenNames.includes(name)) {
+        while (takenNames.includes(name) || takesFile(name)) {
             name = `${policy.name} ${number}`;
             number++;
         }
@@ -881,6 +914,7 @@ export class SandboxPolicyEditorComponent {
                         this.apply(toLoadedPolicies(result.policies));
                     }
                     if (result.configuration) {
+                        this.configurationRefreshPending = false;
                         this.savedConfiguration = result.configuration;
                         this.configurationChange.emit(result.configuration);
                     }
@@ -901,6 +935,7 @@ export class SandboxPolicyEditorComponent {
                         this.unprocessed.set(undefined);
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedButNotRead`) });
                         this.recovering.set(true);
+                        this.configurationRefreshPending = true;
                         this.retryLoad();
                     } else if (errorKey === 'error.sandboxProcessingFailed') {
                         // The push succeeded, so the saved policies are the pushed ones. Retry sends the same request again, whose processing the server resumes
@@ -908,6 +943,7 @@ export class SandboxPolicyEditorComponent {
                         this.unprocessed.set(change);
                         this.banner.set({ kind: 'processingFailed' });
                         this.recovering.set(true);
+                        this.configurationRefreshPending = true;
                         this.retryLoad();
                     } else if (this.unprocessed()) {
                         // A retry of a save whose processing failed: the change stays committed, so the banner keeps saying so and shows why the retry failed.
@@ -996,8 +1032,12 @@ export class SandboxPolicyEditorComponent {
             return;
         }
         const request = ++this.yamlRequests;
+        // A retry shows that it renders again, not the failure of the previous attempt.
+        this.yamlUnsavedFailed.set(false);
         if (!policy.working || ((this.summaries().get(policy.id)?.total ?? 0) === 0 && policy.file?.content !== undefined)) {
             this.yamlUnsaved.set(policy.file?.content);
+            // A read-only policy whose file could not be read, e.g. because it was deleted meanwhile, has no text to show; it does not render either.
+            this.yamlUnsavedFailed.set(policy.file?.content === undefined);
             return;
         }
         if (this.problems().length) {

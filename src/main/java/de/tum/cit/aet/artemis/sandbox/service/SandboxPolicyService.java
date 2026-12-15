@@ -260,7 +260,7 @@ public class SandboxPolicyService {
             throw new BadRequestAlertException("The change does not name the commit the policies were loaded from.", ENTITY_NAME, "sandboxPolicyNoBaseCommit");
         }
         String fingerprint = fingerprint(change);
-        testRepositoryService.changeTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
+        testRepositoryService.commitToTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
             ObjectId checkedOutHead;
             try {
                 checkedOutHead = repository.resolve(Constants.HEAD);

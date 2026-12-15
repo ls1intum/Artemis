@@ -36,6 +36,8 @@ interface ClassEntries {
     /** The state of the entry of the whole class; absent if only single test cases are listed. */
     whole?: EntryState;
     testCases: { name: string; entry: string; state: EntryState }[];
+    /** The translation key of the number of its listed test cases. */
+    testCaseCountKey?: string;
 }
 
 /** A package of the Assigned column. */
@@ -91,7 +93,6 @@ const PREFIX = 'artemisApp.sandbox.editor.tests';
     ],
 })
 export class SandboxTestCasesComponent {
-    protected readonly countKey = countKey;
     protected readonly faPlus = faPlus;
     protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly faXmark = faXmark;
@@ -135,6 +136,7 @@ export class SandboxTestCasesComponent {
         }
         const byPackage = new Map<string, ClassEntries[]>();
         for (const node of [...byClass.values()].sort((first, second) => first.simpleName.localeCompare(second.simpleName))) {
+            node.testCaseCountKey = countKey(`${PREFIX}.testCaseCount`, node.testCases.length);
             const packageName = node.qualifiedName.substring(0, Math.max(0, node.qualifiedName.lastIndexOf('.')));
             byPackage.set(packageName, [...(byPackage.get(packageName) ?? []), node]);
         }
@@ -175,6 +177,11 @@ export class SandboxTestCasesComponent {
             return { key: `${PREFIX}.conflict.groupRemoved`, params: { testClass, testCases } };
         }
         const others = this.otherTests();
+        // Test cases another policy assigns stay there, which would split the group if only some of it is assigned elsewhere.
+        const ownedElsewhere = group.filter((entry) => others.has(entry));
+        if (ownedElsewhere.length && ownedElsewhere.length < group.length) {
+            return { key: `${PREFIX}.conflict.groupOwnedElsewhere`, params: { testClass, testCases, policy: others.get(ownedElsewhere[0]) ?? '' } };
+        }
         const released = conflict.removedTestCases.filter((entry) => !others.has(entry) && !others.has(testClassOf(entry)));
         return released.length ? { key: `${PREFIX}.conflict.keepsClassPolicy`, params: { testClass, testCases, removed: released.map(nameOf).join(', ') } } : undefined;
     }
@@ -226,6 +233,15 @@ export class SandboxTestCasesComponent {
         const policy = this.policy();
         const loaded = this.structure() !== undefined && !this.structureFailed();
         return !loaded && [...policy.tests, ...policy.baseTests].some((entry) => entry.includes(TEST_CASE_SEPARATOR));
+    });
+
+    /**
+     * Whether the list says that it waits for the test structure, or offers to load it again: also for a conflict, whose Keep removal needs the test cases of
+     * its class, while the Remove and Undo buttons of single entries follow {@link testCasesWaitForStructure} only.
+     */
+    readonly structureNoticeShown = computed(() => {
+        const loaded = this.structure() !== undefined && !this.structureFailed();
+        return this.testCasesWaitForStructure() || (!loaded && !!this.policy().assignmentConflicts?.length);
     });
 
     /** The label of another policy that now uses each removed entry, its class or, for a whole class, one of its test cases; restoring it would assign it twice. */
@@ -334,7 +350,10 @@ export class SandboxTestCasesComponent {
         if (!view.testCases?.length || view.blocked) {
             return;
         }
-        this.assignmentChange.emit({ tests: withRemovalKept(this.policy().tests, view.conflict, view.testCases), extraClasses: this.policy().extraClasses });
+        // A test case another policy assigns meanwhile stays there instead of being assigned twice.
+        const others = this.otherTests();
+        const testCases = view.testCases.filter((entry) => !others.has(entry));
+        this.assignmentChange.emit({ tests: withRemovalKept(this.policy().tests, view.conflict, testCases), extraClasses: this.policy().extraClasses });
     }
 
     protected undoClass(qualifiedName: string): void {

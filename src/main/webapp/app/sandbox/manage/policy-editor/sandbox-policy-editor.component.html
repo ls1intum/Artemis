@@ -63,11 +63,7 @@
                         <span class="sp-stack">
                             <span class="sp-message-row">
                                 <span class="sp-grow sp-row">
-                                    <tumaet-ui-tag
-                                        severity="warn"
-                                        size="sm"
-                                        [value]="countKey(prefix + 'unsavedCount', totalChanges()) | artemisTranslate: { count: totalChanges() }"
-                                    />
+                                    <tumaet-ui-tag severity="warn" size="sm" [value]="unsavedCountKey() | artemisTranslate: { count: totalChanges() }" />
                                     <span class="text-sm">{{ changeText() }}. {{ prefix + 'saveBar.notEnforced' | artemisTranslate }}</span>
                                 </span>
                                 <span class="sp-row">
@@ -132,12 +128,9 @@
                                 <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.conflict'"></span>
                                 <span class="text-sm">
                                     @if (current.authorName && current.hash) {
-                                        {{
-                                            countKey(prefix + 'banner.conflictText', totalChanges())
-                                                | artemisTranslate: { author: current.authorName, hash: current.hash, count: totalChanges() }
-                                        }}
+                                        {{ conflictTextKey() | artemisTranslate: { author: current.authorName, hash: current.hash, count: totalChanges() } }}
                                     } @else {
-                                        {{ countKey(prefix + 'banner.conflictTextUnknown', totalChanges()) | artemisTranslate: { count: totalChanges() } }}
+                                        {{ conflictTextUnknownKey() | artemisTranslate: { count: totalChanges() } }}
                                     }
                                 </span>
                                 @if (current.reloadFailed) {

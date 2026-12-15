@@ -519,6 +519,37 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
+    void aNewMethodAnnotationIsQualifiedWhereAnAnnotationOfTheClassShadowsItsName() {
+        String source = """
+                package de.example;
+
+                import de.tum.cit.ase.ares.api.Policy;
+
+                @Policy("P.yaml")
+                class SortingTest {
+
+                    @interface Policy {
+                        String value();
+                    }
+
+                    @org.junit.jupiter.api.Test
+                    void runs() {
+                    }
+
+                    @org.junit.jupiter.api.Test
+                    void stays() {
+                    }
+                }
+                """;
+
+        String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of("runs", "Q.yaml"), Set.of());
+
+        // The simple name would refer to the annotation type of the class, which Ares ignores.
+        assertThat(assigned).contains("    @de.tum.cit.ase.ares.api.Policy(value = \"Q.yaml\")\n    @org.junit.jupiter.api.Test\n    void runs()");
+        assertThat(AresPolicyAnnotations.find(assigned)).extracting(annotation -> annotation.policyPath().orElse(null)).contains("Q.yaml");
+    }
+
+    @Test
     void assigningTheWholeClassRemovesTheMethodAnnotations() {
         String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", TEST_CLASS, "Stress.yaml", Map.of(), Set.of());
 

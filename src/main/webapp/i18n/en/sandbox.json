@@ -377,7 +377,9 @@
                     "problem": {
                         "pathRequired": "Enter a path.",
                         "pathCharacters": "A path cannot contain a line break or a NUL character.",
+                        "pathParent": "A path cannot contain a .. part, which leads out of its directory.",
                         "hostRequired": "Enter a host name or IP address without spaces.",
+                        "hostFormat": "Enter *, localhost, an IP address or a DNS name such as example.org.",
                         "portRange": "Enter a port between 0 and 65535.",
                         "commandRequired": "Enter a command.",
                         "commandCharacters": "A command and its arguments cannot contain a line break or a NUL character.",
@@ -441,7 +443,8 @@
                         "keepRemoval": "Keep removal",
                         "casesUnknown": "Artemis cannot load the test cases of {{ testClass }}, which keeping the removal needs. You can also choose them under Add Test Cases.",
                         "groupRemoved": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of its class annotation, which removing any of them would change. Keep all test cases.",
-                        "keepsClassPolicy": "In the newer version, {{ testCases }} of {{ testClass }} share a name or are inherited, so its class annotation keeps this policy, which {{ removed }} would then keep as well. Keep all test cases, or assign {{ removed }} to another policy first."
+                        "keepsClassPolicy": "In the newer version, {{ testCases }} of {{ testClass }} share a name or are inherited, so its class annotation keeps this policy, which {{ removed }} would then keep as well. Keep all test cases, or assign {{ removed }} to another policy first.",
+                        "groupOwnedElsewhere": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of its class annotation together, but {{ policy }} already assigns some of them. Assign all of them to one policy first."
                     }
                 },
                 "assign": {

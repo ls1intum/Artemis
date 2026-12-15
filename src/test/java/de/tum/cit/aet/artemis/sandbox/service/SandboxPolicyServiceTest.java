@@ -1117,6 +1117,22 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void aHelperInTheSameFileDoesNotHideATestThatWasReplacedUnderTheSameName() throws Exception {
+        // A helper in the file with a method of the signature that later replaces a test of SortingTest.
+        String helper = "\nclass Helper {\n\n    @net.jqwik.api.Example\n    void testMergeSort(org.junit.jupiter.api.RepetitionInfo repetition) {\n    }\n}\n";
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST + helper);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO split = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testBubbleSort", "de.example.StressTest")));
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("void testMergeSort()", "void testMergeSort(org.junit.jupiter.api.RepetitionInfo repetition)") + helper);
+        String headBefore = pushedHead();
+
+        // The helper had that signature before, but the test class did not, so the review never showed the test the split would release.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), split, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
     void refusesToReleaseATestOfAClassAssignedCaseByCaseThatWasReplacedUnderTheSameNameSinceThePoliciesWereLoaded() throws Exception {
         SandboxPoliciesDTO first = policyService.getPolicies(exercise());
         policyService.save(exercise(), change(first, edited(loadedPolicy(first), List.of("de.example.SortingTest#testBubbleSort", "de.example.StressTest"))), user);
@@ -1621,9 +1637,12 @@ class SandboxPolicyServiceTest {
         SandboxPolicyChangeDTO change = change(loaded,
                 edited(withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest")), List.of("de.example.SortingTest")),
                 added(notes, List.of("de.example.StressTest")));
+        String headBefore = pushedHead();
 
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyFileExists"));
+        // Nothing of the change is committed, also not the edit of SecurityPolicy.yaml before the refused policy.
+        assertThat(pushedHead()).isEqualTo(headBefore);
         assertThat(readPushed("notes.yaml")).contains("notes:\n  - keep me\n");
     }
 
