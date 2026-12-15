@@ -27,7 +27,6 @@ import { ProgrammingLanguageFeatureService } from 'app/programming/shared/servic
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import {
     APP_NAME_PATTERN_FOR_SWIFT,
-    EXERCISE_TITLE_NAME_PATTERN,
     EXERCISE_TITLE_NAME_REGEX,
     INVALID_DIRECTORY_NAME_PATTERN,
     INVALID_REPOSITORY_NAME_PATTERN,
@@ -1749,7 +1748,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.checkoutSolutionRepositoryAllowed = this.checkoutSolutionRepositoryAllowed;
         config.invalidDirectoryNamePattern = this.invalidDirectoryNamePattern;
         config.invalidRepositoryNamePattern = this.invalidRepositoryNamePattern;
-        config.titleNamePattern = EXERCISE_TITLE_NAME_PATTERN;
+        config.titleNamePattern = EXERCISE_TITLE_NAME_REGEX;
         config.shortNamePattern = this.shortNamePattern;
         config.updateRepositoryName = this.updateRepositoryName;
         config.updateCheckoutDirectory = this.updateCheckoutDirectory;

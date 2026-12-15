@@ -1,7 +1,7 @@
 import { OnDestroy, Service, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { BehaviorSubject, Observable, Subscription, of } from 'rxjs';
-import { catchError, map, switchMap, tap } from 'rxjs/operators';
+import { catchError, finalize, map, switchMap, tap } from 'rxjs/operators';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { ProgrammingExerciseTestCase, Visibility } from 'app/programming/shared/entities/programming-exercise-test-case.model';
 import { StaticCodeAnalysisCategory } from 'app/programming/shared/entities/static-code-analysis-category.model';
@@ -71,22 +71,43 @@ export class ProgrammingExerciseGradingService implements IProgrammingExerciseGr
      * If the result is an empty array, this will be translated into a null value.
      * This is done on purpose most likely this is an error as most programming exercises have at least one test case.
      *
+     * If the test cases cannot be loaded, e.g. because the user may not see them, this emits undefined and does not subscribe to their topic.
+     * The subscription of the topic is shared by the observers of the exercise and ends when the last of them unsubscribes.
+     *
      * @param exerciseId
      */
     subscribeForTestCases(exerciseId: number): Observable<ProgrammingExerciseTestCase[] | undefined> {
-        if (this.subjects[exerciseId]) {
-            return this.subjects[exerciseId];
+        const subject = this.subjects[exerciseId];
+        if (subject) {
+            return subject.pipe(finalize(() => this.releaseIfUnobserved(exerciseId)));
         }
         return this.getTestCases(exerciseId).pipe(
             map((testCases) => (testCases.length ? testCases : undefined)),
-            catchError(() => of(undefined)),
             switchMap((testCases: ProgrammingExerciseTestCase[] | undefined) => {
                 if (testCases) {
                     this.testCases.set(exerciseId, testCases);
                 }
                 return this.initTestCaseSubscription(exerciseId, testCases);
             }),
+            catchError(() => of(undefined)),
+            finalize(() => this.releaseIfUnobserved(exerciseId)),
         );
+    }
+
+    /**
+     * Ends the subscription of the test case topic of an exercise once nobody observes its test cases anymore. A page that is left must not keep the topic open:
+     * the client repeats every open subscription on each reconnect. The loaded test cases are dropped as well, as nothing keeps them up to date anymore.
+     *
+     * @param exerciseId
+     */
+    private releaseIfUnobserved(exerciseId: number) {
+        if (this.subjects[exerciseId]?.observed) {
+            return;
+        }
+        this.connections[exerciseId]?.unsubscribe();
+        delete this.connections[exerciseId];
+        delete this.subjects[exerciseId];
+        this.testCases.delete(exerciseId);
     }
 
     /** Reloads test cases from the server and updates the existing shared subscription. */
@@ -170,6 +191,11 @@ export class ProgrammingExerciseGradingService implements IProgrammingExerciseGr
      * @param initialValue
      */
     private initTestCaseSubscription(exerciseId: number, initialValue: ProgrammingExerciseTestCase[] | undefined) {
+        const existingSubject = this.subjects[exerciseId];
+        if (existingSubject) {
+            // Another observer set up the subscription while the test cases were loading.
+            return existingSubject;
+        }
         const testCaseTopic = `/topic/programming-exercises/${exerciseId}/test-cases`;
         this.subjects[exerciseId] = new BehaviorSubject(initialValue);
         this.connections[exerciseId] = this.websocketService
