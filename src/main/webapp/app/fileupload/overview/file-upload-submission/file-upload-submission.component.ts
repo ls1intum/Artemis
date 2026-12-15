@@ -36,7 +36,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { FileService } from 'app/foundation/service/file.service';
-import { firstValueFrom, map } from 'rxjs';
+import { EMPTY, Observable, catchError, filter, firstValueFrom, map, skip, startWith, switchMap } from 'rxjs';
 import { AssessmentSubmissionPanelComponent } from 'app/assessment/manage/assessment-submission-panel/assessment-submission-panel.component';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
@@ -165,12 +165,21 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
                 // Check direct input ID (signal) or route ID (signal)
                 const pId = this.participationId() ?? this.routeParticipationId();
                 if (pId && !Number.isNaN(pId)) {
-                    const sub = this.fileUploadSubmissionService.getDataForFileUploadEditor(pId, this.viewingPurpose()).subscribe({
-                        next: (submission: FileUploadSubmission) => {
-                            this.handleDataLoad(submission);
-                        },
-                        error: (error: HttpErrorResponse) => onError(this.alertService, error),
-                    });
+                    const viewingPurpose = this.viewingPurpose();
+                    const sub = this.newResults(pId, viewingPurpose)
+                        .pipe(
+                            startWith(undefined),
+                            switchMap(() =>
+                                this.fileUploadSubmissionService.getDataForFileUploadEditor(pId, viewingPurpose).pipe(
+                                    // Handled per request, so that a failed one does not end the updates
+                                    catchError((error: HttpErrorResponse) => {
+                                        onError(this.alertService, error);
+                                        return EMPTY;
+                                    }),
+                                ),
+                            ),
+                        )
+                        .subscribe((submission) => this.handleDataLoad(submission));
                     onCleanup(() => sub.unsubscribe());
                 } else if (pId && Number.isNaN(pId)) {
                     // Should be handled better, but alert is side effect
@@ -178,6 +187,22 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
                 }
             }
         });
+    }
+
+    /**
+     * Emits when an assessment of the participation is published or overridden while the page is open. It only announces the result:
+     * the websocket message lacks the linked grading instructions, so the page loads its data again instead of showing the message.
+     */
+    private newResults(participationId: number, viewingPurpose: EditorViewingPurpose): Observable<Result | undefined> {
+        if (viewingPurpose !== 'owner') {
+            // The results are only sent to the participants themselves
+            return EMPTY;
+        }
+        return this.participationWebsocketService.subscribeForLatestResultOfParticipation(participationId, true).pipe(
+            // The first value is the latest result known when subscribing, which the initial request returns as well
+            skip(1),
+            filter((result) => !!result),
+        );
     }
 
     private handleDataLoad(submission: FileUploadSubmission) {

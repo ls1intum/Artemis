@@ -52,6 +52,7 @@ describe('FileUploadSubmissionComponent', () => {
     let accountService: AccountService;
 
     let routeParams$: BehaviorSubject<Params>;
+    let latestResult$: BehaviorSubject<Result | undefined>;
 
     const createCourse = (id = 123): Course => {
         const course = new Course();
@@ -119,6 +120,7 @@ describe('FileUploadSubmissionComponent', () => {
 
     beforeEach(async () => {
         routeParams$ = new BehaviorSubject<Params>({ participationId: 111 });
+        latestResult$ = new BehaviorSubject<Result | undefined>(undefined);
 
         await TestBed.configureTestingModule({
             imports: [FileUploadSubmissionComponent],
@@ -143,6 +145,7 @@ describe('FileUploadSubmissionComponent', () => {
                     provide: ParticipationWebsocketService,
                     useValue: {
                         addParticipation: vi.fn(),
+                        subscribeForLatestResultOfParticipation: vi.fn(() => latestResult$),
                     },
                 },
                 {
@@ -363,6 +366,83 @@ describe('FileUploadSubmissionComponent', () => {
             await fixture.whenStable();
 
             expect(alertSpy).toHaveBeenCalled();
+        });
+    });
+
+    describe('results arriving while the page is open', () => {
+        const createAssessedSubmission = (title: string, credits: number): FileUploadSubmission => {
+            const submission = createSubmittedSubmission();
+            const result = createResult(submission);
+            result.feedbacks = [{ id: 1, type: FeedbackType.MANUAL_UNREFERENCED, text: title, detailText: 'Details', credits } as Feedback];
+            submission.results = [result];
+            return submission;
+        };
+
+        const shownFeedback = () => component.unreferencedFeedback()?.map((feedback) => [feedback.text, feedback.credits]);
+
+        it('should show the feedback of a newly published and of an overridden assessment', async () => {
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmittedSubmission()));
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(participationWebsocketService.subscribeForLatestResultOfParticipation).toHaveBeenCalledWith(111, true);
+            expect(load).toHaveBeenCalledOnce();
+            expect(component.showsAssessedSubmission()).toBe(false);
+
+            load.mockReturnValue(of(createAssessedSubmission('Missing axis labels', -5)));
+            latestResult$.next({ id: 999 } as Result);
+            expect(component.showsAssessedSubmission()).toBe(true);
+            expect(shownFeedback()).toEqual([['Missing axis labels', -5]]);
+
+            // An override keeps the id of the result
+            load.mockReturnValue(of(createAssessedSubmission('Missing axis units', -3)));
+            latestResult$.next({ id: 999 } as Result);
+            expect(shownFeedback()).toEqual([['Missing axis units', -3]]);
+            expect(load).toHaveBeenCalledTimes(3);
+        });
+
+        it('should load once when a result is already known', async () => {
+            latestResult$.next({ id: 999 } as Result);
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmittedSubmission()));
+
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(load).toHaveBeenCalledOnce();
+        });
+
+        it('should keep the shown feedback when a reload fails and follow the next result', async () => {
+            vi.spyOn(alertService, 'error');
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createAssessedSubmission('First', -5)));
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            load.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            latestResult$.next({ id: 999 } as Result);
+            expect(shownFeedback()).toEqual([['First', -5]]);
+
+            load.mockReturnValue(of(createAssessedSubmission('Second', -3)));
+            latestResult$.next({ id: 999 } as Result);
+            expect(shownFeedback()).toEqual([['Second', -3]]);
+        });
+
+        it('should not follow the results of a submission viewed by staff', async () => {
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmittedSubmission()));
+            fixture.componentRef.setInput('viewingPurpose', 'staff-preview');
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(load).toHaveBeenCalledOnce();
+            expect(participationWebsocketService.subscribeForLatestResultOfParticipation).not.toHaveBeenCalled();
+        });
+
+        it('should stop following results once destroyed', async () => {
+            vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(of(createSubmittedSubmission()));
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(latestResult$.observed).toBe(true);
+
+            fixture.destroy();
+            expect(latestResult$.observed).toBe(false);
         });
     });
 
