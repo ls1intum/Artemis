@@ -210,7 +210,7 @@ public class SandboxActivationService {
         TestRepositoryCheckout.writeAresVersion(root, frameworkVersion);
         SandboxState state = TestRepositoryCheckout.evaluate(root);
         if (state.status() == SandboxStatus.INACTIVE) {
-            TestRepositoryCheckout.setPolicyAnnotationsActive(root, annotationStatesBeforeLastDeactivation(repository));
+            rewriteAnnotations(() -> TestRepositoryCheckout.setPolicyAnnotationsActive(root, annotationStatesBeforeLastDeactivation(repository)));
             state = TestRepositoryCheckout.evaluate(root);
         }
         if (state.status() == SandboxStatus.INACTIVE) {
@@ -327,6 +327,21 @@ public class SandboxActivationService {
     }
 
     /**
+     * Rewrites the annotations of the test sources.
+     *
+     * @throws BadRequestAlertException if a source would become too large to be read, so nothing is committed
+     */
+    private static void rewriteAnnotations(Runnable rewrite) {
+        try {
+            rewrite.run();
+        }
+        catch (TestRepositoryCheckout.SourceTooLargeException e) {
+            throw new BadRequestAlertException("The sandbox cannot be changed automatically, because the test source " + e.path() + " would become larger than 1 MiB,"
+                    + " which is not read. Split the test class first.", ENTITY_NAME, "sandboxSourceTooLarge");
+        }
+    }
+
+    /**
      * Rejects a change before it rewrites any annotation if a Java source that may hold one is above the size limit: the evaluation and the rewriting both
      * skip such a source, so deleting a shared policy would leave its annotation pointing to the deleted file, and the change would report a state that this
      * source does not have.
@@ -354,7 +369,7 @@ public class SandboxActivationService {
         }
         requireRewritableSources(root);
         TestRepositoryCheckout.deletePolicy(root);
-        TestRepositoryCheckout.setPolicyAnnotationsActive(root, false);
+        rewriteAnnotations(() -> TestRepositoryCheckout.setPolicyAnnotationsActive(root, false));
     }
 
     /**

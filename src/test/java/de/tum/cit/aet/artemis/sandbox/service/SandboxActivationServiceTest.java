@@ -848,6 +848,11 @@ class SandboxActivationServiceTest {
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
         // The newer push is processed on its own; building the older commit could drop test cases that only the newer one has.
         verify(localVCPushProcessingService, never()).processNewPush(any(), any(Repository.class), any(), any(), any());
+
+        // If the processing of the newer push failed as well, a retry resumes the processing at the head, which contains the change.
+        doNothing().when(gitService).pushCommitWithLease(any(Repository.class), anyString(), anyString(), anyString());
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
