@@ -108,8 +108,9 @@ export class ModelingSubmissionService {
         return request.pipe(map((submissions) => submissions.map((submission) => this.fromServer(submission))));
     }
 
+    /** hydrate already copied the response, so this uses the converter that works in place rather than the one that copies again. */
     private fromServer(response: ModelingSubmissionResponse): ModelingSubmission {
-        return this.submissionService.convertSubmissionFromServer(toModelingSubmission(response));
+        return this.submissionService.convertSubmissionResponseFromServer(new HttpResponse({ body: toModelingSubmission(response) })).body!;
     }
 }
 
