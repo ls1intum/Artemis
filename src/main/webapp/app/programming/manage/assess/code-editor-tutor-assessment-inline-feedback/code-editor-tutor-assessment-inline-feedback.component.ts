@@ -43,7 +43,6 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
     protected readonly faBan = faBan;
     protected readonly faCheck = faCheck;
     protected readonly faPencilAlt = faPencilAlt;
-    protected readonly Feedback = Feedback;
 
     /** The feedback in the assessment, or undefined for a new card before its first change. */
     readonly feedback = input<Feedback>();
@@ -110,6 +109,9 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestr
         const savedFeedback = this.feedback();
         return !instruction || !savedFeedback || this.structuredGradingCriterionService.canLinkInstruction(savedFeedback, instruction);
     }
+
+    /** A suggestion keeps an editable title, even when the tutor clears it down to its prefix. */
+    protected readonly isSuggestion = computed(() => Feedback.isFeedbackSuggestion(this.currentFeedback()));
 
     protected readonly displayTitle = computed(() => {
         const feedback = this.currentFeedback();
