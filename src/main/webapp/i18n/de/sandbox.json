@@ -728,9 +728,11 @@
                     "SOLUTION": "Lösung",
                     "result": "Commit {{ commit }} · {{ failed }} von {{ total }} Testfällen fehlgeschlagen",
                     "failed": "Commit {{ commit }} · der Build ist fehlgeschlagen, bevor die Tests liefen",
+                    "noTests": "Commit {{ commit }} · der Build hat keine Testergebnisse",
                     "none": "noch kein Build-Ergebnis",
                     "solutionMissing": "Die Lösung hat noch kein Build-Ergebnis und zeigt daher keinen Zugriff, den Ares2 blockiert hat. Warte für einen besseren Vorschlag auf den Build der Lösung und lass erneut vorschlagen.",
-                    "solutionFailed": "Der letzte Build der Lösung ist fehlgeschlagen, bevor die Tests liefen, und zeigt daher keinen Zugriff, den Ares2 blockiert hat. Behebe für einen besseren Vorschlag den Build der Lösung und lass erneut vorschlagen."
+                    "solutionFailed": "Der letzte Build der Lösung ist fehlgeschlagen, bevor die Tests liefen, und zeigt daher keinen Zugriff, den Ares2 blockiert hat. Behebe für einen besseren Vorschlag den Build der Lösung und lass erneut vorschlagen.",
+                    "solutionNoTests": "Der letzte Build der Lösung hat keine Testergebnisse, daher zeigt er keinen Zugriff, den Ares2 blockiert hat. Für einen besseren Vorschlag prüfe, ob die Tests im Build der Lösung laufen, und lass erneut vorschlagen."
                 },
                 "noChange": "Der Vorschlag ändert die Sicherheitsrichtlinien nicht, daher gibt es nichts zu speichern.",
                 "disclaimer": "Diesen Vorschlag hat ein Sprachmodell erstellt; er kann falsch sein. Prüfe vor dem Speichern, ob jeder Zugriff wirklich gebraucht wird: Jeden Zugriff, den eine Richtlinie erlaubt, darf in diesen Tests auch der Code der Studierenden nutzen.",
@@ -739,8 +741,8 @@
                 "reviewAndSave": "Prüfen und speichern",
                 "saved": {
                     "title": "Gespeichert",
-                    "text": "Als Commit {{ hash }} gespeichert. Die dadurch gestarteten Builds von Vorlage und Lösung zeigen, ob die Tests mit den neuen Richtlinien bestehen. Lass erneut vorschlagen, sobald sie abgeschlossen sind, um zu sehen, ob Ares2 noch einen Zugriff blockiert.",
-                    "textUnknown": "Die Änderung ist gespeichert. Die dadurch gestarteten Builds von Vorlage und Lösung zeigen, ob die Tests mit den neuen Richtlinien bestehen. Lass erneut vorschlagen, sobald sie abgeschlossen sind, um zu sehen, ob Ares2 noch einen Zugriff blockiert."
+                    "text": "Als Commit {{ hash }} gespeichert. Artemis baut jetzt mit den neuen Richtlinien die Lösung und danach die Vorlage; ihre Ergebnisse zeigen, ob die Tests bestehen. Lass erneut vorschlagen, sobald beide abgeschlossen sind, um zu sehen, ob Ares2 noch einen Zugriff blockiert.",
+                    "textUnknown": "Die Änderung ist gespeichert. Artemis baut jetzt mit den neuen Richtlinien die Lösung und danach die Vorlage; ihre Ergebnisse zeigen, ob die Tests bestehen. Lass erneut vorschlagen, sobald beide abgeschlossen sind, um zu sehen, ob Ares2 noch einen Zugriff blockiert."
                 },
                 "unprocessed": "Die Änderung ist gespeichert, aber Artemis konnte die Builds der Vorlage und der Lösung nicht starten. Versuche es erneut, um sie zu starten.",
                 "unconfirmed": "Der Server hat nicht bestätigt, dass die Änderung gespeichert wurde. Versuche es erneut, um dieselbe Änderung noch einmal zu senden: Wurde sie doch gespeichert, wird sie nicht doppelt gespeichert.",

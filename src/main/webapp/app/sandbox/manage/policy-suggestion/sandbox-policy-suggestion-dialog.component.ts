@@ -27,7 +27,9 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicySuggestion, SandboxPolicySuggestionFailureEnum, SandboxPolicySuggestionStateEnum } from 'app/openapi/model/sandbox-policy-suggestion';
-import { countKey, fileNameOf, nameFromPath } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
+import { SandboxSuggestionAccess } from 'app/openapi/model/sandbox-suggestion-access';
+import { SandboxSuggestionTest } from 'app/openapi/model/sandbox-suggestion-test';
+import { countKey, nameFromPath } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { AssignmentChange, SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { KeptSave, PendingSave, SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
@@ -46,9 +48,26 @@ const MAX_FAILED_POLLS = 3;
 
 /** How long the dialog waits for the answer to a question how far the suggestion is, after which it counts as failed, in milliseconds. */
 export const POLL_REQUEST_TIMEOUT = 15000;
+/**
+ * How long the dialog waits for the answer to reading, starting or previewing a suggestion. A request without an answer by then counts as unanswered: the
+ * dialog reads the suggestion again or offers to retry, instead of waiting for good.
+ */
+export const REQUEST_TIMEOUT = 30000;
+/**
+ * How long the dialog waits for the answer to a save, which pushes a commit and starts builds. A save without an answer by then may still have been
+ * committed, so its request is kept and offered again, like after any other save whose answer did not arrive.
+ */
+export const SAVE_REQUEST_TIMEOUT = 60000;
 
 /** What the dialog shows, see {@link SandboxPolicySuggestionDialogComponent.view}. */
 type View = 'loading' | 'loadFailed' | 'intro' | 'running' | 'succeeded' | 'failed';
+
+/** A test that needs an access, as the dialog lists it. */
+interface ShownTest {
+    test: SandboxSuggestionTest;
+    /** Each access with the translation key of its number of threads; undefined for an access that is no thread. */
+    accesses: { access: SandboxSuggestionAccess; maxThreadsKey?: string }[];
+}
 
 const SAVED_BUT_NOT_READ = 'error.sandboxPolicySavedButNotRead';
 const PROCESSING_FAILED = 'error.sandboxProcessingFailed';
@@ -87,7 +106,6 @@ export class SandboxPolicySuggestionDialogComponent {
     private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
 
-    protected readonly countKey = countKey;
     protected readonly faChevronRight = faChevronRight;
     protected readonly faCircleCheck = faCircleCheck;
     protected readonly faCircleInfo = faCircleInfo;
@@ -142,6 +160,10 @@ export class SandboxPolicySuggestionDialogComponent {
     private reviewRequests = 0;
     private failedPolls = 0;
     private poll?: Subscription;
+    /** The read of the suggestion that is under way; a later read or closing the dialog cancels it. */
+    private loadRequest?: Subscription;
+    /** The preview that is under way; closing the review or opening it again cancels it. */
+    private previewRequest?: Subscription;
     /** The suggestion whose change the server refused because the tests repository changed. It stays outdated, whatever an older answer says. */
     private refused?: SandboxPolicySuggestion;
     /** The login of the account that has the review open, under which its change is saved; undefined while no review is open. */
@@ -167,19 +189,37 @@ export class SandboxPolicySuggestionDialogComponent {
         }
     });
 
-    /** The tests that need an access; a test without one keeps the policy it has and is not listed. */
-    readonly testsWithAccesses = computed(() => (this.suggestion()?.tests ?? []).filter((test) => test.accesses?.length));
-    /** Whether a build ran tests, so that the number of blocked accesses says something; without one, the dialog says that there is nothing to count. */
-    readonly testsRan = computed(() => (this.suggestion()?.builds ?? []).some((build) => build.available && !build.buildFailed));
+    /**
+     * The tests that need an access, each access with the translation key of its number of threads; a test without one keeps the policy it has and is not
+     * listed.
+     */
+    readonly testsWithAccesses = computed<ShownTest[]>(() =>
+        (this.suggestion()?.tests ?? [])
+            .filter((test) => test.accesses?.length)
+            .map((test) => ({
+                test,
+                accesses: (test.accesses ?? []).map((access) => ({
+                    access,
+                    maxThreadsKey: access.maxThreads === undefined ? undefined : countKey(`${PREFIX}.tests.maxThreads`, access.maxThreads),
+                })),
+            })),
+    );
+    /**
+     * Whether a build ran tests, so that the number of blocked accesses says something: a build that did not fail can still have no test results, e.g. if
+     * the tests were not found. Without one, the dialog says that there is nothing to count.
+     */
+    readonly testsRan = computed(() => (this.suggestion()?.builds ?? []).some((build) => build.available && !build.buildFailed && (build.testCases ?? 0) > 0));
     /** How many accesses Ares blocked in the builds; of very many of them, a build lists only the first ones. */
     readonly blockedAccesses = computed(() =>
         (this.suggestion()?.builds ?? []).reduce((count, build) => count + Math.max(build.blockedAccesses ?? 0, build.violations?.length ?? 0), 0),
     );
+    /** The translation key of the number of blocked accesses. */
+    readonly blockedAccessesKey = computed(() => countKey(`${PREFIX}.builds.blocked`, this.blockedAccesses()));
     /**
      * Why the latest build of the solution says nothing about blocked accesses: it does not exist, or it failed before the tests ran. The dialog says so,
      * because the accesses Ares blocked in the solution are what a suggestion learns most from.
      */
-    readonly solutionBuildProblem = computed<'solutionMissing' | 'solutionFailed' | undefined>(() => {
+    readonly solutionBuildProblem = computed<'solutionMissing' | 'solutionFailed' | 'solutionNoTests' | undefined>(() => {
         const solution = (this.suggestion()?.builds ?? []).find((build) => build.build === 'SOLUTION');
         if (!solution) {
             return undefined;
@@ -187,7 +227,10 @@ export class SandboxPolicySuggestionDialogComponent {
         if (!solution.available) {
             return 'solutionMissing';
         }
-        return solution.buildFailed ? 'solutionFailed' : undefined;
+        if (solution.buildFailed) {
+            return 'solutionFailed';
+        }
+        return solution.testCases ? undefined : 'solutionNoTests';
     });
     /**
      * Whether a suggestion can be started: not while a change is saved, and not before an open save is settled, because a new suggestion would be made for
@@ -227,7 +270,8 @@ export class SandboxPolicySuggestionDialogComponent {
         (this.reviewed()?.assignmentChanges ?? []).map((change) => ({
             sign: change.assigned ? '+' : '−',
             entry: change.entry ?? '',
-            file: fileNameOf(change.policyPath ?? ''),
+            // The whole path: policies in different folders can have the same name, and the diff names each by its path.
+            file: change.policyPath ?? '',
         })),
     );
 
@@ -288,20 +332,29 @@ export class SandboxPolicySuggestionDialogComponent {
         }
     }
 
-    /** Reads the latest suggestion of the exercise, which may still be running or may have been made by another instructor. */
-    protected load(): void {
+    /**
+     * Reads the latest suggestion of the exercise, which may still be running or may have been made by another instructor.
+     *
+     * @param afterAStart set after a start whose answer said nothing for sure: the suggestion the dialog showed before, and why the start may have failed.
+     *                    A suggestion that is not newer than that one shows that the start did not begin one, so the dialog says why.
+     */
+    protected load(afterAStart?: { previous?: string; failure: string }): void {
         const request = this.newSuggestionRequest();
         this.loading.set(true);
         this.loadFailed.set(false);
         this.failure.set(undefined);
-        this.suggestionApi
+        this.loadRequest?.unsubscribe();
+        this.loadRequest = this.suggestionApi
             .getPolicySuggestion(this.exerciseId(), ownErrors())
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(timeout(REQUEST_TIMEOUT), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (suggestion) => {
                     if (request === this.suggestionRequests) {
                         this.loading.set(false);
                         this.show(suggestion);
+                        if (afterAStart && (!suggestion || suggestion.startedAt === afterAStart.previous)) {
+                            this.failure.set(afterAStart.failure);
+                        }
                     }
                 },
                 error: () => {
@@ -321,6 +374,7 @@ export class SandboxPolicySuggestionDialogComponent {
         }
         const request = this.newSuggestionRequest();
         const exerciseId = this.exerciseId();
+        const previous = this.suggestion()?.startedAt;
         // An answer that arrives after the dialog was closed and opened again makes the dialog read the suggestion again, if it still shows the exercise.
         const reopened = () => request !== this.suggestionRequests && this.visible() && exerciseId === this.exerciseId();
         this.starting.set(true);
@@ -328,7 +382,7 @@ export class SandboxPolicySuggestionDialogComponent {
         this.closeReview();
         this.suggestionApi
             .startPolicySuggestion(exerciseId, ownErrors())
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(timeout(REQUEST_TIMEOUT), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (suggestion) => {
                     this.starting.set(false);
@@ -342,10 +396,14 @@ export class SandboxPolicySuggestionDialogComponent {
                 error: (error: HttpErrorResponse) => {
                     this.starting.set(false);
                     const current = request === this.suggestionRequests;
-                    if ((error.status === 409 || !answered(error)) && (current || reopened())) {
-                        // Someone started a suggestion for this exercise meanwhile, or the server may have started this one and its answer got lost: the
-                        // suggestion of the exercise is read, so that a running one is shown and waited for instead of being started a second time.
+                    if (error.status === 409 && (current || reopened())) {
+                        // Someone started a suggestion for this exercise meanwhile: it is read, so that it is shown and waited for.
                         this.load();
+                    } else if ((!answered(error) || error.status === 500) && (current || reopened())) {
+                        // The server may have started this suggestion although its answer got lost, did not arrive in time or reports an error that occurred
+                        // after the start: the suggestion of the exercise is read instead of starting another one, and the failure is shown only if it
+                        // turns out that no suggestion was started.
+                        this.load({ previous, failure: this.errorMessage(error, `${PREFIX}.startFailed`) });
                     } else if (current) {
                         this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
                     }
@@ -368,9 +426,10 @@ export class SandboxPolicySuggestionDialogComponent {
         // The change is saved under the account that reviews it here, also if another one is signed in by the time the save is sent. There is one, because
         // the review does not open while the client reads no account.
         this.reviewedBy = this.accountService.userIdentity()?.login;
-        this.suggestionApi
+        this.previewRequest?.unsubscribe();
+        this.previewRequest = this.suggestionApi
             .previewSuggestedPolicies(this.exerciseId(), change, ownErrors())
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(timeout(REQUEST_TIMEOUT), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (preview) => {
                     if (request === this.reviewRequests && this.reviewOpen()) {
@@ -432,7 +491,8 @@ export class SandboxPolicySuggestionDialogComponent {
             // The save names the account that reviewed the change: a browser holds the session of one account for all its tabs, and the server refuses a
             // save that another one sends, because its commit would name that account.
             .saveSuggestedPolicies(exerciseId, kept.login, kept.change, ownErrors())
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            // A save without an answer in time is treated like one whose answer got lost: its request stays kept and is offered again.
+            .pipe(timeout(SAVE_REQUEST_TIMEOUT), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (result) => {
                     this.saving.set(false);
@@ -459,8 +519,8 @@ export class SandboxPolicySuggestionDialogComponent {
                     } else if (errorKey === PROCESSING_FAILED) {
                         // The server saved the change and only its builds failed, which the dialog says whether or not the browser can keep that state. It
                         // keeps the request as it was sent; a retry is only sent once the browser holds it, see sendSave.
-                        const unprocessed: KeptSave = { change: kept.change, startedAt: kept.startedAt, saved: true, login: kept.login };
-                        this.pendingSaves.keep(exerciseId, unprocessed);
+                        // The client may be reading the identity of the account again meanwhile, so the save that is kept is marked, not kept anew.
+                        const unprocessed: KeptSave = this.pendingSaves.markSaved(exerciseId, kept) ?? cloneWith(kept, { saved: true });
                         this.offerKeptSave(exerciseId, unprocessed);
                     } else if (isFinalRefusal(error, errorKey, retry)) {
                         // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.
@@ -555,12 +615,14 @@ export class SandboxPolicySuggestionDialogComponent {
     /** Stops waiting for the suggestion, which goes on at the server; an answer that is under way is ignored. */
     private close(): void {
         this.newSuggestionRequest();
+        this.loadRequest?.unsubscribe();
         this.loading.set(false);
         this.closeReview();
     }
 
-    /** Closes the review; the preview that is under way for it is ignored. */
+    /** Closes the review and cancels the preview that is under way for it. */
     private closeReview(): void {
+        this.previewRequest?.unsubscribe();
         this.reviewRequests++;
         this.reviewOpen.set(false);
         this.reviewed.set(undefined);

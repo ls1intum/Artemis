@@ -17,7 +17,13 @@ import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicySuggestion } from 'app/openapi/model/sandbox-policy-suggestion';
 import { SandboxReviewDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-review-dialog.component';
 import { PENDING_SAVE_KEY } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
-import { POLL_INTERVAL, POLL_REQUEST_TIMEOUT, SandboxPolicySuggestionDialogComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
+import {
+    POLL_INTERVAL,
+    POLL_REQUEST_TIMEOUT,
+    REQUEST_TIMEOUT,
+    SAVE_REQUEST_TIMEOUT,
+    SandboxPolicySuggestionDialogComponent,
+} from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-dialog.component';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
 const HASH = 'a'.repeat(40);
@@ -121,6 +127,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
     const account = signal<{ login: string } | undefined>({ login: LOGIN });
     /** The latest sign-out of the client, as its login service reports it. */
     const lastSignOut = signal<{ forceful: boolean } | undefined>(undefined);
+    const signOutRequested = signal<object | undefined>(undefined);
 
     function configure(): void {
         TestBed.configureTestingModule({
@@ -128,7 +135,7 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: SandboxPolicySuggestionApi, useValue: suggestionApi },
                 { provide: AccountService, useValue: { userIdentity: account } },
-                { provide: LoginService, useValue: { lastLogout: lastSignOut } },
+                { provide: LoginService, useValue: { lastLogout: lastSignOut, signOutRequested } },
             ],
         });
     }
@@ -435,6 +442,76 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(button('sandbox-suggestion-review').disabled).toBe(false);
     });
 
+    it('says that a build that did not fail but has no test results counts no blocked access', () => {
+        openWith(
+            succeeded({
+                builds: [
+                    { build: 'TEMPLATE', available: true, buildFailed: false, commitHash: 'b'.repeat(40), testCases: 0, failedTestCases: 0, blockedAccesses: 0 },
+                    { build: 'SOLUTION', available: true, buildFailed: false, commitHash: 'c'.repeat(40), testCases: 0, failedTestCases: 0, blockedAccesses: 0 },
+                ],
+            }),
+        );
+
+        expect(comp.testsRan()).toBe(false);
+        expect(element('sandbox-suggestion-blocked-count')).toBeNull();
+        expect(element('sandbox-suggestion-no-test-results')).not.toBeNull();
+        const builds = Array.from(root().querySelectorAll('[data-testid="sandbox-suggestion-build"]'));
+        expect(builds[1].textContent).toContain(`${PREFIX}.builds.noTests`);
+        expect(builds[1].textContent).not.toContain(`${PREFIX}.builds.result`);
+        expect(comp.solutionBuildProblem()).toBe('solutionNoTests');
+        expect(element('sandbox-suggestion-no-solution-build')?.textContent).toContain(`${PREFIX}.builds.solutionNoTests`);
+    });
+
+    it('cancels a preview that is under way once the review is closed, and gives up on one without an answer', () => {
+        const preview = new Subject<SandboxPolicyPreview>();
+        suggestionApi.previewSuggestedPolicies.mockReturnValue(preview);
+        openWith(succeeded());
+        handlers.review();
+        expect(preview.observed).toBe(true);
+
+        // The instructor goes back before the preview arrived.
+        (comp as unknown as { closeReview(): void }).closeReview();
+        expect(preview.observed).toBe(false);
+
+        suggestionApi.previewSuggestedPolicies.mockReturnValue(NEVER);
+        handlers.review();
+        vi.advanceTimersByTime(REQUEST_TIMEOUT);
+        fixture.detectChanges();
+        expect(comp.reviewOpen()).toBe(false);
+        expect(comp.failure()).toBe(`${PREFIX}.previewFailed`);
+    });
+
+    it('keeps that the server saved the change although the client reads the account again when the answer arrives', () => {
+        const answer = new Subject<never>();
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(answer);
+        openWith(succeeded());
+        reviewAndSave();
+
+        // The client reads the identity again, so no account is signed in for a moment.
+        account.set(undefined);
+        fixture.detectChanges();
+        answer.error(new HttpErrorResponse({ status: 500, error: PROCESSING_FAILED }));
+        account.set({ login: LOGIN });
+        fixture.detectChanges();
+
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
+    });
+
+    it('keeps a save whose answer did not arrive in time and offers to send it again', () => {
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(NEVER);
+        openWith(succeeded());
+        reviewAndSave();
+        expect(comp.saving()).toBe(true);
+
+        vi.advanceTimersByTime(SAVE_REQUEST_TIMEOUT);
+        fixture.detectChanges();
+
+        expect(comp.saving()).toBe(false);
+        // The server may have committed the change, so the very request is kept, not settled.
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
+        expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
+    });
+
     it('shows the diff of the suggested change in the review and saves it with the commit message', () => {
         openWith(succeeded());
 
@@ -450,8 +527,8 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             ['test/de/example/SortingTest.java', 'artemisApp.sandbox.editor.review.testAnnotations'],
         ]);
         expect(comp.reviewAssignments()).toEqual([
-            { sign: '+', entry: 'de.example.SortingTest#readsInput', file: 'SecurityPolicy2.yaml' },
-            { sign: '−', entry: 'de.example.SortingTest', file: 'SecurityPolicy.yaml' },
+            { sign: '+', entry: 'de.example.SortingTest#readsInput', file: 'test/SecurityPolicy2.yaml' },
+            { sign: '−', entry: 'de.example.SortingTest', file: 'test/SecurityPolicy.yaml' },
         ]);
         expect(comp.reviewSummary()).toBe(`${PREFIX}.review.summary.other · artemisApp.sandbox.editor.review.basedOn`);
         expect(element('sandbox-review-explanation')?.textContent).toContain(`${PREFIX}.review.explanation`);
@@ -1210,11 +1287,63 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(element('sandbox-suggestion-running')?.textContent).toContain(`${PREFIX}.running.ASKING_MODEL`);
     });
 
+    it('says why a start failed if the server reports an error and the suggestion it reads is still the one before', () => {
+        openWith(succeeded());
+        suggestionApi.startPolicySuggestion.mockReturnValue(refused(500));
+        suggestionApi.getPolicySuggestion.mockReturnValue(of(succeeded()));
+
+        handlers.start();
+        fixture.detectChanges();
+
+        expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+        expect(comp.view()).toBe('succeeded');
+        expect(comp.failure()).toBe(`${PREFIX}.startFailed`);
+    });
+
+    it('shows the suggestion that a start began although the server reported an error after it', () => {
+        openWith(succeeded());
+        suggestionApi.startPolicySuggestion.mockReturnValue(refused(500));
+        suggestionApi.getPolicySuggestion.mockReturnValue(of({ state: 'COLLECTING', startedAt: '2026-12-08T10:05:00Z' }));
+
+        handlers.start();
+        fixture.detectChanges();
+
+        expect(comp.view()).toBe('running');
+        expect(comp.failure()).toBeUndefined();
+    });
+
+    it('reads the suggestion of a start whose answer did not arrive in time, instead of waiting for it', () => {
+        openWith(succeeded());
+        suggestionApi.startPolicySuggestion.mockReturnValue(NEVER);
+        suggestionApi.getPolicySuggestion.mockReturnValue(of({ state: 'COLLECTING', startedAt: '2026-12-08T10:05:00Z' }));
+
+        handlers.start();
+        expect(comp.starting()).toBe(true);
+        vi.advanceTimersByTime(REQUEST_TIMEOUT);
+        fixture.detectChanges();
+
+        expect(comp.starting()).toBe(false);
+        expect(suggestionApi.startPolicySuggestion).toHaveBeenCalledOnce();
+        expect(comp.view()).toBe('running');
+    });
+
+    it('offers to retry a read of the suggestion that did not get an answer in time', () => {
+        suggestionApi.getPolicySuggestion.mockReturnValue(NEVER);
+        comp.visible.set(true);
+        fixture.detectChanges();
+        expect(comp.view()).toBe('loading');
+
+        vi.advanceTimersByTime(REQUEST_TIMEOUT);
+        fixture.detectChanges();
+
+        expect(comp.view()).toBe('loadFailed');
+    });
+
     it('reads the suggestion if the answer of a start got lost, so that it is not started a second time', () => {
         openWith(succeeded());
         // The server may have started the suggestion; its answer never arrived.
         suggestionApi.startPolicySuggestion.mockReturnValue(refused(0));
-        suggestionApi.getPolicySuggestion.mockReturnValue(of(running()));
+        suggestionApi.getPolicySuggestion.mockReturnValue(of({ state: 'COLLECTING', startedAt: '2026-12-08T10:05:00Z' }));
 
         handlers.start();
         fixture.detectChanges();
