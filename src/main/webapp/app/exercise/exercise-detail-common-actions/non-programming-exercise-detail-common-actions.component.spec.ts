@@ -14,7 +14,7 @@ import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-
 import { Observable, Subject, of } from 'rxjs';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
-import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
+import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
@@ -40,7 +40,7 @@ describe('Exercise detail common actions Component', () => {
                 { provide: EntityDeletionService, useClass: MockEntityDeletionService },
                 MockProvider(TextExerciseService),
                 { provide: FileUploadExerciseService, useClass: MockFileUploadExerciseService },
-                MockProvider(ModelingExerciseService),
+                MockProvider(ModelingExerciseApi),
                 { provide: Router, useClass: MockRouter },
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
                 { provide: TranslateService, useClass: MockTranslateService },
@@ -181,11 +181,11 @@ describe('Exercise detail common actions Component', () => {
     it('should call event manager on delete exercises', () => {
         const textExerciseService = TestBed.inject(TextExerciseService);
         const fileUploadExerciseService = TestBed.inject(FileUploadExerciseService);
-        const modelingExerciseService = TestBed.inject(ModelingExerciseService);
+        const modelingExerciseApi = TestBed.inject(ModelingExerciseApi);
 
         const deleteTextExerciseService = vi.spyOn(textExerciseService, 'delete').mockReturnValue(of({} as HttpResponse<any>));
         const deleteFileUploadExerciseStub = vi.spyOn(fileUploadExerciseService, 'delete').mockReturnValue(of({} as HttpResponse<any>));
-        const deleteModelingExerciseService = vi.spyOn(modelingExerciseService, 'delete').mockReturnValue(of({} as HttpResponse<any>));
+        const deleteModelingExerciseService = vi.spyOn(modelingExerciseApi, 'deleteModelingExercise').mockReturnValue(of(undefined));
 
         fixture.componentRef.setInput('course', course);
 
@@ -384,7 +384,7 @@ describe('Exercise detail common action rendering', () => {
                 provideRouter([]),
                 MockProvider(TextExerciseService),
                 MockProvider(FileUploadExerciseService),
-                MockProvider(ModelingExerciseService),
+                MockProvider(ModelingExerciseApi),
                 { provide: TranslateService, useClass: MockTranslateService },
                 MockProvider(ProfileService, { isModuleFeatureActive: () => true }),
             ],

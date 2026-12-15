@@ -1,64 +1,14 @@
-import { DifficultyLevel, ExerciseMode, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { convertDateFromClient } from 'app/foundation/util/date.utils';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
-import { CompetencyLinkDTO } from 'app/exercise/shared/exercise-update-shared-dto.model';
-import { UMLDiagramType } from '@tumaet/apollon';
-
-/** Minimal team assignment configuration sent to the server (matches the server-side TeamAssignmentConfigDTO). */
-export interface TeamAssignmentConfigDTO {
-    minTeamSize?: number;
-    maxTeamSize?: number;
-}
-
-export interface UpdateModelingExerciseDTO {
-    id?: number;
-
-    title?: string;
-    channelName?: string;
-    shortName?: string;
-    problemStatement?: string;
-    categories?: string[];
-
-    difficulty?: DifficultyLevel;
-    maxPoints?: number;
-    bonusPoints?: number;
-    includedInOverallScore?: IncludedInOverallScore;
-    allowComplaintsForAutomaticAssessments?: boolean;
-    presentationScoreEnabled?: boolean;
-    secondCorrectionEnabled?: boolean;
-
-    releaseDate?: string;
-    startDate?: string;
-    dueDate?: string;
-    assessmentDueDate?: string;
-    exampleSolutionPublicationDate?: string;
-
-    diagramType?: UMLDiagramType;
-    exampleSolutionModel?: string;
-    exampleSolutionExplanation?: string;
-
-    courseId?: number;
-    exerciseGroupId?: number;
-
-    // Mode and team configuration (only honored at creation time on the server)
-    mode?: ExerciseMode;
-    teamAssignmentConfig?: TeamAssignmentConfigDTO;
-    plagiarismDetectionConfig?: ModelingExercise['plagiarismDetectionConfig'];
-
-    gradingCriteria?: GradingCriterion[];
-    gradingInstructions?: string;
-    competencyLinks?: CompetencyLinkDTO[];
-}
-
-/** DTO for importing modeling exercises. Matches the server-side ImportModelingExerciseDTO record. */
-export type ImportModelingExerciseDTO = UpdateModelingExerciseDTO;
+import { DiagramType, DiagramTypeValues } from 'app/openapi/model/diagram-type';
+import type { ImportModelingExercise } from 'app/openapi/model/import-modeling-exercise';
+import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
 
 /**
  * Convert ModelingExercise → Update DTO.
  */
-export function toUpdateModelingExerciseDTO(modelingExercise: ModelingExercise): UpdateModelingExerciseDTO {
+export function toUpdateModelingExerciseDTO(modelingExercise: ModelingExercise): UpdateModelingExercise {
     modelingExercise = ExerciseService.setBonusPointsConstrainedByIncludedInOverallScore(modelingExercise);
     const categories = ExerciseService.stringifyExerciseDTOCategories(modelingExercise);
     // Determine courseId and exerciseGroupId - only one should be set (mutually exclusive).
@@ -85,7 +35,7 @@ export function toUpdateModelingExerciseDTO(modelingExercise: ModelingExercise):
         dueDate: convertDateFromClient(modelingExercise.dueDate),
         assessmentDueDate: convertDateFromClient(modelingExercise.assessmentDueDate),
         exampleSolutionPublicationDate: convertDateFromClient(modelingExercise.exampleSolutionPublicationDate),
-        diagramType: modelingExercise.diagramType,
+        diagramType: toDiagramType(modelingExercise.diagramType),
         exampleSolutionModel: modelingExercise.exampleSolutionModel,
         exampleSolutionExplanation: modelingExercise.exampleSolutionExplanation,
         courseId,
@@ -111,6 +61,14 @@ export function toUpdateModelingExerciseDTO(modelingExercise: ModelingExercise):
  * @param modelingExercise the (adapted) source exercise to import
  * @returns the corresponding ImportModelingExerciseDTO
  */
-export function toImportModelingExerciseDTO(modelingExercise: ModelingExercise): ImportModelingExerciseDTO {
+export function toImportModelingExerciseDTO(modelingExercise: ModelingExercise): ImportModelingExercise {
     return toUpdateModelingExerciseDTO(modelingExercise);
+}
+
+/**
+ * Apollon knows one diagram type more than the server (ReachabilityGraph). The exercise form never offers it, so every
+ * type the editor sends is one the server knows.
+ */
+function toDiagramType(diagramType: ModelingExercise['diagramType']): DiagramType | undefined {
+    return DiagramTypeValues.find((serverType) => serverType === diagramType);
 }

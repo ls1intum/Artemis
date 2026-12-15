@@ -119,6 +119,12 @@ describe('ModelingExerciseService wire contract', () => {
         competencyLinks: [],
     };
 
+    /**
+     * The generated client hands the answer to a ModelingExercise instance. Its two client-only fields whose types declare
+     * them always present keep their defaults; the hand-written client left them out.
+     */
+    const CLIENT_ONLY_DEFAULTS = { numberOfAssessmentsOfCorrectionRounds: [{ inTime: 0, late: 0 }], studentAssignedTeamIdComputed: false };
+
     /** Dates become dayjs, categories become objects, and the client adds an empty participation list. */
     const EXPECTED_EXERCISE = {
         id: 5,
@@ -206,6 +212,7 @@ describe('ModelingExerciseService wire contract', () => {
         ],
         teamMode: false,
         studentParticipations: [],
+        ...CLIENT_ONLY_DEFAULTS,
     };
 
     const EXPECTED_SPARSE_EXERCISE = {
@@ -235,6 +242,7 @@ describe('ModelingExerciseService wire contract', () => {
             },
         },
         studentParticipations: [],
+        ...CLIENT_ONLY_DEFAULTS,
     };
 
     const parse = (req: TestRequest) => {

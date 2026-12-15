@@ -33,7 +33,6 @@ describe('ModelingExercise Service', () => {
             ],
         });
         service = TestBed.inject(ModelingExerciseService);
-        service.resourceUrl = 'resourceUrl';
         httpMock = TestBed.inject(HttpTestingController);
 
         elemDefault = new ModelingExercise(UMLDiagramType.ComponentDiagram, undefined, undefined);
@@ -116,13 +115,6 @@ describe('ModelingExercise Service', () => {
         req.flush({ id: 1, ...exercise });
     });
 
-    it('should delete a ModelingExercise', () => {
-        service.delete(123).subscribe((resp) => expect(resp.ok).toBe(true));
-
-        const req = httpMock.expectOne({ method: 'DELETE' });
-        req.flush({ status: 200 });
-    });
-
     it('should re-evaluate and update a modelling exercise', () => {
         const modelingExerciseReturned = { ...elemDefault };
         modelingExerciseReturned.id = 111;
@@ -130,7 +122,7 @@ describe('ModelingExercise Service', () => {
             .reevaluateAndUpdate(modelingExerciseReturned)
             .pipe(take(1))
             .subscribe((resp) => {
-                expect(resp.body).toBe(modelingExerciseReturned);
+                expect(resp.body).toEqual(modelingExerciseReturned);
             });
         const req = httpMock.expectOne({ method: 'PUT' });
         req.flush(modelingExerciseReturned);
@@ -152,7 +144,7 @@ describe('ModelingExercise Service', () => {
             .subscribe((resp) => {
                 expect(resp.body).toEqual(expected);
             });
-        const req = httpMock.expectOne({ method: 'POST', url: `${service.resourceUrl}/import?sourceExerciseId=${modelingExercise.id}` });
+        const req = httpMock.expectOne({ method: 'POST', url: `/api/modeling/modeling-exercises/import?sourceExerciseId=${modelingExercise.id}` });
         req.flush(returnedFromService);
     });
 });
