@@ -377,7 +377,9 @@
                     "problem": {
                         "pathRequired": "Gib einen Pfad ein.",
                         "pathCharacters": "Ein Pfad darf keinen Zeilenumbruch und kein NUL-Zeichen enthalten.",
+                        "pathParent": "Ein Pfad darf keinen ..-Teil enthalten, der aus seinem Verzeichnis führt.",
                         "hostRequired": "Gib einen Hostnamen oder eine IP-Adresse ohne Leerzeichen ein.",
+                        "hostFormat": "Gib *, localhost, eine IP-Adresse oder einen DNS-Namen wie example.org ein.",
                         "portRange": "Gib einen Port zwischen 0 und 65535 ein.",
                         "commandRequired": "Gib einen Befehl ein.",
                         "commandCharacters": "Ein Befehl und seine Argumente dürfen keinen Zeilenumbruch und kein NUL-Zeichen enthalten.",
@@ -441,7 +443,8 @@
                         "keepRemoval": "Entfernen beibehalten",
                         "casesUnknown": "Artemis kann die Testfälle von {{ testClass }} nicht laden, die zum Beibehalten des Entfernens nötig sind. Du kannst sie auch unter „Testfälle hinzufügen“ wählen.",
                         "groupRemoved": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie die Richtlinie ihrer Klassenannotation, die das Entfernen eines davon ändern würde. Behalte alle Testfälle.",
-                        "keepsClassPolicy": "In der neueren Version haben {{ testCases }} von {{ testClass }} denselben Namen oder sind geerbt, daher behält ihre Klassenannotation diese Richtlinie, die dann auch {{ removed }} behalten würde. Behalte alle Testfälle, oder ordne {{ removed }} zuerst einer anderen Richtlinie zu."
+                        "keepsClassPolicy": "In der neueren Version haben {{ testCases }} von {{ testClass }} denselben Namen oder sind geerbt, daher behält ihre Klassenannotation diese Richtlinie, die dann auch {{ removed }} behalten würde. Behalte alle Testfälle, oder ordne {{ removed }} zuerst einer anderen Richtlinie zu.",
+                        "groupOwnedElsewhere": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie gemeinsam die Richtlinie ihrer Klassenannotation, aber {{ policy }} weist einige davon schon zu. Weise zuerst alle einer Richtlinie zu."
                     }
                 },
                 "assign": {

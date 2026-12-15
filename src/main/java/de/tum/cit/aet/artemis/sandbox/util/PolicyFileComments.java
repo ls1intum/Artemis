@@ -6,6 +6,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
@@ -26,8 +27,8 @@ final class PolicyFileComments {
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
-    /** A key or list entry that encloses the lines below it, by the indentation of its line. */
-    private record Level(int indent, String label) {
+    /** A key or list entry that encloses the lines below it, by the indentation of its line; entry tells a list entry from a key. */
+    private record Level(int indent, String label, boolean entry) {
     }
 
     private PolicyFileComments() {
@@ -92,12 +93,14 @@ final class PolicyFileComments {
                 continue;
             }
             int indent = indentOf(line);
-            while (!enclosing.isEmpty() && enclosing.peekLast().indent() >= indent) {
+            String content = line.strip();
+            boolean entry = content.startsWith("-");
+            // A list may start at the indentation of its key, e.g. "key:" followed by "- value" below it; its entries stay below that key.
+            while (!enclosing.isEmpty() && (enclosing.peekLast().indent() > indent || (enclosing.peekLast().indent() == indent && (enclosing.peekLast().entry() || !entry)))) {
                 enclosing.removeLast();
             }
-            String content = line.strip();
-            String label = content.startsWith("-") ? entryLabel(lines, index, indent) : key(content);
-            enclosing.addLast(new Level(indent, label));
+            String label = entry ? entryLabel(lines, index, indent) : key(content);
+            enclosing.addLast(new Level(indent, label, entry));
             paths.add(enclosing.stream().map(Level::label).toList());
         }
         return paths;
@@ -125,13 +128,29 @@ final class PolicyFileComments {
         try {
             Object parsed = SecurityPolicyYaml.newYaml().load(yaml.toString());
             if (parsed instanceof List<?> list && list.size() == 1) {
-                return String.valueOf(list.getFirst());
+                return canonical(list.getFirst());
             }
         }
         catch (YAMLException _) {
             // Labeled by its text below.
         }
         return WHITESPACE.matcher(QUOTES.matcher(entry).replaceAll("")).replaceAll(" ");
+    }
+
+    /**
+     * @return a parsed value as text that does not depend on the order of the keys of its mappings, e.g. of the fields of a permission, so that the same
+     *         entry gets the same label however its fields are ordered
+     */
+    private static String canonical(@Nullable Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, String> sorted = new TreeMap<>();
+            map.forEach((key, field) -> sorted.put(String.valueOf(key), canonical(field)));
+            return sorted.toString();
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(PolicyFileComments::canonical).toList().toString();
+        }
+        return String.valueOf(value);
     }
 
     /**

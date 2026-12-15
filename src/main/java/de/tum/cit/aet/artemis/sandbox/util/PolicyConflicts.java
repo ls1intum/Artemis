@@ -121,7 +121,8 @@ public final class PolicyConflicts {
             for (PolicyAssignments.TestClass testClass : split) {
                 PolicyAssignments.TestClass loadedClass = loaded.get(testClass.qualifiedName());
                 // A test that replaces a loaded one under the same name, e.g. runs() by runs(RepetitionInfo), was not shown either; a changed body was.
-                if (loadedClass == null || !testSignatures(baseSources.get(loadedClass.sourcePath())).containsAll(testSignatures(headSources.get(testClass.sourcePath())))) {
+                if (loadedClass == null || !testSignatures(loadedClass.sourcePath(), baseSources.get(loadedClass.sourcePath()), loadedClass.qualifiedName())
+                        .containsAll(testSignatures(testClass.sourcePath(), headSources.get(testClass.sourcePath()), testClass.qualifiedName()))) {
                     throw policiesChanged();
                 }
             }
@@ -150,14 +151,16 @@ public final class PolicyConflicts {
     }
 
     /**
-     * @return the signatures of the test methods of a source file, e.g. {@code runs(int)}; none if there is no source
+     * @param qualifiedName the test class whose test methods are read; another type of the same file, e.g. a helper with a test method of the same signature,
+     *                          does not count
+     * @return the signatures of the test methods of the test class, e.g. {@code runs(int)}; none if there is no source
      */
-    private static Set<String> testSignatures(@Nullable String source) {
+    private static Set<String> testSignatures(String path, @Nullable String source, String qualifiedName) {
         if (source == null) {
             return Set.of();
         }
-        String masked = AresPolicyAnnotations.mask(source);
-        return AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked)).values().stream().map(AresTestCases.TestSignature::text).collect(Collectors.toSet());
+        return AresTestSources.analyze(path, source).topLevelTypes().stream().filter(type -> type.qualifiedName().equals(qualifiedName))
+                .flatMap(type -> type.testSignatures().stream()).map(AresTestCases.TestSignature::text).collect(Collectors.toSet());
     }
 
     /**

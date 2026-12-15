@@ -38,9 +38,9 @@
                                     @case ('collapsed') {
                                         <div class="sp-diff-row sp-diff-gap">
                                             <span></span>
-                                            <span>⋯ {{ countKey(prefix + 'unchanged', row.count) | artemisTranslate: { count: row.count } }}</span>
+                                            <span>⋯ {{ (row.count === 1 ? prefix + 'unchanged.one' : prefix + 'unchanged.other') | artemisTranslate: { count: row.count } }}</span>
                                             <span></span>
-                                            <span>⋯ {{ countKey(prefix + 'unchanged', row.count) | artemisTranslate: { count: row.count } }}</span>
+                                            <span>⋯ {{ (row.count === 1 ? prefix + 'unchanged.one' : prefix + 'unchanged.other') | artemisTranslate: { count: row.count } }}</span>
                                         </div>
                                     }
                                     @case ('same') {
@@ -94,20 +94,20 @@
                         </span>
                     </summary>
                     <ul class="sp-assignments text-sm">
-                        @for (assignment of assignments(); track assignment.sign + assignment.entry + assignment.file) {
+                        @for (shown of shownAssignments(); track shown.assignment.sign + shown.assignment.entry + shown.assignment.file) {
+                            @let assignment = shown.assignment;
                             <li>
                                 <span class="sp-mono" [class.sp-assigned-sign]="assignment.sign === '+'" [class.sp-released-sign]="assignment.sign === '−'" aria-hidden="true">{{
                                     assignment.sign
                                 }}</span>
                                 <span class="sr-only" [jhiTranslate]="assignment.sign === '+' ? prefix + 'assigned' : prefix + 'released'"></span>
-                                <span class="sp-mono">{{ assignment.entry.replace('#', '.') }}</span>
+                                <span class="sp-mono">{{ shown.label }}</span>
                                 <span class="sp-mut">{{ (assignment.sign === '+' ? prefix + 'to' : prefix + 'from') | artemisTranslate: { file: assignment.file } }}</span>
                                 @if (assignment.released; as released) {
                                     <span class="sp-mut basis-full ps-4 text-xs" data-testid="sandbox-review-released">
                                         @if (released.length) {
                                             {{
-                                                prefix + (released.length === 1 ? 'releasedCases.one' : 'releasedCases.other')
-                                                    | artemisTranslate: { testCases: released.join(', ') }
+                                                prefix + (released.length === 1 ? 'releasedCases.one' : 'releasedCases.other') | artemisTranslate: { testCases: shown.releasedText }
                                             }}
                                         } @else {
                                             {{ prefix + 'splitCases' | artemisTranslate }}

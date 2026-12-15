@@ -99,6 +99,11 @@ final class MavenAgentDetection {
     /** The goal of Surefire that runs the tests. */
     private static final String SUREFIRE_TEST_GOAL = "test";
 
+    /** The phases that {@code mvn clean test} runs, which Artemis uses to build a Java exercise with Maven; the goal {@code test} runs in {@code test} by default. */
+    private static final Set<String> PHASES_UP_TO_TEST = Set.of("pre-clean", "clean", "post-clean", "validate", "initialize", "generate-sources", "process-sources",
+            "generate-resources", "process-resources", "compile", "process-classes", "generate-test-sources", "process-test-sources", "generate-test-resources",
+            "process-test-resources", "test-compile", "process-test-classes", "test");
+
     /** The element of the POM itself, whose properties are properties of the build. */
     private static final String PROJECT = "project";
 
@@ -227,15 +232,17 @@ final class MavenAgentDetection {
     }
 
     /**
-     * Whether the lifecycle runs the tests in an execution: the default one, which Maven binds to the test phase itself, or one that binds the goal
-     * {@code test} of Surefire; an execution without that goal, e.g. without any goals, runs nothing. A goal that a property names may be {@code test}.
+     * Whether the {@code mvn clean test} of the build runs the tests in an execution: the default one, which Maven binds to the test phase itself, or one that
+     * binds the goal {@code test} of Surefire to a phase up to {@code test}; an execution without that goal, e.g. without any goals, runs nothing, and one
+     * bound to a later phase, e.g. {@code integration-test}, does not run in that build. A goal or phase that a property names may run.
      */
     private static boolean runsTestGoal(List<Element> execution) {
         if (named(execution, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(id.content().strip()))) {
             return true;
         }
-        return named(execution, "goals").flatMap(goals -> named(children(goals.text()), "goal")).map(goal -> goal.content().strip())
+        boolean testGoal = named(execution, "goals").flatMap(goals -> named(children(goals.text()), "goal")).map(goal -> goal.content().strip())
                 .anyMatch(goal -> SUREFIRE_TEST_GOAL.equals(goal) || goal.contains("${"));
+        return testGoal && named(execution, "phase").map(phase -> phase.content().strip()).allMatch(phase -> phase.contains("${") || PHASES_UP_TO_TEST.contains(phase));
     }
 
     /** The elements of each execution of the Surefire declarations. */

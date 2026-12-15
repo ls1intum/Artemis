@@ -191,8 +191,8 @@ final class BuildFileSyntax {
 
     private static final Pattern MAVEN_PROFILES_END = Pattern.compile("</profiles\\s*+>");
 
-    /** A character written as a reference in the XML of a POM, e.g. {@code &quot;} or {@code &#32;}, which Maven reads as the character itself. */
-    private static final Pattern XML_REFERENCE = Pattern.compile("&(?:#([0-9]{1,7})|#[xX]([0-9A-Fa-f]{1,6})|(quot|apos|lt|gt|amp));");
+    /** A character written as a reference in the XML of a POM, e.g. {@code &quot;}, {@code &#32;} or {@code &#00032;}, which Maven reads as the character itself. */
+    private static final Pattern XML_REFERENCE = Pattern.compile("&(?:#0*+([0-9]{1,7})|#[xX]0*+([0-9A-Fa-f]{1,6})|(quot|apos|lt|gt|amp));");
 
     /**
      * Which build files of a tests repository declare a dependency on the Ares 1 library.
@@ -798,6 +798,41 @@ final class BuildFileSyntax {
             cdata = nextOpening(content, MAVEN_CDATA_START, cdata, index);
         }
         return masked;
+    }
+
+    /**
+     * The POM as Maven reads its elements: without comments, which become spaces, and with the text of each CDATA section in place of the section, written
+     * as XML text, e.g. {@code <![CDATA[-Da=<b>]]>} as {@code -Da=&lt;b&gt;}, so that a value in CDATA reads like the same value without it and the
+     * markup in it is no element.
+     *
+     * @param content the content of a Maven POM
+     * @return the content to read the elements and their values from
+     */
+    static String mavenWithoutCommentsAndCdata(String content) {
+        StringBuilder result = new StringBuilder(content.length());
+        int comment = content.indexOf(MAVEN_COMMENT_START);
+        int cdata = content.indexOf(MAVEN_CDATA_START);
+        int index = 0;
+        while (comment >= 0 || cdata >= 0) {
+            boolean isComment = cdata < 0 || (comment >= 0 && comment < cdata);
+            String opening = isComment ? MAVEN_COMMENT_START : MAVEN_CDATA_START;
+            String closing = isComment ? MAVEN_COMMENT_END : MAVEN_CDATA_END;
+            int start = isComment ? comment : cdata;
+            int close = content.indexOf(closing, start + opening.length());
+            int end = close < 0 ? content.length() : close + closing.length();
+            result.append(content, index, start);
+            if (isComment) {
+                result.append(" ".repeat(end - start));
+            }
+            else {
+                String text = content.substring(start + opening.length(), close < 0 ? content.length() : close);
+                result.append(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
+            }
+            index = end;
+            comment = nextOpening(content, MAVEN_COMMENT_START, comment, index);
+            cdata = nextOpening(content, MAVEN_CDATA_START, cdata, index);
+        }
+        return result.append(content, index, content.length()).toString();
     }
 
     /**
