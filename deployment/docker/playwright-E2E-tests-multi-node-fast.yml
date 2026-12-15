@@ -13,6 +13,9 @@ services:
     extends:
       file: ./jplag.yml
       service: artemis-app-jplag
+    depends_on:
+      redis:
+        condition: service_healthy
 
   redis:
     extends:
@@ -89,6 +92,5 @@ networks:
     name: artemis
 
 volumes:
-  artemis-broker-data:
   artemis-postgres-data:
     name: artemis-postgres-data

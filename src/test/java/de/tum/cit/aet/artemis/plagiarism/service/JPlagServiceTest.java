@@ -27,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -36,18 +37,19 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.jplag.AnalysisRejectedException;
 import de.tum.cit.aet.jplag.AnalysisResult;
 import de.tum.cit.aet.jplag.JobOptions;
-import de.tum.cit.aet.jplag.JplagBroker;
+import de.tum.cit.aet.jplag.JplagClient;
+import de.tum.cit.aet.jplag.WorkerUnavailableException;
 
 class JPlagServiceTest {
 
     @TempDir
     Path temporaryDirectory;
 
-    private final JplagBroker broker = mock();
+    private final JplagClient jplag = mock();
 
     private final JsonMapper mapper = JsonMapper.builder().build();
 
-    private final JPlagService service = new JPlagService(broker, mapper, mock(TempFileUtilService.class), mock(FileService.class));
+    private final JPlagService service = new JPlagService(jplag, mapper, mock(TempFileUtilService.class), mock(FileService.class));
 
     @ParameterizedTest
     @CsvSource({ "4508-student, student", "4508-user1.test.com, user1.test.com", "4508-user-name, user-name", "4508-user-name.test.com, user-name.test.com",
@@ -73,7 +75,7 @@ class JPlagServiceTest {
             Path output = invocation.getArgument(2);
             mapper.writeValue(output.toFile(), response);
             return null;
-        }).when(broker).submit(eq(new JobOptions(language, 60, template, false)), eq(sources), any());
+        }).when(jplag).submit(eq(new JobOptions(language, 60, template, false)), eq(sources), any());
 
         var result = service.compare(exercise, sources, language, 60, template);
 
@@ -101,13 +103,13 @@ class JPlagServiceTest {
     @Test
     void overlappingReportDownloadsKeepTheirOwnFiles() throws IOException {
         var files = mock(FileService.class);
-        var reports = new JPlagService(broker, mapper, new TempFileUtilService(temporaryDirectory), files);
+        var reports = new JPlagService(jplag, mapper, new TempFileUtilService(temporaryDirectory), files);
         var exercise = mock(ProgrammingExercise.class);
         when(exercise.getProjectKey()).thenReturn("COURSEEX");
         when(exercise.getProgrammingLanguage()).thenReturn(ProgrammingLanguage.JAVA);
         var sources = temporaryDirectory.resolve("sources");
         var options = new JobOptions("JAVA", 50, "template", true);
-        doAnswer(writeResponse("first report")).doAnswer(writeResponse("second report")).when(broker).submit(eq(options), eq(sources), any());
+        doAnswer(writeResponse("first report")).doAnswer(writeResponse("second report")).when(jplag).submit(eq(options), eq(sources), any());
 
         var first = reports.report(exercise, sources, 50, "template").toPath();
         var second = reports.report(exercise, sources, 50, "template").toPath();
@@ -128,21 +130,28 @@ class JPlagServiceTest {
 
     @Test
     void rejectsInvalidSubmissions() throws IOException {
-        doThrow(new AnalysisRejectedException("Insufficient submissions")).when(broker).submit(any(), any(), any());
+        doThrow(new AnalysisRejectedException("Insufficient submissions")).when(jplag).submit(any(), any(), any());
         assertThatThrownBy(() -> service.compare(new TextExercise(), temporaryDirectory.resolve("sources"), "TEXT", 50, null)).isInstanceOf(BadRequestAlertException.class)
                 .hasMessageContaining("Insufficient submissions");
     }
 
     @Test
     void reportsInvalidWorkerJsonAsServerError() throws IOException {
-        doAnswer(writeResponse("incomplete response")).when(broker).submit(any(), any(), any());
+        doAnswer(writeResponse("incomplete response")).when(jplag).submit(any(), any(), any());
         assertThatThrownBy(() -> service.compare(new TextExercise(), temporaryDirectory.resolve("sources"), "TEXT", 50, null)).isInstanceOf(InternalServerErrorException.class)
                 .hasMessageContaining("JPlag worker response");
     }
 
     @Test
-    void reportsUnavailableWorkerAsServerError() throws IOException {
-        doThrow(new IOException("Worker timed out")).when(broker).submit(any(), any(), any());
+    void reportsAMissingWorkerOrEngineAsUnavailableWithoutDeploymentDetails() throws IOException {
+        doThrow(new WorkerUnavailableException("The JPlag engine is not installed in /opt/artemis/artemis-jplag")).when(jplag).submit(any(), any(), any());
+        assertThatThrownBy(() -> service.compare(new TextExercise(), temporaryDirectory.resolve("sources"), "TEXT", 50, null)).isInstanceOf(ServiceUnavailableException.class)
+                .hasMessageNotContaining("/opt/artemis");
+    }
+
+    @Test
+    void reportsFailedWorkerAsServerError() throws IOException {
+        doThrow(new IOException("Worker timed out")).when(jplag).submit(any(), any(), any());
         assertThatThrownBy(() -> service.compare(new TextExercise(), temporaryDirectory.resolve("sources"), "TEXT", 50, null)).isInstanceOf(InternalServerErrorException.class)
                 .hasRootCauseMessage("Worker timed out");
     }

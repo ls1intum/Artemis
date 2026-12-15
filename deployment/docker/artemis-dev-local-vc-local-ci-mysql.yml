@@ -5,9 +5,6 @@
 # This setup is experimental and NOT yet production ready
 # ----------------------------------------------------------------------------------------------------------------------
 
-include:
-    - jplag.yml
-
 services:
     artemis-app:
         extends:

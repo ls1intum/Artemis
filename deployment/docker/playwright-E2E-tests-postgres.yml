@@ -2,9 +2,6 @@
 # Playwright Setup Postgres
 # ----------------------------------------------------------------------------------------------------------------------
 
-include:
-    - jplag.yml
-
 services:
     postgres:
         extends:

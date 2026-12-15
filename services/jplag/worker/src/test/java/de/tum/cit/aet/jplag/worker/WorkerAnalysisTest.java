@@ -27,6 +27,7 @@ import de.jplag.ParsingException;
 import de.jplag.util.FileUtils;
 import de.tum.cit.aet.jplag.AnalysisRejectedException;
 import de.tum.cit.aet.jplag.AnalysisResult;
+import de.tum.cit.aet.jplag.EngineProcess;
 import de.tum.cit.aet.jplag.JobOptions;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -74,7 +75,7 @@ class WorkerAnalysisTest {
 
     private Path analyze(JobOptions options, Path sources) throws Exception {
         Path result = temporary.resolve("result");
-        try (var analysis = new IsolatedAnalysis(System.getProperty("engine.classpath"))) {
+        try (var analysis = new EngineProcess(System.getProperty("engine.classpath"), List.of("-Xmx256m"))) {
             analysis.execute(options, sources, result, Duration.ofMinutes(1));
         }
         return result;
@@ -151,7 +152,7 @@ class WorkerAnalysisTest {
     @Test
     void enforcesTheRemainingJobLifetime() throws IOException {
         var sources = javaSubmissions();
-        try (var analysis = new IsolatedAnalysis(System.getProperty("engine.classpath"))) {
+        try (var analysis = new EngineProcess(System.getProperty("engine.classpath"), List.of("-Xmx256m"))) {
             var failure = assertThrows(AnalysisRejectedException.class, () -> analysis.execute(new JobOptions("JAVA", 0, null, false), sources,
                     temporary.resolve("result"), Duration.ofNanos(1)));
             assertTrue(failure.getMessage().contains("time limit"));

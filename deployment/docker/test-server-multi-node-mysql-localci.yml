@@ -10,6 +10,12 @@ services:
         extends:
             file: ./jplag.yml
             service: artemis-app-jplag
+        depends_on:
+            redis:
+                condition: service_healthy
+        environment:
+            JPLAG_REDIS_USERNAME: artemis
+            JPLAG_REDIS_PASSWORD: ${REDIS_PASSWORD:-artemis}
 
     artemis-app-node-1:
         container_name: artemis-app-node-1
@@ -129,5 +135,4 @@ networks:
         name: artemis
 
 volumes:
-    artemis-broker-data:
     buildagent-data:

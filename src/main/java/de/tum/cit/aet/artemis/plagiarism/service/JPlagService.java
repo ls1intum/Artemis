@@ -20,6 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
@@ -35,9 +36,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.jplag.AnalysisRejectedException;
 import de.tum.cit.aet.jplag.AnalysisResult;
 import de.tum.cit.aet.jplag.JobOptions;
-import de.tum.cit.aet.jplag.JplagBroker;
+import de.tum.cit.aet.jplag.JplagClient;
+import de.tum.cit.aet.jplag.WorkerUnavailableException;
 
-/** Submits prepared sources to a worker and converts its response into the exercise's comparison entities. */
+/** Submits prepared sources to the JPlag engine and converts its response into the exercise's comparison entities. */
 @Lazy
 @Service
 @Conditional(PlagiarismEnabled.class)
@@ -45,7 +47,7 @@ public class JPlagService {
 
     private static final Logger log = LoggerFactory.getLogger(JPlagService.class);
 
-    private final JplagBroker broker;
+    private final JplagClient jplag;
 
     private final JsonMapper mapper;
 
@@ -53,8 +55,8 @@ public class JPlagService {
 
     private final FileService fileService;
 
-    public JPlagService(JplagBroker broker, JsonMapper mapper, TempFileUtilService tempFileUtilService, FileService fileService) {
-        this.broker = broker;
+    public JPlagService(JplagClient jplag, JsonMapper mapper, TempFileUtilService tempFileUtilService, FileService fileService) {
+        this.jplag = jplag;
         this.mapper = mapper;
         this.tempFileUtilService = tempFileUtilService;
         this.fileService = fileService;
@@ -117,13 +119,17 @@ public class JPlagService {
 
     private void submit(JobOptions options, Path sources, Path output) {
         try {
-            broker.submit(options, sources, output);
+            jplag.submit(options, sources, output);
         }
         catch (AnalysisRejectedException ex) {
             throw new BadRequestAlertException(ex.getMessage(), "Plagiarism Check", "jplagException");
         }
+        catch (WorkerUnavailableException ex) {
+            log.error("Plagiarism checks are unavailable: {}", ex.getMessage());
+            throw new ServiceUnavailableException("Plagiarism checks are unavailable at the moment. Please contact your administrator.");
+        }
         catch (IOException ex) {
-            throw new InternalServerErrorException("Could not complete the JPlag worker request", ex);
+            throw new InternalServerErrorException("Could not complete the JPlag request", ex);
         }
     }
 

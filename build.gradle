@@ -369,9 +369,6 @@ dependencyManagement {
 configurations {
     mockitoAgent
     structuralOracleGrader
-    jplagWorkerTestRuntime {
-        attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME)) }
-    }
 }
 
 repositories {
@@ -449,9 +446,8 @@ dependencies {
     implementation "jakarta.ws.rs:jakarta.ws.rs-api:4.0.0"
     implementation "org.glassfish.jersey.core:jersey-common:4.0.3"
 
+    // The transport and the launcher only. The JPlag engine and its parsers stay out of the server archive.
     implementation "de.tum.cit.aet.jplag:client:1.0"
-    // Existing Spring tests run the real analysis engine in a separate JVM.
-    jplagWorkerTestRuntime "de.tum.cit.aet.jplag:worker:1.0"
 
     // Align all Spring AI modules to the same version, pinned to a release addressing
     // GHSA-q62f-h9x2-gcqc (ChatMemory DEFAULT_CONVERSATION_ID cross-user leakage).
@@ -836,11 +832,20 @@ dependencies {
 // we have to apply the test.gradle file after the dependencies block, otherwise we get the error  Cannot change dependencies of dependency configuration ':mockitoAgent' after it has been resolved
 apply from: "gradle/test.gradle"
 
+// The JPlag engine distribution of the included build. A server with the Local distributed data provider starts it as a child JVM.
+def jplagEngine = gradle.includedBuild("jplag").task(":worker:installDist")
+def jplagEngineDirectory = file("services/jplag/worker/build/install/artemis-jplag")
+tasks.named("bootRun") {
+    dependsOn jplagEngine
+}
+
 // Keep Ares' own global test configuration off the Artemis test classpath.
 tasks.withType(Test).configureEach {
-    inputs.files(configurations.structuralOracleGrader, configurations.jplagWorkerTestRuntime)
+    inputs.files(configurations.structuralOracleGrader)
+    // Spring tests start the real engine from its distribution, like a single-process installation.
+    dependsOn jplagEngine
+    systemProperty "artemis.jplag.engine-path", jplagEngineDirectory.absolutePath
     doFirst {
-        systemProperty "jplag.worker.test.classpath", configurations.jplagWorkerTestRuntime.asPath
         systemProperty "artemis.test.structuralOracleGraderJar", configurations.structuralOracleGrader.singleFile.absolutePath
     }
 }

@@ -141,6 +141,19 @@ RUN set -eu; \
   fi
 
 #-----------------------------------------------------------------------------------------------------------------------
+# JPlag engine stage (the plagiarism engine distribution, which is not part of the WAR)
+#-----------------------------------------------------------------------------------------------------------------------
+# A core with the Local distributed data provider starts this engine as a child JVM. It is built from source here, so
+# it matches the server for both WAR_FILE_STAGE values. Installations with the Redis provider run it as a JPlag worker.
+FROM --platform=$BUILDPLATFORM docker.io/library/eclipse-temurin:25.0.5_8-jdk@sha256:b8705e936964c228dfce359e63dbf08f6c69cb380ed1d576b1f6b1064f15567d AS jplag_engine
+WORKDIR /src
+COPY gradlew ./
+COPY gradle/wrapper gradle/wrapper
+COPY services/jplag services/jplag
+RUN --mount=type=cache,target=/root/.gradle/caches \
+    ./gradlew --no-daemon -p services/jplag :worker:installDist
+
+#-----------------------------------------------------------------------------------------------------------------------
 # runtime JDK stage (downloads the JDK that the runtime image runs on)
 #-----------------------------------------------------------------------------------------------------------------------
 # The runtime uses Oracle JDK 25.0.5.1 until a Temurin 25 image of the same update release is published.
@@ -300,6 +313,8 @@ VOLUME ["/opt/artemis/data"]
 
 FROM runtime_web AS runtime_universal
 EXPOSE 7921
+COPY --chown=artemis:artemis --from=jplag_engine /src/services/jplag/worker/build/install/artemis-jplag /opt/artemis/artemis-jplag
+ENV JPLAG_ENGINE_PATH=/opt/artemis/artemis-jplag
 VOLUME ["/opt/artemis/config", "/opt/artemis/data", "/opt/artemis/public/content"]
 
 FROM runtime_universal AS runtime_core

@@ -20,7 +20,7 @@ configurations.configureEach {
 }
 
 dependencies {
-    implementation project(':client')
+    implementation project(":client")
     implementation 'com.ibm.icu:icu4j:79.1'
     implementation platform('tools.jackson:jackson-bom:3.3.0')
     implementation 'tools.jackson.core:jackson-databind'
@@ -61,9 +61,24 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+// One archive serves both uses: the worker process, and the engine that a single-process server starts from its lib directory.
+distributions {
+    main {
+        distributionBaseName = 'artemis-jplag'
+    }
+}
+tasks.named('distZip') {
+    archiveVersion = ''
+}
+tasks.named('distTar') {
+    enabled = false
+}
+
 tasks.named('test') {
+    dependsOn tasks.named('installDist')
     // Gradle's test worker has a separate classloader. Give child JVMs the distribution's classpath.
     doFirst {
         systemProperty 'engine.classpath', sourceSets.main.runtimeClasspath.asPath
+        systemProperty 'engine.distribution', tasks.named('installDist').get().destinationDir.absolutePath
     }
 }

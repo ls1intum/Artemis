@@ -283,7 +283,7 @@ class ContinuousPlagiarismControlServiceTest {
         nextExercise.setId(124L);
         when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue())
                 .thenReturn(new LinkedHashSet<>(List.of(failedExercise, nextExercise)));
-        when(plagiarismChecksService.checkTextExercise(failedExercise)).thenThrow(new InternalServerErrorException("JPlag broker is unavailable"));
+        when(plagiarismChecksService.checkTextExercise(failedExercise)).thenThrow(new InternalServerErrorException("JPlag is unavailable"));
         when(plagiarismChecksService.checkTextExercise(nextExercise)).thenReturn(new PlagiarismResult());
 
         service.executeChecks();

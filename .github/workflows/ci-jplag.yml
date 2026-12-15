@@ -32,8 +32,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Test worker and broker transport
+      # The transport tests start a Valkey container.
+      - name: Test worker, engine and job transport
         run: ./gradlew -p services/jplag test
+      # Single-process installations without a container unpack this archive next to the WAR.
+      - name: Build the engine distribution
+        run: ./gradlew -p services/jplag :worker:distZip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: artemis-jplag
+          path: services/jplag/worker/build/distributions/artemis-jplag.zip
+          if-no-files-found: error
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: inputs.publish

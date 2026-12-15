@@ -13,9 +13,14 @@ This page documents the required upgrade path for Artemis, what the database mig
 **Upgrading to 10.9?** Choose the distributed data provider for your deployment before starting the new version.
 See [10.9 provider migration](#select-the-distributed-data-provider).
 
-## Deploy the JPlag worker
+## Install the JPlag engine or worker
 
-Text and programming plagiarism checks now require a JPlag worker connected to a durable Apache ActiveMQ Artemis broker. Upgrade the worker with the server. The supplied Docker Compose and Helm deployments include it. For VM installations, provision the queues, configure the core nodes and start at least one worker before enabling scheduled checks. See [Deploying the JPlag Worker](/admin/production-setup/jplag-worker).
+The JPlag engine for text and programming plagiarism checks is no longer part of the Artemis WAR. What you need depends on the distributed data provider:
+
+- **`Local` (one Artemis process).** The Docker image contains the engine and needs no change. For a WAR installation, unpack `artemis-jplag.zip` from the release next to the WAR before you start the new version.
+- **`Redis` (several processes).** Start at least one JPlag worker that connects to the same Redis or Valkey store. The supplied Compose files for several nodes and the Helm chart include it.
+
+Until this is done, a plagiarism check ends with HTTP 503 and continuous plagiarism control keeps its previous results. See [Running JPlag for Plagiarism Checks](/admin/production-setup/jplag-worker).
 
 ## How the Schema Is Applied
 

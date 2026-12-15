@@ -42,6 +42,7 @@ import de.jplag.text.NaturalLanguage;
 import de.jplag.typescript.TypeScriptLanguage;
 import de.tum.cit.aet.jplag.AnalysisRejectedException;
 import de.tum.cit.aet.jplag.AnalysisResult;
+import de.tum.cit.aet.jplag.EngineProcess;
 import de.tum.cit.aet.jplag.JobOptions;
 import de.tum.cit.aet.jplag.SourceArchive;
 import tools.jackson.core.JacksonException;
@@ -56,18 +57,15 @@ public final class WorkerAnalysis {
     private WorkerAnalysis() {
     }
 
-    // The parent reads a rejection reason only on this exit code. Infrastructure failures can be redelivered.
-    static final int INPUT_REJECTED = 2;
-    static final String REJECTION_FILE = "rejection.txt";
-
+    /** Arguments: language, similarity threshold, native report, sources, output, and optionally the base code directory. */
     public static void main(String[] args) throws IOException {
-        JobOptions options = mapper.readValue(Path.of(args[0]).toFile(), JobOptions.class);
+        JobOptions options = new JobOptions(args[0], Double.parseDouble(args[1]), args.length > 5 ? args[5] : null, Boolean.parseBoolean(args[2]));
         try {
-            execute(options, Path.of(args[1]), Path.of(args[2]));
+            execute(options, Path.of(args[3]), Path.of(args[4]));
         }
         catch (AnalysisRejectedException exception) {
-            Files.writeString(Path.of(REJECTION_FILE), exception.getMessage());
-            System.exit(INPUT_REJECTED);
+            Files.writeString(Path.of(EngineProcess.REJECTION_FILE), exception.getMessage());
+            System.exit(EngineProcess.INPUT_REJECTED);
         }
     }
 
