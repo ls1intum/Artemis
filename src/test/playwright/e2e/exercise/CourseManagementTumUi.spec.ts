@@ -1,7 +1,8 @@
 import { Locator, Page, expect } from '@playwright/test';
 import dayjs from 'dayjs';
 import type { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
-import type { UpdateModelingExerciseDTO } from 'app/modeling/shared/entities/modeling-exercise-update-dto.model';
+import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
+import { DiagramTypeValues } from 'app/openapi/model/diagram-type';
 import { dismissPasskeyReminderIfPresent } from '../../support/dismissPasskeyReminder';
 import { Course } from 'app/course/shared/entities/course.model';
 import { test } from '../../support/fixtures';
@@ -311,7 +312,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
             // Submit before closing the period: the real submission remains in time, with no deadline sleeps.
             await login(admin);
             const closedAt = dayjs();
-            const update: UpdateModelingExerciseDTO = {
+            const update: UpdateModelingExercise = {
                 id: exercise.id,
                 courseId: course.id,
                 title: exercise.title,
@@ -321,7 +322,8 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                 maxPoints: exercise.maxPoints,
                 bonusPoints: exercise.bonusPoints,
                 includedInOverallScore: exercise.includedInOverallScore,
-                diagramType: exercise.diagramType,
+                // Apollon knows one diagram type the server does not (ReachabilityGraph); this exercise never uses it.
+                diagramType: DiagramTypeValues.find((type) => type === exercise.diagramType),
                 releaseDate: dayjsToString(closedAt.subtract(2, 'hours')),
                 startDate: dayjsToString(closedAt.subtract(1, 'hour')),
                 dueDate: dayjsToString(closedAt),

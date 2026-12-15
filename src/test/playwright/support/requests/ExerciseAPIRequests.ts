@@ -32,7 +32,7 @@ import { asModelDate, dayjsToString, generateUUID, titleLowercase } from '../uti
 import { BUILD_FINISH_TIMEOUT } from '../timeouts';
 import { awaitDeletion } from '../deletion';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
-import { UpdateModelingExerciseDTO } from 'app/modeling/shared/entities/modeling-exercise-update-dto.model';
+import type { UpdateModelingExercise } from 'app/openapi/model/update-modeling-exercise';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
 import type { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
@@ -527,19 +527,19 @@ export class ExerciseAPIRequests {
         const { mode = ExerciseMode.INDIVIDUAL, teamAssignmentConfig } = options;
         // The create endpoint consumes the flat UpdateModelingExerciseDTO (courseId XOR exerciseGroupId), matching what
         // the Angular client sends via toUpdateModelingExerciseDTO — not the nested entity shape.
-        const createDto: UpdateModelingExerciseDTO = {
+        const createDto: UpdateModelingExercise = {
             title,
             channelName: 'exercise-' + titleLowercase(title),
             problemStatement: modelingExerciseTemplate.problemStatement,
             gradingInstructions: modelingExerciseTemplate.gradingInstructions,
             categories: modelingExerciseTemplate.categories,
-            difficulty: modelingExerciseTemplate.difficulty as UpdateModelingExerciseDTO['difficulty'],
+            difficulty: modelingExerciseTemplate.difficulty as UpdateModelingExercise['difficulty'],
             maxPoints: modelingExerciseTemplate.maxPoints,
             bonusPoints: modelingExerciseTemplate.bonusPoints,
-            includedInOverallScore: modelingExerciseTemplate.includedInOverallScore as UpdateModelingExerciseDTO['includedInOverallScore'],
+            includedInOverallScore: modelingExerciseTemplate.includedInOverallScore as UpdateModelingExercise['includedInOverallScore'],
             presentationScoreEnabled: modelingExerciseTemplate.presentationScoreEnabled,
             secondCorrectionEnabled: modelingExerciseTemplate.secondCorrectionEnabled,
-            diagramType: modelingExerciseTemplate.diagramType as UpdateModelingExerciseDTO['diagramType'],
+            diagramType: modelingExerciseTemplate.diagramType as UpdateModelingExercise['diagramType'],
             exampleSolutionModel: modelingExerciseTemplate.exampleSolutionModel,
             exampleSolutionExplanation: modelingExerciseTemplate.exampleSolutionExplanation,
             mode,
