@@ -1167,10 +1167,10 @@ class SandboxActivationServiceTest {
 
     @Test
     void reactivationRefusesToRestoreAnOlderPolicyIfTheLastOneCannotBeRead() throws Exception {
-        // The last policy before the deactivation is above the size limit; restoring the one before it would drop what the instructor changed since.
+        // The last policy is above the size limit and was then deleted; restoring the one before it would drop what the instructor changed since.
         pushPolicyAndVersion(CUSTOM_POLICY + "#" + "x".repeat(300 * 1024) + "\n", "2.2.1");
+        pushCheckoutChange(checkout -> Files.delete(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME)));
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
-        activationService.deactivate(exercise, user);
         int commitsBefore = pushedCommitCount();
 
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> activationService.activate(exercise, "2.2.1", user))
