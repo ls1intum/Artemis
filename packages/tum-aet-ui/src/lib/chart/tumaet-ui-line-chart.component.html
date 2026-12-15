@@ -1,5 +1,5 @@
 <div class="tumaet-ui-chart-layout" [attr.data-legend]="legendPosition() ?? 'none'">
-    <svg #canvas tumAetUiChartCanvas [ariaLabel]="ariaLabel()" [ariaLabelledBy]="ariaLabelledBy()">
+    <svg #canvas tumAetUiChartCanvas [ariaLabel]="ariaLabel()" [ariaLabelledBy]="ariaLabelledBy()" [interactive]="interactive()">
         <svg:defs tumAetUiChartClipPath [clipId]="clipId" [plot]="plot()" />
         <g [attr.transform]="'translate(' + plot().left + ' ' + plot().top + ')'">
             <svg:g tumAetUiChartAxes [gridLines]="gridLines()" [ticks]="ticks()" [titles]="axisTitles()" />
