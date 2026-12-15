@@ -106,6 +106,9 @@ public class SandboxTestRepositoryService {
      */
     private static final List<BuildStatus> NOT_ADMITTED_STATUSES = List.of(BuildStatus.QUEUED, BuildStatus.MISSING);
 
+    /** How long a build agent may take from taking a job out of the queue to adding it to the jobs in processing, see {@link #isQueuedOrBuilding}. */
+    static final Duration QUEUE_HANDOFF_GRACE = Duration.ofMillis(500);
+
     private final GitService gitService;
 
     private final BareGitRepositoryService bareGitRepositoryService;
@@ -121,6 +124,8 @@ public class SandboxTestRepositoryService {
     private final BuildJobRepository buildJobRepository;
 
     private final Optional<DistributedDataAccessService> distributedDataAccessService;
+
+    private Duration queueHandoffGrace = QUEUE_HANDOFF_GRACE;
 
     private final DistributedDataProvider distributedDataProvider;
 
@@ -376,12 +381,43 @@ public class SandboxTestRepositoryService {
                 .orElse(true);
     }
 
-    /** Whether LocalCI holds a build job of the participation for the commit in its queue or in processing; false without LocalCI. */
+    /**
+     * Whether LocalCI holds a build job of the participation for the commit in its queue or in processing; false without LocalCI. A build agent takes a job
+     * from the queue before it adds it to the jobs in processing, so a job in that handoff is in neither; the jobs are therefore read a second time after
+     * {@link #QUEUE_HANDOFF_GRACE} before the job counts as never queued. The queue is read before the jobs in processing, so a job that moves meanwhile is
+     * found in one of them.
+     */
     private boolean isQueuedOrBuilding(long participationId, String commitHash) {
-        return distributedDataAccessService
-                .map(access -> Stream.concat(access.getQueuedJobsForParticipation(participationId).stream(), access.getProcessingJobsForParticipation(participationId).stream())
-                        .anyMatch(job -> commitHash.equals(job.buildConfig().commitHashToBuild())))
-                .orElse(false);
+        if (distributedDataAccessService.isEmpty()) {
+            return false;
+        }
+        DistributedDataAccessService access = distributedDataAccessService.get();
+        if (holdsJob(access, participationId, commitHash)) {
+            return true;
+        }
+        try {
+            Thread.sleep(queueHandoffGrace);
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            // Counting the job as queued keeps a duplicate build out; the instructor can still retry.
+            return true;
+        }
+        return holdsJob(access, participationId, commitHash);
+    }
+
+    private static boolean holdsJob(DistributedDataAccessService access, long participationId, String commitHash) {
+        return Stream.concat(access.getQueuedJobsForParticipation(participationId).stream(), access.getProcessingJobsForParticipation(participationId).stream())
+                .anyMatch(job -> commitHash.equals(job.buildConfig().commitHashToBuild()));
+    }
+
+    /**
+     * Lets a test wait less for a job in the handoff between the queue and the jobs in processing.
+     *
+     * @param grace how long to wait before the jobs are read a second time
+     */
+    void useQueueHandoffGrace(Duration grace) {
+        this.queueHandoffGrace = grace;
     }
 
     /** Records that the processing of a commit completed, so a retry neither resumes nor repeats it. */
