@@ -936,7 +936,7 @@ describe('ExamParticipationComponent', () => {
             delayedStart.complete();
             fixture.detectChanges();
 
-            expect(pending.mock.calls.filter((call) => call[4] === true)).toEqual([[321, 42, true, false, true]]);
+            expect(pending.mock.calls.filter((call) => call[4] === true)).toEqual([[321, expect.objectContaining({ id: 42 }), true, false, true]]);
             expect(participation.submissions).toHaveLength(1);
             expect(participation.submissions![0]).toMatchObject({ isSynced: true, submitted: false });
             expect(comp.pageComponentVisited()).toEqual([true]);

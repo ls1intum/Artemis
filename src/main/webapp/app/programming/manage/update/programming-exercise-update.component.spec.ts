@@ -2115,6 +2115,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             });
         });
 
+        it.each([
+            ['Task 1', false],
+            ['Übung 1', false],
+            ['Task 1?', true],
+            ['Task: 1', true],
+        ])('validates the whole title %s against the pattern', (title, invalid) => {
+            comp.programmingExercise.title = title;
+
+            const titlePatternReason = { translateKey: 'artemisApp.exercise.form.title.pattern', translateValues: {} };
+            if (invalid) {
+                expect(comp.getInvalidReasons()).toContainEqual(titlePatternReason);
+            } else {
+                expect(comp.getInvalidReasons()).not.toContainEqual(titlePatternReason);
+            }
+        });
+
         it('find validation errors for input values not matching the pattern', () => {
             comp.programmingExercise.title = '%§"$"§';
             comp.programmingExercise.shortName = '123';
