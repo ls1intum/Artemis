@@ -201,6 +201,11 @@ public class SandboxTestRepositoryService {
             // processing at the head if the processing of that push fails as well.
             return;
         }
+        if (processingCompleted(exercise, commitHash)) {
+            // An earlier send of the same request created the very same commit, e.g. within the same second, and its processing completed already.
+            pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
+            return;
+        }
         processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user);
     }
 
