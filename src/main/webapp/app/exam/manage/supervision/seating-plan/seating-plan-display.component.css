@@ -105,7 +105,7 @@
 
     /* The bar sits on the coloured header, where a primary-coloured fill would disappear; it is drawn in the header's
        text color instead. */
-    --tumaet-ui-progress-bar-color: var(--projector-header-color);
+    --tumaet-ui-primary-color: var(--projector-header-color);
 
     background: color-mix(in srgb, var(--projector-header-color) 25%, transparent);
 }
