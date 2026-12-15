@@ -5,6 +5,7 @@ import { courseManagementRoutes } from 'app/course/manage/course-management.rout
 import appRoutes from 'app/app.routes';
 import { IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
+import { canLeaveCodeEditorTutorAssessmentContainer } from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.guard';
 
 describe('examManagementRoutes', () => {
     const TEXT_EXERCISE_PATH = ':examId/exercise-groups/:exerciseGroupId/text-exercises/:exerciseId';
@@ -48,6 +49,14 @@ describe('examManagementRoutes', () => {
         expect(shellRoute).toBeDefined();
         expect(examManagementRoutes.indexOf(shellRoute!)).toBe(examManagementRoutes.length - 1);
         expect(standaloneRoutes.some((route) => route.path === ':examId/test-runs/:testRunId/conduction')).toBe(true);
+    });
+
+    it('asks before leaving a programming assessment with unsaved changes, as in a course', () => {
+        const assessmentRoutes = standaloneRoutes.filter((route) => /programming-exercises\/:exerciseId\/submissions\/:submissionId\/assessments?(\/|$)/.test(route.path ?? ''));
+        expect(assessmentRoutes).toHaveLength(2);
+        for (const route of assessmentRoutes) {
+            expect(route.canDeactivate).toEqual([canLeaveCodeEditorTutorAssessmentContainer]);
+        }
     });
 
     it('leaves the text exercise detail page to the shell and takes only its assessment editors', () => {
