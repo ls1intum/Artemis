@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.fileupload.util.ZipFileTestUtilService;
+import de.tum.cit.aet.artemis.iris.util.IrisChatSessionUtilService;
 import de.tum.cit.aet.artemis.modeling.domain.ModelingExercise;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismComparison;
@@ -118,6 +119,9 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ZipFileTestUtilService zipFileTestUtilService;
+
+    @Autowired
+    private IrisChatSessionUtilService irisChatSessionUtilService;
 
     @Autowired
     private ExerciseUtilService exerciseUtilService;
@@ -353,6 +357,8 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         textExerciseUtilService.saveTextSubmission(textExercise, ParticipationFactory.generateTextSubmission("example text", Language.ENGLISH, true), TEST_PREFIX + "student1");
         assertThat(studentParticipationRepository.findByExerciseIdAndTestRunWithEagerSubmissionsResultAssessor(textExerciseId, false)).isNotEmpty();
 
+        irisChatSessionUtilService.createAndSaveCourseChatSessionForUser(course, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+
         // Phase 1: warn + archive (real).
         int warned = courseDataRetentionService.warnAndArchiveDueCourses();
         assertThat(warned).isGreaterThanOrEqualTo(1);
@@ -366,7 +372,9 @@ class DataPrivacyCleanupTest extends AbstractSpringIntegrationIndependentTest {
         // The archive really contains the student's submission content (not an empty or broken backup).
         Path extracted = zipFileTestUtilService.extractZipFileRecursively(archiveFile.toString());
         try (var files = Files.walk(extracted)) {
-            assertThat(files.filter(Files::isRegularFile)).anyMatch(file -> fileContains(file, "example text"));
+            var archivedFiles = files.filter(Files::isRegularFile).toList();
+            assertThat(archivedFiles).anyMatch(file -> fileContains(file, "example text"));
+            assertThat(archivedFiles).noneMatch(file -> file.endsWith("iris-sessions.json"));
         }
         FileUtils.deleteDirectory(extracted.toFile());
         // The warning is stamped and the student data is still present (the reset has not happened yet).
