@@ -121,8 +121,14 @@ export class SandboxPolicySuggestionLoopComponent {
 
     /** The number of requests for the application, so that only the answer to the latest one applies, and none after the dialog closed. */
     private requests = 0;
+    /** What the component last told the dialog about, see {@link progressMark}; it is kept when the dialog closes, which reads the suggestion itself. */
+    private reported?: string;
+    /** Whether the answer to the latest request to stop is missing, so that the application may or may not have been asked to stop. */
+    private stopUnconfirmed = false;
     private failedPolls = 0;
     private poll?: Subscription;
+    /** The exercise whose application the component shows. */
+    private shownExerciseId?: number;
 
     constructor() {
         effect(() => {
@@ -130,6 +136,12 @@ export class SandboxPolicySuggestionLoopComponent {
             const active = this.active();
             untracked(() => {
                 this.newRequest();
+                if (exerciseId !== this.shownExerciseId) {
+                    this.shownExerciseId = exerciseId;
+                    this.reported = undefined;
+                }
+                // A start or stop whose answer is ignored from now on no longer blocks the buttons.
+                this.busy.set(false);
                 this.loop.set(undefined);
                 this.running.set(false);
                 this.failure.set(undefined);
@@ -142,13 +154,20 @@ export class SandboxPolicySuggestionLoopComponent {
         this.destroyRef.onDestroy(() => this.poll?.unsubscribe());
     }
 
+    /** Reads the application again, e.g. because the server refused a suggestion while one runs that another instructor started. */
+    reload(): void {
+        if (this.active()) {
+            this.load();
+        }
+    }
+
     /** Reads the application of the exercise, which another instructor may have started. */
     protected load(): void {
         const request = this.newRequest();
         this.loadFailed.set(false);
         this.suggestionApi
             .getPolicySuggestionLoop(this.exerciseId(), ownErrors())
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(timeout(LOOP_POLL_REQUEST_TIMEOUT), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (loop) => {
                     if (request === this.requests) {
@@ -173,16 +192,18 @@ export class SandboxPolicySuggestionLoopComponent {
         this.failure.set(undefined);
         this.suggestionApi
             .startPolicySuggestionLoop(this.exerciseId(), this.maxRounds(), ownErrors())
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            // A start without an answer is treated like a lost answer: the application of the exercise is read.
+            .pipe(timeout(LOOP_POLL_REQUEST_TIMEOUT), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (loop) => {
                     this.busy.set(false);
                     this.confirmed.set(false);
-                    if (request === this.requests) {
-                        this.show(loop);
-                    }
                     // The application started a suggestion of its own, which the dialog shows instead of the one it showed before.
-                    this.progressed.emit();
+                    if (request === this.requests) {
+                        this.show(loop, true);
+                    } else {
+                        this.progressed.emit();
+                    }
                 },
                 error: (error: HttpErrorResponse) => {
                     this.busy.set(false);
@@ -209,9 +230,10 @@ export class SandboxPolicySuggestionLoopComponent {
         const request = this.newRequest();
         this.busy.set(true);
         this.failure.set(undefined);
+        this.stopUnconfirmed = false;
         this.suggestionApi
             .stopPolicySuggestionLoop(this.exerciseId(), ownErrors())
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(timeout(LOOP_POLL_REQUEST_TIMEOUT), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (loop) => {
                     this.busy.set(false);
@@ -222,8 +244,12 @@ export class SandboxPolicySuggestionLoopComponent {
                 error: (error: HttpErrorResponse) => {
                     this.busy.set(false);
                     if (request === this.requests) {
-                        this.failure.set(errorMessage(this.translateService, error, `${PREFIX}.stopFailed`));
-                        // The application goes on, so the component keeps asking how far it is.
+                        // Without an answer the server may have taken the request to stop, so the message says only that it is not confirmed.
+                        this.stopUnconfirmed = !answered(error);
+                        this.failure.set(
+                            this.stopUnconfirmed ? this.translateService.instant(`${PREFIX}.stopUnconfirmed`) : errorMessage(this.translateService, error, `${PREFIX}.stopFailed`),
+                        );
+                        // The application goes on, or has stopped meanwhile, so the component keeps asking how far it is.
                         this.pollLater();
                     }
                 },
@@ -231,16 +257,19 @@ export class SandboxPolicySuggestionLoopComponent {
     }
 
     /** Shows the application and, while it runs, asks again later how far it is. */
-    private show(loop: SandboxPolicySuggestionLoop | null | undefined): void {
-        const before = this.loop();
+    /** @param started whether the application was just started here, which the dialog is told about in any case */
+    private show(loop: SandboxPolicySuggestionLoop | null | undefined, started = false): void {
         // The server answers without content if the exercise has no application.
         const shown = loop ?? undefined;
         this.loop.set(shown);
         this.failedPolls = 0;
         this.running.set(this.isRunning());
-        if (before && shown && before.startedAt === shown.startedAt && hasProgressed(before, shown)) {
-            this.progressed.emit();
+        if (this.stopUnconfirmed && (!this.isRunning() || shown?.stopRequested)) {
+            // The application took the request to stop, or ended anyway.
+            this.stopUnconfirmed = false;
+            this.failure.set(undefined);
         }
+        this.report(shown, started);
         if (this.isRunning()) {
             this.pollLater();
         }
@@ -274,6 +303,30 @@ export class SandboxPolicySuggestionLoopComponent {
             });
     }
 
+    /**
+     * Tells the dialog when an application saved a change, started another round or ended, so that it reads the latest suggestion again: once for each
+     * such state, also for the first one the component reads and for an application that another instructor started meanwhile.
+     */
+    private report(loop: SandboxPolicySuggestionLoop | undefined, started: boolean): void {
+        if (!loop) {
+            if (started) {
+                this.progressed.emit();
+            }
+            return;
+        }
+        const mark = progressMark(loop);
+        const first = this.reported === undefined;
+        if (mark === this.reported && !started) {
+            return;
+        }
+        this.reported = mark;
+        const saved = (loop.rounds ?? []).some((round) => round.savedCommitHash);
+        // The dialog read the suggestion together with the first state, which only changed it if the application saved or ended.
+        if (started || !first || saved || loop.state !== SandboxPolicySuggestionLoopStateEnum.Running) {
+            this.progressed.emit();
+        }
+    }
+
     private newRequest(): number {
         this.poll?.unsubscribe();
         this.poll = undefined;
@@ -281,9 +334,8 @@ export class SandboxPolicySuggestionLoopComponent {
     }
 }
 
-/** Whether an application saved another change or ended since it was shown before, so that the suggestion and the policies changed. */
-function hasProgressed(before: SandboxPolicySuggestionLoop, after: SandboxPolicySuggestionLoop): boolean {
-    const saved = (loop: SandboxPolicySuggestionLoop) => (loop.rounds ?? []).filter((round) => round.savedCommitHash).length;
-    const ended = before.state === SandboxPolicySuggestionLoopStateEnum.Running && after.state !== SandboxPolicySuggestionLoopStateEnum.Running;
-    return ended || saved(after) > saved(before) || (after.round ?? 0) > (before.round ?? 0);
+/** What the dialog has to follow of an application: which one it is, its round, how many changes it saved and whether it still runs. */
+function progressMark(loop: SandboxPolicySuggestionLoop): string {
+    const saved = (loop.rounds ?? []).filter((round) => round.savedCommitHash).length;
+    return `${loop.startedAt}|${loop.round}|${saved}|${loop.state}`;
 }

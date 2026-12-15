@@ -1561,6 +1561,8 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
 
             expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxSuggestionLoopRunning');
             expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
+            // The dialog reads the application too, so that it shows it and offers Stop.
+            expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(2);
         });
 
         it('keeps a reviewed change that the server refuses to save while an application runs, without calling it outdated', () => {
@@ -1574,6 +1576,22 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             expect(comp.suggestion()?.outdated).toBeFalsy();
             expect(comp.pendingSave()).toBeUndefined();
             expect(pendingSaveInStorage()).toBeNull();
+            expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps a save that was sent before open when the server refuses its retry while an application runs', () => {
+            // The builds of the saved change did not start, so the save stays open; its retry comes while another instructor's application runs.
+            suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
+            openWith(succeeded());
+            reviewAndSave();
+            suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxSuggestionLoopRunning' }));
+
+            handlers.retrySave();
+            fixture.detectChanges();
+
+            expect(element('sandbox-suggestion-failure')?.textContent).toContain('error.sandboxSuggestionLoopRunning');
+            expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true, login: LOGIN });
+            expect(pendingSaveInStorage()).not.toBeNull();
         });
     });
 });

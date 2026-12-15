@@ -758,6 +758,7 @@
                     "loadFailed": "Die automatische Anwendung konnte nicht geladen werden.",
                     "startFailed": "Die automatische Anwendung konnte nicht gestartet werden.",
                     "stopFailed": "Die automatische Anwendung konnte nicht angehalten werden. Sie läuft weiter.",
+                    "stopUnconfirmed": "Die Anfrage zum Anhalten konnte nicht bestätigt werden. Der Status unten zeigt, ob die Anwendung anhält.",
                     "stop": "Anhalten",
                     "stopping": "Wird nach dem aktuellen Schritt angehalten…",
                     "runningHint": "Gestartet von {{ login }}. Du kannst diesen Dialog schließen: Die Anwendung läuft auf dem Server weiter. Solange kann niemand einen Richtlinienvorschlag für diese Aufgabe starten oder speichern.",

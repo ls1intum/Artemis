@@ -758,6 +758,7 @@
                     "loadFailed": "The automatic application could not be loaded.",
                     "startFailed": "The automatic application could not be started.",
                     "stopFailed": "The automatic application could not be stopped. It continues.",
+                    "stopUnconfirmed": "The request to stop could not be confirmed. The status below shows whether the application stops.",
                     "stop": "Stop",
                     "stopping": "Stopping after the current step…",
                     "runningHint": "Started by {{ login }}. You can close this dialog: the application continues on the server. Meanwhile, nobody can start or save a policy suggestion for this exercise.",

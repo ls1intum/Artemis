@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, model, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
@@ -140,6 +140,8 @@ export class SandboxPolicySuggestionDialogComponent {
     readonly saving = signal(false);
     /** Whether an automatic application of suggestions runs for the exercise, during which the server starts and saves no other suggestion. */
     readonly loopRunning = signal(false);
+    /** The automatic application, which the dialog asks to read its state again when the server says that one runs. */
+    private readonly loop = viewChild(SandboxPolicySuggestionLoopComponent);
 
     /** The number of requests for the suggestion, so that only the answer to the latest one applies, and none after the dialog closed. */
     private suggestionRequests = 0;
@@ -361,8 +363,9 @@ export class SandboxPolicySuggestionDialogComponent {
                         // suggestion of the exercise is read, so that a running one is shown and waited for instead of being started a second time.
                         this.load();
                         if (current && errorKeyOf(error) === LOOP_RUNNING) {
-                            // Another instructor started an automatic application, which the dialog shows once it is opened again.
+                            // Another instructor started an automatic application, which the dialog shows and follows from now on.
                             this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
+                            this.loop()?.reload();
                         }
                     } else if (current) {
                         this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
@@ -481,10 +484,16 @@ export class SandboxPolicySuggestionDialogComponent {
                         this.pendingSaves.keep(exerciseId, unprocessed);
                         this.offerKeptSave(exerciseId, unprocessed);
                     } else if (errorKey === LOOP_RUNNING) {
-                        // Another instructor started an automatic application meanwhile; the server saved nothing, and the change stays as it is.
-                        this.settlePendingSave(exerciseId);
+                        // Another instructor started an automatic application meanwhile. This request saved nothing, but one sent before may have, so a save
+                        // that was sent before stays open to be sent again; a first one is settled.
+                        if (retry) {
+                            this.offerKeptSave(exerciseId, kept);
+                        } else {
+                            this.settlePendingSave(exerciseId);
+                        }
                         if (sameExercise()) {
                             this.failure.set(this.errorMessage(error, `${PREFIX}.saveFailed`));
+                            this.loop()?.reload();
                         }
                     } else if (isFinalRefusal(error, errorKey, retry)) {
                         // The server refuses the change for good, e.g. because the tests repository changed since, so sending it again can never succeed.

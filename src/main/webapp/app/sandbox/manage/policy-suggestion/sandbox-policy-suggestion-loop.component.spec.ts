@@ -300,6 +300,85 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         expect(element('sandbox-loop-running')?.textContent).toContain(`${PREFIX}.step.WAITING_FOR_BUILDS`);
     });
 
+    it('tells the dialog once about an application that saved or ended before the dialog read it, and not again for the same state', () => {
+        const ended = running({ state: 'FINISHED', step: undefined, outcome: 'NO_BLOCKED_ACCESS', rounds: [SAVED_ROUND] });
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(ended));
+        open();
+        expect(progressed).toHaveBeenCalledOnce();
+
+        fixture.componentRef.setInput('active', false);
+        fixture.detectChanges();
+        open();
+        expect(progressed).toHaveBeenCalledOnce();
+
+        // Another instructor's application took its place meanwhile.
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ startedAt: '2026-12-15T11:00:00Z', startedBy: 'instructor2' })));
+        handlers.load();
+        fixture.detectChanges();
+        expect(progressed).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not tell the dialog about a running application that saved nothing yet when it reads it first', () => {
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
+        open();
+
+        expect(progressed).not.toHaveBeenCalled();
+    });
+
+    it('offers Retry when reading the application gets no answer', () => {
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(NEVER);
+        open();
+
+        vi.advanceTimersByTime(LOOP_POLL_REQUEST_TIMEOUT);
+        fixture.detectChanges();
+
+        expect(element('sandbox-loop-load-failed')).not.toBeNull();
+    });
+
+    it('reads the application when a start gets no answer at all', () => {
+        suggestionApi.startPolicySuggestionLoop.mockReturnValue(NEVER);
+        open();
+        confirm();
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
+
+        handlers.start();
+        expect(comp.busy()).toBe(true);
+        vi.advanceTimersByTime(LOOP_POLL_REQUEST_TIMEOUT);
+        fixture.detectChanges();
+
+        expect(comp.busy()).toBe(false);
+        expect(comp.failure()).toBeUndefined();
+        expect(comp.running()).toBe(true);
+    });
+
+    it('says that a stop without an answer is not confirmed, and clears that once the application shows it stops', () => {
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
+        suggestionApi.stopPolicySuggestionLoop.mockReturnValue(NEVER);
+        open();
+
+        handlers.stop();
+        vi.advanceTimersByTime(LOOP_POLL_REQUEST_TIMEOUT);
+        fixture.detectChanges();
+
+        expect(comp.busy()).toBe(false);
+        expect(element('sandbox-loop-failure')?.textContent).toContain(`${PREFIX}.stopUnconfirmed`);
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ stopRequested: true })));
+        advance();
+        expect(element('sandbox-loop-failure')).toBeNull();
+        expect(element('sandbox-loop-running')?.textContent).toContain(`${PREFIX}.stopping`);
+    });
+
+    it('reads the application again when the dialog asks it to', () => {
+        open();
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
+
+        comp.reload();
+        fixture.detectChanges();
+
+        expect(comp.running()).toBe(true);
+        expect(element('sandbox-loop-stop')).not.toBeNull();
+    });
+
     it('stops asking when the dialog closes and ignores an answer that arrives afterwards', () => {
         const answer = new Subject<SandboxPolicySuggestionLoop>();
         suggestionApi.getPolicySuggestionLoop.mockReturnValue(answer);
