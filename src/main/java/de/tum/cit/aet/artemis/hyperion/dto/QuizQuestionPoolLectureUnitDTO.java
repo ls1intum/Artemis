@@ -21,5 +21,6 @@ public record QuizQuestionPoolLectureUnitDTO(@NotNull @Schema(description = "Id 
         @Schema(description = "Whether an instructor excluded the unit from generation") boolean excluded,
         @Schema(description = "Whether approved questions of the unit were generated from material that has changed since") boolean materialChanged,
         @Schema(description = "Questions the pool holds for the unit") int questionCount, @Schema(description = "Approved questions of the unit") int approvedCount,
-        @Schema(description = "When the unit was last built, absent before the first build") @Nullable ZonedDateTime lastBuiltAt) {
+        @Schema(description = "When the unit was last built, absent before the first build") @Nullable ZonedDateTime lastBuiltAt,
+        @Schema(description = "Slide pages of the unit that hold something to test; absent for a text and before a build counted the unit's slides") @Nullable Integer testableSlides) {
 }

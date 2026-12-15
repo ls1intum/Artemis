@@ -33,6 +33,9 @@ export interface GradingInstructionSelectionHost {
     /** Adds one feedback linked to the given instruction. */
     applyInstruction(instruction: GradingInstruction): void;
 
+    /** Removes one feedback linked to the given instruction (owned by this host). */
+    unapplyOneInstruction(instruction: GradingInstruction): void;
+
     /** Removes every feedback linked to the given instruction. */
     unapplyInstruction(instruction: GradingInstruction): void;
 }
@@ -47,6 +50,15 @@ const NO_APPLIED_COUNTS: ReadonlyMap<number, number> = new Map<number, number>()
 @Service()
 export class GradingInstructionSelectionService {
     private readonly host = signal<GradingInstructionSelectionHost | undefined>(undefined);
+
+    /** Instruction selected for application to the next feedback target. */
+    private readonly armedInstruction = signal<GradingInstruction | undefined>(undefined);
+
+    /** True while an armed instruction can still be applied to the next feedback target within its usage limit. */
+    readonly hasArmedInstruction = computed(() => {
+        const instruction = this.armedInstruction();
+        return instruction !== undefined && this.canApplyInstruction(instruction);
+    });
     private readonly criteria = signal<readonly GradingCriterion[]>([]);
 
     /** True while an editable feedback list is mounted. */
@@ -62,6 +74,7 @@ export class GradingInstructionSelectionService {
     readonly removableInstructionIds = computed(() => this.host()?.removableInstructionIds() ?? NO_APPLIED_INSTRUCTIONS);
 
     register(host: GradingInstructionSelectionHost): void {
+        this.clearArmedInstruction();
         this.host.set(host);
     }
     unregister(host: GradingInstructionSelectionHost): void {
@@ -101,6 +114,12 @@ export class GradingInstructionSelectionService {
         return this.appliedInstructionCounts().get(instruction.id) ?? 0;
     }
 
+    /** Whether another application fits the instruction's finite usage limit. */
+    canApplyInstruction(instruction?: GradingInstruction): boolean {
+        const usageLimit = instruction?.usageCount ?? 0;
+        return !instruction || usageLimit <= 0 || this.applicationCount(instruction) < usageLimit;
+    }
+
     /**
      * Whether the registered feedback list can take the instruction back. False while it is applied only to a
      * referenced element, which owns its feedback itself.
@@ -120,9 +139,38 @@ export class GradingInstructionSelectionService {
             return;
         }
         if (applied) {
+            if (!this.canApplyInstruction(instruction)) {
+                return;
+            }
             host.applyInstruction(instruction);
         } else {
             host.unapplyInstruction(instruction);
         }
+    }
+
+    isArmed(instruction: GradingInstruction): boolean {
+        const armed = this.armedInstruction();
+        return armed !== undefined && (armed === instruction || (armed.id !== undefined && armed.id === instruction.id));
+    }
+
+    toggleArmedInstruction(instruction: GradingInstruction): void {
+        this.armedInstruction.set(this.isArmed(instruction) ? undefined : instruction);
+    }
+
+    /** Takes and clears the armed instruction. The caller checks the usage limit when it links the instruction. */
+    consumeArmedInstruction(): GradingInstruction | undefined {
+        const instruction = this.armedInstruction();
+        this.armedInstruction.set(undefined);
+        return instruction;
+    }
+
+    /** Drops an unconsumed armed instruction (assessment teardown / new host registration). */
+    clearArmedInstruction(): void {
+        this.armedInstruction.set(undefined);
+    }
+
+    /** Removes one application of the instruction owned by the registered feedback list. */
+    removeOneApplication(instruction: GradingInstruction): void {
+        this.host()?.unapplyOneInstruction(instruction);
     }
 }

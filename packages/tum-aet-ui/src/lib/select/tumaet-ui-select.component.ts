@@ -72,12 +72,26 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     readonly filter = input(false, { transform: booleanAttribute });
 
     /**
+     * The text of the search field, trimmed, whenever it changes, and an empty string when the panel closes with text in the search field
+     * (a panel that closes with an empty search field emits nothing, since the consumer has no search to reset). For option sets too long to
+     * hand over at once: the consumer searches on its server and replaces `options`, while the filter keeps narrowing what it was given.
+     * Every keystroke emits, so debounce the server search.
+     */
+    readonly filterTextChange = output<string>();
+
+    /**
      * Comma-separated property names searched by the filter, for object options whose match should not be
      * limited to the visible label — `"name,login"`, say. Defaults to the label alone.
      */
     readonly filterBy = input<string>();
 
     readonly filterPlaceholder = input<string>();
+
+    /**
+     * Boolean property marking object options that stay visible but cannot be selected, e.g. a choice that is
+     * offered for reference only. Pointer, keyboard and typeahead skip such options.
+     */
+    readonly optionDisabled = input<string>();
 
     readonly size = input<TumAetUiSelectSize>();
 
@@ -146,7 +160,7 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     protected readonly showClearButton = computed(() => this.showClear() && this.hasSelection() && !this.isDisabled());
     protected readonly triggerClasses = computed(() => `${this.buildTriggerClasses()} ${this.showClearButton() ? 'tumaet:pe-17' : 'tumaet:pe-10'}`);
     protected readonly activeOptionId = computed(() => (this.activeIndex() >= 0 ? this.optionId(this.activeIndex()) : undefined));
-    private readonly keyManagerOptions = computed(() => this.visibleOptions().map((option) => ({ getLabel: () => this.label(option) })));
+    private readonly keyManagerOptions = computed(() => this.visibleOptions().map((option) => ({ getLabel: () => this.label(option), disabled: this.isOptionDisabled(option) })));
     private readonly keyManager = new ListKeyManager(this.keyManagerOptions, this.injector).withVerticalOrientation().withHomeAndEnd().withTypeAhead(TYPEAHEAD_DEBOUNCE_MS);
     private typeaheadSequence = '';
     private pendingFilterFocus = false;
@@ -187,9 +201,12 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
             if (optionCount === 0) {
                 this.keyManager.setActiveItem(-1);
             } else if (this.activeIndex() >= optionCount) {
-                this.keyManager.setActiveItem(optionCount - 1);
-            } else if (this.isOpen() && this.activeIndex() < 0) {
-                this.keyManager.setFirstItemActive();
+                // The last option that can be chosen; -1 if none can be chosen.
+                this.keyManager.setActiveItem(this.visibleOptions().findLastIndex((option) => !this.isOptionDisabled(option)));
+            } else if (this.isOpen() && (this.activeIndex() < 0 || this.isDisabledUnselectedOption(this.visibleOptions()[this.activeIndex()]))) {
+                // The first option that can be chosen, also when the active one became disabled while the panel is open; -1 if none can be chosen. The
+                // selected option stays active although it is disabled, so the panel shows the current value.
+                this.keyManager.setActiveItem(this.visibleOptions().findIndex((option) => !this.isOptionDisabled(option)));
             }
         });
     }
@@ -267,7 +284,8 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
             return;
         }
         const selectedIndex = this.visibleOptions().findIndex((option) => this.isSelected(option));
-        const initialIndex = selectedIndex >= 0 ? selectedIndex : this.visibleOptions().length > 0 ? 0 : -1;
+        // Without a selection, the first option that can be chosen is active, so Enter selects it; -1 if none can be chosen.
+        const initialIndex = selectedIndex >= 0 ? selectedIndex : this.visibleOptions().findIndex((option) => !this.isOptionDisabled(option));
         this.keyManager.setActiveItem(initialIndex);
         const origin = this.trigger();
         this.overlayRef = this.overlayService.createConnectedOverlay(origin, 'bottom', {
@@ -296,15 +314,22 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
         this.overlayRef?.dispose();
         this.overlayRef = undefined;
         this.isOpen.set(false);
-        this.filterText.set('');
-        this.resetTypeahead();
+        // A form that updates on blur commits the selection only now, so a consumer that answers the search reset sees the selected value.
         this.onTouchedCallback();
+        if (this.filterText() !== '') {
+            this.filterText.set('');
+            this.filterTextChange.emit('');
+        }
+        this.resetTypeahead();
         if (restoreFocus && !this.isDisabled()) {
             this.trigger().nativeElement.focus();
         }
     }
 
     protected selectOption(option: unknown): void {
+        if (this.isOptionDisabled(option)) {
+            return;
+        }
         // Choosing the option that is already selected is no change, as with a native select. Reporting it would let
         // a consumer redo the work of a selection, such as resetting fields that depend on the value.
         if (this.isSelected(option)) {
@@ -328,6 +353,11 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     }
 
     protected setActive(index: number): void {
+        // Hovering an option that cannot be chosen, also the selected one, keeps the highlight where it is, so Enter still selects the option that was
+        // highlighted. Opening the panel can still activate a selected disabled option, so the panel shows the current value.
+        if (this.isOptionDisabled(this.visibleOptions()[index])) {
+            return;
+        }
         this.keyManager.setActiveItem(index);
     }
 
@@ -349,7 +379,12 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
             if (event.key === 'Home' || event.key === 'End') {
                 event.preventDefault();
                 this.open();
-                this.setActive(event.key === 'Home' ? 0 : this.visibleOptions().length - 1);
+                // The first and last options that can be chosen, as with the arrow keys.
+                if (event.key === 'Home') {
+                    this.keyManager.setFirstItemActive();
+                } else {
+                    this.keyManager.setLastItemActive();
+                }
                 return;
             }
             if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -375,10 +410,11 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
                 this.close();
                 break;
             case 'Tab':
-                if (this.activeIndex() >= 0 && this.activeIndex() < count) {
+                if (this.activeIndex() >= 0 && this.activeIndex() < count && !this.isOptionDisabled(this.visibleOptions()[this.activeIndex()])) {
                     this.selectOption(this.visibleOptions()[this.activeIndex()]);
                 } else {
-                    this.close(false);
+                    // Closing removes the filter field with the panel, so focus goes back to the trigger and Tab moves on from there.
+                    this.close(this.document.activeElement === this.filterInput()?.nativeElement);
                 }
                 break;
             default:
@@ -391,9 +427,11 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     }
 
     protected onFilterInput(event: Event): void {
-        this.filterText.set((event.target as HTMLInputElement).value);
-        // The previous active option may have been filtered away, so start again at the top of what is left.
-        this.keyManager.setActiveItem(this.visibleOptions().length > 0 ? 0 : -1);
+        const text = (event.target as HTMLInputElement).value;
+        this.filterText.set(text);
+        this.filterTextChange.emit(text.trim());
+        // The previous active option may have been filtered away, so start again at the first option of what is left that can be chosen; -1 if none can be chosen.
+        this.keyManager.setActiveItem(this.visibleOptions().findIndex((option) => !this.isOptionDisabled(option)));
     }
 
     protected onFilterKeydown(event: KeyboardEvent): void {
@@ -417,7 +455,10 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
             this.keyManager.cancelTypeahead();
             const options = this.keyManagerOptions();
             const start = Math.max(this.activeIndex(), -1);
-            const nextMatch = options.findIndex((_, offset) => options[(start + offset + 1) % options.length]?.getLabel().toLocaleLowerCase().startsWith(character));
+            const nextMatch = options.findIndex((_, offset) => {
+                const candidate = options[(start + offset + 1) % options.length];
+                return !candidate?.disabled && candidate?.getLabel().toLocaleLowerCase().startsWith(character);
+            });
             if (nextMatch >= 0) {
                 this.keyManager.setActiveItem((start + nextMatch + 1) % options.length);
             }
@@ -456,7 +497,20 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
         }
         return `${base} ${size} ${state}`;
     }
+
+    protected isOptionDisabled(option: unknown): boolean {
+        const key = this.optionDisabled();
+        return !!(key && option !== null && typeof option === 'object' && (option as Record<string, unknown>)[key]);
+    }
+
+    private isDisabledUnselectedOption(option: unknown): boolean {
+        return this.isOptionDisabled(option) && !this.isSelected(option);
+    }
+
     protected optionClasses(option: unknown, index: number): string {
+        if (this.isOptionDisabled(option)) {
+            return 'tumaet-ui-select-option tumaet:flex tumaet:cursor-default tumaet:items-center tumaet:px-3 tumaet:py-2 tumaet:text-disabled';
+        }
         const base = 'tumaet-ui-select-option tumaet:flex tumaet:cursor-pointer tumaet:items-center tumaet:px-3 tumaet:py-2';
         const active = this.activeIndex() === index;
         if (this.isSelected(option)) {

@@ -364,6 +364,15 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
         return getDataForFileUpload(participationId, true);
     }
 
+    private void checkOwnerMayReadElseThrow(FileUploadExercise fileUploadExercise, StudentParticipation participation, boolean isOwner) {
+        if (!isOwner) {
+            throw new AccessForbiddenException("participation", participation.getId());
+        }
+        if (fileUploadExercise.isExamExercise()) {
+            fileUploadSubmissionService.checkExamContentReleasedToOwnerElseThrow(fileUploadExercise, participation);
+        }
+    }
+
     private ResponseEntity<FileUploadSubmissionDTO> getDataForFileUpload(Long participationId, boolean staffView) {
         StudentParticipation participation = studentParticipationRepository.findByIdWithLatestSubmissionsResultsFeedbackElseThrow(participationId);
         User user = userRepository.getUserWithAuthorities();
@@ -384,8 +393,8 @@ public class FileUploadSubmissionResource extends AbstractSubmissionResource {
         boolean isOwner = authCheckService.isOwnerOfParticipation(participation, user);
         var accessRights = getAccessRights(fileUploadExercise, user);
 
-        if (!staffView && !isOwner) {
-            throw new AccessForbiddenException("participation", participationId);
+        if (!staffView) {
+            checkOwnerMayReadElseThrow(fileUploadExercise, participation, isOwner);
         }
 
         Optional<FileUploadSubmission> optionalSubmission = participation.findLatestSubmission();

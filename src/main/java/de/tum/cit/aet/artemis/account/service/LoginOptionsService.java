@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.account.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.OIDC_BUTTON_LABEL_PROPERTY_NAME;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Locale;
@@ -37,7 +38,7 @@ public class LoginOptionsService {
     @Value("${artemis.user-management.saml2.enabled:false}")
     private boolean samlEnabled;
 
-    @Value("${info.oidc.buttonLabel:TUM Login}")
+    @Value("${" + OIDC_BUTTON_LABEL_PROPERTY_NAME + ":TUM Login}")
     private String oidcDisplayName;
 
     @Value("${info.saml2.buttonLabel:TUM Login}")
