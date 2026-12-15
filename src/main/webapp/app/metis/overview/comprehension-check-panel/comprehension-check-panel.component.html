@@ -121,16 +121,11 @@
                                 @if (entry.question.focusFilePath; as focusFilePath) {
                                     <jhi-focus-chip class="self-start" [path]="focusFilePath" [changedLines]="entry.question.focusFileChangedLines ?? 0" />
                                 }
-                                <div [jhiMarkdown]="entry.question.questionText" [markdownLineBreaks]="true" (markdownRendered)="onQuestionRendered(entry.answered)"></div>
+                                <jhi-metis-text [text]="entry.question.questionText" (rendered)="onQuestionRendered(entry.answered)" />
                             </div>
                             @if (entry.answered) {
                                 @if (entry.question.answerText) {
-                                    <div
-                                        class="bubble-answer max-w-[85%] self-end"
-                                        data-testid="metis-answer-bubble"
-                                        [jhiMarkdown]="entry.question.answerText"
-                                        [markdownLineBreaks]="true"
-                                    ></div>
+                                    <jhi-metis-text class="bubble-answer max-w-[85%] self-end" data-testid="metis-answer-bubble" [text]="entry.question.answerText" />
                                 } @else {
                                     <div
                                         class="bubble-answer max-w-[85%] self-end text-sm text-muted-color"
@@ -365,9 +360,9 @@
                         <jhi-focus-chip [path]="focusFilePath" [changedLines]="entry.question.focusFileChangedLines ?? 0" />
                     }
                 </div>
-                <div [jhiMarkdown]="entry.question.questionText" [markdownLineBreaks]="true"></div>
+                <jhi-metis-text [text]="entry.question.questionText" />
                 @if (entry.question.answerText) {
-                    <div class="bubble-answer" [jhiMarkdown]="entry.question.answerText" [markdownLineBreaks]="true"></div>
+                    <jhi-metis-text class="bubble-answer" [text]="entry.question.answerText" />
                 }
                 @if (entry.question.llmScore; as score) {
                     <div class="flex flex-wrap gap-1 text-sm">

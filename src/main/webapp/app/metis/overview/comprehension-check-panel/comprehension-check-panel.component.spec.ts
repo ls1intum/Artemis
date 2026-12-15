@@ -9,13 +9,13 @@ import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vite
 import { ComprehensionCheckPanelComponent } from 'app/metis/overview/comprehension-check-panel/comprehension-check-panel.component';
 import { QuestionTimerComponent } from 'app/metis/overview/question-timer/question-timer.component';
 import { MetisCheckStatus, MetisQuestionDTO, MetisStudentCheckDTO } from 'app/metis/shared/entities/metis.model';
+import { MetisTextComponent } from 'app/metis/shared/metis-text/metis-text.component';
 import { RatingSquareComponent } from 'app/metis/shared/rating-square/rating-square.component';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 import { LLMSelectionDecision, LLM_MODAL_DISMISSED } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { UserService } from 'app/account/user/shared/user.service';
 import { User } from 'app/account/user/user.model';
 import { AccountService } from 'app/core/auth/account.service';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
@@ -89,7 +89,7 @@ describe('ComprehensionCheckPanelComponent', () => {
         })
             .overrideComponent(ComprehensionCheckPanelComponent, {
                 remove: {
-                    imports: [TranslateDirective, ArtemisTranslatePipe, ArtemisDatePipe, ArtemisTimeAgoPipe, MarkdownDirective, QuestionTimerComponent, RatingSquareComponent],
+                    imports: [TranslateDirective, ArtemisTranslatePipe, ArtemisDatePipe, ArtemisTimeAgoPipe, MetisTextComponent, QuestionTimerComponent, RatingSquareComponent],
                 },
                 add: {
                     imports: [
@@ -101,7 +101,7 @@ describe('ComprehensionCheckPanelComponent', () => {
                             return '';
                         }),
                         MockPipe(ArtemisTimeAgoPipe),
-                        MockDirective(MarkdownDirective),
+                        MockComponent(MetisTextComponent),
                         MockComponent(QuestionTimerComponent),
                         MockComponent(RatingSquareComponent),
                     ],
@@ -155,6 +155,11 @@ describe('ComprehensionCheckPanelComponent', () => {
         field.value = text;
         field.dispatchEvent(new Event('input'));
         fixture.detectChanges();
+    }
+
+    /** The questions and the answers in the order in which the panel shows them. */
+    function shownTexts(): string[] {
+        return fixture.debugElement.queryAll(By.directive(MetisTextComponent)).map((text) => text.componentInstance.text());
     }
 
     function statusTagText(): string {
@@ -468,6 +473,7 @@ describe('ComprehensionCheckPanelComponent', () => {
             expect(component['draft']()).toBe('');
             expect(elements('metis-question-bubble')).toHaveLength(2);
             expect(elements('metis-answer-bubble')).toHaveLength(1);
+            expect(shownTexts()).toEqual([firstQuestion.questionText, 'The last i positions are final.', followUp.questionText]);
             expect(element('metis-answer-received')).not.toBeNull();
             expect(element('metis-answer-timeup')).toBeNull();
             // The follow-up is labelled above the timer and in the thread.
@@ -676,9 +682,9 @@ describe('ComprehensionCheckPanelComponent', () => {
             return element('metis-panel-body')!;
         }
 
-        /** The mocked Markdown directive that renders the text of the question bubble at the index of the thread. */
-        function questionMarkdown(index: number): MarkdownDirective {
-            return fixture.debugElement.queryAll(By.css('[data-testid="metis-question-bubble"]'))[index].query(By.directive(MarkdownDirective)).injector.get(MarkdownDirective);
+        /** The mocked component that renders the text of the question bubble at the index of the thread. */
+        function questionText(index: number): MetisTextComponent {
+            return fixture.debugElement.queryAll(By.css('[data-testid="metis-question-bubble"]'))[index].query(By.directive(MetisTextComponent)).componentInstance;
         }
 
         it('should open a check with an open question at the end of its thread and keep it there while the bubbles render', () => {
@@ -686,7 +692,7 @@ describe('ComprehensionCheckPanelComponent', () => {
 
             expect(panelBody().scrollTop).toBe(900);
 
-            // The Markdown of the bubbles renders over the next frames and pushes the end further down
+            // The text of the bubbles renders over the next frames and pushes the end further down
             scrollHeight = 1000;
             runFrames();
             expect(panelBody().scrollTop).toBe(1000);
@@ -782,13 +788,13 @@ describe('ComprehensionCheckPanelComponent', () => {
             runFrames();
             panelBody().scrollTop = 0;
 
-            questionMarkdown(0).markdownRendered.emit();
+            questionText(0).rendered.emit();
             runFrames();
             expect(panelBody().scrollTop).toBe(0);
 
             // The renderer loads on its first use, which can take longer than the frames after the question appeared
             scrollHeight = 1000;
-            questionMarkdown(1).markdownRendered.emit();
+            questionText(1).rendered.emit();
             expect(panelBody().scrollTop).toBe(1000);
         });
 
@@ -815,6 +821,7 @@ describe('ComprehensionCheckPanelComponent', () => {
 
             expect(component['view']()).toBe('results');
             expect(elements('metis-result-card')).toHaveLength(3);
+            expect(shownTexts()).toEqual(answeredQuestions.flatMap((answered) => [answered.questionText, answered.answerText]));
             const ratingSquares = fixture.debugElement.queryAll(By.directive(RatingSquareComponent));
             expect(ratingSquares).toHaveLength(3);
             // The squares and the "Rating n of m." lines read the rating against the scale of the check, not a fixed five.

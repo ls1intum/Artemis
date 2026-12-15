@@ -208,7 +208,7 @@ public class MetisAnswerRatingService {
     @JsonPropertyOrder({ "score", "rationale", "followUpQuestion", "followUpTimeLimitSeconds" })
     record RatingOutput(@JsonPropertyDescription("The rating, an integer from 1 to the maximum of the scale") int score,
             @JsonPropertyDescription("One to three sentences for the instructor that explain the rating") String rationale,
-            @JsonPropertyDescription("A short follow-up question when one is requested, otherwise an empty string") String followUpQuestion,
+            @JsonPropertyDescription("A short follow-up question when one is requested, plain text with code in backticks, otherwise an empty string") String followUpQuestion,
             @JsonPropertyDescription("Seconds for the follow-up question, or 0 when there is none") int followUpTimeLimitSeconds) {
     }
 

@@ -228,7 +228,7 @@ public class MetisQuestionGenerationService {
      * @param timeLimitSeconds the seconds the student gets for it
      */
     record GeneratedQuestionOutput(@JsonPropertyDescription("The question number from the prompt, starting at 1") int number,
-            @JsonPropertyDescription("The question for the student; Markdown allowed; at most 1000 characters") String question,
+            @JsonPropertyDescription("The question for the student: plain text with code in backticks, at most 1000 characters") String question,
             @JsonPropertyDescription("Seconds the student gets for this question, within the range given in the instructions") int timeLimitSeconds) {
     }
 

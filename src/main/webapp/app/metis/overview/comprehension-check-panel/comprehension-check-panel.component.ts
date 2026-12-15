@@ -31,7 +31,6 @@ import { Subscription, finalize } from 'rxjs';
 import { LLMSelectionDecision, LLM_MODAL_DISMISSED } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { UserService } from 'app/account/user/shared/user.service';
 import { AccountService } from 'app/core/auth/account.service';
-import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
@@ -43,6 +42,7 @@ import { MetisAnswerDrafts } from 'app/metis/overview/comprehension-check-panel/
 import { QuestionTimerComponent } from 'app/metis/overview/question-timer/question-timer.component';
 import { MetisCheckStatus, MetisQuestionDTO, MetisStudentCheckDTO } from 'app/metis/shared/entities/metis.model';
 import { FocusChipComponent } from 'app/metis/shared/focus-chip/focus-chip.component';
+import { MetisTextComponent } from 'app/metis/shared/metis-text/metis-text.component';
 import { RatingSquareComponent } from 'app/metis/shared/rating-square/rating-square.component';
 import { MetisService } from 'app/metis/shared/services/metis.service';
 
@@ -86,8 +86,8 @@ const ANSWER_RETRY_DELAYS_MS: readonly number[] = [1000, 3000, 6000];
 /** How long the panel first waits before it loads a check again whose shown answers still wait for their ratings; the wait doubles with every such reload. */
 const RATING_REFRESH_MS = 10 * 1000;
 /**
- * For how many frames the panel stays scrolled to the end of the thread after a new question or the end of the check appeared there: the Markdown of a
- * bubble renders after the bubble, and its text pushes the end further down.
+ * For how many frames the panel stays scrolled to the end of the thread after a new question or the end of the check appeared there: the text of a
+ * bubble renders after the bubble, and pushes the end further down.
  */
 const SETTLE_FRAMES = 20;
 
@@ -137,7 +137,6 @@ function isTransientFailure(error: unknown): boolean {
         ArtemisTranslatePipe,
         ArtemisDatePipe,
         ArtemisTimeAgoPipe,
-        MarkdownDirective,
         FaIconComponent,
         TumAetUiButtonDirective,
         TumAetUiInputDirective,
@@ -147,6 +146,7 @@ function isTransientFailure(error: unknown): boolean {
         QuestionTimerComponent,
         RatingSquareComponent,
         FocusChipComponent,
+        MetisTextComponent,
     ],
     host: { class: 'flex h-full min-h-0 flex-col gap-2' },
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -626,8 +626,8 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Scrolls the body of the panel to its end and keeps it there for a few frames, while the Markdown of the new bubbles renders. Only the body scrolls,
-     * not the page around the panel.
+     * Scrolls the body of the panel to its end and keeps it there for a few frames, while the text of the new bubbles renders. Only the body scrolls, not the
+     * page around the panel.
      */
     private scrollToThreadEnd(): void {
         this.settleFramesLeft = SETTLE_FRAMES;
@@ -649,8 +649,8 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * The text of a question bubble was rendered. The text of the open question comes last, so the panel scrolls to the end once more: the Markdown renderer
-     * loads on its first use, which can take longer than the frames the panel keeps scrolled to the end.
+     * The text of a question bubble was rendered. The text of the open question comes last, so the panel scrolls to the end once more: the renderer loads
+     * on its first use, which can take longer than the frames the panel keeps scrolled to the end.
      * @param answered whether the question of the bubble is answered
      */
     protected onQuestionRendered(answered: boolean): void {
