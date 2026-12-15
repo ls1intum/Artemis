@@ -9,7 +9,6 @@
                 "credentials": "Zugangsdaten",
                 "learning": "Lernen",
                 "aiExperience": "KI-Erfahrung",
-                "exercises": "Übungen",
                 "collapse": "Einstellungsmenü einklappen",
                 "expand": "Einstellungsmenü ausklappen"
             },
@@ -394,7 +393,7 @@
             },
             "quizTrainingSettings": {
                 "quizTraining": "Quiz Training",
-                "leaderboardSettings": "Bestenliste Einstellungen",
+                "description": "Lege fest, ob dein Name und deine Quiz-Training-Ergebnisse kursübergreifend in der Bestenliste angezeigt werden.",
                 "leaderboardVisibilityTooltip": "Bestimmt, ob dein Name und deine Ergebnisse in der Quiz-Training Bestenliste angezeigt werden",
                 "leaderboardVisibilityInfo": "Wenn aktiviert, wird dein Name kursübergreifend in der Quiz-Training Bestenliste angezeigt. Deaktiviere diese Option, wenn du nicht in der Bestenliste erscheinen möchtest.",
                 "visitQuizTrainingFirst": "Bitte besuche zuerst den Quiz-Training Modus, um die Bestenliste-Einstellungen zu aktivieren.",
@@ -409,6 +408,10 @@
                 "revoke": "Ausgewählte Zugangsdaten widerrufen",
                 "confirmationQuestion": "Möchtest du die ausgewählten Zugangsdaten wirklich widerrufen? Das kann nicht rückgängig gemacht werden und alles, was sie verwendet, funktioniert sofort nicht mehr.",
                 "success": "Die ausgewählten Zugangsdaten wurden widerrufen."
+            },
+            "privacySettings": {
+                "title": "Datenschutzeinstellungen",
+                "description": "Lege fest, wie bestimmte Informationen über dich mit anderen geteilt werden."
             }
         }
     }

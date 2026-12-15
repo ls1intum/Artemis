@@ -29,15 +29,11 @@ describe('UserSettingsSidebarComponent', () => {
         fixture = TestBed.createComponent(UserSettingsSidebarComponent);
     });
 
-    it('shows only the three navigation entries that always have content by default', () => {
+    it('shows the navigation entries that always have content by default', () => {
         fixture.detectChanges();
 
         const links = fixture.nativeElement.querySelectorAll('nav a');
-        expect(Array.from(links, (link: HTMLAnchorElement) => link.getAttribute('href'))).toEqual([
-            '/user-settings/profile',
-            '/user-settings/credentials',
-            '/user-settings/exercises',
-        ]);
+        expect(Array.from(links, (link: HTMLAnchorElement) => link.getAttribute('href'))).toEqual(['/user-settings/profile', '/user-settings/credentials']);
     });
 
     it('shows Learning and AI Experience when their content is available', () => {
@@ -51,7 +47,6 @@ describe('UserSettingsSidebarComponent', () => {
             '/user-settings/credentials',
             '/user-settings/learning',
             '/user-settings/ai-experience',
-            '/user-settings/exercises',
         ]);
     });
 

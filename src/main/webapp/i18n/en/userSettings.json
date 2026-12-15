@@ -9,7 +9,6 @@
                 "credentials": "Credentials",
                 "learning": "Learning",
                 "aiExperience": "AI Experience",
-                "exercises": "Exercises",
                 "collapse": "Collapse settings menu",
                 "expand": "Expand settings menu"
             },
@@ -394,7 +393,7 @@
             },
             "quizTrainingSettings": {
                 "quizTraining": "Quiz Training",
-                "leaderboardSettings": "Leaderboard Settings",
+                "description": "Choose whether your name and quiz training results appear on the leaderboard across all courses.",
                 "leaderboardVisibilityTooltip": "Determines if your name and results are shown in the Quiz Training leaderboard",
                 "leaderboardVisibilityInfo": "When enabled, your name will appear in the Quiz Training leaderboard across all courses. Disable this option if you don't want to appear in the leaderboard.",
                 "visitQuizTrainingFirst": "Please visit the Quiz Training mode first to enable leaderboard settings.",
@@ -409,6 +408,10 @@
                 "revoke": "Revoke selected credentials",
                 "confirmationQuestion": "Are you sure you want to revoke the selected credentials? This cannot be undone, and anything that uses them stops working immediately.",
                 "success": "The selected credentials were revoked."
+            },
+            "privacySettings": {
+                "title": "Privacy Settings",
+                "description": "Control how certain information about you is shared with others."
             }
         }
     }

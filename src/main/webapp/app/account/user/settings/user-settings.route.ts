@@ -4,7 +4,7 @@ import { IS_AT_LEAST_STUDENT } from 'app/foundation/constants/authority.constant
 import { DataGuard } from 'app/account/user/settings/ai-experience/data-guard.service';
 import { learnerProfileGuard } from 'app/account/user/settings/learning/learner-profile.guard';
 
-type SettingsPage = 'profile' | 'credentials' | 'ai-experience' | 'exercises';
+type SettingsPage = 'profile' | 'credentials' | 'ai-experience';
 
 const legacySettingsAliases: readonly (readonly [alias: string, target: SettingsPage])[] = [
     ['account', 'profile'],
@@ -22,8 +22,9 @@ const legacySettingsAliases: readonly (readonly [alias: string, target: Settings
     ['access-tokens', 'credentials'],
     ['agent-access', 'credentials'],
     ['llm-usage', 'ai-experience'],
-    ['ide-preferences', 'exercises'],
-    ['quiz-training', 'exercises'],
+    ['ide-preferences', 'profile'],
+    ['quiz-training', 'profile'],
+    ['exercises', 'profile'],
 ];
 
 function settingsRedirect([path, redirectTo]: readonly [string, SettingsPage]): Route {
@@ -75,13 +76,6 @@ export const routes: Routes = [
                     pageTitle: 'artemisApp.userSettings.navigation.aiExperience',
                 },
                 canActivate: [DataGuard],
-            },
-            {
-                path: 'exercises',
-                loadComponent: () => import('./exercises/exercise-settings.component').then((m) => m.ExerciseSettingsComponent),
-                data: {
-                    pageTitle: 'artemisApp.userSettings.navigation.exercises',
-                },
             },
             ...legacySettingsAliases.map(settingsRedirect),
         ],

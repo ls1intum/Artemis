@@ -4,15 +4,15 @@ import { FormsModule } from '@angular/forms';
 import { QuizTrainingApi } from 'app/openapi/api/quiz-training-api';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { onError } from 'app/foundation/util/global.utils';
-import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
+import { TumAetUiListComponent, TumAetUiListItemDirective } from '@tumaet/ui-angular/list';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 @Component({
     selector: 'jhi-quiz-training-settings',
     templateUrl: './quiz-training-settings.component.html',
-    imports: [TranslateDirective, FormsModule, HelpIconComponent, TumAetUiCardComponent, TumAetUiMessageComponent, TumAetUiToggleSwitchComponent],
+    imports: [TranslateDirective, FormsModule, TumAetUiListComponent, TumAetUiListItemDirective, TumAetUiMessageComponent, TumAetUiToggleSwitchComponent, ArtemisTranslatePipe],
 })
 export class QuizTrainingSettingsComponent implements OnInit {
     quizTrainingApi = inject(QuizTrainingApi);

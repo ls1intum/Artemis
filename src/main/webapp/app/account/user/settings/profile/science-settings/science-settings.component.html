@@ -1,25 +1,25 @@
-<div>
-    <h2 class="text-xl font-bold" jhiTranslate="artemisApp.userSettings.scienceSettingsPage.title"></h2>
-    <p class="mt-2 text-sm text-muted-color" jhiTranslate="artemisApp.userSettings.scienceSettingsPage.description"></p>
+<div class="flex flex-col gap-2">
+    <h3 class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.userSettings.scienceSettingsPage.title"></h3>
+    <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.userSettings.scienceSettingsPage.description"></p>
 </div>
 
 @if (!scienceFeatureActive()) {
-    <tumaet-ui-message class="mt-4 block" severity="info" data-testid="science-consent-feature-disabled">
+    <tumaet-ui-message severity="info" data-testid="science-consent-feature-disabled">
         <span jhiTranslate="artemisApp.userSettings.scienceSettingsPage.featureDisabled"></span>
     </tumaet-ui-message>
 } @else if (loading()) {
-    <div class="mt-4 flex justify-center">
+    <div class="flex justify-center">
         <tumaet-ui-progress-spinner [ariaLabel]="'loading' | artemisTranslate" data-testid="science-consent-loading" />
     </div>
 } @else if (loadFailed()) {
-    <div class="mt-4" data-testid="science-consent-load-failed">
+    <div data-testid="science-consent-load-failed">
         <p jhiTranslate="artemisApp.userSettings.scienceSettingsPage.loadFailed"></p>
         <button type="button" tumAetUiButton severity="secondary" variant="outlined" data-testid="science-consent-retry" (click)="loadConsents()">
             <span jhiTranslate="entity.action.retry"></span>
         </button>
     </div>
 } @else {
-    <tumaet-ui-list class="mt-4 block" [ariaLabel]="'artemisApp.userSettings.scienceSettingsPage.title' | artemisTranslate" data-testid="science-consent-list">
+    <tumaet-ui-list [ariaLabel]="'artemisApp.userSettings.scienceSettingsPage.title' | artemisTranslate" data-testid="science-consent-list">
         @for (consent of consents(); track consent.courseId) {
             <li tumAetUiListItem inline data-testid="science-consent-row">
                 <div class="flex min-w-0 items-center gap-6">

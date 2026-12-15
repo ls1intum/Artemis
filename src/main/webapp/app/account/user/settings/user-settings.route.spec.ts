@@ -10,7 +10,7 @@ describe('user settings routes', () => {
         expect(root.path).toBe('user-settings');
         expect(root.data?.usesModuleBackground).toBe(false);
         expect(root.children?.find((route) => route.path === '')?.redirectTo).toBe('profile');
-        expect(root.children?.filter((route) => route.loadComponent).map((route) => route.path)).toEqual(['profile', 'credentials', 'learning', 'ai-experience', 'exercises']);
+        expect(root.children?.filter((route) => route.loadComponent).map((route) => route.path)).toEqual(['profile', 'credentials', 'learning', 'ai-experience']);
     });
 
     it('keeps legacy redirects after canonical pages in their original order', () => {
@@ -35,6 +35,7 @@ describe('user settings routes', () => {
             'llm-usage',
             'ide-preferences',
             'quiz-training',
+            'exercises',
         ]);
     });
 
@@ -64,8 +65,9 @@ describe('user settings routes', () => {
             'access-tokens': 'credentials',
             'agent-access': 'credentials',
             'llm-usage': 'ai-experience',
-            'ide-preferences': 'exercises',
-            'quiz-training': 'exercises',
+            'ide-preferences': 'profile',
+            'quiz-training': 'profile',
+            exercises: 'profile',
         });
         expect(routes[0].children?.filter((route) => route.redirectTo).every((route) => route.pathMatch === 'full')).toBe(true);
     });

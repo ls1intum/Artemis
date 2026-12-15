@@ -2,7 +2,6 @@ import { Component, computed, inject, input, output } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
 import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
-import { faCode } from '@fortawesome/free-solid-svg-icons/faCode';
 import { faKey } from '@fortawesome/free-solid-svg-icons/faKey';
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
 import { faWandMagicSparkles } from '@fortawesome/free-solid-svg-icons/faWandMagicSparkles';
@@ -74,12 +73,6 @@ export class UserSettingsSidebarComponent {
                 translation: 'artemisApp.userSettings.navigation.aiExperience',
             });
         }
-
-        items.push({
-            routerLink: '/user-settings/exercises',
-            icon: faCode,
-            translation: 'artemisApp.userSettings.navigation.exercises',
-        });
 
         return items;
     }
