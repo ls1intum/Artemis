@@ -65,6 +65,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
@@ -172,6 +173,9 @@ class SandboxPolicyServiceTest {
     /** Whether reading the tests repository fails, e.g. because a pack file became unreadable after a push. */
     private boolean testsReadFails;
 
+    /** Whether opening the tests repository fails, like {@link BareGitRepositoryService#getBareRepository} does on an I/O error. */
+    private boolean testsOpenFails;
+
     private LocalVCPushProcessingService localVCPushProcessingService;
 
     private SandboxActivationService activationService;
@@ -229,6 +233,9 @@ class SandboxPolicyServiceTest {
 
         BareGitRepositoryService bareGitRepositoryService = mock(BareGitRepositoryService.class);
         when(bareGitRepositoryService.getBareRepository(any(LocalVCRepositoryUri.class), anyString(), anyBoolean())).thenAnswer(_ -> {
+            if (testsOpenFails) {
+                throw new GitException("Could not create the bare repository");
+            }
             Repository repository = new Repository(new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().setup(), testsRemote, mock(LocalVCRepositoryUri.class));
             if (!testsReadFails) {
                 return repository;
@@ -1099,6 +1106,7 @@ class SandboxPolicyServiceTest {
         SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
         doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String saved = pushedHead();
         // Someone pushes on top of the change, and the processing of that commit fails, too.
         pushToTests("README.md", "Edited in the online editor");
         String later = pushedHead();
@@ -1107,7 +1115,8 @@ class SandboxPolicyServiceTest {
         SandboxPolicySaveResultDTO result = policyService.save(exercise(), change, user);
 
         assertThat(pushedHead()).isEqualTo(later);
-        assertThat(result.policies().baseCommitHash()).isEqualTo(later);
+        // The answer describes the commit of the change, not the later one.
+        assertThat(result.policies().baseCommitHash()).isEqualTo(saved);
         assertThat(loadedPolicy(result.policies()).files()).containsExactly(LOGS);
         // The retry resumes the processing at the head, which builds the change as well.
         verify(localVCPushProcessingService).processNewPush(eq(later), any(), any(), any(), any());
@@ -1176,6 +1185,95 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), split, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
         assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void refusesToReleaseATestOfAClassAssignedCaseByCaseThatWasReplacedUnderTheSameNameSinceThePoliciesWereLoaded() throws Exception {
+        SandboxPoliciesDTO first = policyService.getPolicies(exercise());
+        policyService.save(exercise(), change(first, edited(loadedPolicy(first), List.of("de.example.SortingTest#testBubbleSort", "de.example.StressTest"))), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO release = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.StressTest")));
+        pushToTests(SORTING_TEST_PATH,
+                readPushed(SORTING_TEST_PATH).orElseThrow().replace("void testBubbleSort()", "void testBubbleSort(org.junit.jupiter.api.RepetitionInfo repetition)"));
+        String headBefore = pushedHead();
+
+        // The class is already assigned case by case, and the change would release testBubbleSort(RepetitionInfo), which the review never showed.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), release, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void acceptsAPolicyChangeIfOnlyTheSpacingOfTheVersionPinChangedSinceThePoliciesWereLoaded() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        pushToTests("build.gradle", "ext {\n    aresVersion  =  '2.2.1'\n}\n");
+
+        policyService.save(exercise(), change, user);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).hasValueSatisfying(content -> assertThat(content).contains("logs"));
+    }
+
+    @Test
+    void theAnswerOfASaveDescribesItsCommitAlsoIfSomeonePushedRightAfterIt() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        // Right after the change is processed, someone pushes a commit that reverts the policy.
+        doAnswer(_ -> {
+            pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(), change, user);
+
+        assertThat(loadedPolicy(result.policies()).files()).containsExactly(LOGS);
+        assertThat(result.policies().baseCommitHash()).isNotEqualTo(pushedHead());
+    }
+
+    @Test
+    void aSaveWhoseRepositoryCannotBeOpenedAgainAfterwardsReportsThatItWasSaved() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        doAnswer(_ -> {
+            testsOpenFails = true;
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        try {
+            assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                    .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicySavedButNotRead"));
+        }
+        finally {
+            testsOpenFails = false;
+        }
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).hasValueSatisfying(content -> assertThat(content).contains("logs"));
+    }
+
+    @Test
+    void previewRefusesToRewriteAPolicyTheEditorShowsReadOnly() throws Exception {
+        pushToTests("build.gradle", "ext {\n    aresVersion = '2.3.0'\n}\n");
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME,
+                POLICY.replace("  theFollowingResourceAccessesArePermitted:", "  aFieldAresDoesNotKnow: 1\n  theFollowingResourceAccessesArePermitted:"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO document = withFiles(PolicyDocuments.parse("SecurityPolicy.yaml", POLICY, null).document(), List.of(LOGS));
+
+        // Like the save, so the review never shows a rewrite that drops the field.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change(loaded, edited(document, BOTH_CLASSES))))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyReadOnly"));
+    }
+
+    @Test
+    void previewRefusesToRemoveAPolicyThatNoTestUsesLikeTheSave() throws Exception {
+        pushToTests("Old.yaml", POLICY);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO renamed = withTestClasses(loadedPolicy(loaded), "Old.yaml/New.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null,
+                List.of(edited(loadedPolicy(loaded), List.of("de.example.SortingTest")), added(renamed, List.of("de.example.StressTest"))), List.of("Old.yaml"));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyNotFound"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyNotFound"));
     }
 
     @Test

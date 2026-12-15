@@ -289,11 +289,20 @@
         <!-- The editor stays when loading the configuration fails, so its unsaved changes do; it is locked until the configuration is loaded again. -->
         @if (showPolicyEditor()) {
             <div class="mt-4">
+                @if (keepsPolicyDraft()) {
+                    <tumaet-ui-message severity="warn" class="mb-2 block" data-testid="sandbox-policy-draft-kept">
+                        <span jhiTranslate="artemisApp.sandbox.policyDraftKept"></span>
+                        <button type="button" class="sf-retry" (click)="discardPolicyDraft()" data-testid="sandbox-policy-draft-discard">
+                            <span jhiTranslate="artemisApp.sandbox.discardPolicyDraft"></span>
+                        </button>
+                    </tumaet-ui-message>
+                }
                 <jhi-sandbox-policy-editor
                     [programmingExercise]="programmingExercise()"
-                    [configuration]="configuration()"
-                    [locked]="(isBusy() || loadFailed()) && !policySaving()"
+                    [configuration]="editorConfiguration()"
+                    [locked]="((isBusy() || loadFailed()) && !policySaving()) || keepsPolicyDraft()"
                     (configurationChange)="onPoliciesSaved($event)"
+                    (configurationStale)="onPolicyConfigurationStale()"
                     (savingChange)="policySaving.set($event)"
                 />
             </div>

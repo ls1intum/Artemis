@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
@@ -156,12 +157,17 @@ public class SandboxPolicyService {
     private SandboxPolicyPreviewDTO previewAt(Repository repository, RevTree tree, SandboxPolicyChangeDTO change) throws IOException {
         @Nullable
         String frameworkVersion = TestRepositoryCommitFiles.aresVersion(repository, tree).orElse(null);
-        Set<String> existingPaths = TestRepositoryCommitFiles.evaluate(repository, tree).policyFiles().stream().map(PolicyFile::policyPath)
-                .collect(Collectors.toCollection(TreeSet::new));
+        SandboxState state = TestRepositoryCommitFiles.evaluate(repository, tree);
+        Map<String, PolicyFile> existing = state.policyFiles().stream().collect(Collectors.toMap(PolicyFile::policyPath, Function.identity()));
+        Set<String> existingPaths = new TreeSet<>(existing.keySet());
         List<SandboxPolicyPreviewDTO.FileDTO> files = new ArrayList<>();
-        Set<String> deleted = deletedPolicyFiles(repository, tree, change);
+        // While the sandbox is configured, the same checks of the paths as the commit, so the review never shows a change that the commit refuses, e.g. a
+        // removal of a policy no test uses. In any other state, the commit refuses the change for the state, and the preview still shows the policies.
+        boolean configured = state.status() == SandboxStatus.CONFIGURED;
+        Set<String> deleted = configured ? PolicyChanges.changedPaths(path -> TestRepositoryCommitFiles.readPolicyFile(repository, tree, path), change, existing).deleted()
+                : deletedPolicyFiles(repository, tree, change);
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
-            files.add(previewOfChangedPolicy(repository, tree, policy, existingPaths, deleted));
+            files.add(previewOfChangedPolicy(repository, tree, policy, existing, deleted, configured));
         }
         for (String removedPath : change.removedPolicyPaths()) {
             previewOfRemovedPolicy(repository, tree, PolicyChangeRules.requireValidPolicyPath(removedPath), existingPaths).ifPresent(files::add);
@@ -173,8 +179,8 @@ public class SandboxPolicyService {
     }
 
     /**
-     * The policy files the change deletes, which make room for the policies it writes, like {@link PolicyChanges#changedPaths} of a commit: the removed ones and those it
-     * renames, if they hold a policy.
+     * The policy files the change deletes, which make room for the policies it writes, like {@link PolicyChanges#changedPaths} of a commit: the removed ones and
+     * those it renames, if they hold a policy.
      */
     private static Set<String> deletedPolicyFiles(Repository repository, RevTree tree, SandboxPolicyChangeDTO change) {
         Set<String> vacated = new HashSet<>();
@@ -192,18 +198,22 @@ public class SandboxPolicyService {
      * file that the commit would refuse to write.
      */
     private static SandboxPolicyPreviewDTO.FileDTO previewOfChangedPolicy(Repository repository, RevTree tree, SandboxPolicyChangeDTO.PolicyChangeDTO policy,
-            Set<String> existingPaths, Set<String> deleted) throws IOException {
+            Map<String, PolicyFile> existing, Set<String> deleted, boolean configured) throws IOException {
         String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
         @Nullable
         String previousPath = policy.previousPolicyPath() == null ? null : PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath());
+        @Nullable
+        String before = previousPath != null && existing.containsKey(previousPath) ? TestRepositoryCommitFiles.readPolicyFile(repository, tree, previousPath).content() : null;
+        if (configured && previousPath != null) {
+            // Like the commit, the preview refuses to rewrite a policy the editor shows read-only, instead of showing a rewrite that drops part of it.
+            PolicyChanges.requireEditable(previousPath, before, existing);
+        }
         if (!path.equals(previousPath) && !deleted.contains(path) && TestRepositoryCommitFiles.exists(repository, tree, path)) {
             throw PolicyChangeRules.fileExists(path);
         }
         if (TestRepositoryCommitFiles.liesBelowAFile(repository, tree, path, deleted)) {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
-        @Nullable
-        String before = previousPath != null && existingPaths.contains(previousPath) ? TestRepositoryCommitFiles.readPolicyFile(repository, tree, previousPath).content() : null;
         return new SandboxPolicyPreviewDTO.FileDTO(path, previousPath, before, PolicyDocuments.render(policy.document(), before));
     }
 
@@ -252,7 +262,14 @@ public class SandboxPolicyService {
         }
         String fingerprint = fingerprint(change);
         testRepositoryService.changeTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
-            Optional<String> appliedCommit = appliedCommit(repository, fingerprint, baseCommitHash);
+            ObjectId checkedOutHead;
+            try {
+                checkedOutHead = repository.resolve(Constants.HEAD);
+            }
+            catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            Optional<String> appliedCommit = checkedOutHead == null ? Optional.empty() : appliedCommit(repository, checkedOutHead, fingerprint, baseCommitHash);
             if (appliedCommit.isEmpty()) {
                 applyChange(repository, change, baseCommitHash);
             }
@@ -262,10 +279,20 @@ public class SandboxPolicyService {
         });
         log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
                 change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
-        // The policies and the configuration are read from one commit, so a commit pushed right after this one cannot mix two states in the answer. The change
-        // is pushed and processed at this point, so a failed read names that: the editor then reads the saved policies again instead of reporting a failed save.
-        return readTestRepository(exercise, (repository, commit) -> new SandboxPolicySaveResultDTO(policiesAt(repository, commit, exercise.getPackageName()),
-                configurationService.getConfiguration(repository, commit.getTree())), "sandboxPolicySavedButNotRead");
+        // The policies and the configuration are read from the commit of this change, also on a retry, so that a commit someone pushed right after it, e.g. one
+        // that reverts the policy, is not reported as what was saved. A change that wrote nothing new has no commit of its own and is read from the head. The
+        // change is pushed and processed at this point, so a failed read names that: the editor then reads the saved policies again instead of reporting a
+        // failed save.
+        return readTestRepository(exercise, (repository, head) -> {
+            RevCommit commit = head;
+            Optional<String> saved = appliedCommit(repository, head, fingerprint, baseCommitHash);
+            if (saved.isPresent()) {
+                try (RevWalk revWalk = new RevWalk(repository)) {
+                    commit = revWalk.parseCommit(ObjectId.fromString(saved.get()));
+                }
+            }
+            return new SandboxPolicySaveResultDTO(policiesAt(repository, commit, exercise.getPackageName()), configurationService.getConfiguration(repository, commit.getTree()));
+        }, "sandboxPolicySavedButNotRead");
     }
 
     /**
@@ -288,12 +315,8 @@ public class SandboxPolicyService {
      * covers the whole request, including the commit the editor loaded, so a different change, even of the same base commit, has another fingerprint and still
      * fails as a conflict.
      */
-    private static Optional<String> appliedCommit(Repository repository, String fingerprint, String baseCommitHash) {
+    private static Optional<String> appliedCommit(Repository repository, ObjectId head, String fingerprint, String baseCommitHash) {
         try (RevWalk revWalk = new RevWalk(repository)) {
-            ObjectId head = repository.resolve(Constants.HEAD);
-            if (head == null) {
-                return Optional.empty();
-            }
             revWalk.markStart(revWalk.parseCommit(head));
             ObjectId base = repository.resolve(baseCommitHash);
             if (base != null && repository.getObjectDatabase().has(base)) {
@@ -474,7 +497,8 @@ public class SandboxPolicyService {
             }
             return reader.read(repository, revWalk.parseCommit(head));
         }
-        catch (IOException e) {
+        catch (IOException | GitException | UncheckedIOException e) {
+            // Opening the repository wraps its I/O errors in a GitException.
             log.error("Could not read the tests repository of exercise {}", exercise.getId(), e);
             throw new InternalServerErrorAlertException("Could not read the tests repository.", ENTITY_NAME, errorKey);
         }
