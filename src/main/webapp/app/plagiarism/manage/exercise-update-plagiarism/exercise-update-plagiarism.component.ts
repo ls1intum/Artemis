@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, Signal, effect, inject, model, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, Signal, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { AbstractControl, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { DEFAULT_PLAGIARISM_DETECTION_CONFIG, Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Subscription, map, tap } from 'rxjs';
@@ -19,14 +19,19 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
 export class ExerciseUpdatePlagiarismComponent implements OnInit, OnDestroy {
     readonly fb = inject(FormBuilder);
 
-    readonly exercise = model.required<Exercise>();
+    readonly exercise = input.required<Exercise>();
+    readonly exerciseChange = output<Exercise>();
 
     form: FormGroup;
 
     private formStatus: Signal<string>;
     private formSubscription: Subscription;
 
-    isCPCCollapsed = true;
+    readonly revealInvalidFields = input(false);
+    readonly isCPCCollapsed = linkedSignal<boolean, boolean>({
+        source: () => this.revealInvalidFields() && this.invalidControlNames().length > 0,
+        computation: (invalid, previous) => !invalid && (previous?.value ?? true),
+    });
     isFormValid = signal(false);
     /** Names of the controls that fail validation, as a signal so that a host's computed() follows them. */
     readonly invalidControlNames: Signal<string[]>;
@@ -85,10 +90,9 @@ export class ExerciseUpdatePlagiarismComponent implements OnInit, OnDestroy {
                 }),
             )
             .subscribe(() => {
-                this.exercise.update((exercise) => {
-                    exercise.plagiarismDetectionConfig = deepClone(this.form.getRawValue());
-                    return exercise;
-                });
+                const exercise = this.exercise();
+                exercise.plagiarismDetectionConfig = deepClone(this.form.getRawValue());
+                this.exerciseChange.emit(exercise);
             });
     }
 

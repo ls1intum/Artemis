@@ -171,8 +171,8 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         return textExerciseUtilService.createTextExerciseForExam(exerciseGroup);
     }
 
-    private void seedAttemptWithAthenaResult(Exam testExam, TextExercise textExercise) {
-        StudentExam attempt = examUtilService.addStudentExamForTestExam(testExam, student);
+    private void seedAttemptWithAthenaResult(Exam practiceExam, TextExercise textExercise) {
+        StudentExam attempt = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
         attempt.addExercise(textExercise);
         attempt.setSubmitted(true);
         attempt.setSubmissionDate(ZonedDateTime.now().minusMinutes(30));
@@ -226,17 +226,17 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void requestAthenaFeedback_shouldDispatchForTextParticipation() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
             enableAthenaForCourse();
 
             athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text");
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
             StudentParticipation textParticipation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
@@ -259,17 +259,17 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void requestAthenaFeedback_shouldDispatchWhenTheFinalAnswerWasSavedAfterHandInStarted() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
             enableAthenaForCourse();
 
             athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text");
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
             StudentParticipation textParticipation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
@@ -298,18 +298,18 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void requestAthenaFeedback_shouldDispatchForModelingParticipation() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            testExam = examUtilService.addTextModelingProgrammingExercisesToExam(testExam, false, false);
-            ModelingExercise modelingExercise = (ModelingExercise) testExam.getExerciseGroups().get(1).getExercises().iterator().next();
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            practiceExam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam, false, false);
+            ModelingExercise modelingExercise = (ModelingExercise) practiceExam.getExerciseGroups().get(1).getExercises().iterator().next();
             enableAthenaForCourse();
 
             athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling");
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(modelingExercise);
 
             StudentParticipation modelingParticipation = participationUtilService.createAndSaveParticipationForExercise(modelingExercise, student.getLogin());
@@ -370,20 +370,20 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void requestAthenaFeedback_shouldStillDispatchPeersWhenOneSubmissionAlreadyHasAthenaResult() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            testExam = examUtilService.addTextModelingProgrammingExercisesToExam(testExam, false, false);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            practiceExam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam, false, false);
 
-            TextExercise textExercise = (TextExercise) testExam.getExerciseGroups().getFirst().getExercises().iterator().next();
-            ModelingExercise modelingExercise = (ModelingExercise) testExam.getExerciseGroups().get(1).getExercises().iterator().next();
+            TextExercise textExercise = (TextExercise) practiceExam.getExerciseGroups().getFirst().getExercises().iterator().next();
+            ModelingExercise modelingExercise = (ModelingExercise) practiceExam.getExerciseGroups().get(1).getExercises().iterator().next();
             enableAthenaForCourse();
 
             athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("modeling");
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
             studentExam.addExercise(modelingExercise);
 
@@ -417,7 +417,7 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
     class Rejections {
 
         @Test
-        void requestAthenaFeedback_shouldRejectForNonTestExam() {
+        void requestAthenaFeedback_shouldRejectForNonPracticeExam() {
             Exam realExam = examUtilService.addExam(course);
             realExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
             realExam.setStartDate(ZonedDateTime.now().minusHours(1));
@@ -439,13 +439,13 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
         @Test
         void requestAthenaFeedback_shouldRejectUnsubmittedExam() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             // Do NOT mark as submitted
 
             assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> studentExamAthenaFeedbackService.requestAthenaFeedback(studentExam, student));
@@ -453,15 +453,15 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
         @Test
         void requestAthenaFeedback_shouldRejectWhenCourseAthenaConfigIsDisabled() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
             // intentionally do NOT enable course-level Athena formative feedback
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
             StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
@@ -482,15 +482,15 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
         @Test
         void requestAthenaFeedback_shouldRejectAndNotConsumeCapSlotWhenOnlySubmissionIsEmpty() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
             enableAthenaForCourse();
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
             // the feedback generator skips empty submissions silently, so this attempt must be rejected rather than
@@ -510,21 +510,21 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
             StudentExam finalStudentExam = studentExam;
             assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> studentExamAthenaFeedbackService.requestAthenaFeedback(finalStudentExam, student));
 
-            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), testExam.getId(), false);
+            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), practiceExam.getId(), false);
             assertThat(usage.used()).isZero();
         }
 
         @Test
         void requestAthenaFeedback_shouldRejectAndNotConsumeCapSlotWhenOnlySubmissionAlreadyHasAthenaResult() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
             enableAthenaForCourse();
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
             // a repeated or recovery request must not consume a cap slot without dispatching any new generation: the
@@ -546,21 +546,21 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
             StudentExam finalStudentExam = studentExam;
             assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> studentExamAthenaFeedbackService.requestAthenaFeedback(finalStudentExam, student));
 
-            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), testExam.getId(), false);
+            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), practiceExam.getId(), false);
             assertThat(usage.used()).isZero();
         }
 
         @Test
         void requestAthenaFeedback_shouldRejectAndNotConsumeCapSlotWhenAthenaIsDisabled() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
             enableAthenaForCourse();
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
             StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
@@ -584,7 +584,7 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
                 StudentExam finalStudentExam = studentExam;
                 assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> studentExamAthenaFeedbackService.requestAthenaFeedback(finalStudentExam, student));
 
-                AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), testExam.getId(), false);
+                AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), practiceExam.getId(), false);
                 assertThat(usage.used()).isZero();
             }
             finally {
@@ -621,19 +621,19 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
         @Test
         void requestAthenaFeedback_shouldRejectWhenRateLimitExceeded() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
             enableAthenaForCourse();
 
             for (int i = 0; i < 10; i++) {
-                seedAttemptWithAthenaResult(testExam, textExercise);
+                seedAttemptWithAthenaResult(practiceExam, textExercise);
             }
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
             StudentParticipation participation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
@@ -659,17 +659,17 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void requestAthenaFeedback_shouldRejectDuplicateRequestForSameAttempt() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
             enableAthenaForCourse();
 
             athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text");
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
             StudentParticipation textParticipation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
@@ -699,20 +699,20 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
         @Test
         void reserveAthenaFeedbackRequestIfBelowCap_shouldOnlyLetOneOfTwoAttemptsRacingForTheLastSlotThrough() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
 
-            StudentExam firstAttempt = examUtilService.addStudentExamForTestExam(testExam, student);
-            StudentExam secondAttempt = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam firstAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
+            StudentExam secondAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
 
             ZonedDateTime now = ZonedDateTime.now();
             // simulates two attempts racing for the last remaining slot of a cap of 1: without an atomic check-and-reserve,
             // both could observe "0 used, cap 1" and both succeed
-            int firstReserved = studentExamRepository.reserveAthenaFeedbackRequestIfBelowCap(firstAttempt.getId(), student.getId(), testExam.getId(), false, now, 1);
-            int secondReserved = studentExamRepository.reserveAthenaFeedbackRequestIfBelowCap(secondAttempt.getId(), student.getId(), testExam.getId(), false, now, 1);
+            int firstReserved = studentExamRepository.reserveAthenaFeedbackRequestIfBelowCap(firstAttempt.getId(), student.getId(), practiceExam.getId(), false, now, 1);
+            int secondReserved = studentExamRepository.reserveAthenaFeedbackRequestIfBelowCap(secondAttempt.getId(), student.getId(), practiceExam.getId(), false, now, 1);
 
             assertThat(firstReserved).isEqualTo(1);
             assertThat(secondReserved).isZero();
@@ -720,19 +720,19 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
         @Test
         void reserveAthenaFeedbackRequestIfBelowCap_shouldOnlyLetOneOfTwoConcurrentAttemptsForDifferentAttemptsThrough() throws Exception {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
 
-            StudentExam firstAttempt = examUtilService.addStudentExamForTestExam(testExam, student);
-            StudentExam secondAttempt = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam firstAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
+            StudentExam secondAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
 
             Long firstAttemptId = firstAttempt.getId();
             Long secondAttemptId = secondAttempt.getId();
             Long studentId = student.getId();
-            Long examId = testExam.getId();
+            Long examId = practiceExam.getId();
 
             // Genuine concurrency (separate threads, each opening its own transaction/connection) is required to expose
             // the bug this test guards against: a plain "count reserved attempts, then update the target row" sequence
@@ -776,13 +776,13 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
         @Test
         void getAthenaFeedbackUsage_shouldReturnZeroWhenNoAthenaResultsExist() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
 
-            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), testExam.getId(), false);
+            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), practiceExam.getId(), false);
 
             assertThat(usage.used()).isZero();
             assertThat(usage.limit()).isPositive();
@@ -790,25 +790,25 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
         @Test
         void getAthenaFeedbackUsage_shouldCountAttemptsWithSuccessfulAthenaResult() {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
 
-            seedAttemptWithAthenaResult(testExam, textExercise);
-            seedAttemptWithAthenaResult(testExam, textExercise);
-            seedAttemptWithAthenaResult(testExam, textExercise);
+            seedAttemptWithAthenaResult(practiceExam, textExercise);
+            seedAttemptWithAthenaResult(practiceExam, textExercise);
+            seedAttemptWithAthenaResult(practiceExam, textExercise);
 
-            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), testExam.getId(), false);
+            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), practiceExam.getId(), false);
 
             assertThat(usage.used()).isEqualTo(3L);
         }
 
         @Test
         void getAthenaFeedbackUsage_shouldIgnoreAthenaResultsFromOtherExams() {
-            Exam otherExam = examUtilService.addTestExam(course);
+            Exam otherExam = examUtilService.addPracticeExam(course);
             otherExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
             otherExam.setStartDate(ZonedDateTime.now().minusHours(1));
             otherExam.setEndDate(ZonedDateTime.now().plusHours(1));
@@ -816,13 +816,13 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
             TextExercise otherTextExercise = addTextExerciseToExam(otherExam);
             seedAttemptWithAthenaResult(otherExam, otherTextExercise);
 
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
 
-            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), testExam.getId(), false);
+            AthenaFeedbackUsageDTO usage = studentExamAthenaFeedbackService.getAthenaFeedbackUsage(student.getId(), practiceExam.getId(), false);
 
             assertThat(usage.used()).isZero();
         }
@@ -910,17 +910,17 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void restRequestAthenaFeedback_shouldReturnForbiddenForOwnAttemptAfterStudentWasRemovedFromCourse() throws Exception {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExamRepository.submitStudentExam(studentExam.getId(), ZonedDateTime.now());
 
             userUtilService.unenrollUserFromCourse(student, course);
 
-            String base = "/api/exam/courses/" + course.getId() + "/exams/" + testExam.getId() + "/student-exams/" + studentExam.getId();
+            String base = "/api/exam/courses/" + course.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId();
             request.postWithoutResponseBody(base + "/request-feedback", null, HttpStatus.FORBIDDEN);
             request.get(base + "/athena-feedback-usage", HttpStatus.FORBIDDEN, AthenaFeedbackUsageDTO.class);
         }
@@ -928,19 +928,19 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void restRequestAthenaFeedback_shouldReturnOkAndInvokeApis() throws Exception {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            testExam = examUtilService.addTextModelingProgrammingExercisesToExam(testExam, false, false);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            practiceExam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam, false, false);
 
-            TextExercise textExercise = (TextExercise) testExam.getExerciseGroups().getFirst().getExercises().iterator().next();
+            TextExercise textExercise = (TextExercise) practiceExam.getExerciseGroups().getFirst().getExercises().iterator().next();
             enableAthenaForCourse();
 
             athenaRequestMockProvider.mockGetFeedbackSuggestionsAndExpect("text");
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
 
             StudentParticipation textParticipation = participationUtilService.createAndSaveParticipationForExercise(textExercise, student.getLogin());
@@ -951,7 +951,7 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
 
             studentExamRepository.submitStudentExam(studentExam.getId(), ZonedDateTime.now());
 
-            String url = "/api/exam/courses/" + course.getId() + "/exams/" + testExam.getId() + "/student-exams/" + studentExam.getId() + "/request-feedback";
+            String url = "/api/exam/courses/" + course.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId() + "/request-feedback";
             request.postWithoutResponseBody(url, null, HttpStatus.OK);
 
             await().atMost(Duration.ofSeconds(5)).untilAsserted(athenaRequestMockProvider::verify);
@@ -961,20 +961,20 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
         void restRequestAthenaFeedback_shouldReturnForbiddenWhenCurrentUserIsNotOwner() throws Exception {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
             studentExam.setSubmitted(true);
             studentExam.setSubmissionDate(ZonedDateTime.now());
             studentExam = studentExamRepository.save(studentExam);
 
-            String url = "/api/exam/courses/" + course.getId() + "/exams/" + testExam.getId() + "/student-exams/" + studentExam.getId() + "/request-feedback";
+            String url = "/api/exam/courses/" + course.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId() + "/request-feedback";
             request.postWithoutResponseBody(url, null, HttpStatus.FORBIDDEN);
 
             // Silence unused-field warning: otherStudent is the user authenticated via @WithMockUser.
@@ -984,21 +984,21 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void restGetAthenaFeedbackUsage_shouldReturnDto() throws Exception {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
 
-            seedAttemptWithAthenaResult(testExam, textExercise);
-            seedAttemptWithAthenaResult(testExam, textExercise);
+            seedAttemptWithAthenaResult(practiceExam, textExercise);
+            seedAttemptWithAthenaResult(practiceExam, textExercise);
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
             studentExam = studentExamRepository.save(studentExam);
 
-            String url = "/api/exam/courses/" + course.getId() + "/exams/" + testExam.getId() + "/student-exams/" + studentExam.getId() + "/athena-feedback-usage";
+            String url = "/api/exam/courses/" + course.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId() + "/athena-feedback-usage";
             AthenaFeedbackUsageDTO usage = request.get(url, HttpStatus.OK, AthenaFeedbackUsageDTO.class);
 
             assertThat(usage).isNotNull();
@@ -1009,18 +1009,18 @@ class StudentExamAthenaFeedbackIntegrationTest extends AbstractAthenaTest {
         @Test
         @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
         void restGetAthenaFeedbackUsage_shouldReturnForbiddenWhenCurrentUserIsNotOwner() throws Exception {
-            Exam testExam = examUtilService.addTestExam(course);
-            testExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
-            testExam.setStartDate(ZonedDateTime.now().minusHours(1));
-            testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-            testExam = examRepository.save(testExam);
-            TextExercise textExercise = addTextExerciseToExam(testExam);
+            Exam practiceExam = examUtilService.addPracticeExam(course);
+            practiceExam.setVisibleDate(ZonedDateTime.now().minusHours(2));
+            practiceExam.setStartDate(ZonedDateTime.now().minusHours(1));
+            practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+            practiceExam = examRepository.save(practiceExam);
+            TextExercise textExercise = addTextExerciseToExam(practiceExam);
 
-            StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam, student);
+            StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam, student);
             studentExam.addExercise(textExercise);
             studentExam = studentExamRepository.save(studentExam);
 
-            String url = "/api/exam/courses/" + course.getId() + "/exams/" + testExam.getId() + "/student-exams/" + studentExam.getId() + "/athena-feedback-usage";
+            String url = "/api/exam/courses/" + course.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId() + "/athena-feedback-usage";
             request.get(url, HttpStatus.FORBIDDEN, AthenaFeedbackUsageDTO.class);
         }
     }

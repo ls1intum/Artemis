@@ -175,6 +175,28 @@ function matchesPathFilter(name, files) {
         exclusions ? patterns.every((pattern) => !path.matchesGlob(file, pattern.slice(1))) : patterns.some((pattern) => path.matchesGlob(file, pattern)),
     );
 }
+test('security scans skip documentation-only PRs and always run on develop pushes', () => {
+    const condition = expression(
+        job('security')
+            .match(/    if: >-\n((?:      [^\n]*\n)+)/)[1]
+            .trim(),
+    );
+    function scans(event, branch, files, count = files.length) {
+        const values = needs();
+        values.detect_changes.outputs.security_relevant = String(matchesPathFilter('security', files));
+        return condition({ event_name: event, ref: `refs/heads/${branch}`, event: { pull_request: { base: { ref: branch }, changed_files: count } } }, values);
+    }
+    const docs = ['documentation/docs/developer/example.mdx'];
+    assert.equal(scans('pull_request', 'develop', docs), false);
+    assert.equal(scans('pull_request', 'develop', [...docs, 'README.md']), true);
+    assert.equal(scans('pull_request', 'develop', docs, 3000), true);
+    assert.equal(scans('pull_request', 'main', ['README.md']), false);
+    assert.equal(scans('push', 'develop', docs), true);
+    assert.equal(scans('push', 'main', ['README.md']), false);
+});
+
+const migrationAreas = [...job('detect-changes').matchAll(/^            (migration_\w+):$/gm)].map((match) => match[1]);
+
 function changeOutputs({ draft, files, paths, event = 'pull_request', force = false }) {
     const script = job('detect-changes')
         .match(/      - id: decide[\s\S]*?        run: \|\n((?:          [^\n]*\n|\n)+)/)[1]
@@ -186,7 +208,9 @@ function changeOutputs({ draft, files, paths, event = 'pull_request', force = fa
             encoding: 'utf8',
             env: {
                 ...process.env,
+                MATCHED_AREAS: JSON.stringify(migrationAreas.filter((area) => matchesPathFilter(area, paths ?? []))),
                 ...(paths && {
+                    F_LIQUIBASE: String(matchesPathFilter('has_liquibase', paths)),
                     F_BUILD: String(matchesPathFilter('build', paths)),
                     F_SERVER_TESTS: String(matchesPathFilter('server_tests', paths)),
                     F_SERVER_TEST_INPUTS: String(matchesPathFilter('has_server_test_inputs', paths)),
@@ -211,6 +235,61 @@ function changeOutputs({ draft, files, paths, event = 'pull_request', force = fa
         fs.rmSync(directory, { recursive: true, force: true });
     }
 }
+test('populated-data fixtures run against both supported database engines', () => {
+    const reusable = fs.readFileSync(path.join(__dirname, '../workflows/ci-liquibase.yml'), 'utf8');
+    const matrix = job('schema', reusable).match(/^ +database: \[([^\]]+)\]$/m);
+    assert.ok(matrix, 'Expected a database matrix for the Liquibase schema job');
+    assert.deepEqual(
+        matrix[1]
+            .split(',')
+            .map((engine) => engine.trim())
+            .sort(),
+        ['mysql', 'postgres'],
+    );
+});
+
+test('a migration script or its changelog selects only its populated-data test', () => {
+    const directory = 'supporting_scripts/liquibase';
+    const root = path.join(__dirname, '../..');
+    const reusable = fs.readFileSync(path.join(__dirname, '../workflows/ci-liquibase.yml'), 'utf8');
+    for (const script of fs.readdirSync(path.join(root, directory)).filter((file) => /^test_.*_migration\.py$/.test(file))) {
+        const area = script.replace(/^test_/, 'migration_').replace(/_migration\.py$/, '');
+        const file = directory + '/' + script;
+        const changelog = fs.readFileSync(path.join(root, file), 'utf8').match(/"(\d+_changelog\.xml)"/)[1];
+        for (const changed of [file, 'src/main/resources/config/liquibase/changelog/' + changelog]) {
+            const outputs = changeOutputs({ paths: [changed] });
+            assert.equal(outputs.has_liquibase, 'true', changed);
+            assert.deepEqual(JSON.parse(outputs.liquibase_areas), [area], changed);
+        }
+        assert.ok(reusable.includes(`if: env.ALL_MIGRATIONS == 'true' || contains(fromJSON(inputs.matched_areas), '${area}')\n        run: python3 ${file} --database`));
+    }
+});
+
+test('a push affecting two migrations selects both fixtures', () => {
+    const outputs = changeOutputs({
+        event: 'push',
+        paths: ['src/main/resources/config/liquibase/changelog/20261204145202_changelog.xml', 'supporting_scripts/liquibase/test_reset_key_migration.py'],
+    });
+    assert.equal(outputs.has_liquibase, 'true');
+    assert.deepEqual(JSON.parse(outputs.liquibase_areas).sort(), ['migration_exam_user_unique', 'migration_reset_key']);
+});
+
+test('schema-only changes skip populated-data tests; shared inputs and full runs select every fixture', () => {
+    const outputs = changeOutputs({ paths: ['src/main/resources/config/liquibase/changelog/unrelated.xml', 'src/main/resources/config/liquibase/master.xml'] });
+    assert.equal(outputs.has_liquibase, 'true');
+    assert.deepEqual(JSON.parse(outputs.liquibase_areas), []);
+    for (const input of [
+        { paths: ['gradle.properties'] },
+        { paths: ['supporting_scripts/liquibase/verify_schema.py'] },
+        { paths: ['.github/workflows/ci-liquibase.yml'] },
+        { event: 'workflow_dispatch', force: true },
+        { files: 3000 },
+    ]) {
+        const all = changeOutputs(input);
+        assert.equal(all.has_liquibase, 'true');
+        assert.deepEqual(JSON.parse(all.liquibase_areas), ['migration_all']);
+    }
+});
 const stylelintConfigs = ['config/stylelint/stylelint.config.json', 'config/stylelint/stylelint.config.js'];
 for (const file of stylelintConfigs) {
     test(`${file} alone keeps client validation and skips server tests`, () => {
@@ -268,7 +347,7 @@ test('manual area filtering can skip Test unless the full-CI override is enabled
     assert.equal(forced.run_e2e, 'true');
 });
 test('the existing summary records intentional test scope without allocating another job', () => {
-    const match = job('ci-summary').match(/      - name: "Test validation scope: (.+)"\n/);
+    const match = job('ci-summary').match(/      - name: "Test validation scope: (.+?) \(\$\{\{ needs\.test\.result \}\}\)"\n/);
     assert.ok(match, 'Expected run-attempt scope marker in the existing summary');
     const scope = expression(match[1]);
     const values = (deferred, result, affected = '') => ({ ...needs({ deferred }), test: { result, outputs: { affected_tests: affected } } });

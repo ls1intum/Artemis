@@ -106,6 +106,21 @@
         <label [for]="idPrefix() + 'testCourse'" jhiTranslate="artemisApp.courseRequest.form.testCourse"></label>
     </div>
 
+    @if (!isTestCourse()) {
+        <div class="flex flex-col gap-1 mb-4">
+            <div class="flex items-center gap-2">
+                <tumaet-ui-checkbox
+                    [inputId]="idPrefix() + 'additionalTestCourse'"
+                    name="additionalTestCourse"
+                    formControlName="additionalTestCourse"
+                    [ariaDescribedBy]="idPrefix() + 'additionalTestCourseHint'"
+                />
+                <label [for]="idPrefix() + 'additionalTestCourse'" jhiTranslate="artemisApp.courseRequest.form.additionalTestCourse"></label>
+            </div>
+            <small [id]="idPrefix() + 'additionalTestCourseHint'" class="text-muted-color" jhiTranslate="artemisApp.courseRequest.form.additionalTestCourseHint"></small>
+        </div>
+    }
+
     <div class="flex flex-col gap-1 mb-4">
         <div class="flex items-center gap-2">
             <tumaet-ui-checkbox

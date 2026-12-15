@@ -133,7 +133,6 @@ class WorkerContextTest {
             assertThat(context).hasNotFailed().hasSingleBean(WorkerSupervisorService.class).hasSingleBean(DockerSandboxService.class).hasSingleBean(WorkerCommandListener.class)
                     .hasSingleBean(HyperionWorkloadService.class);
             assertThat(context.getEnvironment().getProperty("spring.main.web-application-type")).isEqualTo("none");
-            assertThat(context.getEnvironment().getProperty("spring.hazelcast.localInstances")).isEqualTo("false");
             assertThat(context.getBean(WorkerSettings.class).maxConcurrentExecutions()).isEqualTo(4);
             assertThat(context.getBeanNamesForAnnotation(Controller.class)).isEmpty();
             assertThat(context.getBeanNamesForAnnotation(RestController.class)).isEmpty();

@@ -2,7 +2,7 @@
 id: database-migration-consolidation
 title: Database Migration Consolidation
 sidebar_label: Migration Consolidation
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-04
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -198,6 +198,11 @@ either. A pull request that touches none of those paths cannot change what the c
 skips them, except a pull request with 3000 changed files or more: the changed files come from the
 pulls API, which stops at 3000, so such a pull request always runs them. A push to `develop` applies
 the same filter to the files of that push.
+
+The populated-data regression tests run on both databases when their own test script or changelog
+changes. A change to the shared test harness, Gradle build inputs or either Liquibase CI workflow
+runs all of them. Forced runs, releases, merge groups and pull requests with at least 3000 changed
+files also run every fixture.
 
 <Callout variant={CalloutVariant.info}>
     All six run against empty databases, where every backfill and every guarded `NOT NULL` passes

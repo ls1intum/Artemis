@@ -43,6 +43,19 @@ describe('CourseStatisticsComponent', () => {
     let scoresStorageService: ScoresStorageService;
     let categoryFilter: ChartCategoryFilter;
 
+    const lectureTabs = {
+        lectures: true,
+        competencies: false,
+        exams: false,
+        tutorialGroups: false,
+        iris: false,
+        faq: false,
+        learningPaths: false,
+        communication: false,
+        training: false,
+        smartQuizzes: false,
+    };
+
     const testCategories = new Set(['test1', 'test2']);
 
     const generateExerciseCategory = (type: ExerciseType, index: number) => {
@@ -529,9 +542,7 @@ describe('CourseStatisticsComponent', () => {
 
     it('hides optional sections after a successful empty response', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
-        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(
-            of({ lectures: true, competencies: false, exams: false, tutorialGroups: false, iris: false, faq: false, learningPaths: false, communication: false, training: false }),
-        );
+        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of(lectureTabs));
         vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(of([]));
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('#statistics-material-title')).toBeNull();
@@ -539,9 +550,7 @@ describe('CourseStatisticsComponent', () => {
 
     it('keeps the score ring and results available if optional material statistics fail', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
-        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(
-            of({ lectures: true, competencies: false, exams: false, tutorialGroups: false, iris: false, faq: false, learningPaths: false, communication: false, training: false }),
-        );
+        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of(lectureTabs));
         vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(throwError(() => new Error('unavailable')));
         fixture.detectChanges();
         expect(comp.materialsFailed()).toBe(true);
@@ -867,9 +876,7 @@ describe('CourseStatisticsComponent', () => {
     });
     it('shows released material counts and distinguishes competency progress from mastery', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
-        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(
-            of({ lectures: true, competencies: true, exams: false, tutorialGroups: false, iris: false, faq: false, learningPaths: false, communication: false, training: false }),
-        );
+        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of({ ...lectureTabs, competencies: true }));
         vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(
             of([
                 { lectureId: 1, type: 'attachment', total: 5, completed: 3 },
@@ -913,9 +920,7 @@ describe('CourseStatisticsComponent', () => {
 
     it('keeps material statistics available while a competency request fails and succeeds on retry', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue(course);
-        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(
-            of({ lectures: true, competencies: true, exams: false, tutorialGroups: false, iris: false, faq: false, learningPaths: false, communication: false, training: false }),
-        );
+        vi.spyOn(TestBed.inject(CourseAvailableTabsService), 'loadIfNeeded').mockReturnValue(of({ ...lectureTabs, competencies: true }));
         vi.spyOn(TestBed.inject(CourseStatisticsService), 'getLearningStatistics').mockReturnValue(of([{ lectureId: 1, type: 'text', total: 4, completed: 2 }]));
         vi.spyOn(TestBed.inject(CourseCompetencyService), 'getAllForCourse')
             .mockReturnValueOnce(throwError(() => new Error('unavailable')))

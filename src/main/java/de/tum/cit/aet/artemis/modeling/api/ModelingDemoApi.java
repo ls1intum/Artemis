@@ -39,9 +39,9 @@ public class ModelingDemoApi extends AbstractModelingApi {
     }
 
     /**
-     * Creates the class diagram exercise of the demo test exam, see {@link ModelingDemoService#createDemoExamExercise(ExerciseGroup)}.
+     * Creates the class diagram exercise of the demo practice exam, see {@link ModelingDemoService#createDemoExamExercise(ExerciseGroup)}.
      *
-     * @param exerciseGroup the exercise group of the demo test exam the exercise belongs to.
+     * @param exerciseGroup the exercise group of the demo practice exam the exercise belongs to.
      * @return the created exercise.
      */
     public ModelingExercise createDemoExamExercise(ExerciseGroup exerciseGroup) {

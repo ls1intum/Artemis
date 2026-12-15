@@ -157,7 +157,7 @@ public interface StatisticsRepository extends ArtemisJpaRepository<User, Long> {
             WHERE submission.submissionDate >= :startDate
                 AND submission.submissionDate <= :endDate
                 AND p.student.isTestUser = FALSE
-            AND p.exercise.id = :exerciseId
+                AND p.exercise.id = :exerciseId
             ORDER BY submission.submissionDate ASC
             """)
     List<StatisticsEntry> getActiveUsersForExercise(@Param("startDate") ZonedDateTime startDate, @Param("endDate") ZonedDateTime endDate, @Param("exerciseId") long exerciseId);

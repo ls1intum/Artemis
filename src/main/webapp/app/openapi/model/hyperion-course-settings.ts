@@ -13,8 +13,8 @@
  * Hyperion settings of one course
  */
 export interface HyperionCourseSettings {
-    /** Whether the quiz question pool is generated automatically for new lecture material */
-    poolGenerationEnabled: boolean;
+    /** Whether to generate the pool overnight. Omit on update to keep the current preference. */
+    poolGenerationEnabled?: boolean;
     /** Single-choice questions the pool holds per lecture unit and competency */
     singleChoiceQuestionsPerLectureUnit: number;
     /** Whether the pool also holds multiple-choice questions */
@@ -31,4 +31,6 @@ export interface HyperionCourseSettings {
     mediumPercent: number;
     /** Share of each lecture unit\'s questions generated at the hard difficulty, in percent; the three shares add up to 100 */
     hardPercent: number;
+    /** Whether students may use Smart Quizzes in this course. Absent from generation snapshots. */
+    studentPracticeEnabled?: boolean;
 }

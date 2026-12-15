@@ -2,7 +2,7 @@
 id: modeling-exercise
 title: Modeling Exercise
 sidebar_label: Modeling Exercise
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-03
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -59,7 +59,16 @@ comments to matching elements in others, so a large cohort costs far less than t
 
 <Image src={manageExercisesDialog} alt="Manage Exercises dialog listing the exercise types" size={ImageSize.medium} caption="Choosing what to create" />
 
-The form is the same five sections for every exercise type:
+New course modeling exercises open in **Simple** unless you have already chosen **Advanced**. In Simple,
+enter a title and problem statement, choose the diagram type in the **Solution** editor, and set the
+release date, due date and points. You can draw an example solution and explain it in either mode.
+
+Choose **Switch to advanced mode** at the bottom of the form to link competencies under **Problem**, set up team
+participation or configure additional dates and grading options. Switching back to Simple keeps your
+settings and any work in the diagram editor. Your mode preference also applies when you edit or
+import a course exercise.
+
+The Advanced form has five sections.
 
 - **General** — the **Title**, the **Channel Name** of the communication channel Artemis opens for the exercise, and
   the **Categories** it is filed under.
@@ -74,15 +83,15 @@ The form is the same five sections for every exercise type:
   calculation** takes **Yes**, **Bonus** or **No**, and **Assessment Instructions** are the rubric assessors work from.
 
 
-<Image src={createFormGeneral} alt="General and Mode sections of the modeling exercise form" size={ImageSize.large} caption="General and Mode" />
+<Image src={createFormGeneral} alt="Creating a course modeling exercise in Simple mode" size={ImageSize.large} caption="Creating a modeling exercise in Simple mode" />
 
 <Image src={createFormContent} alt="Problem and Solution sections of the modeling exercise form, with the diagram type" size={ImageSize.large} caption="Problem and Solution" />
 
 <Callout variant={CalloutVariant.warning}>
 
-  **Diagram Type** decides which components students and assessors can use, and it cannot be changed once the
-  exercise exists. Choose class diagram and only class-diagram components are available for the whole life of the
-  exercise.
+  **Diagram Type** decides which components students and assessors can use. When you change the type of a
+  populated diagram, Artemis asks you to confirm before clearing the example solution diagram. Imported
+  exercises keep their original diagram type.
 
 </Callout>
 
@@ -96,7 +105,7 @@ The form is the same five sections for every exercise type:
 
 <Image src={createModelingExerciseFormHint} alt="A hint shown after hovering the icon beside a field" size={ImageSize.large} caption="A field's hint" />
 
-<Image src={createFormGrading} alt="Grading section of the modeling exercise form" size={ImageSize.large} caption="Grading" />
+<Image src={createFormGrading} alt="Grading section of the modeling exercise form" size={ImageSize.large} caption="Grading in Advanced mode" />
 
 Assessment help is not switched on here. It follows the course: with grading feedback suggestions enabled there,
 Athena proposes assessments for this exercise from ones already given in it — see

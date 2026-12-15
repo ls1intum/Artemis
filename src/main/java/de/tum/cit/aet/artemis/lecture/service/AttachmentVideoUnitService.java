@@ -21,12 +21,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
-import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
-import de.tum.cit.aet.artemis.core.service.FileService;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.lecture.config.LectureEnabled;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
@@ -52,8 +49,6 @@ public class AttachmentVideoUnitService {
 
     private final AttachmentRepository attachmentRepository;
 
-    private final FileService fileService;
-
     private final AttachmentFileHashService attachmentFileHashService;
 
     private final LectureContentUpdateClassifierService lectureContentUpdateClassifierService;
@@ -74,14 +69,15 @@ public class AttachmentVideoUnitService {
 
     private final TumLiveUploadService tumLiveUploadService;
 
+    private final FileUploadService fileUploadService;
+
     public AttachmentVideoUnitService(SlideSplitterService slideSplitterService, AttachmentVideoUnitRepository attachmentVideoUnitRepository,
-            AttachmentRepository attachmentRepository, FileService fileService, Optional<CompetencyProgressApi> competencyProgressApi, LectureUnitService lectureUnitService,
+            AttachmentRepository attachmentRepository, Optional<CompetencyProgressApi> competencyProgressApi, LectureUnitService lectureUnitService,
             Optional<LectureContentProcessingService> contentProcessingService, AttachmentFileHashService attachmentFileHashService,
             LectureContentUpdateClassifierService lectureContentUpdateClassifierService, SlideRepository slideRepository, IrisLectureUnitSyncService irisLectureUnitSyncService,
-            AttachmentService attachmentService, TumLiveUploadService tumLiveUploadService) {
+            AttachmentService attachmentService, TumLiveUploadService tumLiveUploadService, FileUploadService fileUploadService) {
         this.attachmentVideoUnitRepository = attachmentVideoUnitRepository;
         this.attachmentRepository = attachmentRepository;
-        this.fileService = fileService;
         this.attachmentFileHashService = attachmentFileHashService;
         this.lectureContentUpdateClassifierService = lectureContentUpdateClassifierService;
         this.slideRepository = slideRepository;
@@ -92,6 +88,7 @@ public class AttachmentVideoUnitService {
         this.contentProcessingService = contentProcessingService;
         this.attachmentService = attachmentService;
         this.tumLiveUploadService = tumLiveUploadService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -539,9 +536,7 @@ public class AttachmentVideoUnitService {
      */
     private void handleFile(MultipartFile file, Attachment attachment, boolean keepFilename, Long attachmentVideoUnitId) {
         if (file != null && !file.isEmpty()) {
-            Path basePath = FilePathConverter.getAttachmentVideoUnitFileSystemPath().resolve(attachmentVideoUnitId.toString());
-            Path savePath = FileUtil.saveFile(file, basePath, FilePathType.ATTACHMENT_UNIT, keepFilename);
-            attachment.setLink(savePath.getFileName().toString());
+            attachment.setLink(fileUploadService.saveLectureUnitAttachment(attachmentVideoUnitId, file, keepFilename));
             // The new file is in the unit's own directory, which is where Attachment.fileLocation looks first, so an attachment whose file the lecture migration left behind
             // stops resolving to that lecture's directory as soon as it is replaced here.
             attachment.setUploadDate(ZonedDateTime.now());
@@ -576,7 +571,7 @@ public class AttachmentVideoUnitService {
     private void evictCache(MultipartFile file, AttachmentVideoUnit attachmentVideoUnit) {
         if (file != null && !file.isEmpty()) {
             // Nothing of ours is cached for an attachment that links elsewhere.
-            attachmentVideoUnit.getAttachment().fileLocation().ifPresent(location -> this.fileService.evictCacheForPath(location.path()));
+            attachmentService.evictCachedFile(attachmentVideoUnit.getAttachment());
         }
     }
 

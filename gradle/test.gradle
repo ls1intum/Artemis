@@ -3,8 +3,29 @@ import org.gradle.api.tasks.testing.logging.TestLogEvent
 
 import java.time.Duration
 
+// ArchUnit reads these class files directly. Adding them to the test runtime classpath would make Spring
+// discover the dedicated applications and worker beans in universal integration tests.
+def roleSourceDirectories = ['core', 'buildagent', 'aiworker'].collect { file("src/${it}/java") }
+def compileRoleArchitecture = tasks.register('compileRoleArchitectureJava', JavaCompile) {
+    source(roleSourceDirectories)
+    include '**/*.java'
+    classpath = files(sourceSets.main.output.classesDirs, sourceSets.main.compileClasspath)
+    destinationDirectory = layout.buildDirectory.dir('classes/java/roleArchitecture')
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+}
+def roleArchitectureClasses = compileRoleArchitecture.flatMap { it.destinationDirectory }
+
+// The full-suite XML and the trusted Sonar task for selected PR tests both need the exact launcher
+// bytecode exercised by the tests. The packaged role classpaths also contain copies of main classes.
+tasks.withType(JacocoReport).matching { it.name in ['jacocoTestReport', 'jacocoCoverageReport-aggregated', 'sonarPrCoverage'] }.configureEach {
+    additionalClassDirs.from(roleArchitectureClasses)
+    additionalSourceDirs.from(roleSourceDirectories)
+}
+
 // Taken from here: https://stackoverflow.com/questions/3963708/gradle-how-to-display-test-results-in-the-console-in-real-time
 tasks.withType(Test).configureEach {
+    inputs.dir(roleArchitectureClasses).withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'artemis.architecture.roleClasses', roleArchitectureClasses.get().asFile.absolutePath
 
     // Tests depend on Docker, Testcontainers and images that Gradle does not see as inputs, and CI reads the
     // console log of every run (failed tests, server starts), so a test result must never come from the build cache.
@@ -37,8 +58,7 @@ tasks.withType(Test).configureEach {
     // Force UTC timezone for the test JVM. PostgreSQL's TIMESTAMP WITHOUT TIME ZONE columns
     // in @SecondaryTable mappings can shift values by the JVM timezone offset during Hibernate
     // round-trips. Combined with hibernate.jdbc.time_zone=UTC and the PostgreSQL session
-    // timezone (SET TIME ZONE 'UTC'), this ensures consistent timestamp handling across H2
-    // and PostgreSQL.
+    // timezone (SET TIME ZONE 'UTC'), this ensures consistent timestamp handling.
     jvmArgs += "-Duser.timezone=UTC"
 
     // Pass weaviate server version to integration tests
@@ -67,7 +87,7 @@ tasks.withType(Test).configureEach {
     // Forward Gradle command-line -D properties to the test JVM for database type selection.
     // Default: PostgreSQL via Testcontainers (Docker required). The default is set in
     // src/test/resources/config/application.yml (zonky.test.database.type: POSTGRES).
-    // Override: -Dzonky.test.database.type=H2 for in-process H2 (no Docker), or =MYSQL for MySQL.
+    // Override: -Dzonky.test.database.type=MYSQL for MySQL.
     def dbType = System.getProperty('zonky.test.database.type')
     if (dbType) {
         systemProperty 'zonky.test.database.type', dbType
@@ -77,10 +97,6 @@ tasks.withType(Test).configureEach {
             case 'MYSQL':
                 systemProperty 'spring.jpa.database-platform', 'org.hibernate.dialect.MySQLDialect'
                 systemProperty 'spring.jpa.database', 'MYSQL'
-                break
-            case 'H2':
-                systemProperty 'spring.jpa.database-platform', 'org.hibernate.dialect.H2Dialect'
-                systemProperty 'spring.jpa.database', 'h2'
                 break
             // PostgreSQL is the default from application.yml, no override needed
         }
@@ -236,8 +252,7 @@ test {
 // TestDataSourcePoolConfig, and PostgreSQL tmpfs is configured by PostgresTmpfsContainerCustomizer.
 //
 // Note: The default 'test' task already uses PostgreSQL (configured in application.yml).
-// These convenience tasks are equivalent but explicit. To use H2 instead:
-//   ./gradlew test -x webapp -Dzonky.test.database.type=H2
+// These convenience tasks are equivalent but explicit.
 // REMOVE_IN_ARTEMIS_11 (MySQL): remove the testMysql task
 ['Mysql': ['MYSQL', 'org.hibernate.dialect.MySQLDialect', 'MYSQL'],
  'Postgres': ['POSTGRES', 'org.hibernate.dialect.PostgreSQLDialect', 'POSTGRESQL']].each { name, config ->

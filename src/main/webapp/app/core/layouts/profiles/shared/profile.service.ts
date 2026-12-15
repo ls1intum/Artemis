@@ -62,4 +62,10 @@ export class ProfileService {
     public isTestServer(): boolean {
         return this.profileInfo.testServer ?? false;
     }
+
+    public isSeasonalFeaturesEnabled(): boolean {
+        // An `INFO_SEASONALFEATURESENABLED` environment variable arrives as a string, so the string 'false' must not count as enabled.
+        const enabled = this.profileInfo.seasonalFeaturesEnabled;
+        return enabled === true || enabled === 'true';
+    }
 }

@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
@@ -138,6 +139,23 @@ class AgentAccessProgrammingExerciseIntegrationTest extends AbstractProgrammingI
             assertThat(repository.path("cloneUrl").asString()).contains("/git/").doesNotContain("@");
         });
         assertThat(types).contains("template", "solution", "tests");
+    }
+
+    @Test
+    void draftRepositoriesAreAdvertisedAsReadOnlyUntilTheCourseReopens() throws Exception {
+        var now = ZonedDateTime.now();
+        releaseAt(now.plusDays(7));
+        SavedToken token = tokenOf("editor1", AgentScope.PROGRAMMING_REPOSITORIES);
+        String url = "/api/programming/programming-exercises/" + exercise.getId() + "/repositories";
+
+        course.setEndDate(now.minusHours(1));
+        courseRepository.save(course);
+        perform(get(url), token).andExpect(status().isOk()).andExpect(jsonPath("$.writable").value(false)).andExpect(jsonPath("$.readOnlyReason").isNotEmpty())
+                .andExpect(jsonPath("$.repositories[0].cloneUrl").isNotEmpty());
+
+        course.setEndDate(now.plusDays(14));
+        courseRepository.save(course);
+        perform(get(url), token).andExpect(status().isOk()).andExpect(jsonPath("$.writable").value(true)).andExpect(jsonPath("$.readOnlyReason").doesNotExist());
     }
 
     @Test

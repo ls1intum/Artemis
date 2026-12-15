@@ -15,9 +15,11 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
@@ -51,13 +53,34 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             """)
     long countRegistrationsForRealExamsInCourses(@Param("courseIds") Set<Long> courseIds);
 
+    /**
+     * Sets the planned room and seat of a registration and nothing else. Saving the registration instead would write all its columns, including those of the attendance check,
+     * from a copy that may be outdated by the time it is written.
+     *
+     * @param examUserId the id of the registration
+     * @param room       the planned room, or null to keep the current room
+     * @param seat       the planned seat, or null to keep the current seat
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE ExamUser eu
+            SET eu.plannedRoom = COALESCE(:room, eu.plannedRoom),
+                eu.plannedSeat = COALESCE(:seat, eu.plannedSeat)
+            WHERE eu.id = :examUserId
+            """)
+    void updatePlannedRoomAndSeat(@Param("examUserId") long examUserId, @Param("room") String room, @Param("seat") String seat);
+
     @Query("""
             SELECT eu
             FROM ExamUser eu
             WHERE eu.exam.id = :examId
-               AND eu.user.id = :userId
+                AND eu.user.id = :userId
             """)
     Optional<ExamUser> findByExamIdAndUserId(@Param("examId") long examId, @Param("userId") long userId);
+
+    @EntityGraph(attributePaths = "user")
+    List<ExamUser> findByExamIdAndUserIdIn(long examId, List<Long> userIds);
 
     @EntityGraph(type = LOAD, attributePaths = { "exam" })
     Optional<ExamUser> findWithExamById(long examUserId);
@@ -105,7 +128,7 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             FROM ExamUser examUser
                 LEFT JOIN examUser.exam exam
                 LEFT JOIN exam.studentExams studentExams ON studentExams.user.id = examUser.user.id
-                    AND (studentExams.testRun IS NULL OR studentExams.testRun = FALSE)
+                AND (studentExams.testRun IS NULL OR studentExams.testRun = FALSE)
             WHERE exam.id = :examId
                 AND (:includeAll = TRUE OR (studentExams.started = TRUE
                     AND NOT (examUser.didCheckImage = TRUE AND examUser.didCheckLogin = TRUE

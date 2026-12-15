@@ -53,17 +53,17 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
     @Query("""
             SELECT new de.tum.cit.aet.artemis.communication.dto.ConversationMentionCandidateDTO(user.firstName, user.lastName, user.login)
             FROM User user
-            LEFT JOIN (
-                SELECT message.author.id AS authorId, MAX(message.creationDate) AS latestActivity
-                FROM Post message
-                WHERE message.conversation.id = :conversationId
-                GROUP BY message.author.id
+                LEFT JOIN (
+                    SELECT message.author.id AS authorId, MAX(message.creationDate) AS latestActivity
+                    FROM Post message
+                    WHERE message.conversation.id = :conversationId
+                    GROUP BY message.author.id
             ) messageActivity ON messageActivity.authorId = user.id
-            LEFT JOIN (
-                SELECT reply.author.id AS authorId, MAX(reply.creationDate) AS latestActivity
-                FROM AnswerPost reply
-                WHERE reply.post.conversation.id = :conversationId
-                GROUP BY reply.author.id
+                LEFT JOIN (
+                    SELECT reply.author.id AS authorId, MAX(reply.creationDate) AS latestActivity
+                    FROM AnswerPost reply
+                    WHERE reply.post.conversation.id = :conversationId
+                    GROUP BY reply.author.id
             ) replyActivity ON replyActivity.authorId = user.id
             WHERE user.deleted = FALSE
                 AND ((:courseWide = TRUE AND EXISTS (
@@ -138,14 +138,14 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
     @Transactional // ok because of modifying query
     @Modifying
     @Query("""
-                UPDATE ConversationParticipant cp
-                SET cp.unreadMessagesCount = (
+            UPDATE ConversationParticipant cp
+            SET cp.unreadMessagesCount = (
                     SELECT COUNT(p) FROM Post p
                     WHERE p.conversation.id = :conversationId
                     AND p.creationDate >= :messageDate
                     AND p.author.id <> :userId
                 ), cp.lastRead = :lastRead
-                WHERE cp.conversation.id = :conversationId
+            WHERE cp.conversation.id = :conversationId
                 AND cp.user.id = :userId
             """)
     void markFromMessageAsUnread(@Param("conversationId") Long conversationId, @Param("userId") Long userId, @Param("messageDate") ZonedDateTime messageDate,
@@ -352,8 +352,8 @@ public interface ConversationParticipantRepository extends ArtemisJpaRepository<
     @Query("""
             SELECT cp
             FROM ConversationParticipant cp
-            LEFT JOIN FETCH cp.conversation c
-            LEFT JOIN FETCH c.course
+                LEFT JOIN FETCH cp.conversation c
+                LEFT JOIN FETCH c.course
             WHERE cp.user.id = :userId
             ORDER BY c.course.title, c.creationDate DESC
             """)

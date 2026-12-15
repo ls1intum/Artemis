@@ -45,7 +45,7 @@ class ProgrammingExerciseRepositoryLocationServiceTest {
         exercise = mock(ProgrammingExercise.class);
         when(programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(EXERCISE_ID)).thenReturn(exercise);
         when(programmingExerciseRepository.findBranchByExerciseId(EXERCISE_ID)).thenReturn("main");
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.empty());
+        when(draftGuard.repositoryPushBlockedReason(exercise)).thenReturn(Optional.empty());
         when(exercise.getAuxiliaryRepositories()).thenReturn(Set.of());
         service = new ProgrammingExerciseRepositoryLocationService(programmingExerciseRepository, draftGuard);
         SecurityContextHolder.getContext().setAuthentication(
@@ -87,7 +87,7 @@ class ProgrammingExerciseRepositoryLocationServiceTest {
     @Test
     void thePushIsAnnouncedAsBlockedWithItsReason() {
         when(exercise.isExamExercise()).thenReturn(false);
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.of("It is visible to students."));
+        when(draftGuard.repositoryPushBlockedReason(exercise)).thenReturn(Optional.of("It is visible to students."));
 
         var located = service.locate(EXERCISE_ID, "editor");
 

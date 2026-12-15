@@ -75,7 +75,7 @@ CLIENT_PORT="${DOCS_SHOTS_CLIENT_PORT:-19000}"
 SSH_PORT="${DOCS_SHOTS_SSH_PORT:-17921}"
 DB_PORT="${DOCS_SHOTS_DB_PORT:-15432}"
 READY_TIMEOUT="${SERVER_READY_TIMEOUT:-900}"
-PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.0-noble}"
+PLAYWRIGHT_IMAGE="${PLAYWRIGHT_IMAGE:-mcr.microsoft.com/playwright:v1.65.1-noble}"
 DB_CONTAINER="${DOCS_SHOTS_DB_CONTAINER:-docs-shots-pg}"
 STATE_DIR="$ROOT/build/docs-screenshots-stack"
 OUTPUT_DIR="build/docs-screenshots"
@@ -223,7 +223,6 @@ log "Starting the server on port $SERVER_PORT (log: build/docs-screenshots-stack
     export ARTEMIS_REPODOWNLOADCLONEPATH="$REPO_DIR/repos-download"
     export ARTEMIS_CHECKEDOUTREPOSPATH="$REPO_DIR/checked-out-repos"
     export SERVER_URL="http://localhost:${SERVER_PORT}"
-    export EUREKA_CLIENT_ENABLED="false"
     export INFO_TESTSERVER="true"
     exec ./gradlew bootRun -x webapp
 ) > "$STATE_DIR/server.log" 2>&1 &
@@ -233,7 +232,7 @@ echo $! > "$STATE_DIR/gradle.pid"
 cat > "$STATE_DIR/proxy.conf.mjs" <<EOF
 export default [
     {
-        context: ['/api/', '/services/', '/management/', '^/management\$', '/swagger-resources/', '/v3/api-docs/', '/h2-console/', '/auth/', '/health/', '/public/', '/.well-known/', '/webauthn/', '/login/webauthn', '/saml2/', '/login/saml2/', '/oauth2/', '/login/oauth2/'],
+        context: ['/api/', '/services/', '/management/', '^/management\$', '/swagger-resources/', '/v3/api-docs/', '/auth/', '/health/', '/public/', '/.well-known/', '/webauthn/', '/login/webauthn', '/saml2/', '/login/saml2/', '/oauth2/', '/login/oauth2/'],
         target: 'http://localhost:${SERVER_PORT}',
         secure: false,
         // The browser of the container reaches the client as host.docker.internal. The server sees the request as the one of a browser on its own

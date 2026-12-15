@@ -103,8 +103,8 @@ jobs:
       - name: Determine coverage scope from upstream run metadata
         id: coverage-scope
         if: steps.find-pr.outputs.result != '' && steps.changes.outcome == 'success'
-        # Read the exact run attempt's CI Summary marker and artifact names/expiration from
-        # GitHub metadata; never trust or execute a scope file supplied by a fork.
+        # Read the test scope and result from the exact run attempt's CI Summary marker, and
+        # validate artifact names and expiration using GitHub metadata.
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -123,9 +123,12 @@ jobs:
           # count the PR's code, not the default branch we run. The tooling under supporting_scripts/
           # is never overlaid and is what executes; these files are read as text only. Best-effort —
           # on failure the counts fall back to default-branch values.
-          if git fetch --depth=1 origin "pull/${PR_NUMBER}/head" 2>/dev/null \
-             && git checkout FETCH_HEAD -- src/main/webapp src/main/java 2>/dev/null; then
-            echo "Overlaid PR source for accurate line/expect counts."
+          if git fetch --depth=1 origin "pull/${PR_NUMBER}/head" 2>/dev/null; then
+            for source_dir in src/main/webapp src/main/java src/core/java src/buildagent/java src/aiworker/java; do
+              if [[ "$(git cat-file -t "FETCH_HEAD:$source_dir" 2>/dev/null)" == tree ]]; then
+                git checkout FETCH_HEAD -- "$source_dir" || echo "::warning::Could not overlay $source_dir for coverage reporting."
+              fi
+            done
           else
             echo "::warning::Could not overlay PR source; line/expect counts may be default-branch-relative."
           fi
@@ -183,7 +186,7 @@ jobs:
           COVERAGE_TABLE: ${{ steps.coverage.outputs.coverage_table }}
           COVERAGE_SUCCESS: ${{ steps.coverage.outputs.success }}
           TEST_SCOPE: ${{ steps.coverage-scope.outputs.test_scope || 'unavailable' }}
-          TEST_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          TEST_CONCLUSION: ${{ steps.coverage-scope.outputs.test_conclusion || 'unknown' }}
           TEST_RUN_URL: ${{ github.event.workflow_run.html_url }}
           POST_AUTHOR_COMMENT: 'true'
         with:

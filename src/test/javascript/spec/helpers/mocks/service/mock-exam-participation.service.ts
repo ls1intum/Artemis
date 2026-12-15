@@ -39,7 +39,7 @@ export class MockExamParticipationService {
         return examParticipationSubjectMock;
     }
 
-    loadStudentExamWithExercisesForConductionOfTestExam(courseId: number, examId: number, studentExamId: number): Observable<StudentExam> {
+    loadStudentExamWithExercisesForConductionOfPracticeExam(courseId: number, examId: number, studentExamId: number): Observable<StudentExam> {
         return examParticipationSubjectMock;
     }
 

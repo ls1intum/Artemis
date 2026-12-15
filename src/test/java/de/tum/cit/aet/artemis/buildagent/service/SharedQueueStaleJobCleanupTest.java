@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.buildagent.service;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -58,6 +60,7 @@ class SharedQueueStaleJobCleanupTest {
         buildJobManagementService = mock(BuildJobManagementService.class);
         processingJobs = mock(DistributedMap.class);
 
+        when(distributedDataAccessService.getLocalMemberAddress()).thenReturn("address");
         when(distributedDataAccessService.isConnectedToCluster()).thenReturn(true);
         when(distributedDataAccessService.getDistributedProcessingJobs()).thenReturn(processingJobs);
 
@@ -85,7 +88,7 @@ class SharedQueueStaleJobCleanupTest {
 
         sharedQueueProcessingService.detectAndCleanupStaleBuildJobs();
 
-        verify(processingJobs, never()).remove("job-1");
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(any());
     }
 
     /**
@@ -99,7 +102,17 @@ class SharedQueueStaleJobCleanupTest {
 
         sharedQueueProcessingService.detectAndCleanupStaleBuildJobs();
 
-        verify(processingJobs).remove("job-1");
+        verify(distributedDataAccessService).removeProcessingAttempt(argThat(job -> job.id().equals("job-1")));
+    }
+
+    @Test
+    void leavesJobsFromPreviousProcessForCoreToRequeue() {
+        when(distributedDataAccessService.getLocalMemberAddress()).thenReturn("replacement");
+        when(distributedDataAccessService.getProcessingJobsForAgentByName(AGENT_NAME)).thenReturn(List.of(claimedJob("job-1", ZonedDateTime.now().minusMinutes(10))));
+
+        sharedQueueProcessingService.detectAndCleanupStaleBuildJobs();
+
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(any());
     }
 
     /**
@@ -113,6 +126,6 @@ class SharedQueueStaleJobCleanupTest {
 
         sharedQueueProcessingService.detectAndCleanupStaleBuildJobs();
 
-        verify(processingJobs, never()).remove("job-1");
+        verify(distributedDataAccessService, never()).removeProcessingAttempt(any());
     }
 }

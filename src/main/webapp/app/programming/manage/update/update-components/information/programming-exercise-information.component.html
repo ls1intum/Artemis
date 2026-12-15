@@ -141,7 +141,7 @@
                             (onClick)="toggleEditRepositoryCheckoutPath()"
                         />
                     }
-                    @if (isEditFieldDisplayedRecord().addAuxiliaryRepository) {
+                    @if (!isImport() && isEditFieldDisplayedRecord().addAuxiliaryRepository) {
                         <jhi-add-auxiliary-repository-button
                             [programmingExercise]="programmingExercise()"
                             (onRefresh)="programmingExerciseCreationConfig().refreshAuxiliaryRepositoryChecks()"

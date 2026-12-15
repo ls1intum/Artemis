@@ -56,7 +56,7 @@ class LocalVCAgentTokenServiceTest {
         draftGuard = mock(ProgrammingExerciseDraftGuardService.class);
         authorizationCheckService = mock(AuthorizationCheckService.class);
         when(authorizationCheckService.isAtLeastEditorInCourse(3L, owner)).thenReturn(true);
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.empty());
+        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null, null)).thenReturn(Optional.empty());
         service = new LocalVCAgentTokenService(Optional.empty(), auxiliaryRepositoryService, draftGuard, authorizationCheckService);
     }
 
@@ -65,7 +65,7 @@ class LocalVCAgentTokenServiceTest {
     }
 
     private static GitRepositoryAccessDTO exercise(Long examId) {
-        return new GitRepositoryAccessDTO(EXERCISE_ID, 3L, ExerciseMode.INDIVIDUAL, true, null, null, null, null, examId, null, null);
+        return new GitRepositoryAccessDTO(EXERCISE_ID, 3L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, examId, null, null);
     }
 
     @Test
@@ -85,7 +85,7 @@ class LocalVCAgentTokenServiceTest {
 
     @Test
     void aBlockedPushIsRefusedWithTheReasonAndAReadIsNot() {
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.of("It is visible to students."));
+        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null, null)).thenReturn(Optional.of("It is visible to students."));
 
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> service.authorize(token, owner, exercise(null), uri("proj-tests"), RepositoryActionType.WRITE))
                 .withMessage("It is visible to students.");
@@ -133,7 +133,7 @@ class LocalVCAgentTokenServiceTest {
     void thePushIsExaminedAgainAgainstTheStoredExercise() {
         ProgrammingExercise stored = new ProgrammingExercise();
         stored.setId(EXERCISE_ID);
-        when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.of("Released in the meantime."));
+        when(draftGuard.repositoryPushBlockedReason(stored)).thenReturn(Optional.of("Released in the meantime."));
 
         assertThat(service.pushBlockedReason(stored)).contains("Released in the meantime.");
     }

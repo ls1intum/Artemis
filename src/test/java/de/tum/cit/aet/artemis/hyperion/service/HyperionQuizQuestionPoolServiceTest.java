@@ -243,7 +243,7 @@ class HyperionQuizQuestionPoolServiceTest {
         when(buildService.settingsOfRunningBuild(5L)).thenReturn(settings);
         when(itemRepository.countByStateForCourse(5L)).thenReturn(List.of());
 
-        assertThat(service.getProgress(5L).buildSettings()).isEqualTo(HyperionCourseSettingsDTO.of(settings));
+        assertThat(service.getProgress(5L).buildSettings()).isEqualTo(HyperionCourseSettingsDTO.of(settings, null));
     }
 
     @Test

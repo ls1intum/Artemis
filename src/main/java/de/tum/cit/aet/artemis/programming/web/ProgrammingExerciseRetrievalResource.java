@@ -179,7 +179,7 @@ public class ProgrammingExerciseRetrievalResource {
             Returns the HTTPS addresses of the template, solution, tests and auxiliary repositories, the branch to use and the user name. \
             Clone with git over HTTPS, using the user name from the response and the personal access token as the password, which \
             needs the scope programming:repositories. A token opens only these repositories, never those of students or of exams. \
-            A push is accepted only while writable is true: the exercise must not be visible to students and must have no participations. \
+            A push requires an open course and an unpublished exercise without participations. The writable field reports whether these conditions hold. \
             Pushing the tests repository starts a build, which refreshes the test cases.""")
     public ResponseEntity<ProgrammingExerciseRepositoriesDTO> getRepositories(@PathVariable long exerciseId) {
         log.debug("REST request to locate the repositories of programming exercise {}", exerciseId);

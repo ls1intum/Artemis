@@ -47,7 +47,7 @@ public interface PasskeyCredentialsRepository extends ArtemisJpaRepository<Passk
                 CONCAT(u.firstName, ' ', u.lastName)
             )
             FROM PasskeyCredential pc
-            JOIN pc.user u
+                JOIN pc.user u
             WHERE :#{T(de.tum.cit.aet.artemis.account.domain.Authority).ADMIN_AUTHORITY} MEMBER OF u.authorities
             """)
     List<PasskeyAdminDTO> findPasskeysForAdminUsers();

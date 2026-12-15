@@ -191,8 +191,7 @@ public class DatabaseMigration {
             // Defaulted, because a driver may raise an SQLException with no message and this branch is now reachable for
             // a failure to connect: opening the connection throws here, where the previous helper exited the JVM first.
             String message = Objects.requireNonNullElse(e.getMessage(), "");
-            boolean isEmptyH2Database = message.contains("not found");
-            if (Strings.CI.contains(message, "databasechangelog") && (message.contains("does not exist") || message.contains("doesn't exist") || isEmptyH2Database)) {
+            if (Strings.CI.contains(message, "databasechangelog") && (message.contains("does not exist") || message.contains("doesn't exist"))) {
                 return null;
             }
             log.error(error, e);

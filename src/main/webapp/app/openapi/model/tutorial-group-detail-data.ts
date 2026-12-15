@@ -25,4 +25,6 @@ export interface TutorialGroupDetailData {
     groupChannelId?: number;
     tutorChatId?: number;
     sessions: Array<TutorialGroupSession>;
+    averageAttendance?: number;
+    attendancePercentage?: number;
 }

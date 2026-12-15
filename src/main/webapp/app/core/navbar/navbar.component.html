@@ -134,7 +134,7 @@
 <nav class="jh-navbar" [class.expanded]="!isCollapsed()">
     <div class="jh-logo-container">
         <a class="jh-brand" routerLink="/" (click)="collapseNavbar()">
-            <img ngSrc="public/images/logo.svg" width="32" height="30" alt="" style="object-fit: contain" />
+            <img [ngSrc]="logoPath()" width="32" height="30" alt="" style="object-fit: contain" />
             <div jhiTranslate="global.title" class="jh-brand-title"></div>
             <ng-template #gitInfo>
                 <div class="text-left text-[0.7875rem] leading-normal">

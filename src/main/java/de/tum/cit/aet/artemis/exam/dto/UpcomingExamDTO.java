@@ -13,13 +13,13 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 /**
  * Slim projection of an {@link Exam} for the admin "upcoming exams" overview table.
  * <p>
- * Carries only what that table renders: the exam link (id / title), the test-exam badge, the linked course (id /
+ * Carries only what that table renders: the exam link (id / title), the practice-exam badge, the linked course (id /
  * title) and the three schedule dates. All other exam fields (review window, results-publication date, etc.) are
  * intentionally dropped as the page reads none of them.
  *
  * @param id          the id of the exam
  * @param title       the title of the exam
- * @param examMode    the mode of the exam (REAL, TEST, or TEST_WITH_SUPERVISED_SESSION)
+ * @param examMode    the mode of the exam (REAL, TEST, or PRACTICE_WITH_SUPERVISED_SESSION)
  * @param course      the (slim) course the exam belongs to
  * @param visibleDate the date from which the exam is visible to students
  * @param startDate   the date from which students can start the exam

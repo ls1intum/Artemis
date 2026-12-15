@@ -57,7 +57,7 @@ class ArtemisConfigHelperTest {
     }
 
     @Test
-    void testExamProperty() {
+    void practiceExamProperty() {
         testProperty(artemisConfigHelper::isExamEnabled, Constants.EXAM_ENABLED_PROPERTY_NAME);
     }
 

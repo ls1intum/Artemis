@@ -146,12 +146,12 @@ class ExamSubmissionServiceTest extends AbstractSpringIntegrationIndependentTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testCheckSubmissionAllowance_testExamNotStartedIsRejected() {
-        exam.setExamMode(ExamMode.TEST);
+    void testCheckSubmissionAllowance_practiceExamNotStartedIsRejected() {
+        exam.setExamMode(ExamMode.PRACTICE);
         exam.setStartDate(ZonedDateTime.now().minusMinutes(90));
         examRepository.save(exam);
         // the service reads the exam through the exercise, so it has to be a test exam there as well
-        exercise.getExerciseGroup().getExam().setExamMode(ExamMode.TEST);
+        exercise.getExerciseGroup().getExam().setExamMode(ExamMode.PRACTICE);
         // the working time of a test exam counts from the moment the student started it, so there is no end date yet
         assertThat(studentExam.getStartedDate()).isNull();
 

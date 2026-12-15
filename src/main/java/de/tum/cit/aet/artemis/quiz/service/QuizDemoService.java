@@ -332,10 +332,10 @@ public class QuizDemoService {
     }
 
     /**
-     * Creates the quiz of the demo test exam in the given exercise group. Like every exam exercise, it belongs to its exercise group instead of the course and has no dates of
+     * Creates the quiz of the demo practice exam in the given exercise group. Like every exam exercise, it belongs to its exercise group instead of the course and has no dates of
      * its own: students answer it within the working time of the exam.
      *
-     * @param exerciseGroup the exercise group of the demo test exam the quiz belongs to.
+     * @param exerciseGroup the exercise group of the demo practice exam the quiz belongs to.
      * @return the created quiz.
      */
     public QuizExercise createDemoExamExercise(ExerciseGroup exerciseGroup) {

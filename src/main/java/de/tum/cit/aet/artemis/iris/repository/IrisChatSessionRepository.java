@@ -60,12 +60,13 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
                     WHEN de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.TEXT_EXERCISE_CHAT THEN e.title
                     ELSE NULL END AS entityName,
                 MAX(m.sentAt) AS lastActivity
-            FROM IrisChatSession s JOIN s.messages m
+            FROM IrisChatSession s
+                JOIN s.messages m
                 LEFT JOIN Exercise e ON e.id = s.entityId AND e.course.id = :courseId AND s.chatMode IN (
                     de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.PROGRAMMING_EXERCISE_CHAT,
                     de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.TEXT_EXERCISE_CHAT)
                 LEFT JOIN Lecture l ON l.id = s.entityId AND l.course.id = :courseId
-                    AND s.chatMode = de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.LECTURE_CHAT
+                AND s.chatMode = de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.LECTURE_CHAT
             WHERE s.userId = :userId AND s.courseId = :courseId AND m.sentAt <= :asOf
                 AND EXISTS (SELECT authored.id FROM IrisMessage authored WHERE authored.session = s
                     AND authored.sender = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.USER AND authored.sentAt <= :asOf)
@@ -96,19 +97,19 @@ public interface IrisChatSessionRepository extends ArtemisJpaRepository<IrisChat
                           ELSE NULL END,
                       MAX(m.sentAt)
                   )
-                FROM IrisChatSession s
-                    LEFT JOIN Exercise e ON e.id = s.entityId AND s.chatMode IN (
+            FROM IrisChatSession s
+                LEFT JOIN Exercise e ON e.id = s.entityId AND s.chatMode IN (
                         de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.PROGRAMMING_EXERCISE_CHAT,
                         de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.TEXT_EXERCISE_CHAT)
-                    LEFT JOIN Lecture l ON l.id = s.entityId AND s.chatMode = de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.LECTURE_CHAT
-                    LEFT JOIN s.messages m
-                WHERE s.userId = :userId
-                    AND s.courseId = :courseId
-                    AND (m.sender = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.USER
+                LEFT JOIN Lecture l ON l.id = s.entityId AND s.chatMode = de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.LECTURE_CHAT
+                LEFT JOIN s.messages m
+            WHERE s.userId = :userId
+                AND s.courseId = :courseId
+                AND (m.sender = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender.USER
                          OR m.origin = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin.PROACTIVE_STRUGGLE)
-                GROUP BY s, s.entityId, s.chatMode, e.shortName, l.title
-                HAVING COUNT(m) > 0
-                ORDER BY MAX(m.sentAt) DESC
+            GROUP BY s, s.entityId, s.chatMode, e.shortName, l.title
+            HAVING COUNT(m) > 0
+            ORDER BY MAX(m.sentAt) DESC
             """)
     List<IrisChatSessionDAO> findByCourseIdAndUserId(@Param("courseId") long courseId, @Param("userId") long userId);
 

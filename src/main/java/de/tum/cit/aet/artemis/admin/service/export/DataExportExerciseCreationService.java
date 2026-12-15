@@ -37,7 +37,7 @@ import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.communication.domain.AnswerPost;
 import de.tum.cit.aet.artemis.core.dto.RepositoryExportOptionsDTO;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
@@ -252,7 +252,7 @@ public class DataExportExerciseCreationService {
             for (var submission : participation.getSubmissions()) {
                 createSubmissionCsvFile(submission, exerciseDir);
                 if (submission instanceof FileUploadSubmission fileUploadSubmission) {
-                    copyFileUploadSubmissionFile(FilePathConverter.buildFileUploadSubmissionPath(exercise.getId(), submission.getId()), exerciseDir, fileUploadSubmission);
+                    copyFileUploadSubmissionFile(exercise.getId(), exerciseDir, fileUploadSubmission);
                 }
                 else if (submission instanceof TextSubmission textSubmission) {
                     storeTextSubmissionContent(textSubmission, exerciseDir);
@@ -493,19 +493,26 @@ public class DataExportExerciseCreationService {
     /**
      * Copies the file upload submission file to the data export working directory if it still exists.
      *
-     * @param submissionFilePath   the path to the file upload submission file
+     * @param exerciseId           the id of the exercise that owns the submission
      * @param outputDir            the directory to which the file should be copied
      * @param fileUploadSubmission the file upload submission for which the file should be copied
      * @throws IOException if the file cannot be copied
      */
-    private void copyFileUploadSubmissionFile(Path submissionFilePath, Path outputDir, FileUploadSubmission fileUploadSubmission) throws IOException {
-        try {
-            FileUtils.copyDirectory(submissionFilePath.toFile(), outputDir.toFile());
+    private void copyFileUploadSubmissionFile(long exerciseId, Path outputDir, FileUploadSubmission fileUploadSubmission) throws IOException {
+        String storedFile = fileUploadSubmission.getFilePath();
+        if (storedFile != null) {
+            Path submissionFile = new FileSystemLocation.FileUploadSubmission(exerciseId, fileUploadSubmission.getId(), storedFile).path();
+            if (Files.isRegularFile(submissionFile)) {
+                try {
+                    FileUtils.copyFileToDirectory(submissionFile.toFile(), outputDir.toFile());
+                    return;
+                }
+                catch (IOException exception) {
+                    log.info("Cannot include submitted file {} in data export", submissionFile, exception);
+                }
+            }
         }
-        catch (IOException exception) {
-            log.info("Cannot include submission for file upload exercise stored at {}", submissionFilePath);
-            addInfoThatFileForFileUploadSubmissionNoLongerExists(outputDir, fileUploadSubmission);
-        }
+        addInfoThatFileForFileUploadSubmissionNoLongerExists(outputDir, fileUploadSubmission);
     }
 
     /**

@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentDraftRules;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 
@@ -54,15 +55,30 @@ public class ProgrammingExerciseDraftGuardService {
     }
 
     /**
-     * Tells why a personal access token may not push to the repositories of an exercise: it is already visible to students, or has
-     * participations, and a push would change work that exists. The rule is the one that applies to changing the exercise with a request.
+     * Returns the same push decision for a loaded exercise as for its Git access projection.
      *
-     * @param exerciseId  the id of the exercise
-     * @param releaseDate the release date of the stored exercise
-     * @param startDate   the start date of the stored exercise
-     * @return the reason, or empty if the exercise is a draft without participations
+     * @param exercise the stored course exercise
+     * @return the reason its repositories are read-only, or empty if a push is allowed
      */
-    public Optional<String> repositoryPushBlockedReason(long exerciseId, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime startDate) {
+    public Optional<String> repositoryPushBlockedReason(ProgrammingExercise exercise) {
+        return repositoryPushBlockedReason(exercise.getId(), exercise.getReleaseDate(), exercise.getStartDate(),
+                exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate());
+    }
+
+    /**
+     * A token may push only to an unpublished exercise without participations in an open course.
+     *
+     * @param exerciseId    the id of the exercise
+     * @param releaseDate   the release date of the stored exercise
+     * @param startDate     the start date of the stored exercise
+     * @param courseEndDate the end date of the course
+     * @return the reason its repositories are read-only, or empty if a push is allowed
+     */
+    public Optional<String> repositoryPushBlockedReason(long exerciseId, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime startDate,
+            @Nullable ZonedDateTime courseEndDate) {
+        if (ExerciseDateService.isCourseEnded(courseEndDate)) {
+            return Optional.of(RepositoryAccessService.COURSE_ENDED_MESSAGE);
+        }
         Optional<String> published = AgentDraftRules.publishedReason(releaseDate, startDate);
         if (published.isPresent()) {
             return published;
