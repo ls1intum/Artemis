@@ -231,8 +231,10 @@ policy-format versions each Ares release accepts:
 - A version that the manifest does not list is marked **compatibility not verified**. You can still pin it, but check
   the template and solution results afterwards.
 
-The manifest is `sandbox/ares-compatibility.yml` in the Artemis resources. An instance can extend it by
-placing a copy with the same path in its resources folder; the file explains how to add a new Ares release.
+The manifest is `src/main/resources/sandbox/ares-compatibility.yml`, bundled with Artemis. Unlike the exercise
+templates, it cannot be overridden from the file system: a copy in the resources folder of an instance is ignored,
+also after a restart. To add an Ares release, add its entry to this file, as the file explains, and deploy a build
+that contains it, or contribute the entry to Artemis.
 
 ## New and Imported Exercises
 

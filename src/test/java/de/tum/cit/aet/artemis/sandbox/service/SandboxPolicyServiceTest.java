@@ -255,7 +255,7 @@ class SandboxPolicyServiceTest {
                 new String[] { "2.2.1" });
         SandboxTestRepositoryService testRepositoryService = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService,
                 Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), mock(BuildJobRepository.class),
-                new LocalDataProviderService(), configurationService);
+                Optional.empty(), new LocalDataProviderService(), configurationService);
         activationService = new SandboxActivationService(configurationService, testRepositoryService, resourceLoaderService);
         policyService = new SandboxPolicyService(configurationService, testRepositoryService, bareGitRepositoryService, JsonMapper.builder().build());
     }
@@ -893,6 +893,59 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxConcurrentChange"));
         assertThat(readPushed(STRESS_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("Policy(value = \"SecurityPolicy.yaml\", activated = false)"));
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(POLICY);
+    }
+
+    @Test
+    void aSuggestedChangeCountsAsSavedIfItsEarlierSendPushedItWhileTheRetryWasPrepared() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")));
+        // The earlier send, which timed out in the client, pushes only after the retry checked out the repository, so the push of the retry is refused. A
+        // second later, so that its commit differs from the one of the retry, which would otherwise be the same commit, see the next test.
+        afterNextCheckout = () -> {
+            sleepPastTheSecondOfTheCommit();
+            policyService.saveAtUnchangedHead(exercise(), change, user);
+        };
+
+        String saved = policyService.saveAtUnchangedHead(exercise(), change, user);
+
+        assertThat(saved).isEqualTo(pushedHead());
+        // The earlier send processed the change; the retry neither commits nor processes it again.
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aSuggestedChangeIsNotProcessedAgainIfItsEarlierSendPushedTheSameCommit() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")));
+        // Within the same second, the earlier send creates the very commit the retry creates, so the push of the retry finds it on the server.
+        afterNextCheckout = () -> policyService.saveAtUnchangedHead(exercise(), change, user);
+
+        String saved = policyService.saveAtUnchangedHead(exercise(), change, user);
+
+        assertThat(saved).isEqualTo(pushedHead());
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(), any(), any(), any());
+    }
+
+    /** Waits until the second changes, because a commit records its time in seconds. */
+    private static void sleepPastTheSecondOfTheCommit() {
+        try {
+            Thread.sleep(1100);
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void aSuggestedChangeIsRefusedAsMadeForAnOlderRepositoryIfSomeoneElsePushesWhileItIsPrepared() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")));
+        afterNextCheckout = () -> pushToTests("README.md", "Edited in the online editor");
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.saveAtUnchangedHead(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxRepositoryChanged"));
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(POLICY);
     }
 

@@ -521,6 +521,38 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
     });
 
+    it('keeps a timed-out save if its retry is refused because the tests repository moved while it was prepared, until the server says the change is absent', () => {
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(NEVER);
+        openWith(succeeded());
+        reviewAndSave();
+        vi.advanceTimersByTime(SAVE_REQUEST_TIMEOUT);
+
+        // The earlier send may have pushed the change while the retry was prepared, so this refusal does not say the change is absent.
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxConcurrentChange' }));
+        handlers.retrySave();
+        fixture.detectChanges();
+
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: false, login: LOGIN });
+        expect(comp.suggestion()?.outdated).toBeUndefined();
+        expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
+
+        // The server read the repository again and found another head without the change.
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxRepositoryChanged' }));
+        handlers.retrySave();
+        fixture.detectChanges();
+
+        expect(comp.pendingSave()).toBeUndefined();
+        expect(comp.suggestion()?.outdated).toBe(true);
+    });
+
+    it('drops a first save that the server refused because the tests repository moved while it was prepared', () => {
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(409, { message: 'error.sandboxConcurrentChange' }));
+        openWith(succeeded());
+        reviewAndSave();
+
+        expect(comp.pendingSave()).toBeUndefined();
+    });
+
     it('shows the diff of the suggested change in the review and saves it with the commit message', () => {
         openWith(succeeded());
 

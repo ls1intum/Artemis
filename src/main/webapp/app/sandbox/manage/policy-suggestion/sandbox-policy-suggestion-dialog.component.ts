@@ -73,6 +73,8 @@ const SAVED_BUT_NOT_READ = 'error.sandboxPolicySavedButNotRead';
 const PROCESSING_FAILED = 'error.sandboxProcessingFailed';
 /** Another save of the exercise holds it for a moment, so the server refuses this one before it does anything. */
 const EXERCISE_SAVE_RUNNING = 'error.exerciseSaveRunning';
+/** The push was refused because the tests repository moved while the change was prepared; it does not tell whether the change is in the repository. */
+const CONCURRENT_CHANGE = 'error.sandboxConcurrentChange';
 /** The server refuses a save that another account sends; the dialog says the same before it sends one. */
 const REVIEWED_BY_ANOTHER_USER = 'error.sandboxReviewedByAnotherUser';
 /** The server starts and saves no suggestion while an automatic application of suggestions runs for the exercise. */
@@ -722,10 +724,14 @@ function isSuggestionOf(suggestion: SandboxPolicySuggestion | undefined, save: P
  * A session that ended (401) is refused before the server looks at the request. A save that is sent for the first time is therefore not saved and not kept.
  * Of a save that was sent before, the refusal says nothing, so that one stays kept for its account, see {@link SandboxPendingSaveService}.
  *
+ * The same holds for a retry whose push was refused because the tests repository moved while it was prepared: the earlier send of the same request may have
+ * pushed the change in between. The server then reads the repository again and recognises the change, so this answer only comes if that read was overtaken
+ * as well; the request stays kept until the server confirms that the change is absent, which it does with another refusal.
+ *
  * @param retry whether the save was sent before
  */
 function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined, retry: boolean): boolean {
-    if (error.status === 401) {
+    if (error.status === 401 || errorKey === CONCURRENT_CHANGE) {
         return !retry;
     }
     // A save that another account sends is refused with 403; the account that reviewed the change can still send it once it is signed in again.
