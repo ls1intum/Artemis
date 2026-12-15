@@ -105,22 +105,23 @@ public class SandboxPolicySuggestionInputService {
     }
 
     /**
-     * Tells whether the latest template and solution builds ran for a commit of the tests repository, which a change of the tests starts.
+     * Tells whether the template and solution builds of a commit of the tests repository, which a change of the tests starts, have finished. A build that
+     * started later, e.g. for a push to the template repository, does not hide them.
      *
      * @param exercise   the programming exercise, with its template and solution participation
      * @param commitHash the commit of the tests repository
-     * @return whether both latest builds ran for it; false if one of them has no build result
+     * @return whether both participations have a build result for it
      */
-    public boolean latestBuildsRanFor(ProgrammingExercise exercise, String commitHash) {
-        return latestBuildRanFor(exercise.getTemplateParticipation(), commitHash) && latestBuildRanFor(exercise.getSolutionParticipation(), commitHash);
+    public boolean buildsRanFor(ProgrammingExercise exercise, String commitHash) {
+        return buildRanFor(exercise.getTemplateParticipation(), commitHash) && buildRanFor(exercise.getSolutionParticipation(), commitHash);
     }
 
-    private boolean latestBuildRanFor(@Nullable ProgrammingExerciseParticipation participation, String commitHash) {
+    private boolean buildRanFor(@Nullable ProgrammingExerciseParticipation participation, String commitHash) {
         if (participation == null) {
             return false;
         }
-        return resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId())
-                .flatMap(result -> programmingSubmissionRepository.findByResultId(result.getId())).map(ProgrammingSubmission::getCommitHash).filter(commitHash::equals).isPresent();
+        return programmingSubmissionRepository.findCommitHashesByParticipationId(participation.getId()).stream().filter(submission -> commitHash.equals(submission.commitHash()))
+                .anyMatch(submission -> resultRepository.existsBySubmissionId(submission.id()));
     }
 
     /**

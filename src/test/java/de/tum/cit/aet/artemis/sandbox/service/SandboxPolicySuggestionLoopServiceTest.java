@@ -101,7 +101,7 @@ class SandboxPolicySuggestionLoopServiceTest {
             return suggestion(PolicySuggestionState.COLLECTING, 0, null);
         });
         when(suggestionService.find(exercise)).thenAnswer(_ -> Optional.of(startedAt(suggestions.get(Math.min(started, suggestions.size()) - 1), lastStart)));
-        when(inputService.latestBuildsRanFor(eq(exercise), any())).thenReturn(true);
+        when(inputService.buildsRanFor(eq(exercise), any())).thenReturn(true);
     }
 
     private SandboxPolicySuggestionLoopService service(Executor executor) {
@@ -162,7 +162,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 2, change()), suggestion(PolicySuggestionState.SUCCEEDED, 1, null));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
         // The builds of the saved commit finish after a while.
-        when(inputService.latestBuildsRanFor(exercise, "c".repeat(40))).thenReturn(false, false, true);
+        when(inputService.buildsRanFor(exercise, "c".repeat(40))).thenReturn(false, false, true);
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
@@ -231,7 +231,7 @@ class SandboxPolicySuggestionLoopServiceTest {
     void stopsWhenTheBuildsOfASavedChangeDoNotFinish() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
-        when(inputService.latestBuildsRanFor(exercise, "c".repeat(40))).thenReturn(false);
+        when(inputService.buildsRanFor(exercise, "c".repeat(40))).thenReturn(false);
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
@@ -270,7 +270,7 @@ class SandboxPolicySuggestionLoopServiceTest {
     void stopsBeforeItsNextStepWhenTheInstructorAsksItTo() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()), suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));
-        when(inputService.latestBuildsRanFor(exercise, "c".repeat(40))).thenReturn(false);
+        when(inputService.buildsRanFor(exercise, "c".repeat(40))).thenReturn(false);
         SandboxPolicySuggestionLoopService service = service(Runnable::run);
         // The instructor asks it to stop while it waits for the builds of the first saved change.
         whileWaiting = () -> service.stop(exercise);
@@ -301,6 +301,48 @@ class SandboxPolicySuggestionLoopServiceTest {
         });
         assertThat(service.isRunning(exercise)).isFalse();
         assertThat(service.start(exercise, COURSE_ID, user, 1).maxRounds()).isEqualTo(1);
+    }
+
+    @Test
+    void aQueuedApplicationThatCountsAsInterruptedSavesNothingWhenItsWorkerStartsLate() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        SandboxPolicySuggestionLoopService service = service(queued::add);
+        service.start(exercise, COURSE_ID, user, 3);
+        clock.advance(SandboxPolicySuggestionLoopService.INTERRUPTED_AFTER.plusMinutes(1));
+        assertThat(service.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.INTERRUPTED));
+
+        // Both workers were busy for long; the queued application starts only now.
+        queued.remove().run();
+
+        verify(suggestionService, never()).start(any(), anyLong(), anyLong());
+        verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
+        assertThat(service.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.INTERRUPTED));
+    }
+
+    @Test
+    void savesNothingOnceTheSolutionBuildShowsNoBlockedAccessWhateverTheSuggestionWouldChange() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, change()));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FINISHED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+        verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
+    }
+
+    @Test
+    void savesNothingWhenTheInstructorAsksItToStopWhileItWaitsForAnotherSave() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
+                .thenThrow(new ConflictException("An exercise save is running", "hyperionExerciseGeneration", "exerciseSaveRunning")).thenReturn("c".repeat(40));
+        // The instructor asks it to stop while it waits for the other save; the lease is free again before its next report.
+        whileWaiting = () -> service.stop(exercise);
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
+        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
     }
 
     @Test

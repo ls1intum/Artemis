@@ -181,7 +181,25 @@ public class SandboxPolicySuggestionLoopService {
      * @return the running application or the last one that ended; empty if there is none or it is too old
      */
     public Optional<SandboxPolicySuggestionLoopDTO> find(ProgrammingExercise exercise) {
-        return read(loops().get(String.valueOf(exercise.getId()))).map(loop -> isInterrupted(loop) ? interrupted(loop) : loop);
+        String key = String.valueOf(exercise.getId());
+        String stored = loops().get(key);
+        return read(stored).map(loop -> isInterrupted(loop) ? interrupt(key, stored, loop) : loop);
+    }
+
+    /**
+     * Ends an application that stopped reporting. Its failure is stored in place of its running state, so that its worker, which may only have waited in
+     * the queue, loses the slot and saves nothing after the client was told that it ended.
+     *
+     * @param stored the running state as it was read
+     * @return the failed application; or the state that was stored meanwhile instead
+     */
+    private SandboxPolicySuggestionLoopDTO interrupt(String key, String stored, SandboxPolicySuggestionLoopDTO loop) {
+        SandboxPolicySuggestionLoopDTO failed = interrupted(loop);
+        DistributedMap<String, String> loops = loops();
+        if (loops.replace(key, stored, write(failed))) {
+            return failed;
+        }
+        return read(loops.get(key)).map(current -> isInterrupted(current) ? interrupted(current) : current).orElse(failed);
     }
 
     /**
@@ -282,9 +300,12 @@ public class SandboxPolicySuggestionLoopService {
             if (suggestion.outdated()) {
                 return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.REPOSITORY_CHANGED, null);
             }
+            // The solution builds without a blocked access, so nothing is saved, whatever the suggestion would change.
+            if (solutionRanTests(suggestion) && blocked == 0) {
+                return new Ending(PolicySuggestionLoopState.FINISHED, PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS, null);
+            }
             if (change == null) {
-                return new Ending(PolicySuggestionLoopState.FINISHED, blocked == 0 ? PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS : PolicySuggestionLoopOutcome.NOTHING_TO_ALLOW,
-                        null);
+                return new Ending(PolicySuggestionLoopState.FINISHED, PolicySuggestionLoopOutcome.NOTHING_TO_ALLOW, null);
             }
             if (round > run.maxRounds) {
                 return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.ROUND_LIMIT, null);
@@ -349,6 +370,10 @@ public class SandboxPolicySuggestionLoopService {
         String message = "Allow the accesses the policy suggestion found (automatic round " + run.round + " of " + run.maxRounds + ")";
         SandboxPolicyChangeDTO named = new SandboxPolicyChangeDTO(change.baseCommitHash(), message, change.policies(), change.removedPolicyPaths());
         for (int attempt = 1;; attempt++) {
+            // A request to stop that arrived while it waited for another save keeps it from saving.
+            if (ownedWithStopRequested(run)) {
+                throw new StopRequestedException();
+            }
             try (var _ = mutationGuard.claimExternalMutation(run.exercise.getId())) {
                 return Optional.ofNullable(policyService.saveAtUnchangedHead(run.exercise, named, run.user));
             }
@@ -362,13 +387,13 @@ public class SandboxPolicySuggestionLoopService {
     }
 
     /**
-     * Waits until the latest template and solution builds ran for the saved commit.
+     * Waits until the template and solution builds of the saved commit have finished.
      *
      * @return whether they did before {@link #BUILDS_TIMEOUT}
      */
     private boolean awaitBuilds(Run run, String commitHash) throws StopRequestedException, SupersededException, InterruptedException {
         ZonedDateTime deadline = ZonedDateTime.now(clock).plus(BUILDS_TIMEOUT);
-        while (!inputService.latestBuildsRanFor(run.exercise, commitHash)) {
+        while (!inputService.buildsRanFor(run.exercise, commitHash)) {
             if (ZonedDateTime.now(clock).isAfter(deadline)) {
                 return false;
             }
@@ -385,6 +410,11 @@ public class SandboxPolicySuggestionLoopService {
         if (!ZonedDateTime.now(clock).isBefore(run.reportedAt.plus(HEARTBEAT))) {
             store(run, run.step);
         }
+    }
+
+    /** Whether the latest solution build that the suggestion read ran its tests, so that its blocked accesses say something. */
+    private static boolean solutionRanTests(SandboxPolicySuggestionDTO suggestion) {
+        return suggestion.builds().stream().anyMatch(build -> build.build() == PolicySuggestionBuild.SOLUTION && build.available() && !build.buildFailed());
     }
 
     private static int blockedInSolution(SandboxPolicySuggestionDTO suggestion) {
