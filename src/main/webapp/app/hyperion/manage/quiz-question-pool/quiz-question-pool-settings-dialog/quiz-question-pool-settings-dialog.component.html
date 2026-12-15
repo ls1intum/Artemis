@@ -199,6 +199,35 @@
                 }
             </small>
         </fieldset>
+        <div class="flex flex-col gap-3" data-testid="pool-material-options">
+            <div class="flex items-start gap-4">
+                <tumaet-ui-toggle-switch
+                    inputId="pool-transcripts-enabled"
+                    [ngModel]="draftValue.transcriptsEnabled"
+                    (ngModelChange)="setTranscriptsEnabled($event)"
+                    [disabled]="saving()"
+                />
+                <label for="pool-transcripts-enabled" class="m-0">
+                    <span>{{ 'artemisApp.hyperion.quizQuestionPool.settings.transcriptsEnabled' | artemisTranslate }}</span>
+                    <small class="block text-muted-color">{{ 'artemisApp.hyperion.quizQuestionPool.settings.transcriptsHelp' | artemisTranslate }}</small>
+                </label>
+            </div>
+            <div class="flex items-start gap-4">
+                <tumaet-ui-toggle-switch
+                    inputId="pool-visual-analysis-enabled"
+                    [ngModel]="draftValue.visualAnalysisEnabled"
+                    (ngModelChange)="setVisualAnalysisEnabled($event)"
+                    [disabled]="saving()"
+                />
+                <label for="pool-visual-analysis-enabled" class="m-0">
+                    <span>{{ 'artemisApp.hyperion.quizQuestionPool.settings.visualAnalysisEnabled' | artemisTranslate }}</span>
+                    <tumaet-ui-tag class="ms-2" severity="warn" size="sm" data-testid="pool-visual-analysis-not-recommended">{{
+                        'artemisApp.hyperion.quizQuestionPool.settings.notRecommended' | artemisTranslate
+                    }}</tumaet-ui-tag>
+                    <small class="block text-muted-color">{{ 'artemisApp.hyperion.quizQuestionPool.settings.visualAnalysisHelp' | artemisTranslate }}</small>
+                </label>
+            </div>
+        </div>
     </div>
     <ng-template #footer>
         <button tumAetUiButton type="button" severity="secondary" variant="outlined" data-testid="pool-settings-cancel" [disabled]="saving()" (click)="cancel()">
