@@ -401,8 +401,8 @@ public class TextAssessmentResource extends AssessmentResource {
     /**
      * GET text-submissions/:submissionId/for-assessment
      * Given a submissionId, the method retrieves from the database all the data needed by the tutor to assess the submission. If the tutor has already started
-     * assessing the submission, then we also return all the results the tutor has already inserted. If another tutor has already started working on this submission, the system
-     * returns an error
+     * assessing the submission, then we also return all the results the tutor has already inserted. If another tutor has already started working on this submission, the draft
+     * is returned unchanged with its assessor, so the editor opens it read-only
      * In case an instructors calls, the resultId is used first. In case the resultId is not set, the correctionRound is used.
      * In case neither resultId nor correctionRound are set, the first correctionRound is used.
      *
@@ -444,14 +444,7 @@ public class TextAssessmentResource extends AssessmentResource {
             // in case no resultId is set we get result by correctionRound
             result = textSubmission.getResultForCorrectionRound(correctionRound);
 
-            if (result != null && !isAtLeastInstructorForExercise && result.getAssessor() != null && !result.getAssessor().getLogin().equals(user.getLogin())
-                    && result.getCompletionDate() == null) {
-                // If we already have a result, we need to check if it is locked.
-                return ResponseEntity.status(HttpStatus.LOCKED)
-                        .headers(HeaderUtil.createFailureAlert(applicationName, true, ENTITY_NAME, "alreadyAssessed", "This submission is being assessed by another tutor"))
-                        .build();
-            }
-
+            // a draft of another tutor keeps its assessor and opens read-only
             if (result == null && exercise.isTeamMode()) {
                 // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
                 textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());

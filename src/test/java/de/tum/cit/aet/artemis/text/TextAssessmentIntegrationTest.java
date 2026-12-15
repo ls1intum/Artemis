@@ -397,14 +397,15 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void retrieveParticipationForLockedSubmission() throws Exception {
+    void retrieveParticipationForSubmissionAssessedByOtherTutor_keepsAssessor() throws Exception {
         TextSubmission textSubmission = ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, false);
         textSubmission = textExerciseUtilService.saveTextSubmissionWithResultAndAssessor(textExercise, textSubmission, TEST_PREFIX + "student1", TEST_PREFIX + "tutor2");
         Result result = textSubmission.getLatestResult();
         result.setCompletionDate(null); // assessment is still in progress for this test
         resultRepository.save(result);
-        TextParticipationDTO participation = request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.LOCKED, TextParticipationDTO.class);
-        assertThat(participation).as("participation is locked and should not be returned").isNull();
+        // the draft opens read-only, as for the other exercise types; saving it is rejected for anyone but its assessor
+        request.get("/api/text/text-submissions/" + textSubmission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class);
+        assertThat(resultRepository.findByIdWithEagerFeedbacksAndAssessor(result.getId()).orElseThrow().getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor2");
     }
 
     @Test

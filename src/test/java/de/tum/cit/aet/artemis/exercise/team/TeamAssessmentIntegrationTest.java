@@ -247,7 +247,7 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(manualResults(older)).isEmpty();
     }
 
-    /** Practice participations without a team are not restricted to a team tutor or deadline, but drafts stay locked to their assessor. */
+    /** Practice participations without a team are not restricted to a team tutor or deadline, but drafts keep their assessor. */
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void teamlessPracticeAssessmentIsNotRestricted() throws Exception {
@@ -260,7 +260,8 @@ class TeamAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         request.get(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.OK, String.class);
         assertThat(manualResults(submission)).singleElement().satisfies(result -> assertThat(result.getAssessor()).isEqualTo(tutor1));
         userUtilService.changeUser(TEST_PREFIX + "tutor2");
-        request.get(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.LOCKED, String.class);
+        request.get(assessmentStartUrl(ExerciseType.TEXT, submission.getId()), HttpStatus.OK, String.class);
+        assertThat(manualResults(submission)).singleElement().satisfies(result -> assertThat(result.getAssessor()).isEqualTo(tutor1));
     }
 
     /** Opening a completed team result does not claim it, even when the tutor has no lock capacity left. */
