@@ -104,7 +104,7 @@ export class TumAetUiAutoCompleteComponent implements ControlValueAccessor {
     readonly ariaLabel = input<string>();
     /** Accessible name of the remove button on each chip; defaults to the translated "Remove". */
     readonly removeAriaLabel = input<string>();
-    /** Message shown when a completed search returns no suggestions; defaults to the translated "No results found". */
+    /** Message shown while the panel is open and `suggestions` is empty, also before an asynchronous search has answered; defaults to the translated "No results found". */
     readonly emptyMessage = input<string>();
     /** Message shown below the suggestions inside the panel, for example that only the first matches are listed. */
     readonly footerMessage = input<string>();

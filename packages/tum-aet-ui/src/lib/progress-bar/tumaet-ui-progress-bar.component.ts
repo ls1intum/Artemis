@@ -23,7 +23,7 @@ export type TumAetUiProgressBarSize = 'small' | 'default';
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TumAetUiProgressBarComponent {
-    /** Progress in percent. Values outside 0 to 100 are clamped, and a value that is not a number counts as 0. */
+    /** Progress in percent. Values outside 0 to 100 are clamped, and a value that is not a finite number, including `Infinity`, counts as 0. */
     readonly value = input(0, { transform: numberAttribute });
 
     readonly ariaLabel = input<string>();

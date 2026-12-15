@@ -8,6 +8,7 @@ interface PanelStoryArgs {
     content: string;
     toggleable: boolean;
     collapsed: boolean;
+    toggleAriaLabel?: string;
 }
 
 const meta = {
@@ -49,6 +50,10 @@ export const Default: Story = {};
 export const Toggleable: Story = {
     args: {
         toggleable: true,
+    },
+    // The example names the toggle after the header, so its own control would change nothing.
+    argTypes: {
+        toggleAriaLabel: { control: false },
     },
     render: (args) => ({
         props: args,

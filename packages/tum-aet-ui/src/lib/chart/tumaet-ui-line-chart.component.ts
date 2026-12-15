@@ -215,6 +215,9 @@ export class TumAetUiLineChartComponent {
         });
     });
 
+    /** Points are buttons only on an interactive chart that draws them; without points, or with reference lines alone, the chart stays an image. */
+    protected readonly hasPointButtons = computed(() => this.interactive() && this.lines().some((line) => line.points.length > 0));
+
     protected readonly gridLines = computed<ChartGridLine[]>(() =>
         (this.config().yAxis?.display ?? true) ? gridLineViews(this.plot(), this.valueScale(), this.valueTickLabels(), false) : [],
     );

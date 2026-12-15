@@ -70,7 +70,7 @@ export class TumAetUiTooltipDirective implements OnDestroy {
      * empty list or `undefined` shows no tooltip, so a binding can turn it off.
      */
     readonly content = input.required<string | readonly string[] | TemplateRef<unknown> | undefined>({ alias: 'tumAetUiTooltip' });
-    /** Preferred side of the host. The bubble flips to the opposite side when this one has no room. */
+    /** Preferred side of the host. Without room there, the bubble moves to the opposite side, or stays and is pushed into view when neither side has room. */
     readonly placement = input<TumAetUiOverlayPlacement>('top', { alias: 'tumAetUiTooltipPlacement' });
     /**
      * Whether the tooltip adds itself to the host's `aria-describedby` while open. Turn this off on a host that is

@@ -51,7 +51,7 @@ export class TumAetUiPopoverComponent implements OnDestroy {
     private readonly document = inject(DOCUMENT);
     private readonly interactivityChecker = inject(InteractivityChecker);
 
-    /** Preferred side of the trigger. The panel flips to the opposite side when this one has no room. */
+    /** Preferred side of the trigger. Without room there, the panel moves to the opposite side, or stays and is pushed into view when neither side has room. */
     readonly placement = input<TumAetUiOverlayPlacement>('bottom');
     /** Lines a popover above or below its trigger up with the trigger's centre, start edge or end edge. */
     readonly alignment = input<TumAetUiOverlayAlignment>('center');

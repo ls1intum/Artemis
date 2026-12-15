@@ -9,9 +9,10 @@ export interface TumAetUiRadioButtonSelectEvent {
 const UNSET = Symbol('tumaet-ui-radio-unset');
 
 /**
- * Native radio control with TUM AET UI styling and Angular forms integration. Render one per option with a shared `name` and bind each to
- * the same `ngModel` or form control: an option is checked while the control's value equals its `value`. It renders no label: point a
- * `<label for>` at `inputId`, or set `ariaLabel`.
+ * Native radio control with TUM AET UI styling and Angular forms integration. Render one per option with a shared `name` and bind each
+ * with `[(ngModel)]` to the same property: an option is checked while the property equals its `value`. Do not share one `FormControl`
+ * between the options, because the other options are not told when one is selected. It renders no label: point a `<label for>` at
+ * `inputId`, or set `ariaLabel`.
  */
 @Component({
     selector: 'tumaet-ui-radio-button',
