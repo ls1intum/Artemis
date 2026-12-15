@@ -156,6 +156,7 @@
                             tumAetUiTextarea
                             id="metis-answer"
                             rows="3"
+                            [attr.maxlength]="maxAnswerLength"
                             data-testid="metis-answer-field"
                             [attr.aria-label]="'artemisApp.metis.student.answerLabel' | artemisTranslate"
                             [placeholder]="(entry.mainNumber ? 'artemisApp.metis.student.placeholder' : 'artemisApp.metis.student.placeholderFollowUp') | artemisTranslate"

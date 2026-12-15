@@ -59,6 +59,9 @@ interface ThreadEntry {
 /** The skip reasons the student can resolve by choosing an AI option: no decision yet, or on-premise AI where Metis uses a cloud model. */
 const CONSENT_REASONS: readonly string[] = ['NO_AI_CONSENT', 'CLOUD_AI_REQUIRED'];
 
+/** The longest answer the server can store. The answer box takes no more: the server would cut off the rest, and refuse a text that is far longer. */
+const MAX_ANSWER_LENGTH = 5000;
+
 /** Added to a reload at a window boundary, so it lands after the boundary the server compares against. */
 const BOUNDARY_SLACK_MS = 1000;
 /** No reload waits longer than this; a boundary further ahead is approached hour by hour. */
@@ -165,6 +168,7 @@ export class ComprehensionCheckPanelComponent implements OnInit, OnDestroy {
     private readonly panelBody = viewChild<ElementRef<HTMLElement>>('panelBody');
     private readonly answerFieldElement = viewChild<ElementRef<HTMLTextAreaElement>>('answerField');
 
+    protected readonly maxAnswerLength = MAX_ANSWER_LENGTH;
     protected readonly faCircleInfo = faCircleInfo;
 
     /** The student's check as the server last reported it; undefined until loaded. */

@@ -1000,6 +1000,32 @@ class MetisStudentCheckIntegrationTest extends AbstractProgrammingIntegrationInd
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldCutTheAnswerBeforeItRemovesTheControlCharacters() throws Exception {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            stubRating(MetisLlmTestResponses.ratingJson(3, "Long.", "", 0));
+            int maxAnswerCharacters = metisProperties.conversation().maxAnswerCharacters();
+
+            // The control character counts towards the maximum, so only what is kept of the answer is searched for such characters
+            answer(check.first(), "\u0007" + "x".repeat(maxAnswerCharacters) + "\u0007");
+
+            assertThat(reload(check.first()).getAnswerText()).isEqualTo("x".repeat(maxAnswerCharacters - 1));
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void shouldRefuseOnlyAnAnswerFarLongerThanTheClientSends() throws Exception {
+            InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
+            stubRating(MetisLlmTestResponses.ratingJson(3, "Long.", "", 0));
+
+            request.postAndExpectError(answerPath(check.first().getId()), new MetisAnswerRequestDTO("x".repeat(20_001)), HttpStatus.BAD_REQUEST, "validation");
+            assertThat(reload(check.first()).getAnsweredAt()).isNull();
+
+            answer(check.first(), "x".repeat(20_000));
+            assertThat(reload(check.first()).getAnswerText()).hasSize(metisProperties.conversation().maxAnswerCharacters());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
         void shouldStoreAnAnswerWithoutTheControlCharactersThatADatabaseCannotStore() throws Exception {
             InProgress check = inProgress(WINDOW_START, WINDOW_END, 3);
             stubRating(MetisLlmTestResponses.ratingJson(4, "Correct.", "", 0));

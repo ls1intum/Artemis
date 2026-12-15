@@ -100,7 +100,7 @@ public record MetisProperties(@DefaultValue("false") boolean enabled, @DefaultVa
      * The conversation with the student.
      *
      * @param answerGraceSeconds  the grace after the question deadline and after the window end
-     * @param maxAnswerCharacters the length longer answers are cut to (they are never rejected); at most the size of the column that stores an answer
+     * @param maxAnswerCharacters the length longer answers are cut to; at most the size of the column that stores an answer
      */
     public record Conversation(@DefaultValue("15") @PositiveOrZero int answerGraceSeconds,
             @DefaultValue("5000") @Positive @Max(MetisQuestion.MAX_ANSWER_TEXT_LENGTH) int maxAnswerCharacters) {

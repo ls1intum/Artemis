@@ -10420,7 +10420,7 @@ components:
     MetisAnswerRequest:
       type: object
       properties:
-        answerText: {type: string}
+        answerText: {type: string, maxLength: 20000, minLength: 0}
     MetisGenerateResult:
       type: object
       properties:

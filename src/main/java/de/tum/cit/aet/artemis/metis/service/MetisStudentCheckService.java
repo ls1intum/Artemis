@@ -233,10 +233,10 @@ public class MetisStudentCheckService {
      * rating is at or below the threshold and the cap and the window allow one, else the next main question when the window leaves time for it, else the
      * completion of the check when no main question is left.
      * <p>
-     * The answer is stored without control characters other than line breaks and tabs, as PostgreSQL cannot store U+0000, and cut to the configured maximum,
-     * never rejected for its length. An answer that arrives more than the grace after the question's deadline is
-     * stored empty at the deadline and rated 1 without the LLM. A repeated submission of an answered question changes nothing. When the rating fails, the
-     * answer stays unrated for the rating backfill and the conversation moves on without a follow-up.
+     * The answer is cut to the configured maximum, never rejected for its length here, and stored without control characters other than line breaks and tabs, as
+     * PostgreSQL cannot store U+0000. An answer that arrives more than the grace after the question's deadline is stored empty at the deadline and rated 1
+     * without the LLM. A repeated submission of an answered question changes nothing. When the rating fails, the answer stays unrated for the rating backfill
+     * and the conversation moves on without a follow-up.
      *
      * @param exerciseId the exercise
      * @param questionId the question that is answered, which must belong to the user's own check
@@ -250,7 +250,8 @@ public class MetisStudentCheckService {
      */
     public MetisStudentCheckDTO submitAnswer(long exerciseId, long questionId, @Nullable String answerText) {
         ZonedDateTime now = TimeUtil.now();
-        String text = MetisPromptTemplateService.truncate(MetisPromptTemplateService.withoutControlCharacters(answerText), properties.conversation().maxAnswerCharacters());
+        // Cut first, so that the characters are searched in what is kept; removing some of them only makes the text shorter
+        String text = MetisPromptTemplateService.withoutControlCharacters(MetisPromptTemplateService.truncate(answerText, properties.conversation().maxAnswerCharacters()));
         OwnCheck own = findOwnCheckElseThrow(exerciseId);
         MetisCheck check = own.check();
         if (check.getStatus() == MetisCheckStatus.COMPLETED) {

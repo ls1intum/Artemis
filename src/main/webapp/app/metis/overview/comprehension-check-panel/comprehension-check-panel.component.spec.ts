@@ -381,6 +381,10 @@ describe('ComprehensionCheckPanelComponent', () => {
             createPanel(studentCheck({ status: MetisCheckStatus.IN_PROGRESS, currentQuestion: firstQuestion }));
         });
 
+        it('should let the student type no more than the server can store', () => {
+            expect(answerField().maxLength).toBe(5000);
+        });
+
         it('should give a panel created anew while the question is open the draft that the panel before it kept', () => {
             typeAnswer('The inner loop stops once');
 

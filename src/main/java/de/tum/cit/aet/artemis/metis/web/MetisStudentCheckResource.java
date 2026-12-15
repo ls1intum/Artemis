@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.metis.web;
 
+import jakarta.validation.Valid;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -98,12 +100,13 @@ public class MetisStudentCheckResource {
      * @param exerciseId the exercise
      * @param questionId the question of the user's own check
      * @param answer     the answer; its text may be empty, since the client sends its draft when the timer expires
-     * @return 200 with the check after the answer; 403 without consent to the AI processing; 404 if the question is not part of the user's check; 409 if the
-     *         check is not enabled, does not exist or is not in progress, the question has not been shown, or the user's window closed more than the grace ago
+     * @return 200 with the check after the answer; 400 if the text is longer than 20000 characters; 403 without consent to the AI processing; 404 if the question
+     *         is not part of the user's check; 409 if the check is not enabled, does not exist or is not in progress, the question has not been shown, or the
+     *         user's window closed more than the grace ago
      */
     @PostMapping("exercises/{exerciseId}/check/questions/{questionId}/answer")
     @EnforceAtLeastStudentInExercise
-    public ResponseEntity<MetisStudentCheckDTO> submitAnswer(@PathVariable long exerciseId, @PathVariable long questionId, @RequestBody MetisAnswerRequestDTO answer) {
+    public ResponseEntity<MetisStudentCheckDTO> submitAnswer(@PathVariable long exerciseId, @PathVariable long questionId, @Valid @RequestBody MetisAnswerRequestDTO answer) {
         log.debug("REST request to answer the question {} of the own Metis check of exercise {}", questionId, exerciseId);
         return ResponseEntity.ok(studentCheckService.submitAnswer(exerciseId, questionId, answer.answerText()));
     }
