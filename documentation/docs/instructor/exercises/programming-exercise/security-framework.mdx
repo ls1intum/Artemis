@@ -411,8 +411,8 @@ Each round then:
    their results.
 
 It ends when the latest solution build shows no access that Ares 2 blocked, when a suggestion allows nothing that the
-policies do not allow already, or once it saved as many changes as you chose; it then checks the saved policies with
-one more suggestion, which it does not save. It also ends if a suggestion fails, if a save is refused, if the builds
+policies do not allow already, or once it saved as many changes as you chose. If the solution build of the last saved
+change still has a blocked access, it checks the saved policies with one more suggestion, which it does not save. It also ends if a suggestion fails, if a save is refused, if the builds
 of a saved change have not finished within 30 minutes, or if the tests repository changes in a way it did not make.
 
 <Callout variant={CalloutVariant.warning}>

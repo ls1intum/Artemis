@@ -210,6 +210,24 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void endsWithoutAnotherSuggestionOnceTheSolutionBuildOfTheSavedCommitBlocksNothing() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 2, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
+        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FINISHED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> {
+            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
+            assertThat(round.buildsFinishedAt()).isNotNull();
+        });
+        // The builds answer what a further suggestion would ask the language model.
+        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
+    }
+
+    @Test
     void stopsAtTheRoundLimitAfterCheckingTheLastSavedChange() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 3, change()));
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn("c".repeat(40));

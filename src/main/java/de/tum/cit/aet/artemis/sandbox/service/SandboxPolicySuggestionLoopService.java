@@ -314,8 +314,9 @@ public class SandboxPolicySuggestionLoopService {
     }
 
     /**
-     * The rounds: each one suggests, and if the suggestion changes the policies, saves the change and waits for the builds it started. After the last allowed
-     * save, one more suggestion tells whether the saved policies are enough.
+     * The rounds: each one suggests, and if the suggestion changes the policies, saves the change and waits for the builds it started. If the solution build
+     * of the saved commit still has a blocked access, the next round follows; after the last allowed save, one more suggestion tells whether the saved
+     * policies are enough.
      *
      * @return how the application ended
      */
@@ -380,6 +381,10 @@ public class SandboxPolicySuggestionLoopService {
             run.finished.add(run.current);
             run.current = null;
             run.savedCommit = commit.get();
+            // The builds of the saved commit already tell whether its policies are enough; only an access they still block is worth asking the model about.
+            if (inputService.solutionBlocksNothingAt(run.exercise, run.savedCommit)) {
+                return new Ending(PolicySuggestionLoopState.FINISHED, PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS, null);
+            }
         }
     }
 
