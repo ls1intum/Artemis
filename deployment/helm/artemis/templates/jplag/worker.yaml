@@ -1,3 +1,4 @@
+{{- if include "artemis.redisEnabled" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,8 +17,7 @@ spec:
         {{- include "artemis.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: jplag
       annotations:
-        checksum/secret: {{ include (print $.Template.BasePath "/jplag/secret.yaml") . | sha256sum }}
-        checksum/config: {{ include (print $.Template.BasePath "/configmap-artemis.yaml") . | sha256sum }}
+        checksum/secret: {{ .Values.redis.password | sha256sum }}
         {{- with .Values.image.rolloutId }}
         artemis/rollout-id: {{ . | quote }}
         {{- end }}
@@ -39,20 +39,18 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           env:
-            - name: JPLAG_BROKER_URL
+            # The same Valkey store as the cores. The worker opens no port of its own.
+            - name: JPLAG_REDIS_URL
+              value: "redis://{{ include "artemis.redisName" . }}:6379"
+            - name: JPLAG_REDIS_PASSWORD
               valueFrom:
-                configMapKeyRef: {name: {{ include "artemis.configName" . }}, key: JPLAG_BROKER_URL}
+                secretKeyRef: {name: {{ include "artemis.secretName" . }}, key: SPRING_DATA_REDIS_PASSWORD}
             - name: JPLAG_TIMEOUT_SECONDS
               value: {{ .Values.jplag.timeoutSeconds | quote }}
-            - name: JPLAG_BROKER_USERNAME
-              valueFrom:
-                secretKeyRef: {name: {{ include "artemis.fullname" . }}-jplag, key: username}
-            - name: JPLAG_BROKER_PASSWORD
-              valueFrom:
-                secretKeyRef: {name: {{ include "artemis.fullname" . }}-jplag, key: password}
           resources: {{ toYaml .Values.jplag.resources | nindent 12 }}
           volumeMounts:
             - {name: work, mountPath: /work}
       volumes:
         - name: work
           emptyDir: {sizeLimit: {{ .Values.jplag.workSize | quote }}}
+{{- end }}

@@ -30,9 +30,12 @@ logging:
 
 artemis:
     jplag:
-        broker-url: ${JPLAG_BROKER_URL:tcp://localhost:61616}
-        username: ${JPLAG_BROKER_USERNAME:${spring.websocket.broker.username:guest}}
-        password: ${JPLAG_BROKER_PASSWORD:${spring.websocket.broker.password:guest}}
+        # Empty selects by the distributed data provider: Local runs the installed engine on this host, Redis sends jobs to JPlag workers.
+        # Set "embedded" to run the installed engine on a core node that uses Redis.
+        mode: ${JPLAG_MODE:}
+        # The unpacked artemis-jplag.zip of the same release. Only read in embedded mode.
+        engine-path: ${JPLAG_ENGINE_PATH:artemis-jplag}
+        engine-max-heap: ${JPLAG_ENGINE_MAX_HEAP:2g}
         timeout: ${JPLAG_TIMEOUT_SECONDS:3600}s
     cache:
         time-to-live-seconds: 3600

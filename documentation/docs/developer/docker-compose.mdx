@@ -2,7 +2,7 @@
 id: docker-compose
 title: Docker Compose Setup
 sidebar_label: Docker Compose
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-12
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -10,7 +10,7 @@ import {CalloutVariant} from "../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../src/components/Image/Image";
 import dockerStructure from './assets/artemis-docker-file-structure.drawio.png';
 
-For an IDE-based server, start the JPlag worker and broker before running text or programming plagiarism checks. See [Deploying the JPlag Worker](/admin/production-setup/jplag-worker#docker-compose).
+A server started with `./gradlew bootRun` builds the JPlag engine for plagiarism checks itself. For an IDE run configuration, build it once with `./gradlew -p services/jplag :worker:installDist`. See [Running JPlag for Plagiarism Checks](/admin/production-setup/jplag-worker).
 
 ## Getting Started with Docker Compose
 

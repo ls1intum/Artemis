@@ -5,9 +5,6 @@
 # It is designed to take in a lot of environment variables to take in all the configuration of the test server.
 # ----------------------------------------------------------------------------------------------------------------------
 
-include:
-    - jplag.yml
-
 services:
     artemis-app:
         extends:
@@ -56,6 +53,18 @@ services:
         extends:
             file: ./test-server-redis.yml
             service: redis
+
+    # The core and its build agent share Valkey, so plagiarism checks run in a worker on the same store.
+    artemis-app-jplag:
+        extends:
+            file: ./jplag.yml
+            service: artemis-app-jplag
+        depends_on:
+            redis:
+                condition: service_healthy
+        environment:
+            JPLAG_REDIS_USERNAME: artemis
+            JPLAG_REDIS_PASSWORD: ${REDIS_PASSWORD:-artemis}
 
     nginx:
         extends:
