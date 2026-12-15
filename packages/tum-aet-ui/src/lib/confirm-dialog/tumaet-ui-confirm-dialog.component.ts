@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { TumAetUiDialogComponent } from '../dialog/tumaet-ui-dialog.component';
 import { TumAetUiButtonComponent } from '../button/tumaet-ui-button.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -10,7 +11,7 @@ let nextConfirmDialogId = 0;
 @Component({
     selector: 'tumaet-ui-confirm-dialog',
     templateUrl: './tumaet-ui-confirm-dialog.component.html',
-    imports: [TumAetUiDialogComponent, TumAetUiButtonComponent, FaIconComponent],
+    imports: [NgTemplateOutlet, TumAetUiDialogComponent, TumAetUiButtonComponent, FaIconComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TumAetUiConfirmDialogComponent {
