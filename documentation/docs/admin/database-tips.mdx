@@ -2,7 +2,7 @@
 id: database-tips
 title: Useful Database Commands
 sidebar_label: Database Tips
-last_reviewed: 2026-11-14
+last_reviewed: 2026-12-07
 ---
 
 import Callout from '../../src/components/Callout/Callout';
@@ -60,6 +60,40 @@ spring:
 </Callout>
 
 2. Stop Artemis.
+
+<Callout variant={CalloutVariant.warning}>
+
+This applies only if the Artemis version that you start in steps 1 and 5 is 10.10 or later. These versions allow a participation of a quiz at most one open quiz submission, which is one that is not submitted yet. PostgreSQL enforces this with a unique index, and the import in step 8 creates it. MySQL does not enforce it, so a student who opened a quiz twice in the same moment can have left a duplicate. If any duplicate is left, creating the index fails in step 8 and `psql` goes on without it. Remove the duplicates now, before the dump of step 3. With an older version the PostgreSQL schema of step 5 has no such index and there is nothing to do here, because the first start of version 10.10 or later on PostgreSQL resolves the duplicates itself. The statements change data, so first create a separate backup of the MySQL database, for example with `mysqldump --databases Artemis > Artemis.before-cleanup.sql`, and keep it until the migration is complete. The dump of step 3 then holds the cleaned data and is the input of the conversion. The first statement deletes empty duplicates. The second marks the ones that hold answers, a result or a version as submitted, so that their data is kept:
+
+```sql
+DELETE FROM submission
+WHERE id IN (
+    SELECT ranked.id
+    FROM (
+        SELECT s.id, ROW_NUMBER() OVER (PARTITION BY s.participation_id ORDER BY s.id) AS row_rank
+        FROM submission s
+        WHERE s.discriminator = 'Q' AND (s.submitted IS NULL OR s.submitted = FALSE) AND s.participation_id IS NOT NULL
+    ) ranked
+    WHERE ranked.row_rank > 1
+      AND NOT EXISTS (SELECT 1 FROM submitted_answer a WHERE a.submission_id = ranked.id)
+      AND NOT EXISTS (SELECT 1 FROM result r WHERE r.submission_id = ranked.id)
+      AND NOT EXISTS (SELECT 1 FROM submission_version v WHERE v.submission_id = ranked.id)
+);
+
+UPDATE submission
+SET submitted = TRUE
+WHERE id IN (
+    SELECT ranked.id
+    FROM (
+        SELECT s.id, ROW_NUMBER() OVER (PARTITION BY s.participation_id ORDER BY s.id) AS row_rank
+        FROM submission s
+        WHERE s.discriminator = 'Q' AND (s.submitted IS NULL OR s.submitted = FALSE) AND s.participation_id IS NOT NULL
+    ) ranked
+    WHERE ranked.row_rank > 1
+);
+```
+
+</Callout>
 
 3. Create a database backup using `mysqldump --databases Artemis > Artemis.sql`.
    This dump is called `Artemis.sql` in the following steps.

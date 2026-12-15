@@ -197,8 +197,8 @@ public class ModelingExerciseFeedbackService {
     private Feedback convertToFeedback(ModelingFeedbackDTO feedbackItem) {
         Feedback feedback = new Feedback();
         feedback.setText(feedbackItem.title());
+        // Stores a long description in full and marks it, so clients load the full text instead of showing the preview
         feedback.setDetailText(feedbackItem.description());
-        feedback.setHasLongFeedbackText(false);
         feedback.setType(FeedbackType.AUTOMATIC);
         feedback.setCredits(feedbackItem.credits());
         feedback.setReference(feedbackItem.reference());

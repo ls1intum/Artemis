@@ -19,7 +19,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import inet.ipaddr.IPAddressString;
@@ -31,9 +30,6 @@ class LimitRequestsPerMinuteAspectTest {
     private RateLimitService rateLimitService;
 
     @Mock
-    private RateLimitConfigurationService configurationService;
-
-    @Mock
     private JoinPoint joinPoint;
 
     @Mock
@@ -43,7 +39,7 @@ class LimitRequestsPerMinuteAspectTest {
 
     @BeforeEach
     void setUp() {
-        aspect = new LimitRequestsPerMinuteAspect(rateLimitService, configurationService);
+        aspect = new LimitRequestsPerMinuteAspect(rateLimitService);
     }
 
     @Test
@@ -107,28 +103,7 @@ class LimitRequestsPerMinuteAspectTest {
             SecurityContextHolder.clearContext();
         }
 
-        verify(rateLimitService).enforceBudget("user:student1", RateLimitType.APOLLON_CONVERSION);
-        verify(rateLimitService, never()).enforcePerMinute(any(), any());
-    }
-
-    @Test
-    void testAspect_PerUserLimit_IsNotEnforcedForAnExemptAddress() throws Throwable {
-        Method method = TestService.class.getMethod("methodWithPerUserRateLimit");
-        when(joinPoint.getSignature()).thenReturn(methodSignature);
-        when(methodSignature.getMethod()).thenReturn(method);
-        var exemptAddress = new IPAddressString("192.168.1.1").toAddress();
-        when(rateLimitService.resolveClientId()).thenReturn(exemptAddress);
-        when(configurationService.isExempt(exemptAddress)).thenReturn(true);
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("student1", "pw", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
-
-        try {
-            aspect.checkRateLimit(joinPoint);
-        }
-        finally {
-            SecurityContextHolder.clearContext();
-        }
-
-        verify(rateLimitService, never()).enforceBudget(any(), any());
+        verify(rateLimitService).enforceBudgetOfUser("Student1", RateLimitType.APOLLON_CONVERSION);
         verify(rateLimitService, never()).enforcePerMinute(any(), any());
     }
 
