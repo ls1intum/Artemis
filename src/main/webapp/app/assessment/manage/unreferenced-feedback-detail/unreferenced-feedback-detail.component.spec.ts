@@ -76,6 +76,15 @@ describe('Unreferenced Feedback Detail Component', () => {
         expect(getLongFeedbackTextSpy).toHaveBeenCalledOnce();
     });
 
+    it('does not apply an armed grading instruction to feature bonus feedback', () => {
+        fixture.componentRef.setInput('feedback', { featureBonusPoints: 5, credits: 0 } as Feedback);
+        const applyInstruction = vi.spyOn(sgiService, 'applyArmedInstructionToFeedback');
+
+        comp.applyArmedInstruction();
+
+        expect(applyInstruction).not.toHaveBeenCalled();
+    });
+
     it('should update feedback with SGI and emit to parent', () => {
         const instruction: GradingInstruction = { id: 1, credits: 2, feedback: 'test', gradingScale: 'good', instructionDescription: 'description of instruction', usageCount: 0 };
         const feedback = {
