@@ -21,7 +21,7 @@ set -Eeuo pipefail
 #                       Playwright browsers of this machine, which is faster but renders text slightly differently.
 #                       NOTE: in `container` mode the client listens on all network interfaces during the run; `host` does not.
 #   --threshold <share> Share of changed pixels that counts as a difference, default 0.01.
-#   --skip-install      Do not run pnpm install and the build of the UI kit (use when the dependencies are current).
+#   --skip-install      Do not run pnpm install (use when the dependencies are current).
 #   --keep              Leave the database, server and client running (stop them with --stop).
 #   --stop              Stop what a previous run with --keep left, then exit.
 #   --help              Show this text.

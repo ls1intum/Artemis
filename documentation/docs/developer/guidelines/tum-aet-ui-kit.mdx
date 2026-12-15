@@ -167,8 +167,8 @@ contains it is installed.
 
 Artemis declares `@tumaet/ui-angular` in the `dependencies` of `package.json` with one exact, stable version, such as
 `0.4.0`. `config/eslint/rules/tum-aet-ui-dependency.spec.mjs`, part of `pnpm run test:rules`, rejects a range, a
-prerelease, and a `workspace:`, `file:` or `link:` specifier, and fails when the kit source is added back to this
-repository. The build, the type check and the tests resolve the package from `node_modules` through its `exports`;
+prerelease, and a `workspace:`, `file:` or `link:` specifier, and fails when files under `packages/tum-aet-ui` are
+tracked again or the installed version differs from the declared one. The build, the type check and the tests resolve the package from `node_modules` through its `exports`;
 there are no path mappings or aliases for it.
 
 ### Theme contract
@@ -222,6 +222,10 @@ A new version of the kit can change what every page renders, and no file of Arte
 Update it on its own:
 
 - Run `pnpm add @tumaet/ui-angular@<version> --save-exact` and commit `package.json` together with `pnpm-lock.yaml`.
+- pnpm installs a version only once it is older than its minimum release age of one day. A version adopted right
+  after its release needs an entry `'@tumaet/ui-angular@<version>'` under `minimumReleaseAgeExclude` in
+  `pnpm-workspace.yaml`; pnpm adds it when it installs such a version. Commit it with the update, and remove it in a
+  later change once the version is old enough.
 - A change of `package.json` or `pnpm-lock.yaml` runs the complete client test suite and the complete E2E suite;
   the test selection never narrows it.
 - The kit depends on exact versions of dayjs, lodash-es and the FontAwesome icons, and has Angular, Angular CDK,
@@ -239,7 +243,9 @@ Update it on its own:
 To try a change of the kit in Artemis before it is released, install a build of it locally, and do not commit that
 dependency:
 
-- A prerelease from the `next` dist-tag of npm: `pnpm add @tumaet/ui-angular@next --save-exact`.
+- A prerelease from the `next` dist-tag of npm: `pnpm add @tumaet/ui-angular@next --save-exact`. A prerelease
+  younger than one day needs the `minimumReleaseAgeExclude` entry described in
+  [Updating the version](#updating-the-version).
 - A tarball packed in a checkout of the kit repository (see its contribution guide):
   `pnpm add file:/absolute/path/to/tumaet-ui-angular-<version>.tgz`.
 

@@ -124,6 +124,8 @@ describe('TUM AET UI dependency', () => {
         const workspace = parse(readFileSync(resolve(repoRoot, 'pnpm-workspace.yaml'), 'utf8'));
         const kitManifest = JSON.parse(readFileSync(resolve(repoRoot, 'node_modules', kitPackage, 'package.json'), 'utf8'));
 
+        // The rule tests and the linter read the installed kit; after a version change without `pnpm install` they would check the old one.
+        expect(kitManifest.version, `node_modules holds another ${kitPackage} version than package.json: run pnpm install`).toBe(manifest.dependencies[kitPackage]);
         expect(sharedDependencyProblems(kitManifest, manifest, workspace)).toEqual([]);
     });
 

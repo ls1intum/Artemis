@@ -12,8 +12,8 @@ on:
       - main
       - release/*
   release:
-    # `published` covers draft promotion. No `push: tags:` trigger — UI release publish
-    # would otherwise double-fire.
+    # `published` covers draft promotion. No `push: tags:` trigger: the tag of a published release
+    # would start a second run.
     types: [published]
   merge_group:
   workflow_dispatch:

@@ -14,7 +14,7 @@ const infrastructure =
 // a substitute for the dependency graph.
 const globalSource = /^(?:openapi\/|core\/(?:config|environments|util|global)\/|[^/]+$)/;
 // Match ci.yml's client_tests exclusions. Every other path is relevant by default: prebuild and
-// custom rule tests also consume global inputs such as .nvmrc, build.gradle and gradle/.
+// custom rule tests also consume global inputs such as .nvmrc and build.gradle.
 const nonClientPrefixes = ['documentation/', 'src/main/java/', 'src/test/java/', 'src/main/resources/', 'src/test/resources/'];
 const configs = ['vitest.config.ts', 'config/testing/vitest.monaco.config.ts'];
 const sonarCoverageRoot = 'build/test-results/vitest/sonar-coverage';
