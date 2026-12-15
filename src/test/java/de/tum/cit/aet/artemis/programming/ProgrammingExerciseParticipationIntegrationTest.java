@@ -250,7 +250,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(1));
         programmingExercise.setGradingInstructions("Rubric for assessors");
         programmingExerciseRepository.save(programmingExercise);
-        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, ZonedDateTime.now());
         long participationId = result.getSubmission().getParticipation().getId();
         List<String> paths = List.of("/student-participation-with-latest-result-and-feedbacks", "/student-participation-with-all-results",
                 "/latest-result-with-feedbacks?withSubmission=true");
