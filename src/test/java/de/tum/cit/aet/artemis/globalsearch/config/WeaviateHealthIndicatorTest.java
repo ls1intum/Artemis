@@ -97,9 +97,11 @@ class WeaviateHealthIndicatorTest {
 
     @Test
     void healthUp_withoutVersion_whenTheMetadataIsTooSlow() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         when(client.isReady()).thenReturn(true);
         when(client.meta()).thenAnswer(_ -> {
+            started.countDown();
             release.await(30, TimeUnit.SECONDS);
             return new InstanceMetadata("node1", "1.33.4", Map.of(), null);
         });
@@ -108,6 +110,8 @@ class WeaviateHealthIndicatorTest {
         Health health;
         try {
             health = indicator.health();
+            // The request to Weaviate is under way and not answered, so the version was given up on and not just never asked for
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
         }
         finally {
             release.countDown();
@@ -120,16 +124,21 @@ class WeaviateHealthIndicatorTest {
 
     @Test
     void healthUp_startsOnlyOneMetadataLookupWhileAnEarlierOneIsStillRunning() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         when(client.isReady()).thenReturn(true);
         when(client.meta()).thenAnswer(_ -> {
+            started.countDown();
             release.await(30, TimeUnit.SECONDS);
             return new InstanceMetadata("node1", "1.33.4", Map.of(), null);
         });
         var indicator = new WeaviateHealthIndicator(client, properties(), Duration.ofMillis(50), Duration.ofSeconds(5));
 
         try {
-            for (int i = 0; i < 3; i++) {
+            assertThat(indicator.health().getStatus()).isEqualTo(Status.UP);
+            // Wait until the lookup is really blocked in the client, so the later requests find it running however late its thread starts
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            for (int i = 0; i < 2; i++) {
                 assertThat(indicator.health().getStatus()).isEqualTo(Status.UP);
             }
             // The client cannot abort the request under way, so the next health requests wait for it instead of adding more
