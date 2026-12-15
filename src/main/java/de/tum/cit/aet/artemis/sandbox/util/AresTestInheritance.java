@@ -257,7 +257,7 @@ final class AresTestInheritance {
 
     /** @return the test methods of the type, grouped by their name, in the order of their first declaration */
     private static Map<String, List<AresTestCases.TestSignature>> testSignaturesByName(AresTestSources.TypeDeclaration type) {
-        return type.testSignatures().stream().collect(Collectors.groupingBy(AresTestCases.TestSignature::name, LinkedHashMap::new, Collectors.toList()));
+        return type.testSignatures().stream().collect(Collectors.groupingBy(AresTestCases.TestSignature::name, LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
     }
 
     /**
@@ -270,7 +270,8 @@ final class AresTestInheritance {
         List<AresTestCases.TestSignature> declared(AresTestSources.TypeDeclaration type, String text) {
             return byType
                     .computeIfAbsent(type.qualifiedName(),
-                            _ -> type.methodSignatures().stream().collect(Collectors.groupingBy(AresTestCases.TestSignature::text, HashMap::new, Collectors.toList())))
+                            _ -> type.methodSignatures().stream()
+                                    .collect(Collectors.groupingBy(AresTestCases.TestSignature::text, HashMap::new, Collectors.toCollection(ArrayList::new))))
                     .getOrDefault(text, List.of());
         }
     }
