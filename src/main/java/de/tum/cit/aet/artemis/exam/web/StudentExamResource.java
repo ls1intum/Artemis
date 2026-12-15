@@ -512,9 +512,15 @@ public class StudentExamResource {
         if (history.isEmpty()) {
             throw new EntityNotFoundException("StudentExam", studentExam.getId());
         }
-        var examLiveEvents = history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
-        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
         var deadline = history.getFirst().individualEndDate();
+        // The history carries the working time as of its own query. An attempt that it reports as running is not withheld, so that the answer and the deadline it
+        // returns agree when the working time was extended after the attempt was loaded.
+        Integer gracePeriod = studentExam.getExam().getGracePeriod();
+        boolean runningInHistory = deadline != null && !ZonedDateTime.now().isAfter(deadline.plusSeconds(gracePeriod == null ? 0 : gracePeriod));
+        // The events repeat content of the exam, such as changed problem statements, so they follow the conduction: none while the content is withheld.
+        var examLiveEvents = studentExam.isContentWithheldUntilSummary() && !runningInHistory ? List.<ExamLiveEventBaseDTO>of()
+                : history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
+        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
         if (deadline != null) {
             response.header("X-Artemis-Individual-End", deadline.toInstant().toString());
         }

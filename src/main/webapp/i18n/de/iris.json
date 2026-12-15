@@ -396,7 +396,13 @@
                 "close": "Schließen"
             },
             "logoAlt": "Iris-Logo",
-            "logoButtonLabel": "Iris"
+            "logoButtonLabel": "Iris",
+            "notification": {
+                "newMessage": "Neue Nachricht von Iris",
+                "quizQuestion": "Quizfrage",
+                "codeBlock": "Codeblock",
+                "table": "Tabelle"
+            }
         },
         "pyrisSearchAskRequest": {
             "limit": "Limit"
