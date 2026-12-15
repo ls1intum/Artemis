@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -36,7 +36,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { FileService } from 'app/foundation/service/file.service';
-import { EMPTY, Observable, catchError, filter, firstValueFrom, map, skip, startWith, switchMap } from 'rxjs';
+import { EMPTY, Observable, catchError, filter, firstValueFrom, map, skip, startWith, switchMap, take } from 'rxjs';
 import { AssessmentSubmissionPanelComponent } from 'app/assessment/manage/assessment-submission-panel/assessment-submission-panel.component';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
@@ -132,6 +132,7 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
 
     isOwnerOfParticipation = signal(false);
     isSaving = signal(false);
+    private readonly isSaving$ = toObservable(this.isSaving);
 
     // Converted Getters to Computed
     unreferencedFeedback = computed(() => {
@@ -169,13 +170,11 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
                     const sub = this.newResults(pId, viewingPurpose)
                         .pipe(
                             startWith(undefined),
+                            // A request answered during an upload could bring back the replaced file, so it waits for the upload or is repeated after it
                             switchMap(() =>
-                                this.fileUploadSubmissionService.getDataForFileUploadEditor(pId, viewingPurpose).pipe(
-                                    // Handled per request, so that a failed one does not end the updates
-                                    catchError((error: HttpErrorResponse) => {
-                                        onError(this.alertService, error);
-                                        return EMPTY;
-                                    }),
+                                this.isSaving$.pipe(
+                                    switchMap((isSaving) => (isSaving ? EMPTY : this.loadData(pId, viewingPurpose))),
+                                    take(1),
                                 ),
                             ),
                         )
@@ -187,6 +186,16 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
                 }
             }
         });
+    }
+
+    private loadData(participationId: number, viewingPurpose: EditorViewingPurpose): Observable<FileUploadSubmission> {
+        return this.fileUploadSubmissionService.getDataForFileUploadEditor(participationId, viewingPurpose).pipe(
+            // Handled per request, so that a failed one does not end the updates
+            catchError((error: HttpErrorResponse) => {
+                onError(this.alertService, error);
+                return EMPTY;
+            }),
+        );
     }
 
     /**

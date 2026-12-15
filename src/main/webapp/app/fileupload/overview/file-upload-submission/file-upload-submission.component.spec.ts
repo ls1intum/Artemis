@@ -7,7 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Params, provideRouter } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
@@ -423,6 +423,71 @@ describe('FileUploadSubmissionComponent', () => {
             load.mockReturnValue(of(createAssessedSubmission('Second', -3)));
             latestResult$.next({ id: 999 } as Result);
             expect(shownFeedback()).toEqual([['Second', -3]]);
+        });
+
+        let uploadResponse: Subject<HttpResponse<FileUploadSubmission>>;
+
+        /** Answers the first request after the effect that sent it, as the server does: an immediate answer would make the effect depend on the loaded data. */
+        const openPageWithUpload = async () => {
+            const firstResponse = new Subject<FileUploadSubmission>();
+            const load = vi.spyOn(fileUploadSubmissionService, 'getDataForFileUploadEditor').mockReturnValue(firstResponse);
+            uploadResponse = new Subject<HttpResponse<FileUploadSubmission>>();
+            vi.spyOn(fileUploadSubmissionService, 'update').mockReturnValue(uploadResponse);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            firstResponse.next(createSubmittedSubmission());
+            firstResponse.complete();
+            return load;
+        };
+
+        it.each(['before', 'during'])('should keep a replacement uploaded while a result that arrived %s the upload is loaded', async (arrival) => {
+            const load = await openPageWithUpload();
+
+            const staleResponse = new Subject<FileUploadSubmission>();
+            load.mockReturnValue(staleResponse);
+            if (arrival === 'before') {
+                latestResult$.next({ id: 999 } as Result);
+                expect(load).toHaveBeenCalledTimes(2);
+            }
+            component.submissionFile.set(createFile('replacement.pdf', 'application/pdf'));
+            const upload = component.submitExercise();
+            fixture.detectChanges();
+            expect(component.isSaving()).toBe(true);
+            if (arrival === 'during') {
+                latestResult$.next({ id: 999 } as Result);
+                expect(load).toHaveBeenCalledOnce();
+            }
+
+            const replacement = createSubmittedSubmission();
+            replacement.filePath = '/api/files/submissions/replacement.pdf';
+            uploadResponse.next(new HttpResponse({ body: replacement }));
+            uploadResponse.complete();
+            await upload;
+            staleResponse.next(createAssessedSubmission('Old file', -5));
+            expect(component.submittedFileName()).toBe('replacement.pdf');
+
+            const assessedReplacement = createAssessedSubmission('New file', -3);
+            assessedReplacement.filePath = replacement.filePath;
+            load.mockReturnValue(of(assessedReplacement));
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(component.submittedFileName()).toBe('replacement.pdf');
+            expect(shownFeedback()).toEqual([['New file', -3]]);
+        });
+
+        it('should not load again after an upload without a new result', async () => {
+            const load = await openPageWithUpload();
+
+            component.submissionFile.set(createFile('replacement.pdf', 'application/pdf'));
+            const upload = component.submitExercise();
+            fixture.detectChanges();
+            uploadResponse.next(new HttpResponse({ body: createSubmittedSubmission() }));
+            uploadResponse.complete();
+            await upload;
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(load).toHaveBeenCalledOnce();
         });
 
         it('should not follow the results of a submission viewed by staff', async () => {
