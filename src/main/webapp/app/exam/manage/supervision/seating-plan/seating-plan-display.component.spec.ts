@@ -256,11 +256,11 @@ describe('SeatingPlanDisplayComponent', () => {
         expect(query('seating-plan-pause').nativeElement.getAttribute('aria-pressed')).toBe('true');
     });
 
-    it('should render the empty state without a page counter or controls', () => {
+    it('should render the empty state without a page counter, controls or back link', () => {
         render({ entries: [] });
 
         expect(query('seating-plan-empty')).toBeTruthy();
-        expect(query('seating-plan-back')).toBeTruthy();
+        expect(query('seating-plan-back')).toBeNull();
         expect(query('seating-plan-page')).toBeNull();
         expect(query('seating-plan-controls')).toBeNull();
         expect(queryAll('seating-plan-column')).toHaveLength(0);

@@ -287,14 +287,14 @@ test.describe('Exam supervision projector views', { tag: '@slow' }, () => {
         });
     });
 
-    test('The plan shows the empty room and a broken link with a way back', async ({ page, login }) => {
+    test('The plan shows the empty room without a back link and a broken link with a way back', async ({ page, login }) => {
         await login(admin);
         await setExamSupervision(page, true);
         await login(instructor);
 
         await page.goto(`/course-management/${course.id}/exams/${exam.id}/supervision/seating-plan?roomId=${emptyRoomId}&identifier=NAME&seconds=60`);
         await expect(page.getByTestId('seating-plan-empty')).toBeVisible();
-        await expect(page.getByTestId('seating-plan-back')).toBeVisible();
+        await expect(page.getByTestId('seating-plan-back')).toHaveCount(0);
         await expect(page.getByTestId('seating-plan-page')).toHaveCount(0);
         await expect(page.getByTestId('seating-plan-controls')).toHaveCount(0);
 

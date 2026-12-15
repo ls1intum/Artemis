@@ -8,9 +8,6 @@
 } @else if (!hasPlan()) {
     <section class="seating-plan-state" data-testid="seating-plan-empty">
         <p class="seating-plan-state-message">{{ 'artemisApp.examSupervision.projector.emptyTitle' | artemisTranslate }}</p>
-        <a class="seating-plan-back" data-testid="seating-plan-back" routerLink="..">
-            {{ 'artemisApp.examSupervision.projector.back' | artemisTranslate }}
-        </a>
     </section>
 } @else {
     @if (offline()) {
