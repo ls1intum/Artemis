@@ -693,7 +693,8 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
     static Stream<Bound<MetisGroupWindow>> groupWindowsInAndOutOfOrder() {
         String order = "ck_metis_group_window_order";
-        return Stream.of(Bound.valid("a window that ends a millisecond after it starts", window -> setWindow(window, BASE, A_MILLISECOND_LATER), sqlWindow(BASE, A_MILLISECOND_LATER)),
+        return Stream.of(
+                Bound.valid("a window that ends a millisecond after it starts", window -> setWindow(window, BASE, A_MILLISECOND_LATER), sqlWindow(BASE, A_MILLISECOND_LATER)),
                 Bound.refused("a window that ends when it starts", window -> setWindow(window, BASE, BASE), sqlWindow(BASE, BASE), "windowOrdered", order),
                 Bound.refused("a window that ends before it starts", window -> setWindow(window, A_MILLISECOND_LATER, BASE), sqlWindow(A_MILLISECOND_LATER, BASE), "windowOrdered",
                         order));
