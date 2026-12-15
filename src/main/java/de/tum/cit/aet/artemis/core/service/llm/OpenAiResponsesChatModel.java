@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.core.service.llm;
 
 import java.io.StringWriter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.springframework.ai.chat.observation.ChatModelObservationDocumentation
 import org.springframework.ai.chat.observation.DefaultChatModelObservationConvention;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.content.Media;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.util.StringUtils;
 
@@ -163,12 +165,7 @@ public final class OpenAiResponsesChatModel implements ChatModel {
         for (Message message : messages) {
             switch (message) {
                 case SystemMessage system -> items.add(new MessageInput("system", system.getText()));
-                case UserMessage user -> {
-                    if (!user.getMedia().isEmpty()) {
-                        throw unsupported("user media");
-                    }
-                    items.add(new MessageInput("user", user.getText()));
-                }
+                case UserMessage user -> items.add(user.getMedia().isEmpty() ? new MessageInput("user", user.getText()) : new ContentInput("user", content(user)));
                 case AssistantMessage assistant -> addAssistant(items, assistant);
                 case ToolResponseMessage tool ->
                     tool.getResponses().forEach(result -> items.add(new ToolOutput("function_call_output", result.id(), Objects.requireNonNullElse(result.responseData(), ""))));
@@ -176,6 +173,29 @@ public final class OpenAiResponsesChatModel implements ChatModel {
             }
         }
         return items;
+    }
+
+    /**
+     * The content parts of a user message with media: its text first, then every image, as a data URL when given as bytes or as the web or
+     * data URL it was given as. Other media are refused before dispatch.
+     */
+    private static List<ContentPart> content(UserMessage user) {
+        List<ContentPart> parts = new ArrayList<>();
+        if (StringUtils.hasText(user.getText())) {
+            parts.add(new InputText("input_text", user.getText()));
+        }
+        for (Media media : user.getMedia()) {
+            if (!"image".equals(media.getMimeType().getType())) {
+                throw unsupported("user media of type " + media.getMimeType());
+            }
+            String url = switch (media.getData()) {
+                case byte[] bytes -> "data:" + media.getMimeType() + ";base64," + Base64.getEncoder().encodeToString(bytes);
+                case String text when text.startsWith("data:") || text.startsWith("https://") || text.startsWith("http://") -> text;
+                default -> throw unsupported("user media data");
+            };
+            parts.add(new InputImage("input_image", url));
+        }
+        return parts;
     }
 
     private void addAssistant(List<InputItem> items, AssistantMessage assistant) {
@@ -304,6 +324,23 @@ public final class OpenAiResponsesChatModel implements ChatModel {
         MessageInput(String role, String content) {
             this(MESSAGE, role, Objects.requireNonNullElse(content, ""));
         }
+    }
+
+    /** A user message with images: its text and every image as content parts. */
+    private record ContentInput(String type, String role, List<ContentPart> content) implements InputItem {
+
+        ContentInput(String role, List<ContentPart> content) {
+            this(MESSAGE, role, content);
+        }
+    }
+
+    private interface ContentPart {
+    }
+
+    private record InputText(String type, String text) implements ContentPart {
+    }
+
+    private record InputImage(String type, @JsonProperty("image_url") String imageUrl) implements ContentPart {
     }
 
     private record ToolOutput(String type, @JsonProperty("call_id") String callId, String output) implements InputItem {

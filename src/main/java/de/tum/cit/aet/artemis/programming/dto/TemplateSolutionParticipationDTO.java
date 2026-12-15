@@ -77,6 +77,15 @@ public record TemplateSolutionParticipationDTO(Long id, String type, String repo
         return new TemplateSolutionParticipationDTO(null, type, repositoryUri, buildPlanId, initializationState, null);
     }
 
+    /**
+     * The participation for a user who does not teach the course.
+     *
+     * @return a copy without the repository, the build plan and the submissions
+     */
+    public TemplateSolutionParticipationDTO withoutRepository() {
+        return new TemplateSolutionParticipationDTO(id, type, null, null, initializationState, null);
+    }
+
     private static TemplateSolutionParticipationDTO of(AbstractBaseProgrammingExerciseParticipation participation, String type) {
         if (participation == null || !Hibernate.isInitialized(participation)) {
             return null;

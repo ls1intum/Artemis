@@ -1,5 +1,11 @@
 {
     "error": {
+        "titleInvalid": "The title is invalid. Use only letters, digits, spaces, hyphens and underscores.",
+        "titlePatternInvalid": "The title contains characters that are not allowed.",
+        "titleLengthInvalid": "The title is not set or is too short.",
+        "checkoutDirectoriesInvalid": "The checkout directory of a repository contains characters that are not allowed.",
+        "lifetimeTooLong": "The token is valid for longer than allowed. Choose a shorter lifetime.",
+        "tooManyTokens": "You reached the maximum number of tokens. Revoke a token you no longer use first.",
         "invalidKeyFormat": "Failed to save SSH key. Make sure the key is in a valid and supported format.",
         "keyNotAccepted": "Failed to save SSH key. The provided key cannot be added. Check that you have not added it before, or use a different key.",
         "keyLabelTooLong": "Failed to save SSH key. The key label is limited to 50 characters.",
@@ -315,10 +321,6 @@
             "isNull": "No competency link was provided.",
             "competencyMissing": "The competency link must reference a competency.",
             "courseMissing": "The competency referenced by this link is not associated with a course."
-        },
-        "Exercise": {
-            "titleLengthInvalid": "The title is not set or is too short.",
-            "titlePatternInvalid": "The title is invalid."
         },
         "ModelingExercise": {
             "isNull": "No modeling exercise was provided.",

@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -36,6 +35,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolFigureDescriptionRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -43,7 +43,8 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 /**
  * Plans a course's quiz question pool: one cell per combination of competency, lecture unit linked to it, language, question type and
  * difficulty, sized by the course's settings. Before planning, every lecture unit is reconciled with the material it was last built
- * from: the unreviewed questions of a unit whose material changed or disappeared are replaced, and its approved ones are flagged.
+ * from: the unreviewed questions of a unit whose material changed or disappeared are replaced, and its approved ones are flagged; the
+ * screening of the earlier material, the descriptions of its figures and its testable slide pages are cleared.
  */
 @Service
 @Lazy
@@ -62,13 +63,17 @@ public class HyperionQuizQuestionPoolPlanService {
 
     private final QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
 
+    private final QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository;
+
     public HyperionQuizQuestionPoolPlanService(HyperionQuizQuestionPoolMaterialService materialService, Optional<CourseCompetencyApi> courseCompetencyApi,
-            QuizQuestionPoolItemRepository itemRepository, HyperionCourseSettingsService settingsService, QuizQuestionPoolLectureUnitRepository lectureUnitRepository) {
+            QuizQuestionPoolItemRepository itemRepository, HyperionCourseSettingsService settingsService, QuizQuestionPoolLectureUnitRepository lectureUnitRepository,
+            QuizQuestionPoolFigureDescriptionRepository figureDescriptionRepository) {
         this.materialService = materialService;
         this.courseCompetencyApi = courseCompetencyApi;
         this.itemRepository = itemRepository;
         this.settingsService = settingsService;
         this.lectureUnitRepository = lectureUnitRepository;
+        this.figureDescriptionRepository = figureDescriptionRepository;
     }
 
     /**
@@ -165,7 +170,7 @@ public class HyperionQuizQuestionPoolPlanService {
     public int enqueue(Course course, HyperionCourseSettings settings) {
         CourseCompetencyApi api = courseCompetencyApi.orElseThrow(() -> new ApiConditionNotPresentException(CourseCompetencyApi.class, "artemis.atlas.enabled"));
         List<Long> competencyIds = api.findAllForCourse(course.getId()).stream().map(CourseCompetency::getId).sorted().toList();
-        Map<Long, QuizQuestionPoolLectureUnit> records = lectureUnitRepository.findAllByCourseId(course.getId()).stream()
+        Map<Long, QuizQuestionPoolLectureUnit> poolUnits = lectureUnitRepository.findAllByCourseId(course.getId()).stream()
                 .collect(Collectors.toMap(QuizQuestionPoolLectureUnit::getLectureUnitId, Function.identity(), (first, second) -> first));
         ZonedDateTime now = ZonedDateTime.now();
         Map<Long, List<Long>> unitIdsByCompetency = new LinkedHashMap<>();
@@ -175,9 +180,9 @@ public class HyperionQuizQuestionPoolPlanService {
             List<Long> unitIds = new ArrayList<>();
             for (LectureUnit unit : entry.getValue()) {
                 if (reconciled.add(unit.getId())) {
-                    reconciliations.merge(reconcile(course, unit, records, now), 1, Integer::sum);
+                    reconciliations.merge(reconcile(course, unit, poolUnits, now), 1, Integer::sum);
                 }
-                if (!records.get(unit.getId()).isExcluded()) {
+                if (!poolUnits.get(unit.getId()).isExcluded()) {
                     unitIds.add(unit.getId());
                 }
             }
@@ -185,12 +190,12 @@ public class HyperionQuizQuestionPoolPlanService {
                 unitIdsByCompetency.put(entry.getKey(), unitIds);
             }
         }
-        for (QuizQuestionPoolLectureUnit record : records.values()) {
-            if (!reconciled.contains(record.getLectureUnitId()) && record.getId() != null && !record.isExcluded() && record.getFingerprint() != null) {
-                reconciliations.merge(reconcileRemovedMaterial(course, record.getLectureUnitId(), now), 1, Integer::sum);
+        for (QuizQuestionPoolLectureUnit poolUnit : poolUnits.values()) {
+            if (!reconciled.contains(poolUnit.getLectureUnitId()) && poolUnit.getId() != null && !poolUnit.isExcluded() && poolUnit.getFingerprint() != null) {
+                reconciliations.merge(reconcileRemovedMaterial(course, poolUnit.getLectureUnitId(), now), 1, Integer::sum);
             }
         }
-        lectureUnitRepository.saveAll(records.values().stream().filter(record -> record.getId() == null).toList());
+        lectureUnitRepository.saveAll(poolUnits.values().stream().filter(poolUnit -> poolUnit.getId() == null).toList());
         Map<Cell, Integer> targets = planCells(unitIdsByCompetency, languageOf(course), settings);
         Map<Cell, QuizQuestionPoolCellCountDTO> existingByCell = countsByCell(course.getId());
         List<QuizQuestionPoolItem> created = new ArrayList<>();
@@ -245,8 +250,7 @@ public class HyperionQuizQuestionPoolPlanService {
     private Map<Cell, Integer> targetsOf(Course course, HyperionCourseSettings settings) {
         CourseCompetencyApi api = courseCompetencyApi.orElseThrow(() -> new ApiConditionNotPresentException(CourseCompetencyApi.class, "artemis.atlas.enabled"));
         List<Long> competencyIds = api.findAllForCourse(course.getId()).stream().map(CourseCompetency::getId).sorted().toList();
-        Set<Long> excluded = lectureUnitRepository.findAllByCourseId(course.getId()).stream().filter(QuizQuestionPoolLectureUnit::isExcluded)
-                .map(QuizQuestionPoolLectureUnit::getLectureUnitId).collect(Collectors.toSet());
+        Set<Long> excluded = lectureUnitRepository.findExcludedLectureUnitIds(course.getId());
         Map<Long, List<Long>> unitIdsByCompetency = new LinkedHashMap<>();
         materialService.findGroundableUnits(competencyIds).forEach((competencyId, units) -> {
             List<Long> unitIds = units.stream().map(LectureUnit::getId).filter(unitId -> !excluded.contains(unitId)).toList();
@@ -265,36 +269,44 @@ public class HyperionQuizQuestionPoolPlanService {
 
     /**
      * Compares one lecture unit with the record of its last build and applies the consequences to the pool. A missing record is created
-     * in {@code records}, unsaved, for the caller to insert; an existing one is updated through
-     * {@link QuizQuestionPoolLectureUnitRepository#updateBuildState}, which leaves the exclusion an instructor may change meanwhile untouched.
+     * in {@code poolUnits}, unsaved, for the caller to insert; an existing one is updated through
+     * {@link QuizQuestionPoolLectureUnitRepository#updateBuildState}, or {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial} once the
+     * questions of changed material are replaced, both leaving the exclusion an instructor may change meanwhile untouched.
      */
-    private Reconciliation reconcile(Course course, LectureUnit unit, Map<Long, QuizQuestionPoolLectureUnit> records, ZonedDateTime now) {
+    private Reconciliation reconcile(Course course, LectureUnit unit, Map<Long, QuizQuestionPoolLectureUnit> poolUnits, ZonedDateTime now) {
         long unitId = unit.getId();
-        QuizQuestionPoolLectureUnit record = records.get(unitId);
-        if (record == null) {
-            record = new QuizQuestionPoolLectureUnit();
-            record.setCourse(course);
-            record.setLectureUnitId(unitId);
-            record.setFingerprint(materialService.fingerprintOf(unit));
-            record.setLastBuiltAt(now);
-            record.setUpdatedAt(now);
-            records.put(unitId, record);
+        QuizQuestionPoolLectureUnit poolUnit = poolUnits.get(unitId);
+        if (poolUnit == null) {
+            poolUnit = new QuizQuestionPoolLectureUnit();
+            poolUnit.setCourse(course);
+            poolUnit.setLectureUnitId(unitId);
+            poolUnit.setFingerprint(materialService.fingerprintOf(unit, null));
+            poolUnit.setLastBuiltAt(now);
+            poolUnit.setUpdatedAt(now);
+            poolUnits.put(unitId, poolUnit);
             return Reconciliation.NEW;
         }
-        if (record.isExcluded()) {
+        if (poolUnit.isExcluded()) {
             itemRepository.deleteAllByLectureUnitExceptReviewState(course.getId(), unitId, QuizQuestionReviewState.APPROVED);
             return Reconciliation.EXCLUDED;
         }
-        String fingerprint = materialService.fingerprintOf(unit);
+        String fingerprint = materialService.fingerprintOf(unit, poolUnit.getFingerprint());
         Reconciliation reconciliation = Reconciliation.UNCHANGED;
-        if (record.getFingerprint() == null) {
+        if (poolUnit.getFingerprint() == null) {
             reconciliation = Reconciliation.NEW;
         }
-        else if (!Objects.equals(fingerprint, record.getFingerprint())) {
-            replaceQuestions(course.getId(), unitId, now, "changed");
+        // a fingerprint in the form of an earlier version that still describes the unit's material is brought to the current form below
+        else if (!fingerprint.equals(poolUnit.getFingerprint()) && !materialService.isEarlierFingerprint(poolUnit.getFingerprint(), fingerprint)) {
             reconciliation = Reconciliation.CHANGED;
         }
-        lectureUnitRepository.updateBuildState(course.getId(), unitId, fingerprint, now);
+        if (reconciliation == Reconciliation.CHANGED) {
+            replaceQuestions(course.getId(), unitId, now, "changed");
+            lectureUnitRepository.replaceMaterial(course.getId(), unitId, fingerprint, now);
+            figureDescriptionRepository.deleteAllOfOtherMaterial(course.getId(), unitId);
+        }
+        else {
+            lectureUnitRepository.updateBuildState(course.getId(), unitId, fingerprint, now);
+        }
         return reconciliation;
     }
 
@@ -304,11 +316,17 @@ public class HyperionQuizQuestionPoolPlanService {
      */
     private Reconciliation reconcileRemovedMaterial(Course course, long unitId, ZonedDateTime now) {
         replaceQuestions(course.getId(), unitId, now, "lost its material");
-        lectureUnitRepository.updateBuildState(course.getId(), unitId, null, now);
+        lectureUnitRepository.replaceMaterial(course.getId(), unitId, null, now);
+        figureDescriptionRepository.deleteAllOfOtherMaterial(course.getId(), unitId);
         return Reconciliation.MATERIAL_REMOVED;
     }
 
-    /** Deletes the unit's items that are not approved and flags the approved ones as built from earlier material. */
+    /**
+     * Deletes the unit's items that are not approved and flags the approved ones as built from earlier material. The caller records the new
+     * material afterwards with {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial}, which also clears what was read from the earlier
+     * material: each write commits on its own, and a failure in between leaves the earlier fingerprint, so the next build finds the change again
+     * and repeats the replacement, which deletes and flags again only what is left.
+     */
     private void replaceQuestions(long courseId, long unitId, ZonedDateTime now, String reason) {
         int deleted = itemRepository.deleteAllByLectureUnitExceptReviewState(courseId, unitId, QuizQuestionReviewState.APPROVED);
         int flagged = itemRepository.markMaterialChangedByLectureUnit(courseId, unitId, now);

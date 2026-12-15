@@ -396,6 +396,18 @@ describe('BonusComponent', () => {
         expect(mappedScale.course?.maxPoints).toBe(123);
     });
 
+    it('should load without source grading scales when the search finds none and the server omits resultsOnPage', () => {
+        findBonusForExamSpy.mockReturnValue(throwError(() => ({ status: 404 })));
+        findWithBonusSpy.mockReturnValue(of({ body: {} } as HttpResponse<SearchResult<GradingScaleDTO>>));
+        const sortGradeStepsSpy = vi.spyOn(gradingService, 'sortGradeSteps');
+
+        component.ngOnInit();
+
+        expect(component.sourceGradingScales()).toEqual([]);
+        expect(sortGradeStepsSpy).toHaveBeenCalledWith(examGradeSteps.gradeSteps);
+        expect(component.isLoading()).toBe(false);
+    });
+
     it('should get calculation sign', () => {
         expect(component.getCalculationSign(1)).toBe('+');
         expect(component.getCalculationSign(-1)).toBe('−');
