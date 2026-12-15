@@ -664,9 +664,17 @@ export class SandboxConfigurationCardComponent {
      */
     private showRepositoryAfterFailure(exerciseId: number, operation: number): void {
         const visit = this.visit;
+        // A load that starts after this read, e.g. after a fix through Git, reads a newer repository; this read must not overwrite what it shows.
+        const load = this.loadCount;
         this.sandboxApi.getConfiguration(exerciseId).subscribe({
             next: (configuration) => {
-                if (visit === this.visit && operation === this.operationCount && this.hasFailedOperation() && !TRANSIENT_SANDBOX_STATUSES.has(this.status())) {
+                if (
+                    visit === this.visit &&
+                    load === this.loadCount &&
+                    operation === this.operationCount &&
+                    this.hasFailedOperation() &&
+                    !TRANSIENT_SANDBOX_STATUSES.has(this.status())
+                ) {
                     this.reconcileAfterFailure(configuration);
                 }
             },
