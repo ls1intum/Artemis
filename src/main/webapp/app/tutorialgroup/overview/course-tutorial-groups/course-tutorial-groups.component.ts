@@ -82,6 +82,7 @@ export class CourseTutorialGroupsComponent implements SidebarView {
                     // The component is reused when the course changes: the groups and lectures of the previous course must not be shown or linked for the new one
                     this.tutorialGroups.set(undefined);
                     this.tutorialLectures.set(undefined);
+                    this.sidebarData.set(undefined);
                     this.setTutorialGroupsAndTutorialLectures(courseId);
                 });
             }
