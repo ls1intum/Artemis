@@ -133,6 +133,8 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
 
         expect(suggestionApi.startPolicySuggestionLoop).toHaveBeenCalledExactlyOnceWith(EXERCISE_ID, 5, OWN_ERRORS);
         expect(comp.running()).toBe(true);
+        // The dialog reads the suggestion the application started.
+        expect(progressed).toHaveBeenCalledOnce();
         expect(element('sandbox-loop-running')?.textContent).toContain(`${PREFIX}.step.SUGGESTING`);
         // The confirmation is asked again for the next application.
         expect(comp.confirmed()).toBe(false);

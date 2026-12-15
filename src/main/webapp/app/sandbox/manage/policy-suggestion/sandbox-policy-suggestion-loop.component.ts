@@ -91,7 +91,7 @@ export class SandboxPolicySuggestionLoopComponent {
     readonly startAllowed = input(false);
     /** Whether an application of the exercise runs, as far as the component knows; the dialog starts and saves no suggestion meanwhile. */
     readonly running = model(false);
-    /** Emitted when an application saved a change or ended, after which the dialog reads the latest suggestion again. */
+    /** Emitted when an application started, saved a change or ended, after which the dialog reads the latest suggestion again. */
     readonly progressed = output<void>();
 
     /** The running application of the exercise or the last one that ended; undefined if there is none or it is not loaded. */
@@ -181,6 +181,8 @@ export class SandboxPolicySuggestionLoopComponent {
                     if (request === this.requests) {
                         this.show(loop);
                     }
+                    // The application started a suggestion of its own, which the dialog shows instead of the one it showed before.
+                    this.progressed.emit();
                 },
                 error: (error: HttpErrorResponse) => {
                     this.busy.set(false);
