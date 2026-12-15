@@ -66,12 +66,12 @@ public interface GroupChatRepository extends ArtemisJpaRepository<GroupChat, Lon
             SELECT gc
             FROM GroupChat gc
             WHERE gc.course.id = :courseId
-              AND (SELECT COUNT(cp)
-                   FROM gc.conversationParticipants cp
-                   WHERE cp.user.id IN :participantIds
+                AND (SELECT COUNT(cp)
+                    FROM gc.conversationParticipants cp
+                    WHERE cp.user.id IN :participantIds
                   ) = :participantCount
-              AND (SELECT COUNT(cp2)
-                   FROM gc.conversationParticipants cp2
+                AND (SELECT COUNT(cp2)
+                    FROM gc.conversationParticipants cp2
                   ) = :participantCount
             """)
     Optional<GroupChat> findGroupChatWithExactParticipants(@Param("courseId") Long courseId, @Param("participantIds") List<Long> participantIds,

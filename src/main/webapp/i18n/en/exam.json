@@ -87,10 +87,10 @@
                 "review": "Exam Review Open",
                 "reviewExplanation": "You can review the assessment until ",
                 "realExamsHeading": "Exams",
-                "testExamsHeading": "Practice Exams",
+                "practiceExamsHeading": "Practice Exams",
                 "noExams": "No exams present",
                 "goToExercises": "Go to exercises",
-                "testExam": {
+                "practiceExam": {
                     "upcoming": "Upcoming Practice Exam",
                     "imminent": "The Practice Exam will start ",
                     "imminentExplanation": "You can already open this practice exam",
@@ -111,7 +111,7 @@
                 }
             },
             "examSummary": {
-                "partialTestExamResult": "This partial result and theoretical grade use only automatically assessed exercises. Manually assessed exercises have not been graded.",
+                "partialPracticeExamResult": "This partial result and theoretical grade use only automatically assessed exercises. Manually assessed exercises have not been graded.",
                 "notAutomaticallyAssessed": "Not automatically assessed",
                 "theoreticalGrade": "Theoretical grade:",
                 "theoreticalGradeBeforeBonus": "Theoretical grade before bonus:",
@@ -360,8 +360,8 @@
             },
             "noStudentExam": "You are not registered for the exam. Please contact your instructor.",
             "noFurtherAttempts": "Currently no further attempts for the Practice Exam are possible. To review your submissions, navigate back to the Exam page",
-            "testExamConcluded": "This practice exam has concluded.",
-            "testExamAttemptUsedPracticeOpens": "Please wait until the end of the supervised session.",
+            "practiceExamConcluded": "This practice exam has concluded.",
+            "practiceExamAttemptUsedPracticeOpens": "Please wait until the end of the supervised session.",
             "atLeastTutorStudentExam": "Since you are not a student, you cannot participate in this exam:",
             "goToExamManagement": "Go to exam management page",
             "goToExamBack": "Go back to continue the exam",
@@ -438,7 +438,7 @@
             "startExercisesTooltip": "Prepare exam exercises for all generated individual exams",
             "evaluateQuizExercises": "Evaluate quizzes",
             "assessUnsubmittedStudentExams": "Assess unsubmitted exams",
-            "searchForStudents": "Search for students by login or name (comma separated)",
+            "searchForStudents": "Search for students by login, name or matriculation number (comma separated)",
             "student": "Student",
             "workingTime": "Working time",
             "started": "Started",
@@ -469,7 +469,7 @@
             "studentExamStatusSuccess": "All registered students have an individual exam",
             "studentExamStatusWarning": "Not all registered students have an individual exam",
             "studentExamStatusWarningTooltip": "Click on the button 'Generate missing individual exams' to create the missing student exams. Alternatively, click the button 'Generate individual exams' to delete and re-create exams for all students",
-            "studentExamStatusTestExam": "Student exams are automatically created once a student requests to start a practice exam",
+            "studentExamStatusPracticeExam": "Student exams are automatically created once a student requests to start a practice exam",
             "individualExamsStatus": "Individual exams status",
             "allExercisesPrepared": "All exercises are prepared for all individual exams",
             "notAllExercisesPrepared": "Not all exercises are prepared for all individual exams",
@@ -572,13 +572,13 @@
             "students": "Students",
             "gradingSystem": "Grading Key",
             "bonus": "Bonus",
-            "testExam": {
+            "practiceExam": {
                 "realExam": "Exam",
                 "realExamTooltip": "Students must be registered before the exam. All registered students share a synchronous end time for their attempt.",
-                "testExam": "Practice Exam",
-                "testExamTooltip": "No student registration required. Students can start and practice as often as they like within the working window.",
-                "testExamWithSupervisedSession": "Practice Exam with Supervised Session",
-                "testExamWithSupervisedSessionTooltip": "The practice exam starts with a supervised session, for example in a lecture hall. Afterwards students can practice as often as they like.",
+                "practiceExam": "Practice Exam",
+                "practiceExamTooltip": "No student registration required. Students can start and practice as often as they like within the working window.",
+                "practiceExamWithSupervisedSession": "Practice Exam with Supervised Session",
+                "practiceExamWithSupervisedSessionTooltip": "The practice exam starts with a supervised session, for example in a lecture hall. Afterwards students can practice as often as they like.",
                 "supervisedSession": "Start with a supervised session",
                 "supervisedSessionDescription": "From the start date for the length of the working time, the practice exam behaves like a real exam: students must be registered, have one attempt and share the same end time. Afterwards, they can practice as often as they like until the end of the working window. Ideally, the start date is set during a lecture.",
                 "examMode": "Mode",
@@ -832,7 +832,7 @@
                     "numberCommunicationPosts": "Posts in the exam channel",
                     "numberAnswerPosts": "Replies in the exam channel",
                     "numberBuilds": "Build jobs",
-                    "numberStudentExamsOfGroup": "Student exams containing exercises of this group"
+                    "numberStudentExamsOfGroup": "Individual exams that will lose an exercise from this group"
                 }
             },
             "reset": {
@@ -850,10 +850,10 @@
                 "description": "Description",
                 "status": "Current status",
                 "goTo": "Page",
-                "testExam": {
+                "practiceExam": {
                     "title": "Practice Exam Checklist",
                     "introduction": "This page gives an overview over the various steps when creating a practice exam.",
-                    "detailsHintForTestExams": "For practice exams, the following applies",
+                    "detailsHintForPracticeExams": "For practice exams, the following applies",
                     "studentRegistration": "Students are automatically registered for the practice exam when starting a practice exam",
                     "instantResults": "The results are automatically published once a student submits the exam"
                 },
@@ -998,8 +998,9 @@
             }
         },
         "studentExamDetail": {
+            "missingExercises": "This individual exam contains {{ actual }} of the {{ expected }} exercises configured for the exam.",
             "studentExam": "Student exam",
-            "studentTestExam": "Student practice exam",
+            "studentPracticeExam": "Student practice exam",
             "testRun": "Test Run",
             "exercises": "Exercises",
             "overview": "Overview",
@@ -1048,7 +1049,7 @@
                 "registered": "{{ generated }} of {{ total }}",
                 "notRegistered": "No students registered",
                 "prepareExerciseStart": "Prepare exercise start",
-                "testExam": {
+                "practiceExam": {
                     "examPreparation": "Practice Exam preparation",
                     "maxPointsCorrect": "Exam Points correctly set to ",
                     "maxPointsWrong": "Exam Points should be set to {{ points }}"
@@ -1060,7 +1061,7 @@
                 "startedExams": "Started exams",
                 "submittedExams": "Submitted exams",
                 "conductionSuspended": "Students cannot start their Exam!",
-                "testExam": {
+                "practiceExam": {
                     "examConduction": "Practice Exam conduction",
                     "numberOfStudents": "Number of students",
                     "startedExams": "Started Practice Exams",

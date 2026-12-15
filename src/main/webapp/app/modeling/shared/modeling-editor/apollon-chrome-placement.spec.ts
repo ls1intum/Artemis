@@ -12,18 +12,32 @@ import {
 const rectangle = (left: number, right: number): Pick<DOMRect, 'left' | 'right' | 'width'> => ({ left, right, width: right - left });
 
 describe('measureBottomCenterPlacement', () => {
+    const attachedElements: HTMLElement[] = [];
+
+    afterEach(() => {
+        attachedElements.splice(0).forEach((attached) => attached.remove());
+    });
+
     function element(left: number, width: number): HTMLElement {
         const result = document.createElement('div');
         vi.spyOn(result, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 0, width, 50));
         return result;
     }
 
+    /** Like a browser, jsdom reports no computed custom properties for an element that is not part of the document. */
+    function attachedElement(): HTMLElement {
+        const result = document.createElement('div');
+        document.body.appendChild(result);
+        attachedElements.push(result);
+        return result;
+    }
+
     it('uses the supplied chrome container and preserves the previous horizontal shift', () => {
-        const chromeContainer = document.createElement('div');
+        const chromeContainer = attachedElement();
         chromeContainer.style.setProperty('--apollon-chrome-gap', '8px');
         chromeContainer.style.setProperty('--apollon-chrome-edge', '16px');
         const surface = element(300, 400);
-        const positionedElement = document.createElement('div');
+        const positionedElement = attachedElement();
         positionedElement.style.setProperty('--test-shift', '12px');
 
         expect(
@@ -40,7 +54,7 @@ describe('measureBottomCenterPlacement', () => {
     });
 
     it('measures the palette rail and constrains the panel to the free space', () => {
-        const chromeContainer = document.createElement('div');
+        const chromeContainer = attachedElement();
         chromeContainer.style.setProperty('--apollon-chrome-gap', '8px');
         chromeContainer.style.setProperty('--apollon-chrome-edge', '16px');
         const rail = document.createElement('div');

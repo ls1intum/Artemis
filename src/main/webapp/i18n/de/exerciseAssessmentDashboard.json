@@ -7,23 +7,7 @@
             "participation": {
                 "instructionsReviewed": "Du hast die Anweisungen gelesen, du kannst nun die Beispielabgaben lesen."
             },
-            "pageHeader": "Bewertungs-Dashboard für die Übung",
             "testRunPageHeader": "Testlaufübungs-Dashboard für die Übung:",
-            "yourStatus": "Dein Status",
-            "tutorParticipationStatus": {
-                "title": {
-                    "NOT_PARTICIPATED": "Nicht teilgenommen",
-                    "REVIEWED_INSTRUCTIONS": "Anweisungen geprüft",
-                    "TRAINED": "An Beispielabgaben trainiert",
-                    "COMPLETED": "Abgaben der Studierenden bewertet"
-                },
-                "description": {
-                    "NOT_PARTICIPATED": "Bitte lies die Bewertungsrichtlinien sorgfältig und bestätige, dass du sie verstanden hast.",
-                    "REVIEWED_INSTRUCTIONS": "Bitte öffne die Beispielabgaben und beginne das Training.",
-                    "TRAINED": "Du kannst nun beginnen, die Abgaben der Studierenden zu bewerten.",
-                    "COMPLETED": ""
-                }
-            },
             "secondCorrection": "Zweitkorrektur",
             "enabled": "Aktiviert",
             "disabled": "Deaktiviert",
@@ -50,6 +34,8 @@
             "assessedSubmissions": "Bewertung von Beispielabgaben",
             "assessingExampleSubmission": "Beispielabgaben bewerten",
             "assessExampleSubmission": "Bewertete Beispielabgabe",
+            "allTeams": "Alle Teams",
+            "yourTeams": "Deine Teams",
             "studentsSubmissions": "Abgaben der Studierenden",
             "studentsSubmissionsExam": "Abgaben der Studierenden, Korrekturrunde: {{round}}",
             "testRunSubmissions": "Testlaufabgaben",
@@ -65,7 +51,9 @@
             "openAssessment": "Bewertung öffnen",
             "startAssessment": "Neue Bewertung starten",
             "noSubmissions": "Es gibt derzeit keine Abgaben, die du bewerten kannst.",
-            "startAssessmentFromTeamPages": "Bewertungen für Team-Übungen werden von den Seiten deiner Teams aus gestartet.",
+            "startAssessmentFromTeamPages": "Die Abgaben der Teams, die du bewertest, sind unten aufgeführt. Du kannst eine Bewertung auch von der Seite eines Teams aus starten.",
+            "startAssessmentFromTeamPagesBeforeInstructions": "Die Abgaben der Teams, die du bewertest, werden auf dieser Seite aufgeführt, sobald du die Anleitung bestätigt hast. Du kannst eine Bewertung auch von der Seite eines Teams aus starten.",
+            "openTeamPages": "Teams dieser Übung öffnen",
             "complaints": "Beschwerden",
             "noComplaints": "Es gibt keine Beschwerden.",
             "noComplaintsDisplayed": "Es gibt keine Beschwerden (abgesehen von Beschwerden über deine Bewertungen)",
@@ -76,19 +64,12 @@
             "noMoreFeedbackRequestsDisplayed": "Es gibt keine Feedbackanfragen (abgesehen von Feedbackanfragen über deine Bewertungen)",
             "evaluateMoreFeedbackRequest": "Feedbackanfrage auswerten",
             "showMoreFeedbackRequests": "Feedbackanfragen anzeigen",
-            "numberOfUnassessedSubmissions": "Nicht bewertete Beiträge",
-            "numberOfOpenComplaints": "Offene Beschwerden",
-            "exerciseInformation": "Übungsinformationen",
-            "totalYours": "Gesamt | Deine",
             "stats": {
                 "intime": "Zeitgerecht",
                 "late": "Verspätet"
             },
             "numberOfSubmissions": "Gesamte Abgaben",
             "numberOfAssessedSubmissions": "Bewertete Abgaben",
-            "numberOfAutomaticAssistedSubmissions": "Bewertete Abgaben mit automatischer Assistenz",
-            "numberOfResolvedComplaints": "Bearbeitete Beschwerden",
-            "numberOfManualAssessedSubmissions": "Manuell bewertete Abgaben",
             "nextAssessment": "Nächste Abgabe bewerten",
             "programmingExercise": {
                 "exampleSolution": "Beispiellösungs-Repository",

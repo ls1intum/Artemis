@@ -35,6 +35,8 @@ interface CourseRequestCommon {
     shortName: string;
     testCourse: boolean;
     gradeRelevant: boolean;
+    /** Whether accepting the request also creates a test course next to the requested course. */
+    additionalTestCourse: boolean;
     reason: string;
 }
 

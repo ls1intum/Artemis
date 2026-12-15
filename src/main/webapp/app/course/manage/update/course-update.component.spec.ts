@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -210,6 +211,21 @@ describe('Course Management Update Component', () => {
     });
 
     describe('previousState', () => {
+        it('keeps canceled enrollment edits out of the resolved course used by the management shell', () => {
+            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
+            vi.spyOn(navigationUtilService, 'navigateBackWithOptional').mockImplementation(() => undefined);
+            comp.ngOnInit();
+            comp.changeOnlineCourse();
+            comp.changeEnrollmentEnabled();
+            expect(comp.course.onlineCourse).toBe(false);
+            expect(comp.course.enrollmentEnabled).toBe(false);
+
+            comp.previousState();
+
+            expect(course.onlineCourse).toBe(true);
+            expect(course.enrollmentEnabled).toBe(true);
+        });
+
         it('should fall back to the management page when editing an existing course', () => {
             const navigateBackSpy = vi.spyOn(navigationUtilService, 'navigateBackWithOptional').mockImplementation(() => undefined);
 
@@ -352,8 +368,8 @@ describe('Course Management Update Component', () => {
             expect(comp.courseForm.get(['id'])?.value).toBe(course.id);
             expect(comp.courseForm.get(['title'])?.value).toBe(course.title);
             expect(comp.shortName.value).toBe(course.shortName);
-            expect(comp.courseForm.get(['startDate'])?.value).toBe(course.startDate);
-            expect(comp.courseForm.get(['endDate'])?.value).toBe(course.endDate);
+            expect(comp.courseForm.get(['startDate'])?.value).toEqual(course.startDate);
+            expect(comp.courseForm.get(['endDate'])?.value).toEqual(course.endDate);
             expect(comp.courseForm.get(['semester'])?.value).toBe(course.semester);
             expect(comp.courseForm.get(['defaultProgrammingLanguage'])?.value).toBe(course.defaultProgrammingLanguage);
             expect(comp.courseForm.get(['testCourse'])?.value).toBe(course.testCourse);
@@ -1920,6 +1936,25 @@ describe('Course Management Update Component', () => {
             expect(saveButton.getAttribute('aria-disabled')).toBe('true');
             expect(saveButton.getAttribute('aria-describedby')).toBe('course-form-status');
             expect(fixture.nativeElement.querySelector('[data-testid="course-form-issues"]').textContent).toContain('artemisApp.course.title');
+        });
+
+        it('shows the missing fields when the blocked Save button receives keyboard focus', () => {
+            course.title = undefined;
+            course.semester = undefined;
+            fixture.detectChanges();
+            vi.useFakeTimers();
+            try {
+                const button = fixture.nativeElement.querySelector('#save-entity');
+                button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+                vi.advanceTimersByTime(300);
+                TestBed.inject(ApplicationRef).tick();
+
+                const reasons = Array.from(document.querySelectorAll('[role="tooltip"] li'), (item) => item.textContent?.trim());
+                expect(reasons).toEqual(['artemisApp.course.title', 'artemisApp.course.semester']);
+                expect(button.getAttribute('aria-describedby')).toBe('course-form-status');
+            } finally {
+                vi.useRealTimers();
+            }
         });
 
         it('shows the required legend instead of issues when the course can be saved', () => {

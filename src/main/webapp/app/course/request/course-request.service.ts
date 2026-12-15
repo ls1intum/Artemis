@@ -14,6 +14,7 @@ interface BaseCourseRequestDTO {
     endDate?: string;
     testCourse: boolean;
     gradeRelevant: boolean;
+    additionalTestCourse: boolean;
     reason: string;
 }
 
@@ -80,6 +81,7 @@ export class CourseRequestService {
             shortName: courseRequest.shortName,
             testCourse: courseRequest.testCourse,
             gradeRelevant: courseRequest.gradeRelevant,
+            additionalTestCourse: courseRequest.additionalTestCourse,
             reason: courseRequest.reason,
         };
         dto.semester = courseRequest.semester;
@@ -94,6 +96,7 @@ export class CourseRequestService {
             shortName: dto.shortName,
             testCourse: dto.testCourse,
             gradeRelevant: dto.gradeRelevant,
+            additionalTestCourse: dto.additionalTestCourse,
             reason: dto.reason,
         };
         response.id = dto.id;

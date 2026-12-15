@@ -54,7 +54,7 @@ public class Exam extends DomainObject {
 
     @Deprecated(forRemoval = true)
     @Column(name = "test_exam")
-    private boolean testExam;
+    private boolean practiceExam;
 
     /**
      * This boolean indicates whether attendance is checked during exam
@@ -201,7 +201,7 @@ public class Exam extends DomainObject {
 
     public void setExamMode(ExamMode examMode) {
         this.examMode = examMode == null ? ExamMode.REAL : examMode;
-        this.testExam = this.examMode != ExamMode.REAL;
+        this.practiceExam = this.examMode != ExamMode.REAL;
     }
 
     public boolean isExamWithAttendanceCheck() {
@@ -517,7 +517,7 @@ public class Exam extends DomainObject {
      */
     @JsonIgnore
     public boolean isExamSummaryPublished() {
-        // test exams are self-service practice with no shift concern; their summary is always available
+        // practice exams are self-service practice with no shift concern; their summary is always available
         if (!examMode.isReal() || examSummaryPublicationDate == null) {
             return true;
         }
@@ -535,11 +535,11 @@ public class Exam extends DomainObject {
     }
 
     /**
-     * Checks whether the current exam should behave like a test exam. This means it is repeatable.
+     * Checks whether the current exam should behave like a practice exam. This means it is repeatable.
      * Student exams and exercises are prepared when the user starts the exam.
      *
      * @param now the current time
-     * @return true if is a test exam or a test exam with a supervised session and the supervised session is over
+     * @return true if is a practice exam or a practice exam with a supervised session and the supervised session is over
      */
     @JsonIgnore
     public boolean isTestOrPractice(ZonedDateTime now) {
@@ -547,15 +547,15 @@ public class Exam extends DomainObject {
     }
 
     /**
-     * Checks whether an exam mode behaves like a test exam at the given time.
+     * Checks whether an exam mode behaves like a practice exam at the given time.
      *
      * @param examMode                 the configured exam mode
      * @param supervisedSessionEndDate the end of the supervised session
      * @param now                      the time to check
-     * @return true if this is a test exam or the supervised session has ended
+     * @return true if this is a practice exam or the supervised session has ended
      */
     public static boolean isTestOrPractice(ExamMode examMode, ZonedDateTime supervisedSessionEndDate, ZonedDateTime now) {
-        return examMode == ExamMode.TEST || examMode == ExamMode.TEST_WITH_SUPERVISED_SESSION && !now.isBefore(supervisedSessionEndDate);
+        return examMode == ExamMode.PRACTICE || examMode == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !now.isBefore(supervisedSessionEndDate);
     }
 
     @JsonIgnore
@@ -564,7 +564,7 @@ public class Exam extends DomainObject {
     }
 
     /**
-     * Calculates the end of a test exam's supervised session.
+     * Calculates the end of a practice exam's supervised session.
      *
      * @param startDate   the start of the supervised session
      * @param workingTime the configured working time in seconds

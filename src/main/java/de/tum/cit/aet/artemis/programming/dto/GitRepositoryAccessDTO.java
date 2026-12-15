@@ -21,11 +21,12 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
  * for an exam exercise the course twice over, because it is reachable both directly and through the exercise group's
  * exam - roughly a hundred columns to reach the handful of values below.
  * <p>
- * The course is represented by its id alone because that is all the role checks read: they answer from the user's
- * course roles and otherwise from a membership query keyed by that id.
+ * The course is represented by its id and its end date because that is all the checks read: the role checks answer from the user's
+ * course roles and otherwise from a membership query keyed by that id, and the end date closes practice mode and the instructor repositories.
  *
  * @param exerciseId      the exercise behind the project key
  * @param courseId        the course the exercise belongs to, directly or through its exam
+ * @param courseEndDate   when the course ends, {@code null} if it has no end date
  * @param mode            whether participations are per team or per student
  * @param allowOfflineIde whether students may use git outside the online editor, {@code null} when never set
  * @param startDate       when participation opens, for a course exercise
@@ -37,9 +38,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
  * @param examMode        the mode of the exam, {@code null} for a course exercise
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record GitRepositoryAccessDTO(long exerciseId, long courseId, ExerciseMode mode, @Nullable Boolean allowOfflineIde, @Nullable ZonedDateTime startDate,
-        @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime dueDate, @Nullable AssessmentType assessmentType, @Nullable Long examId, @Nullable ZonedDateTime examStartDate,
-        @Nullable ExamMode examMode) {
+public record GitRepositoryAccessDTO(long exerciseId, long courseId, @Nullable ZonedDateTime courseEndDate, ExerciseMode mode, @Nullable Boolean allowOfflineIde,
+        @Nullable ZonedDateTime startDate, @Nullable ZonedDateTime releaseDate, @Nullable ZonedDateTime dueDate, @Nullable AssessmentType assessmentType, @Nullable Long examId,
+        @Nullable ZonedDateTime examStartDate, @Nullable ExamMode examMode) {
 
     /**
      * Builds the projection from an exercise that is already loaded.
@@ -58,17 +59,17 @@ public record GitRepositoryAccessDTO(long exerciseId, long courseId, ExerciseMod
             // rather than a case to represent. Name the exercise; the alternative is a NullPointerException raised deep inside a repository handshake.
             throw new IllegalStateException("Cannot build the repository access projection for exercise " + exercise.getId() + ": no course is reachable from it.");
         }
-        return new GitRepositoryAccessDTO(exercise.getId(), course.getId(), exercise.getMode(), exercise.isAllowOfflineIde(), exercise.getStartDate(), exercise.getReleaseDate(),
-                exercise.getDueDate(), exercise.getAssessmentType(), exam == null ? null : exam.getId(), exam == null ? null : exam.getStartDate(),
+        return new GitRepositoryAccessDTO(exercise.getId(), course.getId(), course.getEndDate(), exercise.getMode(), exercise.isAllowOfflineIde(), exercise.getStartDate(),
+                exercise.getReleaseDate(), exercise.getDueDate(), exercise.getAssessmentType(), exam == null ? null : exam.getId(), exam == null ? null : exam.getStartDate(),
                 exam == null ? null : exam.getExamMode());
     }
 
     /**
-     * Mirrors {@code Exercise#isTestExamExercise()}: only an exam exercise can be a test exam.
+     * Mirrors {@code Exercise#isPracticeExamExercise()}: only an exam exercise can be a practice exam.
      *
-     * @return whether the exercise belongs to a test exam
+     * @return whether the exercise belongs to a practice exam
      */
-    public boolean isTestExamExercise() {
+    public boolean isPracticeExamExercise() {
         return examMode != null && !examMode.isReal();
     }
 

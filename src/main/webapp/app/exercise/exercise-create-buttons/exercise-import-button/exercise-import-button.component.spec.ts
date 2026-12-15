@@ -162,13 +162,21 @@ describe('ExerciseImportButtonComponent', () => {
         dialogRef.close(source);
 
         // Run the actual navigation, route-context helper, resolver and detail service.
-        const request = await vi.waitFor(() => httpMock.expectOne({ method: 'GET' }));
+        const request = await vi.waitFor(() => httpMock.expectOne((req) => req.method === 'GET' && req.url === expectedUrl));
         request.flush(source);
+        if (exerciseType === ExerciseType.TEXT) {
+            httpMock.expectOne('api/course/courses/123/for-tutor').flush({ id: 123 });
+        }
         expect(await navigateSpy.mock.results[0].value).toBe(true);
         expect(request.request.url).toBe(expectedUrl);
         expect(request.request.params.get('withPlagiarismDetectionConfig')).toBe('true');
         expect(router.url.split('?')[0]).toBe(expectedPath);
-        expect(router.routerState.snapshot.root.firstChild?.data['exercise'].id).toBe(42);
+        const resolvedExercise = router.routerState.snapshot.root.firstChild?.data['exercise'];
+        expect(resolvedExercise.id).toBe(42);
+        if (exerciseType === ExerciseType.TEXT) {
+            expect(resolvedExercise.course.id).toBe(123);
+            expect(resolvedExercise.exerciseGroup).toBeUndefined();
+        }
     });
 
     it('keeps a programming file import in navigation state without loading source details', async () => {

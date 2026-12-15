@@ -20,15 +20,23 @@ const HEADER_CLASSES =
     'tumaet:[&>thead_th]:bg-table-header tumaet:[&>thead_th]:text-text tumaet:[&>thead_th]:border-b tumaet:[&>thead_th]:border-border';
 
 /**
- * Every row has a rule below it, row header cells included. In a table with a footer the last row gives the rule to the
- * footer, and only the last `<tbody>` does so, because the others keep the separator towards the next body.
- * `border-separate` draws a border on cells only, never on a `<tfoot>`, so the footer cells carry a heavier rule above them.
- * Inside `tumaet-ui-table-layout` the layout leaves out the rules around the header and below the last row (see `tailwind.css`).
+ * Body rows have a rule below them except the final row of the final `<tbody>`, whose edge is supplied by the table frame
+ * or the footer. The final row of each preceding `<tbody>` keeps its rule to separate it from the next body.
+ * `border-separate` draws a border on cells only, never on a `<tfoot>`, so footer cells carry a heavier rule above them.
+ * Inside `tumaet-ui-table-layout`, the layout leaves out the header rule (see `tailwind.css`).
  */
 const BODY_CLASSES =
-    'tumaet:[&_tbody_td]:text-text tumaet:[&_tbody_td]:border-b tumaet:[&_tbody_td]:border-border tumaet:[&_tbody_th]:border-b tumaet:[&_tbody_th]:border-border ' +
-    'tumaet:[&:has(>tfoot)>tbody:last-of-type>tr:last-child>td]:border-b-0 tumaet:[&:has(>tfoot)>tbody:last-of-type>tr:last-child>th]:border-b-0 ' +
+    'tumaet:[&_tbody_td]:text-text tumaet:[&_tbody>tr:not(:last-child)>td]:border-b tumaet:[&_tbody>tr:not(:last-child)>td]:border-border ' +
+    'tumaet:[&_tbody>tr:not(:last-child)>th]:border-b tumaet:[&_tbody>tr:not(:last-child)>th]:border-border ' +
+    'tumaet:[&_tbody:not(:last-of-type)>tr:last-child>td]:border-b tumaet:[&_tbody:not(:last-of-type)>tr:last-child>td]:border-border ' +
+    'tumaet:[&_tbody:not(:last-of-type)>tr:last-child>th]:border-b tumaet:[&_tbody:not(:last-of-type)>tr:last-child>th]:border-border ' +
     'tumaet:[&_tfoot_td]:border-t-2 tumaet:[&_tfoot_td]:border-border tumaet:[&_tfoot_th]:border-t-2 tumaet:[&_tfoot_th]:border-border';
+
+const CORNER_CLASSES =
+    'tumaet:[&>thead>tr:first-child>th:first-child]:rounded-ss-md tumaet:[&>thead>tr:first-child>th:last-child]:rounded-se-md ' +
+    'tumaet:[&:not(:has(>tfoot))>tbody:last-child>tr:last-child>:first-child]:rounded-es-md ' +
+    'tumaet:[&:not(:has(>tfoot))>tbody:last-child>tr:last-child>:last-child]:rounded-ee-md ' +
+    'tumaet:[&:has(>tfoot)>tfoot>tr:last-child>:first-child]:rounded-es-md tumaet:[&:has(>tfoot)>tfoot>tr:last-child>:last-child]:rounded-ee-md';
 
 const STRIPED_CLASSES = 'tumaet:[&_tbody_tr:nth-child(odd)]:bg-table-striped-background';
 
@@ -56,7 +64,13 @@ export class TumAetUiTableDirective {
     readonly sortChange = output<TumAetUiTableSortEvent>();
 
     protected readonly hostClasses = computed(() => {
-        const parts = ['tumaet-ui-table tumaet:w-full tumaet:border-separate tumaet:border-spacing-0 tumaet:text-sm', SIZE_PADDING[this.size()], HEADER_CLASSES, BODY_CLASSES];
+        const parts = [
+            'tumaet-ui-table tumaet:w-full tumaet:rounded-md tumaet:border tumaet:border-border tumaet:border-separate tumaet:border-spacing-0 tumaet:text-sm',
+            SIZE_PADDING[this.size()],
+            HEADER_CLASSES,
+            BODY_CLASSES,
+            CORNER_CLASSES,
+        ];
         if (this.striped()) {
             parts.push(STRIPED_CLASSES);
         }

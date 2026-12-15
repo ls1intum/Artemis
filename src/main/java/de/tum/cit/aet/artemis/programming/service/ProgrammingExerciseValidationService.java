@@ -187,6 +187,7 @@ public class ProgrammingExerciseValidationService {
         }
 
         programmingExercise.validateGeneralSettings();
+        programmingExercise.validatePointPrecision(course, null, null);
         programmingExercise.validateProgrammingSettings(buildConfig);
         validateCustomCheckoutPaths(buildConfig);
         // Check the build config field lengths before the configuration is parsed

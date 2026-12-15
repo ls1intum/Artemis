@@ -1482,13 +1482,13 @@ public class CourseTestService {
             userUtilService.enrollUserInCourse(customUser, courses[i], customUserRoles[i]);
             Exam examRegistered = ExamFactory.generateExam(courses[i]);
             Exam examUnregistered = ExamFactory.generateExam(courses[i]);
-            Exam testExam = ExamFactory.generateTestExam(courses[i]);
+            Exam practiceExam = ExamFactory.generatePracticeExam(courses[i]);
             if (i == 0) {
                 examRegistered.setVisibleDate(ZonedDateTime.now().plusHours(1));
                 examUnregistered.setVisibleDate(ZonedDateTime.now().plusHours(1));
-                testExam.setVisibleDate(ZonedDateTime.now().plusHours(1));
+                practiceExam.setVisibleDate(ZonedDateTime.now().plusHours(1));
             }
-            examRepo.saveAll(List.of(examRegistered, examUnregistered, testExam));
+            examRepo.saveAll(List.of(examRegistered, examUnregistered, practiceExam));
 
             if (i < 2) {
                 ExamUser registeredCustomUser = new ExamUser();
@@ -1558,6 +1558,31 @@ public class CourseTestService {
 
         assertThat(receivedCourseForDashboardFromGeneralCall.totalScores().studentScores().absoluteScore()).isEqualTo(0.42 * 42, Offset.offset(0.1));
         assertThat(receivedCourseForDashboardFromGeneralCall.programmingScores().studentScores().absoluteScore()).isEqualTo(0.42 * 42, Offset.offset(0.1));
+    }
+
+    // Test
+    public void testGetAllCoursesForDashboardWithoutParticipations() throws Exception {
+        List<Course> coursesCreated = courseUtilService.createEnrolledCoursesWithExercisesAndLecturesAndLectureUnits(userPrefix, false, false, NUMBER_OF_TUTORS);
+        Course activeCourse = coursesCreated.getFirst();
+        for (Exercise exercise : exerciseRepo.findByCourseIds(Set.of(activeCourse.getId()))) {
+            exercise.setGradingInstructions("Grading instructions for tutors");
+            if (exercise instanceof TextExercise textExercise) {
+                textExercise.setExampleSolution("Example solution of the text exercise");
+                textExercise.setExampleSolutionPublicationDate(ZonedDateTime.now().plusDays(1));
+            }
+            exerciseRepo.save(exercise);
+        }
+
+        var coursesForDashboard = request.get("/api/course/courses/for-dashboard", HttpStatus.OK, CoursesForDashboardDTO.class);
+        CourseDashboardDTO course = coursesForDashboard.courses().stream().map(CourseForDashboardDTO::course).filter(c -> Objects.equals(c.id(), activeCourse.getId())).findFirst()
+                .orElseThrow();
+
+        assertThat(course.exercises()).isNotEmpty();
+        for (CourseDashboardExerciseDTO exercise : course.exercises()) {
+            assertThat(exercise.gradingInstructions()).isNull();
+            assertThat(exercise.exampleSolution()).isNull();
+            assertThat(exercise.problemStatement()).isNull();
+        }
     }
 
     // Test
@@ -2135,14 +2160,18 @@ public class CourseTestService {
             assertThat(courseOnly.numberOfEditors()).as("Amount of editors is correct").isEqualTo(1);
             assertThat(courseOnly.numberOfInstructors()).as("Amount of instructors is correct").isEqualTo(1);
 
+            boolean isFirstCourse = courseOnly.id() == testCourses.getFirst().getId();
+            assertThat(courseOnly.hasTeachingMaterial()).isEqualTo(isFirstCourse);
+            assertThat(courseWithExercises.course().hasTeachingMaterial()).isNull();
+
             // Assert that course properties on courseWithExercises match those of courseOnly
             assertThat(courseWithExercises.course()).as("courseWithExercises same as courseOnly").usingRecursiveComparison()
-                    .ignoringFields("numberOfStudents", "numberOfTeachingAssistants", "numberOfEditors", "numberOfInstructors", "courseConfiguration").isEqualTo(courseOnly);
+                    .ignoringFields("hasTeachingMaterial", "numberOfStudents", "numberOfTeachingAssistants", "numberOfEditors", "numberOfInstructors", "courseConfiguration")
+                    .isEqualTo(courseOnly);
 
             // Verify presence of exercises in mock courses
             // - Course 1 has 5 exercises in total, 4 exercises with relevant participations
             // - Course 2 has 0 exercises in total, 0 exercises with relevant participations
-            boolean isFirstCourse = courseOnly.id() == testCourses.getFirst().getId();
             int numberOfExercises = isFirstCourse ? 5 : 0;
             if (numberOfExercises == 0) {
                 assertThat(courseWithExercises.exercises()).as("Course contains no exercises").isNullOrEmpty();

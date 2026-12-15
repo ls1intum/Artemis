@@ -266,7 +266,7 @@ class ExamAsyncDeletionIntegrationTest extends AbstractSpringIntegrationIndepend
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExamDeletionKeepsNamingTheCurrentExerciseBetweenTwoExercises() throws Exception {
+    void practiceExamDeletionKeepsNamingTheCurrentExerciseBetweenTwoExercises() throws Exception {
         Exam loadedExam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam.getId());
         List<String> exerciseTitles = loadedExam.getExerciseGroups().stream().flatMap(group -> group.getExercises().stream()).map(Exercise::getTitle).toList();
         assertThat(exerciseTitles).hasSize(10);
@@ -423,7 +423,7 @@ class ExamAsyncDeletionIntegrationTest extends AbstractSpringIntegrationIndepend
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void testExamDeletionEndpointsForbiddenForTutor() throws Exception {
+    void practiceExamDeletionEndpointsForbiddenForTutor() throws Exception {
         Exam loadedExam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam.getId());
         ExerciseGroup group = loadedExam.getExerciseGroups().getFirst();
         request.get(examUrl() + "/deletion-progress", HttpStatus.FORBIDDEN, EntityDeletionProgressDTO.class);
@@ -436,7 +436,7 @@ class ExamAsyncDeletionIntegrationTest extends AbstractSpringIntegrationIndepend
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExamDeletionSummaryCountsTheContent() throws Exception {
+    void practiceExamDeletionSummaryCountsTheContent() throws Exception {
         Exam loadedExam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam.getId());
         Exercise firstExercise = loadedExam.getExerciseGroups().getFirst().getExercises().iterator().next();
         var participation = participationUtilService.createAndSaveParticipationForExercise(firstExercise, TEST_PREFIX + "student1");

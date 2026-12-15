@@ -76,7 +76,7 @@ class AssessmentServiceNullFeedbackTest {
     void saveManualAssessment_withoutFeedbackList_skipsTheValidation() {
         prepareSave();
 
-        var result = assessmentService.saveManualAssessment(new TextSubmission(), null, null, null, 3L);
+        var result = assessmentService.saveManualAssessment(savedSubmission(), null, null, null, 3L);
 
         assertThat(result).isNotNull();
         verify(resultService, never()).validateGradingInstructions(any(), anyLong());
@@ -87,7 +87,7 @@ class AssessmentServiceNullFeedbackTest {
         prepareSave();
         List<Feedback> feedbackList = List.of();
 
-        assessmentService.saveManualAssessment(new TextSubmission(), feedbackList, null, null, 3L);
+        assessmentService.saveManualAssessment(savedSubmission(), feedbackList, null, null, 3L);
 
         verify(resultService).validateGradingInstructions(feedbackList, 3L);
     }
@@ -98,10 +98,16 @@ class AssessmentServiceNullFeedbackTest {
         var feedback = new Feedback();
         feedback.setCredits(2.0);
 
-        var result = assessmentService.saveManualAssessment(new TextSubmission(), List.of(feedback), null, null, 3L);
+        var result = assessmentService.saveManualAssessment(savedSubmission(), List.of(feedback), null, null, 3L);
 
         assertThat(result.getFeedbacks()).containsExactly(feedback);
         assertThat(feedback.getResult()).isSameAs(result);
+    }
+
+    private static TextSubmission savedSubmission() {
+        var submission = new TextSubmission();
+        submission.setId(7L);
+        return submission;
     }
 
     private static Stream<List<Feedback>> feedbackWithoutStoredIds() {

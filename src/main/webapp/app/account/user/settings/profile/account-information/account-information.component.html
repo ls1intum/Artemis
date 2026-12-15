@@ -149,7 +149,7 @@
             @if (user.name) {
                 <li tumAetUiListItem>
                     <dl class="mb-0 flex min-w-0 items-center gap-1">
-                        <dt class="text-muted-color shrink-0"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.fullName"></span>:</dt>
+                        <dt class="shrink-0 font-medium text-muted-color"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.fullName"></span>:</dt>
                         <dd class="mb-0 min-w-0 break-words text-base!">{{ user.name }}</dd>
                     </dl>
                 </li>
@@ -157,7 +157,7 @@
             @if (user.login) {
                 <li tumAetUiListItem>
                     <dl class="mb-0 flex min-w-0 items-center gap-1">
-                        <dt class="text-muted-color shrink-0"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.login"></span>:</dt>
+                        <dt class="shrink-0 font-medium text-muted-color"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.login"></span>:</dt>
                         <dd class="mb-0 min-w-0 break-words text-base!">{{ user.login }}</dd>
                     </dl>
                 </li>
@@ -165,7 +165,7 @@
             @if (user.email) {
                 <li tumAetUiListItem>
                     <dl class="mb-0 flex min-w-0 items-center gap-1">
-                        <dt class="text-muted-color shrink-0"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.email"></span>:</dt>
+                        <dt class="shrink-0 font-medium text-muted-color"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.email"></span>:</dt>
                         <dd class="mb-0 min-w-0 break-words text-base!">{{ user.email }}</dd>
                     </dl>
                 </li>
@@ -173,7 +173,7 @@
             @if (user.visibleRegistrationNumber) {
                 <li tumAetUiListItem>
                     <dl class="mb-0 flex min-w-0 items-center gap-1">
-                        <dt class="text-muted-color shrink-0"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.registrationNumber"></span>:</dt>
+                        <dt class="shrink-0 font-medium text-muted-color"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.registrationNumber"></span>:</dt>
                         <dd class="mb-0 min-w-0 break-words text-base!">{{ user.visibleRegistrationNumber }}</dd>
                     </dl>
                 </li>
@@ -181,7 +181,7 @@
             @if (user.createdDate) {
                 <li tumAetUiListItem>
                     <dl class="mb-0 flex min-w-0 items-center gap-1">
-                        <dt class="text-muted-color shrink-0"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.joinedArtemis"></span>:</dt>
+                        <dt class="shrink-0 font-medium text-muted-color"><span jhiTranslate="artemisApp.userSettings.accountInformationPage.joinedArtemis"></span>:</dt>
                         <dd class="mb-0 min-w-0 break-words text-base!">{{ user.createdDate | artemisDate }}</dd>
                     </dl>
                 </li>

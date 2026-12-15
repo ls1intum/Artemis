@@ -35,7 +35,11 @@ public interface IrisCourseSettingsRepository extends ArtemisJpaRepository<IrisC
      */
     @Modifying
     @Transactional // ok because of the update
-    @Query("UPDATE IrisCourseSettingsEntity entity SET entity.settings = :settings WHERE entity.courseId = :courseId")
+    @Query("""
+            UPDATE IrisCourseSettingsEntity entity
+            SET entity.settings = :settings
+            WHERE entity.courseId = :courseId
+            """)
     int updateSettings(@Param("courseId") long courseId, @Param("settings") IrisCourseSettings settings);
 
     @Modifying

@@ -1,6 +1,19 @@
 import path from 'path';
 import fs from 'fs';
 
+/** JaCoCo identifies a source by package. The tests for the dedicated launchers live in core. */
+export function getServerCoverageSource(filePath) {
+    const javaRoot = /^src\/(?:main|core|buildagent|aiworker)\/java\//.exec(filePath)?.[0];
+    const packageRoot = 'de/tum/cit/aet/artemis/';
+    if (!javaRoot || !filePath.startsWith(javaRoot + packageRoot) || !filePath.endsWith('.java')) return null;
+
+    const sourcePath = filePath.slice(javaRoot.length);
+    const relativePath = sourcePath.slice(packageRoot.length);
+    const separator = relativePath.indexOf('/');
+    const moduleName = separator < 0 ? 'core' : relativePath.slice(0, separator);
+    return { sourcePath, moduleName, testModule: javaRoot === 'src/main/java/' ? moduleName : 'core' };
+}
+
 /**
  * Returns the set of client modules that run on Vitest. The entire Angular client now runs on Vitest
  * (Jest has been removed), so every top-level module directory under src/main/webapp/app is a Vitest

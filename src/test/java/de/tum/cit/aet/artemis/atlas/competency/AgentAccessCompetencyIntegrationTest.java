@@ -21,9 +21,9 @@ import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
-import de.tum.cit.aet.artemis.account.repository.PersonalAccessTokenRepository;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil;
-import de.tum.cit.aet.artemis.account.util.PersonalAccessTokenTestUtil.SavedToken;
+import de.tum.cit.aet.artemis.account.repository.AgentTokenRepository;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil;
+import de.tum.cit.aet.artemis.account.util.AgentTokenTestUtil.SavedToken;
 import de.tum.cit.aet.artemis.atlas.AbstractAtlasIntegrationTest;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.domain.competency.RelationType;
@@ -35,14 +35,14 @@ import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
- * The competency endpoints a personal access token can reach, and the ones it cannot.
+ * The competency endpoints an agent token can reach, and the ones it cannot.
  */
 class AgentAccessCompetencyIntegrationTest extends AbstractAtlasIntegrationTest {
 
     private static final String TEST_PREFIX = "agentcomp";
 
     @Autowired
-    private PersonalAccessTokenRepository personalAccessTokenRepository;
+    private AgentTokenRepository agentTokenRepository;
 
     private Course course;
 
@@ -60,7 +60,7 @@ class AgentAccessCompetencyIntegrationTest extends AbstractAtlasIntegrationTest 
 
     @AfterEach
     void tearDown() {
-        personalAccessTokenRepository.deleteAll();
+        agentTokenRepository.deleteAll();
     }
 
     @Test
@@ -131,7 +131,7 @@ class AgentAccessCompetencyIntegrationTest extends AbstractAtlasIntegrationTest 
 
     private SavedToken tokenOf(String loginWithoutPrefix, AgentScope... scopes) {
         long userId = userUtilService.getUserByLogin(TEST_PREFIX + loginWithoutPrefix).getId();
-        return PersonalAccessTokenTestUtil.saveToken(personalAccessTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
+        return AgentTokenTestUtil.saveToken(agentTokenRepository, userId, Set.of(scopes), Duration.ofDays(1));
     }
 
     private ResultActions perform(AbstractMockHttpServletRequestBuilder<?> requestBuilder, SavedToken token) throws Exception {

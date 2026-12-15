@@ -2,11 +2,28 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { getServerCoverageSource } from '../utils.mjs';
 import { getServerFileCoverage } from './local-pr-coverage.mjs';
 
 const PACKAGE = 'de/tum/cit/aet/artemis/metis/repository';
 const FILE = `${PACKAGE}/MetisCheckRepository.java`;
 const NO_LINES = 'N/A (no executable lines)';
+
+describe('server coverage source paths', () => {
+    const base = 'de/tum/cit/aet/artemis/';
+    it.each([
+        ['main', 'ArtemisApp.java', 'core'],
+        ['core', 'CoreApp.java', 'core'],
+        ['buildagent', 'buildagent/BuildAgentApplication.java', 'buildagent'],
+        ['aiworker', 'aiworker/AiWorkerApplication.java', 'aiworker'],
+    ])('maps the %s launcher to its package in JaCoCo', (role, file, moduleName) => {
+        expect(getServerCoverageSource(`src/${role}/java/${base}${file}`)).toEqual({ sourcePath: base + file, moduleName, testModule: 'core' });
+    });
+
+    it('omits tests from coverage reporting', () => {
+        expect(getServerCoverageSource(`src/aiworkerTest/java/${base}aiworker/PackagedGenerationResourcesCheck.java`)).toBeNull();
+    });
+});
 
 function sourceFile(name, missed, covered) {
     return `<sourcefile name="${name}"><line nr="1" mi="0" ci="1" mb="0" cb="0"/><counter type="LINE" missed="${missed}" covered="${covered}"/></sourcefile>`;

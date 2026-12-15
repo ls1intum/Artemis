@@ -243,6 +243,7 @@ public class ProgrammingExerciseExportImportResource {
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, user);
 
         // Validate course settings
+        newExercise.validatePointPrecision(course, null, null);
         programmingExerciseRepository.validateCourseSettings(newExercise, course);
 
         // The client drops the competencies of the source exercise, which belong to the source course, and lets the author pick competencies of the target course instead.

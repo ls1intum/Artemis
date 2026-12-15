@@ -1,10 +1,23 @@
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 
 export class CompetencyManagementPage {
     private readonly page: Page;
 
     constructor(page: Page) {
         this.page = page;
+    }
+
+    async setRelevance(title: string, relevance: 'notLinked' | 'low' | 'medium' | 'high') {
+        const search = this.page.getByTestId('competency-search');
+        const row = this.page.getByRole('row').filter({ has: this.page.getByText(title, { exact: true }) });
+        await expect(search.or(row).first()).toBeVisible();
+        if (await search.isVisible()) {
+            await search.fill(title);
+        }
+        await row
+            .getByTestId('competency-relevance-' + relevance)
+            .getByRole('radio')
+            .check();
     }
 
     async goto(courseId: number) {

@@ -231,6 +231,8 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void testGetExerciseGroup_asEditor() throws Exception {
+        course1.setAccuracyOfScores(5);
+        courseRepository.saveAndFlush(course1);
         ExerciseGroupDTO result = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/exercise-groups/" + exerciseGroup1.getId(), HttpStatus.OK,
                 ExerciseGroupDTO.class);
         verify(examAccessService).checkCourseAndExamAndExerciseGroupAccessElseThrow(Role.EDITOR, course1.getId(), exam1.getId(), exerciseGroup1);
@@ -242,6 +244,7 @@ class ExerciseGroupIntegrationJenkinsLocalVCTest extends AbstractSpringIntegrati
         assertThat(result.exam().examMode()).isEqualTo(exam1.getExamMode());
         assertThat(result.exam().course()).isNotNull();
         assertThat(result.exam().course().id()).isEqualTo(course1.getId());
+        assertThat(result.exam().course().accuracyOfScores()).isEqualTo(5);
         // The list-only exercises component is intentionally not populated on the single-group response.
         assertThat(result.exercises()).isNull();
     }

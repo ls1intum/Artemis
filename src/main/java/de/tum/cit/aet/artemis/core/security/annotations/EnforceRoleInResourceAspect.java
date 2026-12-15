@@ -5,18 +5,17 @@ import static de.tum.cit.aet.artemis.core.security.annotations.AnnotationUtils.g
 import static de.tum.cit.aet.artemis.core.security.annotations.AnnotationUtils.getValue;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.Method;
 import java.util.Optional;
 
-import org.aspectj.lang.ProceedingJoinPoint;
-import org.aspectj.lang.annotation.Around;
-import org.aspectj.lang.annotation.Pointcut;
+import org.springframework.beans.factory.ObjectFactory;
 
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 
-public abstract class EnforceRoleInResourceAspect {
+public abstract class EnforceRoleInResourceAspect extends RuntimeAnnotationAdvisor {
 
-    protected final AuthorizationCheckService authorizationCheckService;
+    protected final ObjectFactory<AuthorizationCheckService> authorizationCheckService;
 
     private final Class<? extends Annotation> genericAnnotationClass;
 
@@ -28,9 +27,10 @@ public abstract class EnforceRoleInResourceAspect {
 
     private final Class<? extends Annotation> instructorAnnotationClass;
 
-    protected EnforceRoleInResourceAspect(AuthorizationCheckService authorizationCheckService, Class<? extends Annotation> genericAnnotationClass,
+    protected EnforceRoleInResourceAspect(ObjectFactory<AuthorizationCheckService> authorizationCheckService, Class<? extends Annotation> genericAnnotationClass,
             Class<? extends Annotation> studentAnnotationClass, Class<? extends Annotation> tutorAnnotationClass, Class<? extends Annotation> editorAnnotationClass,
             Class<? extends Annotation> instructorAnnotationClass) {
+        super(genericAnnotationClass, ROLE_CHECK_ORDER);
         this.authorizationCheckService = authorizationCheckService;
         this.genericAnnotationClass = genericAnnotationClass;
         this.studentAnnotationClass = studentAnnotationClass;
@@ -38,12 +38,6 @@ public abstract class EnforceRoleInResourceAspect {
         this.editorAnnotationClass = editorAnnotationClass;
         this.instructorAnnotationClass = instructorAnnotationClass;
     }
-
-    /**
-     * Pointcut around all methods or classes annotated with EnforceRoleInResource.
-     */
-    @Pointcut
-    protected abstract void callAt();
 
     protected abstract void authorizationCheck(Role role, long resourceId);
 
@@ -55,14 +49,14 @@ public abstract class EnforceRoleInResourceAspect {
         return getValue(annotation, "resourceIdFieldName", String.class).orElseThrow(() -> new IllegalStateException("Resource ID field name is missing in the annotation."));
     }
 
-    private <T extends Annotation> String getResourceIdFieldName(T genericAnnotation, Role role, ProceedingJoinPoint joinPoint) {
+    private <T extends Annotation> String getResourceIdFieldName(T genericAnnotation, Role role, Method method) {
         final var defaultFieldName = getResourceIdFieldName(genericAnnotation);
 
         Optional<? extends Annotation> simpleAnnotation = switch (role) {
-            case INSTRUCTOR -> getAnnotation(instructorAnnotationClass, joinPoint);
-            case EDITOR -> getAnnotation(editorAnnotationClass, joinPoint);
-            case TEACHING_ASSISTANT -> getAnnotation(tutorAnnotationClass, joinPoint);
-            case STUDENT -> getAnnotation(studentAnnotationClass, joinPoint);
+            case INSTRUCTOR -> getAnnotation(instructorAnnotationClass, method);
+            case EDITOR -> getAnnotation(editorAnnotationClass, method);
+            case TEACHING_ASSISTANT -> getAnnotation(tutorAnnotationClass, method);
+            case STUDENT -> getAnnotation(studentAnnotationClass, method);
             default -> Optional.empty();
         };
         if (simpleAnnotation.isPresent()) {
@@ -71,22 +65,13 @@ public abstract class EnforceRoleInResourceAspect {
         return defaultFieldName;
     }
 
-    /**
-     * Aspect around all methods for which a role in resource has been activated. Will check if the user has the required role in the resource and only execute the underlying
-     * method if the user has the required role. Will otherwise return forbidden (as response entity)
-     *
-     * @param joinPoint Proceeding join point of the aspect
-     * @return The original return value of the called method, if the authorization checks pass, a forbidden response entity otherwise
-     * @throws Throwable If there was any error during method execution (both the aspect or the actual called method)
-     */
-    @Around(value = "callAt()", argNames = "joinPoint")
-    public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
-        final var genericAnnotation = getAnnotation(genericAnnotationClass, joinPoint).orElseThrow();
+    @Override
+    protected void check(Method method, Object[] arguments) {
+        final var genericAnnotation = getAnnotation(genericAnnotationClass, method).orElseThrow();
         final var role = getRole(genericAnnotation);
-        final var resourceIdFieldName = getResourceIdFieldName(genericAnnotation, role, joinPoint);
-        final var resourceId = getIdFromSignature(joinPoint, resourceIdFieldName).orElseThrow(() -> new IllegalArgumentException(
+        final var resourceIdFieldName = getResourceIdFieldName(genericAnnotation, role, method);
+        final var resourceId = getIdFromSignature(method, arguments, resourceIdFieldName).orElseThrow(() -> new IllegalArgumentException(
                 "Method annotated with an EnforceRoleInResource annotation must have a parameter named " + resourceIdFieldName + " of type long/Long."));
         authorizationCheck(role, resourceId);
-        return joinPoint.proceed();
     }
 }

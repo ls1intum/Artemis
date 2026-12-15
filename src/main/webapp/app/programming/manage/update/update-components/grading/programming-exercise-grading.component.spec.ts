@@ -437,7 +437,8 @@ describe('ProgrammingExerciseGradingComponent', () => {
             expect(comp.formValid).toBe(true);
         });
 
-        it('should take decimal points and bonus points typed with a comma or a point', async () => {
+        it('should take decimal points and bonus points typed with a comma or a point at the course precision', async () => {
+            fixture.componentRef.setInput('scoreAccuracy', 2);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -447,6 +448,12 @@ describe('ProgrammingExerciseGradingComponent', () => {
             expect(comp.programmingExercise().maxPoints).toBe(2.5);
             expect(comp.programmingExercise().bonusPoints).toBe(0.75);
             expect(comp.formValid).toBe(true);
+
+            fixture.componentRef.setInput('scoreAccuracy', 1);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(comp.bonusPointsField()?.hasError('scorePrecision')).toBe(true);
+            expect(comp.formValid).toBe(false);
         });
 
         it('should recalculate the form status when the max points or the bonus points of the first render are edited', async () => {

@@ -242,7 +242,7 @@ public class ProgrammingExerciseGradingService {
 
             if (buildResult.hasLogs()) {
                 var programmingLanguage = exercise.getProgrammingLanguage();
-                var buildLogs = buildResult.extractBuildLogs();
+                var buildLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogEntry(logEntry.time(), logEntry.log())).toList();
 
                 if (latestSubmission.isBuildFailed()) {
                     // Check the unfiltered logs (asynchronously, so result processing is not delayed), as the filtering below can remove dependency download errors.
@@ -380,7 +380,7 @@ public class ProgrammingExerciseGradingService {
             // exercise exists and that the participation must be a ProgrammingExerciseStudentParticipation.
             // Only lock the repository and the participation if the participation is not for a test run (i.e. for a course exercise practice repository or for an instructor exam
             // test run repository).
-            // Student test exam participations will still be locked by this.
+            // Student practice exam participations will still be locked by this.
             // Already resolved: calculateScoreForResult above loads the submission policy for a student participation
             // and sets it on this very exercise instance. Loading it again meant a second fetch of the whole exercise
             // and the course it eagerly brings with it, problem statement and code of conduct included, for every

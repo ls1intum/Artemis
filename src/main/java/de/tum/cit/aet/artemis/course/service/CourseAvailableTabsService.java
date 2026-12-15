@@ -12,6 +12,9 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.atlas.api.CourseCompetencyApi;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
+import de.tum.cit.aet.artemis.core.service.ModuleFeatureService;
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
@@ -49,8 +52,13 @@ public class CourseAvailableTabsService {
 
     private final CourseRepository courseRepository;
 
+    private final ModuleFeatureService moduleFeatureService;
+
+    private final FeatureToggleService featureToggleService;
+
     public CourseAvailableTabsService(Optional<LectureApi> lectureApi, Optional<ExamRepositoryApi> examRepositoryApi, Optional<CourseCompetencyApi> courseCompetencyApi,
-            Optional<TutorialGroupApi> tutorialGroupApi, Optional<IrisSettingsApi> irisSettingsApi, Optional<QuizQuestionApi> quizQuestionApi, CourseRepository courseRepository) {
+            Optional<TutorialGroupApi> tutorialGroupApi, Optional<IrisSettingsApi> irisSettingsApi, Optional<QuizQuestionApi> quizQuestionApi, CourseRepository courseRepository,
+            ModuleFeatureService moduleFeatureService, FeatureToggleService featureToggleService) {
         this.lectureApi = lectureApi;
         this.examRepositoryApi = examRepositoryApi;
         this.courseCompetencyApi = courseCompetencyApi;
@@ -58,6 +66,8 @@ public class CourseAvailableTabsService {
         this.irisSettingsApi = irisSettingsApi;
         this.quizQuestionApi = quizQuestionApi;
         this.courseRepository = courseRepository;
+        this.moduleFeatureService = moduleFeatureService;
+        this.featureToggleService = featureToggleService;
     }
 
     /**
@@ -96,6 +106,8 @@ public class CourseAvailableTabsService {
         boolean tutorialGroups = tutorialGroupApi.isPresent() && content.tutorialGroups();
         boolean training = quizQuestionApi.isPresent() && content.practiceQuizzes();
         boolean faq = content.acceptedFaqs();
+        boolean smartQuizzes = content.studentPracticeEnabled() && courseCompetencyApi.isPresent() && moduleFeatureService.isHyperionEnabled()
+                && featureToggleService.isFeatureEnabled(Feature.SmartQuizzes);
 
         boolean exams = examRepositoryApi.isPresent() && content.visibleExams();
 
@@ -106,6 +118,6 @@ public class CourseAvailableTabsService {
         boolean iris = irisSettingsApi.map(api -> api.isIrisEnabledForCourse(courseId)).orElse(false);
 
         boolean communication = config == CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING || config == CourseInformationSharingConfiguration.COMMUNICATION_ONLY;
-        return new CourseAvailableTabsDTO(lectures, exams, competencies, tutorialGroups, iris, faq, learningPathsEnabled, communication, training);
+        return new CourseAvailableTabsDTO(lectures, exams, competencies, tutorialGroups, iris, faq, learningPathsEnabled, communication, training, smartQuizzes);
     }
 }

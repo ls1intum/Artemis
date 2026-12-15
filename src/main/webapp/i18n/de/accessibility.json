@@ -13,7 +13,7 @@
         "rangeMinimum": "Ausgewählter Mindestwert",
         "rangeMaximum": "Ausgewählter Höchstwert",
         "presentationScore": "Präsentationsbewertung (%)",
-        "competencyWeight": "Relevanz für die Kompetenz",
+        "competencyWeight": "{{ relevance }} für {{ title }}",
         "message": "Nachricht",
         "importRegistrations": "Tutoriumsregistrierungen hochladen",
         "editComment": "Review-Kommentar bearbeiten",

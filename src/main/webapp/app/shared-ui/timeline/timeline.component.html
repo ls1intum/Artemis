@@ -1,6 +1,6 @@
 <div class="frame">
     @for (internalItem of internalTimelineItems(); track $index; let index = $index) {
-        <div class="timeline-item-row">
+        <div class="timeline-item-row" [hidden]="internalItem.collapsed && !showAllDates()">
             @let isInvalid = internalItem.isInvalid;
             <div class="timeline-graphic">
                 <div class="timeline-graphic-line"></div>

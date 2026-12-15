@@ -43,6 +43,10 @@
                 <span class="bold-text" th:text="#{email.courseRequest.label.gradeRelevant}">Grade relevant</span>:
                 <span th:text="${courseRequest.gradeRelevant} ? #{email.courseRequest.label.yes} : #{email.courseRequest.label.no}">Yes</span>
             </li>
+            <li th:if="${courseRequest.additionalTestCourse}">
+                <span class="bold-text" th:text="#{email.courseRequest.label.additionalTestCourse}">Additional test course</span>:
+                <span th:text="#{email.courseRequest.label.yes}">Yes</span>
+            </li>
         </ul>
         <p>
             <span class="bold-text" th:text="#{email.courseRequest.label.reason}">Reason</span>

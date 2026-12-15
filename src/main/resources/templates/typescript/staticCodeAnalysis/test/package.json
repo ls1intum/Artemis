@@ -24,7 +24,8 @@
     },
     "overrides": {
         "@typescript-eslint/typescript-estree": {
-            "minimatch": "11.0.5"
-        }
+            "minimatch": "11.0.10"
+        },
+        "rimraf": "^6.1.4"
     }
 }

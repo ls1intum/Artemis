@@ -183,6 +183,14 @@ We prefer to write SQL statements all in the upper case. Split queries onto mult
 Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") Long resultId);
 ```
 
+Every `@Query` is a text block with this layout:
+
+* `SELECT`, `FROM`, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, `UNION` and `SET` start a line of their own at the left edge of the query.
+* Every `JOIN` starts a line of its own, indented by four spaces, and so does every `AND` or `OR` that begins a line.
+* A line that continues a clause, such as the rest of a select list, is indented by at least four spaces.
+
+What is inside parentheses, such as a subquery, is exempt from the layout rules, but format it the same way. The `QueryFormattingArchitectureTest` enforces the layout.
+
 ### Do NOT use Sub-queries
 
 SQL statements which do not contain sub-queries are preferable as they are more readable and have a better performance.

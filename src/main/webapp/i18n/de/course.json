@@ -150,6 +150,7 @@
                 "tutorialGroups": "Übungsgruppen",
                 "faqs": "FAQs",
                 "success": "Kursmaterial erfolgreich importiert",
+                "noneImported": "Es wurden keine Kursinhalte übernommen.",
                 "partialSuccess": "Kursmaterial wurde importiert, aber einige Elemente sind fehlgeschlagen: {{ errors }}",
                 "noOptionsSelected": "Bitte wähle mindestens eine Option zum Importieren aus"
             },
@@ -253,7 +254,7 @@
                     "enabledLabel": "Formative Feedbackanfragen sind aktiviert",
                     "disabledLabel": "Formative Feedbackanfragen sind deaktiviert",
                     "enabledHint": "Studierende können vor dem Abgabedatum vorläufiges KI-Feedback zu ihren Abgaben anfordern.",
-                    "disabledHint": "Studierende können in diesem Kurs kein vorläufiges KI-Feedback anfordern."
+                    "disabledHint": "Studierende können in diesem Kurs kein vorläufiges KI-Feedback anfordern. Nach dem Aktivieren kannst du optional einen Feedback-Stil für Textaufgaben festlegen."
                 },
                 "gradingFeedbackEnabled": {
                     "label": "Feedbackvorschläge zur Bewertung",
@@ -261,6 +262,25 @@
                     "disabledLabel": "Feedbackvorschläge zur Bewertung sind deaktiviert",
                     "enabledHint": "Tutor:innen sehen beim Bewerten von Text-, Programmier- und Modellierungsabgaben Feedbackvorschläge von Athena.",
                     "disabledHint": "Tutor:innen bewerten Abgaben in diesem Kurs ohne Feedbackvorschläge von Athena."
+                },
+                "feedbackStyle": {
+                    "title": "Stil des vorläufigen Feedbacks für Textaufgaben",
+                    "hint": "Gilt für vorläufige Feedbackanfragen von Studierenden zu Textaufgaben, sofern sie keine eigene Feedback-Präferenz festgelegt haben. Bewertungsvorschläge für Tutor:innen sind davon nicht betroffen."
+                },
+                "exampleFeedbackLabel": "Beispiel-Feedback",
+                "defaultFeedbackDetail": {
+                    "label": "Feedback-Detailgrad",
+                    "tooltip": "Wähle, ob deine Studierenden kurzes und direkt auf den Punkt gebrachtes oder detailliertes Feedback mit Erklärungen und Beispielen erhalten.",
+                    "brief": "Kurz",
+                    "neutral": "Neutral",
+                    "detailed": "Detailliert"
+                },
+                "defaultFeedbackFormality": {
+                    "label": "Feedback-Förmlichkeit",
+                    "tooltip": "Wähle, ob deine Studierenden formelles und professionelles oder freundliches und zugängliches Feedback erhalten.",
+                    "formal": "Formell",
+                    "neutral": "Neutral",
+                    "friendly": "Freundlich"
                 },
                 "settingsPage": {
                     "title": "Athena-Einstellungen",
@@ -493,6 +513,43 @@
             "quickActions": {
                 "title": "Schnellaktionen",
                 "description": "Kursinhalte und Teilnehmende auf einen Blick verwalten."
+            },
+            "preparation": {
+                "title": "Erste Lehrveranstaltung vorbereiten",
+                "dismiss": "Zur Kursübersicht",
+                "share": "PDFs hochladen",
+                "create": "Aufgabe oder Quiz erstellen",
+                "reuse": "Kursinhalte importieren",
+                "settings": "Kurseinstellungen",
+                "wizard": "Einrichtungsassistent",
+                "loading": "Kursinhalte werden geladen …",
+                "loadError": "Die Kursinhalte konnten nicht geladen werden.",
+                "retry": "Erneut versuchen",
+                "noUnits": "Diese Vorlesung enthält noch kein Material. Öffne sie, um Inhalte hinzuzufügen.",
+                "scheduled": "Freigabe am {{ date }}.",
+                "released": "Für eingeschriebene Studierende freigegeben.",
+                "releasedInArtemis": "In Artemis freigegeben.",
+                "releasedVariant": "In der Variantengruppe freigegeben. Studierende können diese Variante auswählen.",
+                "releasedLti": "In Artemis freigegeben. Teile den Startlink in deiner Lernplattform.",
+                "hidden": "Für Studierende verborgen.",
+                "courseStarts": "Der Kurs erscheint ab {{ date }} auf der Kursübersicht der Studierenden.",
+                "importedMaterial": "Übernommene Kursinhalte",
+                "itemUnavailable": "Dieser Inhalt ist nicht mehr verfügbar.",
+                "uploadedPdfs": "Hochgeladene PDFs",
+                "checkAccess": "Zugang für Studierende",
+                "manageStudents": "Studierende verwalten",
+                "checkLti": "LTI-Einstellungen prüfen",
+                "registrationLink": "Einschreibelink für Studierende",
+                "checkEnrollment": "Einschreibeeinstellungen",
+                "access": {
+                    "staff": "Das Kursteam schreibt Studierende ein.",
+                    "lti": "Studierende öffnen den Kurs über Links in deiner Lernplattform.",
+                    "ltiUnconfigured": "Verbinde eine Lernplattform, um LTI-Startlinks zu teilen.",
+                    "ltiUnavailable": "LTI ist nicht verfügbar. Kontaktiere die Artemis-Administration oder wähle eine andere Einschreibeoption.",
+                    "selfOpen": "Berechtigte Studierende können sich selbst einschreiben.",
+                    "selfScheduled": "Die Selbsteinschreibung beginnt am {{ start }}.",
+                    "selfClosed": "Die Selbsteinschreibung endete am {{ end }}."
+                }
             },
             "onboarding": {
                 "title": "Kurs-Einrichtungsassistent",

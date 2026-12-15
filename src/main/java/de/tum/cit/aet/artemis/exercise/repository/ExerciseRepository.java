@@ -202,7 +202,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             SELECT e
             FROM Exercise e
             WHERE e.course.id = :courseId
-            	AND e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.TEAM
+                AND e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.TEAM
             """)
     Set<Exercise> findAllTeamExercisesByCourseId(@Param("courseId") Long courseId);
 
@@ -234,7 +234,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             SELECT e
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
-            	AND e.dueDate >= :now
+                AND e.dueDate >= :now
             ORDER BY e.dueDate ASC
             """)
     List<Exercise> findAllExercisesWithCurrentOrUpcomingDueDate(@Param("now") ZonedDateTime now);
@@ -253,8 +253,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             )
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
-            	AND (e.dueDate >= :now OR e.dueDate IS NULL)
-            	AND (e.releaseDate <= :now OR e.releaseDate IS NULL)
+                AND (e.dueDate >= :now OR e.dueDate IS NULL)
+                AND (e.releaseDate <= :now OR e.releaseDate IS NULL)
             GROUP BY TYPE(e)
             """)
     Set<ExerciseTypeMetricsEntry> countActiveExercisesGroupByExerciseType(@Param("now") ZonedDateTime now);
@@ -291,8 +291,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             )
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
-            	AND e.dueDate >= :minDate
-            	AND e.dueDate <= :maxDate
+                AND e.dueDate >= :minDate
+                AND e.dueDate <= :maxDate
             GROUP BY TYPE(e)
             """)
     Set<ExerciseTypeMetricsEntry> countExercisesWithEndDateBetweenGroupByExerciseType(@Param("minDate") ZonedDateTime minDate, @Param("maxDate") ZonedDateTime maxDate);
@@ -314,8 +314,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             FROM Exercise e
                 JOIN UserCourseRole ucr ON ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             WHERE e.course.testCourse = FALSE
-            	AND e.dueDate >= :minDate
-            	AND e.dueDate <= :maxDate
+                AND e.dueDate >= :minDate
+                AND e.dueDate <= :maxDate
             GROUP BY TYPE(e)
             """)
     Set<ExerciseTypeMetricsEntry> countStudentsInExercisesWithDueDateBetweenGroupByExerciseType(@Param("minDate") ZonedDateTime minDate, @Param("maxDate") ZonedDateTime maxDate);
@@ -369,8 +369,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             )
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
-            	AND e.releaseDate >= :minDate
-            	AND e.releaseDate <= :maxDate
+                AND e.releaseDate >= :minDate
+                AND e.releaseDate <= :maxDate
             GROUP BY TYPE(e)
             """)
     Set<ExerciseTypeMetricsEntry> countExercisesWithReleaseDateBetweenGroupByExerciseType(@Param("minDate") ZonedDateTime minDate, @Param("maxDate") ZonedDateTime maxDate);
@@ -392,8 +392,8 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             FROM Exercise e
                 JOIN UserCourseRole ucr ON ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             WHERE e.course.testCourse = FALSE
-            	AND e.releaseDate >= :minDate
-            	AND e.releaseDate <= :maxDate
+                AND e.releaseDate >= :minDate
+                AND e.releaseDate <= :maxDate
             GROUP BY TYPE(e)
             """)
     Set<ExerciseTypeMetricsEntry> countStudentsInExercisesWithReleaseDateBetweenGroupByExerciseType(@Param("minDate") ZonedDateTime minDate,
@@ -418,7 +418,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             SELECT e
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
-            	AND e.releaseDate >= :now
+                AND e.releaseDate >= :now
             ORDER BY e.dueDate ASC
             """)
     Set<Exercise> findAllExercisesWithCurrentOrUpcomingReleaseDate(@Param("now") ZonedDateTime now);
@@ -427,7 +427,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             SELECT e
             FROM Exercise e
             WHERE e.course.testCourse = FALSE
-            	AND e.assessmentDueDate >= :now
+                AND e.assessmentDueDate >= :now
             ORDER BY e.dueDate ASC
             """)
     Set<Exercise> findAllExercisesWithCurrentOrUpcomingAssessmentDueDate(@Param("now") ZonedDateTime now);
@@ -443,19 +443,14 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             SELECT e
             FROM Exercise e
             WHERE e.course.id = :courseId
-                AND EXISTS (
-            	    SELECT l
-                    FROM LtiResourceLaunch l
-            	    WHERE e = l.exercise
-            	        AND l.user.login = :login
-                )
+                AND EXISTS (SELECT l FROM LtiResourceLaunch l WHERE e = l.exercise AND l.user.login = :login)
             """)
     Set<Exercise> findByCourseIdWhereLtiResourceLaunchExists(@Param("courseId") Long courseId, @Param("login") String login);
 
     @Query("""
             SELECT DISTINCT c
             FROM Exercise e
-               JOIN e.categories c
+                JOIN e.categories c
             WHERE e.course.id = :courseId
             """)
     Set<String> findAllCategoryNames(@Param("courseId") Long courseId);
@@ -610,7 +605,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             SELECT CASE WHEN exerciseGroup IS NOT NULL
                 THEN exerciseGroup.title
                 ELSE exercise.title
-            END AS title
+                END AS title
             FROM Exercise exercise
                 LEFT JOIN exercise.exerciseGroup exerciseGroup
             WHERE exercise.id = :exerciseId
@@ -743,12 +738,12 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     @Query("""
             SELECT e
             FROM Exercise e
-            LEFT JOIN e.course c
-            LEFT JOIN CourseAthenaConfig ca ON ca.course = c
-            LEFT JOIN e.exerciseGroup eg
-            LEFT JOIN eg.exam exam
-            LEFT JOIN exam.course ec
-            LEFT JOIN CourseAthenaConfig eca ON eca.course = ec
+                LEFT JOIN e.course c
+                LEFT JOIN CourseAthenaConfig ca ON ca.course = c
+                LEFT JOIN e.exerciseGroup eg
+                LEFT JOIN eg.exam exam
+                LEFT JOIN exam.course ec
+                LEFT JOIN CourseAthenaConfig eca ON eca.course = ec
             WHERE e.dueDate > :dueDate
                 AND TYPE (e) IN (ModelingExercise, TextExercise, ProgrammingExercise)
                 AND (
@@ -780,9 +775,9 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
     @Query("""
             SELECT e
             FROM Exercise e
-            LEFT JOIN e.course c
-            LEFT JOIN e.exerciseGroup eg
-            LEFT JOIN eg.exam exam
+                LEFT JOIN e.course c
+                LEFT JOIN e.exerciseGroup eg
+                LEFT JOIN eg.exam exam
             WHERE e.dueDate > :dueDate
                 AND TYPE (e) IN (TextExercise, ProgrammingExercise)
                 AND (c.id = :courseId OR exam.course.id = :courseId)
@@ -972,7 +967,11 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @param ids the exercise IDs to look up
      * @return a list of DTOs containing exerciseId and exerciseGroupId
      */
-    @Query("SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseWithExerciseGroupIdDTO(e.id, e.exerciseGroup.id) FROM Exercise e WHERE e.id IN :ids AND e.exerciseGroup IS NOT NULL")
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseWithExerciseGroupIdDTO(e.id, e.exerciseGroup.id)
+            FROM Exercise e
+            WHERE e.id IN :ids AND e.exerciseGroup IS NOT NULL
+            """)
     List<ExerciseWithExerciseGroupIdDTO> findExerciseAndGroupIdsByExerciseIds(@Param("ids") Collection<Long> ids);
 
     /**
@@ -985,11 +984,12 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @return the exercises that exist, with their course and exam eagerly loaded
      */
     @Query("""
-            SELECT exercise FROM Exercise exercise
-            LEFT JOIN FETCH exercise.course
-            LEFT JOIN FETCH exercise.exerciseGroup exerciseGroup
-            LEFT JOIN FETCH exerciseGroup.exam exam
-            LEFT JOIN FETCH exam.course
+            SELECT exercise
+            FROM Exercise exercise
+                LEFT JOIN FETCH exercise.course
+                LEFT JOIN FETCH exercise.exerciseGroup exerciseGroup
+                LEFT JOIN FETCH exerciseGroup.exam exam
+                LEFT JOIN FETCH exam.course
             WHERE exercise.id IN :exerciseIds
             """)
     List<Exercise> findAllForSearchMigrationWithCourseAndExam(@Param("exerciseIds") Collection<Long> exerciseIds);
