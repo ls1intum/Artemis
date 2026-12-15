@@ -910,9 +910,13 @@ class TestRepositoryFilesTest {
         assertThat((long) chain.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
         writeSource("test/de/example/Chain.java", chain.toString());
 
-        assertUnsupported(UnsupportedReasonType.TEST_CLASS_HIERARCHY_TOO_DEEP, "de.example.C0");
-        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.C0");
-        assertThat(evaluateFiles().unsupportedReasons()).doesNotContain(new UnsupportedReason("de.example.C19999", UnsupportedReasonType.TEST_CLASS_HIERARCHY_TOO_DEEP));
+        // One evaluation for all assertions, so that the time limit is not spent on evaluating the same chain three times.
+        SandboxState state = evaluateFiles();
+        assertThat(state.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(state.unsupportedReasons())
+                .contains(new UnsupportedReason("de.example.C0", UnsupportedReasonType.TEST_CLASS_HIERARCHY_TOO_DEEP),
+                        new UnsupportedReason("de.example.C0", UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY))
+                .doesNotContain(new UnsupportedReason("de.example.C19999", UnsupportedReasonType.TEST_CLASS_HIERARCHY_TOO_DEEP));
     }
 
     @Test

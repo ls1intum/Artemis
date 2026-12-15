@@ -157,12 +157,13 @@ test('the queued E2E workflow reads the develop tip before requesting a self-hos
     assert.equal(gateName()(context('push', false), n), 'Superseded develop E2E (tests skipped)');
 });
 
-test('drafts keep test TypeScript compilation on the public quality runner', () => {
+test('drafts keep the client type check on the public quality runner', () => {
     const quality = fs.readFileSync(path.join(__dirname, '../workflows/ci-quality.yml'), 'utf8');
     assert.match(job('quality'), /check_test_types: \$\{\{ github.event_name == 'pull_request' && github.event.pull_request.draft == true \}\}/);
-    const step = quality.match(/name: Compile TypeScript Test Files With Typechecking\n([\s\S]*?)(?=\n      -|$)/)[1];
+    const step = quality.match(/name: Type Check Client and Angular Signal Rules\n([\s\S]*?)(?=\n      -|$)/)?.[1];
+    assert.ok(step, 'Expected the client type check step in ci-quality.yml');
     assert.match(step, /if: inputs.check_test_types/);
-    assert.match(step, /run: pnpm exec tsc --project config\/client\/tsconfig.spec.json/);
+    assert.match(step, /run: pnpm run type-check:client/);
 });
 function matchesPathFilter(name, files) {
     const block = job('detect-changes').match(new RegExp(`^            ${name}:\\n((?:              - '[^']+'\\n)+)`, 'm'));

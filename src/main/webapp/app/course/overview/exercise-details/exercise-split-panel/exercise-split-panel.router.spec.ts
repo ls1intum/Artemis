@@ -8,7 +8,7 @@ import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockProvider } from 'ng-mocks';
-import { EMPTY, of } from 'rxjs';
+import { BehaviorSubject, EMPTY, of } from 'rxjs';
 import { CourseExerciseDetailsComponent } from 'app/course/overview/exercise-details/course-exercise-details.component';
 import { ExerciseSplitPanelComponent } from 'app/course/overview/exercise-details/exercise-split-panel/exercise-split-panel.component';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
@@ -66,7 +66,7 @@ describe('ExerciseSplitPanelComponent browser history', () => {
                 ]),
                 provideLocationMocks(),
                 { provide: AccountService, useClass: MockAccountService },
-                { provide: IrisChatService, useValue: { openChat: vi.fn() } },
+                { provide: IrisChatService, useValue: { openChat: vi.fn(), newIrisMessage: new BehaviorSubject(undefined), currentSessionId: () => of(undefined) } },
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: ParticipationWebsocketService, useClass: MockParticipationWebsocketService },
                 MockProvider(ExerciseService, { getExerciseDetails: () => of(new HttpResponse({ body: { exercise } })) }),

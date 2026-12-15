@@ -1464,7 +1464,7 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         fixture.detectChanges();
         expect((query(element, 'sandbox-repair') as HTMLButtonElement).disabled).toBe(true);
 
-        (query(element, 'sandbox-framework-version-select')?.querySelector('button[aria-haspopup="listbox"]') as HTMLButtonElement).click();
+        (query(element, 'sandbox-framework-version-select')!.querySelector('button[aria-haspopup="listbox"]') as HTMLButtonElement).click();
         fixture.detectChanges();
         const option = (Array.from(document.querySelectorAll('[role="option"]')) as HTMLElement[]).find((candidate) => candidate.textContent?.includes('3.4.1'))!;
         option.click();
