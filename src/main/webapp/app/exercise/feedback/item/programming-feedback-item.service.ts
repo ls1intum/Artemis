@@ -6,7 +6,6 @@ import {
     NON_GRADED_FEEDBACK_SUGGESTION_IDENTIFIER,
     STATIC_CODE_ANALYSIS_FEEDBACK_IDENTIFIER,
     SUBMISSION_POLICY_FEEDBACK_IDENTIFIER,
-    getFeedbackBodyText,
 } from 'app/assessment/shared/entities/feedback.model';
 import { TranslateService } from '@ngx-translate/core';
 import { StaticCodeAnalysisIssue } from 'app/programming/shared/entities/static-code-analysis-issue.model';
@@ -115,12 +114,13 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
      */
     private createFeedbackSuggestionItem(feedback: Feedback, showTestDetails: boolean): FeedbackItem {
         // A feedback suggestion should look like a manual feedback
-        // An assessor may clear a suggestion's title; show the default the unified feedback editor offered as placeholder.
-        const titleWithoutIdentifier = Feedback.stripSuggestionPrefix(feedback.text ?? '').trim() || this.translateService.instant(Feedback.getDefaultTitleKey(feedback.credits));
+        const titleWithoutIdentifier = Feedback.stripSuggestionPrefix(feedback.text ?? '');
         const codeReference = this.getCodeReference(feedback);
-        // Athena may have matched the suggestion to a structured grading instruction; its detail tends to restate that
-        // criterion's feedback text, so only the detail is shown (see getFeedbackBodyText).
-        const text = getFeedbackBodyText(feedback);
+        // Athena may have matched the suggestion to a structured grading instruction; its own feedback text is the
+        // criterion's canned wording and must be shown alongside Athena's free-text detail, exactly like a manually
+        // linked grading instruction (see gradingInstructionFeedbackItem).
+        const gradingInstructionText = feedback.gradingInstruction?.feedback;
+        const text = gradingInstructionText ? gradingInstructionText + (feedback.detailText ? `\n${feedback.detailText}` : '') : feedback.detailText;
         return {
             type: 'Reviewer', // Treat it like normal feedback from the TA
             name: showTestDetails ? this.translateService.instant('artemisApp.course.reviewer') : this.translateService.instant('artemisApp.result.detail.feedback'),
@@ -219,24 +219,19 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
     }
 
     /**
-     * Builds the code location of a referenced feedback. The feedback panel shows 1-based line numbers, while most
-     * references store 0-based editor lines (the code editor anchors inline feedback on them), so those are shifted by one.
+     * Builds the code location of a referenced feedback. The feedback panel shows 1-based line numbers, while references
+     * store 0-based editor lines (the code editor anchors inline feedback on them), so they are shifted by one.
      * @param feedback The feedback whose reference should be resolved.
      */
     private getCodeReference(feedback: Feedback): FeedbackItemCodeReference | undefined {
         const filePath = Feedback.getReferenceFilePath(feedback);
         const lineRange = Feedback.getReferenceLineRange(feedback);
-        // A graded feedback suggestion numbers its lines from 1 (the Athena service only creates references with a line above 0).
-        // Every other reference keeps 0-based lines, like the inline feedback of the code editor, so line 0 is its first line.
-        // The panel counts from 1.
-        const firstLine = Feedback.isFeedbackSuggestion(feedback) ? 1 : 0;
-        if (!filePath || !lineRange || lineRange.start < firstLine) {
+        if (!filePath || !lineRange) {
             return undefined;
         }
         const legacyLineEnd = Feedback.isNonGradedFeedbackSuggestion(feedback) ? this.getLegacyAiFeedbackLineEnd(feedback, filePath, lineRange.start) : undefined;
-        const offset = 1 - firstLine;
-        const line = lineRange.start + offset;
-        const lineEnd = (legacyLineEnd ?? lineRange.end) + offset;
+        const line = lineRange.start + 1;
+        const lineEnd = (legacyLineEnd ?? lineRange.end) + 1;
         const codeReference: FeedbackItemCodeReference = { filePath, line };
         if (lineEnd !== line) {
             codeReference.lineEnd = lineEnd;

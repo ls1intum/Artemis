@@ -19,6 +19,7 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { provideHttpClient } from '@angular/common/http';
 import { AssessmentCorrectionRoundBadgeComponent } from 'app/assessment/manage/unreferenced-feedback-detail/assessment-correction-round-badge/assessment-correction-round-badge.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 
 /**
@@ -44,6 +45,11 @@ describe('TextBlockFeedbackEditorComponent', () => {
         const clone: Feedback = Object.assign(Object.create(Object.getPrototypeOf(feedback)), feedback);
         fixture.componentRef.setInput('feedback', clone);
         fixture.changeDetectorRef.detectChanges();
+    }
+
+    function pressEscapeInFeedback(): void {
+        const textarea = compiled.querySelector('textarea.unified-feedback-detail-input') as HTMLTextAreaElement;
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     }
 
     beforeEach(async () => {
@@ -73,6 +79,21 @@ describe('TextBlockFeedbackEditorComponent', () => {
         fixture.detectChanges();
     });
 
+    it('keeps title editing connected to the text-block feedback', async () => {
+        const changes = vi.fn();
+        component.feedbackChange.subscribe(changes);
+        await fixture.whenStable();
+        const title = compiled.querySelector('.unified-feedback-title-input') as HTMLTextAreaElement;
+
+        title.value = 'Tutor title';
+        title.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+
+        expect(component.feedback().text).toBe('Tutor title');
+        expect(changes).toHaveBeenCalledWith(component.feedback());
+        expect(compiled.querySelector('jhi-points-input')).not.toBeNull();
+    });
+
     it('should create', () => {
         expect(component).toBeTruthy();
 
@@ -83,40 +104,18 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(input).toBeTruthy();
     });
 
-    it('should show delete button for empty feedback only', () => {
-        let button = compiled.querySelector('#dismiss-icon');
-        let confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeTruthy();
-        expect(confirm).toBeFalsy();
-
-        component.feedback().credits = 1;
-        reapplyFeedback();
-        button = compiled.querySelector('#dismiss-icon');
-        confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeFalsy();
-        expect(confirm).toBeTruthy();
-
-        component.feedback().detailText = 'Lorem Ipsum';
-        reapplyFeedback();
-        button = compiled.querySelector('#dismiss-icon');
-        confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeFalsy();
-        expect(confirm).toBeTruthy();
-
-        component.feedback().credits = 0;
-        reapplyFeedback();
-        button = compiled.querySelector('#dismiss-icon');
-        confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeFalsy();
-        expect(confirm).toBeTruthy();
-
-        component.feedback().detailText = '';
-        reapplyFeedback();
-
-        button = compiled.querySelector('#dismiss-icon');
-        confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeTruthy();
-        expect(confirm).toBeFalsy();
+    it('offers the two-step delete action for both empty and populated assessment feedback', () => {
+        for (const [credits, detailText] of [
+            [0, ''],
+            [1, ''],
+            [1, 'Tutor comment'],
+            [0, 'Tutor comment'],
+        ] as const) {
+            component.feedback().credits = credits;
+            component.feedback().detailText = detailText;
+            reapplyFeedback();
+            expect(compiled.querySelector('[data-testid="delete-feedback"] button')).not.toBeNull();
+        }
     });
 
     it('should call escKeyup when keyEvent', () => {
@@ -133,14 +132,41 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(component.escKeyup).toHaveBeenCalledOnce();
     });
 
-    it('should show confirmIcon if feedback dismission needs to be confirmed', () => {
-        // Set feedback credits to non-zero which requires confirmation
-        component.feedback().credits = 1;
-        fixture.changeDetectorRef.detectChanges();
+    it('removes a new, empty feedback when Escape is pressed', () => {
+        const close = vi.fn();
+        component.onClose.subscribe(close);
 
-        // Verify confirm icon is displayed when feedback has credits
-        const confirmIcon = compiled.querySelector('#confirm-icon');
-        expect(confirmIcon).toBeTruthy();
+        pressEscapeInFeedback();
+
+        expect(close).toHaveBeenCalledOnce();
+    });
+
+    it('only arms the delete confirmation when Escape is pressed on a feedback with content', () => {
+        component.feedback().detailText = 'Tutor comment';
+        reapplyFeedback();
+        const close = vi.fn();
+        component.onClose.subscribe(close);
+
+        pressEscapeInFeedback();
+        fixture.detectChanges();
+
+        expect(close).not.toHaveBeenCalled();
+        const deleteButton = compiled.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement;
+        expect(deleteButton.querySelector(`[data-icon="${faTimes.iconName}"]`)).not.toBeNull();
+        deleteButton.click();
+        expect(close).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the feedback until the tutor clicks the delete control twice', () => {
+        component.feedback().credits = 1;
+        reapplyFeedback();
+        const close = vi.fn();
+        component.onClose.subscribe(close);
+        (compiled.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement).click();
+        expect(close).not.toHaveBeenCalled();
+        fixture.detectChanges();
+        (compiled.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement).click();
+        expect(close).toHaveBeenCalledOnce();
     });
 
     it('should name the linked criterion when feedback is associated with grading instruction', () => {
@@ -182,10 +208,10 @@ describe('TextBlockFeedbackEditorComponent', () => {
         // given
         component.feedback().correctionStatus = FeedbackCorrectionErrorType.MISSING_GRADING_INSTRUCTION;
         //@ts-ignore
-        vi.spyOn(component.structuredGradingCriterionService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation();
+        vi.spyOn(component.structuredGradingCriterionService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(true);
 
         // when
-        const mockEvent = { preventDefault: vi.fn(), dataTransfer: { getData: vi.fn().mockReturnValue('{}') } } as unknown as Event;
+        const mockEvent = { preventDefault: vi.fn(), dataTransfer: { getData: vi.fn().mockReturnValue('{"id":1,"credits":1}') } } as unknown as Event;
         component.connectFeedbackWithInstruction(mockEvent);
 
         // then
@@ -226,10 +252,10 @@ describe('TextBlockFeedbackEditorComponent', () => {
         fixture.componentRef.setInput('feedback', feedback);
         fixture.changeDetectorRef.detectChanges();
         //@ts-ignore
-        vi.spyOn(component.structuredGradingCriterionService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation();
+        vi.spyOn(component.structuredGradingCriterionService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(true);
         //@ts-ignore
         const typeSpy = vi.spyOn(component.textAssessmentAnalytics, 'sendAssessmentEvent');
-        const mockEvent = { preventDefault: vi.fn(), dataTransfer: { getData: vi.fn().mockReturnValue('{}') } } as unknown as Event;
+        const mockEvent = { preventDefault: vi.fn(), dataTransfer: { getData: vi.fn().mockReturnValue('{"id":1,"credits":1}') } } as unknown as Event;
 
         component.connectFeedbackWithInstruction(mockEvent);
 

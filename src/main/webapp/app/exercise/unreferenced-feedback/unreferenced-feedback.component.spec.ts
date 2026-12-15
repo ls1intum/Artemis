@@ -16,7 +16,6 @@ import { TranslateService } from '@ngx-translate/core';
 import { UnreferencedFeedbackDetailComponent } from 'app/assessment/manage/unreferenced-feedback-detail/unreferenced-feedback-detail.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { provideHttpClient } from '@angular/common/http';
-import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 
@@ -147,6 +146,7 @@ describe('UnreferencedFeedbackComponent', () => {
         vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((feedback) => {
             feedback.gradingInstruction = instruction;
             feedback.credits = instruction.credits;
+            return true;
         });
 
         // Call spy function with empty event
@@ -156,8 +156,15 @@ describe('UnreferencedFeedbackComponent', () => {
         expect(comp.unreferencedFeedback[0].credits).toBe(instruction.credits);
     });
 
+    it('should not add feedback when the dropped instruction cannot be linked', () => {
+        comp.unreferencedFeedback = [];
+        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(false);
+        comp.createAssessmentOnDrop(new Event(''));
+        expect(comp.unreferencedFeedback).toHaveLength(0);
+    });
+
     it('should only replace feedback on drop, not add another one', () => {
-        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation(() => {});
+        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(true);
         comp.createAssessmentOnDrop(new Event(''));
         fixture.changeDetectorRef.detectChanges();
 
@@ -179,14 +186,6 @@ describe('UnreferencedFeedbackComponent', () => {
     describe('grading instruction selection', () => {
         const documentationInstruction = { id: 1, credits: 4, feedback: 'documented' } as GradingInstruction;
         const cameraInstruction = { id: 2, credits: -2, feedback: 'camera' } as GradingInstruction;
-        const criteria = [
-            { id: 1, title: 'Documentation', structuredGradingInstructions: [documentationInstruction] } as GradingCriterion,
-            { id: 2, title: 'Camera', structuredGradingInstructions: [cameraInstruction] } as GradingCriterion,
-        ];
-
-        beforeEach(() => {
-            fixture.componentRef.setInput('gradingCriteria', criteria);
-        });
 
         it('should register itself as the selection host while it is editable', () => {
             const service = TestBed.inject(GradingInstructionSelectionService);
@@ -216,40 +215,14 @@ describe('UnreferencedFeedbackComponent', () => {
             expect(comp.appliedInstructionIds()).toEqual(new Set([1]));
         });
 
-        it("should write the criterion's text into the description of a feedback created for it, as dropping the criterion does", () => {
+        it('should remove only the latest application of an instruction', () => {
             comp.applyInstruction(documentationInstruction);
-
-            expect(comp.unreferencedFeedback[0].detailText).toBe('documented');
-        });
-
-        it('should title a feedback created for an instruction after its criterion', () => {
             comp.applyInstruction(documentationInstruction);
+            const first = comp.unreferencedFeedback[0];
 
-            expect(comp.unreferencedFeedback[0].text).toBe('Documentation');
-        });
+            comp.unapplyOneInstruction(documentationInstruction);
 
-        it('should title a feedback created by dropping an instruction after its criterion', () => {
-            comp.unreferencedFeedback = [];
-            // The grading instructions panel drags the instruction together with its criterion's title
-            const payload = JSON.stringify({ ...cameraInstruction, criterionTitle: 'Camera' });
-            const dropEvent = { preventDefault: () => {}, dataTransfer: { getData: () => payload } } as unknown as DragEvent;
-
-            comp.createAssessmentOnDrop(dropEvent);
-
-            expect(comp.unreferencedFeedback).toHaveLength(1);
-            expect(comp.unreferencedFeedback[0].gradingInstruction?.id).toBe(2);
-            expect(comp.unreferencedFeedback[0].text).toBe('Camera');
-            // The criterion's title names the feedback but is not stored with the instruction
-            expect(comp.unreferencedFeedback[0].gradingInstruction).not.toHaveProperty('criterionTitle');
-        });
-
-        it('should leave the title empty for an instruction whose criterion has no title, so the card fills in its default', () => {
-            const untitledInstruction = { id: 3, credits: 1, feedback: 'untitled' } as GradingInstruction;
-            fixture.componentRef.setInput('gradingCriteria', [...criteria, { id: 3, structuredGradingInstructions: [untitledInstruction] } as GradingCriterion]);
-
-            comp.applyInstruction(untitledInstruction);
-
-            expect(comp.unreferencedFeedback[0].text).toBeUndefined();
+            expect(comp.unreferencedFeedback).toEqual([first]);
         });
 
         it('should remove every feedback of the instruction when it is un-applied', () => {
@@ -296,7 +269,6 @@ describe('UnreferencedFeedbackComponent', () => {
 
         it('should ignore structured-instruction credits beyond usageCount', () => {
             const limitedInstruction = { id: 3, credits: 3, feedback: 'limited', usageCount: 1 } as GradingInstruction;
-            fixture.componentRef.setInput('gradingCriteria', [{ id: 3, title: 'Limited', structuredGradingInstructions: [limitedInstruction] } as GradingCriterion]);
 
             // Drag/drop can still create multiple cards for the same instruction; only the first counts.
             comp.applyInstruction(limitedInstruction);
@@ -335,7 +307,6 @@ describe('UnreferencedFeedbackComponent', () => {
 
         it('should not count an unreferenced instruction that was already used in referenced feedback', () => {
             const limitedInstruction = { id: 5, credits: 2, feedback: 'once', usageCount: 1 } as GradingInstruction;
-            fixture.componentRef.setInput('gradingCriteria', [{ id: 5, title: 'Once', structuredGradingInstructions: [limitedInstruction] } as GradingCriterion]);
 
             const referenced = {
                 credits: 2,
@@ -383,5 +354,53 @@ describe('UnreferencedFeedbackComponent', () => {
 
             expect(comp.pointsSummary()).toEqual({ awarded: 12, deducted: -2, total: 10 });
         });
+    });
+});
+
+describe('Applying instructions with real feedback cards', () => {
+    it.each([
+        { count: 1, points: 0, linked: true, text: false },
+        { count: 2, points: 0, linked: false, text: false },
+        { count: 1, points: 1, linked: false, text: false },
+        { count: 1, points: 0, linked: false, text: false },
+        { count: 1, points: 0, linked: false, text: true },
+    ])('applies immediately for $count manual cards, points=$points, linked=$linked, text=$text', async ({ count, points, linked, text }) => {
+        await TestBed.configureTestingModule({
+            imports: [UnreferencedFeedbackComponent],
+            providers: [{ provide: TranslateService, useClass: MockTranslateService }, provideHttpClient()],
+        }).compileComponents();
+        const fixture = TestBed.createComponent(UnreferencedFeedbackComponent);
+        const instruction: GradingInstruction = { id: 1, credits: 0, gradingScale: 'Scale', instructionDescription: 'Instruction', feedback: 'Rubric feedback' };
+        const feedbacks = Array.from({ length: count }, () => {
+            const feedback = new Feedback();
+            feedback.type = FeedbackType.MANUAL_UNREFERENCED;
+            feedback.credits = points;
+            if (text) {
+                feedback.text = 'Manual title';
+                feedback.detailText = 'Manual comment';
+            }
+            return feedback;
+        });
+        if (linked) {
+            const feedback = new Feedback();
+            feedback.type = FeedbackType.MANUAL_UNREFERENCED;
+            feedback.gradingInstruction = instruction;
+            feedbacks.push(feedback);
+        }
+        fixture.componentRef.setInput('feedbacks', feedbacks);
+        fixture.componentRef.setInput('readOnly', false);
+        fixture.componentRef.setInput('resultId', 1);
+        await fixture.whenStable();
+        TestBed.inject(GradingInstructionSelectionService).toggleArmedInstruction(instruction);
+        await fixture.whenStable();
+        const target = fixture.debugElement.queryAll(By.directive(UnreferencedFeedbackDetailComponent)).find((card) => card.componentInstance.feedback() === feedbacks[0])!;
+        (target.nativeElement.querySelector('.assessment-apply-instruction') as HTMLButtonElement).click();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelectorAll('.unified-feedback-assessment-criterion')).toHaveLength(linked ? 2 : 1);
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.nativeElement.querySelector('.unified-feedback-assessment-criterion')?.textContent).toContain('Instruction');
+        });
+        expect(fixture.componentInstance.unreferencedFeedback).toHaveLength(feedbacks.length);
     });
 });

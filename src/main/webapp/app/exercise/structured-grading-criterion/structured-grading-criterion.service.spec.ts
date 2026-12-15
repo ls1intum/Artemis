@@ -1,12 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { GradingInstructionWithCriterionTitle } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
 import { Feedback } from 'app/assessment/shared/entities/feedback.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
+import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 import { provideHttpClient } from '@angular/common/http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { provideTranslateService } from '@ngx-translate/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('Structured Grading Criteria Service', () => {
     let service: StructuredGradingCriterionService;
@@ -15,7 +14,7 @@ describe('Structured Grading Criteria Service', () => {
 
     beforeEach(() => {
         TestBed.configureTestingModule({
-            providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslateService()],
+            providers: [provideHttpClient(), provideHttpClientTesting()],
         });
         service = TestBed.inject(StructuredGradingCriterionService);
         httpMock = TestBed.inject(HttpTestingController);
@@ -62,6 +61,7 @@ describe('Structured Grading Criteria Service', () => {
             const totalScore = service.computeTotalScore(returnedFromService);
             expect(totalScore).toBe(5.0);
         });
+
         it('should calculate the total score too', () => {
             // define Grading Criteria and Feedback here
             const limitedSGI = new GradingInstruction();
@@ -89,103 +89,82 @@ describe('Structured Grading Criteria Service', () => {
             const totalScore = service.computeTotalScore(returnedFromService);
             expect(totalScore).toBe(2.5);
         });
-    });
 
-    describe('dropping a grading instruction', () => {
-        const dropEventWith = (instruction: Partial<GradingInstructionWithCriterionTitle>): Event =>
-            ({ preventDefault: () => {}, dataTransfer: { getData: () => JSON.stringify(instruction) } }) as unknown as DragEvent;
+        it('should apply an armed instruction to feedback without a drop event', () => {
+            const selectionService = TestBed.inject(GradingInstructionSelectionService);
+            const instruction = new GradingInstruction();
+            instruction.id = 9;
+            instruction.credits = 2.5;
+            selectionService.toggleArmedInstruction(instruction);
 
-        const correct = { id: 1, credits: 2, feedback: 'Bubble Sort is implemented correctly.' };
-        const partial = { id: 2, credits: 1, feedback: 'Bubble Sort works in general.' };
-
-        it("should write the criterion's text into the empty description of a tutor's own feedback", () => {
             const feedback = new Feedback();
+            feedback.credits = 0;
 
-            service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, dropEventWith(correct));
-
-            expect(feedback.gradingInstruction?.id).toBe(1);
-            expect(feedback.credits).toBe(2);
-            expect(feedback.detailText).toBe('Bubble Sort is implemented correctly.');
+            expect(service.applyArmedInstructionToFeedback(feedback)).toBe(true);
+            expect(feedback.gradingInstruction).toBe(instruction);
+            expect(feedback.credits).toBe(2.5);
+            expect(selectionService.hasArmedInstruction()).toBe(false);
+            expect(service.applyArmedInstructionToFeedback(feedback)).toBe(false);
         });
 
-        describe('title', () => {
-            // The panel drags the instruction together with its criterion's title (GradingInstructionWithCriterionTitle)
-            const withCriterion = (instruction: Partial<GradingInstruction>) => dropEventWith({ ...instruction, criterionTitle: 'Bubble Sort' });
+        it('should not apply or consume an armed instruction when the drop payload is missing', () => {
+            const selectionService = TestBed.inject(GradingInstructionSelectionService);
+            const instruction = new GradingInstruction();
+            instruction.id = 9;
+            instruction.credits = 2.5;
+            selectionService.toggleArmedInstruction(instruction);
 
-            it("should name a feedback without a title after the instruction's criterion", () => {
-                const feedback = new Feedback();
+            const feedback = new Feedback();
+            feedback.credits = 0;
+            service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, new Event('drop'));
 
-                service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, withCriterion(correct));
-
-                expect(feedback.text).toBe('Bubble Sort');
-                // The criterion's title only names the feedback and is not stored with the instruction
-                expect(feedback.gradingInstruction).not.toHaveProperty('criterionTitle');
-            });
-
-            it('should replace a points-based default title', () => {
-                const feedback = new Feedback();
-                feedback.text = 'artemisApp.feedback.type.positive';
-
-                service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, withCriterion(correct));
-
-                expect(feedback.text).toBe('Bubble Sort');
-            });
-
-            it('should keep a title the tutor wrote', () => {
-                const feedback = new Feedback();
-                feedback.text = 'Swap in the inner loop';
-
-                service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, withCriterion(correct));
-
-                expect(feedback.text).toBe('Swap in the inner loop');
-            });
-
-            it("should keep an AI suggestion's own title", () => {
-                const feedback = new Feedback();
-                feedback.text = 'FeedbackSuggestion:accepted:Sorting';
-
-                service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, withCriterion(correct));
-
-                expect(feedback.text).toBe('FeedbackSuggestion:accepted:Sorting');
-            });
+            expect(feedback.gradingInstruction).toBeUndefined();
+            expect(feedback.credits).toBe(0);
+            expect(selectionService.hasArmedInstruction()).toBe(true);
         });
 
-        it('should replace the text a previously dropped criterion wrote', () => {
+        it('should apply a dropped instruction from a non-empty text/plain payload', () => {
+            const selectionService = TestBed.inject(GradingInstructionSelectionService);
+            selectionService.toggleArmedInstruction({ id: 99, credits: 9 } as GradingInstruction);
+
             const feedback = new Feedback();
-            service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, dropEventWith(correct));
+            const event = {
+                preventDefault() {},
+                dataTransfer: { getData: () => JSON.stringify({ id: 3, credits: 1 }) },
+            } as unknown as DragEvent;
 
-            service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, dropEventWith(partial));
+            service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event);
 
-            expect(feedback.detailText).toBe('Bubble Sort works in general.');
+            expect(feedback.gradingInstruction).toEqual({ id: 3, credits: 1 });
+            expect(feedback.credits).toBe(1);
+            expect(selectionService.hasArmedInstruction()).toBe(true);
         });
 
-        it('should keep a description the tutor wrote', () => {
-            const feedback = new Feedback();
-            feedback.detailText = 'Check the empty list.';
+        it.each(['42', '{}', 'null', '"text"'])('should ignore a dropped JSON payload that is no instruction (%s)', (payload) => {
+            const feedback = { credits: 1 } as Feedback;
+            const event = { preventDefault() {}, dataTransfer: { getData: () => payload } } as unknown as DragEvent;
 
-            service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, dropEventWith(correct));
-
-            expect(feedback.detailText).toBe('Check the empty list.');
+            expect(service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event)).toBe(false);
+            expect(feedback.gradingInstruction).toBeUndefined();
+            expect(feedback.credits).toBe(1);
         });
 
-        it("should keep the description of an AI suggestion, which the student reads instead of the criterion's text", () => {
+        it('should refuse a dropped instruction whose usage limit is reached, unless the feedback already links it', () => {
+            const instruction = { id: 3, credits: 1, usageCount: 1 } as GradingInstruction;
+            vi.spyOn(TestBed.inject(GradingInstructionSelectionService), 'canApplyInstruction').mockReturnValue(false);
+            const event = {
+                preventDefault() {},
+                dataTransfer: { getData: () => JSON.stringify(instruction) },
+            } as unknown as DragEvent;
+
             const feedback = new Feedback();
-            feedback.text = 'FeedbackSuggestion:accepted:Sorting';
-            feedback.detailText = 'Your bubble sort swaps adjacent dates correctly.';
+            feedback.credits = 0;
+            expect(service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event)).toBe(false);
+            expect(feedback.gradingInstruction).toBeUndefined();
+            expect(feedback.credits).toBe(0);
 
-            service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, dropEventWith(correct));
-
-            expect(feedback.gradingInstruction?.id).toBe(1);
-            expect(feedback.detailText).toBe('Your bubble sort swaps adjacent dates correctly.');
-        });
-
-        it('should not fill the empty description of an AI suggestion either', () => {
-            const feedback = new Feedback();
-            feedback.text = 'FeedbackSuggestion:accepted:Sorting';
-
-            service.updateFeedbackWithStructuredGradingInstructionEvent(feedback, dropEventWith(correct));
-
-            expect(feedback.detailText).toBeUndefined();
+            const linked = { gradingInstruction: { id: 3, credits: 1 } } as Feedback;
+            expect(service.updateFeedbackWithStructuredGradingInstructionEvent(linked, event)).toBe(true);
         });
     });
 

@@ -1,10 +1,13 @@
 import { Service, inject } from '@angular/core';
-import { TranslateService } from '@ngx-translate/core';
 import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
+import {
+    GradingInstructionSelectionService,
+    GradingInstructionWithCriterionTitle,
+    withoutCriterionTitle,
+} from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 import { parseJson } from 'app/foundation/util/json.util';
 import { getPositiveAndCappedTotalScore } from 'app/exercise/util/exercise.utils';
-import { GradingInstructionWithCriterionTitle, withoutCriterionTitle } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 
 /** Score of a complete assessment, broken down the way it is presented to and saved for a tutor. */
 export interface AssessmentScore {
@@ -18,62 +21,63 @@ export interface AssessmentScore {
 
 @Service()
 export class StructuredGradingCriterionService {
-    // Optional so that the scoring helpers stay usable without translations; without them only an empty title is a default.
-    private readonly translateService = inject(TranslateService, { optional: true });
+    private readonly selectionService = inject(GradingInstructionSelectionService);
 
     /**
-     * Connects the structured grading instructions with the feedback of a submission element
-     * @param {Event} event - The drop event
-     * @param {Feedback} feedback - The feedback of the assessment to be updated
-     * the SGI element sent on drag in processed in this method
-     * the corresponding drag method is in StructuredGradingInstructionsAssessmentLayoutComponent
+     * Links the grading instruction dragged from StructuredGradingInstructionsAssessmentLayoutComponent to the feedback.
+     * @param feedback the feedback the instruction was dropped onto
+     * @param event the drop event
+     * @returns whether the instruction was linked; false for foreign drag data or an exhausted usage limit
      */
-    updateFeedbackWithStructuredGradingInstructionEvent(feedback: Feedback, event: Event) {
+    updateFeedbackWithStructuredGradingInstructionEvent(feedback: Feedback, event: Event): boolean {
         event.preventDefault();
-        try {
-            const data = (event as DragEvent).dataTransfer!.getData('text/plain');
-            const dragged = parseJson<GradingInstructionWithCriterionTitle>(data);
-            this.applyGradingInstruction(feedback, withoutCriterionTitle(dragged), dragged.criterionTitle);
-        } catch (err) {
-            // Rethrow any non syntax error. syntax errors are caused by invalid JSON if someone drops something unrelated, ignore them
-            if (!(err instanceof SyntaxError)) {
-                throw err;
-            }
+        const data = (event as DragEvent).dataTransfer?.getData('text/plain');
+        if (!data) {
+            return false;
         }
+        let instruction: GradingInstructionWithCriterionTitle | null;
+        try {
+            instruction = parseJson<GradingInstructionWithCriterionTitle | null>(data);
+        } catch (err) {
+            // Something unrelated was dropped, so the data is no instruction JSON.
+            if (err instanceof SyntaxError) {
+                return false;
+            }
+            throw err;
+        }
+        // Valid JSON from another drag source, such as selected text, is no serialized instruction.
+        if (typeof instruction !== 'object' || instruction?.id === undefined) {
+            return false;
+        }
+        // The criterion title only travels with the drag for Apollon and is never stored with the feedback.
+        return this.linkInstruction(feedback, withoutCriterionTitle(instruction));
     }
 
     /**
-     * Links a feedback to a grading instruction, whether it was dropped on the feedback or the feedback was created for it.
-     * The feedback takes the instruction's credits, and a tutor's own feedback takes the criterion's text as its description,
-     * where the tutor can see and edit what the student reads (see getFeedbackBodyText). An AI suggestion keeps its own
-     * description, which already says what it found. The text replaces an empty description or the one a previously linked criterion wrote,
-     * never what the tutor wrote. The criterion's title names the feedback if its title is empty or one of the points-based
-     * defaults, so the title a tutor wrote and an AI suggestion's own title stay.
-     * @param feedback the feedback to link
-     * @param instruction the grading instruction to link it to
-     * @param criterionTitle the title of the instruction's criterion, if known
+     * Links the armed instruction to the feedback and disarms it.
+     * @returns whether an instruction was linked
      */
-    applyGradingInstruction(feedback: Feedback, instruction: GradingInstruction, criterionTitle?: string) {
-        const previousInstructionText = feedback.gradingInstruction?.feedback;
+    applyArmedInstructionToFeedback(feedback: Feedback): boolean {
+        const instruction = this.selectionService.consumeArmedInstruction();
+        return !!instruction && this.linkInstruction(feedback, instruction);
+    }
+
+    /** Whether the instruction can be linked to the feedback: it is linked there already, or its usage limit allows another application. */
+    canLinkInstruction(feedback: Feedback, instruction: GradingInstruction): boolean {
+        return feedback.gradingInstruction?.id === instruction.id || this.selectionService.canApplyInstruction(instruction);
+    }
+
+    /**
+     * Every way of linking an instruction ends here, so the usage limit applies to all of them. Relinking the same instruction adds no application.
+     * @returns whether the instruction was linked; false for an exhausted usage limit
+     */
+    linkInstruction(feedback: Feedback, instruction: GradingInstruction): boolean {
+        if (!this.canLinkInstruction(feedback, instruction)) {
+            return false;
+        }
         feedback.gradingInstruction = instruction;
         feedback.credits = instruction.credits;
-        if (!Feedback.isAIFeedback(feedback) && instruction.feedback && (!feedback.detailText || feedback.detailText === previousInstructionText)) {
-            feedback.detailText = instruction.feedback;
-        }
-        const title = criterionTitle?.trim();
-        if (title && this.hasDefaultTitle(feedback)) {
-            feedback.text = title;
-        }
-    }
-
-    /** Whether the feedback's title is empty or one of the points-based defaults the unified feedback card fills in. */
-    private hasDefaultTitle(feedback: Feedback): boolean {
-        const title = feedback.text?.trim();
-        if (!title) {
-            return true;
-        }
-        const translateService = this.translateService;
-        return !!translateService && Feedback.DEFAULT_TITLE_KEYS.some((key) => translateService.instant(key) === title);
+        return true;
     }
 
     computeTotalScore(assessments: Feedback[]) {
