@@ -205,10 +205,8 @@ public class SandboxTestRepositoryService {
         }
         if (!pushWithLease(exercise, repository, commitHash, branch, checkedOutHead)) {
             // Someone pushed on top of the change before its push was confirmed. That push is processed on its own, at the newer head; processing this commit
-            // now would build an older state of the tests, e.g. without test cases the newer commit added.
-            if (localVCPushProcessingService.isPresent()) {
-                pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
-            }
+            // now would build an older state of the tests, e.g. without test cases the newer commit added. The pending entry stays, so a retry resumes the
+            // processing at the head if the processing of that push fails as well.
             return;
         }
         processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user);
