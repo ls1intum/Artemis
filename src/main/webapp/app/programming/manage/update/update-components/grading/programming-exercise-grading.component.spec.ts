@@ -521,6 +521,25 @@ describe('ProgrammingExerciseGradingComponent', () => {
             expect(comp.formValid).toBe(false);
         });
 
+        it('keeps a stored feature bonus limit valid after the course precision is reduced', async () => {
+            exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+            exercise.bonusPoints = 0;
+            exercise.featureBonusPoints = 5.5;
+            fixture.componentRef.setInput('originalExercise', { ...exercise } as ProgrammingExercise);
+            fixture.componentRef.setInput('scoreAccuracy', 0);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(comp.bonusPointsField()?.hasError('scorePrecision')).toBe(false);
+            expect(comp.formValid).toBe(true);
+
+            await type(fixture.debugElement.nativeElement.querySelector('#field_bonusPoints'), '4.5');
+            expect(comp.bonusPointsField()?.hasError('scorePrecision')).toBe(true);
+            expect(comp.formValid).toBe(false);
+        });
+
         it('should recalculate the form status when the max points or the bonus points of the first render are edited', async () => {
             fixture.detectChanges();
             await fixture.whenStable();

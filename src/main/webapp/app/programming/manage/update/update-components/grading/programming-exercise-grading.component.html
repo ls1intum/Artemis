@@ -85,7 +85,7 @@
                         [min]="0"
                         [max]="9999"
                         [scoreAccuracy]="scoreAccuracy()"
-                        [previousValue]="originalExercise()?.bonusPoints"
+                        [previousValue]="originalExercise()?.featureBonusPoints ?? originalExercise()?.bonusPoints"
                         name="bonusPoints"
                         inputId="field_bonusPoints"
                         [ngModel]="programmingExercise().featureBonusPoints ?? programmingExercise().bonusPoints"
