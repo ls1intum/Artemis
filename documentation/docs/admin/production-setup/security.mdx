@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -70,7 +70,7 @@ ARTEMIS_USERMANAGEMENT_INTERNALADMIN_PASSWORD="<a unique password>"
 ARTEMIS_VERSIONCONTROL_BUILDAGENTGITPASSWORD="<a unique password, kept in sync with the build agents>"
 ```
 
-Artemis delegates diagram rendering and validation to an isolated service. Restrict access to its private listener and expose only the two render operations through the rate-limited reverse proxy. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer).
+Artemis delegates diagram rendering and validation to an isolated service. The service has no authentication, so publish its listener only on a private address that the core nodes and Hyperion workers can reach, for example on a [services node](/admin/production-setup/diagram-renderer#run-the-renderer-on-a-dedicated-services-node). If you offer anonymous rendering, expose only the two render operations through the rate-limited reverse proxy. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer).
 
 ### Build Agent Authentication
 
