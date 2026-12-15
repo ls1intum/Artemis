@@ -9,7 +9,7 @@ import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { ModelingExerciseApi } from 'app/openapi/api/modeling-exercise-api';
 import type { ModelingExerciseResponse } from 'app/openapi/model/modeling-exercise-response';
 
-export type EntityResponseType = HttpResponse<ModelingExercise>;
+type EntityResponseType = HttpResponse<ModelingExercise>;
 
 /**
  * Optional fields the exercise classes fill in for a new exercise; an exercise loaded from the server keeps only what the
