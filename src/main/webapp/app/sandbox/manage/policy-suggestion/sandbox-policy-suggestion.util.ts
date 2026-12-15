@@ -27,3 +27,11 @@ export function errorMessage(translateService: TranslateService, error: HttpErro
     }
     return body?.title ?? body?.detail ?? translateService.instant(fallbackKey);
 }
+
+/**
+ * Whether the server answered a request itself, so that it did not do what the request asked for. A gateway that reports a server it could not reach or
+ * that answered too late (502, 504) did not hear from the server, which may have done it.
+ */
+export function answered(error: HttpErrorResponse): boolean {
+    return error.status >= 400 && error.status < 600 && error.status !== 502 && error.status !== 504;
+}

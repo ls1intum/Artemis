@@ -2,12 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
-import { Subject, of, throwError } from 'rxjs';
+import { NEVER, Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
 import { SandboxPolicySuggestionLoop } from 'app/openapi/model/sandbox-policy-suggestion-loop';
-import { DEFAULT_ROUNDS, LOOP_POLL_INTERVAL, SandboxPolicySuggestionLoopComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
+import {
+    DEFAULT_ROUNDS,
+    LOOP_POLL_INTERVAL,
+    LOOP_POLL_REQUEST_TIMEOUT,
+    SandboxPolicySuggestionLoopComponent,
+} from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
 
 const PREFIX = 'artemisApp.sandbox.suggestion.loop';
 const EXERCISE_ID = 42;
@@ -232,6 +237,20 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         expect(comp.loop()?.startedBy).toBe('instructor2');
     });
 
+    it.each([0, 502, 504])('reads the application instead of reporting a failure when a start gets no answer of the server (%s)', (status) => {
+        suggestionApi.startPolicySuggestionLoop.mockReturnValue(refused(status));
+        open();
+        confirm();
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
+
+        handlers.start();
+        fixture.detectChanges();
+
+        expect(comp.failure()).toBeUndefined();
+        expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(2);
+        expect(comp.running()).toBe(true);
+    });
+
     it('shows a refused start with the explanation of the server', () => {
         suggestionApi.startPolicySuggestionLoop.mockReturnValue(refused(503, { message: 'error.sandboxSuggestionLoopBusy' }));
         open();
@@ -263,6 +282,20 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         fixture.detectChanges();
         expect(element('sandbox-loop-load-failed')).toBeNull();
         expect(element('sandbox-loop-running')).not.toBeNull();
+    });
+
+    it('asks again when a question how far the application is gets no answer', () => {
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
+        open();
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(NEVER);
+
+        vi.advanceTimersByTime(LOOP_POLL_INTERVAL + LOOP_POLL_REQUEST_TIMEOUT);
+        expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(2);
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ step: 'WAITING_FOR_BUILDS' })));
+        advance();
+
+        expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(3);
+        expect(element('sandbox-loop-running')?.textContent).toContain(`${PREFIX}.step.WAITING_FOR_BUILDS`);
     });
 
     it('stops asking when the dialog closes and ignores an answer that arrives afterwards', () => {

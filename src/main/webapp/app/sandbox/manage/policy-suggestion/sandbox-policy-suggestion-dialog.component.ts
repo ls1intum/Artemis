@@ -30,7 +30,7 @@ import { AssignmentChange, SandboxReviewDialogComponent } from 'app/sandbox/mana
 import { AccountService } from 'app/core/auth/account.service';
 import { KeptSave, PendingSave, SandboxPendingSaveService } from 'app/sandbox/manage/policy-suggestion/sandbox-pending-save.service';
 import { SandboxPolicySuggestionLoopComponent } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion-loop.component';
-import { errorKeyOf, errorMessage, ownErrors } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion.util';
+import { answered, errorKeyOf, errorMessage, ownErrors } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion.util';
 
 const PREFIX = 'artemisApp.sandbox.suggestion';
 const REVIEW_PREFIX = 'artemisApp.sandbox.editor.review';
@@ -639,12 +639,4 @@ function isFinalRefusal(error: HttpErrorResponse, errorKey: string | undefined, 
     // A save that another account sends is refused with 403; the account that reviewed the change can still send it once it is signed in again.
     const passes = error.status === 403 || error.status === 408 || error.status === 429 || errorKey === EXERCISE_SAVE_RUNNING;
     return error.status >= 400 && error.status < 500 && !passes;
-}
-
-/**
- * Whether the server answered a request itself, so that it did not do what the request asked for. A gateway that reports a server it could not reach or
- * that answered too late (502, 504) did not hear from the server, which may have done it.
- */
-function answered(error: HttpErrorResponse): boolean {
-    return error.status >= 400 && error.status < 600 && error.status !== 502 && error.status !== 504;
 }

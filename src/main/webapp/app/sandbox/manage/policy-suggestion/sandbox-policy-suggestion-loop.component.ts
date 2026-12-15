@@ -17,14 +17,14 @@ import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-sp
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { Subscription, timer } from 'rxjs';
-import { switchMap } from 'rxjs/operators';
+import { switchMap, timeout } from 'rxjs/operators';
 
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
 import { SandboxPolicySuggestionLoop, SandboxPolicySuggestionLoopStateEnum } from 'app/openapi/model/sandbox-policy-suggestion-loop';
 import { countKey } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
-import { errorKeyOf, errorMessage, ownErrors } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion.util';
+import { answered, errorKeyOf, errorMessage, ownErrors } from 'app/sandbox/manage/policy-suggestion/sandbox-policy-suggestion.util';
 
 const PREFIX = 'artemisApp.sandbox.suggestion.loop';
 
@@ -33,6 +33,9 @@ export const LOOP_POLL_INTERVAL = 5000;
 
 /** After this many requests in a row failed, the component stops asking how far the application is and offers Retry. */
 const MAX_FAILED_POLLS = 3;
+
+/** How long the component waits for the answer to a question how far the application is, after which it counts as failed, in milliseconds. */
+export const LOOP_POLL_REQUEST_TIMEOUT = 15000;
 
 /** How many changes an application may save; the server accepts the same range. */
 export const ROUND_OPTIONS = [1, 2, 3, 4, 5] as const;
@@ -184,11 +187,14 @@ export class SandboxPolicySuggestionLoopComponent {
                     if (request !== this.requests) {
                         return;
                     }
-                    if (errorKeyOf(error) === LOOP_RUNNING) {
-                        // Another instructor started one meanwhile, which is shown and waited for instead.
+                    if (errorKeyOf(error) === LOOP_RUNNING || !answered(error)) {
+                        // Another instructor started one meanwhile, or the server may have started this one and its answer got lost: the application of
+                        // the exercise is read, so that a running one is shown and waited for instead of being started a second time.
                         this.load();
                     }
-                    this.failure.set(errorMessage(this.translateService, error, `${PREFIX}.startFailed`));
+                    if (answered(error)) {
+                        this.failure.set(errorMessage(this.translateService, error, `${PREFIX}.startFailed`));
+                    }
                 },
             });
     }
@@ -242,7 +248,8 @@ export class SandboxPolicySuggestionLoopComponent {
         const request = this.newRequest();
         this.poll = timer(LOOP_POLL_INTERVAL)
             .pipe(
-                switchMap(() => this.suggestionApi.getPolicySuggestionLoop(this.exerciseId(), ownErrors())),
+                // A request that gets no answer would stop the questions, so it fails after a while and is asked again.
+                switchMap(() => this.suggestionApi.getPolicySuggestionLoop(this.exerciseId(), ownErrors()).pipe(timeout(LOOP_POLL_REQUEST_TIMEOUT))),
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({
