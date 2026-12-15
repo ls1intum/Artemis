@@ -22,6 +22,11 @@ export const SECONDS_DEFAULT = 20;
 export const SECONDS_MIN = 5;
 /** Slowest allowed page turn. */
 export const SECONDS_MAX = 600;
+/**
+ * How often the projector views check for changed seating in the background. A student reseated at the door finds the
+ * new seat within this time, at the cost of one small request per open view.
+ */
+export const REFRESH_MS = 15_000;
 
 /** The validated parameters of a seating-plan projector URL. */
 export interface SeatingPlanParameters {

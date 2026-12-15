@@ -8,7 +8,7 @@ import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interce
 import { ProjectorFrameComponent } from 'app/exam/manage/supervision/projector-frame/projector-frame.component';
 import { SeatingPlanDisplayComponent, type SeatingPlanDisplayError } from 'app/exam/manage/supervision/seating-plan/seating-plan-display.component';
 import { paginate } from 'app/exam/manage/supervision/seating-plan/seating-plan-paging';
-import { SECONDS_DEFAULT, parseSeatingPlanParameters, toPositiveInteger } from 'app/exam/manage/supervision/seating-plan/seating-plan-parameters';
+import { REFRESH_MS, SECONDS_DEFAULT, parseSeatingPlanParameters, toPositiveInteger } from 'app/exam/manage/supervision/seating-plan/seating-plan-parameters';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { type ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamSupervisionApi } from 'app/openapi/api/exam-supervision-api';
@@ -17,9 +17,6 @@ import type { ExamSupervisionSeatingPlanEntry } from 'app/openapi/model/exam-sup
 
 /** How often the progress and the countdown are re-evaluated; the page only turns every few seconds. */
 const TICK_MS = 250;
-
-/** How often a visible projector checks for a changed plan; one silent request per minute, never a tight loop. */
-const REFRESH_MS = 60_000;
 
 /**
  * The failures the projector window can show.
@@ -41,7 +38,7 @@ type SeatingPlanWindowError = 'invalidLink' | 'loadError' | 'forbidden' | 'roomN
  * ends and resets the countdown, so an automatic turn, a previous click and a next click all share one rule. A hidden
  * tab contributes no time because every tick stores a fresh baseline, and a refetch after a reconnect keeps the plan
  * paused instead of flipping a page while nobody is watching. While the tab is visible and online, the plan is also
- * refreshed once per minute; an unchanged plan leaves the page countdown untouched.
+ * refreshed in the background. The refresh shows nothing unless an entry changed, and never moves the countdown.
  */
 @Component({
     selector: 'jhi-seating-plan-window',
@@ -122,6 +119,7 @@ export class SeatingPlanWindowComponent {
     private intervalMs = SECONDS_DEFAULT * 1000;
     private elapsed = 0;
     private lastRefresh = Date.now();
+    private refreshing = false;
     private lastTick = Date.now();
     private timer?: ReturnType<typeof setInterval>;
 
@@ -208,7 +206,7 @@ export class SeatingPlanWindowComponent {
     }
 
     /** Fetches the plan silently, so only the inline projector state reports a failure. */
-    private load(background = false): void {
+    private load(): void {
         if (this.courseId === undefined || this.examId === undefined || this.roomId === undefined) {
             return;
         }
@@ -221,7 +219,7 @@ export class SeatingPlanWindowComponent {
             })
             .subscribe({
                 next: (plan) => {
-                    this.applyPlan(plan, background);
+                    this.applyPlan(plan);
                     this.loading.set(false);
                 },
                 error: (error: HttpErrorResponse) => {
@@ -241,17 +239,58 @@ export class SeatingPlanWindowComponent {
      * Replaces the plan and keeps the current page inside the new page count.
      *
      * The page index only moves through {@link nextPage}; a delta of zero keeps a still-valid page and wraps an
-     * invalid one back into range. This is what clamps the page after a reconnect has changed the plan. A background
-     * refresh skips an unchanged plan so it does not restart the page countdown.
+     * invalid one back into range. This is what clamps the page after a reconnect has changed the plan.
      */
-    private applyPlan(plan: ExamSupervisionSeatingPlan, background = false): void {
-        const current = this.plan();
-        if (background && current !== undefined && plansEqual(current, plan)) {
-            return;
-        }
+    private applyPlan(plan: ExamSupervisionSeatingPlan): void {
         this.plan.set(plan);
         this.pages.set(paginate(plan.entries ?? []));
         this.nextPage(0);
+    }
+
+    /**
+     * Fetches the plan in the background and shows it only if an entry changed.
+     *
+     * Neither the loading state nor the countdown is touched, so an unchanged plan causes no render at all and a
+     * changed one only swaps the entries. A failure that may pass, such as a lost request or a server error, keeps the
+     * shown plan until the next refresh; a refused access, a removed room or a conflict replaces it, since the plan no
+     * longer applies.
+     */
+    private refresh(): void {
+        if (this.courseId === undefined || this.examId === undefined || this.roomId === undefined) {
+            return;
+        }
+        this.lastRefresh = Date.now();
+        this.refreshing = true;
+        this.examSupervisionApi
+            .getSeatingPlan(this.courseId, this.examId, this.roomId, this.identifier(), {
+                context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true),
+            })
+            .subscribe({
+                next: (plan) => {
+                    this.refreshing = false;
+                    const current = this.plan();
+                    if (current === undefined || plansEqual(current, plan)) {
+                        return;
+                    }
+                    this.plan.set(plan);
+                    this.pages.set(paginate(plan.entries ?? []));
+                    this.clampPage();
+                },
+                error: (error: HttpErrorResponse) => {
+                    this.refreshing = false;
+                    if (error.status === 403 || error.status === 404 || error.status === 409) {
+                        this.handleError(error.status);
+                    }
+                },
+            });
+    }
+
+    /** Moves the page index back into range after the plan shrank, without touching the countdown. */
+    private clampPage(): void {
+        const last = Math.max(this.pages().length - 1, 0);
+        if (this.currentPage() > last) {
+            this.currentPage.set(last);
+        }
     }
 
     /** Maps a request failure to the projector state that the plan deserves. */
@@ -280,8 +319,8 @@ export class SeatingPlanWindowComponent {
      * Advances the countdown from timestamps, never from a counter, so a delayed tick cannot drift.
      *
      * At most one page turns per tick. The elapsed time is discarded when a page turns, and a hidden tab adds no
-     * time because its ticks are ignored. A visible, online window with a plan refreshes it once per minute; hidden
-     * tabs, offline windows and already running requests do not start another request.
+     * time because its ticks are ignored. A visible, online window with a plan refreshes it every {@link REFRESH_MS};
+     * hidden tabs, offline windows and already running requests do not start another request.
      */
     private tick(): void {
         const now = Date.now();
@@ -294,8 +333,8 @@ export class SeatingPlanWindowComponent {
                     this.progress.set(this.elapsed / this.intervalMs);
                 }
             }
-            if (!this.offline() && !this.loading() && this.plan() !== undefined && now - this.lastRefresh >= REFRESH_MS) {
-                this.load(true);
+            if (!this.offline() && !this.loading() && !this.refreshing && this.plan() !== undefined && now - this.lastRefresh >= REFRESH_MS) {
+                this.refresh();
             }
         }
         this.lastTick = now;

@@ -344,12 +344,12 @@ describe('SeatingPlanWindowComponent', () => {
         expect(query('seating-plan-header')).not.toBeNull();
     });
 
-    it('should refresh the plan once per minute while visible and update the shown entries', async () => {
+    it('should refresh the plan every 15 seconds while visible and update the shown entries', async () => {
         await createComponent();
         expect(api.getSeatingPlan).toHaveBeenCalledTimes(1);
         api.getSeatingPlan.mockReturnValue(of({ ...planOf(1), roomName: 'New hall', entries: [{ label: 'New, Student', seat: 'A1' }] }));
 
-        await vi.advanceTimersByTimeAsync(59_000);
+        await vi.advanceTimersByTimeAsync(14_000);
         fixture!.detectChanges();
         expect(api.getSeatingPlan).toHaveBeenCalledTimes(1);
 
@@ -367,7 +367,7 @@ describe('SeatingPlanWindowComponent', () => {
         expect(query('seating-plan-empty')).toBeTruthy();
         expect(query('seating-plan-back')).toBeNull();
 
-        await vi.advanceTimersByTimeAsync(60_250);
+        await vi.advanceTimersByTimeAsync(15_250);
         fixture!.detectChanges();
 
         expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
@@ -407,7 +407,7 @@ describe('SeatingPlanWindowComponent', () => {
         const refresh = new Subject<ExamSupervisionSeatingPlan>();
         api.getSeatingPlan.mockReturnValue(refresh);
 
-        await vi.advanceTimersByTimeAsync(60_000);
+        await vi.advanceTimersByTimeAsync(15_000);
         expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
 
         await vi.advanceTimersByTimeAsync(180_000);
@@ -428,11 +428,102 @@ describe('SeatingPlanWindowComponent', () => {
 
         query('seating-plan-pause').nativeElement.click();
         fixture!.detectChanges();
-        await vi.advanceTimersByTimeAsync(55_000);
+        await vi.advanceTimersByTimeAsync(10_000);
         fixture!.detectChanges();
 
         expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
         expect(progressValue()).toBe(25);
+    });
+
+    it('should keep the countdown running across a refresh that returns the same plan', async () => {
+        api.getSeatingPlan.mockReturnValue(of(planOf(230)));
+        await createComponent();
+        const rows = fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]')).map((row) => row.nativeElement);
+
+        await vi.advanceTimersByTimeAsync(16_000);
+        fixture!.detectChanges();
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+        expect(progressValue()).toBe(80);
+        expect(text('seating-plan-page')).toBe('Page 1 / 2');
+        expect(fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]')).map((row) => row.nativeElement)).toEqual(rows);
+
+        await vi.advanceTimersByTimeAsync(4_000);
+        fixture!.detectChanges();
+        expect(text('seating-plan-page')).toBe('Page 2 / 2');
+    });
+
+    it('should swap a changed entry in place and keep the countdown running', async () => {
+        api.getSeatingPlan.mockReturnValue(of(planOf(230)));
+        await createComponent();
+        const rows = fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]')).map((row) => row.nativeElement);
+        const changed = planOf(230);
+        changed.entries![1] = { label: 'Moved, Student', seat: '99' };
+        api.getSeatingPlan.mockReturnValue(of(changed));
+
+        await vi.advanceTimersByTimeAsync(16_000);
+        fixture!.detectChanges();
+
+        expect(progressValue()).toBe(80);
+        expect(text('seating-plan-page')).toBe('Page 1 / 2');
+        const after = fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]'));
+        expect(after.map((row) => row.nativeElement)).toEqual(rows);
+        expect(after.some((row) => row.nativeElement.textContent.includes('Moved, Student'))).toBe(true);
+
+        await vi.advanceTimersByTimeAsync(4_000);
+        fixture!.detectChanges();
+        expect(text('seating-plan-page')).toBe('Page 2 / 2');
+    });
+
+    it('should keep the plan on screen while a refresh is running', async () => {
+        await createComponent();
+        const refresh = new Subject<ExamSupervisionSeatingPlan>();
+        api.getSeatingPlan.mockReturnValue(refresh);
+
+        await vi.advanceTimersByTimeAsync(15_000);
+        fixture!.detectChanges();
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+        expect(query('seating-plan-loading')).toBeNull();
+        expect(query('seating-plan-header')).not.toBeNull();
+    });
+
+    it('should keep the plan when a refresh fails with a server error', async () => {
+        await createComponent();
+        api.getSeatingPlan.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+        await vi.advanceTimersByTimeAsync(15_250);
+        fixture!.detectChanges();
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+        expect(query('seating-plan-error')).toBeNull();
+        expect(query('seating-plan-header')).not.toBeNull();
+
+        api.getSeatingPlan.mockReturnValue(of(planOf(1)));
+        await vi.advanceTimersByTimeAsync(15_000);
+        fixture!.detectChanges();
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(3);
+        expect(fixture!.debugElement.queryAll(By.css('[data-testid="seating-plan-row"]'))).toHaveLength(1);
+    });
+
+    it('should show the room state when a refresh finds the room removed from the exam', async () => {
+        await createComponent();
+        api.getSeatingPlan.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+
+        await vi.advanceTimersByTimeAsync(15_250);
+        fixture!.detectChanges();
+
+        expect(text('seating-plan-error')).toContain('This room is not part of the exam.');
+    });
+
+    it('should stop refreshing when the window is closed', async () => {
+        await createComponent();
+        fixture!.destroy();
+        fixture = undefined;
+
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(1);
     });
 
     it('should clamp the page to the last page when a refetch returns fewer pages', async () => {

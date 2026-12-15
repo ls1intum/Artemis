@@ -11,13 +11,14 @@ import { CourseTitleBarActionsDirective } from 'app/course/shared/directives/cou
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { SeatingPlanCardComponent } from 'app/exam/manage/supervision/projector-views/seating-plan-card/seating-plan-card.component';
-import { toPositiveInteger } from 'app/exam/manage/supervision/seating-plan/seating-plan-parameters';
+import { REFRESH_MS, toPositiveInteger } from 'app/exam/manage/supervision/seating-plan/seating-plan-parameters';
 import { rememberRoom, restoreRoom } from 'app/exam/manage/supervision/room-selection';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { type ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamSupervisionApi } from 'app/openapi/api/exam-supervision-api';
 import type { ExamSupervisionContext } from 'app/openapi/model/exam-supervision-context';
+import type { ExamSupervisionRoom } from 'app/openapi/model/exam-supervision-room';
 
 /** The failures the Projector Views page can show instead of the room selection. */
 type ProjectorViewsError = 'forbidden' | 'notFound' | 'conflict' | 'generic';
@@ -33,12 +34,14 @@ const LOAD_ERROR_TITLE_KEYS: Record<ProjectorViewsError, string> = {
 /**
  * The editor-facing entry point of the exam supervision displays.
  *
- * The page loads the supervision context once, keeps the room the staff selected for this exam and hands the
- * selected room to the seating-plan card. It never requests a seating plan itself: the card only prepares the
- * projector URL and the projector window fetches the plan when it is opened.
+ * The page loads the supervision context, keeps the room the staff selected for this exam and hands the selected
+ * room to the seating-plan card. It never requests a seating plan itself: the card only prepares the projector URL
+ * and the projector window fetches the plan when it is opened.
  *
  * A room that is no longer offered falls back to the first offered room, and a lost connection only disables the
- * open button: the room list stays readable and a reconnect refetches it.
+ * open button: the room list stays readable and a reconnect refetches it. While the page is visible and online, the
+ * context is also refreshed in the background, so the student counts follow a changed seating; the refresh shows
+ * nothing unless a room changed.
  */
 @Component({
     selector: 'jhi-projector-views',
@@ -97,9 +100,13 @@ export class ProjectorViewsComponent {
     protected readonly courseId = signal<number | undefined>(undefined);
     protected readonly examId = signal<number | undefined>(undefined);
 
+    private refreshing = false;
+
     constructor() {
         this.readParameters();
         this.websocketService.connectionState.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((state) => this.onConnectionState(state));
+        const timer = setInterval(() => this.refreshContext(), REFRESH_MS);
+        this.destroyRef.onDestroy(() => clearInterval(timer));
     }
 
     /**
@@ -171,6 +178,42 @@ export class ProjectorViewsComponent {
         });
     }
 
+    /**
+     * Fetches the context in the background and shows it only if a room changed.
+     *
+     * The loading and error states stay untouched and the remembered room is only replaced when the exam no longer
+     * offers it, so the card keeps the identifier and the seconds the user chose. A failed refresh keeps the shown
+     * rooms until the next one.
+     */
+    private refreshContext(): void {
+        const courseId = this.courseId();
+        const examId = this.examId();
+        const current = this.context();
+        if (courseId === undefined || examId === undefined || current === undefined) {
+            return;
+        }
+        if (this.loading() || this.refreshing || this.disconnected() || document.visibilityState !== 'visible') {
+            return;
+        }
+        this.refreshing = true;
+        this.examSupervisionApi.getSupervisionContext(courseId, examId, { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }).subscribe({
+            next: (context) => {
+                this.refreshing = false;
+                if (sameContext(current, context)) {
+                    return;
+                }
+                this.context.set(context);
+                const rooms = context.rooms ?? [];
+                if (!rooms.some((room) => room.id === this.selectedRoomId())) {
+                    this.selectedRoomId.set(restoreRoom(this.localStorage, examId, rooms));
+                }
+            },
+            error: () => {
+                this.refreshing = false;
+            },
+        });
+    }
+
     /** Maps the status of a rejected context request to the page state that explains it. */
     private mapError(status: number): ProjectorViewsError {
         switch (status) {
@@ -199,4 +242,25 @@ export class ProjectorViewsComponent {
             this.load();
         }
     }
+}
+
+/** Whether two context responses carry the same exam data and the same rooms with the same student counts, in order. */
+function sameContext(left: ExamSupervisionContext, right: ExamSupervisionContext): boolean {
+    const leftRooms = left.rooms ?? [];
+    const rightRooms = right.rooms ?? [];
+    return (
+        left.examId === right.examId &&
+        left.title === right.title &&
+        left.startDate === right.startDate &&
+        left.endDate === right.endDate &&
+        leftRooms.length === rightRooms.length &&
+        leftRooms.every((room, index) => sameRoom(room, rightRooms[index]))
+    );
+}
+
+/** Whether two rooms of a context response would render the same. */
+function sameRoom(left: ExamSupervisionRoom, right: ExamSupervisionRoom | undefined): boolean {
+    return (
+        left.id === right?.id && left.roomNumber === right.roomNumber && left.name === right.name && left.building === right.building && left.studentCount === right.studentCount
+    );
 }
