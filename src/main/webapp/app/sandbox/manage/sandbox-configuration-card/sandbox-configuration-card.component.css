@@ -92,12 +92,15 @@
 .sf-desc {
     margin-top: 0.3rem;
     color: var(--tumaet-ui-muted-color);
+    /* A policy path or class name has no break point; unlike break-word, anywhere also lowers the minimum width of a flex item. */
+    overflow-wrap: anywhere;
 }
 
 .sf-list {
     margin: 0.3rem 0 0;
     padding-left: 1.1rem;
     list-style: disc;
+    overflow-wrap: anywhere;
 }
 
 .sf-hint {
@@ -168,6 +171,11 @@
     border-top: 1px solid var(--tumaet-ui-border-color);
     font-size: 0.78rem;
     color: var(--sf-syncline-color);
+}
+
+.sf-error-detail {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .sf-pill {
