@@ -1542,6 +1542,14 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             expect(button('sandbox-suggestion-again').disabled).toBe(false);
         });
 
+        it('explains an outdated suggestion by the rounds of a running application instead of offering to suggest again', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop()));
+            openWith(succeeded({ startedAt: '2026-12-15T10:00:05Z', outdated: true }));
+
+            expect(element('sandbox-suggestion-outdated')?.textContent).toContain(`${PREFIX}.outdatedWhileLoopRuns`);
+            expect(button('sandbox-suggestion-again').disabled).toBe(true);
+        });
+
         it('asks for the suggestion of an application that was just started until it is there', () => {
             open();
             expect(comp.view()).toBe('intro');

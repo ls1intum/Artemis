@@ -691,6 +691,7 @@
                     "again": "Erneut versuchen"
                 },
                 "outdated": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Lass erneut vorschlagen, um einen Vorschlag für den aktuellen Stand zu erhalten.",
+                "outdatedWhileLoopRuns": "Das Test-Repository wurde geändert, nachdem dieser Vorschlag erstellt wurde, daher kann seine Änderung nicht mehr gespeichert werden. Solange die automatische Anwendung läuft, erstellt jede ihrer Runden einen neuen Vorschlag für den aktuellen Stand.",
                 "inputTruncated": "Die Aufgabe ist größer als das, was Artemis an das Sprachmodell sendet, daher hat das Modell nur einen Teil davon gesehen. Prüfe diesen Vorschlag besonders sorgfältig.",
                 "tests": {
                     "title": "Zugriffe, die die Tests brauchen",

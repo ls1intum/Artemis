@@ -691,6 +691,7 @@
                     "again": "Try Again"
                 },
                 "outdated": "The tests repository changed after this suggestion was made, so its change can no longer be saved. Suggest again to get one for the current state.",
+                "outdatedWhileLoopRuns": "The tests repository changed after this suggestion was made, so its change can no longer be saved. While the automatic application runs, each of its rounds makes a new suggestion for the current state.",
                 "inputTruncated": "The exercise is larger than what Artemis sends to the language model, so the model saw only a part of it. Check this suggestion with particular care.",
                 "tests": {
                     "title": "Accesses the tests need",

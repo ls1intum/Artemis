@@ -99,7 +99,7 @@
                 @if (suggestion(); as current) {
                     @if (current.outdated && saved() === undefined && !pendingSave()) {
                         <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" data-testid="sandbox-suggestion-outdated">
-                            <span class="text-sm" [jhiTranslate]="prefix + 'outdated'"></span>
+                            <span class="text-sm" [jhiTranslate]="prefix + (loopRunning() ? 'outdatedWhileLoopRuns' : 'outdated')"></span>
                         </tumaet-ui-message>
                     }
                     @if (current.inputTruncated) {
