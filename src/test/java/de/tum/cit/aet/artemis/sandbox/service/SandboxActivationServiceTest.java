@@ -950,6 +950,8 @@ class SandboxActivationServiceTest {
         // The change is saved, so it is no conflict.
         assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+        // The newer push is processed on its own; building the older commit could drop test cases that only the newer one has.
+        verify(localVCPushProcessingService, never()).processNewPush(any(), any(Repository.class), any(), any(), any());
     }
 
     @Test

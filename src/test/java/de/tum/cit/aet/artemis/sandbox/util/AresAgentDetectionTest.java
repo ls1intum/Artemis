@@ -110,6 +110,10 @@ class AresAgentDetectionTest {
                 "-javaagent:ares-agent.jar");
         assertThat(BuildFileSyntax.argLineArguments("-Dfile.encoding=UTF-8 \"-javaagent:ares-agent.jar\"")).containsExactly("-Dfile.encoding=UTF-8", "-javaagent:ares-agent.jar");
         assertThat(BuildFileSyntax.argLineArguments("&#x22;-Dy=a&#32;b&#34; -Dz=&lt;&amp;&#1114112;")).containsExactly("-Dy=a b", "-Dz=<&&#1114112;");
+        // Leading zeros do not change the character a reference stands for.
+        assertThat(BuildFileSyntax.argLineArguments("-Dfile.encoding=UTF-8&#00000032;-javaagent:ares-agent.jar")).containsExactly("-Dfile.encoding=UTF-8",
+                "-javaagent:ares-agent.jar");
+        assertThat(BuildFileSyntax.argLineArguments("-Da&#x0000020;-Db")).containsExactly("-Da", "-Db");
     }
 
     @Test
@@ -252,6 +256,30 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(pluginProperty))).isFalse();
         // The same property of the project passes the agent.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(withoutAgent.replace("<argLine></argLine>", "<argLine>" + agent + "</argLine>")))).isTrue();
+    }
+
+    @Test
+    void anArgLineInCdataReadsLikeTheSameArgLineWithoutIt() throws IOException {
+        String maven = mavenTemplate();
+        String argLine = "\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"";
+        assertThat(maven).contains(argLine);
+
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(argLine, "<![CDATA[" + argLine + "]]>")))).isTrue();
+        // Markup in CDATA is text, so it neither ends the argLine nor adds an element.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(argLine, "<![CDATA[-Dmarkup=</argLine> " + argLine + "]]>")))).isTrue();
+        // A comment still passes nothing.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(argLine, "<!--" + argLine + "-->")))).isFalse();
+    }
+
+    @Test
+    void aSurefireExecutionBoundAfterTheTestPhaseDoesNotRunInTheBuild() throws IOException {
+        String maven = mavenTemplate();
+        String withoutAgent = "<configuration><argLine>-Dfile.encoding=UTF-8</argLine></configuration>";
+        String execution = "<executions><execution><id>integration</id><phase>%s</phase><goals><goal>test</goal></goals>" + withoutAgent + "</execution></executions>";
+
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, execution.formatted("integration-test"))))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, execution.formatted("test"))))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, execution.formatted("${tests.phase}"))))).isFalse();
     }
 
     @Test
@@ -433,6 +461,9 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:/opt/test agents/ares-agent.jar'\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '''-javaagent:/opt/test agents/ares-agent.jar'''\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:/opt/ares agents/jacocoagent.jar'\n}\n"))).isFalse();
+        // Groovy interpolates nothing in a single-quoted string, also after a space, so the JVM looks for a file whose name contains the placeholder.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:/opt/test agents/${libsDir}/ares-agent.jar'\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs \"-javaagent:/opt/test agents/${libsDir}/ares-agent.jar\"\n}\n"))).isTrue();
         // A -javaagent within a system property is still no option.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dexample=some -javaagent:/opt/ares-agent.jar'\n}\n"))).isFalse();
         // The options after = and the directories of the JAR do not name the agent.

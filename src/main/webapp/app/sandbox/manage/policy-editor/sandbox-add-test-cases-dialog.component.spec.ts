@@ -371,6 +371,17 @@ describe('SandboxAddTestCasesDialogComponent', () => {
         expect(comp.selectedCount(keys)).toBe(0);
     });
 
+    it('shows the state of the test cases a search keeps for their class', () => {
+        comp.search.set('unsafe');
+        const unsafe = comp.filteredPackages()[0].classes[0];
+        expect(unsafe.cases.map((testCase) => testCase.name)).toEqual(['unsafe']);
+        expect(unsafe.switchedOff).toBe(true);
+        expect(unsafe.lockedBy).toBeUndefined();
+
+        comp.search.set('divide');
+        expect(comp.filteredPackages()[0].classes[0].lockedBy).toBe('Stress');
+    });
+
     it('filters by package, class and test case and opens what matches', () => {
         comp.search.set('divi');
         expect(comp.filteredPackages().map((group) => group.classes.map((node) => node.cases.map((testCase) => testCase.name)))).toEqual([[['divide']]]);

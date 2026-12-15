@@ -14,6 +14,7 @@ import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-ve
 import { SandboxPolicyFileProblemEnum } from 'app/openapi/model/sandbox-policy-file';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { SandboxCardStatus } from 'app/sandbox/shared/entities/sandbox-card-state.model';
+import { AccountService } from 'app/core/auth/account.service';
 import { SandboxPolicyEditorComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.component';
 import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
@@ -1251,6 +1252,10 @@ describe('SandboxConfigurationCardComponent', () => {
     });
 
     describe('the policy editor', () => {
+        beforeEach(() => {
+            vi.spyOn(TestBed.inject(AccountService), 'isAtLeastInstructorForExercise').mockReturnValue(true);
+        });
+
         it('shows the policy editor once a configured sandbox is loaded and follows the configuration the card settles on', () => {
             initEdit(inactiveConfig());
             expect(comp.showPolicyEditor()).toBe(false);
@@ -1461,6 +1466,7 @@ describe('SandboxConfigurationCardComponent rendering', () => {
     let fixture: ComponentFixture<SandboxConfigurationCardComponent>;
     let api: SandboxApiMock;
     let policyApi: { getPolicies: ReturnType<typeof vi.fn>; getTestStructure: ReturnType<typeof vi.fn>; savePolicies: ReturnType<typeof vi.fn> };
+    let instructor: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
         api = createApiMock();
@@ -1473,7 +1479,17 @@ describe('SandboxConfigurationCardComponent rendering', () => {
                 { provide: SandboxPolicyApi, useValue: policyApi },
             ],
         });
+        instructor = vi.spyOn(TestBed.inject(AccountService), 'isAtLeastInstructorForExercise').mockReturnValue(true);
         fixture = TestBed.createComponent(SandboxConfigurationCardComponent);
+    });
+
+    it('shows the policy editor to instructors only, and the card to editors as well', () => {
+        instructor.mockReturnValue(false);
+        const element = renderEdit(configuredConfig());
+
+        expect(query(element, 'sandbox-policy-editor')).toBeNull();
+        expect(policyApi.getPolicies).not.toHaveBeenCalled();
+        expect(element.textContent).not.toBe('');
     });
 
     function renderEdit(config: SandboxConfiguration): HTMLElement {

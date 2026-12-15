@@ -1,3 +1,4 @@
+import { AccountService } from 'app/core/auth/account.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, TemplateRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -72,6 +73,7 @@ const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
 })
 export class SandboxConfigurationCardComponent {
     private readonly sandboxApi = inject(SandboxApi);
+    private readonly accountService = inject(AccountService);
     private readonly translateService = inject(TranslateService);
     private readonly confirmationService = inject(TumAetUiConfirmationService);
 
@@ -218,7 +220,9 @@ export class SandboxConfigurationCardComponent {
      * The policy editor is shown while the configuration the card last settled on is configured. It stays during a change or a load of the card, which only
      * lock it, so its unsaved changes survive them; its own saves lock the card, see {@link policySaving}. It also stays while it keeps a draft.
      */
-    readonly showPolicyEditor = computed(() => this.configuration()?.status === SandboxConfigurationStatusEnum.Configured || this.keepsPolicyDraft());
+    /** Whether the user may save policies, which only instructors may; an editor of the course sees the card without the policy editor. */
+    readonly mayEditPolicies = computed(() => this.accountService.isAtLeastInstructorForExercise(this.programmingExercise()));
+    readonly showPolicyEditor = computed(() => this.mayEditPolicies() && (this.configuration()?.status === SandboxConfigurationStatusEnum.Configured || this.keepsPolicyDraft()));
     private readonly policyEditor = viewChild(SandboxPolicyEditorComponent);
     /** Whether the policy editor has unsaved changes. They are saved apart from the exercise, so the exercise page asks before it is left. */
     readonly hasUnsavedPolicyChanges = computed(() => (this.policyEditor()?.totalChanges() ?? 0) > 0);
