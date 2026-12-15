@@ -14,10 +14,8 @@ import { IS_AT_LEAST_EDITOR, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/
 
 import { ProgrammingExerciseResolve } from 'app/programming/manage/services/programming-exercise-resolve.service';
 import { repositorySubRoutes } from 'app/programming/shared/routes/programming-exercise-repository.route';
-import {
-    CodeEditorTutorAssessmentContainerComponent,
-    canLeaveCodeEditorTutorAssessmentContainer,
-} from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.component';
+import { CodeEditorTutorAssessmentContainerComponent } from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.component';
+import { canLeaveCodeEditorTutorAssessmentContainer } from 'app/programming/manage/assess/code-editor-tutor-assessment-container/code-editor-tutor-assessment-container.guard';
 
 export const routes: Routes = [
     programmingExerciseUpdateRoute('programming-exercises/new'),

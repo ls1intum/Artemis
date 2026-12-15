@@ -337,6 +337,12 @@ describe('Exam Exercise Import Component', () => {
         expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBe(prefix + 'titleRequired');
         programmingExercise.title = '//';
         expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBe(prefix + 'titlePattern');
+        // The whole title must match, not only its beginning
+        programmingExercise.title = 'Exercise: 1';
+        expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBe(prefix + 'titlePattern');
+        // Letters beyond ASCII are allowed, as on the server
+        programmingExercise.title = 'Übung 1';
+        expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBeUndefined();
         programmingExercise.title = 'ProgrammingExercise';
         component.exercisesWithDuplicatedTitles.set(programmingExercise.id!, 'ProgrammingExercise');
         expect(component.getProgrammingExerciseTitleError(programmingExercise)).toBe(prefix + 'titleDuplicate');

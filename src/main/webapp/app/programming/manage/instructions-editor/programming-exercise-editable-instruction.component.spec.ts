@@ -546,6 +546,16 @@ describe('ProgrammingExerciseEditableInstructionComponent', () => {
         fixture.destroy();
     });
 
+    it.each([30, undefined])('should render the preview of an exercise with id %s', (id: number | undefined) => {
+        // a new exercise, or one imported from a file, has a template participation but no id yet: its problem statement is previewed all the same
+        setRequiredInputs(fixture, { id, templateParticipation } as ProgrammingExercise);
+
+        fixture.detectChanges();
+
+        expect(debugElement.query(By.directive(ProgrammingExerciseInstructionComponent))).not.toBeNull();
+        fixture.destroy();
+    });
+
     it('should re-render the preview html when forceRender has emitted', () => {
         const forceRenderSubject = new Subject<void>();
         setRequiredInputs(fixture, exercise, forceRenderSubject.asObservable());
