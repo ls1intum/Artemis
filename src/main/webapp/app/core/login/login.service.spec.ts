@@ -6,7 +6,7 @@ import { MockAuthServerProviderService } from 'test/helpers/mocks/service/mock-a
 import { AccountService } from 'app/core/auth/account.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
-import { LOGOUT_ANSWER_WAIT_MS, LoginService, SignInCancelledError } from 'app/core/login/login.service';
+import { LOGOUT_ANSWER_WAIT_MS, LoginService, SignInCancelledError, SignOutPendingError } from 'app/core/login/login.service';
 import { TestBed } from '@angular/core/testing';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
@@ -301,7 +301,7 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: true });
         });
 
-        it('should wait for every sign-out that waits for the server before signing in, also with SAML2 and OIDC', async () => {
+        it('should wait for every sign-out that waits for the server before signing in, and send only the sign-in chosen last', async () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             const first = new Subject<object>();
             const second = new Subject<object>();
@@ -315,6 +315,8 @@ describe('LoginService', () => {
             loginService.logout(true);
             loginService.logoutWithServerSession('/courses');
             const saml = loginService.loginSAML2(true);
+            // The user chose OIDC after SAML2 while both waited, so the SAML2 sign-in is not sent.
+            const samlCancelled = expect(saml).rejects.toBeInstanceOf(SignInCancelledError);
             const oidc = loginService.loginOIDC(true);
             first.complete();
             // Everything the first answer set off runs before the next task, so a sign-in that waited only for that answer would have been sent by then.
@@ -323,9 +325,49 @@ describe('LoginService', () => {
             expect(oidcStub).not.toHaveBeenCalled();
 
             second.complete();
-            await Promise.all([saml, oidc]);
-            expect(samlStub).toHaveBeenCalledOnce();
+            await oidc;
             expect(oidcStub).toHaveBeenCalledOnce();
+            await samlCancelled;
+            expect(samlStub).not.toHaveBeenCalled();
+        });
+
+        it('should not send a waiting sign-in once a passkey sign-in takes its place', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const answer = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(answer);
+            authServerProvider.loginOIDC ??= () => of({});
+            const oidcStub = vi.spyOn(authServerProvider, 'loginOIDC').mockReturnValue(of({}));
+            signInAgain();
+
+            loginService.logout(true);
+            const oidc = loginService.loginOIDC(true);
+            const oidcCancelled = expect(oidc).rejects.toBeInstanceOf(SignInCancelledError);
+            // The user chooses a passkey while OIDC waits for the sign-out.
+            const passkey = loginService.readyToSignIn();
+            answer.complete();
+
+            await passkey;
+            await oidcCancelled;
+            expect(oidcStub).not.toHaveBeenCalled();
+        });
+
+        it('should say that a sign-out is requested before the server answers it, and only for one the account asked for', () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            authServerProviderLogoutStub.mockReturnValue(new Subject<object>());
+            signInAgain();
+
+            loginService.logout(false);
+            expect(loginService.signOutRequested()).toBeUndefined();
+
+            signInAgain();
+            loginService.logout(true);
+            const first = loginService.signOutRequested();
+            expect(first).toBeDefined();
+            // The server has not answered yet.
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+
+            loginService.logout(true);
+            expect(loginService.signOutRequested()).not.toBe(first);
         });
 
         it('should not send a sign-in that waited for a sign-out once the page that started it was left', async () => {
@@ -368,7 +410,7 @@ describe('LoginService', () => {
             expect(loginStub).toHaveBeenCalledOnce();
         });
 
-        it('should sign in without the answer to a sign-out once the server took too long to give it', async () => {
+        it('should not send a sign-in, and say why, once the server took too long to answer a sign-out', async () => {
             vi.useFakeTimers();
             try {
                 navigateByUrlStub.mockReturnValue(Promise.resolve(true));
@@ -379,12 +421,14 @@ describe('LoginService', () => {
 
                 loginService.logout(true);
                 const signIn = loginService.login(new Credentials('testuser', 'password', true));
+                // Sent now, the late answer could still expire the cookie of the new session; signing in again later works.
+                const refused = expect(signIn).rejects.toBeInstanceOf(SignOutPendingError);
                 await vi.advanceTimersByTimeAsync(LOGOUT_ANSWER_WAIT_MS - 1);
                 expect(loginStub).not.toHaveBeenCalled();
 
                 await vi.advanceTimersByTimeAsync(1);
-                await signIn;
-                expect(loginStub).toHaveBeenCalledOnce();
+                await refused;
+                expect(loginStub).not.toHaveBeenCalled();
             } finally {
                 vi.useRealTimers();
             }

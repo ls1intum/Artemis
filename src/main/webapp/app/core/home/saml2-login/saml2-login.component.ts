@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnInit, inject, input } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { LoginService } from 'app/core/login/login.service';
+import { LoginService, SignOutPendingError } from 'app/core/login/login.service';
 import { Saml2Config } from 'app/core/home/saml2-login/saml2.config';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -44,7 +44,10 @@ export class Saml2LoginComponent implements OnInit {
                 });
             })
             .catch((error: HttpErrorResponse) => {
-                if (error.status === 401) {
+                if (error instanceof SignOutPendingError) {
+                    // Not sent, because a sign-out had no answer yet; signing in again a moment later works.
+                    this.alertService.error('login.messages.error.signOutPending');
+                } else if (error.status === 401) {
                     // (re)set cookie. path=/ matches the deletion in ngOnInit and APP_INITIALIZER so the
                     // cookie can be reliably cleared from the document root after the IdP round-trip.
                     document.cookie = 'SAML2flow=true; max-age=120; path=/; SameSite=Lax;';
