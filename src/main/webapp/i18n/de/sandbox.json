@@ -381,6 +381,7 @@
                         "commandRequired": "Gib einen Befehl ein.",
                         "commandCharacters": "Ein Befehl und seine Argumente dürfen keinen Zeilenumbruch und kein NUL-Zeichen enthalten.",
                         "argumentsQuote": "Schließe das doppelte Anführungszeichen der Argumente.",
+                        "argumentBlank": "Ein Argument darf nicht leer sein. Entferne die leeren Anführungszeichen.",
                         "listQuote": "Schließe das doppelte Anführungszeichen des Eintrags.",
                         "className": "Gib einen vollqualifizierten Klassennamen ein, z. B. java.lang.Thread.",
                         "threadCount": "Gib eine ganze Zahl von mindestens 0 ein.",
@@ -389,7 +390,7 @@
                     }
                 },
                 "tests": {
-                    "assigned": "Zugeordnete Testfälle ({{ count }})",
+                    "assigned": "Zugeordnete Testklassen ({{ count }})",
                     "assignedHelp": "Diese Testfälle laufen unter dieser Richtlinie. Wenn du eine ganze Klasse zuordnest, gehören später hinzugefügte Testfälle ebenfalls dazu.",
                     "assignedTo": "Testfälle von {{ policy }}",
                     "addTestCases": "Testfälle hinzufügen",
@@ -428,6 +429,7 @@
                         "wholeClassWarning": "Die Testfälle dieser Klasse laufen nicht mehr unter dieser Richtlinie.",
                         "wholeClassWarningUndeclared": "Die Testfälle dieser Klasse laufen nicht mehr unter dieser Richtlinie. {{ testClass }} ist dann nicht mehr als Testklasse deklariert.",
                         "classBoundWarning": "Die Testfälle {{ testCases }} von {{ testClass }} verwenden gemeinsam die Richtlinie ihrer Klassenannotation, daher werden sie zusammen entfernt und laufen nicht mehr unter dieser Richtlinie.",
+                        "classBoundWarningUndeclared": "Die Testfälle {{ testCases }} von {{ testClass }} verwenden gemeinsam die Richtlinie ihrer Klassenannotation, daher werden sie zusammen entfernt und laufen nicht mehr unter dieser Richtlinie. {{ testClass }} ist dann nicht mehr als Testklasse deklariert.",
                         "classWarning": "Ares2 behandelt Code in {{ testClass }} wieder als Code der Studierenden. Testfälle, die ihn verwenden, können mit einer Sicherheitsverletzung fehlschlagen.",
                         "confirm": "Entfernen"
                     }
@@ -445,6 +447,7 @@
                     "collapse": "Zuklappen",
                     "selectedOf": "{{ selected }} von {{ total }} ausgewählt",
                     "allCaptured": "alle von anderen Richtlinien erfasst",
+                    "noneSelectable": "keine Testfälle auswählbar",
                     "coveredBy": "Erfasst von {{ policy }}",
                     "lockedBy": "{{ policy }} zugeordnet. Gib den Testfall dort zuerst frei.",
                     "switchedOff": "Die Sandbox ist für diese Klasse deaktiviert, daher können ihre Testfälle keine Richtlinie verwenden.",
@@ -505,7 +508,9 @@
                 },
                 "securitySettings": "security settings",
                 "leaveWarning": "Die Sicherheitsrichtlinien haben ungespeicherte Änderungen, die beim Verlassen dieser Seite verloren gehen. Trotzdem verlassen?"
-            }
+            },
+            "policyDraftKept": "Die Sandbox ist nicht mehr konfiguriert, daher können die Richtlinien nicht mehr gespeichert werden. Deine ungespeicherten Änderungen bleiben erhalten, bis du sie verwirfst.",
+            "discardPolicyDraft": "Änderungen verwerfen"
         }
     }
 }

@@ -212,6 +212,8 @@
 <jhi-sandbox-add-test-cases-dialog
     [(visible)]="assignOpen"
     [structure]="structure()"
+    [structureFailed]="structureFailed()"
+    (structureRequested)="structureRequested.emit()"
     [policyFile]="policyFile()"
     [ownTests]="policy().tests"
     [otherTests]="otherTests()"

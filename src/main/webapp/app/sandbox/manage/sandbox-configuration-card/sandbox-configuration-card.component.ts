@@ -206,10 +206,19 @@ export class SandboxConfigurationCardComponent {
      */
     readonly isBusy = computed(() => this.loading() || TRANSIENT_SANDBOX_STATUSES.has(this.status()) || this.policySaving());
     /**
-     * The policy editor is shown while the configuration the card last settled on is configured. It stays during a change or a load of the card, which only
-     * lock it, so its unsaved changes survive them; its own saves lock the card, see {@link policySaving}.
+     * The last configured configuration while the sandbox is no longer configured, e.g. after someone deactivated it, but the policy editor still has unsaved
+     * changes: the editor stays, locked, with the policies it was editing, until the instructor discards them.
      */
-    readonly showPolicyEditor = computed(() => this.configuration()?.status === SandboxConfigurationStatusEnum.Configured);
+    private readonly keptDraftConfiguration = signal<SandboxConfiguration | undefined>(undefined);
+    /** Whether the policy editor stays only to keep its unsaved changes, see {@link keptDraftConfiguration}. */
+    readonly keepsPolicyDraft = computed(() => this.keptDraftConfiguration() !== undefined);
+    /** The configuration the policy editor follows: the one the card settled on, or the last configured one while it keeps a draft. */
+    readonly editorConfiguration = computed(() => this.keptDraftConfiguration() ?? this.configuration());
+    /**
+     * The policy editor is shown while the configuration the card last settled on is configured. It stays during a change or a load of the card, which only
+     * lock it, so its unsaved changes survive them; its own saves lock the card, see {@link policySaving}. It also stays while it keeps a draft.
+     */
+    readonly showPolicyEditor = computed(() => this.configuration()?.status === SandboxConfigurationStatusEnum.Configured || this.keepsPolicyDraft());
     private readonly policyEditor = viewChild(SandboxPolicyEditorComponent);
     /** Whether the policy editor has unsaved changes. They are saved apart from the exercise, so the exercise page asks before it is left. */
     readonly hasUnsavedPolicyChanges = computed(() => (this.policyEditor()?.totalChanges() ?? 0) > 0);
@@ -309,6 +318,13 @@ export class SandboxConfigurationCardComponent {
     private failedAfterCommit = false;
 
     constructor() {
+        // An editor that is removed while it saves, e.g. because a reload found the sandbox no longer configured, never reports the end of its save, so the
+        // card no longer waits for it.
+        effect(() => {
+            if (this.policyEditor() === undefined) {
+                untracked(() => this.policySaving.set(false));
+            }
+        });
         // The route can reuse this card for another exercise. Drop everything that belongs to the previous one, including a failed change that Retry
         // would re-run, and load the configuration and the versions of the new one. A hidden card (another language, the black-box template) reads nothing,
         // but it still drops the previous exercise, so a return to that one (A, B, A) starts afresh.
@@ -360,6 +376,7 @@ export class SandboxConfigurationCardComponent {
         this.lastSettledActive.set(true);
         // The policies of the previous exercise, with their unsaved changes, are not shown for this one.
         this.configuration.set(undefined);
+        this.keptDraftConfiguration.set(undefined);
         this.loadVersions(exerciseId);
         this.loadConfiguration(exerciseId);
     }
@@ -764,10 +781,35 @@ export class SandboxConfigurationCardComponent {
 
     /** The policy editor saved the policies, which committed this configuration. */
     protected onPoliciesSaved(configuration: SandboxConfiguration): void {
+        // A load that started before the save may answer after it; like after a change of the card, it must not replace what the save committed.
+        this.operationCount++;
         this.settle(configuration);
     }
 
+    /** The policy editor recovered a save whose answer did not bring the configuration, so the card reads it again. */
+    protected onPolicyConfigurationStale(): void {
+        const exerciseId = this.loadedExerciseId;
+        if (exerciseId !== undefined && exerciseId === this.programmingExercise().id && !this.isOperationRunning()) {
+            this.loadConfiguration(exerciseId);
+        }
+    }
+
+    /** Drops the unsaved changes the policy editor kept after the sandbox stopped being configured. */
+    protected discardPolicyDraft(): void {
+        this.keptDraftConfiguration.set(undefined);
+    }
+
     private settle(configuration: SandboxConfiguration): void {
+        const configured = configuration.status === SandboxConfigurationStatusEnum.Configured;
+        if (configured) {
+            this.keptDraftConfiguration.set(undefined);
+        } else if (this.hasUnsavedPolicyChanges() && this.keptDraftConfiguration() === undefined) {
+            // The editor would disappear with its unsaved changes, and the page would no longer ask before it is left; it stays, locked, until they are discarded.
+            const previous = this.configuration();
+            if (previous?.status === SandboxConfigurationStatusEnum.Configured) {
+                this.keptDraftConfiguration.set(previous);
+            }
+        }
         // The server has committed this state to the tests repository; the returned configuration is the source of truth.
         this.configuration.set(configuration);
         const state = toCardState(configuration);

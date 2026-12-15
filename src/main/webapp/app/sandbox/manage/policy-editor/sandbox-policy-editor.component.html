@@ -158,6 +158,9 @@
                             <span class="sp-grow">
                                 <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.processingFailed'"></span>
                                 <span class="text-sm" [jhiTranslate]="prefix + 'banner.processingFailedText'"></span>
+                                @if (current.retryError) {
+                                    <span class="block text-sm" data-testid="sandbox-banner-retry-error">{{ current.retryError }}</span>
+                                }
                             </span>
                             <button
                                 type="button"

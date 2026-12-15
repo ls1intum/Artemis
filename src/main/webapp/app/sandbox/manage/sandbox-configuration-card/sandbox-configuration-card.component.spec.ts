@@ -1887,10 +1887,59 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         (editor as unknown as { addPolicy(): void }).addPolicy();
         expect(card.hasUnsavedPolicyChanges()).toBe(true);
 
-        // Without the editor, e.g. once the sandbox is switched off in the repository, nothing is unsaved.
+        // Once the sandbox is switched off in the repository, the editor stays, locked, with its unsaved changes, until they are discarded.
         api.getConfiguration.mockReturnValue(of(inactiveConfig()));
         (card as unknown as { reloadWhenVisibleAgain(): void }).reloadWhenVisibleAgain();
         fixture.detectChanges();
+        expect(card.keepsPolicyDraft()).toBe(true);
+        expect(card.hasUnsavedPolicyChanges()).toBe(true);
+        expect(fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance).toBe(editor);
+        expect(editor.locked()).toBe(true);
+
+        (query(fixture.nativeElement, 'sandbox-policy-draft-discard') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        expect(card.keepsPolicyDraft()).toBe(false);
+        expect(fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))).toBeNull();
         expect(card.hasUnsavedPolicyChanges()).toBe(false);
+    });
+
+    it('keeps what a policy save committed when a load that started before the save answers after it', () => {
+        renderEdit(configuredConfig('3.4.1'));
+        const card = fixture.componentInstance;
+        const load$ = new Subject<SandboxConfiguration>();
+        api.getConfiguration.mockReturnValue(load$.asObservable());
+        (card as unknown as { reloadWhenVisibleAgain(): void }).reloadWhenVisibleAgain();
+
+        (card as unknown as { onPoliciesSaved(configuration: SandboxConfiguration): void }).onPoliciesSaved(configuredConfig('3.3.0'));
+        load$.next(configuredConfig('3.4.1'));
+
+        expect(card.state().frameworkVersion).toBe('3.3.0');
+    });
+
+    it('reads the configuration again after the policy editor recovered a save', () => {
+        renderEdit(configuredConfig());
+        const card = fixture.componentInstance;
+        const calls = api.getConfiguration.mock.calls.length;
+        api.getConfiguration.mockReturnValue(of(misconfiguredConfig()));
+
+        fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance.configurationStale.emit();
+
+        expect(api.getConfiguration.mock.calls.length).toBe(calls + 1);
+        expect(card.status()).toBe(SandboxCardStatus.MISCONFIGURED);
+    });
+
+    it('lets an editor without unsaved changes go once the sandbox is no longer configured, and ends the lock of a save it ran', () => {
+        renderEdit(configuredConfig());
+        const card = fixture.componentInstance;
+        card.policySaving.set(true);
+
+        api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+        (card as unknown as { reloadWhenVisibleAgain(): void }).reloadWhenVisibleAgain();
+        fixture.detectChanges();
+
+        expect(card.keepsPolicyDraft()).toBe(false);
+        expect(fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))).toBeNull();
+        // The editor never reports the end of its save, so the card stops waiting for it.
+        expect(card.policySaving()).toBe(false);
     });
 });

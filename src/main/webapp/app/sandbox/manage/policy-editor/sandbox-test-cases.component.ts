@@ -117,7 +117,8 @@ export class SandboxTestCasesComponent {
         return [...byPackage.entries()].sort(([first], [second]) => first.localeCompare(second)).map(([packageName, classes]) => ({ packageName, classes }));
     });
 
-    readonly assignedClassCount = computed(() => this.assignedPackages().reduce((count, group) => count + group.classes.length, 0));
+    /** The test classes the policy assigns now, wholly or in part; a class whose assignments are all removed is shown for Undo but not counted. */
+    readonly assignedClassCount = computed(() => classesOfTests(this.policy().tests).length);
 
     readonly declaredClasses = computed<DeclaredClass[]>(() => {
         const policy = this.policy();
@@ -283,13 +284,14 @@ export class SandboxTestCasesComponent {
         if (removing.kind === 'class') {
             return { key: `${PREFIX}.remove.classWarning`, params: { testClass: simpleName } };
         }
+        // Removing a test case removes its whole group, so the class stays declared only if another assignment or an extra declaration remains.
         const group = this.groupOf(removing.value);
+        const remaining = this.policy().tests.filter((entry) => !group.includes(entry));
+        const undeclared = !this.policy().extraClasses.includes(testClassOf(removing.value)) && !classesOfTests(remaining).includes(testClassOf(removing.value));
         if (group.length > 1) {
             const names = group.map((entry) => entry.substring(entry.indexOf(TEST_CASE_SEPARATOR) + 1)).join(', ');
-            return { key: `${PREFIX}.remove.classBoundWarning`, params: { testClass: simpleName, testCases: names } };
+            return { key: `${PREFIX}.remove.classBoundWarning${undeclared ? 'Undeclared' : ''}`, params: { testClass: simpleName, testCases: names } };
         }
-        const remaining = this.policy().tests.filter((entry) => entry !== removing.value);
-        const undeclared = !this.policy().extraClasses.includes(testClassOf(removing.value)) && !classesOfTests(remaining).includes(testClassOf(removing.value));
         return {
             key: `${PREFIX}.remove.${removing.value.includes(TEST_CASE_SEPARATOR) ? 'caseWarning' : 'wholeClassWarning'}${undeclared ? 'Undeclared' : ''}`,
             params: { testClass: simpleName },
