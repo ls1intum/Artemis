@@ -5,7 +5,7 @@
         <div class="assessment-submission-panel__meta">
             <ng-content select="[submissionPanelMeta]" />
             @if (score(); as score) {
-                <jhi-assessment-score-tags [score]="score" [maxPoints]="maxPoints()" />
+                <jhi-assessment-score-tags [score]="score" [maxPoints]="maxPoints()" [course]="course()" />
             }
         </div>
     </header>

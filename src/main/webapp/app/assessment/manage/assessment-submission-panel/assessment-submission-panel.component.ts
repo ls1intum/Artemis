@@ -2,6 +2,7 @@ import { Component, input } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faFileAlt } from '@fortawesome/free-regular-svg-icons/faFileAlt';
 import { AssessmentScore } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
+import { Course } from 'app/course/shared/entities/course.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AssessmentScoreTagsComponent } from 'app/assessment/manage/assessment-score-tags/assessment-score-tags.component';
 
@@ -20,6 +21,8 @@ export class AssessmentSubmissionPanelComponent {
     /** The awarded, deducted and final points shown in the header; a page that shows the points elsewhere leaves it out. */
     readonly score = input<AssessmentScore>();
     readonly maxPoints = input(0);
+    /** The course whose accuracy of scores the points are shown with. */
+    readonly course = input<Course>();
     /**
      * Whether the content gets padding and scrolls inside the panel, as text does. Off for content that fills the panel
      * and handles its own scrolling, such as a diagram editor.

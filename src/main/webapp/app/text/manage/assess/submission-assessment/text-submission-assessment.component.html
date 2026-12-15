@@ -53,7 +53,7 @@
             (detailsItemSelected)="selectDetailsTab($event)"
         >
             <div assessmentWorkspaceCanvas class="text-assessment-page__canvas">
-                <jhi-assessment-submission-panel [score]="scoreSummary()" [maxPoints]="getTotalMaxPoints(exercise)">
+                <jhi-assessment-submission-panel [score]="scoreSummary()" [maxPoints]="getTotalMaxPoints(exercise)" [course]="course()">
                     <tumaet-ui-tag submissionPanelMeta severity="info" data-testid="text-assessment-word-count">
                         <span jhiTranslate="artemisApp.textExercise.wordCount" [translateValues]="{ count: wordCount() }"></span>
                     </tumaet-ui-tag>
