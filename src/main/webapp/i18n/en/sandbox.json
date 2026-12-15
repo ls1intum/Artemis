@@ -6,7 +6,7 @@
             "activateLabel": "Activate Security Framework",
             "subtitle": "Programming Exercise Security Framework",
             "frameworkVersion": "Framework version",
-            "frameworkVersionHelp": "The Ares release the tests run with, pinned in the build file of the tests repository. Newer releases support more policy settings and fix sandbox issues, so new exercises use the latest one. Choose an older release only if the exercise must keep behaving exactly as it did with it.",
+            "frameworkVersionHelp": "The Ares release the tests run with, pinned in the build file of the tests repository. Newer releases support more policy settings and fix sandbox issues. A new exercise starts with the release its template pins, which can be older than the newest release offered here. Choose an older release only if the exercise must keep behaving exactly as it did with it.",
             "status": {
                 "loading": "Loading",
                 "inactive": "Inactive",
