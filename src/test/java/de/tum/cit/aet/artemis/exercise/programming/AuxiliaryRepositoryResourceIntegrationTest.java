@@ -482,10 +482,10 @@ class AuxiliaryRepositoryResourceIntegrationTest extends AbstractProgrammingInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testSaveFiles_serviceUnavailable() throws Exception {
+    void testSaveFiles_ofADeletedRepository_isNotFound() throws Exception {
         programmingExerciseRepository.save(programmingExercise);
         deleteRemoteAuxiliaryRepository();
-        request.put(testRepoBaseUrl + auxiliaryRepository.getId() + "/files?commit=true", List.of(), HttpStatus.INTERNAL_SERVER_ERROR);
+        request.put(testRepoBaseUrl + auxiliaryRepository.getId() + "/files?commit=true", List.of(), HttpStatus.NOT_FOUND);
     }
 
     @Disabled

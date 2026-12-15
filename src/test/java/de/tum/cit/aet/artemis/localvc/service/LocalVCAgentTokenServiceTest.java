@@ -17,9 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.service.PersonalAccessTokenService;
+import de.tum.cit.aet.artemis.account.service.AgentTokenService;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
@@ -31,7 +31,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDraftGuardS
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
- * The rules that narrow a personal access token on git, in isolation from the repositories and the database.
+ * The rules that narrow an agent token on git, in isolation from the repositories and the database.
  */
 class LocalVCAgentTokenServiceTest {
 
@@ -47,7 +47,7 @@ class LocalVCAgentTokenServiceTest {
 
     private LocalVCAgentTokenService service;
 
-    private final PersonalAccessTokenAuthentication token = new PersonalAccessTokenAuthentication("editor", List.of(new SimpleGrantedAuthority("ROLE_USER")), 1L,
+    private final AgentTokenAuthentication token = new AgentTokenAuthentication("editor", List.of(new SimpleGrantedAuthority("ROLE_USER")), 1L,
             Set.of(AgentScope.PROGRAMMING_REPOSITORIES));
 
     @BeforeEach
@@ -113,7 +113,7 @@ class LocalVCAgentTokenServiceTest {
 
     @Test
     void aTokenIsRefusedWithTheSameMessageWhetherItIsUnknownOrBelongsToAnotherUser() throws Exception {
-        PersonalAccessTokenService tokens = mock(PersonalAccessTokenService.class);
+        AgentTokenService tokens = mock(AgentTokenService.class);
         LocalVCAgentTokenService withAgentAccess = new LocalVCAgentTokenService(Optional.of(tokens), auxiliaryRepositoryService, draftGuard, authorizationCheckService);
         when(tokens.authenticate("art_pat_unknown")).thenReturn(Optional.empty());
         when(tokens.authenticate("art_pat_known")).thenReturn(Optional.of(token));

@@ -97,7 +97,8 @@ neither a Docker socket nor a Kubernetes API token.
    helper unpacks it into the shared workspace. That releases the builder.
 4. Build output is streamed from the builder's log into the normal LocalCI build log.
 5. When the builder terminates, the helper collects the configured result paths into a tar archive in the same format
-   the Docker runner produces, so result parsing, feedback, and static code analysis are unchanged.
+   the Docker runner produces, so result parsing, feedback, and static code analysis are unchanged. As with the Docker
+   runner, only files written after the builder was released are collected.
 6. The agent deletes the `Job`. A `Job` that is left behind — because the agent pod was restarted mid-build, for
    example — is removed by a periodic reconciliation.
 
