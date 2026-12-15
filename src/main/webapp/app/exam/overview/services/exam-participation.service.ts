@@ -9,7 +9,7 @@ import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { Exercise, ExerciseType, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
-import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
+import { connectExercisesToExam } from 'app/exam/shared/connect-exercises-to-exam.util';
 import { StudentExamDTO, StudentExamOrDTO } from 'app/exam/shared/entities/student-exam-dto.model';
 import { toSubmitStudentExamDTO } from 'app/exam/overview/services/submit-student-exam-dto.mapper';
 import { Submission, getAllResultsOfAllSubmissions, getLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
@@ -389,21 +389,7 @@ export class ExamParticipationService {
     private static convertStudentExamFromServer(studentExam: StudentExam): StudentExam {
         studentExam.exercises = ExerciseService.convertExercisesDateFromServer(studentExam.exercises);
         ExamParticipationService.convertStudentExamDateFromServer(studentExam);
-        // Add a default exercise group to connect exercises with the exam.
-        studentExam.exercises = studentExam.exercises.map((exercise: Exercise) => {
-            // Built field by field, not copied: the group's `exercises` are the very objects being mapped here, so they
-            // must stay the same instances. `?? new ExerciseGroup()` keeps the previous spread behaviour, which produced
-            // a group carrying only the exam when the server sent none.
-            const group = exercise.exerciseGroup ?? new ExerciseGroup();
-            const groupWithExam = new ExerciseGroup();
-            groupWithExam.id = group.id;
-            groupWithExam.title = group.title;
-            groupWithExam.isMandatory = group.isMandatory;
-            groupWithExam.exercises = group.exercises;
-            groupWithExam.exam = studentExam.exam;
-            exercise.exerciseGroup = groupWithExam;
-            return exercise;
-        });
+        connectExercisesToExam(studentExam);
         return studentExam;
     }
 

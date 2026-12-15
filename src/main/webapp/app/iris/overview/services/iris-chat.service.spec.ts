@@ -1689,6 +1689,42 @@ describe('IrisChatService', () => {
             }
         });
 
+        it('should not start a session after the consent was saved where no chat is open, such as on the settings page', () => {
+            service['contextService'].reset();
+            // starting a session without a page context throws "Page context not set" inside the subscriber, where RxJS reports it asynchronously
+            const startSpy = vi.spyOn(service as any, 'start');
+
+            service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
+
+            expect(userMock.updateLLMSelectionDecision).toHaveBeenCalledWith(LLMSelectionDecision.CLOUD_AI);
+            expect(startSpy).not.toHaveBeenCalled();
+        });
+
+        it('should clear the error of a failed attempt once the consent is saved where no chat is open', () => {
+            service['contextService'].reset();
+            userMock.updateLLMSelectionDecision.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+            service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
+            expect(service.error.getValue()).toBe(IrisErrorMessageKey.TECHNICAL_ERROR_RESPONSE);
+
+            service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
+            expect(service.error.getValue()).toBeUndefined();
+        });
+
+        it('should keep a message send error when a pending consent save succeeds', async () => {
+            const request = new Subject<HttpResponse<void>>();
+            userMock.updateLLMSelectionDecision.mockReturnValueOnce(request);
+            vi.spyOn(httpService, 'createMessage').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            service.sessionId = id;
+
+            service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
+            await firstValueFrom(service.sendMessage('test message'));
+            request.next(new HttpResponse<void>());
+            request.complete();
+
+            expect(service.error.getValue()).toBe(IrisErrorMessageKey.SEND_MESSAGE_FAILED);
+        });
+
         it('should emit llmOptedOut$ once after NO_AI is persisted successfully', () => {
             let emissions = 0;
             service.llmOptedOut$.subscribe(() => emissions++);
