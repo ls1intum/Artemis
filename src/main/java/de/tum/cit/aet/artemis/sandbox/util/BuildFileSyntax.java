@@ -58,11 +58,17 @@ final class BuildFileSyntax {
      */
     private static final Pattern GRADLE_DEPENDENCY_DECLARATIONS = Pattern.compile("(?<![\\w$])dependencies\\s*+(?:\\{|\\(\\s*+\\{|\\.\\s*+add\\s*+\\()");
 
+    /** The separator after the name a value is assigned to, as the last group, which tells the assignment from the map entry, see {@link #GRADLE_VALUE_NAME}. */
+    private static final String GRADLE_VALUE_SEPARATOR = "\\s*+([=:])\\s*+$";
+
     /**
-     * The name of a variable, property or map entry that a value right after it is assigned to, e.g. {@code ares1} of {@code def ares1 =} or
-     * {@code [ares1:}, with the separator as its third group, which tells the assignment from the map entry.
+     * The name of a variable, property or map entry that a value right after it is assigned to, as it is written, e.g. {@code ares1} of {@code def ares1 =}
+     * or {@code [ares1:}, or {@code deps.legacy} of {@code deps.legacy =}, with the separator as its second group.
      */
-    private static final Pattern GRADLE_VALUE_NAME = Pattern.compile("(?:(?<![\\w$.])([A-Za-z_]\\w*+(?:\\s*+\\.\\s*+[A-Za-z_]\\w*+)*+)|['\"]([^'\"\r\n]*+)['\"])\\s*+([=:])\\s*+$");
+    private static final Pattern GRADLE_VALUE_NAME = Pattern.compile("(?<![\\w$.])([A-Za-z_]\\w*+(?:\\s*+\\.\\s*+[A-Za-z_]\\w*+)*+)" + GRADLE_VALUE_SEPARATOR);
+
+    /** The quoted key of a map entry that a value right after it is assigned to, e.g. {@code 'ares1'} of {@code ['ares1':}, with the separator as its second group. */
+    private static final Pattern GRADLE_VALUE_KEY = Pattern.compile("['\"]([^'\"\r\n]*+)['\"]" + GRADLE_VALUE_SEPARATOR);
 
     /** A quoted map key that a dotted name can hold, e.g. {@code 'ares1'}; any other key, e.g. {@code 'legacy.core'}, is read through its map alone. */
     private static final Pattern GRADLE_KEY_AS_A_NAME = Pattern.compile("[A-Za-z_]\\w*+");
@@ -71,18 +77,23 @@ final class BuildFileSyntax {
     private static final int MAX_MAP_NESTING = 8;
 
     /**
-     * A reference to a name, with the names that are read from it, e.g. {@code deps.current.core}, or {@code libs.ares1} of the interpolation
-     * {@code "$libs.ares1"}, whose dollar signs belong to the interpolation and not to the name. A name right after a dot starts no reference of its own,
-     * because it is read from the one before the dot. Its first group is the name itself, its second the names read from it, each with its dot.
+     * The start of a reference to a name, e.g. {@code deps} of {@code deps.current.core}, or {@code libs} of the interpolation {@code "$libs.ares1"}, whose
+     * dollar signs belong to the interpolation and not to the name. A name right after a dot starts no reference of its own, because it is read from the
+     * one before the dot. Its first group is the name itself; the names read from it follow, see {@link #GRADLE_NEXT_READ_NAME}.
      */
-    private static final Pattern GRADLE_NAME_REFERENCE = Pattern
-            .compile("(?<![\\w.])\\$*+([A-Za-z_]\\w*+)((?:\\s*+(?:\\.\\s*+[A-Za-z_]\\w*+|\\[\\s*+['\"][^'\"\\r\\n]*+['\"]\\s*+\\]))*+)");
+    private static final Pattern GRADLE_NAME_REFERENCE = Pattern.compile("(?<![\\w.])\\$*+([A-Za-z_]\\w*+)");
 
     /**
      * One name a reference reads from the name before it: after a dot, as its first group, or as the quoted key of a subscript, as its second, because
      * {@code deps['current']} reads the same entry as {@code deps.current}.
      */
-    private static final Pattern GRADLE_READ_NAME = Pattern.compile("\\.\\s*+([A-Za-z_]\\w*+)|\\[\\s*+['\"]([^'\"\\r\\n]*+)['\"]\\s*+\\]");
+    private static final String GRADLE_READ_NAME_SYNTAX = "\\.\\s*+([A-Za-z_]\\w*+)|\\[\\s*+['\"]([^'\"\\r\\n]*+)['\"]\\s*+\\]";
+
+    /** One name a reference reads, see {@link #GRADLE_READ_NAME_SYNTAX}, starting at its dot or bracket. */
+    private static final Pattern GRADLE_READ_NAME = Pattern.compile(GRADLE_READ_NAME_SYNTAX);
+
+    /** The next name a reference reads, see {@link #GRADLE_READ_NAME_SYNTAX}, after the whitespace that may precede it. */
+    private static final Pattern GRADLE_NEXT_READ_NAME = Pattern.compile("\\s*+(?:" + GRADLE_READ_NAME_SYNTAX + ")");
 
     /** A single name of a reference, so that the names read from one are told apart from the dots and whitespace between them. */
     private static final Pattern GRADLE_NAME = Pattern.compile("[A-Za-z_]\\w*+");
@@ -206,6 +217,16 @@ final class BuildFileSyntax {
     private record Notation(int start, int delimiter, boolean coordinate) {
     }
 
+    /**
+     * The name a value is assigned to, see {@link #valueNameBefore}.
+     *
+     * @param start      the offset where the name starts
+     * @param names      the names of its path, e.g. {@code deps} and {@code legacy} of {@code deps.legacy}, or none if no dotted name can hold it
+     * @param assignment whether it is the name of an assignment rather than the key of a map entry
+     */
+    private record ValueName(int start, List<String> names, boolean assignment) {
+    }
+
     private BuildFileSyntax() {
         throw new UnsupportedOperationException("Utility class");
     }
@@ -312,10 +333,16 @@ final class BuildFileSyntax {
         Set<String> usedNames = new HashSet<>();
         for (int[] declaration : declarations) {
             Arrays.fill(declared, declaration[0], declaration[1], true);
-            // A name in the code or interpolated in a string refers to a variable, e.g. ares1 in "${ares1}", but not the text of a string, e.g. 'org.example:hint'.
-            GRADLE_NAME_REFERENCE.matcher(withoutComments).region(declaration[0], declaration[1]).results()
-                    .filter(reference -> !noCode[reference.start(1)] || interpolated[reference.start(1)])
-                    .forEach(reference -> addUsedNames(withoutComments, noCode, interpolated, usedNames, reference));
+            Matcher reference = GRADLE_NAME_REFERENCE.matcher(withoutComments).region(declaration[0], declaration[1]);
+            while (reference.find()) {
+                // The names read from the reference belong to it, so the next reference starts after them.
+                int end = endOfReadNames(withoutComments, reference.end(1), declaration[1]);
+                // A name in the code or interpolated in a string refers to a variable, e.g. ares1 in "${ares1}", but not the text of a string, e.g. 'org.example:hint'.
+                if (!noCode[reference.start(1)] || interpolated[reference.start(1)]) {
+                    addUsedNames(withoutComments, noCode, interpolated, usedNames, reference, end);
+                }
+                reference.region(end, declaration[1]);
+            }
         }
         return notations.stream().anyMatch(notation -> declared[notation.start()] || !Collections.disjoint(valueNames(withoutComments, noCode, enclosing, notation), usedNames));
     }
@@ -326,34 +353,47 @@ final class BuildFileSyntax {
      * {@link #addPath}.
      *
      * @param interpolated for each character whether it is code in an interpolation of a string, e.g. {@code libs} in {@code "$libs.ares1"}
+     * @param end          the offset after the names read from the reference, see {@link #endOfReadNames}
      */
-    private static void addUsedNames(String code, boolean[] noCode, boolean[] interpolated, Set<String> usedNames, MatchResult reference) {
+    private static void addUsedNames(String code, boolean[] noCode, boolean[] interpolated, Set<String> usedNames, MatchResult reference, int end) {
         List<String> names = new ArrayList<>();
         names.add(reference.group(1));
         int read = reference.end(1);
-        Matcher parts = GRADLE_READ_NAME.matcher(code).region(reference.start(2), reference.end());
+        Matcher parts = GRADLE_READ_NAME.matcher(code).region(read, end);
         while (parts.find()) {
+            boolean subscript = parts.group(2) != null;
+            String part = parts.group(subscript ? 2 : 1);
+            // Text of a string, and not interpolated code, which a ${...} holds.
+            boolean text = noCode[parts.start()] && !interpolated[parts.start()];
             // A $name.name of a string reads a name only where the names are contiguous: the " . note" of "$legacy . note" is text, while the code of a
             // ${...} may space its dots like any other code. The name that is read tells the two apart, because only code in a ${...} is interpolated;
             // the whitespace itself may surround a comment, which is marked as neither.
             boolean spaced = WHITESPACE.matcher(code).region(read, parts.end()).find();
-            if (spaced && noCode[parts.start()] && !interpolated[parts.start()]) {
-                break;
-            }
-            // A subscript reads an entry only in code, within a ${...} as well; after a shorthand $name.name the ['...'] of a string is text.
-            boolean subscript = parts.group(2) != null;
-            if (subscript && noCode[parts.start()] && !interpolated[parts.start()]) {
-                break;
-            }
-            String part = subscript ? parts.group(2) : parts.group(1);
-            if (!GRADLE_KEY_AS_A_NAME.matcher(part).matches()) {
-                // A key no dotted name can hold, e.g. deps['legacy.core'], is reached through the names read so far alone, as in valueNames.
+            // A subscript reads an entry only in code, within a ${...} as well; after a shorthand $name.name the ['...'] of a string is text. A key no dotted
+            // name can hold, e.g. deps['legacy.core'], is reached through the names read so far alone, as in valueNames.
+            if ((text && (spaced || subscript)) || !GRADLE_KEY_AS_A_NAME.matcher(part).matches()) {
                 break;
             }
             names.add(part);
             read = parts.end();
         }
         addPath(usedNames, names);
+    }
+
+    /**
+     * Reads the names a reference reads from its name in one pass, part by part, so that a long reference costs no more than its length.
+     *
+     * @param from  the offset after the name of the reference
+     * @param limit the offset the names must end before, e.g. the end of a declaration of dependencies
+     * @return the offset after the names read from it, e.g. after the {@code .current.core} of {@code deps.current.core}, or {@code from} if it reads none
+     */
+    private static int endOfReadNames(String code, int from, int limit) {
+        Matcher next = GRADLE_NEXT_READ_NAME.matcher(code);
+        int end = from;
+        while (next.region(end, limit).lookingAt()) {
+            end = next.end();
+        }
+        return end;
     }
 
     /**
@@ -428,18 +468,14 @@ final class BuildFileSyntax {
         int value = notation.coordinate() ? notation.delimiter() : enclosing[notation.start()];
         Deque<List<String>> names = new ArrayDeque<>();
         for (int level = 0; level < MAX_MAP_NESTING && value >= 0; level++) {
-            Matcher assigned = valueNameBefore(code, noCode, value);
+            ValueName assigned = valueNameBefore(code, noCode, value);
             if (assigned == null) {
                 break;
             }
-            // A written path is split into its names, a quoted key stays one name, and a key no dotted name can hold leaves the path to its map alone.
-            names.addFirst(assigned.group(1) != null ? GRADLE_NAME.matcher(assigned.group(1)).results().map(MatchResult::group).toList()
-                    : GRADLE_KEY_AS_A_NAME.matcher(assigned.group(2)).matches() ? List.of(assigned.group(2)) : List.of());
-            if ("=".equals(assigned.group(3))) {
-                // An assignment names the value itself, while a map entry is named by the map it is in, whose own name is read next.
-                break;
-            }
-            value = enclosing[assigned.start()];
+            names.addFirst(assigned.names());
+            // An assignment names the value itself, so no name is read after it, as for a value in no map; a map entry is named by the map it is in, whose
+            // own name is read next.
+            value = assigned.assignment() ? -1 : enclosing[assigned.start()];
         }
         // Every name from the outermost on, e.g. legacy and legacy.core, because a declaration may use the whole map or the entry.
         Set<String> valueNames = new HashSet<>();
@@ -457,16 +493,28 @@ final class BuildFileSyntax {
 
     /**
      * @param value the offset of a value, of the bracket of the map it is in, or of the key of the entry it is in
-     * @return the match of {@link #GRADLE_VALUE_NAME} that names the value, or null if nothing names it there
+     * @return the name of {@link #GRADLE_VALUE_NAME} or the key of {@link #GRADLE_VALUE_KEY} that names the value, or null if nothing names it there
      */
-    private static Matcher valueNameBefore(String code, boolean[] noCode, int value) {
+    private static ValueName valueNameBefore(String code, boolean[] noCode, int value) {
         // Parentheses around a value keep it, e.g. def ares1 = ('...').
         int name = value;
         while (name > Math.max(0, value - MAX_VALUE_DISTANCE) && !noCode[name - 1] && (code.charAt(name - 1) == '(' || Character.isWhitespace(code.charAt(name - 1)))) {
             name--;
         }
-        Matcher named = GRADLE_VALUE_NAME.matcher(code).useTransparentBounds(true).region(Math.max(0, name - MAX_VALUE_DISTANCE), name);
-        return named.find() ? named : null;
+        int from = Math.max(0, name - MAX_VALUE_DISTANCE);
+        // At most one of the two names a value: the character before the separator is either part of a name or a quote.
+        Matcher written = GRADLE_VALUE_NAME.matcher(code).useTransparentBounds(true).region(from, name);
+        if (written.find()) {
+            // A written path is split into its names.
+            return new ValueName(written.start(), GRADLE_NAME.matcher(written.group(1)).results().map(MatchResult::group).toList(), "=".equals(written.group(2)));
+        }
+        Matcher quoted = GRADLE_VALUE_KEY.matcher(code).useTransparentBounds(true).region(from, name);
+        if (quoted.find()) {
+            // A quoted key stays one name, and a key no dotted name can hold leaves the path to its map alone.
+            List<String> names = GRADLE_KEY_AS_A_NAME.matcher(quoted.group(1)).matches() ? List.of(quoted.group(1)) : List.of();
+            return new ValueName(quoted.start(), names, "=".equals(quoted.group(2)));
+        }
+        return null;
     }
 
     /**
@@ -495,10 +543,6 @@ final class BuildFileSyntax {
         return enclosing;
     }
 
-    /**
-     * @param comments for each character of the POM whether it belongs to a comment
-     * @return for each character of a Maven POM whether it lies in its {@code <profiles>} section, whose properties apply only while their profile is active
-     */
     /**
      * Read in one pass, so that a POM with many properties is still read in linear time.
      *
@@ -537,6 +581,10 @@ final class BuildFileSyntax {
         return within;
     }
 
+    /**
+     * @param comments for each character of the POM whether it belongs to a comment
+     * @return for each character of a Maven POM whether it lies in its {@code <profiles>} section, whose properties apply only while their profile is active
+     */
     static boolean[] mavenProfiles(String content, boolean[] comments) {
         // Both tags are searched outside comments, e.g. not in <!-- Example: <profiles> -->; the masked text keeps the offsets of the content.
         String code = withoutMarked(content, comments);
@@ -634,12 +682,6 @@ final class BuildFileSyntax {
     }
 
     /**
-     * @param noCode for each character of the build file whether it belongs to a comment or a string
-     * @param depths the depth of the braces of the code before each offset, see {@link #braceDepths}
-     * @return whether the Gradle code at the offset declares a local variable of a method or closure, e.g. {@code def aresVersion = '2.3.0'} in a helper
-     *         method, which sets no project property; a declaration at the top level of the script declares a script variable the build may use
-     */
-    /**
      * @param code the build file with its comments and strings blanked, so that a comment between the names of a receiver does not hide it
      * @return whether the Gradle code at the offset assigns the Ares version to a field of an object that is no project property, e.g.
      *         {@code versions.aresVersion = '2.3.0'} of a map of its own, which the build does not read; the project property aliases of {@link #addPath},
@@ -653,6 +695,12 @@ final class BuildFileSyntax {
         return !GRADLE_NAME.matcher(receiver.group(1)).results().allMatch(name -> GRADLE_PROPERTY_ALIASES.contains(name.group()));
     }
 
+    /**
+     * @param noCode for each character of the build file whether it belongs to a comment or a string
+     * @param depths the depth of the braces of the code before each offset, see {@link #braceDepths}
+     * @return whether the Gradle code at the offset declares a local variable of a method or closure, e.g. {@code def aresVersion = '2.3.0'} in a helper
+     *         method, which sets no project property; a declaration at the top level of the script declares a script variable the build may use
+     */
     private static boolean declaresLocalGradleVariable(String content, boolean[] noCode, int[] depths, int offset) {
         if (depths[offset] <= 0) {
             return false;
@@ -720,14 +768,20 @@ final class BuildFileSyntax {
             int close = content.indexOf(closing, start + opening.length());
             index = close < 0 ? content.length() : close + closing.length();
             Arrays.fill(masked, start, index, true);
-            if (comment >= 0 && comment < index) {
-                comment = content.indexOf(MAVEN_COMMENT_START, index);
-            }
-            if (cdata >= 0 && cdata < index) {
-                cdata = content.indexOf(MAVEN_CDATA_START, index);
-            }
+            comment = nextOpening(content, MAVEN_COMMENT_START, comment, index);
+            cdata = nextOpening(content, MAVEN_CDATA_START, cdata, index);
         }
         return masked;
+    }
+
+    /**
+     * @param opening the delimiter that opens a section, e.g. {@code <!--}
+     * @param current the offset of the next opening found so far, or -1 if there is none
+     * @param from    the offset after the last section read
+     * @return the offset of the next opening at or after {@code from}, searched again only if the one found so far lies behind it, or -1 if there is none
+     */
+    private static int nextOpening(String content, String opening, int current, int from) {
+        return current >= 0 && current < from ? content.indexOf(opening, from) : current;
     }
 
 }

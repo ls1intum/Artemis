@@ -511,7 +511,8 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
 
         OidcUserRequest brokenRequest = createMockUserRequest(brokenClaims);
 
-        assertThatExceptionOfType(OAuth2AuthenticationException.class).isThrownBy(() -> oidcService.loadUser(brokenRequest));
+        assertThatExceptionOfType(OAuth2AuthenticationException.class).isThrownBy(() -> oidcService.loadUser(brokenRequest))
+                .satisfies(exception -> assertThat(exception.getError().getErrorCode()).isEqualTo("missing_username_claim"));
 
         assertStudentNotExists();
     }
@@ -641,6 +642,27 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
     }
 
     @Test
+    void testOidcFailureHandler_withMissingUsernameClaim_logsWarningWithoutStackTrace() throws Exception {
+        // the identity provider decides which claims it releases for an account
+        ILoggingEvent event = logFailureOf(new OAuth2AuthenticationException(new OAuth2Error("missing_username_claim"), "Required username claim is missing"));
+
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
+        assertThat(event.getThrowableProxy()).isNull();
+    }
+
+    @Test
+    void testOidcFailureHandler_withAnErrorOfTheIdentityProvider_logsWarningWithoutStackTrace() throws Exception {
+        // the identity provider refused the login and says so in the callback, as with error=invalid_request&error_description=InvalidSubject
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setParameter("error", "invalid_request");
+        request.setParameter("error_description", "InvalidSubject");
+        ILoggingEvent event = logFailureOf(request, new OAuth2AuthenticationException(new OAuth2Error("invalid_request"), "[invalid_request] InvalidSubject"));
+
+        assertThat(event.getLevel()).isEqualTo(Level.WARN);
+        assertThat(event.getThrowableProxy()).isNull();
+    }
+
+    @Test
     void testOidcFailureHandler_withOtherFailure_logsError() throws Exception {
         ILoggingEvent event = logFailureOf(new OAuth2AuthenticationException(new OAuth2Error("invalid_issuer"), "Wrong Issuer"));
 
@@ -649,7 +671,10 @@ class UserOIDCIntegrationTest extends AbstractSpringIntegrationLocalVCSamlTest {
     }
 
     private ILoggingEvent logFailureOf(OAuth2AuthenticationException exception) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
+        return logFailureOf(new MockHttpServletRequest(), exception);
+    }
+
+    private ILoggingEvent logFailureOf(MockHttpServletRequest request, OAuth2AuthenticationException exception) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         withAuthorizationRequest(request, Map.of());
         Logger handlerLogger = (Logger) LoggerFactory.getLogger(OIDCAuthenticationFailureHandler.class);
