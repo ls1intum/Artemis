@@ -21,12 +21,22 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * @param easyPercent                           share of each lecture unit's questions generated at the easy difficulty, in percent
  * @param mediumPercent                         share of each lecture unit's questions generated at the medium difficulty, in percent
  * @param hardPercent                           share of each lecture unit's questions generated at the hard difficulty, in percent; the three shares add up to 100
+ * @param transcriptsEnabled                    whether the material of a lecture unit with slides and a completed transcription also holds what the lecturer
+ *                                                  said: about one line per minute of speech, attached to the slide page it is most similar to; applies
+ *                                                  to material numbered from then on and leaves the fingerprint of the unit's material as it is, so
+ *                                                  switching it keeps the course's questions; off by default, since the speech doubles the
+ *                                                  material of a prompt without making more questions usable
+ * @param visualAnalysisEnabled                 whether the material of a lecture unit with slides also holds what the figure on each slide page shows beyond
+ *                                                  the page's text, as the pool's generator model describes it from the rendered page; applies to
+ *                                                  material numbered from then on and leaves the fingerprint of the unit's material as it is, so
+ *                                                  switching it keeps the course's questions; off by default, since a description is now and
+ *                                                  then wrong and questions built on it need a closer review
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record HyperionCourseSettings(boolean poolGenerationEnabled, int singleChoiceQuestionsPerLectureUnit, boolean multipleChoiceEnabled,
-        int multipleChoiceQuestionsPerLectureUnit, int multipleChoiceMinCorrectOptions, int multipleChoiceMaxCorrectOptions, int easyPercent, int mediumPercent, int hardPercent)
-        implements Serializable {
+        int multipleChoiceQuestionsPerLectureUnit, int multipleChoiceMinCorrectOptions, int multipleChoiceMaxCorrectOptions, int easyPercent, int mediumPercent, int hardPercent,
+        boolean transcriptsEnabled, boolean visualAnalysisEnabled) implements Serializable {
 
     public static final int DEFAULT_QUESTIONS_PER_LECTURE_UNIT = 12;
 
@@ -47,12 +57,13 @@ public record HyperionCourseSettings(boolean poolGenerationEnabled, int singleCh
     public static final int DEFAULT_HARD_PERCENT = 30;
 
     private static final HyperionCourseSettings DEFAULT = new HyperionCourseSettings(false, DEFAULT_QUESTIONS_PER_LECTURE_UNIT, false, DEFAULT_QUESTIONS_PER_LECTURE_UNIT,
-            MIN_CORRECT_OPTIONS, MAX_CORRECT_OPTIONS, DEFAULT_EASY_PERCENT, DEFAULT_MEDIUM_PERCENT, DEFAULT_HARD_PERCENT);
+            MIN_CORRECT_OPTIONS, MAX_CORRECT_OPTIONS, DEFAULT_EASY_PERCENT, DEFAULT_MEDIUM_PERCENT, DEFAULT_HARD_PERCENT, false, false);
 
     /**
      * Creates settings from a persisted payload, substituting the defaults for fields the payload does not carry. A payload that carries
      * {@code questionsPerLectureUnit} instead of the single-choice count is read as that count, the difficulty shares are read only when
-     * the payload carries all three, and the correct-option range only when the payload carries both bounds within 1 to 4 and in order.
+     * the payload carries all three, and the correct-option range only when the payload carries both bounds within 1 to 4 and in order;
+     * transcripts and figure descriptions stay out of the material unless the payload enables them.
      *
      * @param poolGenerationEnabled                 the stored flag, or {@code null} when the payload predates it
      * @param singleChoiceQuestionsPerLectureUnit   the stored single-choice count, or {@code null} when the payload predates it
@@ -64,6 +75,8 @@ public record HyperionCourseSettings(boolean poolGenerationEnabled, int singleCh
      * @param easyPercent                           the stored share, or {@code null} when the payload predates it
      * @param mediumPercent                         the stored share, or {@code null} when the payload predates it
      * @param hardPercent                           the stored share, or {@code null} when the payload predates it
+     * @param transcriptsEnabled                    the stored flag, or {@code null} when the payload predates it
+     * @param visualAnalysisEnabled                 the stored flag, or {@code null} when the payload predates it
      */
     @JsonCreator
     public HyperionCourseSettings(@JsonProperty("poolGenerationEnabled") @Nullable Boolean poolGenerationEnabled,
@@ -72,14 +85,16 @@ public record HyperionCourseSettings(boolean poolGenerationEnabled, int singleCh
             @JsonProperty("multipleChoiceQuestionsPerLectureUnit") @Nullable Integer multipleChoiceQuestionsPerLectureUnit,
             @JsonProperty("multipleChoiceMinCorrectOptions") @Nullable Integer multipleChoiceMinCorrectOptions,
             @JsonProperty("multipleChoiceMaxCorrectOptions") @Nullable Integer multipleChoiceMaxCorrectOptions, @JsonProperty("easyPercent") @Nullable Integer easyPercent,
-            @JsonProperty("mediumPercent") @Nullable Integer mediumPercent, @JsonProperty("hardPercent") @Nullable Integer hardPercent) {
+            @JsonProperty("mediumPercent") @Nullable Integer mediumPercent, @JsonProperty("hardPercent") @Nullable Integer hardPercent,
+            @JsonProperty("transcriptsEnabled") @Nullable Boolean transcriptsEnabled, @JsonProperty("visualAnalysisEnabled") @Nullable Boolean visualAnalysisEnabled) {
         this(Boolean.TRUE.equals(poolGenerationEnabled), orDefault(singleChoiceQuestionsPerLectureUnit != null ? singleChoiceQuestionsPerLectureUnit : questionsPerLectureUnit),
                 Boolean.TRUE.equals(multipleChoiceEnabled), orDefault(multipleChoiceQuestionsPerLectureUnit),
                 hasCorrectOptionRange(multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions) ? multipleChoiceMinCorrectOptions : MIN_CORRECT_OPTIONS,
                 hasCorrectOptionRange(multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions) ? multipleChoiceMaxCorrectOptions : MAX_CORRECT_OPTIONS,
                 hasMix(easyPercent, mediumPercent, hardPercent) ? easyPercent : DEFAULT_EASY_PERCENT,
                 hasMix(easyPercent, mediumPercent, hardPercent) ? mediumPercent : DEFAULT_MEDIUM_PERCENT,
-                hasMix(easyPercent, mediumPercent, hardPercent) ? hardPercent : DEFAULT_HARD_PERCENT);
+                hasMix(easyPercent, mediumPercent, hardPercent) ? hardPercent : DEFAULT_HARD_PERCENT, Boolean.TRUE.equals(transcriptsEnabled),
+                Boolean.TRUE.equals(visualAnalysisEnabled));
     }
 
     public static HyperionCourseSettings defaultSettings() {
@@ -92,7 +107,7 @@ public record HyperionCourseSettings(boolean poolGenerationEnabled, int singleCh
      */
     public HyperionCourseSettings withPoolGenerationEnabled(boolean enabled) {
         return new HyperionCourseSettings(enabled, singleChoiceQuestionsPerLectureUnit, multipleChoiceEnabled, multipleChoiceQuestionsPerLectureUnit,
-                multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions, easyPercent, mediumPercent, hardPercent);
+                multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions, easyPercent, mediumPercent, hardPercent, transcriptsEnabled, visualAnalysisEnabled);
     }
 
     /**

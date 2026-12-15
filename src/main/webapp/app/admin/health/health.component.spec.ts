@@ -3,73 +3,333 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of, throwError } from 'rxjs';
+import { TranslateService } from '@ngx-translate/core';
+import { NEVER, of, throwError } from 'rxjs';
 
 import { HealthComponent } from 'app/admin/health/health.component';
 import { HealthService } from 'app/admin/health/health.service';
-import { Health } from 'app/admin/health/health.model';
+import { ServiceHealth, SystemHealthOverview } from 'app/admin/health/health.model';
+import { WebsocketService } from 'app/foundation/service/websocket.service';
+import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+
+const history = (...statuses: NonNullable<ServiceHealth['history']>) => statuses;
+
+function service(key: string, group: string, status: ServiceHealth['status'], extra: Partial<ServiceHealth> = {}): ServiceHealth {
+    return { key, group, status, responseTimeMs: 5, history: history('UP', status), ...extra };
+}
+
+const OVERVIEW: SystemHealthOverview = {
+    status: 'DOWN',
+    serviceCount: 4,
+    degradedCount: 1,
+    downCount: 1,
+    unknownCount: 0,
+    checkedAt: '2026-12-14T10:00:00Z',
+    historyIntervalSeconds: 60,
+    groups: [
+        {
+            id: 'infrastructure',
+            status: 'DOWN',
+            services: [
+                service('db', 'infrastructure', 'DOWN', { product: 'PostgreSQL', version: '17.2', url: 'jdbc:postgresql://db:5432/artemis' }),
+                service('ping', 'infrastructure', 'UP'),
+            ],
+        },
+        {
+            id: 'build',
+            status: 'UP',
+            services: [
+                service('continuousIntegrationServer', 'build', 'UP', {
+                    product: 'Artemis Local CI',
+                    metrics: [
+                        { id: 'buildAgents', unit: 'COUNT', value: 3, max: 4 },
+                        { id: 'buildJobs', unit: 'COUNT', value: 7, max: 24 },
+                        { id: 'queuedJobs', unit: 'COUNT', value: 2 },
+                    ],
+                    details: { buildAgents: [] },
+                }),
+            ],
+        },
+        { id: 'intelligence', status: 'DEGRADED', services: [service('athena', 'intelligence', 'DEGRADED', { version: '1.4.0' })] },
+    ],
+};
 
 describe('HealthComponent', () => {
     let comp: HealthComponent;
     let fixture: ComponentFixture<HealthComponent>;
     let healthService: HealthService;
+    let websocket: MockWebsocketService;
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [HealthComponent],
-            providers: [provideHttpClient(), provideHttpClientTesting()],
-        })
-            .overrideTemplate(HealthComponent, '')
-            .compileComponents();
+            providers: [
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: WebsocketService, useClass: MockWebsocketService },
+            ],
+        }).compileComponents();
 
-        fixture = TestBed.createComponent(HealthComponent);
-        comp = fixture.componentInstance;
         healthService = TestBed.inject(HealthService);
+        websocket = TestBed.inject(WebsocketService) as unknown as MockWebsocketService;
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
     });
 
-    it('should return success severity for UP status', () => {
-        expect(comp.getBadgeSeverity('UP')).toBe('success');
+    function create(response: SystemHealthOverview = OVERVIEW) {
+        vi.spyOn(healthService, 'checkHealth').mockReturnValue(of(response));
+        fixture = TestBed.createComponent(HealthComponent);
+        comp = fixture.componentInstance;
+        fixture.detectChanges();
+        return fixture.nativeElement as HTMLElement;
+    }
+
+    it.each([
+        ['UP', 'success'],
+        ['DEGRADED', 'warn'],
+        ['DOWN', 'danger'],
+        ['UNKNOWN', 'secondary'],
+    ] as const)('should map status %s to severity %s', (status, severity) => {
+        create();
+        expect(comp.getBadgeSeverity(status)).toBe(severity);
     });
 
-    it('should return danger severity for DOWN status', () => {
-        expect(comp.getBadgeSeverity('DOWN')).toBe('danger');
-    });
-
-    it('should return warn severity for DEGRADED status, an optional external system that is not available', () => {
-        expect(comp.getBadgeSeverity('DEGRADED')).toBe('warn');
-    });
-
-    it('should call refresh on init', () => {
-        const health: Health = { status: 'UP', components: { mail: { status: 'UP', details: { mailDetail: 'mail' } } } };
-        vi.spyOn(healthService, 'checkHealth').mockReturnValue(of(health));
-
-        comp.ngOnInit();
+    it('should load the overview when the page opens', () => {
+        create();
 
         expect(healthService.checkHealth).toHaveBeenCalledOnce();
-        expect(comp.health()).toEqual(health);
+        expect(comp.overview()).toEqual(OVERVIEW);
+        expect(comp.loadFailed()).toBe(false);
     });
 
-    it('should handle a 503 on refreshing health data', () => {
-        const health: Health = { status: 'DOWN', components: { mail: { status: 'DOWN' } } };
-        vi.spyOn(healthService, 'checkHealth').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503, error: health })));
+    it('should list the affected services with the ones that are down first', () => {
+        create();
+
+        expect(comp.affectedServices().map((affected) => affected.key)).toEqual(['db', 'athena']);
+    });
+
+    it('should count the services that work', () => {
+        create();
+
+        expect(comp.upCount()).toBe(2);
+    });
+
+    it('should keep the last result and report a failure when a check fails', () => {
+        create();
+        vi.spyOn(healthService, 'checkHealth').mockReturnValue(throwError(() => new Error('offline')));
+
+        comp.refresh();
+
+        expect(comp.loadFailed()).toBe(true);
+        expect(comp.overview()).toEqual(OVERVIEW);
+        expect(comp.isRefreshing()).toBe(false);
+    });
+
+    it('should not start a second check while one is running', () => {
+        create();
+        comp.isRefreshing.set(true);
 
         comp.refresh();
 
         expect(healthService.checkHealth).toHaveBeenCalledOnce();
-        expect(comp.health()).toEqual(health);
     });
 
-    it('should set selectedHealth and show modal when showHealth is called', () => {
-        const healthDetails = { key: 'mail', value: { status: 'UP', details: { mailDetail: 'mail' } } };
-        comp.showHealth(healthDetails as any);
+    it('should open the details of a service', () => {
+        create();
+        const db = OVERVIEW.groups[0].services[0];
 
-        expect(comp.selectedHealth()).toEqual(healthDetails);
+        comp.showHealth(db);
+
+        expect(comp.selectedService()).toBe(db);
         expect(comp.showHealthModal()).toBe(true);
+    });
+
+    it('should show the overall status and how many services are affected', () => {
+        const element = create();
+
+        const banner = element.querySelector('[data-testid="overall-status"]')!;
+        expect(banner.getAttribute('data-status')).toBe('DOWN');
+        expect(banner.querySelector('[data-testid="overall-status-text"]')!.textContent).toContain('health.overall.DOWN');
+        expect(banner.querySelectorAll('[data-testid="affected-services"] tumaet-ui-tag')).toHaveLength(2);
+    });
+
+    it('should not claim that all services work while the state of one is unknown', () => {
+        const element = create({ ...OVERVIEW, status: 'UP', downCount: 0, degradedCount: 0, unknownCount: 1 });
+
+        const summary = element.querySelector('[data-testid="overall-status-summary"]')!.textContent!;
+        expect(summary).toContain('health.overall.summary.unknown');
+        expect(summary).not.toContain('health.overall.summary.allUp');
+    });
+
+    it('should say that all services work if every one of them is up', () => {
+        const element = create({ ...OVERVIEW, status: 'UP', downCount: 0, degradedCount: 0, unknownCount: 0 });
+
+        expect(element.querySelector('[data-testid="overall-status-summary"]')!.textContent).toContain('health.overall.summary.allUp');
+    });
+
+    it('should group the services and show the status of each one', () => {
+        const element = create();
+
+        expect(element.querySelectorAll('tbody[data-testid^="health-group-"]').length).toBe(4);
+        expect(element.querySelector('#db')!.getAttribute('data-status')).toBe('DOWN');
+        expect(element.querySelector('#db [data-testid="status-cell"]')!.textContent).toContain('health.status.DOWN');
+        expect(element.querySelector('#athena [data-testid="version-info"]')!.textContent).toContain('1.4.0');
+    });
+
+    it('should show product, version and address of a service', () => {
+        const element = create();
+
+        const info = element.querySelector('#db [data-testid="product-info"]')!.textContent!;
+        expect(info).toContain('PostgreSQL');
+        expect(info).toContain('17.2');
+        expect(element.querySelector('#db [data-testid="url-tag"]')!.textContent).toContain('jdbc:postgresql://db:5432/artemis');
+    });
+
+    it('should show the build agents and jobs of the continuous integration server without opening the details', () => {
+        const element = create();
+
+        const metrics = element.querySelector('#continuousIntegrationServer [data-testid="service-metrics"]')!.textContent!;
+        expect(metrics).toContain('3 / 4');
+        expect(metrics).toContain('7 / 24');
+        expect(metrics).toContain('2');
+    });
+
+    it('should draw the history of every service', () => {
+        const element = create();
+
+        expect(element.querySelectorAll('#db jhi-health-history-bar [data-status]')).toHaveLength(2);
+    });
+
+    it('should summarize the services in a footer that is not part of the scrolling body', () => {
+        const element = create();
+
+        const frame = element.querySelector('tumaet-ui-table-layout')!;
+        const footer = frame.querySelector('[data-testid="health-footer"]')!;
+        // The footer is a sibling of the scrolling body, so no row can show up behind it.
+        expect(footer.parentElement).toBe(frame);
+        expect(frame.querySelector('[data-testid="table-scroll-body"]')!.contains(footer)).toBe(false);
+        expect(footer.querySelector('[data-testid="footer-down"]')!.textContent).toContain('health.footer.down');
+    });
+
+    it('should scroll the services under the column header inside the frame', () => {
+        const element = create();
+
+        const body = element.querySelector('tumaet-ui-table-layout [data-testid="table-scroll-body"]')!;
+        expect(body.querySelector('table[data-testid="healthCheck"] thead')).not.toBeNull();
+    });
+
+    it('should show the connection of this browser to the server', () => {
+        const element = create();
+        const status = () => element.querySelector('[data-testid="websocketConnection"] [data-testid="status-cell"]')!.textContent;
+
+        expect(status()).toContain('connectionStatus.connected');
+
+        websocket.disconnect();
+        fixture.detectChanges();
+
+        expect(status()).toContain('connectionStatus.disconnected');
+    });
+
+    it('should show an error message if the first check fails', () => {
+        vi.spyOn(healthService, 'checkHealth').mockReturnValue(throwError(() => new Error('offline')));
+        fixture = TestBed.createComponent(HealthComponent);
+        fixture.detectChanges();
+
+        const element = fixture.nativeElement as HTMLElement;
+        expect(element.querySelector('[data-testid="health-load-error"]')).not.toBeNull();
+        expect(element.querySelector('[data-testid="healthCheck"]')).toBeNull();
+    });
+
+    it('should draw no history for a service that has none', () => {
+        const withoutHistory: SystemHealthOverview = {
+            ...OVERVIEW,
+            groups: [{ id: 'infrastructure', status: 'UP', services: [service('ping', 'infrastructure', 'UP', { history: undefined }), service('db', 'infrastructure', 'UP')] }],
+        };
+
+        const element = create(withoutHistory);
+
+        expect(element.querySelector('#ping jhi-health-history-bar')).toBeNull();
+        expect(element.querySelector('#db jhi-health-history-bar')).not.toBeNull();
+    });
+
+    it('should link only addresses that a browser can open', () => {
+        const element = create({
+            ...OVERVIEW,
+            groups: [
+                {
+                    id: 'infrastructure',
+                    status: 'UP',
+                    services: [
+                        service('db', 'infrastructure', 'UP', { url: 'jdbc:postgresql://db:5432/artemis' }),
+                        service('athena', 'infrastructure', 'UP', { url: 'https://athena.example.org' }),
+                    ],
+                },
+            ],
+        });
+
+        expect(element.querySelector('#db [data-testid="url-tag"]')!.hasAttribute('href')).toBe(false);
+        expect(element.querySelector('#athena [data-testid="url-tag"]')!.getAttribute('href')).toBe('https://athena.example.org');
+    });
+
+    it('should announce the status of the banner but not the time of the check', () => {
+        const element = create();
+
+        const banner = element.querySelector('[data-testid="overall-status"]')!;
+        expect(banner.hasAttribute('aria-live')).toBe(false);
+        expect(banner.querySelector('[role="status"] [data-testid="overall-status-text"]')).not.toBeNull();
+        expect(banner.querySelector('[role="status"]')!.textContent).not.toContain('health.checkedAt');
+    });
+
+    it('should keep the open details current when the next check has a different result', () => {
+        create();
+        comp.showHealth(OVERVIEW.groups[0].services[0]);
+        expect(comp.selectedService()!.status).toBe('DOWN');
+
+        const recovered: SystemHealthOverview = { ...OVERVIEW, groups: [{ id: 'infrastructure', status: 'UP', services: [service('db', 'infrastructure', 'UP')] }] };
+        (healthService.checkHealth as ReturnType<typeof vi.fn>).mockReturnValue(of(recovered));
+        comp.refresh();
+
+        expect(comp.selectedService()!.status).toBe('UP');
+    });
+
+    describe('with timers', () => {
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('should give up a check that does not answer, so that the refresh is not stuck', () => {
+            vi.spyOn(healthService, 'checkHealth').mockReturnValue(NEVER);
+            fixture = TestBed.createComponent(HealthComponent);
+            comp = fixture.componentInstance;
+            fixture.detectChanges();
+            expect(comp.isRefreshing()).toBe(true);
+
+            vi.advanceTimersByTime(30_001);
+
+            expect(comp.isRefreshing()).toBe(false);
+            expect(comp.loadFailed()).toBe(true);
+        });
+
+        it('should not check while the tab is hidden, and check again when it is shown', () => {
+            const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+            create();
+
+            vi.advanceTimersByTime(60_000);
+            expect(healthService.checkHealth).toHaveBeenCalledOnce();
+
+            visibility.mockReturnValue('visible');
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(healthService.checkHealth).toHaveBeenCalledTimes(2);
+        });
     });
 });
