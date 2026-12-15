@@ -10,12 +10,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
@@ -50,6 +52,19 @@ public final class PolicyChanges {
      * @return the paths of the existing policies the change affects
      */
     public static ChangedPaths changedPaths(Path root, SandboxPolicyChangeDTO change, Map<String, PolicyFile> existing) {
+        return changedPaths(path -> TestRepositoryCheckout.readPolicyFile(root, path), change, existing);
+    }
+
+    /**
+     * Like {@link #changedPaths(Path, SandboxPolicyChangeDTO, Map)}, reading the policy files with the reader, e.g. from a commit for the preview, so that
+     * the preview checks the paths of a change exactly like the commit does.
+     *
+     * @param reader   reads a policy file by its validated path
+     * @param change   the change
+     * @param existing the policy files that active annotations point to, by their path
+     * @return the paths of the existing policies the change affects
+     */
+    public static ChangedPaths changedPaths(Function<String, PolicyFileContent> reader, SandboxPolicyChangeDTO change, Map<String, PolicyFile> existing) {
         Set<String> removed = new LinkedHashSet<>();
         for (String removedPath : change.removedPolicyPaths()) {
             removed.add(PolicyChangeRules.requireExistingPolicy(existing, PolicyChangeRules.requireValidPolicyPath(removedPath)));
@@ -67,7 +82,7 @@ public final class PolicyChanges {
                 }
             }
         }
-        Set<String> deleted = vacated.stream().filter(path -> PolicyChangeRules.holdsPolicy(TestRepositoryCheckout.readPolicyFile(root, path))).collect(Collectors.toSet());
+        Set<String> deleted = vacated.stream().filter(path -> PolicyChangeRules.holdsPolicy(reader.apply(path))).collect(Collectors.toSet());
         return new ChangedPaths(vacated, touched, deleted);
     }
 
@@ -101,8 +116,12 @@ public final class PolicyChanges {
 
     /**
      * A policy that the editor shows read-only is never rewritten, because the editor cannot keep all of its content.
+     *
+     * @param path     the validated path of the policy
+     * @param content  the content of the policy file; null if it cannot be read
+     * @param existing the policy files that active annotations point to, by their path, which include the policy
      */
-    private static void requireEditable(String path, @Nullable String content, Map<String, PolicyFile> existing) {
+    public static void requireEditable(String path, @Nullable String content, Map<String, PolicyFile> existing) {
         SandboxPolicyDocumentDTO document = PolicyDocuments.parse(path, content, existing.get(path).problem()).document();
         if (document == null) {
             throw PolicyChangeRules.refused(PolicyChangeRules.THE_POLICY + path + " can only be changed in the repository, because the editor cannot keep all of its content.",
@@ -130,12 +149,13 @@ public final class PolicyChanges {
         Map<String, List<String>> assignedBefore = PolicyAssignments.entriesByPolicy(testClasses.values());
         Set<String> unusedBefore = existingPaths.stream().filter(path -> assignedBefore.getOrDefault(path, List.of()).isEmpty()).collect(Collectors.toSet());
         Map<String, String> requested = PolicyChangeRules.requestedEntries(change, testClasses, changedPaths.touched());
-        PolicyConflicts.requireKnownTestCasesOfSplitClasses(repository, baseCommitHash, testClasses, requested);
+        List<PolicyAssignments.TestClass> reassigned = PolicyChangeRules.reassignedTestClasses(testClasses, requested, changedPaths.vacated());
+        PolicyConflicts.requireKnownTestCasesOfSplitClasses(repository, baseCommitHash, testClasses, requested, reassigned);
 
         // A vacated path that holds no policy, e.g. a directory or an unrelated YAML file that an annotation named by mistake, keeps what it holds.
         changedPaths.deleted().forEach(path -> TestRepositoryCheckout.deletePolicyFileIfPolicy(root, path));
         rendered.forEach((path, content) -> TestRepositoryCheckout.writePolicy(root, path, content));
-        PolicyAssignments.assignTestCases(root, PolicyChangeRules.reassignedTestClasses(testClasses, requested, changedPaths.vacated()));
+        PolicyAssignments.assignTestCases(root, reassigned);
         requireUsedPoliciesAndConfiguration(root, rendered.keySet(), unusedBefore);
     }
 
@@ -191,10 +211,11 @@ public final class PolicyChanges {
         List<PolicyAssignments.TestClass> reassigned = PolicyChangeRules.reassignedTestClasses(testClasses, PolicyChangeRules.requestedEntries(change, testClasses, touched),
                 vacated);
         List<SandboxPolicyPreviewDTO.FileDTO> files = new ArrayList<>();
+        Set<String> shadowingTypes = TestRepositoryFiles.shadowingTypes(javaSources);
         for (PolicyAssignments.TestClass testClass : reassigned) {
             String path = testClass.sourcePath();
             String before = javaSources.get(path);
-            String after = AresPolicyAnnotations.assign(path, before, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods());
+            String after = AresPolicyAnnotations.assign(path, before, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods(), shadowingTypes);
             if (!after.equals(before)) {
                 files.add(new SandboxPolicyPreviewDTO.FileDTO(path, path, before, after));
             }

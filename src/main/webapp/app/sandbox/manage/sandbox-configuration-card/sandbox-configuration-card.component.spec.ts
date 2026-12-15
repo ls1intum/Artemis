@@ -743,6 +743,23 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.hasFailedOperation()).toBe(false);
         });
 
+        it('keeps a newer load when the read after a failure arrives after it', () => {
+            initEdit(configuredConfig());
+            const afterFailure$ = new Subject<SandboxConfiguration>();
+            api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
+            api.getConfiguration.mockReturnValueOnce(afterFailure$.asObservable());
+            deactivateConfirmed();
+            // The instructor fixed the repository through Git, and the card loads it again before the read after the failure answers.
+            api.getConfiguration.mockReturnValue(of(misconfiguredConfig()));
+            hideAndShow();
+            expect(comp.status()).toBe(SandboxCardStatus.MISCONFIGURED);
+
+            afterFailure$.next(inactiveConfig());
+
+            expect(comp.status()).toBe(SandboxCardStatus.MISCONFIGURED);
+            expect(comp.hasFailedOperation()).toBe(true);
+        });
+
         it('ignores a load error once a change started while it loaded, and shows the result of the change', () => {
             initEdit(configuredConfig());
             const load$ = new Subject<SandboxConfiguration>();

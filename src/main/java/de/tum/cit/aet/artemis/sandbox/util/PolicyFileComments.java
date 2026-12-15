@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
+import org.yaml.snakeyaml.error.YAMLException;
 
 /**
  * Keeps the comments of a policy file when the policy editor writes the file again ({@link PolicyDocuments#render}).
@@ -103,10 +104,13 @@ final class PolicyFileComments {
     }
 
     /**
-     * @return the values of the list entry that starts at the line: its lines and the more indented lines below it, without quotes and comment lines
+     * @return the values of the list entry that starts at the line: its lines and the more indented lines below it, parsed, so that the same values written
+     *         with other quotes get the same label and different values, e.g. {@code "data/a b"} and {@code "data/a  b"}, get different ones; an entry that
+     *         cannot be parsed alone is labeled by its text without quotes and comment lines
      */
     private static String entryLabel(List<String> lines, int start, int indent) {
         StringBuilder entry = new StringBuilder(lines.get(start).strip());
+        StringBuilder yaml = new StringBuilder(lines.get(start).substring(indent)).append('\n');
         for (int index = start + 1; index < lines.size(); index++) {
             String line = lines.get(index);
             if (isCommentOrBlank(line)) {
@@ -116,6 +120,16 @@ final class PolicyFileComments {
                 break;
             }
             entry.append(' ').append(line.strip());
+            yaml.append(line.substring(indent)).append('\n');
+        }
+        try {
+            Object parsed = SecurityPolicyYaml.newYaml().load(yaml.toString());
+            if (parsed instanceof List<?> list && list.size() == 1) {
+                return String.valueOf(list.getFirst());
+            }
+        }
+        catch (YAMLException _) {
+            // Labeled by its text below.
         }
         return WHITESPACE.matcher(QUOTES.matcher(entry).replaceAll("")).replaceAll(" ");
     }

@@ -203,15 +203,39 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
-    void findsThePolicyBelowARootThatIsRelativeOrNotNormalized() throws IOException {
+    void switchingTheAnnotationsLeavesAPolicyOfTheOwnPackageAloneThatAnotherFileDeclares() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        // The wildcard import offers the Ares annotation, but the type of the own package, declared in another file, wins (JLS 6.4.1).
+        String helper = "package de.example;\n\nimport de.tum.cit.ase.ares.api.*;\n\n@Policy(\"helper\")\nclass Helper {\n}\n";
+        writeSource("test/de/example/Helper.java", helper);
+        writeSource("test/de/example/Policy.java", "package de.example;\n\n@interface Policy {\n    String value();\n}\n");
+
+        TestRepositoryCheckout.setPolicyAnnotationsActive(root, false);
+
+        assertThat(root.resolve("test/de/example/SortingTest.java")).content().contains("activated = false");
+        assertThat(root.resolve("test/de/example/Helper.java")).content().isEqualTo(helper);
+    }
+
+    @Test
+    void listsTheSourcesThatAreTooLargeToRewriteIfTheyMentionAPolicy() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        String padding = "// " + "x".repeat(1024 * 1024) + "\n";
+        writeSource("test/de/example/LargeTest.java", TEST_CLASS.formatted("de.example", "LargeTest") + padding);
+        writeSource("test/de/example/LargeData.java", "package de.example;\n\nclass LargeData {\n}\n" + padding);
+
+        assertThat(TestRepositoryCheckout.oversizedPolicySources(root)).containsExactly("test/de/example/LargeTest.java");
+    }
+
+    @Test
+    void findsThePolicyBelowARootThatIsNotNormalized() throws IOException {
         writeBuildFile();
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
         TestRepositoryCheckout.writePolicy(root, "SecurityPolicy.yaml", POLICY);
         Path notNormalized = Files.createDirectories(root.resolve("module")).resolve("..").resolve(".");
-        Path relative = Path.of("").toAbsolutePath().relativize(root).resolve("module").resolve("..");
 
         assertThat(TestRepositoryCheckout.evaluate(notNormalized).status()).isEqualTo(SandboxStatus.CONFIGURED);
-        assertThat(TestRepositoryCheckout.evaluate(relative).status()).isEqualTo(SandboxStatus.CONFIGURED);
 
         TestRepositoryCheckout.deletePolicyFileIfPolicy(root, TestRepositoryFiles.POLICY_FILE_NAME);
         assertThat(TestRepositoryCheckout.evaluate(notNormalized).status()).isEqualTo(SandboxStatus.MISCONFIGURED);
@@ -233,6 +257,20 @@ class TestRepositoryCheckoutTest {
         assertThat(root.resolve("config/broken.yaml")).exists();
         assertThat(root.resolve("config/other.yaml")).exists();
         assertThat(root.resolve("config/Refused.yaml")).doesNotExist();
+    }
+
+    @Test
+    void findsThePolicyBelowARootThatIsRelative() throws IOException {
+        Path workingDirectory = Path.of("").toAbsolutePath();
+        // On Windows, the temporary folder can be on another drive than the working directory, and no relative path leads there.
+        assumeTrue(workingDirectory.getRoot().equals(root.getRoot()), "the temporary folder is on another drive than the working directory");
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        TestRepositoryCheckout.writePolicy(root, "SecurityPolicy.yaml", POLICY);
+        Files.createDirectories(root.resolve("module"));
+        Path relative = workingDirectory.relativize(root).resolve("module").resolve("..");
+
+        assertThat(TestRepositoryCheckout.evaluate(relative).status()).isEqualTo(SandboxStatus.CONFIGURED);
     }
 
     @Test
