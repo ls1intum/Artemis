@@ -2,7 +2,7 @@
 id: extensions-setup
 title: Setup of Extension Services
 sidebar_label: Extensions Setup
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-15
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -18,10 +18,10 @@ This section describes the required setup for various extension services that ca
 Extension services are optional. When one of them is not available, the core of Artemis (courses, exercises, exams, repositories, builds) keeps working, and only the feature that uses the service stops.
 Artemis therefore distinguishes two kinds of components on `/management/health` and in **Administration → Monitoring → Health**:
 
-| Component                                                                                                                                                                       | Status when it fails | HTTP status of `/management/health` |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------- |
+| Component                                                                                                                                                          | Status when it fails | HTTP status of `/management/health` |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- | ----------------------------------- |
 | Critical components: database, distributed data store (when Redis is configured), websocket broker, continuous integration server (LocalCI or Jenkins), disk space | `DOWN`               | 503                                 |
-| Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, PlantUML, Weaviate, the sharing platform, Hyperion workers                                                              | `DEGRADED`           | 200                                 |
+| Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, PlantUML, Weaviate, the sharing platform, Hyperion workers                                                 | `DEGRADED`           | 200                                 |
 
 The status of the whole instance is the most severe status of its components: `DOWN` before `OUT_OF_SERVICE` before `DEGRADED` before `UP`.
 An instance with a failing optional system reports `DEGRADED` and keeps answering with HTTP 200, so a container health check, a load balancer or a deployment check that only looks at the HTTP status does not restart or remove an instance because a service it does not need is in maintenance.
@@ -31,6 +31,36 @@ Use the following endpoints for automation:
 
 - `/management/health/readiness` and `/management/health/liveness` answer whether this Artemis instance runs and can take traffic. Base restart and routing decisions on them.
 - `/management/health` is the complete picture for monitoring. A check that compares the status with `UP`, whether by the HTTP status or by matching `"status":"UP"` in the body, must also accept `DEGRADED`, if an unavailable optional system should not fail it.
+
+### The health page
+
+**Administration → Monitoring → Health** opens with the status of the whole instance (`UP`, `DEGRADED` or `DOWN`) and, if it is not `UP`, how many components are affected and which ones.
+The components are grouped (core infrastructure, build system, AI and learning services, integrations and communication), and every row shows what is running behind it: the product, its version, the address Artemis uses to reach it, and a few figures that matter at a glance.
+The continuous integration server, for example, shows the build agents that are online, the jobs that run against their capacity and the jobs that wait in the queue.
+When Redis is configured, it is shown as **Middleware**. The local provider of a single node has no such row.
+
+The bars next to every component show its status for each of the last 30 minutes, one bar per minute, the newest on the right. A grey bar means that no sample exists for that minute.
+One node with the `scheduling` profile checks every component once a minute and records the result in the distributed data, so every core node shows the same recorded history. The newest bar shows the worse of the latest recorded result and the current check. It never shows a better status than the one next to it, but it can still show a failure of the same minute after the component has recovered. Every node adds its own check to the newest bar, so the newest bars of two nodes can differ for a minute if the component fails on only one of them.
+The services that describe only the node that answers (disk space, the websocket broker, SSL, ping, liveness and readiness) show no history, because another node recorded it.
+Results expire after 35 minutes. With Redis, the history survives a restart of a node and of the whole cluster. With the local provider of a single node, it starts empty after a restart. Set `artemis.health.sampling-enabled: false` to stop recording.
+
+The page loads its data from `/api/core/admin/health`, which only administrators can call, and refreshes it every minute while the tab is visible. The checks run side by side. A component that does not answer within 10 seconds is shown as `DOWN`, an optional external system as `DEGRADED`, so one unreachable system does not stall the page.
+Secrets are kept out of the page: the user name and password and the parameters of an address are removed, and so are the user name and password of an address and the values of parameters whose name contains `password`, `secret`, `token`, `key`, `auth`, `signature` or `credential` in the text of an error message. Other text of an error message is shown as it is, so a secret that does not follow this pattern can still appear there.
+
+The page shows a version only when the component reports one. Artemis reads the version from the health response of the component:
+
+| Component         | Where the version comes from                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| Database          | the JDBC driver, for example `PostgreSQL 18.7`                                                  |
+| Redis             | `INFO server`                                                                                   |
+| Jenkins           | the `X-Jenkins` response header                                                                 |
+| Hermes            | `versionNumber` in the health response                                                          |
+| Athena, Pyris     | a top-level `version` (or `versionNumber`) in the health response                               |
+| Apollon converter | `version` in the status response of the converter, reported by Apollon servers newer than 5.6.0 |
+| Weaviate          | the `version` of the instance metadata (`/v1/meta`)                                             |
+
+An extension service that should appear with its version only needs to add a top-level `version` string to the JSON of its health endpoint, for example `{"status": "ok", "version": "2.1.0"}`.
+Artemis ignores empty values and values longer than 64 characters. A component that reports nothing is shown without a version.
 
 ## EduTelligence Suite
 

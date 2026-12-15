@@ -1,6 +1,11 @@
 import * as templateParser from '@angular-eslint/template-parser';
-import tsParser from '@typescript-eslint/parser';
 import { RuleTester } from 'eslint';
+import { RuleTester as OxlintRuleTester } from 'oxlint/plugins-dev';
+
+// The specs call run() inside a Vitest test, so Oxlint's tester checks its cases in place and throws on the first failing one.
+OxlintRuleTester.describe = (_text, method) => method();
+OxlintRuleTester.it = (_text, method) => method();
+OxlintRuleTester.itOnly = (_text, method) => method();
 
 /** A RuleTester preconfigured with the Angular template parser. */
 export function createTemplateRuleTester() {
@@ -8,17 +13,10 @@ export function createTemplateRuleTester() {
 }
 
 /**
- * A RuleTester preconfigured with the TypeScript parser, for the rules in this directory that visit
- * TypeScript AST nodes (class members, decorators, …) rather than Angular template nodes.
- *
- * No `project`/`projectService` is configured on purpose: these rules are purely syntactic, so type
- * information is unnecessary and requiring a tsconfig would make the tests depend on the client build.
+ * A RuleTester for the rules in this directory that visit TypeScript (class members, decorators, …) rather than Angular templates.
+ * Oxlint runs these rules (oxlint.config.mts), so they are tested with Oxlint's RuleTester, which runs them through the same
+ * ESLint-compatible plugin API. No type information is configured: the rules are purely syntactic.
  */
 export function createTypeScriptRuleTester() {
-    return new RuleTester({
-        languageOptions: {
-            parser: tsParser,
-            parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
-        },
-    });
+    return new OxlintRuleTester({ eslintCompat: true, languageOptions: { sourceType: 'module', parserOptions: { lang: 'ts' } } });
 }

@@ -61,7 +61,7 @@ public class ArtemisInternalAuthenticationProvider implements ArtemisAuthenticat
         final var user = optionalUser.get();
         if (user.isBot()) {
             // A refusal, not a system problem: AuthenticationServiceException means the request could not be processed, and
-            // the login endpoint answers that with a 500 on purpose.
+            // the login endpoint answers that with 503 (service unavailable).
             throw new BadCredentialsException("Bot users cannot authenticate interactively");
         }
         if (!user.getActivated()) {

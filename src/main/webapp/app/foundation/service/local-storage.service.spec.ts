@@ -166,5 +166,14 @@ describe('LocalStorageService', () => {
             expect(service.retrieve<string>(testKey)).toBeUndefined();
             expect(service.retrieveDate(testKey)).toBeUndefined();
         });
+
+        it('does not fail to store a value when the storage is inaccessible', () => {
+            vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+                throw new TypeError("null is not an object (evaluating 'localStorage.setItem')");
+            });
+
+            expect(() => service.store(testKey, 'value')).not.toThrow();
+            expect(localStorage.getItem(testKey)).toBeNull();
+        });
     });
 });
