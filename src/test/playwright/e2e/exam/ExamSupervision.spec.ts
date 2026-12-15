@@ -105,7 +105,7 @@ async function expectProjectorLayout(page: Page, viewport: { width: number; heig
 }
 
 /**
- * The projector views of an exam: an editor chooses a room and opens its seating plan in a second tab, the plan shows only
+ * The projector views of an exam: an editor chooses a room and opens its seating plan in a named window, the plan shows only
  * the chosen identifier, and a classroom projector can show a full page without cutting off a seat. A tutor has no entry
  * and may not open the page directly, and a switched-off feature toggle hides the entry for everybody.
  */
@@ -188,11 +188,12 @@ test.describe('Exam supervision projector views', { tag: '@slow' }, () => {
 
             // A room without students cannot open a plan.
             await selectRoom(page, emptyRoomNumber);
-            await expect(card).toContainText('Students: 0 · Pages: 0');
+            await expect(card).toContainText('0 students · 0 pages');
             await expect(open).toBeDisabled();
 
             await selectRoom(page, seatedRoomNumber);
-            await expect(card).toContainText(`Students: ${students.length} · Pages: 1`);
+            const pages = Math.ceil(students.length / MAX_STUDENTS_PER_PAGE);
+            await expect(card).toContainText(`${students.length} students · ${pages} ${pages === 1 ? 'page' : 'pages'}`);
             await expect(open).toBeEnabled();
         });
 
