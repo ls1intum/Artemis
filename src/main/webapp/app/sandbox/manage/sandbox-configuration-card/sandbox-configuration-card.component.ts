@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, TemplateRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -57,6 +58,7 @@ const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
     providers: [TumAetUiConfirmationService],
     imports: [
         FormsModule,
+        NgTemplateOutlet,
         TranslateDirective,
         ArtemisTranslatePipe,
         TumAetUiToggleSwitchComponent,
@@ -172,6 +174,8 @@ export class SandboxConfigurationCardComponent {
 
     /** Whether the last settled state was active, so an ERROR (which can follow an activation or a deactivation) shows the toggle in the right position. */
     private readonly lastSettledActive = signal(true);
+    /** Whether the tests repository was active when the card last read it, so a failed change of an active sandbox still shows what it needs. */
+    protected readonly repositoryActive = this.lastSettledActive.asReadonly();
     /** True while the activation confirmation is open, so the toggle shows the requested position until the instructor decides. */
     private readonly activationPending = signal(false);
     /** True while the deactivation confirmation is open, so the toggle shows the requested position until the instructor decides. */
