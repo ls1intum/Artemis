@@ -300,6 +300,7 @@ class SandboxActivationServiceTest {
                 configuredVersions);
         SandboxTestRepositoryService testRepository = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService, pushProcessing,
                 solutionParticipationRepository, programmingSubmissionRepository, buildJobRepository, distributedDataAccess, distributedDataProvider, configuration);
+        testRepository.useQueueHandoffGrace(Duration.ofMillis(10));
         return new Services(configuration, new SandboxActivationService(configuration, testRepository, resourceLoaderService));
     }
 
@@ -1265,6 +1266,31 @@ class SandboxActivationServiceTest {
 
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
         activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
+    void aBuildJobThatAnAgentIsTakingFromTheQueueCountsAsQueued() throws Exception {
+        DistributedDataAccessService queue = mock(DistributedDataAccessService.class);
+        distributedDataAccess = Optional.of(queue);
+        activationService = createService("2.3.0", "2.2.1").activation();
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The job reached the queue, and the processing failed afterwards. When the retry looks, an agent has taken the job out of the queue, but has not yet
+        // added it to the jobs in processing; a moment later it has.
+        doAnswer(call -> {
+            String commit = call.getArgument(0, String.class);
+            savedButNotQueuedCommits.add(commit);
+            BuildJobQueueItem processing = mock(BuildJobQueueItem.class);
+            when(processing.buildConfig()).thenReturn(mock(BuildConfig.class));
+            when(processing.buildConfig().commitHashToBuild()).thenReturn(commit);
+            when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
+            when(queue.getProcessingJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of(), List.of(processing));
+            throw new VersionControlException("Recording the docker image failed");
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+
+        activationService.deactivate(exercise, user);
+        activationService.deactivate(exercise, user);
+
         verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
