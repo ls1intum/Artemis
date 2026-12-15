@@ -10,8 +10,8 @@
     The student answers inside a per-question time limit and an instructor-defined window, and the LLM rates each
     answer on a Likert scale with a rationale and may ask a follow-up when an answer is weak. Nothing here is graded:
     no result is written. Four new tables, one changeSet each, followed by the check constraints on the bounded
-    columns of the configuration and of the questions, and the configuration rows of the programming exercises that
-    already exist. No existing table changes.
+    columns of the configuration and of the questions and on the answering windows, and the configuration rows of the
+    programming exercises that already exist. No existing table changes.
 
     metis_exercise_config   one row per programming exercise, a permanent configuration row like the team assignment
                             and plagiarism detection rows every exercise owns. It is inserted with the column defaults
@@ -77,7 +77,7 @@
             <column name="enabled" type="boolean" defaultValueBoolean="false">
                 <constraints nullable="false"/>
             </column>
-            <!-- The default answering window. A null start means from the due date of the exercise, a null end means no end. -->
+            <!-- The default answering window (changeSet 17). A null start means from the due date of the exercise, a null end means no end. -->
             <column name="window_start" type="datetime(3)"/>
             <column name="window_end" type="datetime(3)"/>
             <column name="main_question_count" type="tinyint" defaultValueNumeric="3">
@@ -131,7 +131,7 @@
             <column name="tutorial_group_id" type="bigint">
                 <constraints nullable="false"/>
             </column>
-            <!-- Both required: a window that overrides the default has to say where it begins and where it ends. -->
+            <!-- Both required: a window that overrides the default has to say where it begins and where it ends, in that order (changeSet 18). -->
             <column name="window_start" type="datetime(3)">
                 <constraints nullable="false"/>
             </column>
@@ -268,10 +268,10 @@
         stop at the duplicate name. They come before the backfill, while the configuration table is still empty, since
         MySQL rebuilds a table to add a check to it.
 
-        MetisExerciseConfig and MetisQuestion state the same bounds for Bean Validation, but nothing that writes these
-        rows runs it in production: the configuration is inserted with the column defaults by a JPQL insert, settings
-        and questions change through modifying queries, and the server disables validation on persist
-        (jakarta.persistence.validation.mode none). So the database holds them, each named after the column it guards.
+        MetisExerciseConfig, MetisGroupWindow and MetisQuestion state the same bounds for Bean Validation, but nothing
+        that writes these rows runs it in production: the configuration is inserted with the column defaults by a JPQL
+        insert, settings and questions change through modifying queries, and the server disables validation on persist
+        (jakarta.persistence.validation.mode none). So the database holds them, each named after what it guards.
         The column defaults satisfy all of them, and a check is evaluated on insert and update only, on the row being
         written. Liquibase's addCheckConstraint is a Pro change type, so the DDL is raw SQL, the same on every engine.
 
@@ -282,11 +282,18 @@
         changeSet of its own. These bounds keep every tinyint column of the table far below the 127 that MySQL's tinyint
         holds, and through the question counts the positions of a check's questions as well.
 
-        Two of these checks tie two columns of the row together: the shortest time limit must not exceed the longest,
-        and the threshold has to stay below the top of the scale. The database judges the row as each statement leaves
-        it, so going from seven to five points while the threshold is 5 or 6 is refused, and so are two statements that
-        write such a pair one column after the other in the wrong order. Code that changes a pair therefore validates
-        the new pair first and writes both columns in one statement, as the settings update of the Metis module does.
+        An answering window, the default one of the configuration as well as the one of a tutorial group, has to end
+        after it starts: the students of an empty window could never take the check. Both ends of the default window may
+        be null, and a null start or end leaves nothing to compare. Whether a window that starts at the due date, because
+        its start is null, ends after that date depends on the exercise and is not checked here. The columns hold
+        milliseconds, so two instants that differ by less are equal once they are stored.
+
+        Four of these checks tie two columns of the row together: the shortest time limit must not exceed the longest,
+        the threshold has to stay below the top of the scale, and each of the two windows has to end after it starts. The
+        database judges the row as each statement leaves it, so going from seven to five points while the threshold is 5
+        or 6 is refused, and so are two statements that write such a pair one column after the other in the wrong order.
+        Code that changes a pair therefore validates the new pair first and writes both columns in one statement, as the
+        settings update of the Metis module does.
 
         A question gets what holds for it whatever the settings of its exercise were when it was written: a position
         from 1, a regeneration count and a changed-line count that are not negative, a time limit inside the range any
@@ -406,7 +413,25 @@
         </rollback>
     </changeSet>
 
-    <changeSet id="20261210091200-17-backfill-metis-exercise-config" author="eduardfrankford">
+    <changeSet id="20261210091200-17-check-metis-exercise-config-window" author="eduardfrankford">
+        <comment>A default answering window that ends after it starts; a null start or a null end is not compared.</comment>
+        <sql><![CDATA[ALTER TABLE metis_exercise_config ADD CONSTRAINT ck_metis_exercise_config_window CHECK (window_start IS NULL OR window_end IS NULL OR window_start < window_end);]]></sql>
+        <rollback>
+            <sql dbms="mysql">ALTER TABLE metis_exercise_config DROP CHECK ck_metis_exercise_config_window;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_window;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261210091200-18-check-metis-group-window-order" author="eduardfrankford">
+        <comment>An answering window of a tutorial group that ends after it starts.</comment>
+        <sql><![CDATA[ALTER TABLE metis_group_window ADD CONSTRAINT ck_metis_group_window_order CHECK (window_start < window_end);]]></sql>
+        <rollback>
+            <sql dbms="mysql">ALTER TABLE metis_group_window DROP CHECK ck_metis_group_window_order;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_group_window DROP CONSTRAINT ck_metis_group_window_order;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261210091200-19-backfill-metis-exercise-config" author="eduardfrankford">
         <comment>Give every programming exercise that already exists its permanent Metis configuration, switched off and with the defaults.</comment>
         <!--
             New programming exercises get their row when they are stored (ExerciseConfigurationService.initialize); this

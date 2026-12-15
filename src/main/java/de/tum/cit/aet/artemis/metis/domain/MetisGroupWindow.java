@@ -5,6 +5,7 @@ import java.time.ZonedDateTime;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.AssertTrue;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
@@ -38,7 +39,7 @@ public class MetisGroupWindow extends DomainObject {
     @Parent
     private long tutorialGroupId;
 
-    /** Start of the window for this group. */
+    /** Start of the window for this group. It lies before {@link #windowEnd}, which {@link #isWindowOrdered()} checks. */
     @Column(name = "window_start", nullable = false)
     private ZonedDateTime windowStart;
 
@@ -76,5 +77,16 @@ public class MetisGroupWindow extends DomainObject {
 
     public void setWindowEnd(ZonedDateTime windowEnd) {
         this.windowEnd = windowEnd;
+    }
+
+    /**
+     * Whether the window ends after it starts; in an empty one the students of the group could never take the check. Both columns are required, so a missing
+     * start or end is not judged here. The database refuses an empty window as well, for the writes that do not pass through validation.
+     *
+     * @return true unless the end does not lie after the start
+     */
+    @AssertTrue(message = "The answering window of a tutorial group must end after it starts")
+    public boolean isWindowOrdered() {
+        return windowStart == null || windowEnd == null || windowStart.isBefore(windowEnd);
     }
 }
