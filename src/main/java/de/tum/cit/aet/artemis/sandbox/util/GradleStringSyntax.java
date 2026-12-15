@@ -427,9 +427,6 @@ final class GradleStringSyntax {
     }
 
     /**
-     * @return the offset of the line terminator after {@code from}, which for Groovy is also a lone carriage return, or the length of the content
-     */
-    /**
      * Groovy closes a string of tripled quotes with the last three quotes of a run, so the first of the four quotes of {@code """a""""} is content and the
      * string is {@code a"}.
      *
@@ -447,6 +444,9 @@ final class GradleStringSyntax {
         return end;
     }
 
+    /**
+     * @return the offset of the line terminator after {@code from}, which for Groovy is also a lone carriage return, or the length of the content
+     */
     private static int endOfLine(String content, int from) {
         int index = from;
         while (index < content.length() && content.charAt(index) != '\n' && content.charAt(index) != '\r') {
