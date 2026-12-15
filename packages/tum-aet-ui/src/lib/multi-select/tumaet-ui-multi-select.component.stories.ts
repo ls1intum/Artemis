@@ -1,8 +1,9 @@
 import { FormsModule } from '@angular/forms';
-import { moduleMetadata } from '@storybook/angular-vite';
+import { argsToTemplate, moduleMetadata } from '@storybook/angular-vite';
 import type { Meta, StoryObj } from '@storybook/angular-vite';
-import { expect, fn, screen } from 'storybook/test';
+import { expect, fireEvent, fn, screen, waitFor, waitForElementToBeRemoved } from 'storybook/test';
 import { formStoryDecorator } from '../../../.storybook/story-decorators';
+import { TumAetUiChipComponent } from '../chip/tumaet-ui-chip.component';
 import { TumAetUiMultiSelectComponent } from './tumaet-ui-multi-select.component';
 
 const eventTypes = [
@@ -23,18 +24,12 @@ const meta = {
         options: eventTypes,
         placeholder: 'Choose event types',
     },
-    parameters: {
-        docs: {
-            description: {
-                component: 'The panel stays open while selecting values. A backdrop intercepts outside clicks and dismisses the panel.',
-            },
-        },
-    },
     argTypes: {
         size: {
             control: 'inline-radio',
             options: [undefined, 'small', 'large'],
         },
+        selectionChange: { control: false },
     },
     decorators: [
         formStoryDecorator,
@@ -80,6 +75,48 @@ export const CountsBeyondTheLabelLimit: Story = {
     },
 };
 
+export const KeyboardInteraction: Story = {
+    tags: ['!dev', '!autodocs'],
+    play: async ({ args, canvas, userEvent }) => {
+        const trigger = canvas.getByRole('combobox', { name: 'Event types' });
+        await userEvent.tab();
+        await expect(trigger).toHaveFocus();
+
+        // ArrowDown opens the panel on the first option, and focus stays on the trigger while the arrows move through the options.
+        await userEvent.keyboard('{ArrowDown}');
+        const listbox = await screen.findByRole('listbox', { name: 'Event types' });
+        // The list key manager reads keyCode, which the simulated key press leaves unset.
+        await fireEvent.keyDown(trigger, { key: 'ArrowDown', keyCode: 40 });
+        await userEvent.keyboard(' ');
+        await expect(args.selectionChange).toHaveBeenLastCalledWith(['exercises']);
+        // The panel stays open for further choices once it has faded in.
+        await waitFor(() => expect(listbox).toBeVisible());
+
+        const listboxRemoved = waitForElementToBeRemoved(listbox);
+        await userEvent.keyboard('{Escape}');
+        await listboxRemoved;
+        await expect(trigger).toHaveFocus();
+        await expect(trigger).toHaveTextContent('Exercises');
+    },
+};
+
+/**
+ * `outlined` matches the outlined buttons of a toolbar. A `#selectedItems` template replaces the summary in the trigger, here with a
+ * chip for each chosen event type.
+ */
 export const Outlined: Story = {
     args: { variant: 'outlined', size: 'small' },
+    decorators: [moduleMetadata({ imports: [TumAetUiChipComponent] })],
+    render: (args) => ({
+        props: { ...args, selected: ['lectures', 'exams'] },
+        template: `
+            <tumaet-ui-multi-select ${argsToTemplate(args)} [(ngModel)]="selected">
+                <ng-template #selectedItems let-chosen>
+                    @for (option of chosen; track option.code) {
+                        <tumaet-ui-chip size="small" [label]="option.label" />
+                    }
+                </ng-template>
+            </tumaet-ui-multi-select>
+        `,
+    }),
 };

@@ -10,6 +10,7 @@ interface CheckboxStoryArgs {
     checked: boolean;
     disabled: boolean;
     changed: (event: TumAetUiCheckboxChangeEvent) => void;
+    checkedChange: (checked: boolean) => void;
 }
 
 const meta = {
@@ -20,9 +21,11 @@ const meta = {
         checked: false,
         disabled: false,
         changed: fn(),
+        checkedChange: fn(),
     },
     argTypes: {
         changed: { control: false },
+        checkedChange: { control: false },
     },
     decorators: [inlineControlStoryDecorator],
     render: (args) => {

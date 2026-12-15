@@ -6,16 +6,15 @@ export interface TumAetUiChartAxisConfig {
     max?: number;
     /** Formats tick labels; receives the category label (category axis) or the numeric tick value (value axis). */
     tickFormatter?: (value: number | string) => string;
-    /** Hides the axis entirely (ticks, title and grid). Defaults to true. */
+    /** `false` hides the tick labels and, on the value axis, the grid lines; a `label` is still drawn. Defaults to true. */
     display?: boolean;
 }
 
 /**
- * One series of a chart. For a single-series bar chart, `colors` assigns a distinct color per
- * category; for grouped or stacked bars, `color` colors the whole series.
+ * One series of a chart, with one value per entry of the chart's `labels`; `undefined` marks a missing value. `color` colors the
+ * whole series. Bars and doughnut slices take a color per category from `colors` instead when it is set; lines use `color` only.
  *
- * Colors may be plain CSS colors or `var(--token)` references — unlike a canvas renderer, SVG
- * consumes custom properties directly, so no resolution step is needed and theme switches apply
+ * Colors may be plain CSS colors or `var(--token)` references. SVG reads custom properties directly, so theme switches apply
  * without re-rendering.
  */
 export interface TumAetUiChartSeries {
@@ -27,7 +26,7 @@ export interface TumAetUiChartSeries {
     meta?: readonly unknown[];
     /**
      * Marks the series as a decorative marker such as an average line. It is drawn dashed and is
-     * left out of the legend, the tooltip and select events.
+     * left out of the legend, the tooltip and select events. Only the line chart supports it.
      */
     referenceLine?: boolean;
 }
@@ -51,6 +50,7 @@ export interface TumAetUiChartTooltipConfig {
 
 export type TumAetUiChartLegendPosition = 'top' | 'right' | 'bottom' | 'left';
 
+/** `true`, or an object without `position`, places the legend on the right. Its entries are buttons that hide and show a series or slice. */
 export type TumAetUiChartLegendConfig = boolean | { position?: TumAetUiChartLegendPosition };
 
 export interface TumAetUiBarChartConfig {
@@ -72,6 +72,10 @@ export interface TumAetUiBarChartConfig {
     dataLabels?: { formatter: (value: number, context: TumAetUiChartDatumContext) => string };
 }
 
+/**
+ * Payload of `dataSelect`: the position of the selected datum in the chart's `series` and `labels`, with its category label,
+ * series label, value and `meta` entry.
+ */
 export interface TumAetUiChartSelectEvent {
     seriesIndex: number;
     index: number;
