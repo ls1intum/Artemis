@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -372,6 +373,21 @@ class TestRepositoryCheckoutTest {
         assertThat(TestRepositoryCheckout.evaluate(root).policyFiles()).singleElement().satisfies(policyFile -> assertThat(policyFile.missingTestClasses()).isEmpty());
         assertThat(Files.readString(root.resolve("SecurityPolicy.yaml")))
                 .isEqualTo(POLICY.replace("    - \"de.example.SortingTest\"\n", "    - \"de.example.SortingTest\"\n    - \"de.example.NewTest\"\n"));
+    }
+
+    @Test
+    void refusesToAddTestClassesIfThePolicyWouldExceedTheByteLimitOfTheReaders() throws IOException {
+        writeBuildFile();
+        // Text outside ASCII takes two bytes per character, so the policy stays below the limit in characters but reaches it in bytes.
+        int fill = SecurityPolicyYaml.MAX_POLICY_SIZE - POLICY.getBytes(StandardCharsets.UTF_8).length - 10;
+        String policy = POLICY + "# " + "ä".repeat((fill - 3) / 2) + "\n";
+        assertThat(policy.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(SecurityPolicyYaml.MAX_POLICY_SIZE);
+        assertThat(policy.length()).isLessThan(SecurityPolicyYaml.MAX_POLICY_SIZE / 2 + POLICY.length());
+        TestRepositoryCheckout.writePolicy(root, "SecurityPolicy.yaml", policy);
+
+        assertThatExceptionOfType(TestRepositoryCheckout.PolicyTooLargeException.class)
+                .isThrownBy(() -> TestRepositoryCheckout.addTestClassesToPolicy(root, "SecurityPolicy.yaml", List.of("de.example.NewTest")));
+        assertThat(Files.readString(root.resolve("SecurityPolicy.yaml"))).isEqualTo(policy);
     }
 
     @Test

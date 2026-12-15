@@ -54,35 +54,14 @@
                                         }
                                         @case (SandboxCardStatus.ERROR) {
                                             <span jhiTranslate="artemisApp.sandbox.desc.error"></span>
+                                            <!-- A failed change of an active sandbox keeps showing what the repository needs, e.g. its missing test classes. -->
+                                            @if (repositoryActive()) {
+                                                <ng-container [ngTemplateOutlet]="testClassDetails" />
+                                            }
                                         }
                                         @case (SandboxCardStatus.CONFIGURED) {
                                             <span jhiTranslate="artemisApp.sandbox.desc.configured"></span>
-                                            @if (missingTestClasses().length) {
-                                                <span
-                                                    class="block"
-                                                    jhiTranslate="artemisApp.sandbox.desc.missingTestClasses"
-                                                    [translateValues]="{ classes: missingTestClassesText() }"
-                                                    data-testid="sandbox-missing-test-classes"
-                                                ></span>
-                                                <button
-                                                    type="button"
-                                                    tumAetUiButton
-                                                    size="small"
-                                                    class="mt-1"
-                                                    [disabled]="isBusy()"
-                                                    (click)="onAddMissingTestClasses()"
-                                                    data-testid="sandbox-add-test-classes"
-                                                    jhiTranslate="artemisApp.sandbox.addTestClasses"
-                                                ></button>
-                                            }
-                                            @for (policyPath of uncheckedPolicyFiles(); track policyPath) {
-                                                <span
-                                                    class="block"
-                                                    jhiTranslate="artemisApp.sandbox.desc.testClassListNotFound"
-                                                    [translateValues]="{ path: policyPath }"
-                                                    data-testid="sandbox-test-class-list-not-found"
-                                                ></span>
-                                            }
+                                            <ng-container [ngTemplateOutlet]="testClassDetails" />
                                         }
                                         @case (SandboxCardStatus.INACTIVE) {
                                             <span jhiTranslate="artemisApp.sandbox.desc.inactive"></span>
@@ -310,3 +289,32 @@
     </section>
     <hr class="mb-12" />
 }
+
+<ng-template #testClassDetails>
+    @if (missingTestClasses().length) {
+        <span
+            class="block"
+            jhiTranslate="artemisApp.sandbox.desc.missingTestClasses"
+            [translateValues]="{ classes: missingTestClassesText() }"
+            data-testid="sandbox-missing-test-classes"
+        ></span>
+        <button
+            type="button"
+            tumAetUiButton
+            size="small"
+            class="mt-1"
+            [disabled]="isBusy()"
+            (click)="onAddMissingTestClasses()"
+            data-testid="sandbox-add-test-classes"
+            jhiTranslate="artemisApp.sandbox.addTestClasses"
+        ></button>
+    }
+    @for (policyPath of uncheckedPolicyFiles(); track policyPath) {
+        <span
+            class="block"
+            jhiTranslate="artemisApp.sandbox.desc.testClassListNotFound"
+            [translateValues]="{ path: policyPath }"
+            data-testid="sandbox-test-class-list-not-found"
+        ></span>
+    }
+</ng-template>

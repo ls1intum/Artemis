@@ -267,6 +267,8 @@ public final class TestRepositoryCheckout {
      * @param policyPath     the path of the policy file relative to the root as an annotation writes it, which is validated first
      * @param testClasses    the fully qualified names to add
      * @return whether the list now contains the classes; false if the file cannot be read or its list cannot be located, in which case it is unchanged
+     * @throws PolicyTooLargeException if the policy with the classes would be larger than {@link SecurityPolicyYaml#MAX_POLICY_SIZE} bytes, which no reader
+     *                                     reads, in which case it is unchanged
      */
     public static boolean addTestClassesToPolicy(Path repositoryRoot, String policyPath, List<String> testClasses) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
@@ -278,8 +280,30 @@ public final class TestRepositoryCheckout {
         }
         boolean verifiedAresVersion = readAresVersion(root).filter(SecurityPolicySchema.VERIFIED_ARES_VERSION::equals).isPresent();
         Optional<String> updated = SecurityPolicyYaml.addTestClasses(content.content(), testClasses, verifiedAresVersion);
+        // The readers limit a policy in bytes, which text outside ASCII takes more of than characters.
+        if (updated.isPresent() && updated.get().getBytes(StandardCharsets.UTF_8).length > SecurityPolicyYaml.MAX_POLICY_SIZE) {
+            throw new PolicyTooLargeException(validatedPath.get());
+        }
         updated.ifPresent(policy -> writePolicy(root, validatedPath.get(), policy));
         return updated.isPresent();
+    }
+
+    /** A policy that would become larger than the readers read, see {@link #addTestClassesToPolicy}. */
+    public static final class PolicyTooLargeException extends RuntimeException {
+
+        private final String policyPath;
+
+        private PolicyTooLargeException(String policyPath) {
+            super("The policy " + policyPath + " would become larger than " + SecurityPolicyYaml.MAX_POLICY_SIZE + " bytes");
+            this.policyPath = policyPath;
+        }
+
+        /**
+         * @return the path of the policy
+         */
+        public String policyPath() {
+            return policyPath;
+        }
     }
 
     /**

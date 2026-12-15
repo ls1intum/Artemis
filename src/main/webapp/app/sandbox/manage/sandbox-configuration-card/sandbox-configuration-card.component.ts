@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { AccountService } from 'app/core/auth/account.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, TemplateRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
@@ -59,6 +60,7 @@ const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
     providers: [TumAetUiConfirmationService],
     imports: [
         FormsModule,
+        NgTemplateOutlet,
         TranslateDirective,
         ArtemisTranslatePipe,
         TumAetUiToggleSwitchComponent,
@@ -176,6 +178,8 @@ export class SandboxConfigurationCardComponent {
 
     /** Whether the last settled state was active, so an ERROR (which can follow an activation or a deactivation) shows the toggle in the right position. */
     private readonly lastSettledActive = signal(true);
+    /** Whether the tests repository was active when the card last read it, so a failed change of an active sandbox still shows what it needs. */
+    protected readonly repositoryActive = this.lastSettledActive.asReadonly();
     /** True while the activation confirmation is open, so the toggle shows the requested position until the instructor decides. */
     private readonly activationPending = signal(false);
     /** True while the deactivation confirmation is open, so the toggle shows the requested position until the instructor decides. */
@@ -729,6 +733,8 @@ export class SandboxConfigurationCardComponent {
      * activation or deactivation moves them. A policy file that is broken now shows as MISCONFIGURED, where it can be repaired; Retry stays offered there.
      */
     private reconcileAfterFailure(configuration: SandboxConfiguration): void {
+        // The policy editor follows what the repository holds, e.g. disappears after a committed deactivation, while the card keeps the failure.
+        this.followConfiguration(configuration);
         const repository = toCardState(configuration);
         const errorDetail = this.state().errorDetail;
         this.lastSettledActive.set(repository.status === SandboxCardStatus.CONFIGURED);
@@ -804,6 +810,17 @@ export class SandboxConfigurationCardComponent {
     }
 
     private settle(configuration: SandboxConfiguration): void {
+        this.followConfiguration(configuration);
+        const state = toCardState(configuration);
+        this.state.set(state);
+        this.lastSettledActive.set(state.status === SandboxCardStatus.CONFIGURED);
+    }
+
+    /**
+     * Takes a configuration the repository has as the one the policy editor follows: the editor shows while it is configured and otherwise disappears, or
+     * stays locked with its unsaved changes until they are discarded.
+     */
+    private followConfiguration(configuration: SandboxConfiguration): void {
         const configured = configuration.status === SandboxConfigurationStatusEnum.Configured;
         if (configured) {
             this.keptDraftConfiguration.set(undefined);
@@ -816,8 +833,5 @@ export class SandboxConfigurationCardComponent {
         }
         // The server has committed this state to the tests repository; the returned configuration is the source of truth.
         this.configuration.set(configuration);
-        const state = toCardState(configuration);
-        this.state.set(state);
-        this.lastSettledActive.set(state.status === SandboxCardStatus.CONFIGURED);
     }
 }

@@ -151,4 +151,17 @@ class PolicyFileCommentsTest {
         assertThat(PolicyFileComments.keep(previous, written.replace("true", "false"))).doesNotContain("# Logs of the tests");
     }
 
+    @Test
+    void keepsTheCommentOfAFieldThatIsWrittenOnTheLineOfItsEntry() {
+        String previous = """
+                files:
+                  - overwriteAllFiles: false
+                    # Read access
+                    readAllFiles: true
+                """;
+        String written = "files:\n  - readAllFiles: true\n    overwriteAllFiles: false\n";
+
+        assertThat(PolicyFileComments.keep(previous, written)).isEqualTo("files:\n  # Read access\n  - readAllFiles: true\n    overwriteAllFiles: false\n");
+    }
+
 }
