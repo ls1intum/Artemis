@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
@@ -62,6 +63,16 @@ public class ApollonRequestMockProvider {
         if (closeable != null) {
             closeable.close();
         }
+    }
+
+    /**
+     * Mocks /api/converter/status api from Apollon with a JSON body, as the current Apollon server answers it.
+     *
+     * @param body the JSON body of the response
+     */
+    public void mockStatusWithBody(String body) {
+        mockServerShortTimeout.expect(ExpectedCount.once(), requestTo(apollonConversionUrl + "/api/converter/status")).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
     }
 
     /**
