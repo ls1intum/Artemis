@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.regex.MatchResult;
 
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -71,8 +70,8 @@ public final class TestRepositoryCommitFiles {
      * The places that pin the Ares version in a commit.
      *
      * @param buildFile the build file that pins the version, e.g. {@code build.gradle}
-     * @param pins      the text of each pin, in the order of the file, e.g. {@code aresVersion = '2.2.1'} or {@code <ares.version>2.2.1</ares.version>}, also
-     *                      across lines
+     * @param pins      the version of each pin, in the order of the file, e.g. {@code 2.2.1} for {@code aresVersion = '2.2.1'} or
+     *                      {@code <ares.version>2.2.1</ares.version>}; the spacing and comments of a pin are left out, because they change no version
      */
     record AresPins(String buildFile, List<String> pins) {
     }
@@ -84,7 +83,8 @@ public final class TestRepositoryCommitFiles {
         BuildFiles buildFiles = buildFiles(repository, tree);
         return TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom()).map(buildTool -> {
             boolean gradle = buildTool == BuildTool.GRADLE;
-            List<String> pins = BuildFileSyntax.aresVersionPins(gradle ? buildFiles.gradleBuild() : buildFiles.mavenPom(), buildTool).stream().map(MatchResult::group).toList();
+            List<String> pins = BuildFileSyntax.aresVersionPins(gradle ? buildFiles.gradleBuild() : buildFiles.mavenPom(), buildTool).stream().map(pin -> pin.group(2).trim())
+                    .toList();
             return new AresPins(gradle ? GRADLE_BUILD_FILE : MAVEN_BUILD_FILE, pins);
         });
     }

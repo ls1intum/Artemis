@@ -345,6 +345,7 @@ public final class PolicyAssignments {
      */
     static int assignTestCases(Path repositoryRoot, Collection<TestClass> testClasses) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
+        Set<String> shadowingTypes = TestRepositoryFiles.shadowingTypes(TestRepositoryCheckout.javaSources(root));
         int changedFiles = 0;
         for (TestClass testClass : testClasses) {
             Path javaFile = root.resolve(testClass.sourcePath()).normalize();
@@ -352,8 +353,8 @@ public final class PolicyAssignments {
                 continue;
             }
             String content = TestRepositoryCheckout.readFile(javaFile);
-            if (TestRepositoryCheckout.writeIfChanged(javaFile, content,
-                    AresPolicyAnnotations.assign(testClass.sourcePath(), content, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods()))) {
+            if (TestRepositoryCheckout.writeIfChanged(javaFile, content, AresPolicyAnnotations.assign(testClass.sourcePath(), content, testClass.classPolicyPath(),
+                    testClass.methodPolicyPaths(), testClass.keptMethods(), shadowingTypes))) {
                 changedFiles++;
             }
         }

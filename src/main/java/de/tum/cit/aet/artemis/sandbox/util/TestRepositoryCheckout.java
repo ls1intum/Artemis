@@ -344,7 +344,7 @@ public final class TestRepositoryCheckout {
      */
     static List<String> findTestClasses(Path repositoryRoot) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
-        List<AresTestSources.Summary> summaries = javaSources(root).entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue())).toList();
+        List<AresTestSources.Summary> summaries = TestRepositoryFiles.summaries(javaSources(root));
         return TestRepositoryFiles.testClasses(summaries).stream().map(AresTestSources.TypeDeclaration::qualifiedName).sorted().toList();
     }
 

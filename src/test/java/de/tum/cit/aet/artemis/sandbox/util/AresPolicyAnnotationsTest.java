@@ -501,6 +501,24 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
+    void assigningKeepsTheTokensApartThatAShorterOrRemovedAnnotationSeparated() {
+        String source = """
+                package de.example;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy("P.yaml")class SortingTest {
+
+                    @org.junit.jupiter.api.Test@de.tum.cit.ase.ares.api.Policy("P.yaml")void runs() {
+                    }
+                }
+                """;
+
+        String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of(), Set.of());
+
+        assertThat(assigned).contains("@de.tum.cit.ase.ares.api.Policy class SortingTest {").contains("@org.junit.jupiter.api.Test void runs() {");
+    }
+
+    @Test
     void assigningTheWholeClassRemovesTheMethodAnnotations() {
         String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", TEST_CLASS, "Stress.yaml", Map.of(), Set.of());
 

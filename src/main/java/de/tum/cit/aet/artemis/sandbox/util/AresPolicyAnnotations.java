@@ -371,7 +371,19 @@ final class AresPolicyAnnotations {
      * @return the rewritten source
      */
     static String assign(String path, String source, @Nullable String classPolicyPath, Map<String, String> methodPolicyPaths, Set<String> keptMethods) {
-        AresTestSources.TypeDeclaration type = AresTestSources.relevantType(AresTestSources.analyze(path, source)).filter(declaration -> declaration.policies().size() == 1)
+        return assign(path, source, classPolicyPath, methodPolicyPaths, keptMethods, Set.of());
+    }
+
+    /**
+     * Like {@link #assign(String, String, String, Map, Set)}, resolving the simple names of annotations across the repository like the evaluation does.
+     *
+     * @param repositoryTypes the top-level types of the repository that shadow an Ares or JUnit annotation, see
+     *                            {@link AresTestSources#shadowingTopLevelTypes(String)}
+     */
+    static String assign(String path, String source, @Nullable String classPolicyPath, Map<String, String> methodPolicyPaths, Set<String> keptMethods,
+            Set<String> repositoryTypes) {
+        AresTestSources.TypeDeclaration type = AresTestSources.relevantType(AresTestSources.analyze(path, source, repositoryTypes))
+                .filter(declaration -> declaration.policies().size() == 1)
                 .orElseThrow(() -> new IllegalArgumentException("The file " + path + " has no test class with one @Policy annotation"));
         Annotation classAnnotation = type.policies().getFirst();
         Edits edits = new Edits();
@@ -412,7 +424,15 @@ final class AresPolicyAnnotations {
             order.sort((first, second) -> Integer.compare(ranges.get(second)[0], ranges.get(first)[0]));
             StringBuilder result = new StringBuilder(source);
             for (int index : order) {
-                result.replace(ranges.get(index)[0], ranges.get(index)[1], replacements.get(index));
+                int start = ranges.get(index)[0];
+                int end = ranges.get(index)[1];
+                String replacement = replacements.get(index);
+                // A shorter annotation, or none, must not join the tokens around it, e.g. @Policy("P.yaml")class to @Policyclass, or
+                // @Test@Policy("P.yaml")void to @Testvoid.
+                boolean identifierBefore = replacement.isEmpty() ? start > 0 && Character.isJavaIdentifierPart(source.charAt(start - 1))
+                        : Character.isJavaIdentifierPart(replacement.charAt(replacement.length() - 1));
+                boolean identifierAfter = end < source.length() && Character.isJavaIdentifierPart(source.charAt(end));
+                result.replace(start, end, identifierBefore && identifierAfter ? replacement + " " : replacement);
             }
             return result.toString();
         }
