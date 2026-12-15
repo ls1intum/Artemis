@@ -191,7 +191,14 @@ public class SandboxTestRepositoryService {
         if (localVCPushProcessingService.isPresent()) {
             pendingProcessing().put(pendingProcessingKey(exercise, commitHash), commitHash);
         }
-        pushWithLease(exercise, repository, commitHash, branch, checkedOutHead);
+        if (!pushWithLease(exercise, repository, commitHash, branch, checkedOutHead)) {
+            // Someone pushed on top of the change before its push was confirmed. That push is processed on its own, at the newer head; processing this commit
+            // now would build an older state of the tests, e.g. without test cases the newer commit added.
+            if (localVCPushProcessingService.isPresent()) {
+                pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
+            }
+            return;
+        }
         processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user);
     }
 
@@ -209,11 +216,15 @@ public class SandboxTestRepositoryService {
     /**
      * Pushes the commit if the branch still points to the commit the checkout started from.
      *
+     * @return whether the commit is the head of the branch after the push; false if the server took the push but someone pushed on top of it before its
+     *         answer was checked
      * @throws ConflictException if someone pushed to the branch meanwhile, which rejected the lease; the caller can reload and try again
      */
-    private void pushWithLease(ProgrammingExercise exercise, Repository repository, String commitHash, String branch, String checkedOutHead) throws GitAPIException, IOException {
+    private boolean pushWithLease(ProgrammingExercise exercise, Repository repository, String commitHash, String branch, String checkedOutHead)
+            throws GitAPIException, IOException {
         try {
             gitService.pushCommitWithLease(repository, commitHash, branch, checkedOutHead);
+            return true;
         }
         catch (GitAPIException e) {
             try (Repository serverRepository = bareGitRepositoryService.getBareRepository(configurationService.testRepositoryUri(exercise), branch, false)) {
@@ -222,7 +233,7 @@ public class SandboxTestRepositoryService {
                     // The push reached the server and failed only afterwards, e.g. while reading its answer, so the change is saved, also if someone pushed
                     // on top of it before the answer was checked.
                     log.warn("The push of {} to the tests repository of exercise {} failed after the server took it", commitHash, exercise.getId(), e);
-                    return;
+                    return head.name().equals(commitHash);
                 }
                 if (head != null && !head.name().equals(checkedOutHead)) {
                     log.info("The tests repository of exercise {} changed while a sandbox change was prepared, so it was not pushed", exercise.getId(), e);
