@@ -314,12 +314,13 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
         this.overlayRef?.dispose();
         this.overlayRef = undefined;
         this.isOpen.set(false);
+        // A form that updates on blur commits the selection only now, so a consumer that answers the search reset sees the selected value.
+        this.onTouchedCallback();
         if (this.filterText() !== '') {
             this.filterText.set('');
             this.filterTextChange.emit('');
         }
         this.resetTypeahead();
-        this.onTouchedCallback();
         if (restoreFocus && !this.isDisabled()) {
             this.trigger().nativeElement.focus();
         }
@@ -496,6 +497,7 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
         }
         return `${base} ${size} ${state}`;
     }
+
     protected isOptionDisabled(option: unknown): boolean {
         const key = this.optionDisabled();
         return !!(key && option !== null && typeof option === 'object' && (option as Record<string, unknown>)[key]);

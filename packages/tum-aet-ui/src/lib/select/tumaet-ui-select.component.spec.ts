@@ -797,3 +797,40 @@ describe('TumAetUiSelectComponent with reactive formControl', () => {
         fixture.destroy();
     });
 });
+
+describe('TumAetUiSelectComponent with a FormControl updated on blur', () => {
+    @Component({
+        imports: [TumAetUiSelectComponent, ReactiveFormsModule],
+        template: `<tumaet-ui-select [formControl]="control" [options]="options" optionLabel="label" optionValue="value" [filter]="true" (filterTextChange)="search()" />`,
+    })
+    class BlurHostComponent {
+        readonly options = OPTIONS;
+        readonly control = new FormControl<string | undefined>('a', { updateOn: 'blur' });
+        readonly valuesSeenBySearch: (string | null | undefined)[] = [];
+
+        search(): void {
+            this.valuesSeenBySearch.push(this.control.value);
+        }
+    }
+
+    it('commits the selection before it reports the search reset, so a server search can keep the selected option', async () => {
+        await TestBed.configureTestingModule({ imports: [BlurHostComponent, FontAwesomeTestingModule] }).compileComponents();
+        const fixture = TestBed.createComponent(BlurHostComponent);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const trigger = fixture.debugElement.query(By.css('button[aria-haspopup="listbox"]')).nativeElement as HTMLButtonElement;
+        trigger.click();
+        fixture.detectChanges();
+        const field = document.querySelector('.tumaet-ui-select-filter') as HTMLInputElement;
+        field.value = 'ra';
+        field.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        (document.querySelectorAll('[role="option"]')[0] as HTMLElement).click();
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.valuesSeenBySearch).toEqual(['a', 'b']);
+        expect(fixture.componentInstance.control.value).toBe('b');
+        fixture.destroy();
+    });
+});
