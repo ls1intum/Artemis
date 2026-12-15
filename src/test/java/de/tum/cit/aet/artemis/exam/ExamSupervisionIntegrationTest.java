@@ -291,6 +291,32 @@ class ExamSupervisionIntegrationTest extends AbstractSpringIntegrationIndependen
     }
 
     @Test
+    @WithMockUser(username = INSTRUCTOR_LOGIN, roles = "USER")
+    void shouldMatchEffectiveRoomIgnoringCaseAndWhitespaceWhenSeatingPlanIsRequested() throws Exception {
+        distributeStudentsToFirstRoom();
+        nameStudents();
+        ExamUser reseatedWithWhitespace = examUserOf(TEST_PREFIX + "student1");
+        reseatedWithWhitespace.setActualRoom("  " + FIRST_ROOM.toLowerCase(Locale.ROOT) + "  ");
+        reseatedWithWhitespace.setActualSeat(" A1 ");
+        examUserRepository.save(reseatedWithWhitespace);
+        ExamUser withoutActualSeat = examUserOf(TEST_PREFIX + "student2");
+        withoutActualSeat.setActualRoom(SECOND_ROOM);
+        withoutActualSeat.setActualSeat("   ");
+        examUserRepository.save(withoutActualSeat);
+        ExamUser withoutActualRoom = examUserOf(TEST_PREFIX + "student3");
+        withoutActualRoom.setActualRoom("   ");
+        withoutActualRoom.setActualSeat("B2");
+        examUserRepository.save(withoutActualRoom);
+
+        var firstRoom = request.get(seatingPlanUrl(newestRoomId(FIRST_ROOM), "NAME"), HttpStatus.OK, ExamSupervisionSeatingPlanDTO.class);
+        var secondRoom = request.get(seatingPlanUrl(newestRoomId(SECOND_ROOM), "NAME"), HttpStatus.OK, ExamSupervisionSeatingPlanDTO.class);
+
+        assertThat(firstRoom.entries()).hasSize(NUMBER_OF_STUDENTS).contains(new ExamSupervisionSeatingPlanEntryDTO("Zander, Lea", "A1"));
+        assertThat(firstRoom.entries()).extracting(ExamSupervisionSeatingPlanEntryDTO::label).contains("Ärger, Mia", "Abel, Jonas");
+        assertThat(secondRoom.entries()).isNullOrEmpty();
+    }
+
+    @Test
     @WithMockUser(username = TUTOR_LOGIN, roles = "USER")
     void shouldReturnForbiddenWhenTutorRequestsSeatingPlan() throws Exception {
         distributeStudentsToFirstRoom();
