@@ -514,11 +514,8 @@ public class ResultService {
                 result.filterSensitiveFeedbacks(isBeforeDueDateOrAutomaticAndBeforeLatestDueDate);
             }
 
-            boolean assessmentTypeSetAndNonAutomatic = result.getAssessmentType() != null && result.getAssessmentType() != AssessmentType.AUTOMATIC;
-            boolean beforeAssessmentDueDate = !ExerciseDateService.isAfterAssessmentDueDate(exercise);
-
             // A tutor is allowed to access all feedback, but filter for a student the manual feedback if the assessment due date is not over yet
-            if (assessmentTypeSetAndNonAutomatic && beforeAssessmentDueDate) {
+            if (ExerciseDateService.isAssessorFeedbackHidden(exercise, result.getAssessmentType())) {
                 // filter all non-automatic feedbacks
                 if (Hibernate.isInitialized(result.getFeedbacks())) {
                     result.getFeedbacks().removeIf(feedback -> feedback.getType() != FeedbackType.AUTOMATIC);
@@ -567,7 +564,7 @@ public class ResultService {
         }
         // course exercises: hidden until this participation's own due date has passed, and for automatic results until the last student's individual due date has passed, so
         // that no one gains an unfair advantage
-        return exerciseDateService.isBeforeDueDate(participation) || (AssessmentType.AUTOMATIC.equals(assessmentType) && exerciseDateService.isBeforeLatestDueDate(exercise));
+        return exerciseDateService.isAfterDueDateFeedbackHidden(participation, assessmentType);
     }
 
     /**

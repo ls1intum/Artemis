@@ -716,6 +716,16 @@ public final class Constants {
     public static final String OIDC_ENABLED_PROPERTY_NAME = "artemis.user-management.oidc.enabled";
 
     /**
+     * The name of the property that holds the label of the OIDC login button.
+     */
+    public static final String OIDC_BUTTON_LABEL_PROPERTY_NAME = "info.oidc.buttonLabel";
+
+    /**
+     * The key of the OIDC block in the /management/info endpoint. Only the OIDC info contributor writes it, so its keys keep their camelCase spelling.
+     */
+    public static final String OIDC_INFO_KEY = "oidc";
+
+    /**
      * The name of the property used to enable or disable Theia functionality.
      */
     public static final String THEIA_ENABLED_PROPERTY_NAME = "artemis.theia.enabled";
