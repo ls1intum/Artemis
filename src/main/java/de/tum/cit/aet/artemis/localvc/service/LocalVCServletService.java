@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
@@ -406,7 +407,14 @@ public class LocalVCServletService {
             spendAuthenticationRateLimit(request);
         }
         UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(username, passwordOrToken);
-        authenticationManager.authenticate(authenticationToken);
+        try {
+            authenticationManager.authenticate(authenticationToken);
+        }
+        catch (AuthenticationServiceException e) {
+            // The password could not be checked, for example because the LDAP directory is not available. That is no failed attempt of the client.
+            rateLimitService.refundPerMinute(resolveClientAddress(request), RateLimitType.GIT_AUTHENTICATION);
+            throw e;
+        }
         rateLimitService.refundPerMinute(resolveClientAddress(request), RateLimitType.GIT_AUTHENTICATION);
 
         return new AuthenticatedUser(user, AuthenticationMechanism.PASSWORD);
@@ -692,6 +700,13 @@ public class LocalVCServletService {
      */
     public Optional<ProgrammingExerciseParticipation> authorizeUser(String repositoryTypeOrUserName, User user, ProgrammingExercise exercise,
             RepositoryActionType repositoryActionType, LocalVCRepositoryUri localVCRepositoryUri, boolean usingSSH) throws LocalVCForbiddenException {
+        // The same rule as over HTTPS, where it is checked right after the authentication
+        try {
+            repositoryAccessService.checkHasAccessToOfflineIDEElseThrow(exercise, user);
+        }
+        catch (AccessForbiddenException e) {
+            throw new LocalVCForbiddenException(e);
+        }
         return authorizeUser(repositoryTypeOrUserName, user, GitRepositoryAccessDTO.of(exercise), repositoryActionType, localVCRepositoryUri, usingSSH,
                 participationResolver(repositoryTypeOrUserName, localVCRepositoryUri, exercise.getId()));
     }

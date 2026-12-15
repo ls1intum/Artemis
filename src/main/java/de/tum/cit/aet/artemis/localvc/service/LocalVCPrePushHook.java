@@ -58,6 +58,9 @@ public record LocalVCPrePushHook(LocalVCServletService localVCServletService, Us
     /** The deepest directory nesting of the pushed tree. */
     static final int MAX_TREE_DEPTH = 100;
 
+    /** The most that the paths of the entries of the pushed tree may add up to, in bytes, like for the file listings of a commit. */
+    static final long MAX_TREE_PATH_BYTES = 32L * 1024 * 1024;
+
     /** The most that all files of the pushed tree add up to. */
     static final long MAX_TREE_BYTES = 500L * 1024 * 1024;
 
@@ -267,9 +270,11 @@ public record LocalVCPrePushHook(LocalVCServletService localVCServletService, Us
             final long startNanos = System.nanoTime();
             long entries = 0;
             long totalBytes = 0;
+            long pathBytes = 0;
             while (treeWalk.next()) {
                 boolean timedOut = System.nanoTime() - startNanos > MAX_TREE_NANOS;
-                if (++entries > MAX_TREE_ENTRIES || treeWalk.getDepth() > MAX_TREE_DEPTH || timedOut) {
+                pathBytes += treeWalk.getPathLength();
+                if (++entries > MAX_TREE_ENTRIES || treeWalk.getDepth() > MAX_TREE_DEPTH || pathBytes > MAX_TREE_PATH_BYTES || timedOut) {
                     log.warn("Rejected a push to {}: {} entries examined, depth {}, {} bytes, {} ms", repository.getDirectory(), entries, treeWalk.getDepth(), totalBytes,
                             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
                     command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, timedOut ? TREE_TIMEOUT_MESSAGE : TREE_LIMIT_MESSAGE);
