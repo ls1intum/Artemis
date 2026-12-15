@@ -8,6 +8,22 @@
     </ng-template>
     @if (health(); as h) {
         <div>
+            <dl class="mb-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1" data-testid="health-modal-summary">
+                @if (h.product) {
+                    <dt class="text-muted-color" jhiTranslate="health.details.product"></dt>
+                    <dd class="m-0" data-testid="health-modal-product">{{ h.product }}</dd>
+                }
+                @if (h.version) {
+                    <dt class="text-muted-color" jhiTranslate="health.details.versionLabel"></dt>
+                    <dd class="m-0" data-testid="health-modal-version">{{ h.version }}</dd>
+                }
+                @if (h.url) {
+                    <dt class="text-muted-color" jhiTranslate="health.details.url"></dt>
+                    <dd class="m-0 break-all">{{ h.url }}</dd>
+                }
+                <dt class="text-muted-color" jhiTranslate="health.details.responseTime"></dt>
+                <dd class="m-0">{{ h.responseTimeMs }} ms</dd>
+            </dl>
             <h5 jhiTranslate="health.details.properties"></h5>
             <div class="overflow-x-auto">
                 <table tumAetUiTable size="small" [striped]="true" aria-describedby="showHealthLabel">
@@ -18,7 +34,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @for (healthDetail of h.value.details! | keyvalue; track healthDetail) {
+                        @for (healthDetail of h.details ?? {} | keyvalue; track healthDetail.key) {
                             <tr>
                                 <td class="align-top">{{ healthDetail.key }}</td>
                                 <td>
