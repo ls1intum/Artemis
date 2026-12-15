@@ -14,12 +14,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.apache.commons.io.FileUtils;
 
@@ -226,8 +228,9 @@ public final class TestRepositoryCheckout {
      * @return the number of files that changed
      */
     public static int setPolicyAnnotationsActive(Path repositoryRoot, Predicate<String> activeForTestClass) {
-        return setPolicyAnnotationsActive(repositoryRoot,
-                (path, content) -> AresTestSources.relevantType(AresTestSources.analyze(path, content)).map(type -> activeForTestClass.test(type.qualifiedName())).orElse(true));
+        Set<String> shadowingTypes = shadowingTypes(repositoryRoot);
+        return setPolicyAnnotationsActive(repositoryRoot, (path, content) -> AresTestSources.relevantType(AresTestSources.analyze(path, content, shadowingTypes))
+                .map(type -> activeForTestClass.test(type.qualifiedName())).orElse(true));
     }
 
     /**
@@ -235,11 +238,13 @@ public final class TestRepositoryCheckout {
      *                          their policy
      */
     private static int setPolicyAnnotationsActive(Path repositoryRoot, BiPredicate<String, String> activeForFile) {
+        // The simple name Policy is resolved like the evaluation resolves it: a type of the same package declared in another file shadows the Ares one.
+        Set<String> shadowingTypes = shadowingTypes(repositoryRoot);
         int changedFiles = 0;
         for (Path javaFile : javaFiles(repositoryRoot)) {
             String content = readFile(javaFile);
             boolean active = activeForFile.test(repositoryRoot.relativize(javaFile).toString().replace('\\', '/'), content);
-            if (writeIfChanged(javaFile, content, AresPolicyAnnotations.setActive(content, active))) {
+            if (writeIfChanged(javaFile, content, AresPolicyAnnotations.setActive(content, active, AresTestSources.packageDeclaresPolicy(content, shadowingTypes)))) {
                 changedFiles++;
             }
         }
@@ -376,6 +381,28 @@ public final class TestRepositoryCheckout {
      * otherwise fail the whole evaluation. A file elsewhere that disappears in between is skipped for the same reason.
      */
     private static List<Path> javaFiles(Path repositoryRoot) {
+        return javaFiles(repositoryRoot, false);
+    }
+
+    /**
+     * @param repositoryRoot root of the checked-out exercise-tests repository
+     * @return the Java sources above {@link TestRepositoryFiles#MAX_SOURCE_SIZE} that mention a {@code Policy}, relative to the root with forward slashes;
+     *         the evaluation and the rewriting of the annotations both skip them
+     */
+    public static List<String> oversizedPolicySources(Path repositoryRoot) {
+        return javaFiles(repositoryRoot, true).stream().filter(file -> readFile(file).contains("Policy")).map(file -> repositoryRoot.relativize(file).toString().replace('\\', '/'))
+                .sorted().toList();
+    }
+
+    /** The top-level types of the repository that shadow an Ares or JUnit annotation, see {@link AresTestSources#shadowingTopLevelTypes(String)}. */
+    private static Set<String> shadowingTypes(Path repositoryRoot) {
+        return javaFiles(repositoryRoot).stream().flatMap(file -> AresTestSources.shadowingTopLevelTypes(readFile(file)).stream()).collect(Collectors.toSet());
+    }
+
+    /**
+     * @param oversized whether to collect the sources above {@link TestRepositoryFiles#MAX_SOURCE_SIZE} instead of the ones within it
+     */
+    private static List<Path> javaFiles(Path repositoryRoot, boolean oversized) {
         Predicate<String> isFile = relativePath -> Files.isRegularFile(repositoryRoot.resolve(relativePath), LinkOption.NOFOLLOW_LINKS);
         List<Path> files = new ArrayList<>();
         try {
@@ -390,7 +417,7 @@ public final class TestRepositoryCheckout {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
                     // Like the reader of a commit, the checkout skips a Java source above the size limit, so both see the same sources.
-                    if (attributes.isRegularFile() && attributes.size() <= TestRepositoryFiles.MAX_SOURCE_SIZE
+                    if (attributes.isRegularFile() && (attributes.size() > TestRepositoryFiles.MAX_SOURCE_SIZE) == oversized
                             && TestRepositoryFiles.isJavaSourcePath(repositoryRoot.relativize(file).toString().replace('\\', '/'), isFile)) {
                         files.add(file);
                     }

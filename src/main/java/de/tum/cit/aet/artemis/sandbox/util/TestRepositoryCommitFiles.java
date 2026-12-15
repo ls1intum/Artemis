@@ -170,14 +170,16 @@ public final class TestRepositoryCommitFiles {
      *
      * @param repository the exercise-tests repository
      * @param path       a validated policy path
-     * @return the content of the policy file in the most recent commit that still contained it as a regular file, if the repository ever had one
+     * @return the policy file in the most recent commit that contained it, if the repository ever had one; its content is null if it exists but cannot be
+     *         read, e.g. because it is too large, in which case no older version is looked for
      */
-    public static Optional<String> findPreviousPolicy(Repository repository, String path) {
+    public static Optional<PolicyFileContent> findPreviousPolicy(Repository repository, String path) {
         try (Git git = new Git(repository)) {
             for (RevCommit commit : git.log().addPath(path).call()) {
                 PolicyFileContent policy = readPolicyFile(repository, commit.getTree(), path);
-                if (policy.content() != null) {
-                    return Optional.of(policy.content());
+                // A commit that deleted the file is skipped; any other version is the last one, also if it cannot be read.
+                if (policy.problem() != PolicyFileProblem.MISSING) {
+                    return Optional.of(policy);
                 }
             }
             return Optional.empty();
