@@ -315,4 +315,96 @@ describe('ProjectorViewsComponent', () => {
         expect(page().disconnected()).toBe(false);
         expect(page().selectedRoomId()).toBe(7);
     });
+
+    describe('background refresh', () => {
+        let visibilityState: DocumentVisibilityState;
+
+        beforeEach(() => {
+            visibilityState = 'visible';
+            Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibilityState });
+            vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('should show changed student counts after 15 seconds without the loading state or a new room choice', async () => {
+            createPage();
+            card()!.identifier.set('REGISTRATION_NUMBER');
+            api.getSupervisionContext.mockReturnValue(of(contextOf([{ ...ROOM, studentCount: 231 }, OTHER_ROOM])));
+
+            await vi.advanceTimersByTimeAsync(14_999);
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(1);
+
+            await vi.advanceTimersByTimeAsync(1);
+            fixture!.detectChanges();
+
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(2);
+            expect(card()!.room().studentCount).toBe(231);
+            expect(card()!.identifier()).toBe('REGISTRATION_NUMBER');
+            expect(page().selectedRoomId()).toBe(7);
+            expect(query('projector-views-loading')).toBeNull();
+        });
+
+        it('should keep the context instance when nothing changed', async () => {
+            createPage();
+            const shown = page().context();
+
+            await vi.advanceTimersByTimeAsync(15_000);
+
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(2);
+            expect(page().context()).toBe(shown);
+        });
+
+        it('should fall back to an offered room when the selected one left the exam', async () => {
+            createPage();
+            api.getSupervisionContext.mockReturnValue(of(contextOf([OTHER_ROOM])));
+
+            await vi.advanceTimersByTimeAsync(15_000);
+            fixture!.detectChanges();
+
+            expect(page().selectedRoomId()).toBe(9);
+            expect(card()!.room().id).toBe(9);
+        });
+
+        it('should keep the shown rooms when a refresh fails', async () => {
+            createPage();
+            api.getSupervisionContext.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+            await vi.advanceTimersByTimeAsync(15_000);
+            fixture!.detectChanges();
+
+            expect(page().loadError()).toBeUndefined();
+            expect(card()!.room().id).toBe(7);
+        });
+
+        it('should not refresh while hidden, offline or while a refresh is running', async () => {
+            createPage();
+            visibilityState = 'hidden';
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(1);
+
+            visibilityState = 'visible';
+            connectionState.next(new ConnectionState(false, true));
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(1);
+
+            connectionState.next(new ConnectionState(true, true));
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(2);
+            api.getSupervisionContext.mockReturnValue(new Subject<ExamSupervisionContext>());
+            await vi.advanceTimersByTimeAsync(45_000);
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(3);
+        });
+
+        it('should stop refreshing when the page is left', async () => {
+            createPage();
+            fixture!.destroy();
+            fixture = undefined;
+
+            await vi.advanceTimersByTimeAsync(60_000);
+
+            expect(api.getSupervisionContext).toHaveBeenCalledTimes(1);
+        });
+    });
 });
