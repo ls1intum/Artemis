@@ -9,7 +9,7 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { By } from '@angular/platform-browser';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseExerciseService } from 'app/exercise/course-exercises/course-exercise.service';
-import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import {
     DEFAULT_ATHENA_FEEDBACK_REQUEST_LIMIT,
@@ -1193,6 +1193,77 @@ describe('RequestFeedbackButtonComponent', () => {
 
             expect(requestSpy).not.toHaveBeenCalled();
         });
+    });
+
+    describe('when the course has turned feedback requests off after the page loaded', () => {
+        const notEnabledError = new HttpErrorResponse({
+            status: 400,
+            headers: new HttpHeaders({ 'X-artemisApp-error': 'error.feedbackRequest.notEnabled', 'X-artemisApp-params': 'participation' }),
+            error: { entityName: 'participation', errorKey: 'feedbackRequest.notEnabled', title: 'Feedback requests are not enabled for this course' },
+        });
+
+        async function requestFeedbackRefusedWith(error: HttpErrorResponse) {
+            vi.useFakeTimers();
+            setAthenaEnabled(true);
+            const participation = createParticipation();
+            setupComponentInputs(createBaseExercise(ExerciseType.TEXT, false, participation));
+            accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as any);
+            component.hasUserAcceptedLLMUsage.set(true);
+            vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(throwError(() => error));
+            vi.spyOn(alertService, 'error');
+            expect(component.requestFeedbackEnabled()).toBe(true);
+
+            await component.requestAIFeedback();
+            await vi.advanceTimersByTimeAsync(0);
+        }
+
+        it('should hide the button and leave the alert to the server error', async () => {
+            await requestFeedbackRefusedWith(notEnabledError);
+
+            expect(component.requestFeedbackEnabled()).toBe(false);
+            // The server's own alert, translated from its error header, is the only one
+            expect(alertService.showsHttpErrorAlert(notEnabledError)).toBe(true);
+            expect(alertService.error).not.toHaveBeenCalled();
+            fixture.detectChanges();
+            expect(debugElement.query(By.css('button'))).toBeNull();
+        });
+
+        it('should still alert a rejection whose server alert is skipped', async () => {
+            const alreadySentError = new HttpErrorResponse({ status: 400, error: { errorKey: 'feedbackRequestAlreadySent', skipAlert: true } });
+
+            await requestFeedbackRefusedWith(alreadySentError);
+
+            expect(alertService.error).toHaveBeenCalledWith('artemisApp.exercise.feedbackRequestAlreadySent');
+            expect(component.requestFeedbackEnabled()).toBe(true);
+        });
+
+        it('should not hide the button of another exercise loaded before the refusal arrives', async () => {
+            vi.useFakeTimers();
+            setAthenaEnabled(true);
+            const participation = createParticipation();
+            setupComponentInputs(createBaseExercise(ExerciseType.TEXT, false, participation));
+            accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as any);
+            component.hasUserAcceptedLLMUsage.set(true);
+            const pendingRequest = new Subject<StudentParticipation>();
+            vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(pendingRequest.asObservable());
+
+            await component.requestAIFeedback();
+            await vi.advanceTimersByTimeAsync(0);
+            const otherExercise = { ...createBaseExercise(ExerciseType.TEXT), id: 2 } as Exercise;
+            fixture.componentRef.setInput('exercise', otherExercise);
+            pendingRequest.error(notEnabledError);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(component.requestFeedbackEnabled()).toBe(true);
+        });
+    });
+
+    it('should follow the course setting of a newly loaded exercise', () => {
+        fixture.componentRef.setInput('exercise', createBaseExercise(ExerciseType.TEXT));
+        expect(component.requestFeedbackEnabled()).toBe(true);
+
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT, course: { athenaFormativeFeedbackEnabled: false } } as Exercise);
+        expect(component.requestFeedbackEnabled()).toBe(false);
     });
 
     it('should return early from ngOnInit if exercise has no id', async () => {
