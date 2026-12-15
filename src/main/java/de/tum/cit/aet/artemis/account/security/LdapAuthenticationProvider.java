@@ -9,7 +9,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
+import org.springframework.ldap.CommunicationException;
+import org.springframework.ldap.NamingException;
+import org.springframework.ldap.ServiceUnavailableException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -58,13 +62,41 @@ public class LdapAuthenticationProvider implements ArtemisAuthenticationProvider
         this.scienceIdentityRenameService = scienceIdentityRenameService;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * When the directory cannot be reached or answers with an error, the login cannot be decided. That is reported as an
+     * {@link InternalAuthenticationServiceException}, which callers answer as an unavailable service rather than as wrong credentials or an error of
+     * the server.
+     */
     @Override
     public Authentication authenticate(Authentication authentication) throws AuthenticationException {
-        User user = authenticateUser(authentication);
+        User user;
+        try {
+            user = authenticateUser(authentication);
+        }
+        catch (NamingException e) {
+            // one line without a stack trace: an outage of the directory produces one for every login until it is over
+            log.error("Could not authenticate a user against the LDAP directory: {}", e.getMessage());
+            throw new InternalAuthenticationServiceException("The LDAP directory is not available", e);
+        }
         if (user != null) {
             return new UsernamePasswordAuthenticationToken(user.getLogin(), user.getPassword(), user.getGrantedAuthorities());
         }
         return null;
+    }
+
+    /**
+     * The LDAP template reports every failure of the bind with the password of the user as a failed authentication, also when the directory cannot be reached. Such a
+     * failure is passed on, so that it is not answered as a wrong password. Every other failure, a wrong password or a locked account for instance, stays a failed
+     * authentication.
+     *
+     * @param exception the failure of the bind
+     */
+    private static void rethrowIfDirectoryUnavailable(Exception exception) {
+        if (exception instanceof CommunicationException || exception instanceof ServiceUnavailableException) {
+            throw (NamingException) exception;
+        }
     }
 
     /**
@@ -99,7 +131,7 @@ public class LdapAuthenticationProvider implements ArtemisAuthenticationProvider
         }
 
         // Use the given password to authenticate the user in the LDAP
-        boolean isAuthenticated = ldapTemplate.authenticate("", "(uid=%s)".formatted(ldapUserDto.getLogin()), password);
+        boolean isAuthenticated = ldapTemplate.authenticate("", "(uid=%s)".formatted(ldapUserDto.getLogin()), password, LdapAuthenticationProvider::rethrowIfDirectoryUnavailable);
         if (!isAuthenticated) {
             throw new BadCredentialsException("Wrong credentials");
         }
