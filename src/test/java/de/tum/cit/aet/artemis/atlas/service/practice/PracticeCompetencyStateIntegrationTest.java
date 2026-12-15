@@ -20,6 +20,7 @@ import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.atlas.service.practice.selection.PracticeCompetencyState;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
@@ -88,6 +89,29 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
     }
 
     @Test
+    void testLoadsOnlyTheCompetencyInfoWithoutSignals() throws Exception {
+        Competency competency = competencyUtilService.createCompetency(course, "with data");
+        competencyProgressUtilService.createCompetencyProgress(competency, student, 90, 1);
+        studentScoreUtilService.createStudentScore(createLinkedExercise(competency), student, 80);
+
+        for (SignalSource signalSource : SignalSource.values()) {
+            assertThatDb(() -> loadStates(signalSource, false)).hasBeenCalledTimes(1);
+        }
+    }
+
+    @Test
+    void testLoadsOneQueryPerSignalSource() throws Exception {
+        Competency competency = competencyUtilService.createCompetency(course, "with data");
+        competencyProgressUtilService.createCompetencyProgress(competency, student, 90, 1);
+        studentScoreUtilService.createStudentScore(createLinkedExercise(competency), student, 80);
+
+        // The competency info, then the progress or the exercise scores
+        for (SignalSource signalSource : SignalSource.values()) {
+            assertThatDb(() -> loadStates(signalSource, true)).hasBeenCalledTimes(2);
+        }
+    }
+
+    @Test
     void testReleaseDateResolution() {
         ZonedDateTime earlier = NOW.minusDays(10);
         ZonedDateTime later = NOW.plusDays(10);
@@ -109,6 +133,26 @@ class PracticeCompetencyStateIntegrationTest extends AbstractAtlasIntegrationTes
         assertThat(states.get(withDatedUnits.getId()).releaseDate()).isEqualTo(earlier.toInstant());
         assertThat(states.get(withSoftDueDateOnly.getId()).releaseDate()).isEqualTo(later.toInstant());
         assertThat(states.get(withoutDates.getId()).releaseDate()).isNull();
+    }
+
+    @Test
+    void testAttachmentUnitWithoutOwnDateUsesTheDateOfItsAttachment() {
+        AttachmentVideoUnit withDatedAttachment = lectureUtilService.createAttachmentVideoUnit(lecture, false);
+        Instant attachmentDate = withDatedAttachment.getAttachment().getReleaseDate().toInstant();
+        withDatedAttachment.setReleaseDate(null);
+        attachmentVideoUnitRepository.save(withDatedAttachment);
+        Competency withAttachmentUnit = competencyUtilService.createCompetency(course, "with attachment unit");
+        competencyUtilService.linkLectureUnitToCompetency(withAttachmentUnit, withDatedAttachment);
+
+        AttachmentVideoUnit withoutAttachment = lectureUtilService.createAttachmentVideoUnitWithoutAttachment(lecture);
+        Competency withUndatedUnit = competencyUtilService.createCompetency(course, "with undated unit");
+        competencyUtilService.linkLectureUnitToCompetency(withUndatedUnit, withoutAttachment);
+
+        Map<Long, PracticeCompetencyState> states = loadStates(SignalSource.MASTERY, false);
+
+        assertThat(states.get(withAttachmentUnit.getId()).releaseDate()).isCloseTo(attachmentDate, within(1, ChronoUnit.SECONDS));
+        // Neither the unit nor an attachment has a date, so the unit is visible from the start
+        assertThat(states.get(withUndatedUnit.getId()).releaseDate()).isEqualTo(Instant.EPOCH);
     }
 
     @Test

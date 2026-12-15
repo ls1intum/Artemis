@@ -76,6 +76,11 @@ class PracticeQuizSelectionIntegrationTest extends AbstractSpringIntegrationLoca
 
     private static final String TEST_PREFIX = "practiceselection";
 
+    /**
+     * The queries of starting a Uniform quiz: the pool candidates, the competency info, and storing the session with its ten questions.
+     */
+    private static final long UNIFORM_START_QUERIES = 15;
+
     private static final ZonedDateTime NOW = ZonedDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 
     @Autowired
@@ -346,5 +351,20 @@ class PracticeQuizSelectionIntegrationTest extends AbstractSpringIntegrationLoca
 
         assertThat(questionsPerCompetency(session).values()).containsExactlyInAnyOrder(3L, 3L, 2L, 2L);
         assertAdaptive(session, false);
+    }
+
+    @Test
+    void testStartingAQuizStaysWithinItsQueryBudget() throws Exception {
+        setMastery(student1, competencyA, 30, 1);
+        competencyProgressRepository.flush();
+        PracticeQuizService uniform = service(PracticeSelectionStrategyType.UNIFORM, SignalSource.MASTERY, 2);
+
+        // Uniform loads no student data
+        assertThatDb(() -> uniform.startPracticeSession(student1, course)).hasBeenCalledTimes(UNIFORM_START_QUERIES);
+        // Weakest-first adds exactly one query for its signal, whatever the signal source
+        for (SignalSource signalSource : SignalSource.values()) {
+            PracticeQuizService weakestFirst = service(PracticeSelectionStrategyType.WEAKEST_FIRST, signalSource, 2);
+            assertThatDb(() -> weakestFirst.startPracticeSession(student1, course)).hasBeenCalledTimes(UNIFORM_START_QUERIES + 1);
+        }
     }
 }

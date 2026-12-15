@@ -148,12 +148,13 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
                 c.id,
                 c.masteryThreshold,
                 c.softDueDate,
-                MIN(lu.releaseDate),
-                SUM(CASE WHEN lu.id IS NOT NULL AND lu.releaseDate IS NULL THEN 1 ELSE 0 END)
+                MIN(COALESCE(lu.releaseDate, a.releaseDate)),
+                SUM(CASE WHEN lu.id IS NOT NULL AND COALESCE(lu.releaseDate, a.releaseDate) IS NULL THEN 1 ELSE 0 END)
             )
             FROM CourseCompetency c
                 LEFT JOIN c.lectureUnitLinks lul
                 LEFT JOIN lul.lectureUnit lu
+                LEFT JOIN Attachment a ON a.attachmentVideoUnit.id = lu.id
             WHERE c.course.id = :courseId
             GROUP BY c.id, c.masteryThreshold, c.softDueDate
             """)
