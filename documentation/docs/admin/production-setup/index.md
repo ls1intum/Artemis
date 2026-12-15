@@ -2,7 +2,7 @@
 id: index
 title: Production Setup
 sidebar_label: Production Setup
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-15
 ---
 
 For a local evaluation, follow [Try Artemis](/about/try). For a first production installation, start with the
