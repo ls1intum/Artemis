@@ -58,7 +58,7 @@ other small services, and it is no longer an upstream of the proxy.
 
    With the `ls1intum.artemis.services_node` role of the [Artemis Ansible collection](https://github.com/ls1intum/artemis-ansible-collection/tree/main/roles/services_node)
    the same topology is deployed for you, with the image tag of the Artemis version, and a second service such as the
-   [JPlag worker](/admin/production-setup/jplag-worker) runs in the same Compose project.
+   JPlag worker runs in the same Compose project.
 
 2. Allow TCP port 8079 from the cores and the Hyperion workers to the services node and from nowhere else. On a private
    network that already encrypts traffic between the nodes, such as WireGuard, plain HTTP is enough. Use an encrypted
