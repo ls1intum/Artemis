@@ -1391,6 +1391,41 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.scanning()).toBe(false);
         });
 
+        it('keeps the analysis of a policy whose scanning a switch does not change', () => {
+            const instrumented = {
+                policyPath: 'test/Second.yaml',
+                document: { ...DOCUMENT, policyPath: 'test/Second.yaml', languageConfiguration: 'JAVA_USING_GRADLE_ARCHUNIT_AND_INSTRUMENTATION' },
+                assignedTests: ['de.example.OtherTest'],
+            };
+            const analysed = {
+                policyPath: 'test/Third.yaml',
+                document: { ...DOCUMENT, policyPath: 'test/Third.yaml', languageConfiguration: 'JAVA_USING_GRADLE_WALA_AND_ASPECTJ' },
+                assignedTests: ['de.example.ThirdTest'],
+            };
+            api.getPolicies.mockReturnValue(of({ ...loaded(HASH, [instrumented, analysed]), scanAvailable: true }));
+            create();
+            api.savePolicies.mockReturnValue(of({ policies: loaded('e'.repeat(40)), configuration: configured() }));
+
+            // Scanning with every policy leaves the one that scans already, but switches the one that only analyses.
+            comp.pendingScan.set(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+            expect(sent().policies!.map((entry) => [entry.previousPolicyPath, entry.document?.languageConfiguration])).toEqual([
+                ['test/SecurityPolicy.yaml', 'JAVA_USING_GRADLE_WALA_AND_INSTRUMENTATION'],
+                ['test/Third.yaml', 'JAVA_USING_GRADLE_WALA_AND_INSTRUMENTATION'],
+            ]);
+
+            // Stopping changes only the policy that scans, not the one that analyses without scanning.
+            api.getPolicies.mockReturnValue(of(loaded(HASH, [instrumented, analysed])));
+            api.savePolicies.mockClear();
+            create();
+            api.savePolicies.mockReturnValue(of({ policies: loaded('f'.repeat(40)), configuration: configured() }));
+            comp.pendingScan.set(false);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+            expect(sent().policies!.map((entry) => [entry.previousPolicyPath, entry.document?.languageConfiguration])).toEqual([
+                ['test/Second.yaml', 'JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ'],
+            ]);
+        });
+
         it('scans with every policy when only some scan, saving only those that do not scan yet', () => {
             const second = { policyPath: 'test/Second.yaml', document: { ...DOCUMENT, policyPath: 'test/Second.yaml' }, assignedTests: ['de.example.OtherTest'] };
             const policies = { ...scanned(), policies: [...scanned().policies!, second], scanAvailable: true };

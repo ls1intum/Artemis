@@ -1114,10 +1114,11 @@ export class SandboxPolicyEditorComponent {
         if (on === undefined) {
             return;
         }
-        // Only the policies whose language configuration changes are saved, e.g. not those that already scan when scanning starts with every policy.
+        // Only the policies whose scanning changes are saved: one that already scans, or already does not, keeps its language configuration, e.g. an
+        // ARCHUNIT_AND_INSTRUMENTATION policy when scanning starts with every policy, or a WALA_AND_ASPECTJ one when it stops.
         const policies: SandboxPolicyChangeEntry[] = this.committedPolicies().flatMap((policy) => {
             const current = policy.base?.languageConfiguration ?? '';
-            const switched = current.replace(ANALYSIS_AND_WEAVING, on ? SCANNING : NOT_SCANNING);
+            const switched = current.endsWith(INSTRUMENTATION) === on ? current : current.replace(ANALYSIS_AND_WEAVING, on ? SCANNING : NOT_SCANNING);
             return policy.base && policy.file && switched !== current
                 ? [{ previousPolicyPath: policy.file.policyPath, document: cloneWith(policy.base, { languageConfiguration: switched }), assignedTests: [...policy.baseTests] }]
                 : [];

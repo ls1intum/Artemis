@@ -310,7 +310,7 @@ public final class AresAgentDetection {
         if (name.contains("executable")) {
             return Optional.of(new Effect(GradleTestTasks.Scope.UNKNOWN, true, true, List.of(), List.of()));
         }
-        int argumentsEnd = endOfArguments(code, call.end());
+        int argumentsEnd = endOfArguments(code, build.strings(), call.end());
         // A call that may not run proves nothing, but one that may remove the agent counts as removing it.
         boolean certain = !runsConditionally(code, build.strings(), build.braces(), call.start()) && !hasCondition(code, build.strings(), call.end(), argumentsEnd);
         if (name.contains("argumentproviders")) {
@@ -343,7 +343,8 @@ public final class AresAgentDetection {
             return Optional.empty();
         }
         String method = registration.group(1);
-        int valueEnd = method != null ? GradleArgumentList.closingBracket(code, build.strings(), registration.start(2), code.length()) : endOfArguments(code, registration.start());
+        int valueEnd = method != null ? GradleArgumentList.closingBracket(code, build.strings(), registration.start(2), code.length())
+                : endOfArguments(code, build.strings(), registration.start());
         boolean single = "add".equals(method) || registration.group(3) != null;
         RegisteredValue registered = new RegisteredValue(registration.end(), valueEnd, single, "addAll".equals(method));
         List<String> provided = registeredProviders(code, build.strings(), registered, build.providers(), build.providerHolders()).stream()
@@ -564,16 +565,16 @@ public final class AresAgentDetection {
      * @param strings for each character of the build file whether it belongs to a string
      */
     private static List<String> providedAgents(String code, boolean[] strings, Braces braces, MatchResult provider) {
-        Matcher method = GRADLE_AS_ARGUMENTS.matcher(code).region(provider.end(), endOfBlock(code, provider.end()));
+        Matcher method = GRADLE_AS_ARGUMENTS.matcher(code).region(provider.end(), endOfBlock(code, strings, provider.end()));
         while (method.find()) {
             // Only the method of the provider itself, not one of a class or closure in it.
             if (strings[method.start()] || braces.innermostAt(method.start()) != provider.end() - 1) {
                 continue;
             }
-            int bodyEnd = endOfBlock(code, method.end());
+            int bodyEnd = endOfBlock(code, strings, method.end());
             Matcher returned = GRADLE_RETURN.matcher(code).region(method.end(), bodyEnd);
             int valueStart = returned.lookingAt() ? returned.end() : method.end();
-            int valueEnd = Math.min(endOfArguments(code, valueStart), bodyEnd);
+            int valueEnd = Math.min(endOfArguments(code, strings, valueStart), bodyEnd);
             return code.substring(valueEnd, bodyEnd).isBlank() && !hasCondition(code, strings, valueStart, valueEnd)
                     ? GradleArgumentList.javaAgentsIn(code, strings, valueStart, valueEnd, false)
                     : List.of();
@@ -733,23 +734,33 @@ public final class AresAgentDetection {
         return holders;
     }
 
-    /** The end of the statement that starts at the offset, extended to the line on which every bracket that it opens is closed again. */
-    private static int endOfArguments(String code, int offset) {
+    /**
+     * The end of the statement that starts at the offset, extended to the line on which every bracket that it opens is closed again.
+     *
+     * @param strings for each character of the build file whether it belongs to a string, whose brackets are text
+     */
+    private static int endOfArguments(String code, boolean[] strings, int offset) {
         int end = offset + statementAfter(code, offset).length();
-        int open = openBrackets(code, offset, end);
+        int open = openBrackets(code, strings, offset, end);
         while (open > 0 && end < code.length()) {
             int next = code.indexOf('\n', end + 1);
             next = next < 0 ? code.length() : next;
-            open += openBrackets(code, end, next);
+            open += openBrackets(code, strings, end, next);
             end = next;
         }
         return end;
     }
 
-    /** The offset of the brace that closes the block whose content starts at the offset. */
-    private static int endOfBlock(String code, int offset) {
+    /**
+     * @param strings for each character of the build file whether it belongs to a string, whose brackets are text
+     * @return the offset of the brace that closes the block whose content starts at the offset
+     */
+    private static int endOfBlock(String code, boolean[] strings, int offset) {
         int open = 1;
         for (int index = offset; index < code.length(); index++) {
+            if (strings[index]) {
+                continue;
+            }
             open += bracketChange(code.charAt(index));
             if (open == 0) {
                 return index;
@@ -758,8 +769,14 @@ public final class AresAgentDetection {
         return code.length();
     }
 
-    private static int openBrackets(String code, int from, int to) {
-        return code.substring(from, to).chars().map(character -> bracketChange((char) character)).sum();
+    private static int openBrackets(String code, boolean[] strings, int from, int to) {
+        int open = 0;
+        for (int index = from; index < to; index++) {
+            if (!strings[index]) {
+                open += bracketChange(code.charAt(index));
+            }
+        }
+        return open;
     }
 
     static int bracketChange(char character) {
