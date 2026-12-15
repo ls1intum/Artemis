@@ -428,13 +428,22 @@ class AresTestCasesTest {
                     DynamicTest checks() [] throws Exception {
                         return null;
                     }
+
+                    DynamicTest annotatedChecks() @Checked [] {
+                        return null;
+                    }
+
+                    DynamicTest qualifiedChecks() @de.example.Checked(level = 1) [] @Other [] {
+                        return null;
+                    }
                 }
                 """;
 
         Map<Integer, AresTestCases.TestSignature> signatures = methodSignatures(source);
 
         // A constructor has no return type and overrides nothing, while a method may have the name of its class. The dimensions of the array a method returns
-        // may follow its parameters.
-        assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("Check(int)", "names()", "checks()");
+        // may follow its parameters, also with type annotations.
+        assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("Check(int)", "names()", "checks()", "annotatedChecks()",
+                "qualifiedChecks()");
     }
 }

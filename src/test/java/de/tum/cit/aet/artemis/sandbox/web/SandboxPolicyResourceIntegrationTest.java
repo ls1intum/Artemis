@@ -156,14 +156,17 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void theEditorIsOnlyForJavaExercises() throws Exception {
+        // A valid change, so that only the language of the exercise can refuse it, not e.g. an empty change.
+        SandboxPolicyChangeDTO change = addLogsPermission(request.get(basePath + "/policies", HttpStatus.OK, SandboxPoliciesDTO.class));
+        String headBefore = pushedHead();
         programmingExercise.setProgrammingLanguage(ProgrammingLanguage.PYTHON);
         programmingExerciseRepository.save(programmingExercise);
-        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(pushedHead(), null, List.of(), List.of());
 
         request.get(basePath + "/policies", HttpStatus.BAD_REQUEST, SandboxPoliciesDTO.class);
         request.get(basePath + "/test-structure", HttpStatus.BAD_REQUEST, SandboxTestStructureDTO.class);
         request.postWithResponseBody(basePath + "/policies/preview", change, SandboxPolicyPreviewDTO.class, HttpStatus.BAD_REQUEST);
         request.putWithResponseBody(basePath + "/policies", change, SandboxPolicySaveResultDTO.class, HttpStatus.BAD_REQUEST);
+        assertThat(pushedHead()).isEqualTo(headBefore);
     }
 
     @Test

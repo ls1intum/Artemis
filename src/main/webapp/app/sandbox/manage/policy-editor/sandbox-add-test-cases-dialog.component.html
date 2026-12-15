@@ -5,7 +5,21 @@
         <tumaet-ui-search-field [(value)]="search" [placeholder]="prefix + 'search'" data-testid="sandbox-add-test-cases-search" />
         <fieldset class="sp-tree" [attr.aria-label]="prefix + 'inRepository' | artemisTranslate">
             <div class="sp-tree-group" aria-hidden="true" [jhiTranslate]="prefix + 'inRepository'"></div>
-            @if (structure() === undefined) {
+            @if (structureFailed()) {
+                <div class="sp-row p-2" data-testid="sandbox-add-test-cases-structure-failed">
+                    <span class="sp-grow text-sm" jhiTranslate="artemisApp.sandbox.editor.tests.structureFailed"></span>
+                    <button
+                        type="button"
+                        tumAetUiButton
+                        severity="secondary"
+                        variant="outlined"
+                        size="small"
+                        (click)="structureRequested.emit()"
+                        data-testid="sandbox-add-test-cases-structure-retry"
+                        jhiTranslate="artemisApp.sandbox.editor.retry"
+                    ></button>
+                </div>
+            } @else if (structure() === undefined) {
                 <div class="sp-row p-2">
                     <tumaet-ui-progress-spinner />
                     <span jhiTranslate="artemisApp.sandbox.editor.loading"></span>
@@ -26,21 +40,27 @@
                     } @else {
                         <span class="sp-spacer"></span>
                     }
-                    <button
-                        type="button"
-                        class="sp-twisty"
-                        [attr.aria-expanded]="packageOpen"
-                        [attr.aria-label]="((packageOpen ? prefix + 'collapse' : prefix + 'expand') | artemisTranslate) + ' ' + group.packageName"
-                        (click)="toggleOpen(group.packageName)"
-                    >
-                        <fa-icon [icon]="packageOpen ? faChevronDown : faChevronRight" />
-                    </button>
+                    @if (searching()) {
+                        <span class="sp-twisty-spacer"></span>
+                    } @else {
+                        <button
+                            type="button"
+                            class="sp-twisty"
+                            [attr.aria-expanded]="packageOpen"
+                            [attr.aria-label]="((packageOpen ? prefix + 'collapse' : prefix + 'expand') | artemisTranslate) + ' ' + group.packageName"
+                            (click)="toggleOpen(group.packageName)"
+                        >
+                            <fa-icon [icon]="packageOpen ? faChevronDown : faChevronRight" />
+                        </button>
+                    }
                     <span class="sp-mono sp-strong">{{ group.packageName }}</span>
                     <span class="sp-push sp-mut text-xs">
                         @if (group.available.length) {
                             {{ prefix + 'selectedOf' | artemisTranslate: { selected: group.selected, total: group.available.length } }}
-                        } @else {
+                        } @else if (group.capturedByOthers) {
                             {{ prefix + 'allCaptured' | artemisTranslate }}
+                        } @else {
+                            {{ prefix + 'noneSelectable' | artemisTranslate }}
                         }
                     </span>
                 </div>
@@ -64,7 +84,7 @@
                                 "
                                 (changed)="toggleKeys(node.available)"
                             />
-                            @if (node.expandable) {
+                            @if (node.expandable && !searching()) {
                                 <button
                                     type="button"
                                     class="sp-twisty"

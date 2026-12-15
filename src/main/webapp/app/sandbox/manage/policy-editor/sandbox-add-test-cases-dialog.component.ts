@@ -78,6 +78,8 @@ interface ClassView extends Omit<ClassNode, 'cases'>, SelectionView {
 interface PackageView extends SelectionView {
     packageName: string;
     available: string[];
+    /** Whether another policy captures a test case of the package, which is why none can be selected, unlike switched-off test cases. */
+    capturedByOthers: boolean;
     classes: ClassView[];
     open: boolean;
 }
@@ -111,6 +113,8 @@ export class SandboxAddTestCasesDialogComponent {
     readonly visible = model(false);
     /** The test structure; undefined while it loads. */
     readonly structure = input<SandboxTestStructure | undefined>(undefined);
+    /** Whether loading the test structure failed, so the dialog offers to load it again instead of showing an empty tree. */
+    readonly structureFailed = input(false);
     /** The file of the policy, which the description names. */
     readonly policyFile = input('');
     /** The tests the policy is assigned, see {@link PolicyFile.assignedTests}. */
@@ -120,6 +124,8 @@ export class SandboxAddTestCasesDialogComponent {
 
     /** Emits the tests the policy is assigned afterwards. */
     readonly applied = output<string[]>();
+    /** Asks for the test structure again after loading it failed. */
+    readonly structureRequested = output<void>();
 
     readonly search = signal('');
     /** Packages are open and classes closed unless toggled. */
@@ -205,6 +211,7 @@ export class SandboxAddTestCasesDialogComponent {
             cloneWith(this.selectionOf(group.available), {
                 packageName: group.packageName,
                 available: group.available,
+                capturedByOthers: group.classes.some((node) => node.cases.some((testCase) => !!testCase.coveredBy)),
                 open: this.isOpen(group.packageName, true),
                 classes: group.classes.map((node) =>
                     cloneWith(this.selectionOf(node.available), {
@@ -344,8 +351,11 @@ export class SandboxAddTestCasesDialogComponent {
         return others.get(qualifiedName) ?? (testCase === undefined ? undefined : others.get(qualifiedName + TEST_CASE_SEPARATOR + testCase));
     }
 
+    /** Whether a search shows every match expanded; the tree then offers no expanding or collapsing, which keeps what was open before the search. */
+    readonly searching = computed(() => !!this.search().trim());
+
     isOpen(key: string, packageLevel: boolean): boolean {
-        if (this.search().trim()) {
+        if (this.searching()) {
             return true;
         }
         return this.toggled().has(key) !== packageLevel;
@@ -425,6 +435,19 @@ export class SandboxAddTestCasesDialogComponent {
         const tests: string[] = [];
         const wholeClasses = new Set<string>();
         for (const node of classes) {
+            // A class whose selection the instructor did not change keeps its entries as they were, e.g. a test case assigned on its own, which stays assigned
+            // on its own instead of turning into the whole class when it is its only test case.
+            if (node.cases.every((testCase) => this.initial().has(testCase.key) === this.selection().has(testCase.key))) {
+                // A switched-off test case cannot use the policy, so its entry is dropped as for any other class.
+                const own = this.ownTests().filter(
+                    (entry) => testClassOf(entry) === node.qualifiedName && !retained.includes(entry) && (entry === node.qualifiedName || this.selection().has(entry)),
+                );
+                tests.push(...own);
+                if (own.includes(node.qualifiedName)) {
+                    wholeClasses.add(node.qualifiedName);
+                }
+                continue;
+            }
             const selected = node.cases.filter((testCase) => !testCase.switchedOff && this.selection().has(testCase.key));
             if (!selected.length) {
                 continue;

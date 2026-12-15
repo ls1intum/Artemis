@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.regex.MatchResult;
 
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -71,8 +70,8 @@ public final class TestRepositoryCommitFiles {
      * The places that pin the Ares version in a commit.
      *
      * @param buildFile the build file that pins the version, e.g. {@code build.gradle}
-     * @param pins      the text of each pin, in the order of the file, e.g. {@code aresVersion = '2.2.1'} or {@code <ares.version>2.2.1</ares.version>}, also
-     *                      across lines
+     * @param pins      the version of each pin, in the order of the file, e.g. {@code 2.2.1} for {@code aresVersion = '2.2.1'} or
+     *                      {@code <ares.version>2.2.1</ares.version>}; the spacing and comments of a pin are left out, because they change no version
      */
     record AresPins(String buildFile, List<String> pins) {
     }
@@ -84,7 +83,8 @@ public final class TestRepositoryCommitFiles {
         BuildFiles buildFiles = buildFiles(repository, tree);
         return TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom()).map(buildTool -> {
             boolean gradle = buildTool == BuildTool.GRADLE;
-            List<String> pins = BuildFileSyntax.aresVersionPins(gradle ? buildFiles.gradleBuild() : buildFiles.mavenPom(), buildTool).stream().map(MatchResult::group).toList();
+            List<String> pins = BuildFileSyntax.aresVersionPins(gradle ? buildFiles.gradleBuild() : buildFiles.mavenPom(), buildTool).stream().map(pin -> pin.group(2).trim())
+                    .toList();
             return new AresPins(gradle ? GRADLE_BUILD_FILE : MAVEN_BUILD_FILE, pins);
         });
     }
@@ -245,14 +245,16 @@ public final class TestRepositoryCommitFiles {
      *
      * @param repository the exercise-tests repository
      * @param path       a validated policy path
-     * @return the content of the policy file in the most recent commit that still contained it as a regular file, if the repository ever had one
+     * @return the policy file in the most recent commit that contained it, if the repository ever had one; its content is null if it exists but cannot be
+     *         read, e.g. because it is too large, in which case no older version is looked for
      */
-    public static Optional<String> findPreviousPolicy(Repository repository, String path) {
+    public static Optional<PolicyFileContent> findPreviousPolicy(Repository repository, String path) {
         try (Git git = new Git(repository)) {
             for (RevCommit commit : git.log().addPath(path).call()) {
                 PolicyFileContent policy = readPolicyFile(repository, commit.getTree(), path);
-                if (policy.content() != null) {
-                    return Optional.of(policy.content());
+                // A commit that deleted the file is skipped; any other version is the last one, also if it cannot be read.
+                if (policy.problem() != PolicyFileProblem.MISSING) {
+                    return Optional.of(policy);
                 }
             }
             return Optional.empty();

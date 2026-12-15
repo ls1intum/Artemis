@@ -73,7 +73,7 @@ type Banner =
     /** Changed policies whose files someone deleted, renamed or broke meanwhile; their changes are kept as new policies. */
     | { kind: 'orphaned'; files: string }
     /** The change is pushed, but the builds it should start did not; Retry resumes them. */
-    | { kind: 'processingFailed' }
+    | { kind: 'processingFailed'; retryError?: string }
     | { kind: 'info'; text: string };
 
 /** The unsaved changes of all policies, by kind, as the save bar lists them. */
@@ -149,6 +149,8 @@ export class SandboxPolicyEditorComponent {
 
     /** Emits the configuration of the sandbox after a save, which the card shows. */
     readonly configurationChange = output<SandboxConfiguration>();
+    /** A save changed the tests repository, but its answer did not tell the configuration, so the card reads it again. */
+    readonly configurationStale = output<void>();
     /** Emits whether a save waits for its answer; the card must not change the tests repository meanwhile. */
     readonly savingChange = output<boolean>();
 
@@ -218,13 +220,31 @@ export class SandboxPolicyEditorComponent {
     readonly retryDisabled = computed(() => (this.unprocessed() ? this.isSaving() || this.locked() || this.loading() || !this.canSave() : this.editingDisabled()));
     readonly shortBaseCommit = computed(() => this.loaded()?.baseCommitHash?.substring(0, 7));
 
-    /** The route to the tests repository, where a read-only policy can be fixed. */
+    /** The route to the tests repository, where a read-only policy can be fixed; an exam exercise has its course through its exam. */
     readonly repositoryLink = computed<(string | number)[] | undefined>(() => {
         const exercise = this.programmingExercise();
+        if (exercise.id === undefined) {
+            return undefined;
+        }
+        const exerciseGroup = exercise.exerciseGroup;
+        const exam = exerciseGroup?.exam;
+        const examCourseId = exam?.course?.id;
+        if (exam?.id !== undefined && exerciseGroup?.id !== undefined && examCourseId !== undefined) {
+            return [
+                '/course-management',
+                examCourseId,
+                'exams',
+                exam.id,
+                'exercise-groups',
+                exerciseGroup.id,
+                'programming-exercises',
+                exercise.id,
+                'repository',
+                RepositoryType.TESTS,
+            ];
+        }
         const courseId = exercise.course?.id;
-        return courseId !== undefined && exercise.id !== undefined
-            ? ['/course-management', courseId, 'programming-exercises', exercise.id, 'repository', RepositoryType.TESTS]
-            : undefined;
+        return courseId !== undefined ? ['/course-management', courseId, 'programming-exercises', exercise.id, 'repository', RepositoryType.TESTS] : undefined;
     });
 
     /** The path each policy is saved to, by its id; a new policy goes next to the committed ones, also if they are all deleted. */
@@ -485,9 +505,14 @@ export class SandboxPolicyEditorComponent {
             .subscribe({
                 next: (policies) => {
                     if (request === this.loadRequests) {
+                        const recovered = this.recovering();
                         this.apply(toLoadedPolicies(policies));
                         this.loading.set(false);
                         this.recovering.set(false);
+                        if (recovered) {
+                            // The save changed the configuration, too, e.g. the test classes a policy lists, but its answer did not bring it.
+                            this.configurationStale.emit();
+                        }
                     }
                 },
                 error: () => {
@@ -884,6 +909,9 @@ export class SandboxPolicyEditorComponent {
                         this.banner.set({ kind: 'processingFailed' });
                         this.recovering.set(true);
                         this.retryLoad();
+                    } else if (this.unprocessed()) {
+                        // A retry of a save whose processing failed: the change stays committed, so the banner keeps saying so and shows why the retry failed.
+                        this.banner.set({ kind: 'processingFailed', retryError: this.errorMessage(error) });
                     } else {
                         this.failedChange = change;
                         this.showFailure(exerciseId, error);

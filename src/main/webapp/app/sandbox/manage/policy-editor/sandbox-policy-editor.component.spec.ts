@@ -9,6 +9,8 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { AccountService } from 'app/core/auth/account.service';
 import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { Course } from 'app/course/shared/entities/course.model';
+import { Exam } from 'app/exam/shared/entities/exam.model';
+import { ExerciseGroup } from 'app/exam/shared/entities/exercise-group.model';
 import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { SandboxPolicies } from 'app/openapi/model/sandbox-policies';
@@ -453,11 +455,16 @@ describe('SandboxPolicyEditorComponent', () => {
         api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
         api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
 
+        let stale = 0;
+        comp.configurationStale.subscribe(() => stale++);
+
         save();
 
         expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.savedButNotRead' });
         expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
         expect(comp.totalChanges()).toBe(0);
+        // The answer did not bring the configuration the save committed, so the card reads it again.
+        expect(stale).toBe(1);
     });
 
     it('resumes the processing of a pushed save with the same request, also after discarding', () => {
@@ -486,7 +493,10 @@ describe('SandboxPolicyEditorComponent', () => {
         element('sandbox-banner-retry')!.click();
         fixture.detectChanges();
         expect(sent()).toBe(first);
-        expect(element('sandbox-banner-failed')).not.toBeNull();
+        // The change stays committed, so the banner keeps saying so and shows why the Retry failed, not that nothing was saved.
+        expect(element('sandbox-banner-failed')).toBeNull();
+        expect(element('sandbox-banner-processing-failed')).not.toBeNull();
+        expect(element('sandbox-banner-retry-error')).not.toBeNull();
         expect(comp.editingDisabled()).toBe(true);
         expect(comp.retryDisabled()).toBe(false);
         expect((element('sandbox-banner-retry') as HTMLButtonElement).disabled).toBe(false);
@@ -645,6 +655,16 @@ describe('SandboxPolicyEditorComponent', () => {
         // A policy the editor cannot read is not saved and keeps no other policy from being saved.
         editFirstPolicy();
         expect(comp.problems()).toEqual([]);
+    });
+
+    it('links to the tests repository of an exam exercise through its exam', () => {
+        create();
+        const examExercise = exercise();
+        examExercise.course = undefined;
+        examExercise.exerciseGroup = { id: 5, exam: { id: 3, course: { id: 7 } as Course } as Exam } as ExerciseGroup;
+        fixture.componentRef.setInput('programmingExercise', examExercise);
+
+        expect(comp.repositoryLink()).toEqual(['/course-management', 7, 'exams', 3, 'exercise-groups', 5, 'programming-exercises', 42, 'repository', 'TESTS']);
     });
 
     it('offers no link to the tests repository of an exercise without a course', () => {

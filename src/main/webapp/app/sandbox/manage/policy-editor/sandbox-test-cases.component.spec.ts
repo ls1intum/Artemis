@@ -49,7 +49,8 @@ describe('SandboxTestCasesComponent', () => {
             ['SortingTest', 'committed', []],
         ]);
         expect(packages[1].classes[0].testCases).toEqual([{ name: 'run', entry: 'de.b.StressTest#run', state: 'new' }]);
-        expect(comp.assignedClassCount()).toBe(3);
+        // MathTest has only a removed entry, which stays shown for Undo but is no assignment.
+        expect(comp.assignedClassCount()).toBe(2);
         expect(fixture.nativeElement.querySelectorAll('[data-testid="sandbox-test-cases-class"]')).toHaveLength(1);
         expect(fixture.nativeElement.querySelectorAll('[data-testid="sandbox-test-cases-case"]')).toHaveLength(2);
     });
