@@ -3,7 +3,6 @@ import { Feedback, FeedbackType, instructionCountsOf } from 'app/assessment/shar
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { UnreferencedFeedbackDetailComponent } from 'app/assessment/manage/unreferenced-feedback-detail/unreferenced-feedback-detail.component';
-import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingInstructionSelectionHost, GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -37,10 +36,6 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
     readonly highlightDifferences = input<boolean>(undefined!);
     readonly resultId = input<number>(undefined!);
 
-    /**
-     * Criteria of the assessed exercise; used to title a feedback created for one of their instructions after its criterion.
-     */
-    readonly gradingCriteria = input<GradingCriterion[]>([]);
     /**
      * Max points of the exercise including bonus points. Used to cap the displayed final score the same way the
      * assessment save path does.
@@ -181,16 +176,16 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
 
     applyInstruction(instruction: GradingInstruction): void {
         const feedback = this.createFeedback();
-        this.structuredGradingCriterionService.applyGradingInstruction(feedback, instruction, this.criterionTitleOf(instruction));
+        feedback.gradingInstruction = instruction;
+        feedback.credits = instruction.credits;
         this.appendFeedback(feedback);
     }
 
-    /**
-     * The title of the instruction's criterion, which names a feedback created for it. Dropping an instruction brings the
-     * title along (see GradingInstructionWithCriterionTitle); ticking it does not, so the criterion is looked up among the exercise's.
-     */
-    private criterionTitleOf(instruction: GradingInstruction): string | undefined {
-        return this.gradingCriteria().find((criterion) => criterion.structuredGradingInstructions?.some((candidate) => candidate.id === instruction.id))?.title;
+    unapplyOneInstruction(instruction: GradingInstruction): void {
+        const feedback = this.unreferencedFeedback.findLast((item) => item.gradingInstruction?.id === instruction.id);
+        if (feedback) {
+            this.deleteFeedback(feedback);
+        }
     }
 
     unapplyInstruction(instruction: GradingInstruction): void {
@@ -232,12 +227,11 @@ export class UnreferencedFeedbackComponent implements GradingInstructionSelectio
         return Math.max(...references.concat([0])) + 1;
     }
 
+    /** Adds a feedback for a grading instruction dropped onto the list, unless its usage limit is reached. */
     createAssessmentOnDrop(event: Event) {
-        this.addUnreferencedFeedback();
-        const newFeedback: Feedback | undefined = this.unreferencedFeedback.last();
-        if (newFeedback) {
-            this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(newFeedback, event);
-            this.updateFeedback(newFeedback);
+        const feedback = this.createFeedback();
+        if (this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event)) {
+            this.appendFeedback(feedback);
         }
     }
 }

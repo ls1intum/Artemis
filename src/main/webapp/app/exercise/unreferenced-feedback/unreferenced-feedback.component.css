@@ -63,7 +63,7 @@
 
 .unreferenced-feedback__cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+    grid-template-columns: repeat(auto-fill, min(22rem, 100%));
     gap: 0.5rem;
 
     /* start (not stretch): a stretched card is only as tall as its own content but the grid row forces it to

@@ -8,6 +8,7 @@
 <ng-template #criteriaBody>
     <jhi-structured-grading-instructions-assessment-layout
         [readonly]="readOnly()"
+        [allowArming]="exercise().type !== ExerciseType.MODELING"
         [criteria]="gradingCriteriaValue ?? []"
         [appliedCount]="tabbed() && selectable() ? appliedInstructionCount() : undefined"
     />
@@ -57,11 +58,7 @@
 </ng-template>
 <ng-template #appliedCountTag>
     @if (selectable()) {
-        <tumaet-ui-tag
-            severity="secondary"
-            styleClass="applied-count-tag"
-            [value]="'artemisApp.assessmentInstructions.appliedCount' | artemisTranslate: appliedInstructionCount()"
-        />
+        <tumaet-ui-tag severity="secondary" class="applied-count-tag" [value]="'artemisApp.assessmentInstructions.appliedCount' | artemisTranslate: appliedInstructionCount()" />
     }
 </ng-template>
 

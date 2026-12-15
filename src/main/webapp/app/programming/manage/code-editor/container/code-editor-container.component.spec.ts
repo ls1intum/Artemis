@@ -74,6 +74,7 @@ describe('CodeEditorContainerComponent', () => {
         // grid, fileBrowser and monacoEditor are now viewChild() signals; in the template-less
         // spec they never resolve, so we stub them by reassigning the signal with a callable.
         monacoEditorStub = {
+            flushInlineFeedback: vi.fn(),
             onFileChange: vi.fn(),
             storeAnnotations: vi.fn(),
             getText: vi.fn().mockReturnValue('content'),
@@ -87,6 +88,21 @@ describe('CodeEditorContainerComponent', () => {
     });
 
     afterEach(() => vi.clearAllMocks());
+
+    it('should switch files freely and pass a flush on to the inline feedback', () => {
+        fixture.componentRef.setInput('isTutorAssessment', true);
+        fixture.detectChanges();
+        component.selectedFile = 'Current.java';
+
+        component.selectedFile = 'Next.java';
+        monacoEditorStub.flushInlineFeedback.mockReturnValueOnce(true);
+
+        expect(component.flushInlineFeedback()).toBe(true);
+        expect(component.selectedFile).toBe('Next.java');
+        expect(alertService.error).not.toHaveBeenCalled();
+        expect(monacoEditorStub.flushInlineFeedback).toHaveBeenCalledOnce();
+        expect(component.flushInlineFeedback()).toBe(false);
+    });
 
     it('should initialize defaults', () => {
         expect(component.editorState).toBe(EditorState.CLEAN);

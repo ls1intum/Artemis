@@ -44,7 +44,7 @@ describe('FeedbackItemService', () => {
 
         const expected = {
             name: 'artemisApp.result.detail.feedback',
-            text: 'detailText',
+            text: 'GI feedback\ndetailText',
             title: 'text',
             type: 'Reviewer',
             feedbackReference: feedback,
@@ -58,7 +58,7 @@ describe('FeedbackItemService', () => {
 
         const expected = {
             name: 'artemisApp.result.detail.feedback',
-            text: 'detailText',
+            text: 'GI feedback\ndetailText',
             title: 'text',
             type: 'Subsequent',
             feedbackReference: feedback,

@@ -458,8 +458,7 @@ describe('ModelingSubmissionComponent', () => {
 
         feedback.gradingInstruction = gradingInstruction;
         textToBeDisplayed = comp.buildFeedbackTextForReview(feedback);
-        // linked to a grading instruction, the text is the title, so the body is the instruction's feedback alone
-        expect(textToBeDisplayed).toEqual(gradingInstruction.feedback);
+        expect(textToBeDisplayed).toEqual(gradingInstruction.feedback + '<br>' + feedback.text);
     });
 
     it('should deactivate return true when there are unsaved changes', () => {

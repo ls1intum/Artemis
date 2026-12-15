@@ -118,8 +118,7 @@ describe('ProgrammingFeedbackItemService', () => {
         expect(service.create([feedback], true)).toEqual([expected]);
     });
 
-    it('should show only the detail text of an accepted AI feedback suggestion matched to a criterion', () => {
-        // Athena's detail tends to restate the criterion's feedback text, so showing both would repeat it.
+    it('should include the grading instruction text for an accepted AI feedback suggestion matched to a criterion', () => {
         const gradingInstruction = {
             feedback: 'gradingInstruction.feedback',
         } as Partial<GradingInstruction>;
@@ -135,20 +134,7 @@ describe('ProgrammingFeedbackItemService', () => {
         const item = service.create([feedback], false)[0];
 
         expect(item.title).toBe('City identification is incorrect');
-        expect(item.text).toBe('The answer provided does not name the capital of France.');
-    });
-
-    it("should show only the description of a tutor's feedback that already contains the criterion's text", () => {
-        const gradingInstruction = { feedback: 'Bubble Sort is implemented correctly.' } as Partial<GradingInstruction>;
-        const feedback = {
-            id: 1,
-            type: FeedbackType.MANUAL,
-            text: 'Sorting',
-            detailText: 'Bubble Sort is implemented correctly. Nice handling of empty lists.',
-            gradingInstruction,
-        } as Feedback;
-
-        expect(service.create([feedback], false)[0].text).toBe('Bubble Sort is implemented correctly. Nice handling of empty lists.');
+        expect(item.text).toBe('gradingInstruction.feedback\nThe answer provided does not name the capital of France.');
     });
 
     it('should fall back to the detail text alone for a feedback suggestion without a matched grading instruction', () => {
@@ -315,7 +301,7 @@ describe('ProgrammingFeedbackItemService', () => {
 
         expect(item.codeReference).toEqual({
             filePath: 'src/main/java/Example.java',
-            line: 11,
+            line: 12,
         });
     });
 
@@ -367,23 +353,6 @@ describe('ProgrammingFeedbackItemService', () => {
         expect(service.create([feedback], false)[0].codeReference).toBeUndefined();
     });
 
-    it.each([
-        [2.5, 'artemisApp.feedback.type.positive'],
-        [-1, 'artemisApp.feedback.type.needsRevision'],
-        [0, 'artemisApp.feedback.type.feedback'],
-    ])('should title a suggestion whose title the assessor cleared by its credits (%s)', (credits, expectedTitle) => {
-        const feedback = {
-            id: 1,
-            type: FeedbackType.MANUAL,
-            text: FEEDBACK_SUGGESTION_ADAPTED_IDENTIFIER,
-            detailText: 'Good start.',
-            credits,
-            reference: 'file:src/main/java/Example.java_line:5',
-        } as Feedback;
-
-        expect(service.create([feedback], false)[0].title).toBe(expectedTitle);
-    });
-
     it('should show a non-graded suggestion about the first line with its title and as line 1', () => {
         const feedback: Feedback = {
             id: 1,
@@ -410,7 +379,7 @@ describe('ProgrammingFeedbackItemService', () => {
         expect(service.create([feedback], false)[0].codeReference).toEqual({ filePath: 'src/main/java/Example.java', line: 1, lineEnd: 3 });
     });
 
-    it('should not show a code reference for a graded feedback suggestion that refers to line 0', () => {
+    it('should show a graded feedback suggestion about the first line as line 1', () => {
         const feedback: Feedback = {
             id: 1,
             type: FeedbackType.MANUAL,
@@ -418,7 +387,7 @@ describe('ProgrammingFeedbackItemService', () => {
             reference: 'file:src/main/java/Example.java_line:0',
         };
 
-        expect(service.create([feedback], false)[0].codeReference).toBeUndefined();
+        expect(service.create([feedback], false)[0].codeReference).toEqual({ filePath: 'src/main/java/Example.java', line: 1 });
     });
 
     it('should strip the adapted-suggestion prefix from a feedback suggestion title', () => {

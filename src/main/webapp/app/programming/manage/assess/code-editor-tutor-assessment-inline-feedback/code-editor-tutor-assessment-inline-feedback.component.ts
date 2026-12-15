@@ -1,8 +1,11 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { Component, ElementRef, computed, inject, input, linkedSignal, output, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { Feedback, FeedbackType, buildFeedbackTextForReview } from 'app/assessment/shared/entities/feedback.model';
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
+import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
 import { Course } from 'app/course/shared/entities/course.model';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
 import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -11,59 +14,60 @@ import { UnifiedFeedbackComponent } from 'app/shared/components/unified-feedback
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { TranslateService } from '@ngx-translate/core';
 
+type EditableField = 'text' | 'detailText' | 'credits';
+
+/**
+ * How long a card waits after the last change before it reports its feedback again. The first change of a burst is
+ * reported at once, so the assessment knows about the edit right away; later ones are combined while the tutor types.
+ */
+export const INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS = 300;
+
 @Component({
     selector: 'jhi-code-editor-tutor-assessment-inline-feedback',
     templateUrl: './code-editor-tutor-assessment-inline-feedback.component.html',
     styleUrl: './code-editor-tutor-assessment-inline-feedback.component.css',
-    imports: [TumAetUiButtonDirective, TranslateDirective, FaIconComponent, UnifiedFeedbackComponent],
+    imports: [TranslateDirective, FaIconComponent, UnifiedFeedbackComponent, TumAetUiButtonDirective],
     // Monaco anchors the widget on this host. Several cards may share a line, so the line is a data attribute,
     // not an HTML id that would be duplicated when two suggestions refer to the same location.
     host: {
         'data-testid': 'code-editor-inline-feedback',
         '[attr.data-code-line]': 'codeLine()',
         '[style.max-width.%]': '95',
+        '(focusout)': 'onFocusOut($event)',
     },
 })
-export class CodeEditorTutorAssessmentInlineFeedbackComponent {
-    private structuredGradingCriterionService = inject(StructuredGradingCriterionService);
-    private translateService = inject(TranslateService);
-    // Needed for the outer editor to access the DOM node of this component
-    public elementRef = inject(ElementRef);
+export class CodeEditorTutorAssessmentInlineFeedbackComponent implements OnDestroy {
+    private readonly structuredGradingCriterionService = inject(StructuredGradingCriterionService);
+    private readonly translateService = inject(TranslateService);
+    public readonly elementRef = inject(ElementRef);
 
     protected readonly faSave = faSave;
+    protected readonly faBan = faBan;
+    protected readonly faCheck = faCheck;
     protected readonly faPencilAlt = faPencilAlt;
-    protected readonly MANUAL = FeedbackType.MANUAL;
 
+    /** The feedback in the assessment, or undefined for a new card before its first change. */
     readonly feedback = input<Feedback>();
-
     /**
-     * The feedback currently displayed/edited. It is seeded from the {@link feedback} input (defaulting to a fresh
-     * {@link Feedback} when none is provided) and can be reassigned internally (e.g. when the user cancels an edit).
-     * Using a {@link linkedSignal} preserves the original setter behavior: whenever the bound input changes, the
-     * working copy resets to the new value.
-     *
-     * Manual/new feedback is fully owned by the tutor writing this assessment, so it is edited through the exact
-     * object bound via {@link feedback}, matching the live, auto-committing flow in {@link onFieldChanged}. Any
-     * other type (e.g. automatic/static-analysis) still shares that same object with {@link automaticFeedback} in
-     * the container until an explicit save, so editing it in place would leak in-progress field changes into the
-     * assessment even if the edit is later dismissed, and would duplicate the feedback into both the automatic and
-     * referenced buckets once {@link commitFeedback} retags it as manual. A working clone keeps those edits local
-     * until {@link updateFeedback} commits it.
+     * Whether this card was added on a line and not closed yet. It opens for editing and stays open when its first change
+     * adds its feedback to the assessment, so the tutor keeps typing in the same fields.
      */
-    readonly currentFeedback = linkedSignal<Feedback>(() => {
-        const feedback = this.feedback();
-        if (!feedback) {
-            return new Feedback();
-        }
-        return feedback.type === undefined || feedback.type === this.MANUAL ? feedback : deepClone(feedback);
-    });
-
+    readonly newCard = input(false);
     readonly selectedFile = input.required<string>();
-
     readonly codeLine = input.required<number>();
-
     /** The last line (0-based) of a new feedback that spans several lines; a stored feedback reads its range from its reference. */
     readonly codeLineEnd = input<number | undefined>(undefined);
+    readonly readOnly = input.required<boolean>();
+    readonly highlightDifferences = input(false);
+    readonly course = input<Course>();
+    readonly gradingCriteria = input<GradingCriterion[]>([]);
+
+    readonly onUpdateFeedback = output<Feedback>();
+    readonly onCancelFeedback = output<number>();
+    readonly onDeleteFeedback = output<Feedback>();
+    readonly onEditFeedback = output<number>();
+
+    private readonly unifiedFeedback = viewChild(UnifiedFeedbackComponent);
 
     /** The lines (0-based) the feedback refers to: the range in its reference, or the lines a new feedback was opened on. */
     protected readonly lineRange = computed(() => {
@@ -80,183 +84,294 @@ export class CodeEditorTutorAssessmentInlineFeedbackComponent {
             : this.translateService.instant('artemisApp.programmingAssessment.line', { line: start + 1 });
     });
 
-    readonly readOnly = input.required<boolean>();
-    readonly highlightDifferences = input<boolean>(false);
-    readonly course = input<Course>();
-    private readonly unifiedFeedback = viewChild(UnifiedFeedbackComponent);
-
-    readonly onUpdateFeedback = output<Feedback>();
-    readonly onCancelFeedback = output<number>();
-    readonly onDeleteFeedback = output<Feedback>();
-    readonly onEditFeedback = output<number>();
-
     /**
-     * Whether the bound feedback is manual or not yet typed (no type at all, i.e. a freshly added line). Both are
-     * fully owned by the tutor writing this assessment, so they get the always-open, auto-committing editor. Any
-     * other type (e.g. automatic/static-analysis feedback) keeps the legacy collapsed-view-plus-explicit-save flow,
-     * since editing it is a secondary, easy-to-get-wrong action that should not happen by accident.
+     * Manual feedback, including accepted suggestions, is saved live: every edit changes the feedback in the assessment.
+     * Automatic feedback (tests, static analysis) is edited on a {@link workingCopy} and needs an explicit save, which
+     * turns it into manual feedback.
      */
-    protected readonly isNewOrManual = computed(() => {
+    protected readonly isManual = computed(() => {
         const type = this.feedback()?.type;
-        return type === undefined || type === this.MANUAL;
+        return type === undefined || type === FeedbackType.MANUAL;
+    });
+
+    /** Saved cards are collapsed until the tutor opens them with Edit; a new card starts open. */
+    readonly viewOnly = linkedSignal(() => !this.newCard());
+
+    /** Edits of automatic feedback, kept apart from the assessment until Save. */
+    private readonly workingCopy = signal<Feedback | undefined>(undefined);
+    /** The feedback of a new card until its first change hands it to the assessment, which then binds it as {@link feedback}. */
+    private readonly newFeedback = new Feedback();
+    /** Whether the working copy was changed, so Save marks an accepted suggestion as adapted only after an actual edit. */
+    private readonly edited = signal(false);
+    /** Edits change the feedback in place, so the computeds below also depend on this counter. */
+    private readonly revision = signal(0);
+
+    readonly currentFeedback = computed(
+        () => {
+            this.revision();
+            return this.workingCopy() ?? this.feedback() ?? this.newFeedback;
+        },
+        { equal: () => false },
+    );
+
+    protected readonly saveEnabled = computed(() => {
+        const feedback = this.currentFeedback();
+        return !this.readOnly() && Number.isFinite(feedback.credits) && Feedback.hasContent(feedback) && this.linkFitsUsageLimit(feedback);
     });
 
     /**
-     * Whether the feedback is rendered collapsed. Manual/new feedback is never collapsed while editable (it has no
-     * explicit save step to collapse it); any other type still starts collapsed and is only opened via
-     * {@link editFeedback}.
+     * A link on the working copy only counts once it is saved, so another card may have used the last application of its
+     * instruction in the meantime.
      */
-    readonly viewOnly = linkedSignal<boolean>(() => this.readOnly() || !this.isNewOrManual());
+    private linkFitsUsageLimit(workingCopy: Feedback): boolean {
+        const instruction = workingCopy.gradingInstruction;
+        const savedFeedback = this.feedback();
+        return !instruction || !savedFeedback || this.structuredGradingCriterionService.canLinkInstruction(savedFeedback, instruction);
+    }
+
+    protected readonly displayTitle = computed(() => {
+        const feedback = this.currentFeedback();
+        const instructionId = feedback.gradingInstruction?.id;
+        if (instructionId !== undefined) {
+            const criterion = this.gradingCriteria().find((item) => item.structuredGradingInstructions?.some((instruction) => instruction.id === instructionId));
+            if (criterion?.title) {
+                return criterion.title;
+            }
+        }
+        // The title is edited in place, which the shared card does not notice by itself, so it is handed over here.
+        const hasOwnTitle = Feedback.isFeedbackSuggestion(feedback) || (instructionId === undefined && feedback.type === FeedbackType.MANUAL && Feedback.isTextTitle(feedback));
+        return hasOwnTitle ? Feedback.stripSuggestionPrefix(feedback.text ?? '') || undefined : undefined;
+    });
+
+    protected readonly feedbackContent = computed(() => buildFeedbackTextForReview(this.currentFeedback(), false));
+
+    private commitTimer?: ReturnType<typeof setTimeout>;
+    private commitPending = false;
+    /**
+     * Whether a new card already handed its feedback to the assessment. Its {@link feedback} input only follows with the
+     * next change detection, so a close in the same task would otherwise take the card for one without feedback.
+     */
+    private newFeedbackReported = false;
+
+    /** The feedback this card holds in the assessment, if any. */
+    private feedbackInAssessment(): Feedback | undefined {
+        return this.feedback() ?? (this.newFeedbackReported ? this.newFeedback : undefined);
+    }
+
+    protected setField<K extends EditableField>(field: K, value: Feedback[K]): void {
+        this.currentFeedback()[field] = value;
+        this.onChanged();
+    }
+
+    /** The shared card unlinks the instruction on the feedback it was given. Usage counts follow the report, so it is not debounced. */
+    protected onInstructionUnlinked(): void {
+        this.onChanged();
+        this.flushPendingCommit();
+    }
+
+    private onChanged(): void {
+        this.revision.update((revision) => revision + 1);
+        if (this.workingCopy()) {
+            this.edited.set(true);
+        } else {
+            this.scheduleCommit();
+        }
+    }
+
+    /** Reports the first change of a burst at once and the last one once the tutor stops typing for a moment. */
+    private scheduleCommit(): void {
+        if (this.commitTimer === undefined) {
+            this.commitFeedback();
+        } else {
+            clearTimeout(this.commitTimer);
+            this.commitPending = true;
+        }
+        this.commitTimer = setTimeout(() => {
+            this.commitTimer = undefined;
+            if (this.commitPending) {
+                this.commitPending = false;
+                this.commitFeedback();
+            }
+        }, INLINE_FEEDBACK_COMMIT_DEBOUNCE_MS);
+    }
 
     /**
-     * Snapshot used to restore a non-manual feedback (e.g. automatic/static-analysis) if its in-progress edit is
-     * dismissed. Reset whenever the input changes.
+     * Reports a change that is still waiting for the debounce, for example before the assessment is saved.
+     * @returns whether a change was reported
      */
-    readonly oldFeedback = linkedSignal<Feedback>(() => deepClone(this.feedback() ?? new Feedback()));
+    flushPendingCommit(): boolean {
+        this.clearCommitTimer();
+        if (!this.commitPending) {
+            return false;
+        }
+        this.commitPending = false;
+        this.commitFeedback();
+        return true;
+    }
 
-    /**
-     * Finalizes and emits the current feedback: assigns its reference, gives it the points-based default title if
-     * the tutor left the title empty (the same rule as for suggestions; the file and line are shown from the
-     * reference) and marks it positive when it awards credit.
-     */
+    private clearCommitTimer(): void {
+        if (this.commitTimer !== undefined) {
+            clearTimeout(this.commitTimer);
+            this.commitTimer = undefined;
+        }
+    }
+
+    /** Sets the fields the assessment needs on a manual feedback and reports it. */
     private commitFeedback(): void {
         const feedback = this.currentFeedback();
-        feedback.type = this.MANUAL;
-        // Keep the whole range: rewriting only the first line would drop the end of an Athena suggestion's range on its first edit.
-        const { start, end } = this.lineRange();
-        feedback.reference = `file:${this.selectedFile()}_line:${start}${end > start ? `-${end}` : ''}`;
-        // The unified card's own title/detail/credits handlers already rewrite an accepted suggestion's prefix to
-        // adapted, but the SGI-drop path (updateFeedbackOnDrop) mutates the feedback directly and commits here
-        // without going through those handlers, so it needs the same rewrite before the suggestion check below.
-        if (feedback.text) {
-            feedback.text = Feedback.markAdaptedIfAcceptedSuggestion(feedback.text);
+        this.prepareForAssessment(feedback, true);
+        if (feedback === this.newFeedback) {
+            this.newFeedbackReported = true;
         }
-        if (!feedback.text) {
-            // Writes through the unified card's two-way title binding, so it also keeps following the points.
-            this.unifiedFeedback()?.applyDefaultTitleIfEmpty();
-        }
-        feedback.positive = (feedback.credits ?? 0) > 0;
         this.onUpdateFeedback.emit(feedback);
     }
 
-    /**
-     * Auto-commits a manual (or brand new) feedback on every title/detail/credits change, the same live-save
-     * behavior as unreferenced feedback - no separate save step. A non-manual feedback (e.g. automatic) opened via
-     * {@link editFeedback} keeps requiring the explicit save button instead, see {@link updateFeedback}.
-     */
-    protected onFieldChanged(): void {
-        if (this.isNewOrManual()) {
-            this.commitFeedback();
+    private prepareForAssessment(feedback: Feedback, edited: boolean): void {
+        // A manual feedback keeps the reference of its first report. Its card may report a last change while the editor
+        // already loads another file.
+        if (feedback.type !== FeedbackType.MANUAL || !feedback.reference) {
+            // Keep the whole range: the first line alone would drop the end of a multi-line selection.
+            const { start, end } = this.lineRange();
+            feedback.reference = `file:${this.selectedFile()}_line:${start}${end > start ? `-${end}` : ''}`;
+        }
+        feedback.type = FeedbackType.MANUAL;
+        if (feedback.text && edited) {
+            feedback.text = Feedback.markAdaptedIfAcceptedSuggestion(feedback.text);
+        }
+        feedback.positive = (feedback.credits ?? 0) > 0;
+    }
+
+    /** Leaving the card reports its last change right away instead of after the debounce. */
+    protected onFocusOut(event: FocusEvent): void {
+        if (!(event.relatedTarget instanceof Node) || !this.elementRef.nativeElement.contains(event.relatedTarget)) {
+            this.flushPendingCommit();
         }
     }
 
     /**
-     * Explicit save for a feedback that is not manual/new (e.g. automatic/static-analysis feedback opened via
-     * {@link editFeedback}): manual/new feedback has no save button and commits on every change instead, see
-     * {@link onFieldChanged}.
+     * Closes a manual card. Its edits are already in the assessment. A new card leaves the new cards of its line; one
+     * without any content is removed instead, as nothing would be kept.
      */
-    updateFeedback(): void {
-        this.commitFeedback();
-        this.viewOnly.set(true);
-    }
-
-    /**
-     * Discards a feedback that was never actually saved (a freshly added, unsaved line): there is nothing to
-     * persist, so just tell the parent to remove the widget.
-     */
-    cancelFeedback(): void {
-        this.onCancelFeedback.emit(this.codeLine());
-    }
-
-    /**
-     * Reverts an in-progress edit of a non-manual feedback (e.g. automatic/static-analysis, opened via
-     * {@link editFeedback}) back to its last-saved state and returns to the collapsed view.
-     */
-    private revertFeedbackEdit(): void {
-        const restored = this.oldFeedback();
-        this.currentFeedback.set(restored);
-        this.oldFeedback.set(deepClone(restored));
-        this.viewOnly.set(true);
-    }
-
-    /**
-     * Deletes feedback after confirmation and emits to parent component
-     */
-    deleteFeedback() {
-        this.onDeleteFeedback.emit(this.currentFeedback());
-    }
-
-    /**
-     * Handles the unified feedback's dismiss ("x") action, the only way left to remove a manual inline feedback: one
-     * already bound via the {@link feedback} input is persisted, so it must actually be deleted; one that was never
-     * bound (a freshly added, unsaved line) has nothing to delete and is just discarded. A non-manual feedback being
-     * edited is never deleted this way - dismissing it only reverts the in-progress edit.
-     */
-    removeFeedback() {
-        if (!this.isNewOrManual()) {
-            this.revertFeedbackEdit();
-        } else if (this.feedback()) {
-            this.deleteFeedback();
+    closeFeedback(): void {
+        this.flushPendingCommit();
+        if (!this.newCard()) {
+            this.viewOnly.set(true);
+            return;
+        }
+        const feedback = this.feedbackInAssessment();
+        if (feedback && !Feedback.hasContent(feedback) && !feedback.credits) {
+            this.onDeleteFeedback.emit(feedback);
         } else {
-            this.cancelFeedback();
+            this.onCancelFeedback.emit(this.codeLine());
         }
     }
 
-    /**
-     * Opens a non-manual feedback (e.g. automatic/static-analysis) for editing and focuses its text area. Manual/new
-     * feedback is always open already and never routes through here.
-     * @param line Line of code which is emitted to the parent
-     */
-    editFeedback(line: number) {
+    /** Saves the working copy of an automatic feedback as manual feedback. */
+    updateFeedback(): void {
+        const workingCopy = this.workingCopy();
+        if (!workingCopy || !this.saveEnabled()) {
+            return;
+        }
+        const feedback = deepClone(workingCopy);
+        this.prepareForAssessment(feedback, this.edited());
+        this.closeWorkingCopy();
+        this.viewOnly.set(true);
+        this.onUpdateFeedback.emit(feedback);
+    }
+
+    /** Drops the working copy of an automatic feedback. */
+    cancelFeedback(): void {
+        if (this.readOnly()) {
+            return;
+        }
+        this.closeWorkingCopy();
+        this.viewOnly.set(true);
+    }
+
+    private closeWorkingCopy(): void {
+        this.workingCopy.set(undefined);
+        this.edited.set(false);
+    }
+
+    /** Deletes a manual feedback, or closes a new card that has none yet. Automatic feedback stays in the assessment. */
+    removeFeedback(): void {
+        if (this.readOnly() || !this.isManual()) {
+            return;
+        }
+        this.clearCommitTimer();
+        this.commitPending = false;
+        this.closeWorkingCopy();
+        const feedback = this.feedbackInAssessment();
+        if (feedback) {
+            this.onDeleteFeedback.emit(feedback);
+        } else {
+            this.onCancelFeedback.emit(this.codeLine());
+        }
+    }
+
+    editFeedback(): void {
+        if (this.readOnly()) {
+            return;
+        }
+        if (!this.isManual() && !this.workingCopy()) {
+            this.workingCopy.set(deepClone(this.currentFeedback()));
+            this.edited.set(false);
+        }
         this.viewOnly.set(false);
-        // Save the old feedback in case the user cancels later
-        this.oldFeedback.set(deepClone(this.currentFeedback()));
-        this.onEditFeedback.emit(line);
+        this.onEditFeedback.emit(this.codeLine());
         setTimeout(() => this.unifiedFeedback()?.focusTextarea());
     }
 
-    /**
-     * Applies data from a dropped Structured Grading Instruction (SGI) to the feedback, then commits it the same
-     * way a field edit would for manual/new feedback.
-     * @param event Drop event with SGI data
-     */
-    updateFeedbackOnDrop(event: Event) {
-        const feedback = this.currentFeedback();
-        this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event);
-        this.onFieldChanged();
-    }
-
-    /**
-     * Builds the feedback text. When the feedback has a link with grading instruction it merges the feedback of
-     * the grading instruction with the feedback text provided by the assessor.
-     *
-     * @param feedback The feedback for which the text visible to the user should be created.
-     * @returns The formatted string representing the feedback text ready to display.
-     */
-    public buildFeedbackTextForCodeEditor(feedback: Feedback): string {
-        return buildFeedbackTextForReview(feedback, false);
-    }
-
-    /**
-     * This method prevents the propagation to global event listeners (especially the monaco event listener), so the backspace key can be used.
-     *
-     * As this component is rendered within the monaco code editor, the monaco keydown event listener is attached to input fields
-     * in this component.
-     * In the assessment the code editor is readonly, so it will prevent the default behavior of the backspace key.
-     *
-     * The listener is attached to the `<jhi-unified-feedback>` host element: the title/description/points inputs live
-     * inside that component, and their keydown events bubble up to the host, so a single binding still covers them all.
-     *
-     * To verify that the assumption of the side effects of the monaco code editor do still hold, use Chromes developer tools:
-     * 1. Inspect the textarea element
-     * 2. Go to the Event Listeners pane
-     * 3. Expand the keydown events to see which functions are bound to these events
-     * 4. Check if the monaco editor is bound to the keydown event and causes the issue when not using the handleKeydown method
-     * 5. You should observe, that when deleting the monaco event listener and NOT using the handleKeydown method, the backspace key works as expected
-     */
-    protected handleKeydown(event: KeyboardEvent) {
-        if (event.key === 'Backspace') {
-            event.stopPropagation();
+    updateFeedbackOnDrop(event: Event): void {
+        if (this.readOnly()) {
+            return;
         }
+        this.linkInstruction((feedback) => this.structuredGradingCriterionService.updateFeedbackWithStructuredGradingInstructionEvent(feedback, event));
+    }
+
+    applyArmedInstruction(): void {
+        if (this.readOnly() || this.viewOnly()) {
+            return;
+        }
+        this.linkInstruction((feedback) => this.structuredGradingCriterionService.applyArmedInstructionToFeedback(feedback));
+    }
+
+    /**
+     * Links an instruction and opens the card to show it. Automatic feedback gets its working copy first, so a refused
+     * link leaves both the assessment and the card unchanged.
+     */
+    private linkInstruction(link: (feedback: Feedback) => boolean): void {
+        const needsWorkingCopy = !this.isManual() && !this.workingCopy();
+        const target = needsWorkingCopy ? deepClone(this.currentFeedback()) : this.currentFeedback();
+        if (!link(target)) {
+            return;
+        }
+        if (needsWorkingCopy) {
+            this.workingCopy.set(target);
+        }
+        if (this.viewOnly()) {
+            this.editFeedback();
+        }
+        // Usage counts follow the report, so a link is not debounced: the next one already sees it.
+        this.onChanged();
+        this.flushPendingCommit();
+    }
+
+    ngOnDestroy(): void {
+        // The feedback already holds the edit, but the score follows the report, which is still waiting for the debounce.
+        // Angular runs this before it removes the output listeners, so the report still reaches the assessment.
+        this.flushPendingCommit();
+    }
+
+    /**
+     * Monaco forwards keys typed in a content widget to the editor, which would run its own commands, for example
+     * Backspace deleting code in the read-only editor. Only the assessment shortcuts handled by the assessment
+     * header (Ctrl+S, Ctrl+Enter, Ctrl+Shift+ArrowRight) may leave the card.
+     */
+    protected handleKeydown(event: KeyboardEvent): void {
+        if (event.ctrlKey && (event.key.toLowerCase() === 's' || event.key === 'Enter' || (event.shiftKey && event.key === 'ArrowRight'))) {
+            return;
+        }
+        event.stopPropagation();
     }
 }
