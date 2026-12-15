@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -37,12 +38,14 @@ import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
+import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
@@ -61,6 +64,9 @@ import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryFiles;
 public class SandboxTestRepositoryService {
 
     private static final Logger log = LoggerFactory.getLogger(SandboxTestRepositoryService.class);
+
+    /** The error key of a change whose push was refused because the tests repository changed while the change was prepared. */
+    public static final String CONCURRENT_CHANGE_ERROR_KEY = "sandboxConcurrentChange";
 
     private static final String COMMIT_TRAILER_KEY = "Changed-by";
 
@@ -83,8 +89,20 @@ public class SandboxTestRepositoryService {
      */
     private static final String PENDING_PROCESSING_MAP = "sandboxPendingProcessing";
 
-    /** How long a retry can still resume a failed processing from the pending entry; afterwards only the submission check below applies. */
+    /**
+     * The sandbox commits whose push processing completed, by exercise id and commit hash. It is the evidence that a retry must not process a commit again,
+     * independently of LocalCI: with Jenkins, the processing only asks Jenkins to build, so no local build job or result exists until Jenkins reports back.
+     */
+    private static final String PROCESSED_MAP = "sandboxProcessedCommits";
+
+    /** How long a retry can still resume a failed processing from the pending entry, and how long a completed processing is remembered. */
     private static final Duration PENDING_PROCESSING_TIME_TO_LIVE = Duration.ofDays(7);
+
+    /**
+     * The statuses of a saved build job that do not show that the job reached the build queue: LocalCI saves a job as QUEUED before it adds it to the queue,
+     * and adding it can fail; MISSING marks a job that was found neither in the queue nor in processing.
+     */
+    private static final List<BuildStatus> NOT_ADMITTED_STATUSES = List.of(BuildStatus.QUEUED, BuildStatus.MISSING);
 
     private final GitService gitService;
 
@@ -100,13 +118,16 @@ public class SandboxTestRepositoryService {
 
     private final BuildJobRepository buildJobRepository;
 
+    private final Optional<DistributedDataAccessService> distributedDataAccessService;
+
     private final DistributedDataProvider distributedDataProvider;
 
     private final SandboxConfigurationService configurationService;
 
     public SandboxTestRepositoryService(GitService gitService, BareGitRepositoryService bareGitRepositoryService, TempFileUtilService tempFileUtilService,
             Optional<LocalVCPushProcessingService> localVCPushProcessingService, SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository,
-            ProgrammingSubmissionRepository programmingSubmissionRepository, BuildJobRepository buildJobRepository, DistributedDataProvider distributedDataProvider,
+            ProgrammingSubmissionRepository programmingSubmissionRepository, BuildJobRepository buildJobRepository,
+            Optional<DistributedDataAccessService> distributedDataAccessService, DistributedDataProvider distributedDataProvider,
             SandboxConfigurationService configurationService) {
         this.gitService = gitService;
         this.bareGitRepositoryService = bareGitRepositoryService;
@@ -115,6 +136,7 @@ public class SandboxTestRepositoryService {
         this.solutionParticipationRepository = solutionParticipationRepository;
         this.programmingSubmissionRepository = programmingSubmissionRepository;
         this.buildJobRepository = buildJobRepository;
+        this.distributedDataAccessService = distributedDataAccessService;
         this.distributedDataProvider = distributedDataProvider;
         this.configurationService = configurationService;
     }
@@ -207,7 +229,8 @@ public class SandboxTestRepositoryService {
         Optional<String> unprocessed = unprocessedSandboxCommit(exercise, repository, head);
         if (unprocessed.isPresent()) {
             processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, head, user);
-            pendingProcessing().remove(pendingProcessingKey(exercise, unprocessed.get()));
+            // The processing of the head built the unprocessed sandbox commit, too.
+            completeProcessing(exercise, unprocessed.get());
         }
     }
 
@@ -231,7 +254,7 @@ public class SandboxTestRepositoryService {
                 if (head != null && !head.name().equals(checkedOutHead)) {
                     log.info("The tests repository of exercise {} changed while a sandbox change was prepared, so it was not pushed", exercise.getId(), e);
                     throw new ConflictException("Someone changed the tests repository while this change was prepared, so it was not saved. Reload and try again.", ENTITY_NAME,
-                            "sandboxConcurrentChange");
+                            CONCURRENT_CHANGE_ERROR_KEY);
                 }
             }
             throw e;
@@ -248,14 +271,14 @@ public class SandboxTestRepositoryService {
             try (Repository serverRepository = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false)) {
                 pushProcessingService.processNewPush(commitHash, serverRepository, user, Optional.empty(), Optional.empty());
                 // Only now is the processing complete: the submission is saved, the results are marked as outdated and the builds are triggered.
-                pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
+                completeProcessing(exercise, commitHash);
             }
             catch (RuntimeException e) {
-                if (buildsScheduled(exercise, commitHash)) {
-                    // The processing failed after it queued the build of the solution, which then builds the template, too. Running it again would only
-                    // queue the builds a second time, so the change counts as processed.
+                if (buildsAdmitted(exercise, commitHash)) {
+                    // The processing failed after the build of the solution, which then builds the template, too, reached the build queue. Running it again
+                    // would only queue the builds a second time, so the change counts as processed.
                     log.warn("The processing of the sandbox commit {} of the tests repository {} failed after it queued the builds", commitHash, testRepositoryUri, e);
-                    pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
+                    completeProcessing(exercise, commitHash);
                     return;
                 }
                 // The change itself is pushed. Retrying the same action resumes the processing, see unprocessedSandboxCommit.
@@ -267,23 +290,28 @@ public class SandboxTestRepositoryService {
     }
 
     /**
-     * A sandbox commit is unprocessed if the builds of the head were not scheduled and either the commit is still recorded as pending or it is the head
-     * itself. The builds of the head count as scheduled once the solution participation has a build job or a result for the head: the processing queues the
-     * build of the solution, which then builds the template, too. A submission is no such evidence, because the processing saves it before it queues the
-     * builds and may fail in between. The pending entry covers a sandbox commit that others pushed on top of before its processing completed, as long as it
-     * is kept; once it is gone, e.g. after all nodes restarted or after {@link #PENDING_PROCESSING_TIME_TO_LIVE}, only the head is checked. Only the latest
-     * sandbox commit counts: once its processing completed, it built every earlier one, and the processing of the head builds it, too.
+     * A sandbox commit is unprocessed if its processing did not complete and the builds of the head were not admitted, and either the commit is still
+     * recorded as pending or it is the head itself. A processing counts as complete once it returned, see {@link #PROCESSED_MAP}, which also covers Jenkins,
+     * whose builds leave no local trace until Jenkins reports back. The builds of the head count as admitted once the build of the solution, which then
+     * builds the template, too, reached the build queue, see {@link #buildsAdmitted}. A submission is no such evidence, because the processing saves it
+     * before it queues the builds and may fail in between. The pending entry covers a sandbox commit that others pushed on top of before its processing
+     * completed, as long as it is kept; once it is gone, e.g. after all nodes restarted or after {@link #PENDING_PROCESSING_TIME_TO_LIVE}, only the head is
+     * checked. Only the latest sandbox commit counts: once its processing completed, it built every earlier one, and the processing of the head builds it,
+     * too.
      *
      * @return the latest sandbox commit up to the head, if its processing has not completed
      */
     private Optional<String> unprocessedSandboxCommit(ProgrammingExercise exercise, Repository repository, String head) throws IOException {
-        if (buildsScheduled(exercise, head)) {
+        if (processingCompleted(exercise, head) || buildsAdmitted(exercise, head)) {
             return Optional.empty();
         }
         try (RevWalk revWalk = new RevWalk(repository)) {
             revWalk.markStart(revWalk.parseCommit(repository.resolve(head)));
             for (RevCommit commit : revWalk) {
                 if (commit.getFooterLines(COMMIT_TRAILER_KEY).contains(COMMIT_TRAILER_VALUE)) {
+                    if (processingCompleted(exercise, commit.name())) {
+                        return Optional.empty();
+                    }
                     boolean isHead = commit.name().equals(head);
                     boolean pending = pendingProcessing().get(pendingProcessingKey(exercise, commit.name())) != null;
                     return pending || isHead ? Optional.of(commit.name()) : Optional.empty();
@@ -294,14 +322,35 @@ public class SandboxTestRepositoryService {
     }
 
     /**
-     * Whether the builds of a commit of the tests repository were scheduled: the solution participation has a build job or a result for it. An exercise
-     * without a solution participation has nothing to build.
+     * Whether the build of the solution for a commit of the tests repository reached the build queue: the solution participation has a result for it, a
+     * build job that a build agent took from the queue, or a job that is still queued or running. A saved build job alone is no such evidence, see
+     * {@link #NOT_ADMITTED_STATUSES}. An exercise without a solution participation has nothing to build.
      */
-    private boolean buildsScheduled(ProgrammingExercise exercise, String commitHash) {
+    private boolean buildsAdmitted(ProgrammingExercise exercise, String commitHash) {
         return solutionParticipationRepository.findByProgrammingExerciseId(exercise.getId())
-                .map(solution -> buildJobRepository.existsByParticipationIdAndCommitHash(solution.getId(), commitHash)
-                        || programmingSubmissionRepository.existsResultForParticipationAndCommitHash(solution.getId(), commitHash))
+                .map(solution -> programmingSubmissionRepository.existsResultForParticipationAndCommitHash(solution.getId(), commitHash)
+                        || buildJobRepository.existsByParticipationIdAndCommitHashAndBuildStatusNotIn(solution.getId(), commitHash, NOT_ADMITTED_STATUSES)
+                        || isQueuedOrBuilding(solution.getId(), commitHash))
                 .orElse(true);
+    }
+
+    /** Whether LocalCI holds a build job of the participation for the commit in its queue or in processing; false without LocalCI. */
+    private boolean isQueuedOrBuilding(long participationId, String commitHash) {
+        return distributedDataAccessService
+                .map(access -> Stream.concat(access.getQueuedJobsForParticipation(participationId).stream(), access.getProcessingJobsForParticipation(participationId).stream())
+                        .anyMatch(job -> commitHash.equals(job.buildConfig().commitHashToBuild())))
+                .orElse(false);
+    }
+
+    /** Records that the processing of a commit completed, so a retry neither resumes nor repeats it. */
+    private void completeProcessing(ProgrammingExercise exercise, String commitHash) {
+        String key = pendingProcessingKey(exercise, commitHash);
+        processedCommits().put(key, commitHash);
+        pendingProcessing().remove(key);
+    }
+
+    private boolean processingCompleted(ProgrammingExercise exercise, String commitHash) {
+        return processedCommits().get(pendingProcessingKey(exercise, commitHash)) != null;
     }
 
     /**
@@ -318,6 +367,10 @@ public class SandboxTestRepositoryService {
      */
     private DistributedMap<String, String> pendingProcessing() {
         return distributedDataProvider.getExpiringMap(PENDING_PROCESSING_MAP, PENDING_PROCESSING_TIME_TO_LIVE);
+    }
+
+    private DistributedMap<String, String> processedCommits() {
+        return distributedDataProvider.getExpiringMap(PROCESSED_MAP, PENDING_PROCESSING_TIME_TO_LIVE);
     }
 
     /**

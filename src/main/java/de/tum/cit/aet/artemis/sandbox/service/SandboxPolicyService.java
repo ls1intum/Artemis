@@ -364,6 +364,25 @@ public class SandboxPolicyService {
             throw new BadRequestAlertException("The change does not name the commit the policies were loaded from.", ENTITY_NAME, "sandboxPolicyNoBaseCommit");
         }
         String fingerprint = fingerprint(change);
+        try {
+            applyInCommit(exercise, change, user, atUnchangedHead, fingerprint);
+        }
+        catch (ConflictException e) {
+            if (!atUnchangedHead || !SandboxTestRepositoryService.CONCURRENT_CHANGE_ERROR_KEY.equals(e.getErrorKey())) {
+                throw e;
+            }
+            // The push was refused because the head moved while the change was prepared. That can be an earlier send of this very request, e.g. one that
+            // timed out in the client and pushed only after this retry checked out the repository. Reading the repository again tells: it either holds the
+            // commit of this request, which then counts as saved, or another head, which refuses the change as made for an older repository.
+            applyInCommit(exercise, change, user, atUnchangedHead, fingerprint);
+        }
+        log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
+                change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
+        return fingerprint;
+    }
+
+    private void applyInCommit(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user, boolean atUnchangedHead, String fingerprint) {
+        String baseCommitHash = change.baseCommitHash();
         testRepositoryService.changeTestRepository(exercise, user, commitMessage(change.commitMessage()), POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
             try {
                 ObjectId head = repository.resolve(Constants.HEAD);
@@ -381,9 +400,6 @@ public class SandboxPolicyService {
             }
             applyChange(repository, change, baseCommitHash);
         });
-        log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
-                change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
-        return fingerprint;
     }
 
     /**
