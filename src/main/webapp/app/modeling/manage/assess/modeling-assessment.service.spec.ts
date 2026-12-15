@@ -1,11 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { LocalStorageService } from 'app/foundation/service/local-storage.service';
-import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { TranslateService } from '@ngx-translate/core';
-import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER, Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { ModelingAssessmentService } from 'app/modeling/manage/assess/modeling-assessment.service';
@@ -96,23 +91,15 @@ const assessmentNames: AssessmentNamesForModelId = {
 };
 
 describe('ModelingAssessmentService', () => {
-    let httpMock: HttpTestingController;
     let service: ModelingAssessmentService;
-    let expectedResult: any;
     let elemDefault: Result;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
-            providers: [provideHttpClient(), provideHttpClientTesting(), LocalStorageService, SessionStorageService, { provide: TranslateService, useClass: MockTranslateService }],
+            // The service checks feedback without a request; its generated API only needs an HttpClient to be created.
+            providers: [provideHttpClient()],
         });
         service = TestBed.inject(ModelingAssessmentService);
-        httpMock = TestBed.inject(HttpTestingController);
-
-        expectedResult = {} as Result;
-    });
-
-    afterEach(() => {
-        httpMock.verify();
     });
 
     describe('Service methods', () => {
@@ -323,8 +310,7 @@ describe('ModelingAssessmentService', () => {
                     assessments: {},
                 } as unknown as UMLModel;
 
-                expectedResult = getNamesForAssessments(elemDefault, uml);
-                expect(expectedResult).toEqual(assessmentNames);
+                expect(getNamesForAssessments(elemDefault, uml)).toEqual(assessmentNames);
             });
         });
 

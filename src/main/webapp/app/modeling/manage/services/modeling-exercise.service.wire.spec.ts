@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
@@ -275,8 +275,6 @@ describe('ModelingExerciseService wire contract', () => {
         );
     };
 
-    const body = (value: unknown) => (value instanceof HttpResponse ? value.body : value);
-
     const exerciseToSave = (): ModelingExercise => {
         const course = new Course();
         course.id = 2;
@@ -319,14 +317,30 @@ describe('ModelingExerciseService wire contract', () => {
         httpMock.verify();
     });
 
+    it('should send a new exercise without an id when it calls create', () => {
+        const exercise = exerciseToSave();
+        exercise.id = undefined;
+        let saved: unknown;
+        service.create(exercise).subscribe((response) => (saved = response.body));
+
+        const req = httpMock.expectOne(() => true);
+        expect(parse(req)).toEqual({ method: 'POST', path: '/api/modeling/modeling-exercises', query: {} });
+        // The server rejects a create that carries an id.
+        const { id: _id, ...sentWithoutId } = EXPECTED_SENT_EXERCISE;
+        expect(wireBody(req)).not.toHaveProperty('id');
+        expect(wireBody(req)).toEqual(sentWithoutId);
+        req.flush(serverExercise);
+
+        expect(show(saved)).toEqual(EXPECTED_EXERCISE);
+    });
+
     it.each([
-        ['create', 'POST', '/api/modeling/modeling-exercises', {}],
         ['update', 'PUT', '/api/modeling/modeling-exercises', {}],
         ['reevaluateAndUpdate', 'PUT', '/api/modeling/modeling-exercises/5/re-evaluate', {}],
         ['import', 'POST', '/api/modeling/modeling-exercises/import', { sourceExerciseId: '5' }],
     ] as const)('should send the exercise when it calls %s', (method, httpMethod, path, query) => {
         let saved: unknown;
-        service[method](exerciseToSave()).subscribe((response) => (saved = body(response)));
+        service[method](exerciseToSave()).subscribe((response) => (saved = response.body));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: httpMethod, path, query });
@@ -361,7 +375,7 @@ describe('ModelingExerciseService wire contract', () => {
         [6, () => sparseServerExercise, () => EXPECTED_SPARSE_EXERCISE],
     ])('should load exercise %s as the server sent it', (exerciseId, response, expected) => {
         let loaded: unknown;
-        service.find(exerciseId).subscribe((res) => (loaded = body(res)));
+        service.find(exerciseId).subscribe((response) => (loaded = response.body));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: 'GET', path: `/api/modeling/modeling-exercises/${exerciseId}`, query: {} });

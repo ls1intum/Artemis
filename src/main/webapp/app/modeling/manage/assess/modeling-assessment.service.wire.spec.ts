@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import dayjs from 'dayjs/esm';
 import { Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
@@ -121,8 +121,6 @@ describe('ModelingAssessmentService wire contract', () => {
         );
     };
 
-    const body = (value: unknown) => (value instanceof HttpResponse ? value.body : value);
-
     /** Feedback as the editor holds it: with the split reference, a back link to its result and a grading instruction. */
     const editorFeedbacks = (): Feedback[] => {
         const result = new Result();
@@ -237,7 +235,7 @@ describe('ModelingAssessmentService wire contract', () => {
         complaintResponse.complaint = complaint;
 
         let updated: unknown;
-        service.updateAssessmentAfterComplaint(editorFeedbacks(), complaintResponse, 41, 'Check again').subscribe((response) => (updated = body(response)));
+        service.updateAssessmentAfterComplaint(editorFeedbacks(), complaintResponse, 41, 'Check again').subscribe((response) => (updated = response));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: 'PUT', path: '/api/modeling/modeling-submissions/41/assessment-after-complaint', query: {} });

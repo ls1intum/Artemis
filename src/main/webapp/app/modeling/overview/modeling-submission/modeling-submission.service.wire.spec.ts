@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import dayjs from 'dayjs/esm';
 import { AccountService } from 'app/core/auth/account.service';
@@ -183,8 +183,6 @@ describe('ModelingSubmissionService wire contract', () => {
         );
     };
 
-    const body = (value: unknown) => (value instanceof HttpResponse ? value.body : value);
-
     const submissionToSave = (): ModelingSubmission => {
         const submission = new ModelingSubmission();
         submission.id = 41;
@@ -208,15 +206,28 @@ describe('ModelingSubmissionService wire contract', () => {
         httpMock.verify();
     });
 
-    it.each([
-        ['create', 'POST'],
-        ['update', 'PUT'],
-    ] as const)('should send the fields the server reads when it calls %s', (method, httpMethod) => {
+    it('should send a new submission without an id when it calls create', () => {
+        const submission = submissionToSave();
+        submission.id = undefined;
         let saved: unknown;
-        service[method](submissionToSave(), 5).subscribe((response) => (saved = body(response)));
+        service.create(submission, 5).subscribe((response) => (saved = response));
 
         const req = httpMock.expectOne(() => true);
-        expect(parse(req)).toEqual({ method: httpMethod, path: '/api/modeling/exercises/5/modeling-submissions', query: {} });
+        expect(parse(req)).toEqual({ method: 'POST', path: '/api/modeling/exercises/5/modeling-submissions', query: {} });
+        // The server rejects a create that carries an id.
+        expect(JSON.parse(JSON.stringify(req.request.body))).not.toHaveProperty('id');
+        expect(serverReadBody(req)).toEqual({ id: undefined, model: '{"nodes":[]}', explanationText: 'Because', submitted: true });
+        req.flush(fullSubmission);
+
+        expect(show(saved)).toEqual(EXPECTED_FULL);
+    });
+
+    it('should send the fields the server reads when it calls update', () => {
+        let saved: unknown;
+        service.update(submissionToSave(), 5).subscribe((response) => (saved = response));
+
+        const req = httpMock.expectOne(() => true);
+        expect(parse(req)).toEqual({ method: 'PUT', path: '/api/modeling/exercises/5/modeling-submissions', query: {} });
         expect(serverReadBody(req)).toEqual({ id: 41, model: '{"nodes":[]}', explanationText: 'Because', submitted: true });
         req.flush(fullSubmission);
 
@@ -268,7 +279,7 @@ describe('ModelingSubmissionService wire contract', () => {
         [undefined, 0, {}],
     ])('should list the submissions of an exercise with the filter %o in round %s', (filter, correctionRound, query) => {
         let loaded: unknown;
-        service.getSubmissions(5, filter, correctionRound).subscribe((response) => (loaded = body(response)));
+        service.getSubmissions(5, filter, correctionRound).subscribe((response) => (loaded = response.body));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: 'GET', path: '/api/modeling/exercises/5/modeling-submissions', query });
@@ -282,7 +293,7 @@ describe('ModelingSubmissionService wire contract', () => {
         [1, { 'correction-round': '1' }],
     ])('should list the submissions the tutor assessed in round %s', (correctionRound, query) => {
         let loaded: unknown;
-        service.getMyAssessedSubmissions(5, correctionRound).subscribe((response) => (loaded = body(response)));
+        service.getMyAssessedSubmissions(5, correctionRound).subscribe((response) => (loaded = response.body));
 
         const req = httpMock.expectOne(() => true);
         expect(parse(req)).toEqual({ method: 'GET', path: '/api/modeling/exercises/5/modeling-submissions/assessed-by-me', query });
