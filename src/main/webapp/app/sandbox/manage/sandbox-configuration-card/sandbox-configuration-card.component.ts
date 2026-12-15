@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, TemplateRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
@@ -15,7 +16,7 @@ import { faCircleXmark } from '@fortawesome/free-solid-svg-icons/faCircleXmark';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
-import { Observable } from 'rxjs';
+import { Observable, merge } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 
 import { translationNotFoundMessage } from 'app/core/config/translation.config';
@@ -72,6 +73,9 @@ export class SandboxConfigurationCardComponent {
     private readonly translateService = inject(TranslateService);
     private readonly confirmationService = inject(TumAetUiConfirmationService);
 
+    /** Changes when the language or its translations change, so the version labels, which are translated in code, follow the language of the navbar. */
+    private readonly translationChanges = toSignal(merge(this.translateService.onLangChange, this.translateService.onTranslationChange));
+
     protected readonly SandboxCardStatus = SandboxCardStatus;
     protected readonly ACTIVATE_CONFIRMATION_KEY = ACTIVATE_CONFIRMATION_KEY;
     protected readonly DEACTIVATE_CONFIRMATION_KEY = DEACTIVATE_CONFIRMATION_KEY;
@@ -126,13 +130,18 @@ export class SandboxConfigurationCardComponent {
     );
 
     /** The selectable versions that do not accept the policy files, with what they do not accept. The server refuses to pin them. */
-    readonly incompatibleVersions = computed(() => [...this.versionCompatibilities().values()].filter((compatibility) => compatibility.verdict === 'INCOMPATIBLE'));
+    readonly incompatibleVersions = computed(() =>
+        [...this.versionCompatibilities().values()]
+            .filter((compatibility) => compatibility.verdict === 'INCOMPATIBLE')
+            .map((compatibility) => ({ version: compatibility.version ?? '', details: (compatibility.incompatibilities ?? []).join('; ') })),
+    );
 
     /**
      * Dropdown options: the selectable versions, plus the version the exercise currently pins if it is no longer selectable. While the versions are unknown,
      * only the pinned version is shown, without calling it unsupported.
      */
     readonly frameworkVersions = computed<SandboxVersionOption[]>(() => {
+        this.translationChanges();
         const current = this.state().frameworkVersion;
         if (this.versions() === undefined) {
             return current ? [{ version: current, label: current }] : [];
@@ -179,6 +188,10 @@ export class SandboxConfigurationCardComponent {
     readonly hasFailedOperation = signal(false);
     /** True after an activation failed, e.g. because the pinned version does not accept the restored policy, so another version can be activated instead. */
     private readonly failedActivation = signal(false);
+    /** The version picked in the select while the activation confirmation for it is open, so the select shows it until the instructor decides. */
+    private readonly pendingVersion = signal<string | undefined>(undefined);
+    /** The version the select shows: the one awaiting confirmation, otherwise the one the card state pins. */
+    readonly selectedVersion = computed(() => this.pendingVersion() ?? this.state().frameworkVersion);
 
     readonly isActive = computed(() => this.status() === SandboxCardStatus.CONFIGURED);
     /** Loading or a change in flight: the spinner shows and the controls are locked, so nothing acts on a state that is not loaded or settled yet. */
@@ -247,6 +260,8 @@ export class SandboxConfigurationCardComponent {
     readonly versionsUncheckedForPolicyProblem = computed(() => this.isMisconfigured() && this.problemMessages().length > 0 && !(this.state().versionCompatibilities ?? []).length);
     /** The test classes an active policy file does not list; Ares treats them like student code. */
     readonly missingTestClasses = computed(() => (this.state().policyFiles ?? []).flatMap((file) => file.missingTestClasses ?? []));
+    /** The missing test classes as the list the message names. */
+    readonly missingTestClassesText = computed(() => this.missingTestClasses().join(', '));
     /** The policy files whose list of test classes could not be located, so they were not checked. */
     readonly uncheckedPolicyFiles = computed(() =>
         (this.state().policyFiles ?? []).filter((file) => file.problem === 'TEST_CLASS_LIST_NOT_FOUND').map((file) => file.policyPath ?? ''),
@@ -270,6 +285,11 @@ export class SandboxConfigurationCardComponent {
     private operationCount = 0;
     /** Whether the card was visible when {@link visible} last changed, so it reloads only when it is shown again. */
     private wasVisible = true;
+    /**
+     * Whether the failed change was committed and only its processing failed, e.g. because the builds could not start. Reading the repository then shows
+     * the change but does not start the builds, so a load keeps the failure and its Retry.
+     */
+    private failedAfterCommit = false;
 
     constructor() {
         // The route can reuse this card for another exercise. Drop everything that belongs to the previous one, including a failed change that Retry
@@ -318,6 +338,7 @@ export class SandboxConfigurationCardComponent {
         this.pendingOperation = undefined;
         this.hasFailedOperation.set(false);
         this.failedActivation.set(false);
+        this.failedAfterCommit = false;
         this.state.set({ status: SandboxCardStatus.CONFIGURED });
         this.lastSettledActive.set(true);
         this.loadVersions(exerciseId);
@@ -343,6 +364,7 @@ export class SandboxConfigurationCardComponent {
         if (this.activationPending()) {
             this.confirmationService.close(ACTIVATE_CONFIRMATION_KEY);
             this.activationPending.set(false);
+            this.pendingVersion.set(undefined);
         }
         if (this.deactivationPending()) {
             this.confirmationService.close(DEACTIVATE_CONFIRMATION_KEY);
@@ -400,11 +422,18 @@ export class SandboxConfigurationCardComponent {
                 if (this.isOperationRunning() || this.operationCount !== operationsBefore) {
                     return;
                 }
-                // A failed change kept only for Retry does not: this load read the repository after the change failed, e.g. after a fix through Git,
-                // so the repository as it is now replaces the failure.
+                // A change that was committed but whose builds did not start keeps its failure and Retry: this load shows the repository, but reading it
+                // does not start the builds.
+                if (this.hasFailedOperation() && this.failedAfterCommit) {
+                    this.reconcileAfterFailure(configuration);
+                    return;
+                }
+                // Any other failed change kept only for Retry does not: this load read the repository after the change failed, e.g. after a fix
+                // through Git, so the repository as it is now replaces the failure.
                 this.pendingOperation = undefined;
                 this.hasFailedOperation.set(false);
                 this.failedActivation.set(false);
+                this.failedAfterCommit = false;
                 this.settle(configuration);
             },
             error: () => {
@@ -412,6 +441,11 @@ export class SandboxConfigurationCardComponent {
                     return;
                 }
                 this.loading.set(false);
+                // A change that is still running, or that started or completed while the configuration was loading, owns the card; its result stays
+                // shown instead of the load error.
+                if (this.isOperationRunning() || this.operationCount !== operationsBefore) {
+                    return;
+                }
                 this.loadFailed.set(true);
             },
         });
@@ -457,11 +491,14 @@ export class SandboxConfigurationCardComponent {
         if (exerciseId === undefined || !this.selectableVersions().includes(newVersion) || this.isIncompatibleVersion(newVersion)) {
             return;
         }
-        if (this.isMisconfigured() || (this.status() === SandboxCardStatus.ERROR && this.failedActivation())) {
+        if (this.isMisconfigured()) {
             // Repairing activates with the chosen version, which checks the policy against that version: a policy that only the pinned version refuses
-            // becomes usable, and Repair may be disabled exactly then, so a version picked here must not stay a local, unsaved choice. The same holds after a
-            // failed activation: the server pins the chosen version only if the activation succeeds.
+            // becomes usable, and Repair may be disabled exactly then, so a version picked here must not stay a local, unsaved choice.
             this.runActivation(exerciseId, newVersion);
+        } else if (this.status() === SandboxCardStatus.ERROR && this.failedActivation()) {
+            // The failed activation left the repository unchanged, so the sandbox is still off: activating with the chosen version turns it on, which the
+            // instructor confirms like the switch. The server pins the chosen version only if the activation succeeds.
+            this.confirmActivation(newVersion);
         } else if (this.isActive()) {
             this.runOperation({ status: SandboxCardStatus.GENERATING, frameworkVersion: newVersion }, () =>
                 this.sandboxApi.updateFrameworkVersion(exerciseId, { frameworkVersion: newVersion }),
@@ -495,15 +532,19 @@ export class SandboxConfigurationCardComponent {
     }
 
     /**
-     * Activating commits to the tests repository and runs the builds again, so the instructor confirms it; cancelling leaves everything as it was. The
-     * version is taken when the instructor confirms, by the same rules as Repair.
+     * Activating commits to the tests repository and runs the builds again, so the instructor confirms it; cancelling leaves everything as it was. Without a
+     * chosen version, the version is taken when the instructor confirms, by the same rules as Repair.
+     *
+     * @param version the version picked in the select after a failed activation; the select shows it until the instructor decides
      */
-    private confirmActivation(): void {
-        if (this.programmingExercise().id === undefined || !this.activationVersion()) {
+    private confirmActivation(version?: string): void {
+        const exerciseId = this.programmingExercise().id;
+        if (exerciseId === undefined || !(version ?? this.activationVersion())) {
             return;
         }
         const visit = this.visit;
         this.activationPending.set(true);
+        this.pendingVersion.set(version);
         this.confirmationService.confirm({
             key: ACTIVATE_CONFIRMATION_KEY,
             header: this.translateService.instant('artemisApp.sandbox.activateConfirmation.header'),
@@ -514,13 +555,21 @@ export class SandboxConfigurationCardComponent {
             acceptSeverity: 'success',
             accept: () => {
                 this.activationPending.set(false);
+                this.pendingVersion.set(undefined);
                 // The card may have been reused for another exercise while the confirmation was open; never activate the new one unasked.
                 if (visit !== this.visit) {
                     return;
                 }
-                this.activate();
+                if (version) {
+                    this.runActivation(exerciseId, version);
+                } else {
+                    this.activate();
+                }
             },
-            reject: () => this.activationPending.set(false),
+            reject: () => {
+                this.activationPending.set(false);
+                this.pendingVersion.set(undefined);
+            },
         });
     }
 
@@ -568,6 +617,7 @@ export class SandboxConfigurationCardComponent {
         this.pendingOperation = { visit, transientPatch, run, activation };
         this.hasFailedOperation.set(false);
         this.failedActivation.set(false);
+        this.failedAfterCommit = false;
         this.patchState(cloneWith(transientPatch, { errorDetail: undefined }));
         run().subscribe({
             next: (configuration) => {
@@ -589,9 +639,10 @@ export class SandboxConfigurationCardComponent {
                 const errorDetail = this.errorDetailOf(error);
                 this.hasFailedOperation.set(true);
                 this.failedActivation.set(activation);
+                this.failedAfterCommit = this.isProcessingFailure(error);
                 this.patchState({ status: statusOnFailure, errorDetail, frameworkVersion: versionBefore });
                 if (exerciseId !== undefined) {
-                    this.showPinnedVersionAfterFailure(exerciseId, operation);
+                    this.showRepositoryAfterFailure(exerciseId, operation);
                 }
             },
         });
@@ -608,20 +659,45 @@ export class SandboxConfigurationCardComponent {
     }
 
     /**
-     * Shows the version the repository pins after a failed change, keeping the failure and Retry, unless another change started meanwhile or a newer load
-     * already replaced the failure with the repository as it is.
+     * Shows the repository as it is after a failed change, keeping the failure and Retry, unless another change started meanwhile or a newer load already
+     * replaced the failure with the repository as it is.
      */
-    private showPinnedVersionAfterFailure(exerciseId: number, operation: number): void {
+    private showRepositoryAfterFailure(exerciseId: number, operation: number): void {
         const visit = this.visit;
         this.sandboxApi.getConfiguration(exerciseId).subscribe({
             next: (configuration) => {
                 if (visit === this.visit && operation === this.operationCount && this.hasFailedOperation() && !TRANSIENT_SANDBOX_STATUSES.has(this.status())) {
-                    this.patchState({ frameworkVersion: configuration.frameworkVersion });
+                    this.reconcileAfterFailure(configuration);
                 }
             },
-            // The version from before the change stays shown.
+            // The state from before the change stays shown.
             error: () => undefined,
         });
+    }
+
+    /**
+     * A change can fail before or after its commit, e.g. when the builds cannot start, so the card shows what a read of the repository found, but keeps the
+     * failure and its Retry. The switch and the version follow the repository: a failure before the commit leaves them as they were, a committed
+     * activation or deactivation moves them. A policy file that is broken now shows as MISCONFIGURED, where it can be repaired; Retry stays offered there.
+     */
+    private reconcileAfterFailure(configuration: SandboxConfiguration): void {
+        const repository = toCardState(configuration);
+        const errorDetail = this.state().errorDetail;
+        this.lastSettledActive.set(repository.status === SandboxCardStatus.CONFIGURED);
+        if (repository.status === SandboxCardStatus.CONFIGURED || repository.status === SandboxCardStatus.INACTIVE) {
+            if (repository.status === SandboxCardStatus.CONFIGURED) {
+                // The activation was committed, so another version is no longer an alternative activation; a version change pins it.
+                this.failedActivation.set(false);
+            }
+            this.state.set(cloneWith(repository, { status: SandboxCardStatus.ERROR, errorDetail }));
+        } else {
+            this.state.set(cloneWith(repository, { errorDetail }));
+        }
+    }
+
+    /** Whether the server committed the change and only its processing failed, e.g. because the builds could not start. */
+    private isProcessingFailure(error: unknown): boolean {
+        return error instanceof HttpErrorResponse && error.error?.message === 'error.sandboxProcessingFailed';
     }
 
     /** The message shown for a failed change: the server's translated error if it sent one, otherwise the most specific text the error carries. */

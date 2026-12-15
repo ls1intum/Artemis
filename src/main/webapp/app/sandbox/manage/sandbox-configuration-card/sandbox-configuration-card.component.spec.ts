@@ -114,6 +114,11 @@ describe('SandboxConfigurationCardComponent', () => {
         };
     }
 
+    /** The error of a change that the server committed, but whose builds it could not start. */
+    function processingFailed(): HttpErrorResponse {
+        return new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } });
+    }
+
     /** Activates and confirms the dialog. */
     function activateConfirmed(): void {
         const request = captureConfirmation();
@@ -214,6 +219,20 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.frameworkVersions()[0].label).toBe('3.4.1 artemisApp.sandbox.latestSuffix');
         expect(comp.frameworkVersions()[1].label).toBe('3.3.0');
         expect(comp.frameworkVersions()[3].label).toBe('2.0.0 artemisApp.sandbox.noLongerSupportedSuffix');
+    });
+
+    it('translates the suffixes of the version labels again when the language changes', () => {
+        initEdit(configuredConfig());
+        const translateService = TestBed.inject(TranslateService) as unknown as MockTranslateService;
+        const instant = vi.spyOn(translateService, 'instant').mockReturnValue('(neueste)');
+        translateService.use('de');
+
+        expect(comp.frameworkVersions()[0].label).toBe(`${comp.latestVersion()} (neueste)`);
+
+        instant.mockReturnValue('(latest)');
+        translateService.use('en');
+
+        expect(comp.frameworkVersions()[0].label).toBe(`${comp.latestVersion()} (latest)`);
     });
 
     describe('versions that do not accept the policy (B10)', () => {
@@ -604,6 +623,29 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.isToggleOn()).toBe(true);
     });
 
+    it('moves the switch off when a deactivation was committed and only its builds did not start, and keeps Retry', () => {
+        initEdit(configuredConfig());
+        api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
+        api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+        deactivateConfirmed();
+
+        expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+        expect(comp.isToggleOn()).toBe(false);
+        expect(comp.hasFailedOperation()).toBe(true);
+    });
+
+    it('moves the switch on when an activation was committed and only its builds did not start, and no longer offers another version to activate', () => {
+        initEdit(inactiveConfig());
+        api.activate.mockReturnValueOnce(throwError(() => processingFailed()));
+        api.getConfiguration.mockReturnValue(of(configuredConfig()));
+        activateConfirmed();
+
+        expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+        expect(comp.isToggleOn()).toBe(true);
+        expect(comp.isVersionSelectDisabled()).toBe(true);
+        expect(comp.hasFailedOperation()).toBe(true);
+    });
+
     it('surfaces a load error instead of a misleading INACTIVE, and recovers on retry', () => {
         api.getConfiguration.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
         fixture.componentRef.setInput('programmingExercise', javaExercise(42));
@@ -677,6 +719,41 @@ describe('SandboxConfigurationCardComponent', () => {
             activate$.next(configuredConfig());
             activate$.complete();
             expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+        });
+
+        it('keeps the failure and Retry of a committed change whose builds did not start, and shows the switch as the repository has it', () => {
+            initEdit(configuredConfig());
+            api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
+            api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+            deactivateConfirmed();
+
+            hideAndShow();
+
+            expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+            expect(comp.hasFailedOperation()).toBe(true);
+            expect(comp.isToggleOn()).toBe(false);
+
+            api.deactivate.mockReturnValue(of(inactiveConfig()));
+            comp.onRetry();
+
+            expect(api.deactivate).toHaveBeenCalledTimes(2);
+            expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
+            expect(comp.hasFailedOperation()).toBe(false);
+        });
+
+        it('ignores a load error once a change started while it loaded, and shows the result of the change', () => {
+            initEdit(configuredConfig());
+            const load$ = new Subject<SandboxConfiguration>();
+            api.getConfiguration.mockReturnValue(load$.asObservable());
+            hideAndShow();
+            api.deactivate.mockReturnValue(of(inactiveConfig()));
+            deactivateConfirmed();
+
+            load$.error(new Error('LOAD_FAILED'));
+
+            expect(comp.loading()).toBe(false);
+            expect(comp.loadFailed()).toBe(false);
+            expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
         });
 
         it('shows the repository as it is after a failed change was fixed through Git', () => {
@@ -1051,13 +1128,37 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.status()).toBe(SandboxCardStatus.ERROR);
             expect(comp.isVersionSelectDisabled()).toBe(false);
 
+            // The sandbox is still off, so picking a version activates it only after the same confirmation as the switch.
+            const request = captureConfirmation();
             comp.onFrameworkVersionChanged('3.3.0');
+
+            expect(api.activate).toHaveBeenCalledOnce();
+            expect(comp.isToggleOn()).toBe(true);
+            expect(comp.selectedVersion()).toBe('3.3.0');
+
+            request().accept();
 
             expect(api.activate).toHaveBeenLastCalledWith(42, { frameworkVersion: '3.3.0' });
             expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
             expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
             expect(comp.state().frameworkVersion).toBe('3.3.0');
             expect(comp.isVersionSelectDisabled()).toBe(false);
+        });
+
+        it('keeps the sandbox off and the version when the activation with another version is cancelled after a failed activation', () => {
+            initEdit(inactiveConfig());
+            api.activate.mockReturnValueOnce(throwError(() => new Error('ACTIVATION_FAILED')));
+            activateConfirmed();
+            const versionBefore = comp.selectedVersion();
+            const request = captureConfirmation();
+
+            comp.onFrameworkVersionChanged('3.3.0');
+            request().reject?.();
+
+            expect(api.activate).toHaveBeenCalledOnce();
+            expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+            expect(comp.isToggleOn()).toBe(false);
+            expect(comp.selectedVersion()).toBe(versionBefore);
         });
 
         it('repairs with a version that accepts the policy files when the pinned and the template version refuse them', () => {
@@ -1524,7 +1625,8 @@ describe('SandboxConfigurationCardComponent rendering', () => {
 
         expect(query(element, 'sandbox-loading')).not.toBeNull();
         expect(query(element, 'sandbox-card')?.classList).toContain('sf-card--loading');
-        expect(query(element, 'sandbox-status-text')?.textContent).not.toContain('configuredEdit');
+        // The card starts as CONFIGURED until the load settles, so the configured text must not show before it does.
+        expect(query(element, 'sandbox-status-text')?.textContent).not.toContain('artemisApp.sandbox.desc.configured');
         expect(query(element, 'sandbox-sync-line')?.textContent).toContain('sync.loading');
 
         load$.next(inactiveConfig());
