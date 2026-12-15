@@ -12,6 +12,7 @@ import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import io.weaviate.client6.v1.api.WeaviateClient;
 
 /**
@@ -40,7 +41,7 @@ class WeaviateHealthIndicatorTest {
         Health health = healthIndicator.health();
 
         assertThat(health.getStatus()).isEqualTo(Status.UP);
-        assertThat(health.getDetails()).containsEntry("Address", EXPECTED_ADDRESS);
+        assertThat(health.getDetails()).containsEntry(HealthDetails.URL, EXPECTED_ADDRESS).containsEntry(HealthDetails.PRODUCT, "Weaviate");
     }
 
     @Test
@@ -50,7 +51,7 @@ class WeaviateHealthIndicatorTest {
         Health health = healthIndicator.health();
 
         assertThat(health.getStatus()).isEqualTo(ConnectorHealth.DEGRADED);
-        assertThat(health.getDetails()).containsEntry("Address", EXPECTED_ADDRESS);
+        assertThat(health.getDetails()).containsEntry(HealthDetails.URL, EXPECTED_ADDRESS).containsEntry(HealthDetails.PRODUCT, "Weaviate");
         assertThat(health.getDetails()).containsEntry("ready", false);
     }
 
@@ -61,7 +62,7 @@ class WeaviateHealthIndicatorTest {
         Health health = healthIndicator.health();
 
         assertThat(health.getStatus()).isEqualTo(ConnectorHealth.DEGRADED);
-        assertThat(health.getDetails()).containsEntry("Address", EXPECTED_ADDRESS);
+        assertThat(health.getDetails()).containsEntry(HealthDetails.URL, EXPECTED_ADDRESS).containsEntry(HealthDetails.PRODUCT, "Weaviate");
         assertThat(health.getDetails()).containsKey("error");
     }
 }
