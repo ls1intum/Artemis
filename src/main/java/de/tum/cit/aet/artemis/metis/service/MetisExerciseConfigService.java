@@ -171,7 +171,7 @@ public class MetisExerciseConfigService {
             if (!tutorialGroupIds.add(window.tutorialGroupId())) {
                 throw new BadRequestAlertException("Each tutorial group can have only one window.", ENTITY_NAME, "metis.duplicateTutorialGroup");
             }
-            if (!window.windowEnd().isAfter(window.windowStart())) {
+            if (!endsAfterItsStart(window.windowStart(), window.windowEnd())) {
                 throw windowOrderViolated();
             }
         }
@@ -222,7 +222,7 @@ public class MetisExerciseConfigService {
         if (config.followUpThreshold() < 1 || config.followUpThreshold() >= likertScalePoints) {
             throw new BadRequestAlertException("The follow-up threshold must be below the highest rating.", ENTITY_NAME, "metis.followUpThreshold");
         }
-        if (config.windowStart() != null && config.windowEnd() != null && !config.windowEnd().isAfter(config.windowStart())) {
+        if (config.windowStart() != null && config.windowEnd() != null && !endsAfterItsStart(config.windowStart(), config.windowEnd())) {
             throw windowOrderViolated();
         }
         if (Boolean.TRUE.equals(config.enabled()) && !canHaveChecks(exerciseId)) {
@@ -306,6 +306,14 @@ public class MetisExerciseConfigService {
             return first == null && second == null;
         }
         return first.toInstant().truncatedTo(ChronoUnit.MILLIS).equals(second.toInstant().truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    /**
+     * Whether a window ends after it starts once it is stored. The columns hold milliseconds, so a window shorter than one can end up empty there, and the
+     * database refuses an empty window.
+     */
+    private static boolean endsAfterItsStart(ZonedDateTime start, ZonedDateTime end) {
+        return !end.isBefore(start.plus(1, ChronoUnit.MILLIS));
     }
 
     private static BadRequestAlertException windowOrderViolated() {

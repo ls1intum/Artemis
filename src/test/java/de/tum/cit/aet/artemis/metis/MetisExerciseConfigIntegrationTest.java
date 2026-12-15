@@ -348,6 +348,7 @@ class MetisExerciseConfigIntegrationTest extends AbstractProgrammingIntegrationI
             cases.add(Arguments.of("no review flag", "reviewRequired", null, VALIDATION));
             cases.add(Arguments.of("a window that ends when it starts", "windowEnd", WINDOW_START, "metis.windowOrder"));
             cases.add(Arguments.of("a window that ends before it starts", "windowEnd", WINDOW_START.minusMinutes(1), "metis.windowOrder"));
+            cases.add(Arguments.of("a window shorter than the database can store", "windowEnd", WINDOW_START.plusNanos(400_000), "metis.windowOrder"));
             cases.add(Arguments.of("a hint over 2000 characters", "instructorHint", "x".repeat(2001), VALIDATION));
             return cases.stream();
         }
@@ -784,6 +785,9 @@ class MetisExerciseConfigIntegrationTest extends AbstractProgrammingIntegrationI
 
             request.putAndExpectError(groupWindowsPath(exerciseId), List.of(window(monday, WINDOW_END, WINDOW_START)), HttpStatus.BAD_REQUEST, "metis.windowOrder");
             request.putAndExpectError(groupWindowsPath(exerciseId), List.of(window(monday, WINDOW_START, WINDOW_START)), HttpStatus.BAD_REQUEST, "metis.windowOrder");
+            // The columns hold milliseconds, so the end of this window would be stored as its start
+            var shorterThanAMillisecond = window(monday, WINDOW_START, WINDOW_START.plusNanos(400_000));
+            request.putAndExpectError(groupWindowsPath(exerciseId), List.of(shorterThanAMillisecond), HttpStatus.BAD_REQUEST, "metis.windowOrder");
 
             assertThat(groupWindowRepository.findAllByExerciseId(exerciseId)).isEmpty();
         }
