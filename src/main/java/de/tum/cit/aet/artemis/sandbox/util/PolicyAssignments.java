@@ -184,6 +184,12 @@ public final class PolicyAssignments {
                 else if (!testClassNames.contains(name)) {
                     classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, List.of(), false, false, List.of(), List.of(), List.of()));
                 }
+                else {
+                    // A test class whose annotations the Security Framework cannot assign, e.g. one without a @Policy yet, is listed with its tests all the same,
+                    // as a class that cannot be assigned.
+                    List<String> testCases = AresTestCases.testCases(javaSources.get(summary.path()), type.simpleName());
+                    classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, testCases, false, false, List.of(), List.of(), List.of()));
+                }
             }
         }
         return new SandboxTestStructureDTO(List.copyOf(classes.values()));
@@ -312,7 +318,9 @@ public final class PolicyAssignments {
      * @return the analysis of each source
      */
     private static List<AresTestSources.Summary> summaries(Map<String, String> javaSources) {
-        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue())).toList();
+        // The same analysis as the evaluation of the configuration, so that a Policy type of the own package declared in another file is no Ares annotation here
+        // either.
+        return TestRepositoryFiles.summaries(javaSources);
     }
 
     /**
@@ -337,6 +345,7 @@ public final class PolicyAssignments {
      */
     static int assignTestCases(Path repositoryRoot, Collection<TestClass> testClasses) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
+        Set<String> shadowingTypes = TestRepositoryFiles.shadowingTypes(TestRepositoryCheckout.javaSources(root));
         int changedFiles = 0;
         for (TestClass testClass : testClasses) {
             Path javaFile = root.resolve(testClass.sourcePath()).normalize();
@@ -344,8 +353,8 @@ public final class PolicyAssignments {
                 continue;
             }
             String content = TestRepositoryCheckout.readFile(javaFile);
-            if (TestRepositoryCheckout.writeIfChanged(javaFile, content,
-                    AresPolicyAnnotations.assign(testClass.sourcePath(), content, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods()))) {
+            if (TestRepositoryCheckout.writeIfChanged(javaFile, content, AresPolicyAnnotations.assign(testClass.sourcePath(), content, testClass.classPolicyPath(),
+                    testClass.methodPolicyPaths(), testClass.keptMethods(), shadowingTypes))) {
                 changedFiles++;
             }
         }

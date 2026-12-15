@@ -382,6 +382,7 @@
                         "commandRequired": "Enter a command.",
                         "commandCharacters": "A command and its arguments cannot contain a line break or a NUL character.",
                         "argumentsQuote": "Close the double quote of the arguments.",
+                        "argumentBlank": "An argument must not be empty. Remove the empty quotes.",
                         "listQuote": "Close the double quote of the entry.",
                         "className": "Enter a fully qualified class name, e.g. java.lang.Thread.",
                         "threadCount": "Enter a whole number of at least 0.",
@@ -390,7 +391,7 @@
                     }
                 },
                 "tests": {
-                    "assigned": "Assigned test cases ({{ count }})",
+                    "assigned": "Assigned test classes ({{ count }})",
                     "assignedHelp": "These test cases run under this policy. If you assign a whole class, test cases added to it later are included too.",
                     "assignedTo": "Test cases assigned to {{ policy }}",
                     "addTestCases": "Add Test Cases",
@@ -429,6 +430,7 @@
                         "wholeClassWarning": "The test cases of this class no longer run under this policy.",
                         "wholeClassWarningUndeclared": "The test cases of this class no longer run under this policy. {{ testClass }} is then no longer declared as a test class.",
                         "classBoundWarning": "The test cases {{ testCases }} of {{ testClass }} use the policy of their class annotation together, so they are removed together and no longer run under this policy.",
+                        "classBoundWarningUndeclared": "The test cases {{ testCases }} of {{ testClass }} use the policy of their class annotation together, so they are removed together and no longer run under this policy. {{ testClass }} is then no longer declared as a test class.",
                         "classWarning": "Ares2 treats code in {{ testClass }} as student code again. Test cases that use it can fail with a security violation.",
                         "confirm": "Remove"
                     },
@@ -455,6 +457,7 @@
                     "collapse": "Collapse",
                     "selectedOf": "{{ selected }} of {{ total }} selected",
                     "allCaptured": "all captured by other policies",
+                    "noneSelectable": "no test cases can be selected",
                     "coveredBy": "Covered by {{ policy }}",
                     "lockedBy": "Assigned to {{ policy }}. Release it there first.",
                     "switchedOff": "The sandbox is deactivated for this class, so its test cases cannot use a policy.",
@@ -756,7 +759,9 @@
                         "other": "{{ count }} policy files change"
                     }
                 }
-            }
+            },
+            "policyDraftKept": "The sandbox is no longer configured, so the policies can no longer be saved. Your unsaved changes are kept until you discard them.",
+            "discardPolicyDraft": "Discard changes"
         }
     }
 }

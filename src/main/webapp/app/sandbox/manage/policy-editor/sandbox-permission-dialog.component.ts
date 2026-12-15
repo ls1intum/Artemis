@@ -189,6 +189,10 @@ export class SandboxPermissionDialogComponent {
         if (!splitArguments(this.argumentsText())) {
             return 'argumentsQuote';
         }
+        // Like the server, which refuses a blank argument such as "" or " "; no arguments at all are fine.
+        if (commands.some((command) => (command.arguments ?? []).some((argument) => !argument.trim()))) {
+            return 'argumentBlank';
+        }
         return commands.some((command) => [command.command, ...(command.arguments ?? [])].some((part) => UNSUPPORTED_CHARACTERS.test(part))) ? 'commandCharacters' : undefined;
     }
 
@@ -239,7 +243,7 @@ export class SandboxPermissionDialogComponent {
         if (problem.endsWith('threadCount')) {
             return 'maxThreads';
         }
-        if (problem.endsWith('argumentsQuote') || (problem.endsWith('commandCharacters') && !UNSUPPORTED_CHARACTERS.test(this.command()))) {
+        if (problem.endsWith('argumentsQuote') || problem.endsWith('argumentBlank') || (problem.endsWith('commandCharacters') && !UNSUPPORTED_CHARACTERS.test(this.command()))) {
             return 'arguments';
         }
         return 'first';

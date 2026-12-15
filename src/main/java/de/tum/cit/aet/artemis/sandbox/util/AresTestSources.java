@@ -302,6 +302,16 @@ final class AresTestSources {
     }
 
     /**
+     * @param source          the content of a Java file
+     * @param repositoryTypes the qualified names of the top-level types of the repository that are named like an Ares or JUnit annotation, see
+     *                            {@link #shadowingTopLevelTypes(String)}
+     * @return whether the package of the file declares a top-level type named {@code Policy}, which shadows the Ares annotation a wildcard import provides
+     */
+    static boolean packageDeclaresPolicy(String source, Set<String> repositoryTypes) {
+        return repositoryTypes.contains(qualify(packageName(AresPolicyAnnotations.mask(source)), POLICY));
+    }
+
+    /**
      * @param source the content of a Java file
      * @return the qualified names of the top-level types of the file that have the simple name of an Ares or JUnit annotation this class reads, e.g.
      *         {@code de.example.Policy}; without an import of the annotation such a type shadows it in its whole package, not only in its own file

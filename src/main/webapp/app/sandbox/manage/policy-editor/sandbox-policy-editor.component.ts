@@ -100,7 +100,7 @@ type Banner =
     /** Changed policies whose files someone deleted, renamed or broke meanwhile; their changes are kept as new policies. */
     | { kind: 'orphaned'; files: string }
     /** The change is pushed, but the builds it should start did not; Retry resumes them. */
-    | { kind: 'processingFailed' }
+    | { kind: 'processingFailed'; retryError?: string }
     /** A save that kept the unsaved changes, i.e. a switch of library scanning, is pushed, but reading the saved policies failed. */
     | { kind: 'readFailed' }
     | { kind: 'info'; text: string };
@@ -181,6 +181,8 @@ export class SandboxPolicyEditorComponent {
 
     /** Emits the configuration of the sandbox after a save, which the card shows. */
     readonly configurationChange = output<SandboxConfiguration>();
+    /** A save changed the tests repository, but its answer did not tell the configuration, so the card reads it again. */
+    readonly configurationStale = output<void>();
     /** Emits whether a save waits for its answer; the card must not change the tests repository meanwhile. */
     readonly savingChange = output<boolean>();
 
@@ -250,13 +252,31 @@ export class SandboxPolicyEditorComponent {
     readonly retryDisabled = computed(() => (this.unprocessed() ? this.isSaving() || this.locked() || this.loading() || !this.canSave() : this.editingDisabled()));
     readonly shortBaseCommit = computed(() => this.loaded()?.baseCommitHash?.substring(0, 7));
 
-    /** The route to the tests repository, where a read-only policy can be fixed. */
+    /** The route to the tests repository, where a read-only policy can be fixed; an exam exercise has its course through its exam. */
     readonly repositoryLink = computed<(string | number)[] | undefined>(() => {
         const exercise = this.programmingExercise();
+        if (exercise.id === undefined) {
+            return undefined;
+        }
+        const exerciseGroup = exercise.exerciseGroup;
+        const exam = exerciseGroup?.exam;
+        const examCourseId = exam?.course?.id;
+        if (exam?.id !== undefined && exerciseGroup?.id !== undefined && examCourseId !== undefined) {
+            return [
+                '/course-management',
+                examCourseId,
+                'exams',
+                exam.id,
+                'exercise-groups',
+                exerciseGroup.id,
+                'programming-exercises',
+                exercise.id,
+                'repository',
+                RepositoryType.TESTS,
+            ];
+        }
         const courseId = exercise.course?.id;
-        return courseId !== undefined && exercise.id !== undefined
-            ? ['/course-management', courseId, 'programming-exercises', exercise.id, 'repository', RepositoryType.TESTS]
-            : undefined;
+        return courseId !== undefined ? ['/course-management', courseId, 'programming-exercises', exercise.id, 'repository', RepositoryType.TESTS] : undefined;
     });
 
     /** The path each policy is saved to, by its id; a new policy goes next to the committed ones, also if they are all deleted. */
@@ -972,6 +992,9 @@ export class SandboxPolicyEditorComponent {
                         this.banner.set({ kind: 'processingFailed' });
                         this.recovering.set(true);
                         this.readPushed(request);
+                    } else if (this.unprocessed()) {
+                        // A retry of a save whose processing failed: the change stays committed, so the banner keeps saying so and shows why the retry failed.
+                        this.banner.set({ kind: 'processingFailed', retryError: this.errorMessage(error) });
                     } else {
                         this.failedRequest = request;
                         this.showFailure(exerciseId, error);
@@ -982,6 +1005,10 @@ export class SandboxPolicyEditorComponent {
 
     /** Ends the reading of pushed policies once they are read, and says so if reading them had failed before. */
     private endRecovery(): void {
+        if (this.recovering()) {
+            // The save changed the configuration, too, e.g. the test classes a policy lists, but its answer did not bring it, so the card reads it again.
+            this.configurationStale.emit();
+        }
         this.recovering.set(false);
         if (this.banner()?.kind === 'readFailed') {
             this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedRead`) });
@@ -1087,10 +1114,11 @@ export class SandboxPolicyEditorComponent {
         if (on === undefined) {
             return;
         }
-        // Only the policies whose language configuration changes are saved, e.g. not those that already scan when scanning starts with every policy.
+        // Only the policies whose scanning changes are saved: one that already scans, or already does not, keeps its language configuration, e.g. an
+        // ARCHUNIT_AND_INSTRUMENTATION policy when scanning starts with every policy, or a WALA_AND_ASPECTJ one when it stops.
         const policies: SandboxPolicyChangeEntry[] = this.committedPolicies().flatMap((policy) => {
             const current = policy.base?.languageConfiguration ?? '';
-            const switched = current.replace(ANALYSIS_AND_WEAVING, on ? SCANNING : NOT_SCANNING);
+            const switched = current.endsWith(INSTRUMENTATION) === on ? current : current.replace(ANALYSIS_AND_WEAVING, on ? SCANNING : NOT_SCANNING);
             return policy.base && policy.file && switched !== current
                 ? [{ previousPolicyPath: policy.file.policyPath, document: cloneWith(policy.base, { languageConfiguration: switched }), assignedTests: [...policy.baseTests] }]
                 : [];
