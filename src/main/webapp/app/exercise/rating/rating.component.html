@@ -5,7 +5,7 @@
         uncheckedColor="var(--rating-star-muted)"
         [value]="rating() || 0"
         [size]="starSize()"
-        [readOnly]="false"
+        [readOnly]="disableRating() || loadingRating()"
         [totalStars]="5"
         (rate)="onRate($event)"
     />

@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RatingApi } from 'app/openapi/api/rating-api';
 import { StarRatingComponent } from 'app/assessment/manage/rating/star-rating/star-rating.component';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
@@ -23,6 +23,7 @@ export class RatingComponent {
     protected readonly loadingRating = signal(false);
     private previousResultId?: number;
     private ratingRequest?: Subscription;
+    private readonly stars = viewChild(StarRatingComponent);
 
     readonly result = input<Result>();
     participation = input.required<StudentParticipation>();
@@ -76,7 +77,14 @@ export class RatingComponent {
                 onLoaded?.();
             },
             // The rating stays unknown, so the next click on a star loads it again
-            error: () => this.loadingRating.set(false),
+            error: () => {
+                this.loadingRating.set(false);
+                // The stars show a choice as soon as it is clicked, but this one has not been saved
+                const stars = this.stars();
+                if (stars) {
+                    stars.currentRating = 0;
+                }
+            },
         });
     }
 
