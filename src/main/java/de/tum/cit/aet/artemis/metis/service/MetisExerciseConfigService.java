@@ -102,6 +102,8 @@ public class MetisExerciseConfigService {
      * The row changes in place under its lock, which every start of a check shares, and the statement that changes it refuses a new rating scale once a student
      * has started the check, so that no start can slip in between the guard and the write. A missing row, which a failed creation or a rolling deployment leaves,
      * is added with the defaults first. A missing due date is accepted, because the settings form saves on every change; generation simply waits for one.
+     * <p>
+     * The hint is stored without control characters other than line breaks and tabs, as PostgreSQL cannot store U+0000, which an editor can paste.
      *
      * @param exerciseId the exercise, which the path of the request names; the caller has checked that the body names the same one
      * @param config     the requested configuration, whose single fields bean validation has already checked
@@ -114,7 +116,9 @@ public class MetisExerciseConfigService {
     public MetisExerciseConfigDTO updateConfig(long exerciseId, MetisExerciseConfigDTO config) {
         validateConfig(exerciseId, config);
         MetisExerciseConfig before = storedOrRepairedConfig(exerciseId);
-        int updated = configRepository.updateSettingsAfterTheStarts(exerciseId, config);
+        String hint = config.instructorHint();
+        MetisExerciseConfigDTO storable = hint != null ? config.withInstructorHint(MetisPromptTemplateService.withoutControlCharacters(hint)) : config;
+        int updated = configRepository.updateSettingsAfterTheStarts(exerciseId, storable);
         if (updated == 0) {
             if (!configRepository.existsById(exerciseId)) {
                 // The row was read a moment ago, and it only ever goes together with its exercise.

@@ -153,9 +153,6 @@ public class MetisQuestionGenerationService {
     /** Line breaks, which a value that is shown on one line of a prompt (the title of the exercise) must not contain. */
     private static final Pattern LINE_BREAKS = Pattern.compile("\\R");
 
-    /** Control characters other than line feed, carriage return and tab, which a stored question text must not contain. */
-    private static final Pattern CONTROL_CHARACTERS = Pattern.compile("[\\p{Cc}&&[^\\n\\r\\t]]");
-
     private final MetisProperties properties;
 
     private final MetisCheckRepository checkRepository;
@@ -609,7 +606,7 @@ public class MetisQuestionGenerationService {
      * @return the stored text, empty if nothing but whitespace and control characters remains
      */
     static String questionText(String text) {
-        return MetisPromptTemplateService.truncate(CONTROL_CHARACTERS.matcher(text).replaceAll("").strip(), MetisQuestion.MAX_QUESTION_TEXT_LENGTH);
+        return MetisPromptTemplateService.truncate(MetisPromptTemplateService.withoutControlCharacters(text).strip(), MetisQuestion.MAX_QUESTION_TEXT_LENGTH);
     }
 
     /**

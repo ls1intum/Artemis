@@ -430,6 +430,7 @@
             "notCurrentQuestion": "This question is not the one currently open.",
             "questionShown": "The question has already been shown and can no longer be changed.",
             "notMainQuestion": "Follow-up questions cannot be reviewed.",
+            "emptyQuestionText": "The question must not be empty.",
             "notEditable": "The questions of this student can no longer be changed.",
             "questionChanged": "The question was changed in the meantime. Reload and try again.",
             "regenerationLimit": "This question has been regenerated too often.",

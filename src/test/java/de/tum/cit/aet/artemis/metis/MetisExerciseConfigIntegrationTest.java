@@ -283,6 +283,19 @@ class MetisExerciseConfigIntegrationTest extends AbstractProgrammingIntegrationI
             assertThat(configRepository.existsById(textExerciseId)).isFalse();
         }
 
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldStoreTheHintWithoutTheControlCharactersThatADatabaseCannotStore() throws Exception {
+            Map<String, Object> body = validConfigurationBody(exerciseId);
+            // PostgreSQL refuses U+0000 in a text column; line breaks and tabs stay
+            body.put("instructorHint", "Ask about\u0000 the loop.\n\tNot about\u0007 the tests.");
+
+            MetisExerciseConfigDTO saved = request.putWithResponseBody(configPath(exerciseId), body, MetisExerciseConfigDTO.class, HttpStatus.OK);
+
+            assertThat(saved.instructorHint()).isEqualTo("Ask about the loop.\n\tNot about the tests.");
+            assertThat(storedConfig().instructorHint()).isEqualTo(saved.instructorHint());
+        }
+
         @ParameterizedTest(name = "{0}")
         @MethodSource("invalidConfigurations")
         @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")

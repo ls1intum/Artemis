@@ -46,6 +46,17 @@ public record MetisExerciseConfigDTO(@NotNull Long exerciseId, @NotNull Boolean 
     }
 
     /**
+     * The same configuration with another instructor hint.
+     *
+     * @param hint the hint, or null for none
+     * @return a copy that differs in the hint only
+     */
+    public MetisExerciseConfigDTO withInstructorHint(@Nullable String hint) {
+        return new MetisExerciseConfigDTO(exerciseId, enabled, windowStart, windowEnd, mainQuestionCount, maxFollowUpsPerQuestion, minSecondsPerQuestion, maxSecondsPerQuestion,
+                answerLength, complexity, likertScalePoints, followUpThreshold, reviewRequired, hint);
+    }
+
+    /**
      * The settings every configuration row starts with: the field defaults of {@link MetisExerciseConfig}, switched off and without a window. Every programming
      * exercise owns its row from the moment it is stored, so these stand in only where there is no row: for a programming exercise whose creation failed
      * half-way, or that a node of the previous version stored during a rolling deployment, until a request that saves its settings or a tutorial-group window

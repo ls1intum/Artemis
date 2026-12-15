@@ -100,18 +100,23 @@ public class MetisQuestionReviewService {
 
     /**
      * Replaces the text of a main question that its student cannot have seen yet. The approval of the question is kept: an editor who changes a text has read
-     * it.
+     * it. Like a generated text, the new one is stored without control characters other than line breaks and tabs, as PostgreSQL cannot store U+0000.
      *
      * @param exerciseId   the exercise the editor is authorized for
      * @param questionId   the main question
      * @param questionText the new text; leading and trailing white space is dropped
      * @return the question as staff see it after the change
      * @throws EntityNotFoundException  if the question does not belong to a check of the exercise
-     * @throws BadRequestAlertException {@code metis.notMainQuestion} for a follow-up question
+     * @throws BadRequestAlertException {@code metis.emptyQuestionText} for a text of nothing but control characters and white space,
+     *                                      {@code metis.notMainQuestion} for a follow-up question
      * @throws ConflictException        {@code metis.questionShown} once the question has been shown, {@code metis.notEditable} once the student has started the
      *                                      check or while it is neither ready nor in review
      */
     public MetisQuestionDTO updateQuestionText(long exerciseId, long questionId, String questionText) {
+        String text = MetisPromptTemplateService.withoutControlCharacters(questionText).strip();
+        if (text.isEmpty()) {
+            throw new BadRequestAlertException("The question must not be empty.", ENTITY_NAME, "metis.emptyQuestionText");
+        }
         MetisQuestion question = findMainQuestion(exerciseId, questionId);
         if (question.getShownAt() != null) {
             throw questionShown();
@@ -120,7 +125,7 @@ public class MetisQuestionReviewService {
         if (check.getStartedAt() != null || !EDITABLE_STATES.contains(check.getStatus())) {
             throw notEditable();
         }
-        if (questionRepository.updateTextSharingTheCheck(question.getCheckId(), questionId, questionText.strip()) == 0) {
+        if (questionRepository.updateTextSharingTheCheck(question.getCheckId(), questionId, text) == 0) {
             // The student was shown the question or started the check after the reads above, or the check was put back into the queue meanwhile
             boolean shownMeanwhile = questionRepository.findById(questionId).map(MetisQuestion::getShownAt).isPresent();
             throw shownMeanwhile ? questionShown() : notEditable();

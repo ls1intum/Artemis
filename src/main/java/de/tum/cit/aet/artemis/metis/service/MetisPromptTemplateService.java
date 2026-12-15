@@ -82,10 +82,10 @@ public class MetisPromptTemplateService {
     }
 
     /**
-     * Removes control characters other than line breaks and tabs from a text the model or a student wrote, so that it can be stored: the model can write U+0000
-     * as a JSON escape, a student can paste it, and PostgreSQL refuses to store that character.
+     * Removes control characters other than line breaks and tabs from a text that the model or a person wrote, so that it can be stored: the model can write
+     * U+0000 as a JSON escape, a person can paste it, and PostgreSQL refuses to store that character.
      *
-     * @param text the text the model or a student wrote, may be null
+     * @param text the text the model, a student or an editor wrote, may be null
      * @return the text without those characters, empty for null
      */
     public static String withoutControlCharacters(@Nullable String text) {
@@ -106,8 +106,7 @@ public class MetisPromptTemplateService {
         if (text == null || text.isEmpty()) {
             return "";
         }
-        String withoutControlCharacters = CONTROL_CHARACTERS.matcher(text).replaceAll("");
-        return DELIMITER_LINE.matcher(withoutControlCharacters).replaceAll(DELIMITER_REPLACEMENT);
+        return DELIMITER_LINE.matcher(withoutControlCharacters(text)).replaceAll(DELIMITER_REPLACEMENT);
     }
 
     /**

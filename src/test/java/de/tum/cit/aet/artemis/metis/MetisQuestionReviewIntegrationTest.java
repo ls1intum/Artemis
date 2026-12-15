@@ -378,6 +378,30 @@ class MetisQuestionReviewIntegrationTest extends AbstractProgrammingIntegrationI
         }
 
         @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldStoreTheTextWithoutTheControlCharactersThatADatabaseCannotStore() throws Exception {
+            MetisCheck check = check(exercise, "student1", MetisCheckStatus.READY);
+            MetisQuestion question = mainQuestion(check, 1);
+
+            // PostgreSQL refuses U+0000 in a text column; line breaks and tabs stay. What surrounds the text is dropped only once those characters are gone
+            MetisQuestionDTO changed = updateText(question, "\u0000 Which case does\u0007 this handle?\n\tif (left == right) \u0000");
+
+            assertThat(changed.questionText()).isEqualTo("Which case does this handle?\n\tif (left == right)");
+            assertThat(reload(question).getQuestionText()).isEqualTo(changed.questionText());
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+        void shouldRejectATextOfNothingButControlCharactersAndWhiteSpace() throws Exception {
+            MetisCheck check = check(exercise, "student1", MetisCheckStatus.READY);
+            MetisQuestion question = mainQuestion(check, 1);
+
+            request.putAndExpectError(textPath(question), new MetisQuestionTextRequestDTO("\u0000 \u0007\n"), HttpStatus.BAD_REQUEST, "metis.emptyQuestionText");
+
+            assertThat(reload(question).getQuestionText()).isEqualTo(question.getQuestionText());
+        }
+
+        @Test
         void shouldRefuseTheChangeWhenTheStudentIsShownTheQuestionWhileTheRequestRuns() {
             MetisCheck check = check(exercise, "student1", MetisCheckStatus.READY);
             MetisQuestion question = mainQuestion(check, 1);
