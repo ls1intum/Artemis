@@ -151,6 +151,51 @@ describe('RatingComponent', () => {
         expect(ratingComponent.rating()).toBeUndefined();
     });
 
+    it('should not save a rating before the stored one of a new result has loaded, and then update it', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(4);
+        ratingComponentFixture.componentRef.setInput('result', { id: 90 } as Result);
+        ratingComponentFixture.detectChanges();
+        const pendingRequest = http.expectOne(ratingUrl(90));
+        expect(ratingComponentFixture.nativeElement.querySelector('.rating').classList).toContain('non-clickable');
+
+        ratingComponent.onRate({ oldValue: 0, newValue: 2 });
+        http.expectNone(`${ratingUrl(90)}/2`);
+
+        pendingRequest.flush(3);
+        ratingComponent.onRate({ oldValue: 3, newValue: 2 });
+        const request = http.expectOne(`${ratingUrl(90)}/2`);
+        expect(request.request.method).toBe('PUT');
+        request.flush(2);
+    });
+
+    it('should load the stored rating again before saving a choice when loading it has failed', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(null, { status: 500, statusText: 'Internal Server Error' });
+
+        ratingComponent.onRate({ oldValue: 0, newValue: 2 });
+        http.expectOne(ratingUrl(89)).flush(3);
+
+        const request = http.expectOne(`${ratingUrl(89)}/2`);
+        expect(request.request.method).toBe('PUT');
+        request.flush(2);
+        expect(ratingComponent.rating()).toBe(2);
+    });
+
+    it('should not show the saved rating of a result that was replaced in the meantime', () => {
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(89)).flush(null);
+        ratingComponent.onRate({ oldValue: 0, newValue: 5 });
+        const saveRequest = http.expectOne(`${ratingUrl(89)}/5`);
+
+        ratingComponentFixture.componentRef.setInput('result', { id: 90 } as Result);
+        ratingComponentFixture.detectChanges();
+        http.expectOne(ratingUrl(90)).flush(1);
+        saveRequest.flush(5);
+
+        expect(ratingComponent.rating()).toBe(1);
+    });
+
     it('should not call loadRating if result ID remains the same', () => {
         ratingComponentFixture.componentRef.setInput('result', { id: 90 } as Result);
         ratingComponentFixture.detectChanges();

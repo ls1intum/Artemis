@@ -803,10 +803,10 @@ describe('TextEditorComponent', () => {
 
     describe('preliminary feedback', () => {
         const preliminaryTag = (): HTMLElement => fixture.nativeElement.querySelector('[data-testid="preliminary-feedback"]');
-        const render = (assessmentType: AssessmentType) => {
+        const render = (assessmentType: AssessmentType, isExamSummary = true) => {
             comp.textExercise.set(textExercise);
             comp.result.set({ id: 1, assessmentType, feedbacks: [{ id: 1, type: FeedbackType.AUTOMATIC, detailText: 'Cite a source.', credits: 1 }] } as Result);
-            fixture.componentRef.setInput('isExamSummary', true);
+            fixture.componentRef.setInput('isExamSummary', isExamSummary);
             fixture.changeDetectorRef.detectChanges();
         };
 
@@ -820,6 +820,19 @@ describe('TextEditorComponent', () => {
             render(AssessmentType.MANUAL);
 
             expect(preliminaryTag().hidden).toBe(true);
+        });
+
+        it.each([
+            { assessmentType: AssessmentType.AUTOMATIC_ATHENA, offered: true },
+            { assessmentType: AssessmentType.MANUAL, offered: false },
+        ])('should offer the rating of a $assessmentType result in a course next to the submission: $offered', ({ assessmentType, offered }) => {
+            render(assessmentType, false);
+            // The first rendering takes both from the route and the participation
+            comp.isOwnerOfParticipation.set(true);
+            comp.isReadOnlyWithShowResult.set(true);
+            fixture.changeDetectorRef.detectChanges();
+
+            expect(fixture.nativeElement.querySelector('jhi-rating') !== null).toBe(offered);
         });
     });
 

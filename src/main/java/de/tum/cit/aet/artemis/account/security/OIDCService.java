@@ -36,6 +36,9 @@ public class OIDCService extends OidcUserService {
 
     private static final Logger log = LoggerFactory.getLogger(OIDCService.class);
 
+    /** The error code of a login whose ID token and user info do not contain the claim with the login. */
+    static final String MISSING_USERNAME_CLAIM = "missing_username_claim";
+
     private final UserRepository userRepository;
 
     private final UserCreationService userCreationService;
@@ -76,8 +79,9 @@ public class OIDCService extends OidcUserService {
         // Extract the TUM username (login)
         String username = oidcUser.getAttribute(usernameClaimKey);
         if (username == null || username.isBlank()) {
-            log.error("OIDC Claim '{}' not found in the ID token. Cannot authenticate.", usernameClaimKey);
-            throw new OAuth2AuthenticationException("Required username claim is missing from Identity Provider");
+            // The identity provider decides which claims it releases for an account, so this is not an error of the server
+            log.warn("OIDC Claim '{}' not found in the ID token or the user info. Cannot authenticate.", usernameClaimKey);
+            throw new OAuth2AuthenticationException(new OAuth2Error(MISSING_USERNAME_CLAIM), "Required username claim is missing from Identity Provider");
         }
 
         // The claim may carry an uppercase letter, and the lookup below is an exact match. Canonicalize once here so that
