@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,11 +57,14 @@ final class AresTestInheritance {
     static List<MethodPolicyInEffect> methodPoliciesInEffect(AresTestSources.TypeDeclaration testClass, Map<String, AresTestSources.TypeDeclaration> testClassesByName,
             Map<String, AresTestSources.TypeDeclaration> typesByName, MemberTypes memberTypes) {
         Hierarchy hierarchy = Hierarchy.of(testClass, testClassesByName, typesByName, memberTypes);
+        SignatureIndex declared = new SignatureIndex();
         List<MethodPolicyInEffect> policies = new ArrayList<>();
         for (int index = 0; index < hierarchy.chain().size(); index++) {
             AresTestSources.TypeDeclaration type = hierarchy.chain().get(index);
+            Map<String, List<AresTestCases.TestSignature>> testSignatures = testSignaturesByName(type);
             for (Map.Entry<String, AresPolicyAnnotations.Annotation> methodPolicy : type.methodPolicies().entrySet()) {
-                if (!isOverridden(type, methodPolicy.getKey(), hierarchy.chain().subList(0, index), hierarchy.memberTypes())) {
+                List<AresTestCases.TestSignature> signatures = testSignatures.getOrDefault(methodPolicy.getKey(), List.of());
+                if (!isOverridden(type, signatures, hierarchy.chain().subList(0, index), hierarchy.memberTypes(), declared)) {
                     policies.add(new MethodPolicyInEffect(methodPolicy.getValue(), index > 0));
                 }
             }
@@ -92,16 +96,19 @@ final class AresTestInheritance {
         testClasses.forEach(testClass -> testClassesByName.put(testClass.qualifiedName(), testClass));
         Map<String, Set<String>> runBySubclasses = new HashMap<>();
         Map<String, Set<String>> runInherited = new HashMap<>();
+        SignatureIndex declared = new SignatureIndex();
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
             Hierarchy hierarchy = Hierarchy.of(testClass, testClassesByName, typesByName, memberTypes);
             for (int index = 1; index < hierarchy.chain().size(); index++) {
                 AresTestSources.TypeDeclaration type = hierarchy.chain().get(index);
                 List<AresTestSources.TypeDeclaration> subclasses = hierarchy.chain().subList(0, index);
-                type.testSignatures().stream().map(AresTestCases.TestSignature::name).filter(method -> !isOverridden(type, method, subclasses, hierarchy.memberTypes()))
-                        .forEach(method -> {
-                            runBySubclasses.computeIfAbsent(type.qualifiedName(), _ -> new HashSet<>()).add(method);
-                            runInherited.computeIfAbsent(testClass.qualifiedName(), _ -> new HashSet<>()).add(method);
-                        });
+                // Each name is checked once, with all test methods that share it, so the work grows with the number of tests, not with its square.
+                testSignaturesByName(type).forEach((method, signatures) -> {
+                    if (!isOverridden(type, signatures, subclasses, hierarchy.memberTypes(), declared)) {
+                        runBySubclasses.computeIfAbsent(type.qualifiedName(), _ -> new HashSet<>()).add(method);
+                        runInherited.computeIfAbsent(testClass.qualifiedName(), _ -> new HashSet<>()).add(method);
+                    }
+                });
             }
         }
         return new Inheritance(runBySubclasses, runInherited);
@@ -248,17 +255,37 @@ final class AresTestInheritance {
     private record InheritedMemberType(String simpleName, String declaringPackage, boolean visibleInOtherPackages) {
     }
 
+    /** @return the test methods of the type, grouped by their name, in the order of their first declaration */
+    private static Map<String, List<AresTestCases.TestSignature>> testSignaturesByName(AresTestSources.TypeDeclaration type) {
+        return type.testSignatures().stream().collect(Collectors.groupingBy(AresTestCases.TestSignature::name, LinkedHashMap::new, Collectors.toList()));
+    }
+
     /**
-     * Whether the subclasses override every test method of the type with the name, so that none of them runs as an inherited test. A name that several test
+     * The method signatures of each type by their text, built once per type, so that looking up an override does not scan every method of the subclass.
+     */
+    private static final class SignatureIndex {
+
+        private final Map<String, Map<String, List<AresTestCases.TestSignature>>> byType = new HashMap<>();
+
+        List<AresTestCases.TestSignature> declared(AresTestSources.TypeDeclaration type, String text) {
+            return byType
+                    .computeIfAbsent(type.qualifiedName(),
+                            _ -> type.methodSignatures().stream().collect(Collectors.groupingBy(AresTestCases.TestSignature::text, HashMap::new, Collectors.toList())))
+                    .getOrDefault(text, List.of());
+        }
+    }
+
+    /**
+     * Whether the subclasses override every test method of the type with a name, so that none of them runs as an inherited test. A name that several test
      * methods of the type share counts as inherited as long as one of them is not overridden.
      *
+     * @param signatures  the test methods of the type with the name
      * @param subclasses  the classes between the class that runs the tests and the type, including the former
      * @param memberTypes the simple names of the member types in scope in each class of the hierarchy, by its qualified name; empty where unknown
      */
-    private static boolean isOverridden(AresTestSources.TypeDeclaration type, String method, List<AresTestSources.TypeDeclaration> subclasses,
-            Map<String, Optional<Set<String>>> memberTypes) {
-        List<AresTestCases.TestSignature> signatures = type.testSignatures().stream().filter(signature -> signature.name().equals(method)).toList();
-        return !signatures.isEmpty() && signatures.stream().allMatch(signature -> isOverridden(type, signature, subclasses, memberTypes));
+    private static boolean isOverridden(AresTestSources.TypeDeclaration type, List<AresTestCases.TestSignature> signatures, List<AresTestSources.TypeDeclaration> subclasses,
+            Map<String, Optional<Set<String>>> memberTypes, SignatureIndex declared) {
+        return !signatures.isEmpty() && signatures.stream().allMatch(signature -> isOverridden(type, signature, subclasses, memberTypes, declared));
     }
 
     /**
@@ -275,13 +302,13 @@ final class AresTestInheritance {
      * @param memberTypes the simple names of the member types in scope in each class of the hierarchy, by its qualified name; empty where unknown
      */
     private static boolean isOverridden(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature signature, List<AresTestSources.TypeDeclaration> subclasses,
-            Map<String, Optional<Set<String>>> memberTypes) {
+            Map<String, Optional<Set<String>>> memberTypes, SignatureIndex declared) {
         if (signature.dependsOnPackage() || !importsAreNotShadowed(signature, type, memberTypes)) {
             return false;
         }
         for (AresTestSources.TypeDeclaration subclass : subclasses) {
             boolean canOverride = signature.visibleInOtherPackages() || subclass.packageName().equals(type.packageName());
-            if (canOverride && declares(subclass, signature, memberTypes)) {
+            if (canOverride && declares(subclass, signature, memberTypes, declared)) {
                 return true;
             }
         }
@@ -292,8 +319,9 @@ final class AresTestInheritance {
      * @return whether the class declares a method with the signature, whose type names really name the types the signature names; JUnit runs no test method
      *         that a subclass overrides, also if the override has no test annotation
      */
-    private static boolean declares(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature signature, Map<String, Optional<Set<String>>> memberTypes) {
-        return type.methodSignatures().stream().anyMatch(candidate -> candidate.text().equals(signature.text()) && importsAreNotShadowed(candidate, type, memberTypes));
+    private static boolean declares(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature signature, Map<String, Optional<Set<String>>> memberTypes,
+            SignatureIndex declared) {
+        return declared.declared(type, signature.text()).stream().anyMatch(candidate -> importsAreNotShadowed(candidate, type, memberTypes));
     }
 
     /**

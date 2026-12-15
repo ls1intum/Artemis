@@ -43,7 +43,28 @@ final class GradleArgumentList {
         return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().limit(AresAgentDetection.MAX_GRADLE_DECLARATIONS + 1L)
                 .filter(agent -> strings[agent.start()] && isWholeArgument(code, strings, agent.start() - 1, new ArgumentList(from, to, afterCall))
                         && interpolatesEveryDollarSign(code.charAt(agent.start() - 1), agent.group(1)))
-                .map(agent -> agent.group(1)).toList();
+                .map(agent -> code.substring(agent.start(1), endOfLiteralValue(code, strings, agent.start() - 1))).toList();
+    }
+
+    /**
+     * The end of the value of the string literal whose opening quote is at the offset, i.e. the offset of its closing delimiter. Gradle passes the whole
+     * literal as one argument, so the agent of {@code '-javaagent:/opt/test agents/ares-agent.jar'} runs to that delimiter, spaces included.
+     */
+    private static int endOfLiteralValue(String code, boolean[] strings, int quote) {
+        char delimiter = code.charAt(quote);
+        int opening = quote;
+        while (opening > 0 && quote - opening < 2 && code.charAt(opening - 1) == delimiter) {
+            opening--;
+        }
+        int end = quote + 1;
+        while (end < code.length() && strings[end]) {
+            end++;
+        }
+        int closing = end;
+        while (closing > quote + 1 && end - closing < quote - opening + 1 && code.charAt(closing - 1) == delimiter) {
+            closing--;
+        }
+        return closing;
     }
 
     /**

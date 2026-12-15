@@ -15,11 +15,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.apache.commons.io.FileUtils;
 
@@ -243,15 +245,18 @@ public final class TestRepositoryCheckout {
      * @return the number of files that changed
      */
     public static int setPolicyAnnotationsActive(Path repositoryRoot, TestRepositoryFiles.AnnotationDecision decision) {
+        // The simple name Policy is resolved like the evaluation resolves it: a type of the same package declared in another file shadows the Ares one.
+        Set<String> shadowingTypes = shadowingTypes(repositoryRoot);
         int changedFiles = 0;
         for (Path javaFile : javaFiles(repositoryRoot)) {
             String content = readFile(javaFile);
             String path = repositoryRoot.relativize(javaFile).toString().replace('\\', '/');
-            Optional<AresTestSources.TypeDeclaration> testClass = AresTestSources.relevantType(AresTestSources.analyze(path, content));
+            Optional<AresTestSources.TypeDeclaration> testClass = AresTestSources.relevantType(AresTestSources.analyze(path, content, shadowingTypes));
             Map<Integer, String> methodsByOffset = new HashMap<>();
             testClass.ifPresent(type -> type.methodPolicies().forEach((method, annotation) -> methodsByOffset.put(annotation.start(), method)));
             String qualifiedName = testClass.map(AresTestSources.TypeDeclaration::qualifiedName).orElse(null);
-            String updated = AresPolicyAnnotations.setActive(content, annotation -> decision.isActive(qualifiedName, methodsByOffset.get(annotation.start())));
+            String updated = AresPolicyAnnotations.setActive(content, annotation -> decision.isActive(qualifiedName, methodsByOffset.get(annotation.start())),
+                    AresTestSources.packageDeclaresPolicy(content, shadowingTypes));
             if (writeIfChanged(javaFile, content, updated)) {
                 changedFiles++;
             }
@@ -343,7 +348,7 @@ public final class TestRepositoryCheckout {
      */
     static List<String> findTestClasses(Path repositoryRoot) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
-        List<AresTestSources.Summary> summaries = javaSources(root).entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue())).toList();
+        List<AresTestSources.Summary> summaries = TestRepositoryFiles.summaries(javaSources(root));
         return TestRepositoryFiles.testClasses(summaries).stream().map(AresTestSources.TypeDeclaration::qualifiedName).sorted().toList();
     }
 
@@ -389,6 +394,28 @@ public final class TestRepositoryCheckout {
      * otherwise fail the whole evaluation. A file elsewhere that disappears in between is skipped for the same reason.
      */
     private static List<Path> javaFiles(Path repositoryRoot) {
+        return javaFiles(repositoryRoot, false);
+    }
+
+    /**
+     * @param repositoryRoot root of the checked-out exercise-tests repository
+     * @return the Java sources above {@link TestRepositoryFiles#MAX_SOURCE_SIZE} that mention a {@code Policy}, relative to the root with forward slashes;
+     *         the evaluation and the rewriting of the annotations both skip them
+     */
+    public static List<String> oversizedPolicySources(Path repositoryRoot) {
+        return javaFiles(repositoryRoot, true).stream().filter(file -> readFile(file).contains("Policy")).map(file -> repositoryRoot.relativize(file).toString().replace('\\', '/'))
+                .sorted().toList();
+    }
+
+    /** The top-level types of the repository that shadow an Ares or JUnit annotation, see {@link AresTestSources#shadowingTopLevelTypes(String)}. */
+    private static Set<String> shadowingTypes(Path repositoryRoot) {
+        return javaFiles(repositoryRoot).stream().flatMap(file -> AresTestSources.shadowingTopLevelTypes(readFile(file)).stream()).collect(Collectors.toSet());
+    }
+
+    /**
+     * @param oversized whether to collect the sources above {@link TestRepositoryFiles#MAX_SOURCE_SIZE} instead of the ones within it
+     */
+    private static List<Path> javaFiles(Path repositoryRoot, boolean oversized) {
         Predicate<String> isFile = relativePath -> Files.isRegularFile(repositoryRoot.resolve(relativePath), LinkOption.NOFOLLOW_LINKS);
         List<Path> files = new ArrayList<>();
         try {
@@ -403,7 +430,7 @@ public final class TestRepositoryCheckout {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
                     // Like the reader of a commit, the checkout skips a Java source above the size limit, so both see the same sources.
-                    if (attributes.isRegularFile() && attributes.size() <= TestRepositoryFiles.MAX_SOURCE_SIZE
+                    if (attributes.isRegularFile() && (attributes.size() > TestRepositoryFiles.MAX_SOURCE_SIZE) == oversized
                             && TestRepositoryFiles.isJavaSourcePath(repositoryRoot.relativize(file).toString().replace('\\', '/'), isFile)) {
                         files.add(file);
                     }

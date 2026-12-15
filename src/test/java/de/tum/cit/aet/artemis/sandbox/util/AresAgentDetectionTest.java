@@ -105,6 +105,11 @@ class AresAgentDetectionTest {
         assertThat(BuildFileSyntax.argLineArguments("  @{argLine} -Dx=1\n \"-Dy=a b\" 'single quoted' &quot;-Dz=c d&quot; &apos;e f&apos; \"\"")).containsExactly("@{argLine}",
                 "-Dx=1", "-Dy=a b", "single quoted", "-Dz=c d", "e f", "");
         assertThat(BuildFileSyntax.argLineArguments("   ")).isEmpty();
+        // A space written as a character reference separates arguments like a literal one, but stays in a quoted argument.
+        assertThat(BuildFileSyntax.argLineArguments("-Dfile.encoding=UTF-8&#32;\"-javaagent:ares-agent.jar\"")).containsExactly("-Dfile.encoding=UTF-8",
+                "-javaagent:ares-agent.jar");
+        assertThat(BuildFileSyntax.argLineArguments("-Dfile.encoding=UTF-8 \"-javaagent:ares-agent.jar\"")).containsExactly("-Dfile.encoding=UTF-8", "-javaagent:ares-agent.jar");
+        assertThat(BuildFileSyntax.argLineArguments("&#x22;-Dy=a&#32;b&#34; -Dz=&lt;&amp;&#1114112;")).containsExactly("-Dy=a b", "-Dz=<&&#1114112;");
     }
 
     @Test
@@ -145,7 +150,8 @@ class AresAgentDetectionTest {
         assertThat(manyProperties.length()).isLessThan(1 << 20);
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(manyProperties))).isTrue();
         // Many malformed configuration starts in an execution of Surefire.
-        String configurations = inSurefirePlugin(maven, "<executions><execution><id>more</id>" + "<configuration ".repeat(size / 16) + "</execution></executions>");
+        String configurations = inSurefirePlugin(maven,
+                "<executions><execution><id>more</id><goals><goal>test</goal></goals>" + "<configuration ".repeat(size / 16) + "</execution></executions>");
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(configurations))).isTrue();
         // A build file with more calls than the detection follows has no agent it can tell.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "    jvmArgs '-Dx=y'\n".repeat(100) + "    jvmArgs '-javaagent:ares-agent.jar'\n}\n")))
@@ -423,6 +429,12 @@ class AresAgentDetectionTest {
 
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:/opt/ares/ares-2.2.1-agent.jar'\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:/opt/agents/ares-agent.jar=mode=strict'\n}\n"))).isTrue();
+        // Gradle passes a string as one argument, so the path of the agent keeps its spaces, also in a triple-quoted string.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:/opt/test agents/ares-agent.jar'\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '''-javaagent:/opt/test agents/ares-agent.jar'''\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:/opt/ares agents/jacocoagent.jar'\n}\n"))).isFalse();
+        // A -javaagent within a system property is still no option.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dexample=some -javaagent:/opt/ares-agent.jar'\n}\n"))).isFalse();
         // The options after = and the directories of the JAR do not name the agent.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:jacocoagent.jar=destfile=ares.exec'\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:/shares/jacocoagent.jar'\n}\n"))).isFalse();
@@ -516,6 +528,9 @@ class AresAgentDetectionTest {
         String severalStatements = gradle.replace("Iterable<String> asArguments() {\n        [", "Iterable<String> asArguments() {\n        def unused = []\n        [");
         assertThat(AresAgentDetection.attachesAresAgent(gradle(severalStatements))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace("Iterable<String> asArguments()", "Iterable<String> otherArguments()")))).isFalse();
+        // Brackets in a string of the arguments are text, so the agent after them is still found.
+        String bracketsInString = gradle.replace("Iterable<String> asArguments() {\n        [", "Iterable<String> asArguments() {\n        [\n                '-Dlabel=))}',");
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(bracketsInString))).isTrue();
     }
 
     @Test
@@ -681,6 +696,12 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.register('structuralTests', Test)\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.register('structuralTests', Test) {\n    " + call + "\n}\n")))
                 .isTrue();
+        // A quoted name may contain characters a Groovy name cannot, both where the task is registered and where it is referenced.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.register('integration-test', Test) {\n    " + call + "\n}\n")))
+                .isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(
+                gradle(dependency + "test {\n    " + call + "\n}\ntasks.register('integration-test', Test)\ntasks.named('integration-test') {\n    " + call + "\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.register('integration-test', Test)\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.withType(Test) {\n    " + call + "\n}\ntask structuralTests(type: Test) {\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.create(name: 'structuralTests', type: Test)\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntask(name: 'structuralTests', type: Test)\n"))).isFalse();
@@ -725,18 +746,29 @@ class AresAgentDetectionTest {
         String withoutAgent = "<configuration><argLine>-Dfile.encoding=UTF-8</argLine></configuration>";
 
         // A second execution with its own argLine runs its tests without Ares.
+        assertThat(AresAgentDetection.attachesAresAgent(
+                mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>policy-tests</id><goals><goal>test</goal></goals>" + withoutAgent + "</execution></executions>"))))
+                .isFalse();
+        // An execution that binds no goal of Surefire, e.g. one without goals, runs no tests, so only the default execution counts.
         assertThat(AresAgentDetection
-                .attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>policy-tests</id>" + withoutAgent + "</execution></executions>")))).isFalse();
+                .attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>policy-tests</id>" + withoutAgent + "</execution></executions>")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(
+                mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>policy-tests</id><goals><goal>help</goal></goals>" + withoutAgent + "</execution></executions>"))))
+                .isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(
+                inSurefirePlugin(maven, "<executions><execution><id>policy-tests</id><goals><goal>${surefire.goal}</goal></goals>" + withoutAgent + "</execution></executions>"))))
+                .isFalse();
         assertThat(AresAgentDetection
                 .attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>default-test</id>" + withoutAgent + "</execution></executions>")))).isFalse();
         // An execution without an argLine of its own takes the one of the plugin, and one that runs no tests does not count.
-        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>policy-tests</id></execution></executions>")))).isTrue();
         assertThat(AresAgentDetection
-                .attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>unused</id><phase>none</phase>" + withoutAgent + "</execution></executions>"))))
+                .attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>policy-tests</id><goals><goal>test</goal></goals></execution></executions>"))))
                 .isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(
-                inSurefirePlugin(maven, "<executions><execution><id>unused</id>" + withoutAgent.replace("<argLine>", "<skip>true</skip><argLine>") + "</execution></executions>"))))
+                inSurefirePlugin(maven, "<executions><execution><id>unused</id><goals><goal>test</goal></goals><phase>none</phase>" + withoutAgent + "</execution></executions>"))))
                 .isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>unused</id><goals><goal>test</goal></goals>"
+                + withoutAgent.replace("<argLine>", "<skip>true</skip><argLine>") + "</execution></executions>")))).isTrue();
         // Only a setting of Surefire itself skips the tests or names the execution, not a system property of the same name.
         String skipProperty = "<systemPropertyVariables><skipTests>true</skipTests><id>default-test</id></systemPropertyVariables>";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven,
@@ -745,8 +777,10 @@ class AresAgentDetectionTest {
         String agent = "\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"";
         String withoutPluginAgent = maven.replace(agent, "");
         assertThat(withoutPluginAgent).isNotEqualTo(maven);
-        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(withoutPluginAgent,
-                "<executions><execution><id>more</id><configuration><argLine>" + agent + "</argLine>" + skipProperty + "</configuration></execution></executions>")))).isFalse();
+        assertThat(AresAgentDetection
+                .attachesAresAgent(mavenBuild(inSurefirePlugin(withoutPluginAgent, "<executions><execution><id>more</id><goals><goal>test</goal></goals><configuration><argLine>"
+                        + agent + "</argLine>" + skipProperty + "</configuration></execution></executions>"))))
+                .isFalse();
         // The same holds for an argLine: one in the system properties passes nothing to the test JVM.
         assertThat(AresAgentDetection
                 .attachesAresAgent(mavenBuild(inSurefirePlugin(withoutPluginAgent, "<executions><execution><id>default-test</id><configuration><systemPropertyVariables><argLine>"
@@ -790,18 +824,19 @@ class AresAgentDetectionTest {
         assertThat(argLine).contains("ares-agent.jar");
 
         // With combine.self="override", the execution does not inherit the argLine of the plugin but only the argLine property, which is empty in the template.
-        String overriding = "<executions><execution><id>%s</id><configuration combine.self=\"override\"><includes><include>**/*Test.java</include></includes></configuration>"
+        String overriding = "<executions><execution><id>%s</id><goals><goal>test</goal></goals><configuration combine.self=\"override\"><includes><include>**/*Test.java</include></includes></configuration>"
                 + "</execution></executions>";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, overriding.formatted("policy-tests"))))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, overriding.formatted("default-test"))))).isFalse();
-        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven,
-                "<executions><execution><id>policy-tests</id><configuration combine.self=\"override\">" + argLine + "</configuration></execution></executions>")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(
+                mavenBuild(inSurefirePlugin(maven, "<executions><execution><id>policy-tests</id><goals><goal>test</goal></goals><configuration combine.self=\"override\">" + argLine
+                        + "</configuration></execution></executions>"))))
+                .isTrue();
         // An argLine property with the agent still reaches an execution that overrides the configuration of the plugin.
         String agentInProperty = maven.replace("<argLine></argLine>", "<argLine>-javaagent:${project.build.directory}/ares/ares-agent.jar</argLine>");
         assertThat(agentInProperty).isNotEqualTo(maven);
-        assertThat(AresAgentDetection.attachesAresAgent(
-                mavenBuild(inSurefirePlugin(agentInProperty, "<executions><execution><id>policy-tests</id><configuration combine.self=\"override\"/></execution></executions>"))))
-                .isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(agentInProperty,
+                "<executions><execution><id>policy-tests</id><goals><goal>test</goal></goals><configuration combine.self=\"override\"/></execution></executions>")))).isTrue();
     }
 
     @Test
@@ -814,12 +849,12 @@ class AresAgentDetectionTest {
         // Without a value, Artemis cannot tell whether Surefire forks.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(referenced))).isFalse();
         // The forkCount of an execution of Surefire counts as well.
-        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(
-                inSurefirePlugin(maven, "<executions><execution><id>policy-tests</id><configuration><forkCount>0</forkCount></configuration></execution></executions>"))))
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven,
+                "<executions><execution><id>policy-tests</id><goals><goal>test</goal></goals><configuration><forkCount>0</forkCount></configuration></execution></executions>"))))
                 .isFalse();
         // A forkCount of 1 in another execution does not change the forkCount property of 0, with which the default execution runs the tests in Maven's JVM.
         String inProcessByProperty = maven.replaceFirst("<properties>", "<properties><forkCount>0</forkCount>");
-        String forkingExecution = "<execution><id>%s</id><configuration><forkCount>1</forkCount></configuration></execution>";
+        String forkingExecution = "<execution><id>%s</id><goals><goal>test</goal></goals><configuration><forkCount>1</forkCount></configuration></execution>";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inProcessByProperty))).isFalse();
         assertThat(AresAgentDetection
                 .attachesAresAgent(mavenBuild(inSurefirePlugin(inProcessByProperty, "<executions>" + forkingExecution.formatted("policy-tests") + "</executions>")))).isFalse();

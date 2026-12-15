@@ -226,6 +226,26 @@ describe('SandboxPermissionDialogComponent', () => {
         expect(saved).toEqual([]);
     });
 
+    it.each(['""', '" "', 'run.py ""'])('refuses the blank argument in %s on the arguments field, like the server', (argumentsText) => {
+        open('commands');
+        comp.command.set('python3');
+        comp.argumentsText.set(argumentsText);
+
+        expect(comp.problem()).toBe(PROBLEM + 'argumentBlank');
+        handlers.save();
+        fixture.detectChanges();
+        expect(saved).toEqual([]);
+        expect(comp.problemField()).toBe('arguments');
+    });
+
+    it('accepts a command without arguments', () => {
+        open('commands');
+        comp.command.set('python3');
+        comp.argumentsText.set('');
+
+        expect(comp.problem()).toBeUndefined();
+    });
+
     it('marks the arguments, not the command, as invalid when the arguments have an unclosed quote', () => {
         open('commands');
         comp.command.set('python3');

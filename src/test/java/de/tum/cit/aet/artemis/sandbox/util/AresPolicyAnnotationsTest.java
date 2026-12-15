@@ -438,6 +438,15 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
+    void keepsTheNameApartFromATokenThatFollowsTheRemovedArgumentsDirectly() {
+        String source = "@de.tum.cit.ase.ares.api.Policy(activated = false)class Example {}";
+
+        assertThat(AresPolicyAnnotations.setActive(source, true)).isEqualTo("@de.tum.cit.ase.ares.api.Policy class Example {}");
+        assertThat(AresPolicyAnnotations.setActive("@de.tum.cit.ase.ares.api.Policy(activated = false) class Example {}", true))
+                .isEqualTo("@de.tum.cit.ase.ares.api.Policy class Example {}");
+    }
+
+    @Test
     void findsAnAnnotationWithoutArgumentsAtTheEndOfTheFile() {
         String original = "package de.example;\n\nclass SortingTest {\n}\n@de.tum.cit.ase.ares.api.Policy  ";
 
@@ -489,6 +498,24 @@ class AresPolicyAnnotationsTest {
                 """;
 
         assertThat(AresPolicyAnnotations.find(original)).isEmpty();
+    }
+
+    @Test
+    void assigningKeepsTheTokensApartThatAShorterOrRemovedAnnotationSeparated() {
+        String source = """
+                package de.example;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy("P.yaml")class SortingTest {
+
+                    @org.junit.jupiter.api.Test@de.tum.cit.ase.ares.api.Policy("P.yaml")void runs() {
+                    }
+                }
+                """;
+
+        String assigned = AresPolicyAnnotations.assign("test/de/example/SortingTest.java", source, null, Map.of(), Set.of());
+
+        assertThat(assigned).contains("@de.tum.cit.ase.ares.api.Policy class SortingTest {").contains("@org.junit.jupiter.api.Test void runs() {");
     }
 
     @Test

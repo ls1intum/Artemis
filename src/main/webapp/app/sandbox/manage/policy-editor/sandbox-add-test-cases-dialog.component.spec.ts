@@ -115,6 +115,60 @@ describe('SandboxAddTestCasesDialogComponent', () => {
         expect(applied[0]).toEqual(['de.a.SortingTest#gone', 'de.a.SortingTest#bubble', 'de.a.MathTest#add']);
     });
 
+    it('keeps the entries of a class whose selection did not change, e.g. its only test case assigned on its own', () => {
+        const structure: SandboxTestStructure = {
+            testClasses: [
+                { qualifiedName: 'de.a.SortingTest', testCases: ['run'], testClass: true },
+                { qualifiedName: 'de.a.MathTest', testCases: ['add'], testClass: true },
+            ],
+        };
+        fixture.componentRef.setInput('structure', structure);
+        fixture.componentRef.setInput('ownTests', ['de.a.SortingTest#run']);
+        fixture.componentRef.setInput('otherTests', new Map());
+        comp.visible.set(false);
+        fixture.detectChanges();
+        comp.visible.set(true);
+        fixture.detectChanges();
+
+        handlers.toggleKeys(['de.a.MathTest#add']);
+        handlers.apply();
+
+        // SortingTest#run stays assigned on its own, so tests added to SortingTest later do not get the policy.
+        expect(applied[0]).toEqual(['de.a.SortingTest#run', 'de.a.MathTest']);
+    });
+
+    it('offers to load the test structure again inside the dialog after loading it failed, and shows no collapse controls while searching', () => {
+        const requested: number[] = [];
+        comp.structureRequested.subscribe(() => requested.push(1));
+        fixture.componentRef.setInput('structureFailed', true);
+        fixture.componentRef.setInput('structure', { testClasses: [] });
+        fixture.detectChanges();
+        // The dialog renders its content in an overlay of the document.
+        const element = (fixture.nativeElement as HTMLElement).ownerDocument;
+
+        expect(element.querySelector('[data-testid="sandbox-add-test-cases-structure-failed"]')).not.toBeNull();
+        (element.querySelector('[data-testid="sandbox-add-test-cases-structure-retry"]') as HTMLButtonElement).click();
+        expect(requested).toHaveLength(1);
+
+        fixture.componentRef.setInput('structureFailed', false);
+        fixture.componentRef.setInput('structure', STRUCTURE);
+        fixture.detectChanges();
+        expect(element.querySelectorAll('.sp-tree .sp-twisty').length).toBeGreaterThan(0);
+
+        comp.search.set('sort');
+        fixture.detectChanges();
+        expect(element.querySelectorAll('[data-testid="sandbox-add-test-cases-package"]').length).toBeGreaterThan(0);
+        expect(element.querySelectorAll('.sp-tree .sp-twisty')).toHaveLength(0);
+    });
+
+    it('names no other policy for a package whose test cases are only switched off', () => {
+        const stress = comp.view().find((group) => group.packageName === 'de.b')!;
+
+        expect(stress.available).toEqual([]);
+        expect(stress.capturedByOthers).toBe(false);
+        expect(comp.view().find((group) => group.packageName === 'de.a')!.capturedByOthers).toBe(true);
+    });
+
     it('drops the hidden entries of a class it assigns as a whole and does not select a switched off test case', () => {
         fixture.componentRef.setInput('ownTests', ['de.a.SortingTest#bubble', 'de.a.SortingTest#gone', 'de.a.MathTest#unsafe']);
         comp.visible.set(false);

@@ -29,6 +29,31 @@ class PolicyFileCommentsTest {
             """;
 
     @Test
+    void keepsTheCommentOfEachOfTwoEntriesWhoseValuesDifferOnlyInTheirSpacing() {
+        String previous = """
+                files:
+                  # the first
+                  - onThisPathAndAllPathsBelow: "data/a b"
+                  # the second
+                  - onThisPathAndAllPathsBelow: "data/a  b"
+                """;
+        String written = """
+                files:
+                  - onThisPathAndAllPathsBelow: 'data/a  b'
+                  - onThisPathAndAllPathsBelow: 'data/a b'
+                """;
+
+        // Other quotes are the same value, so each comment moves with its entry.
+        assertThat(PolicyFileComments.keep(previous, written)).isEqualTo("""
+                files:
+                  # the second
+                  - onThisPathAndAllPathsBelow: 'data/a  b'
+                  # the first
+                  - onThisPathAndAllPathsBelow: 'data/a b'
+                """);
+    }
+
+    @Test
     void aNewFileHasNoComments() {
         assertThat(PolicyFileComments.keep(null, "thisPolicyFileCompliesToThePolicyVersion: 1\n")).isEqualTo("thisPolicyFileCompliesToThePolicyVersion: 1\n");
     }

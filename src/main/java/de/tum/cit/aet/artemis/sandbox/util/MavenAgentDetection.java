@@ -96,6 +96,9 @@ final class MavenAgentDetection {
     /** The execution that Maven binds Surefire to by default; a POM that declares it changes its configuration instead of adding another one. */
     private static final String DEFAULT_TEST_EXECUTION = "default-test";
 
+    /** The goal of Surefire that runs the tests. */
+    private static final String SUREFIRE_TEST_GOAL = "test";
+
     /** The element of the POM itself, whose properties are properties of the build. */
     private static final String PROJECT = "project";
 
@@ -212,7 +215,7 @@ final class MavenAgentDetection {
         boolean declaresDefaultExecution = false;
         for (List<Element> parts : executions(plugins.stream().map(Declaration::text).toList())) {
             declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(id.content().strip()));
-            if (!skipsTests(parts)) {
+            if (runsTestGoal(parts) && !skipsTests(parts)) {
                 boolean overrides = named(parts, CONFIGURATION).anyMatch(configuration -> MAVEN_OVERRIDING_CONFIGURATION.matcher(configuration.startTag()).find());
                 runs.add((overrides ? property : plugin).under(configuredSettings(parts)));
             }
@@ -221,6 +224,18 @@ final class MavenAgentDetection {
             runs.add(plugin);
         }
         return runs;
+    }
+
+    /**
+     * Whether the lifecycle runs the tests in an execution: the default one, which Maven binds to the test phase itself, or one that binds the goal
+     * {@code test} of Surefire; an execution without that goal, e.g. without any goals, runs nothing. A goal that a property names may be {@code test}.
+     */
+    private static boolean runsTestGoal(List<Element> execution) {
+        if (named(execution, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(id.content().strip()))) {
+            return true;
+        }
+        return named(execution, "goals").flatMap(goals -> named(children(goals.text()), "goal")).map(goal -> goal.content().strip())
+                .anyMatch(goal -> SUREFIRE_TEST_GOAL.equals(goal) || goal.contains("${"));
     }
 
     /** The elements of each execution of the Surefire declarations. */
