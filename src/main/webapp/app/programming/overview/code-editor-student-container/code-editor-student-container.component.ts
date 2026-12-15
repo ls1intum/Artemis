@@ -153,7 +153,7 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
                                 checkSubsequentFeedbackInAssessment(allResults[0].feedbacks);
                             }
                             if (submissionId === undefined) {
-                                this.showNewResults(participationWithResults.id!, exercise.id!);
+                                this.showNewResults(participationWithResults.id!);
                             }
                         }),
                         catchError(() => {
@@ -185,13 +185,12 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
      * Shows each newer result of the latest code as it arrives, e.g. the tests of a newer push, so the file badges and the inline
      * feedback show that result and not the AI feedback of an earlier submission. AI feedback counts once it is done, as after a reload.
      * @param participationId the participation shown in the editor
-     * @param exerciseId      the exercise of the participation
      */
-    private showNewResults(participationId: number, exerciseId: number) {
+    private showNewResults(participationId: number) {
         // The newest submission shown or on its way, so a result of an older submission that arrives late, e.g. its AI feedback, is ignored
         let newestSubmissionId = Math.max(0, ...(this.participation().submissions ?? []).map((submission) => submission.id ?? 0));
         this.newResultSub = this.participationWebsocketService
-            .subscribeForLatestResultOfParticipation(participationId, true, exerciseId)
+            .subscribeForLatestResultOfParticipation(participationId, true)
             .pipe(
                 filter((result): result is Result => !!result?.submission && !(isAthenaAIResult(result) && result.successful === undefined)),
                 filter((result) => (result.submission!.id ?? 0) >= newestSubmissionId),

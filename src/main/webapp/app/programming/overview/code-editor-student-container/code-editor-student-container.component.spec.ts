@@ -148,7 +148,7 @@ describe('CodeEditorStudentContainerComponent', () => {
 
         newResults.next({ id: 81, assessmentType: AssessmentType.AUTOMATIC, feedbacks: [], submission: { id: 8 } });
 
-        expect(subscribeSpy).toHaveBeenCalledWith(studentParticipation.id, true, studentParticipation.exercise!.id);
+        expect(subscribeSpy).toHaveBeenCalledWith(studentParticipation.id, true);
         expect(comp.participation().submissions).toEqual([expect.objectContaining({ id: 8, results: [expect.objectContaining({ id: 81, feedbacks: [] })] })]);
         expect(comp.latestResult()?.id).toBe(81);
     });

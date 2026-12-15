@@ -247,7 +247,7 @@ describe('ProgrammingExerciseInstructionComponent', () => {
 
             expect(getTestCasesSpy).toHaveBeenCalledOnce();
             expect(subscribeForLatestResultOfParticipationStub).toHaveBeenCalledOnce();
-            expect(subscribeForLatestResultOfParticipationStub).toHaveBeenCalledWith(participation.id, true, exercise.id);
+            expect(subscribeForLatestResultOfParticipationStub).toHaveBeenCalledWith(participation.id, true, exercise);
             expect(internals(comp).participationSubscription).not.toEqual(oldSubscription);
             await vi.advanceTimersByTimeAsync(160);
             expect(internals(comp).isInitial).toBe(true);
@@ -360,6 +360,17 @@ describe('ProgrammingExerciseInstructionComponent', () => {
         fixture.changeDetectorRef.detectChanges();
 
         expect(comp.latestResult?.id).toBe(testResult.id);
+    });
+
+    it('should not load the test cases of an exercise that is not saved yet', () => {
+        const getTestCasesSpy = vi.spyOn(programmingExerciseGradingService, 'getTestCases');
+        subscribeForLatestResultOfParticipationStub.mockReturnValue(of());
+        fixture.componentRef.setInput('exercise', { isAtLeastTutor: true, problemStatement: 'lorem ipsum' } as ProgrammingExercise);
+        fixture.componentRef.setInput('participation', {} as Participation);
+
+        fixture.changeDetectorRef.detectChanges();
+
+        expect(getTestCasesSpy).not.toHaveBeenCalled();
     });
 
     it('should properly assign and cleanup generateHtmlSubscription when generateHtmlEvents is provided', async () => {

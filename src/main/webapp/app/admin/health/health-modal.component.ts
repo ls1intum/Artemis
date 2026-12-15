@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, model } from '@angular/core';
-import { HealthDetails, HealthKey } from 'app/admin/health/health.model';
+import { ServiceHealth } from 'app/admin/health/health.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { KeyValuePipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -62,7 +62,7 @@ type BuildAgentDetail = SimplifiedBuildAgent | LegacyBuildAgent;
 export class HealthModalComponent {
     readonly visible = model<boolean>(false);
 
-    readonly health = input<{ key: HealthKey; value: HealthDetails } | undefined>(undefined);
+    readonly health = input<ServiceHealth | undefined>(undefined);
 
     readableValue(value: unknown): string {
         if (this.health()?.key === 'diskSpace') {
