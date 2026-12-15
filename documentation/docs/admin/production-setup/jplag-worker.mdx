@@ -102,6 +102,8 @@ The user can read and write only its own keys. It cannot use pub/sub channels, l
 
 A worker that uses this user keeps the cores' password out of its host. Give the cores the application user and the worker only its own.
 
+`ACL LOG` shows one denied `EVAL` on a key named `test1` each time a worker connects. The Redis client sends it, and the worker runs normally. Do not grant that key to silence the entry.
+
 ### A services node
 
 Where several small services run next to each other, give them one host. A services node runs Docker Compose with the JPlag worker, the [diagram renderer](/admin/production-setup/diagram-renderer) and whatever else you add, and it is not an upstream of the reverse proxy. The `ls1intum.artemis.services_node` role of the [Artemis Ansible collection](https://github.com/ls1intum/artemis-ansible-collection/tree/main/roles/services_node) deploys it:
