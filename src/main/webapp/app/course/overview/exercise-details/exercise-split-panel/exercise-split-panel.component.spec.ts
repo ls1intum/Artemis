@@ -260,6 +260,7 @@ describe('ExerciseSplitPanelComponent', () => {
             fixture.componentRef.setInput('exercise', { id: 1, type } as Exercise);
             fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
             fixture.componentRef.setInput('latestRatedResult', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
+            fixture.componentRef.setInput('latestTutorAssessment', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
 
             expect(component.showRating()).toBe(true);
             expect(component.showComplaintView()).toBe(true);
@@ -270,8 +271,18 @@ describe('ExerciseSplitPanelComponent', () => {
         fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.MODELING } as Exercise);
         fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
         fixture.componentRef.setInput('latestRatedResult', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
+        fixture.componentRef.setInput('latestTutorAssessment', { id: 3, assessmentType: AssessmentType.MANUAL } as Result);
 
         expect(component.showRating()).toBe(false);
+        expect(component.showComplaintView()).toBe(false);
+    });
+
+    it('should offer the rating, but no complaint, for the assessment of a late submission, which is not rated', () => {
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
+        fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
+        fixture.componentRef.setInput('latestTutorAssessment', { id: 3, rated: false, assessmentType: AssessmentType.MANUAL } as Result);
+
+        expect(component.showRating()).toBe(true);
         expect(component.showComplaintView()).toBe(false);
     });
 

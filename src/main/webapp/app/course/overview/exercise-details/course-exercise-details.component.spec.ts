@@ -1640,6 +1640,21 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(comp.latestRatedResult()?.id).toBe(2);
         });
 
+        it.each([ExerciseType.TEXT, ExerciseType.FILE_UPLOAD])('should offer the completed tutor assessment of a late %s submission for rating', (type) => {
+            const graded = gradedWithResults();
+            graded.submissions![0].results = [
+                { id: 1, rated: false, completionDate: dayjs().subtract(1, 'hour'), assessmentType: AssessmentType.MANUAL },
+                { id: 2, rated: false, completionDate: dayjs(), assessmentType: AssessmentType.AUTOMATIC_ATHENA },
+                { id: 3, rated: false, assessmentType: AssessmentType.MANUAL },
+            ] as Result[];
+            comp.studentParticipations = [graded];
+            vi.spyOn(participationService, 'getSpecificStudentParticipation').mockReturnValue(graded);
+            comp.exercise = { ...exercise, type } as unknown as Exercise;
+
+            expect(comp.latestTutorAssessment()?.id).toBe(1);
+            expect(comp.latestRatedResult()).toBeUndefined();
+        });
+
         it('should load nothing without a graded submission or results to show', () => {
             comp.exercise = { ...exercise, type: ExerciseType.PROGRAMMING } as unknown as Exercise;
             const findSpy = vi.spyOn(complaintService, 'findBySubmissionId');
