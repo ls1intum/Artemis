@@ -900,14 +900,42 @@ class SandboxPolicyServiceTest {
     void aSuggestedChangeCountsAsSavedIfItsEarlierSendPushedItWhileTheRetryWasPrepared() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")));
-        // The earlier send, which timed out in the client, pushes only after the retry checked out the repository, so the push of the retry is refused.
-        afterNextCheckout = () -> policyService.saveAtUnchangedHead(exercise(), change, user);
+        // The earlier send, which timed out in the client, pushes only after the retry checked out the repository, so the push of the retry is refused. A
+        // second later, so that its commit differs from the one of the retry, which would otherwise be the same commit, see the next test.
+        afterNextCheckout = () -> {
+            sleepPastTheSecondOfTheCommit();
+            policyService.saveAtUnchangedHead(exercise(), change, user);
+        };
 
         String saved = policyService.saveAtUnchangedHead(exercise(), change, user);
 
         assertThat(saved).isEqualTo(pushedHead());
         // The earlier send processed the change; the retry neither commits nor processes it again.
         verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aSuggestedChangeIsNotProcessedAgainIfItsEarlierSendPushedTheSameCommit() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")));
+        // Within the same second, the earlier send creates the very commit the retry creates, so the push of the retry finds it on the server.
+        afterNextCheckout = () -> policyService.saveAtUnchangedHead(exercise(), change, user);
+
+        String saved = policyService.saveAtUnchangedHead(exercise(), change, user);
+
+        assertThat(saved).isEqualTo(pushedHead());
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(), any(), any(), any());
+    }
+
+    /** Waits until the second changes, because a commit records its time in seconds. */
+    private static void sleepPastTheSecondOfTheCommit() {
+        try {
+            Thread.sleep(1100);
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
