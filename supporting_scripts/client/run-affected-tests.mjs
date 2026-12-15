@@ -8,7 +8,7 @@ const appRoot = 'src/main/webapp/app/';
 const integrationSpec = /^src\/test\/javascript\/spec\/integration\/(?:code-editor|monaco-editor)\/.*\.spec\.ts$/;
 const resourceExtension = /\.(?:html|css)$/;
 const infrastructure =
-    /^(?:package\.json$|pnpm-(?:lock|workspace)\.yaml$|\.npmrc$|angular\.json$|tsconfig[^/]*\.json$|vite(?:st)?[^/]*\.[cm]?[jt]s$|config\/|packages\/|supporting_scripts\/|\.github\/)/;
+    /^(?:package\.json$|pnpm-(?:lock|workspace)\.yaml$|\.npmrc$|angular\.json$|tsconfig[^/]*\.json$|vite(?:st)?[^/]*\.[cm]?[jt]s$|config\/|supporting_scripts\/|\.github\/)/;
 // Shared components, services and utilities have the same import edges as feature code. Keep
 // generated clients, bootstrap and runtime configuration global; do not use module names as
 // a substitute for the dependency graph.
