@@ -387,6 +387,7 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         fixture.detectChanges();
 
         expect(comp.busy()).toBe(true);
+        expect(comp.confirmed()).toBe(true);
         expect(progressed).not.toHaveBeenCalled();
     });
 

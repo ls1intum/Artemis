@@ -372,6 +372,10 @@ public class SandboxPolicySuggestionLoopService {
                 return new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null);
             }
             run.current = new RoundDTO(round, run.current.baseCommitHash(), blocked, run.current.testsWithAccess(), run.current.changedPolicies(), commit.get(), null);
+            // A resumed save processed the head commit of the repository, which a push in the meantime may have moved; no build of the saved commit follows then.
+            if (run.resumedSave && !inputService.testsHeadCommit(run.exercise).filter(commit.get()::equals).isPresent()) {
+                return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.REPOSITORY_CHANGED, null);
+            }
             store(run, PolicySuggestionLoopStep.WAITING_FOR_BUILDS);
             if (!awaitBuilds(run, commit.get())) {
                 return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.BUILDS_TIMED_OUT, null);
@@ -433,6 +437,7 @@ public class SandboxPolicySuggestionLoopService {
     private Optional<String> save(Run run, SandboxPolicyChangeDTO change) throws StopRequestedException, SupersededException, InterruptedException, SavedButUnconfirmedException {
         String message = "Allow the accesses the policy suggestion found (automatic round " + run.round + " of " + run.maxRounds + ")";
         SandboxPolicyChangeDTO named = new SandboxPolicyChangeDTO(change.baseCommitHash(), message, change.policies(), change.removedPolicyPaths());
+        run.resumedSave = false;
         for (int attempt = 1;; attempt++) {
             // A request to stop that arrived while it waited, or another application that took the exercise, keeps it from saving.
             requireOwnership(run);
@@ -452,6 +457,7 @@ public class SandboxPolicySuggestionLoopService {
                 if (attempt == SAVE_ATTEMPTS) {
                     throw new SavedButUnconfirmedException(e);
                 }
+                run.resumedSave = true;
             }
             waitAWhile(run);
         }
@@ -634,6 +640,9 @@ public class SandboxPolicySuggestionLoopService {
 
         /** The commit the last saved change created, which the next round has to be made for; null before the first save. */
         private @Nullable String savedCommit;
+
+        /** Whether the last save resumed the processing of a change it had pushed before, which then ran at the head commit the repository had by then. */
+        private boolean resumedSave;
 
         /** The round that is under way; null between two rounds. */
         private @Nullable RoundDTO current;

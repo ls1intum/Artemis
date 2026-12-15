@@ -430,6 +430,43 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void endsWhenAResumedSaveFindsThatTheRepositoryMovedOn() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        // The first attempt pushes the change, but its processing fails; the second one resumes it after another push moved the head.
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
+                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"))
+                .thenReturn(SAVED);
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REPOSITORY_CHANGED);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> {
+            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
+            assertThat(round.buildsFinishedAt()).isNull();
+        });
+        // It does not wait for builds that the resumed processing did not start.
+        verify(inputService, never()).buildsRanFor(eq(exercise), any());
+    }
+
+    @Test
+    void waitsForTheBuildsWhenAResumedSaveFindsItsCommitAtTheHead() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
+                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"))
+                .thenReturn(SAVED);
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(SAVED));
+        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.buildsFinishedAt()).isNotNull());
+        verify(inputService).buildsRanFor(exercise, SAVED);
+    }
+
+    @Test
     void doesNotStopAnotherApplicationThanTheOneTheInstructorSaw() {
         SandboxPolicySuggestionLoopService service = service(queued::add);
         SandboxPolicySuggestionLoopDTO running = service.start(exercise, COURSE_ID, user, 3);
