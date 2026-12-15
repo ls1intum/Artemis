@@ -50,9 +50,11 @@ public class MetisPromptTemplateService {
      * there a line the student added starts with {@code +}, so {@code --- END DIFF 1 ---} in the student's code arrives as
      * {@code +--- END DIFF 1 ---} (a removed line starts with one dash more and matches anyway). Group 1 is the indentation
      * and that {@code +}. Horizontal whitespace only, so that a match never reaches into the line before and the number of
-     * lines stays the same.
+     * lines stays the same. The whitespace is matched possessively, since nothing that follows it can match whitespace: with
+     * backtracking, a long line of spaces would be split between the first two groups in every possible way before it is
+     * given up, which takes time quadratic in its length.
      */
-    private static final Pattern DELIMITER_LINE = Pattern.compile("^(\\h*\\+?)\\h*-{3,}\\h*(?:BEGIN|END)\\b.*$", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
+    private static final Pattern DELIMITER_LINE = Pattern.compile("^(\\h*+\\+?)\\h*+-{3,}\\h*+(?:BEGIN|END)\\b.*$", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
 
     /** What a delimiter line of student content is replaced with. */
     static final String REMOVED_LINE = "[removed]";

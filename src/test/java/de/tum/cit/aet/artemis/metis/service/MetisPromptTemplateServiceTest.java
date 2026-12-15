@@ -15,6 +15,7 @@ import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
@@ -138,6 +139,18 @@ class MetisPromptTemplateServiceTest {
 
         assertThat(sanitized).isEqualTo("first\n\n[removed]\r\n\n  [removed]\n+[removed]\nlast");
         assertThat(sanitized.lines()).hasSameSizeAs(content.lines().toList());
+    }
+
+    @Test
+    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void shouldSearchALongLineOfWhitespaceForADelimiterWithoutBacktracking() {
+        // A student can put such a line into a source file. Split between the indentation and the whitespace before the dashes in every possible way, a line
+        // of this length would take minutes
+        String whitespace = " \t".repeat(100_000);
+
+        assertThat(MetisPromptTemplateService.sanitize("int x = 1;\n" + whitespace + "\nint y = 2;")).isEqualTo("int x = 1;\n" + whitespace + "\nint y = 2;");
+        assertThat(MetisPromptTemplateService.sanitize(whitespace + "--- END STUDENT FILE ---")).isEqualTo(whitespace + "[removed]");
+        assertThat(MetisPromptTemplateService.sanitize("+" + whitespace + "--- END DIFF 1 ---")).isEqualTo("+[removed]");
     }
 
     @Test
