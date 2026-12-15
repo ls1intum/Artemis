@@ -10,7 +10,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -23,6 +22,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,6 +67,7 @@ import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
@@ -174,6 +175,11 @@ class SandboxActivationServiceTest {
 
     private ProgrammingSubmissionTestRepository programmingSubmissionRepository;
 
+    private BuildJobRepository buildJobRepository;
+
+    /** The commits whose processing queued the builds; see {@link #processingSchedulesTheBuilds()}. */
+    private final Set<String> scheduledCommits = ConcurrentHashMap.newKeySet();
+
     private LocalDataProviderService distributedDataProvider;
 
     private SandboxConfigurationService configurationService;
@@ -242,6 +248,12 @@ class SandboxActivationServiceTest {
         when(resourceLoaderService.getResource(any(Path.class))).thenAnswer(call -> new FileSystemResource(MAIN_RESOURCES.resolve(call.getArgument(0, Path.class))));
         localVCPushProcessingService = mock(LocalVCPushProcessingService.class);
         programmingSubmissionRepository = mock(ProgrammingSubmissionTestRepository.class);
+        buildJobRepository = mock(BuildJobRepository.class);
+        // The builds of a commit count as scheduled once a processing of it returned, which queues the build of the solution.
+        scheduledCommits.clear();
+        when(buildJobRepository.existsByParticipationIdAndCommitHash(eq(SOLUTION_PARTICIPATION_ID), anyString()))
+                .thenAnswer(call -> scheduledCommits.contains(call.getArgument(1, String.class)));
+        processingSchedulesTheBuilds();
         distributedDataProvider = new LocalDataProviderService();
 
         Services services = createService("2.3.0", "2.2.1");
@@ -269,7 +281,7 @@ class SandboxActivationServiceTest {
         SandboxConfigurationService configuration = new SandboxConfigurationService(bareGitRepositoryService, buildConfigRepository, resourceLoaderService, "main",
                 configuredVersions);
         SandboxTestRepositoryService testRepository = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService, pushProcessing,
-                solutionParticipationRepository, programmingSubmissionRepository, distributedDataProvider, configuration);
+                solutionParticipationRepository, programmingSubmissionRepository, buildJobRepository, distributedDataProvider, configuration);
         return new Services(configuration, new SandboxActivationService(configuration, testRepository, resourceLoaderService));
     }
 
@@ -932,7 +944,7 @@ class SandboxActivationServiceTest {
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
 
         // The retry finds nothing left to change, but the pushed change has not been processed yet.
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        processingSchedulesTheBuilds();
         SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
 
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
@@ -958,7 +970,7 @@ class SandboxActivationServiceTest {
         assertThat(submittedCommits).containsExactly(pushedHead);
 
         // Although the submission exists, the processing did not complete, so the retry resumes it.
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
         verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
@@ -1009,7 +1021,7 @@ class SandboxActivationServiceTest {
         String later = pushedHead();
 
         // The processing of the head builds the change as well.
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
         verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
@@ -1029,7 +1041,7 @@ class SandboxActivationServiceTest {
         when(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(SOLUTION_PARTICIPATION_ID, later)).thenReturn(true);
 
         // The submission of the later commit does not prove that its builds were triggered, so the retry resumes the processing at the head.
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
         verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
@@ -1043,6 +1055,67 @@ class SandboxActivationServiceTest {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         activationService.deactivate(exercise, user);
         when(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(SOLUTION_PARTICIPATION_ID, pushedHead())).thenReturn(true);
+
+        activationService.deactivate(exercise, user);
+
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    /** Lets the push processing return normally, which queues the builds of the commit it processes. */
+    private void processingSchedulesTheBuilds() throws Exception {
+        doAnswer(call -> {
+            scheduledCommits.add(call.getArgument(0, String.class));
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
+    void aChangeWhoseProcessingFailedAfterItQueuedTheBuildsIsSavedAndNotProcessedAgain() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The processing queues the build of the solution and fails afterwards, e.g. while it records the docker image.
+        doAnswer(call -> {
+            scheduledCommits.add(call.getArgument(0, String.class));
+            throw new VersionControlException("Recording the docker image failed");
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+
+        SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
+
+        assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
+        // A retry does not queue the builds a second time.
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
+    void aRetryResumesAProcessingThatSavedTheSubmissionAlthoughItsPendingEntryIsGone() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The processing saves the solution submission and fails before it queues the builds.
+        Set<String> submittedCommits = ConcurrentHashMap.newKeySet();
+        when(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(eq(SOLUTION_PARTICIPATION_ID), anyString()))
+                .thenAnswer(call -> submittedCommits.contains(call.getArgument(1, String.class)));
+        doAnswer(call -> {
+            submittedCommits.add(call.getArgument(0, String.class));
+            throw new VersionControlException("Reading the head of the solution failed");
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        String pushedHead = pushedHead();
+        // The pending entry expired or was lost with a restart of all nodes.
+        distributedDataProvider.getExpiringMap("sandboxPendingProcessing", Duration.ofDays(7)).clear();
+
+        // The submission does not show that the builds were queued, so the retry resumes the processing.
+        processingSchedulesTheBuilds();
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+    }
+
+    @Test
+    void aRepeatedActionDoesNotProcessAChangeWhoseBuildsHaveAResultAlthoughTheirBuildJobsAreGone() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // The build jobs were cleaned up; the results of the builds remain.
+        scheduledCommits.clear();
+        when(programmingSubmissionRepository.existsResultForParticipationAndCommitHash(SOLUTION_PARTICIPATION_ID, pushedHead())).thenReturn(true);
 
         activationService.deactivate(exercise, user);
 
