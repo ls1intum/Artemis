@@ -15,6 +15,14 @@ import { SessionStorageService } from 'app/foundation/service/session-storage.se
  */
 export const LOGOUT_ANSWER_WAIT_MS = 10_000;
 
+/** Rejects a sign-in that waited for a sign-out while the page that started it was left, so it was not sent. Nothing is wrong, so nothing is shown. */
+export class SignInCancelledError extends Error {
+    constructor() {
+        super('The sign-in was cancelled, because the page that started it was left while it waited for a sign-out');
+        this.name = 'SignInCancelledError';
+    }
+}
+
 @Service()
 export class LoginService {
     private accountService = inject(AccountService);
@@ -65,24 +73,28 @@ export class LoginService {
     /**
      * Login the user with the given credentials. The request is sent once the sign-outs that wait for the server have their answer.
      * @param credentials {Credentials} Credentials of the user to login.
+     * @param cancelled aborted when the page that started the sign-in is left; a sign-in that still waits is then not sent, see {@link SignInCancelledError}
      */
-    login(credentials: Credentials): Promise<void> {
-        return this.afterLogouts(() => this.signInWith(this.authServerProvider.login(credentials)));
+    login(credentials: Credentials, cancelled?: AbortSignal): Promise<void> {
+        return this.afterLogouts(() => this.signInWith(this.authServerProvider.login(credentials)), cancelled);
     }
 
     /**
      * Login the user with SAML2. The request is sent once the sign-outs that wait for the server have their answer.
      * @param rememberMe whether or not to remember the user
+     * @param cancelled aborted when the page that started the sign-in is left; a sign-in that still waits is then not sent, see {@link SignInCancelledError}
      */
-    loginSAML2(rememberMe: boolean): Promise<void> {
-        return this.afterLogouts(() => this.signInWith(this.authServerProvider.loginSAML2(rememberMe)));
+    loginSAML2(rememberMe: boolean, cancelled?: AbortSignal): Promise<void> {
+        return this.afterLogouts(() => this.signInWith(this.authServerProvider.loginSAML2(rememberMe)), cancelled);
     }
 
     /**
      * Login the user with OIDC. The browser leaves the page once the sign-outs that wait for the server have their answer.
      * @param rememberMe whether or not to remember the user
+     * @param cancelled aborted when the page that started the sign-in is left; a sign-in that still waits then does not leave the page, see
+     *                  {@link SignInCancelledError}
      */
-    loginOIDC(rememberMe: boolean): Promise<void> {
+    loginOIDC(rememberMe: boolean, cancelled?: AbortSignal): Promise<void> {
         return this.afterLogouts(
             () =>
                 new Promise<void>((resolve, reject) => {
@@ -94,14 +106,27 @@ export class LoginService {
                         reject(err);
                     }
                 }),
+            cancelled,
         );
     }
 
     /**
-     * Runs a sign-in at once if no sign-out waits for the server, and otherwise once those sign-outs have their answer (see {@link logoutsSettled}).
+     * Runs a sign-in at once if no sign-out waits for the server, and otherwise once those sign-outs have their answer (see {@link logoutsSettled}). A
+     * sign-in whose page was left meanwhile is not run: it would sign in after the user went elsewhere, e.g. to the registration.
+     *
+     * @param cancelled aborted when the page that started the sign-in is left
+     * @throws SignInCancelledError if the sign-in waited and was cancelled meanwhile
      */
-    private afterLogouts(signIn: () => Promise<void>): Promise<void> {
-        return this.serverLogoutsUnderWay.size ? this.logoutsSettled().then(signIn) : signIn();
+    private afterLogouts(signIn: () => Promise<void>, cancelled?: AbortSignal): Promise<void> {
+        if (!this.serverLogoutsUnderWay.size) {
+            return signIn();
+        }
+        return this.logoutsSettled().then(() => {
+            if (cancelled?.aborted) {
+                throw new SignInCancelledError();
+            }
+            return signIn();
+        });
     }
 
     /**

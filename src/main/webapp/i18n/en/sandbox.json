@@ -723,6 +723,7 @@
                         "one": "1 access blocked by Ares2",
                         "other": "{{ count }} accesses blocked by Ares2"
                     },
+                    "noTestResults": "No test results to count",
                     "TEMPLATE": "Template",
                     "SOLUTION": "Solution",
                     "result": "commit {{ commit }} · {{ failed }} of {{ total }} test cases failed",

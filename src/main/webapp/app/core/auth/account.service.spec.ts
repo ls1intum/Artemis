@@ -136,6 +136,21 @@ describe('AccountService', () => {
         expect(accountService.userIdentity()).toEqual(user2);
     });
 
+    it('should keep the identity of a forced read when an older read fails afterwards', async () => {
+        // The sign-in page reads the identity without waiting for it, and a sign-in then forces a read of its own.
+        const olderRead = accountService.identity();
+        const forcedRead = accountService.identity(true);
+        const [older, forced] = httpMock.match({ method: 'GET', url: getUserUrl });
+
+        forced.flush(user2);
+        expect(await forcedRead).toEqual(user2);
+        older.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+        expect(await olderRead).toEqual(user2);
+        expect(accountService.userIdentity()).toEqual(user2);
+        expect(accountService.isAuthenticated()).toBe(true);
+    });
+
     it('should apply a read of the identity that started after the sign-out', async () => {
         accountService.userIdentity.set(user);
         accountService.authenticate(undefined);

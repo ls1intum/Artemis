@@ -5,7 +5,7 @@ import { By } from '@angular/platform-browser';
 import { HomeComponent } from './home.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { User } from 'app/account/user/user.model';
-import { LoginService } from 'app/core/login/login.service';
+import { LoginService, SignInCancelledError } from 'app/core/login/login.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -350,12 +350,30 @@ describe('HomeComponent', () => {
             await fixture.whenStable();
 
             expect(component.isSubmittingLogin()).toBe(false);
-            expect(loginSpy).toHaveBeenCalledWith({
-                username: 'testUser',
-                password: 'password123',
-                rememberMe: true,
-            });
+            expect(loginSpy).toHaveBeenCalledWith(
+                {
+                    username: 'testUser',
+                    password: 'password123',
+                    rememberMe: true,
+                },
+                expect.any(AbortSignal),
+            );
             expect(handleLoginSuccessSpy).toHaveBeenCalled();
+            expect(component.authenticationError()).toBe(false);
+        });
+
+        it('should cancel a sign-in that still waits when the page is left, and show no error for it', async () => {
+            const loginSpy = vi.spyOn(loginService, 'login').mockRejectedValue(new SignInCancelledError());
+            component.username = 'testUser';
+            component.password = 'password123';
+
+            component.login();
+            const signal = loginSpy.mock.calls[0][1]!;
+            expect(signal.aborted).toBe(false);
+            component.ngOnDestroy();
+            await fixture.whenStable();
+
+            expect(signal.aborted).toBe(true);
             expect(component.authenticationError()).toBe(false);
         });
 
@@ -435,7 +453,7 @@ describe('HomeComponent', () => {
             component.loginWithOidc();
             await fixture.whenStable();
 
-            expect(loginOidcSpy).toHaveBeenCalledWith(true);
+            expect(loginOidcSpy).toHaveBeenCalledWith(true, expect.any(AbortSignal));
             // OIDC redirect happens external, so handleLoginSuccess is NOT called immediately
             expect(handleLoginSuccessSpy).not.toHaveBeenCalled();
             expect(component.authenticationError()).toBe(false);
@@ -450,7 +468,7 @@ describe('HomeComponent', () => {
             component.loginWithOidc();
             await fixture.whenStable();
 
-            expect(loginOidcSpy).toHaveBeenCalledWith(false);
+            expect(loginOidcSpy).toHaveBeenCalledWith(false, expect.any(AbortSignal));
             expect(handleLoginSuccessSpy).not.toHaveBeenCalled();
             expect(component.authenticationError()).toBe(false);
         });

@@ -723,6 +723,7 @@
                         "one": "1 von Ares2 blockierter Zugriff",
                         "other": "{{ count }} von Ares2 blockierte Zugriffe"
                     },
+                    "noTestResults": "Keine Testergebnisse zum Zählen",
                     "TEMPLATE": "Vorlage",
                     "SOLUTION": "Lösung",
                     "result": "Commit {{ commit }} · {{ failed }} von {{ total }} Testfällen fehlgeschlagen",

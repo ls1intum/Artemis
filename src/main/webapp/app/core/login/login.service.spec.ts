@@ -6,7 +6,7 @@ import { MockAuthServerProviderService } from 'test/helpers/mocks/service/mock-a
 import { AccountService } from 'app/core/auth/account.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { AuthServerProvider, Credentials } from 'app/core/auth/auth-jwt.service';
-import { LOGOUT_ANSWER_WAIT_MS, LoginService } from 'app/core/login/login.service';
+import { LOGOUT_ANSWER_WAIT_MS, LoginService, SignInCancelledError } from 'app/core/login/login.service';
 import { TestBed } from '@angular/core/testing';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Router } from '@angular/router';
@@ -317,7 +317,8 @@ describe('LoginService', () => {
             const saml = loginService.loginSAML2(true);
             const oidc = loginService.loginOIDC(true);
             first.complete();
-            await Promise.resolve();
+            // Everything the first answer set off runs before the next task, so a sign-in that waited only for that answer would have been sent by then.
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
             expect(samlStub).not.toHaveBeenCalled();
             expect(oidcStub).not.toHaveBeenCalled();
 
@@ -325,6 +326,46 @@ describe('LoginService', () => {
             await Promise.all([saml, oidc]);
             expect(samlStub).toHaveBeenCalledOnce();
             expect(oidcStub).toHaveBeenCalledOnce();
+        });
+
+        it('should not send a sign-in that waited for a sign-out once the page that started it was left', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const answer = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(answer);
+            const loginStub = vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            const samlStub = vi.spyOn(authServerProvider, 'loginSAML2').mockReturnValue(of({}));
+            authServerProvider.loginOIDC ??= () => of({});
+            const oidcStub = vi.spyOn(authServerProvider, 'loginOIDC').mockReturnValue(of({}));
+            signInAgain();
+
+            loginService.logout(true);
+            const page = new AbortController();
+            const signIns = [
+                loginService.login(new Credentials('testuser', 'password', true), page.signal),
+                loginService.loginSAML2(true, page.signal),
+                loginService.loginOIDC(true, page.signal),
+            ];
+            page.abort();
+            answer.complete();
+
+            for (const signIn of signIns) {
+                await expect(signIn).rejects.toBeInstanceOf(SignInCancelledError);
+            }
+            expect(loginStub).not.toHaveBeenCalled();
+            expect(samlStub).not.toHaveBeenCalled();
+            expect(oidcStub).not.toHaveBeenCalled();
+        });
+
+        it('should send a sign-in at once when no sign-out waits, whatever happens to its page afterwards', async () => {
+            const loginStub = vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            vi.spyOn(accountService, 'identity').mockResolvedValue(undefined);
+            const page = new AbortController();
+
+            const signIn = loginService.login(new Credentials('testuser', 'password', true), page.signal);
+            page.abort();
+
+            await signIn;
+            expect(loginStub).toHaveBeenCalledOnce();
         });
 
         it('should sign in without the answer to a sign-out once the server took too long to give it', async () => {

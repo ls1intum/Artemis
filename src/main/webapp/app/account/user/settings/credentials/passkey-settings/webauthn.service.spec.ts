@@ -55,6 +55,9 @@ describe('WebauthnService', () => {
 
     const originalCredentials = navigator.credentials;
 
+    /** A credential that a modal passkey dialog returns. */
+    const mockPublicKeyCredentialForModal = () => ({ id: 'credential-id', type: 'public-key' }) as unknown as PublicKeyCredential;
+
     beforeEach(() => {
         vi.mocked(captureException).mockClear();
         const webauthnApiServiceMock = {
@@ -717,6 +720,54 @@ describe('WebauthnService', () => {
 
             expect(onMediationActive).toHaveBeenCalledOnce();
             expect(onSuccess).toHaveBeenCalledOnce();
+        });
+
+        it('should not send a chosen passkey that waited for a sign-out once the sign-in page stopped the autofill', async () => {
+            webauthnApiService.getAuthenticationOptions.mockResolvedValue({
+                challenge: encodeAsBase64Url(new Uint8Array([1, 2, 3])),
+                timeout: 60000,
+                rpId: 'example.com',
+            } as any);
+            const mockCredential = { type: 'public-key' } as PublicKeyCredential;
+            vi.spyOn(navigator.credentials, 'get').mockResolvedValue(mockCredential);
+            vi.spyOn(credentialUtil, 'getLoginCredentialWithGracefullyHandlingAuthenticatorIssues').mockReturnValue(mockCredential as any);
+            let answerTheSignOut!: () => void;
+            loginServiceMock.logoutsSettled.mockReturnValue(new Promise<void>((resolve) => (answerTheSignOut = resolve)));
+            const onSuccess = vi.fn();
+            service.startConditionalMediation(onSuccess);
+            await vi.waitFor(() => expect(loginServiceMock.logoutsSettled).toHaveBeenCalledOnce());
+
+            // The user leaves the sign-in page, e.g. for the registration, while the passkey waits for the sign-out.
+            service.stopConditionalMediation();
+            answerTheSignOut();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(webauthnApiService.loginWithPasskey).not.toHaveBeenCalled();
+            expect(loginServiceMock.signedIn).not.toHaveBeenCalled();
+            expect(onSuccess).not.toHaveBeenCalled();
+            expect(alertService.addErrorAlert).not.toHaveBeenCalled();
+        });
+
+        it('should not send a passkey of a modal sign-in that waited for a sign-out once the attempt was cancelled', async () => {
+            webauthnApiService.getAuthenticationOptions.mockResolvedValue({
+                challenge: encodeAsBase64Url(new Uint8Array([1, 2, 3])),
+                timeout: 60000,
+                rpId: 'example.com',
+            } as any);
+            vi.spyOn(navigator.credentials, 'get').mockResolvedValue(mockPublicKeyCredentialForModal());
+            vi.spyOn(credentialUtil, 'getLoginCredentialWithGracefullyHandlingAuthenticatorIssues').mockReturnValue({ type: 'public-key' } as any);
+            let answerTheSignOut!: () => void;
+            loginServiceMock.logoutsSettled.mockReturnValue(new Promise<void>((resolve) => (answerTheSignOut = resolve)));
+
+            const signIn = service.loginWithPasskey();
+            await vi.waitFor(() => expect(loginServiceMock.logoutsSettled).toHaveBeenCalledOnce());
+            service.stopConditionalMediation();
+            answerTheSignOut();
+
+            await expect(signIn).rejects.toBeInstanceOf(PasskeyAbortError);
+            expect(webauthnApiService.loginWithPasskey).not.toHaveBeenCalled();
+            expect(alertService.addErrorAlert).not.toHaveBeenCalled();
+            expect(captureException).not.toHaveBeenCalled();
         });
 
         it('should silently handle PasskeyAbortError without calling onSuccess', async () => {

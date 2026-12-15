@@ -177,10 +177,12 @@ export class AccountService implements IAccountService {
 
     /**
      * The identity of the account, read from the server if it is not known or if {@link force} asks for it. An answer that arrives after the identity
-     * was set or cleared meanwhile, e.g. by a sign-out, is not applied: it resolves to the identity the client has now.
+     * was set or cleared meanwhile, e.g. by a sign-out, is not applied: it resolves to the identity the client has now. A forced read supersedes the reads
+     * that are under way, so that an older answer, e.g. the failure of a read from before a sign-in, cannot clear the identity the forced read sets.
      */
     identity(force?: boolean): Promise<User | undefined> {
         if (force) {
+            this.identityVersion++;
             this.userIdentity.set(undefined);
         }
 
