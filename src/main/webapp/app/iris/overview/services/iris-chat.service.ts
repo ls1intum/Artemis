@@ -558,8 +558,10 @@ export class IrisChatService implements OnDestroy {
             .pipe(finalize(() => this.savingLLMUsageConsent.set(false)))
             .subscribe({
                 next: () => {
-                    // a failed earlier attempt left its error, which is no longer true
-                    this.error.next(undefined);
+                    // A message may have failed while consent was being saved. Clear only the consent error.
+                    if (this.error.getValue() === IrisErrorMessageKey.TECHNICAL_ERROR_RESPONSE) {
+                        this.error.next(undefined);
+                    }
                     this.lastConfirmedDecision = undefined;
                     this.hasJustAcceptedLLMUsage = true;
                     // Only start the session that could not be created before the user opted in (the server rejects

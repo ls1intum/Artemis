@@ -1711,6 +1711,20 @@ describe('IrisChatService', () => {
             expect(service.error.getValue()).toBeUndefined();
         });
 
+        it('should keep a message send error when a pending consent save succeeds', async () => {
+            const request = new Subject<HttpResponse<void>>();
+            userMock.updateLLMSelectionDecision.mockReturnValueOnce(request);
+            vi.spyOn(httpService, 'createMessage').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            service.sessionId = id;
+
+            service.updateLLMUsageConsent(LLMSelectionDecision.CLOUD_AI);
+            await firstValueFrom(service.sendMessage('test message'));
+            request.next(new HttpResponse<void>());
+            request.complete();
+
+            expect(service.error.getValue()).toBe(IrisErrorMessageKey.SEND_MESSAGE_FAILED);
+        });
+
         it('should emit llmOptedOut$ once after NO_AI is persisted successfully', () => {
             let emissions = 0;
             service.llmOptedOut$.subscribe(() => emissions++);
