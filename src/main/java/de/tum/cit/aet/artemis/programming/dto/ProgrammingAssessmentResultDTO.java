@@ -10,6 +10,8 @@ import org.hibernate.Hibernate;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import tools.jackson.databind.annotation.JsonSerialize;
+
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
@@ -19,6 +21,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.AssessmentNoteDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
+import de.tum.cit.aet.artemis.core.util.KeepEmptyStringSerializer;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingResultMapper;
 
 /**
@@ -78,8 +81,9 @@ public record ProgrammingAssessmentResultDTO(Long id, ZonedDateTime completionDa
      * @param testCase            the test case that created this feedback; {@code null} for manual feedback
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ProgrammingAssessmentFeedbackDTO(Long id, String text, String detailText, boolean hasLongFeedbackText, String reference, Double credits, Boolean positive,
-            FeedbackType type, Visibility visibility, GradingInstructionDTO gradingInstruction, ResultDTO.TestCaseDTO testCase) implements Serializable {
+    public record ProgrammingAssessmentFeedbackDTO(Long id, String text, @JsonSerialize(using = KeepEmptyStringSerializer.class) String detailText, boolean hasLongFeedbackText,
+            String reference, Double credits, Boolean positive, FeedbackType type, Visibility visibility, GradingInstructionDTO gradingInstruction, ResultDTO.TestCaseDTO testCase)
+            implements Serializable {
 
         /**
          * Converts a feedback item. The lazy {@code testCase} and {@code gradingInstruction} slots are mapped only
