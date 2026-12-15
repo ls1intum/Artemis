@@ -685,6 +685,7 @@
                 "failed": {
                     "title": "Es konnte kein Vorschlag erstellt werden — nichts wurde geändert",
                     "MODEL_FAILED": "Das Sprachmodell hat nicht geantwortet oder seine Antwort konnte nicht gelesen werden. Versuche es erneut; schlägt es weiterhin fehl, bitte deine Administration, das für diese Funktion eingerichtete Sprachmodell zu prüfen.",
+                    "modelFailedWhileLoopRuns": "Das Sprachmodell hat nicht geantwortet. Die automatische Anwendung fragt es in ihrer aktuellen Runde erneut.",
                     "INVALID_ANSWER": "Das Sprachmodell hat Zugriffe vorgeschlagen, die Artemis nicht akzeptiert, auch nachdem ihm mitgeteilt wurde, was falsch war:",
                     "INTERRUPTED": "Der Vorschlag wurde unterbrochen, zum Beispiel durch einen Neustart des Servers.",
                     "ERROR": "Beim Erstellen des Vorschlags ist ein unerwarteter Fehler aufgetreten.",

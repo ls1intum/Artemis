@@ -84,7 +84,11 @@
                 <tumaet-ui-message severity="error" [icon]="faCircleXmark" data-testid="sandbox-suggestion-failed">
                     <span class="sp-strong block" [jhiTranslate]="prefix + 'failed.title'"></span>
                     <span class="text-sm">
-                        {{ prefix + 'failed.' + (suggestion()?.failure ?? Failure.Error) | artemisTranslate }}
+                        @if (loopRunning() && suggestion()?.failure === Failure.ModelFailed) {
+                            {{ prefix + 'failed.modelFailedWhileLoopRuns' | artemisTranslate }}
+                        } @else {
+                            {{ prefix + 'failed.' + (suggestion()?.failure ?? Failure.Error) | artemisTranslate }}
+                        }
                         @if (suggestion()?.problems?.length) {
                             <ul class="sp-key-map" data-testid="sandbox-suggestion-problems">
                                 @for (problem of suggestion()?.problems ?? []; track problem) {

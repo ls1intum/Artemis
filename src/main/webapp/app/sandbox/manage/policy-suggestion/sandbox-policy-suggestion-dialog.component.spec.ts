@@ -1550,6 +1550,15 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             expect(button('sandbox-suggestion-again').disabled).toBe(true);
         });
 
+        it('says that a running application asks the language model again when it did not answer', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', round: 2 })));
+            openWith({ state: 'FAILED', startedAt: '2026-12-15T10:00:05Z', failure: 'MODEL_FAILED' });
+
+            expect(element('sandbox-suggestion-failed')?.textContent).toContain(`${PREFIX}.failed.modelFailedWhileLoopRuns`);
+            expect(element('sandbox-suggestion-failed')?.textContent).not.toContain(`${PREFIX}.failed.MODEL_FAILED`);
+            expect(button('sandbox-suggestion-start').disabled).toBe(true);
+        });
+
         it('asks for the suggestion of an application that was just started until it is there', () => {
             open();
             expect(comp.view()).toBe('intro');

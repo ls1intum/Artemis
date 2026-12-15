@@ -685,6 +685,7 @@
                 "failed": {
                     "title": "No suggestion could be made — nothing was changed",
                     "MODEL_FAILED": "The language model did not answer, or its answer could not be read. Try again; if it keeps failing, ask your administrator to check the language model configured for this feature.",
+                    "modelFailedWhileLoopRuns": "The language model did not answer. The automatic application asks it again in its current round.",
                     "INVALID_ANSWER": "The language model suggested accesses that Artemis does not accept, also after it was told what was wrong:",
                     "INTERRUPTED": "The suggestion was interrupted, for example by a restart of the server.",
                     "ERROR": "An unexpected error occurred while the suggestion was made.",
