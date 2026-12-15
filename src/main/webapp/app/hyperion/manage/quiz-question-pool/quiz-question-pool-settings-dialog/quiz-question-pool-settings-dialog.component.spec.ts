@@ -20,6 +20,8 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         easyPercent: 20,
         mediumPercent: 50,
         hardPercent: 30,
+        transcriptsEnabled: false,
+        visualAnalysisEnabled: false,
     };
 
     function setup(saving = false, stored = settings): void {
@@ -177,6 +179,28 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         expect((query('#pool-single-choice-questions') as HTMLInputElement).disabled).toBe(true);
         expect((query('#pool-multiple-choice-enabled') as HTMLInputElement).disabled).toBe(true);
         expect((query('[data-testid="pool-save-settings-button"]') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it.each([
+        ['transcripts', 'transcriptsEnabled', (dialog: QuizQuestionPoolSettingsDialogComponent) => dialog.setTranscriptsEnabled(true)],
+        ['visual-analysis', 'visualAnalysisEnabled', (dialog: QuizQuestionPoolSettingsDialogComponent) => dialog.setVisualAnalysisEnabled(true)],
+    ] as const)('should switch the %s option on, which is off by default', (option, setting, switchOn) => {
+        setup();
+        const emitted = vi.fn();
+        component.save.subscribe(emitted);
+
+        expect((query(`#pool-${option}-enabled`) as HTMLInputElement).checked).toBe(false);
+        expect(query(`label[for="pool-${option}-enabled"]`)?.textContent).toContain(`artemisApp.hyperion.quizQuestionPool.settings.${setting}`);
+        switchOn(component);
+        component.submit();
+
+        expect(emitted).toHaveBeenCalledWith({ ...settings, [setting]: true });
+    });
+
+    it('should mark the description of slide figures as not recommended', () => {
+        setup();
+
+        expect(query('[data-testid="pool-visual-analysis-not-recommended"]')?.textContent).toContain('artemisApp.hyperion.quizQuestionPool.settings.notRecommended');
     });
 
     it('should close on cancel', () => {

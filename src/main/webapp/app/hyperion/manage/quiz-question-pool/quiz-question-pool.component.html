@@ -459,6 +459,14 @@
                                     jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.counts"
                                     [translateValues]="{ count: unit.questionCount, approved: unit.approvedCount }"
                                 ></span>
+                                @if (unit.testableSlides !== undefined) {
+                                    <span
+                                        class="text-sm text-muted-color"
+                                        jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.testableSlides"
+                                        [translateValues]="{ count: unit.testableSlides }"
+                                        [attr.data-testid]="'pool-unit-testable-slides-' + unit.lectureUnitId"
+                                    ></span>
+                                }
                                 @if (unit.lastBuiltAt) {
                                     <span
                                         class="text-sm text-muted-color"
