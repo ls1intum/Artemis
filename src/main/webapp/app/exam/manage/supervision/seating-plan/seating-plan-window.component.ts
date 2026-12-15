@@ -18,6 +18,9 @@ import type { ExamSupervisionSeatingPlanEntry } from 'app/openapi/model/exam-sup
 /** How often the progress and the countdown are re-evaluated; the page only turns every few seconds. */
 const TICK_MS = 250;
 
+/** How often a visible projector checks for a changed plan; one silent request per minute, never a tight loop. */
+const REFRESH_MS = 60_000;
+
 /**
  * The failures the projector window can show.
  *
@@ -37,7 +40,8 @@ type SeatingPlanWindowError = 'invalidLink' | 'loadError' | 'forbidden' | 'roomN
  * The index is only moved by {@link nextPage}, which both the timer and the manual controls use; it wraps at both
  * ends and resets the countdown, so an automatic turn, a previous click and a next click all share one rule. A hidden
  * tab contributes no time because every tick stores a fresh baseline, and a refetch after a reconnect keeps the plan
- * paused instead of flipping a page while nobody is watching.
+ * paused instead of flipping a page while nobody is watching. While the tab is visible and online, the plan is also
+ * refreshed once per minute; an unchanged plan leaves the page countdown untouched.
  */
 @Component({
     selector: 'jhi-seating-plan-window',
@@ -117,6 +121,7 @@ export class SeatingPlanWindowComponent {
     private roomId?: number;
     private intervalMs = SECONDS_DEFAULT * 1000;
     private elapsed = 0;
+    private lastRefresh = Date.now();
     private lastTick = Date.now();
     private timer?: ReturnType<typeof setInterval>;
 
@@ -203,10 +208,11 @@ export class SeatingPlanWindowComponent {
     }
 
     /** Fetches the plan silently, so only the inline projector state reports a failure. */
-    private load(): void {
+    private load(background = false): void {
         if (this.courseId === undefined || this.examId === undefined || this.roomId === undefined) {
             return;
         }
+        this.lastRefresh = Date.now();
         this.loading.set(true);
         this.error.set(undefined);
         this.examSupervisionApi
@@ -215,7 +221,7 @@ export class SeatingPlanWindowComponent {
             })
             .subscribe({
                 next: (plan) => {
-                    this.applyPlan(plan);
+                    this.applyPlan(plan, background);
                     this.loading.set(false);
                 },
                 error: (error: HttpErrorResponse) => {
@@ -235,9 +241,14 @@ export class SeatingPlanWindowComponent {
      * Replaces the plan and keeps the current page inside the new page count.
      *
      * The page index only moves through {@link nextPage}; a delta of zero keeps a still-valid page and wraps an
-     * invalid one back into range. This is what clamps the page after a reconnect has changed the plan.
+     * invalid one back into range. This is what clamps the page after a reconnect has changed the plan. A background
+     * refresh skips an unchanged plan so it does not restart the page countdown.
      */
-    private applyPlan(plan: ExamSupervisionSeatingPlan): void {
+    private applyPlan(plan: ExamSupervisionSeatingPlan, background = false): void {
+        const current = this.plan();
+        if (background && current !== undefined && plansEqual(current, plan)) {
+            return;
+        }
         this.plan.set(plan);
         this.pages.set(paginate(plan.entries ?? []));
         this.nextPage(0);
@@ -269,16 +280,22 @@ export class SeatingPlanWindowComponent {
      * Advances the countdown from timestamps, never from a counter, so a delayed tick cannot drift.
      *
      * At most one page turns per tick. The elapsed time is discarded when a page turns, and a hidden tab adds no
-     * time because its ticks are ignored.
+     * time because its ticks are ignored. A visible, online window with a plan refreshes it once per minute; hidden
+     * tabs, offline windows and already running requests do not start another request.
      */
     private tick(): void {
         const now = Date.now();
-        if (!this.paused() && !this.offline() && document.visibilityState === 'visible') {
-            this.elapsed += now - this.lastTick;
-            if (this.elapsed >= this.intervalMs) {
-                this.nextPage(1);
-            } else {
-                this.progress.set(this.elapsed / this.intervalMs);
+        if (document.visibilityState === 'visible') {
+            if (!this.paused() && !this.offline()) {
+                this.elapsed += now - this.lastTick;
+                if (this.elapsed >= this.intervalMs) {
+                    this.nextPage(1);
+                } else {
+                    this.progress.set(this.elapsed / this.intervalMs);
+                }
+            }
+            if (!this.offline() && !this.loading() && this.plan() !== undefined && now - this.lastRefresh >= REFRESH_MS) {
+                this.load(true);
             }
         }
         this.lastTick = now;
@@ -314,4 +331,18 @@ export class SeatingPlanWindowComponent {
     private readonly onVisibilityChange = (): void => {
         this.lastTick = Date.now();
     };
+}
+
+/** Whether two plan responses show the same room title and entries in the same order. */
+function plansEqual(left: ExamSupervisionSeatingPlan, right: ExamSupervisionSeatingPlan): boolean {
+    const leftEntries = left.entries ?? [];
+    const rightEntries = right.entries ?? [];
+    return (
+        left.roomId === right.roomId &&
+        left.roomNumber === right.roomNumber &&
+        left.roomName === right.roomName &&
+        left.identifier === right.identifier &&
+        leftEntries.length === rightEntries.length &&
+        leftEntries.every((entry, index) => entry.label === rightEntries[index]?.label && entry.seat === rightEntries[index]?.seat)
+    );
 }

@@ -344,6 +344,97 @@ describe('SeatingPlanWindowComponent', () => {
         expect(query('seating-plan-header')).not.toBeNull();
     });
 
+    it('should refresh the plan once per minute while visible and update the shown entries', async () => {
+        await createComponent();
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(1);
+        api.getSeatingPlan.mockReturnValue(of({ ...planOf(1), roomName: 'New hall', entries: [{ label: 'New, Student', seat: 'A1' }] }));
+
+        await vi.advanceTimersByTimeAsync(59_000);
+        fixture!.detectChanges();
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(1);
+
+        await vi.advanceTimersByTimeAsync(1_250);
+        fixture!.detectChanges();
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+        expect(text('seating-plan-title')).toContain('New hall');
+        expect(fixture!.debugElement.query(By.css('.seating-plan-identifier')).nativeElement.textContent.trim()).toBe('New, Student');
+        expect(query('seating-plan-loading')).toBeNull();
+    });
+
+    it('should refresh an empty room so newly assigned students appear', async () => {
+        api.getSeatingPlan.mockReturnValueOnce(of(planOf(0))).mockReturnValue(of(planOf(2)));
+        await createComponent();
+        expect(query('seating-plan-empty')).toBeTruthy();
+        expect(query('seating-plan-back')).toBeNull();
+
+        await vi.advanceTimersByTimeAsync(60_250);
+        fixture!.detectChanges();
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+        expect(query('seating-plan-empty')).toBeNull();
+        expect(text('seating-plan-page')).toBe('Page 1 / 1');
+    });
+
+    it('should not refresh while hidden and refresh once when the tab becomes visible again', async () => {
+        await createComponent();
+        visibilityState = 'hidden';
+        document.dispatchEvent(new Event('visibilitychange'));
+
+        await vi.advanceTimersByTimeAsync(180_000);
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(1);
+
+        visibilityState = 'visible';
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(250);
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+    });
+
+    it('should not refresh while offline', async () => {
+        await createComponent();
+        connectionState.next(new ConnectionState(false, true));
+        fixture!.detectChanges();
+
+        await vi.advanceTimersByTimeAsync(180_000);
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not start another refresh while one is still running', async () => {
+        await createComponent();
+        const refresh = new Subject<ExamSupervisionSeatingPlan>();
+        api.getSeatingPlan.mockReturnValue(refresh);
+
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+
+        await vi.advanceTimersByTimeAsync(180_000);
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+
+        refresh.next(planOf(1));
+        refresh.complete();
+        fixture!.detectChanges();
+        expect(text('seating-plan-page')).toBe('Page 1 / 1');
+    });
+
+    it('should not restart the page countdown when a refresh returns the same plan', async () => {
+        api.getSeatingPlan.mockReturnValue(of(planOf(230)));
+        await createComponent();
+        await vi.advanceTimersByTimeAsync(5_000);
+        fixture!.detectChanges();
+        expect(progressValue()).toBe(25);
+
+        query('seating-plan-pause').nativeElement.click();
+        fixture!.detectChanges();
+        await vi.advanceTimersByTimeAsync(55_000);
+        fixture!.detectChanges();
+
+        expect(api.getSeatingPlan).toHaveBeenCalledTimes(2);
+        expect(progressValue()).toBe(25);
+    });
+
     it('should clamp the page to the last page when a refetch returns fewer pages', async () => {
         api.getSeatingPlan.mockReturnValue(of(planOf(576)));
         await createComponent();
@@ -405,6 +496,7 @@ describe('SeatingPlanWindowComponent', () => {
         await createComponent();
 
         expect(query('seating-plan-empty')).toBeTruthy();
+        expect(query('seating-plan-back')).toBeNull();
         expect(query('seating-plan-page')).toBeNull();
     });
 
