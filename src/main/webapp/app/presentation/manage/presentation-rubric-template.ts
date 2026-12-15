@@ -1,5 +1,5 @@
 import { PresentationRubricCriterion, PresentationRubricScale } from 'app/presentation/shared/entities/presentation-assessment.model';
-import { MAX_RUBRIC_CRITERIA } from 'app/presentation/shared/presentation-rubric.util';
+import { MAX_RUBRIC_CRITERIA, rubricLevelCount } from 'app/presentation/shared/presentation-rubric.util';
 import { parseJson } from 'app/foundation/util/json.util';
 
 /** A valid template of at most MAX_RUBRIC_CRITERIA criteria stays far below this size. */
@@ -42,6 +42,7 @@ function isCriterion(value: unknown): value is PresentationRubricCriterion {
         Number.isInteger(value.weight) &&
         Object.values(PresentationRubricScale).includes(value.scale as PresentationRubricScale) &&
         Array.isArray(value.levels) &&
+        value.levels.length <= rubricLevelCount(value.scale as PresentationRubricScale) &&
         value.levels.every((level) => isRecord(level) && isOptionalText(level.description))
     );
 }

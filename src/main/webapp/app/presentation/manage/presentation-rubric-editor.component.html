@@ -16,7 +16,15 @@
                         >
                             <span jhiTranslate="artemisApp.presentationAssessment.rubric.template.import"></span>
                         </tumaet-ui-button>
-                        <input #templateFile class="hidden" type="file" accept=".json,application/json" data-testid="rubric-template-file" (change)="importTemplate($event)" />
+                        <input
+                            #templateFile
+                            class="hidden"
+                            type="file"
+                            accept=".json,application/json"
+                            [attr.aria-label]="'artemisApp.presentationAssessment.rubric.template.import' | artemisTranslate"
+                            data-testid="rubric-template-file"
+                            (change)="importTemplate($event)"
+                        />
                     }
                     <tumaet-ui-button
                         size="small"

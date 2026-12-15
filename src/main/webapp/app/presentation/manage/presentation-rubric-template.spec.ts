@@ -39,6 +39,7 @@ describe('presentation rubric template', () => {
         { case: 'a fractional weight', text: template({ weight: 12.5 }) },
         { case: 'an unknown scale', text: template({ scale: 'TEN_POINT' }) },
         { case: 'no levels', text: template({ levels: undefined }) },
+        { case: 'more levels than the scale has', text: template({ levels: [{}, {}, {}, {}] }) },
         { case: 'a level description that is no text', text: template({ levels: [{ description: 1 }] }) },
     ])('should reject a file with $case', ({ text }) => {
         expect(readRubricTemplate(text)).toBeUndefined();

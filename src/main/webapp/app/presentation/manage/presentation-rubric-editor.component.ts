@@ -196,7 +196,8 @@ export class PresentationRubricEditorComponent {
         if (!file) {
             return;
         }
-        const criteria = file.size <= MAX_TEMPLATE_FILE_SIZE ? readRubricTemplate(await file.text()) : undefined;
+        // An unreadable file counts as an invalid template
+        const criteria = file.size <= MAX_TEMPLATE_FILE_SIZE ? readRubricTemplate(await file.text().catch(() => '')) : undefined;
         if (!criteria) {
             this.alertService.error('artemisApp.presentationAssessment.rubric.template.invalid');
             return;

@@ -240,12 +240,13 @@ describe('PresentationRubricEditorComponent', () => {
     });
 
     describe('templates', () => {
-        /** Chooses the file in the hidden file input and waits until it is read. */
+        /** Chooses the file in the hidden file input and waits until the import is done. */
         async function chooseTemplate(content: string): Promise<void> {
+            const importSpy = vi.spyOn(fixture.componentInstance as any, 'importTemplate');
             const input = query('rubric-template-file') as HTMLInputElement;
             Object.defineProperty(input, 'files', { value: [new File([content], 'rubric-template.json', { type: 'application/json' })], configurable: true });
             input.dispatchEvent(new Event('change'));
-            await fixture.whenStable();
+            await importSpy.mock.results[0].value;
             fixture.detectChanges();
         }
 
