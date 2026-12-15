@@ -28,7 +28,6 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationService;
@@ -148,8 +147,8 @@ public class ProgrammingTriggerService {
      * Triggers a build for every given participation of the exercise, such as the ones whose build failed, on another
      * thread.
      * <p>
-     * The method is async because the run waits for room in the build queue, which can take as long as the builds
-     * queued before it, far longer than a request may stay open. It runs on its own executor, because a run that
+     * The method is async because the run waits for free build slots, which can take as long as the builds
+     * that run before it, far longer than a request may stay open. It runs on its own executor, because a run that
      * waits keeps its thread for as long as that takes.
      * <p>
      * The clients learn that the run is done through a message that names it, also if it fails, so that their retry action can stay
@@ -178,9 +177,9 @@ public class ProgrammingTriggerService {
     }
 
     /**
-     * Triggers a build for every given participation of one exercise, pacing the batch the same way as the entity based
-     * path above and, when the CI system has a build queue, holding the run back while that queue is longer than the
-     * build agents can work off.
+     * Triggers a build for every given participation of one exercise. The batch is paced like the one of the entity based
+     * path above, except that a CI system which limits bulk runs to a share of its build slots replaces the pause after
+     * every batch: the run waits for a free build slot before each build instead.
      * <p>
      * This is the path an instructor's "build all" and the build-and-test-after-due-date schedule take. Its input is a
      * projection rather than participation entities, so an exercise with a thousand participations costs one query for
@@ -205,19 +204,24 @@ public class ProgrammingTriggerService {
             // the build config, the auxiliary repositories, the build statistics and the head commit of the test
             // repository are the same for every participation.
             SharedBuildTriggerData sharedData = prepareSharedTriggerDataOrNone(exercise);
-            // Only this path waits for room in the build queue. It serves the instructor's "build all" and the rebuild of
+            // Only this path waits for free build slots. It serves the instructor's "build all" and the rebuild of
             // selected participations, both of which are bulk runs that have no deadline. The entity based path below also
             // serves the builds at the start and end of a student exam, which have to be queued at once.
             BulkTriggerThrottle throttle = continuousIntegrationTriggerService.map(ContinuousIntegrationTriggerService::createBulkTriggerThrottle).orElse(BulkTriggerThrottle.NONE);
+            // The throttle paces the run by the build slots that are free. A fixed pause after every batch would only leave slots
+            // idle that the throttle just freed up, so it applies only when there is no throttle.
+            boolean pauseAfterEveryBatch = throttle == BulkTriggerThrottle.NONE;
             int index = 0;
             for (var participationData : triggerData) {
                 var participation = participationFor(participationData, exercise);
                 if (participation == null) {
                     continue;
                 }
-                pauseBetweenBatches(index, participationData.participationId());
+                if (pauseAfterEveryBatch) {
+                    pauseBetweenBatches(index, participationData.participationId());
+                }
                 interrupted |= Thread.interrupted();
-                // A participation without a submission is not built, so it must not wait for room in the queue either.
+                // A participation without a submission is not built, so it must not wait for a free build slot either.
                 if (participation.findLatestSubmission().isPresent()) {
                     throttle.awaitCapacity();
                     interrupted |= Thread.interrupted();
@@ -457,7 +461,7 @@ public class ProgrammingTriggerService {
             try {
                 // Make sure the relation is set correctly to avoid issues with lazy-loading until participation is used for notifying students
                 submission.setParticipation(participation);
-                if (participation.getBuildPlanId() == null || !participation.getInitializationState().hasCompletedState(InitializationState.INITIALIZED)) {
+                if (participation.needsResumeForBuild()) {
                     // in this case, we first have to resume the exercise: this includes that we again set up the build plan properly before we trigger it
                     participationService.resumeProgrammingExercise(participation);
                     // Note: in this case we do not need an empty commit: when we trigger the build manually (below), subsequent commits will work correctly
@@ -485,11 +489,10 @@ public class ProgrammingTriggerService {
     public void triggerBuildAndNotifyUser(ProgrammingSubmission submission) {
         var programmingExerciseParticipation = (ProgrammingExerciseParticipation) submission.getParticipation();
         try {
-            if (programmingExerciseParticipation instanceof ProgrammingExerciseStudentParticipation && (programmingExerciseParticipation.getBuildPlanId() == null
-                    || !programmingExerciseParticipation.getInitializationState().hasCompletedState(InitializationState.INITIALIZED))) {
+            if (programmingExerciseParticipation instanceof ProgrammingExerciseStudentParticipation studentParticipation && studentParticipation.needsResumeForBuild()) {
 
                 // in this case, we first have to resume the exercise: this includes that we again setup the build plan properly before we trigger it
-                participationService.resumeProgrammingExercise((ProgrammingExerciseStudentParticipation) programmingExerciseParticipation);
+                participationService.resumeProgrammingExercise(studentParticipation);
                 // Note: in this case we do not need an empty commit: when we trigger the build manually (below), subsequent commits will work correctly
             }
             continuousIntegrationTriggerService.orElseThrow().triggerBuild(programmingExerciseParticipation);

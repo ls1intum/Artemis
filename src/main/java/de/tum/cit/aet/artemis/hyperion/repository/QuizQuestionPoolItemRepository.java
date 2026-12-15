@@ -47,7 +47,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
                 JOIN LectureUnit lu ON lu.id = item.lectureUnitId
                 LEFT JOIN Attachment attachment ON attachment.attachmentVideoUnit.id = lu.id
                 LEFT JOIN Slide restrictedSlide ON restrictedSlide.attachmentVideoUnit.id = lu.id AND restrictedSlide.superseded = FALSE
-                    AND (restrictedSlide.hidden IS NOT NULL
+                AND (restrictedSlide.hidden IS NOT NULL
                         OR COALESCE(restrictedSlide.attachmentVersion, -1) <> COALESCE(attachment.version, -1)
                         OR COALESCE(restrictedSlide.attachmentSha256Hash, '') <> COALESCE(attachment.sha256Hash, ''))
             WHERE item.course.id = :courseId AND lu.lecture.course.id = :courseId
@@ -114,7 +114,11 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @param itemIds  the items allocated to a practice session
      * @return the items still eligible to serve to the student
      */
-    @Query("SELECT item " + PRACTICE_ELIGIBLE_ITEMS + " AND item.id IN :itemIds")
+    @Query("""
+            SELECT item
+            """ + PRACTICE_ELIGIBLE_ITEMS + """
+                AND item.id IN :itemIds
+            """)
     List<QuizQuestionPoolItem> findPracticeEligibleItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
 
     /**
@@ -122,7 +126,11 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @param itemIds  the questions in a completed session
      * @return the retained pool items whose material is still visible to the student
      */
-    @Query("SELECT item " + VISIBLE_PRACTICE_ITEMS + " AND item.id IN :itemIds")
+    @Query("""
+            SELECT item
+            """ + VISIBLE_PRACTICE_ITEMS + """
+                AND item.id IN :itemIds
+            """)
     List<QuizQuestionPoolItem> findVisiblePracticeItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
 
     /**

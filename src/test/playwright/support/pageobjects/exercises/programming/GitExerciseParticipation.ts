@@ -17,7 +17,7 @@ export class GitExerciseParticipation {
         submission: any,
         commitMessage: string,
         cloneMethod: GitCloneMethod = GitCloneMethod.https,
-        sshAlgorithm: SshEncryptionAlgorithm = SshEncryptionAlgorithm.ed25519,
+        sshAlgorithm: SshEncryptionAlgorithm = SshEncryptionAlgorithm.ecdsa,
     ) {
         await programmingExerciseOverview.openCloneMenu(cloneMethod);
         let repoUrl = await programmingExerciseOverview.copyCloneUrl(cloneMethod);
@@ -54,18 +54,25 @@ export class GitExerciseParticipation {
         }
     }
 
+    /**
+     * Reads the public key of the test key pair for the given algorithm.
+     */
+    static async readSshPublicKey(sshAlgorithm: SshEncryptionAlgorithm) {
+        return fs.readFile(path.join(SSH_KEYS_PATH, `${SSH_KEY_NAMES[sshAlgorithm]}.pub`), 'utf8');
+    }
+
     static async setupSSHCredentials(context: BrowserContext, sshAlgorithm: SshEncryptionAlgorithm) {
         console.log(`Setting up SSH credentials with key ${SSH_KEY_NAMES[sshAlgorithm]}`);
         const page = await context.newPage();
-        const sshKeyPath = path.join(SSH_KEYS_PATH, `${SSH_KEY_NAMES[sshAlgorithm]}.pub`);
-        const sshKey = await fs.readFile(sshKeyPath, 'utf8');
+        const sshKey = await GitExerciseParticipation.readSshPublicKey(sshAlgorithm);
         await page.goto('/user-settings/credentials');
         await page.getByTestId('addNewSshKeyButton').click();
-        await page.getByTestId('sshKeyField').fill(sshKey!);
+        await page.getByTestId('sshKeyField').fill(sshKey);
         const responsePromise = page.waitForResponse(`${BASE_API}/programming/ssh-settings/public-keys`);
         await page.getByTestId('saveSshKeyButton').click();
-        await responsePromise;
+        const response = await responsePromise;
         await page.close();
+        return response.status();
     }
 
     /**

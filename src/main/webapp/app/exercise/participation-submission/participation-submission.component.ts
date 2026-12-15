@@ -26,7 +26,8 @@ import { QuizAssessmentApi } from 'app/openapi/api/quiz-assessment-api';
 import { HttpErrorResponse } from '@angular/common/http';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { getExerciseDueDate, hasExerciseDueDatePassed } from 'app/exercise/util/exercise.utils';
-import { faHashtag, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faHashtag } from '@fortawesome/free-solid-svg-icons/faHashtag';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ResultComponent } from '../result/result.component';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
@@ -240,7 +241,7 @@ export class ParticipationSubmissionComponent implements OnInit {
             // Reloads replace the participation object; subscribe only when its id or the programming exercise changes.
             untracked(() => {
                 const subscription = this.programmingSubmissionService
-                    .getLatestPendingSubmissionByParticipationId(participationId, exerciseId, false)
+                    .getLatestPendingSubmissionByParticipationId(participationId, this.exercise()!, false)
                     .pipe(
                         switchMap((state) => {
                             if (this.showBuildProgressBar && state.submissionState === ProgrammingSubmissionState.IS_QUEUED) {

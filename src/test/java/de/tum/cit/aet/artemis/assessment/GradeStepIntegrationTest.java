@@ -214,10 +214,10 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetAllGradeStepsForExam(boolean testExam) throws Exception {
-        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
+    void testGetAllGradeStepsForExam(boolean practiceExam) throws Exception {
+        exam.setExamMode(practiceExam ? ExamMode.PRACTICE : ExamMode.REAL);
         // Practice results and their theoretical grading key are available without a publication date.
-        exam.setPublishResultsDate(testExam ? null : ZonedDateTime.now().minusMinutes(1));
+        exam.setPublishResultsDate(practiceExam ? null : ZonedDateTime.now().minusMinutes(1));
         examRepository.save(exam);
         GradeStep gradeStep1 = new GradeStep();
         GradeStep gradeStep2 = new GradeStep();
@@ -246,7 +246,7 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
 
     @Test
     @WithMockUser(username = OTHER_PREFIX + "student1", roles = "USER")
-    void testGetAllGradeStepsForTestExamStudentNotInCourse() throws Exception {
+    void testGetAllGradeStepsForPracticeExamStudentNotInCourse() throws Exception {
         exam.setExamMode(ExamMode.PRACTICE);
         examRepository.save(exam);
         gradingScaleRepository.save(examGradingScale);
@@ -256,7 +256,7 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetAllGradeStepsForTestExamRejectsUnrelatedCourse() throws Exception {
+    void testGetAllGradeStepsForPracticeExamRejectsUnrelatedCourse() throws Exception {
         exam.setExamMode(ExamMode.PRACTICE);
         exam.setCourse(courseUtilService.createCourse());
         examRepository.save(exam);

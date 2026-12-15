@@ -477,11 +477,11 @@ describe('ExamChecklistComponent', () => {
         const descriptionItem = 'artemisApp.examManagement.checklist.descriptionItem.';
         const correctionSteps = ['suspiciousBehavior', 'assessAllSubmissions', 'plagiarismCases', 'publishResults', 'examReview', 'resolveComplaints', 'exportResults'];
 
-        const render = ({ testExam = false, plagiarismActive = true, instructor = true } = {}) => {
+        const render = ({ practiceExam = false, plagiarismActive = true, instructor = true } = {}) => {
             getProfileInfoSub.mockReturnValue({ activeModuleFeatures: plagiarismActive ? [MODULE_FEATURE_TEXT, MODULE_FEATURE_PLAGIARISM] : [MODULE_FEATURE_TEXT] });
             examChecklistComponentFixture.componentRef.setInput(
                 'exam',
-                Object.assign(new Exam(), { id: 1, examMode: testExam ? ExamMode.PRACTICE : ExamMode.REAL, course: { id: 1, isAtLeastInstructor: instructor } }),
+                Object.assign(new Exam(), { id: 1, examMode: practiceExam ? ExamMode.PRACTICE : ExamMode.REAL, course: { id: 1, isAtLeastInstructor: instructor } }),
             );
             examChecklistComponentFixture.componentRef.setInput('getExamRoutesByIdentifier', (identifier: string) => ['/course-management', 1, 'exams', 1, identifier]);
             examChecklistComponentFixture.detectChanges();
@@ -541,7 +541,7 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should not offer the plagiarism cases for a test exam, which has no correction table', () => {
-            const element = render({ testExam: true });
+            const element = render({ practiceExam: true });
 
             // positive control: the rest of the checklist is rendered for the test exam
             expect(element.querySelector(exerciseGroupsLink)).not.toBeNull();
@@ -554,7 +554,7 @@ describe('ExamChecklistComponent', () => {
         });
 
         it('should show the correction table for a regular exam with the same fixture', () => {
-            const element = render({ testExam: false });
+            const element = render({ practiceExam: false });
 
             expect(element.querySelector(exerciseGroupsLink)).not.toBeNull();
             const shownSteps = translationKeys(element).filter((key) => key!.startsWith(tableItem));

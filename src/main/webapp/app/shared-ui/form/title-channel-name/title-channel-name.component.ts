@@ -5,7 +5,7 @@ import { ProgrammingExerciseInputField } from 'app/programming/manage/update/pro
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { CustomNotIncludedInValidatorDirective } from 'app/foundation/validators/custom-not-included-in-validator.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
@@ -26,7 +26,8 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
     title = model<string | undefined>(undefined);
     channelName = model<string | undefined>(undefined);
     channelNamePrefix = input<string | undefined>('');
-    titlePattern = input<string>();
+    /** Validates the whole title; a RegExp is used as it is, so it must anchor both ends itself. */
+    titlePattern = input<RegExp>();
     hideTitleLabel = input<boolean>(false);
     hideChannelNameLabel = input<boolean>(false);
     titleHelpIconText = input<string>();

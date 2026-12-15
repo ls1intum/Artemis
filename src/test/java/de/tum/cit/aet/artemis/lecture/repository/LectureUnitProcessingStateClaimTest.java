@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.lecture.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.sql.SQLException;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -13,8 +12,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-
-import javax.sql.DataSource;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,9 +72,6 @@ class LectureUnitProcessingStateClaimTest extends AbstractSpringIntegrationIndep
 
     @Autowired
     private PlatformTransactionManager transactionManager;
-
-    @Autowired
-    private DataSource dataSource;
 
     private AttachmentVideoUnit unit;
 
@@ -827,7 +821,6 @@ class LectureUnitProcessingStateClaimTest extends AbstractSpringIntegrationIndep
      */
     @Test
     void testOverlappingHeartbeatsCannotRollProgressBack() throws Exception {
-        raiseLockTimeoutOnH2();
         LectureUnitProcessingState running = new LectureUnitProcessingState(unit);
         running.setPhase(ProcessingPhase.INGESTING);
         running.setIngestionJobToken("heartbeat-token");
@@ -869,19 +862,6 @@ class LectureUnitProcessingStateClaimTest extends AbstractSpringIntegrationIndep
         }
 
         assertThat(processingStateRepository.findById(stateId).orElseThrow().getStageProgress()).isEqualTo(41);
-    }
-
-    // The heartbeat's FOR UPDATE blocks on the held lock. H2 gives up after one second by default, so raise its limit
-    // rather than loosen the assertion; a no-op on the other engines.
-    private void raiseLockTimeoutOnH2() throws SQLException {
-        try (var connection = dataSource.getConnection()) {
-            if (!connection.getMetaData().getURL().startsWith("jdbc:h2:")) {
-                return;
-            }
-            try (var statement = connection.createStatement()) {
-                statement.execute("SET DEFAULT_LOCK_TIMEOUT 10000");
-            }
-        }
     }
 
     /**

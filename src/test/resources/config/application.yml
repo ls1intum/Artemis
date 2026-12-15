@@ -39,6 +39,11 @@ artemis:
     feature-usage:
         enabled: false
 
+    # Off in tests: a sample would use up the health requests that the tests of the external systems expect from their mock servers. The tests of the history call the
+    # service directly.
+    health:
+        sampling-enabled: false
+
     push-notification-relay: https://hermes-staging.artemis.cit.tum.de
     sharing:
         enabled: true
@@ -158,9 +163,6 @@ spring:
         hikari:
             auto-commit: false
             pool-name: Hikari
-    h2:
-        console:
-            enabled: false
     data:
         jpa:
             repositories:
@@ -251,7 +253,6 @@ zonky:
             prefetching:
                 concurrency: 1
             # Default: PostgreSQL via Testcontainers (Docker required).
-            # Override: -Dzonky.test.database.type=H2 for in-process H2 (no Docker).
             # Connection pooling for Testcontainers is handled by TestDataSourcePoolConfig.
             type: POSTGRES
             postgres:

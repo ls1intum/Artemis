@@ -209,7 +209,7 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.IDE_MAPPING, userId, values("programming_language", "JAVA", "ide_id", ideId));
         seed(UserDeletionReferencePolicy.PASSKEY, userId, values("credential_id", TEST_PREFIX + "cred", "last_used", now, "created_by", "test", "created_date", now,
                 "credential_type", "public-key", "public_key_cose", new byte[] { 1, 2, 3 }));
-        seed(UserDeletionReferencePolicy.AGENT_ACCESS_TOKEN, userId, values("name", "agent", "token_prefix", "art_pat_abcd", "token_hash", TEST_PREFIX + "tokenhash", "scopes",
+        seed(UserDeletionReferencePolicy.AGENT_TOKEN, userId, values("name", "agent", "token_prefix", "art_pat_abcd", "token_hash", TEST_PREFIX + "tokenhash", "scopes",
                 "courses:read", "created_date", now, "expiry_date", inSixMonths));
         seed(UserDeletionReferencePolicy.SAVED_POST, userId, values("post_id", postId));
         seed(UserDeletionReferencePolicy.GLOBAL_NOTIFICATION_SETTING, userId, values("global_notification_type", "NEW_LOGIN"));
@@ -218,9 +218,9 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.COURSE_NOTIFICATION_SPECIFICATION, userId,
                 values("course_id", courseId, "course_notification_type", 1, "email", false, "push", false, "webapp", false, "summary", false));
         seed(UserDeletionReferencePolicy.COURSE_NOTIFICATION_STATUS, userId, values("course_notification_id", courseNotificationId, "status", 0));
-        seed(UserDeletionReferencePolicy.PARTICIPATION_TOKEN, userId, values("participation_id", participationId, "vcs_access_token", TEST_PREFIX + "pat"));
-        seed(UserDeletionReferencePolicy.REPOSITORY_TOKEN, userId,
-                values("exercise_id", exerciseId, "repository_type", "USER", "repository_uri", "http://localhost/repo.git", "vcs_access_token", TEST_PREFIX + "rt"));
+        seed(UserDeletionReferencePolicy.STUDENT_GIT_TOKEN, userId, values("participation_id", participationId, "token", TEST_PREFIX + "pat"));
+        seed(UserDeletionReferencePolicy.STAFF_GIT_TOKEN, userId,
+                values("exercise_id", exerciseId, "repository_type", "USER", "repository_uri", "http://localhost/repo.git", "token", TEST_PREFIX + "rt"));
 
         // COURSE MEMBERSHIP, COMMUNICATION and the course request
         seed(UserDeletionReferencePolicy.COURSE_ROLE, userId, values("course_id", courseId, "course_role", "STUDENT"));
@@ -278,6 +278,8 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.LLM_USAGE_ACTOR, userId, values());
         seed(UserDeletionReferencePolicy.VCS_ACCESS_LOG, userId, values("participation_id", participationId, "name", "Deleted Account", "email", "deleted@localhost",
                 "repository_action_type", 0, "authentication_mechanism", 0, "timestamp", now));
+        seed(UserDeletionReferencePolicy.VCS_STAFF_REPOSITORY_ACCESS_LOG, userId, values("exercise_id", exerciseId, "repository_type", "TESTS", "name", "Deleted Account", "email",
+                "deleted@localhost", "repository_action_type", 0, "authentication_mechanism", 0, "timestamp", now));
         seed(UserDeletionReferencePolicy.PRACTICE_SESSION, userId, values("course_id", courseId, "start_time", now));
         Long practiceSessionId = jdbcTemplate.queryForObject("SELECT id FROM practice_session WHERE user_id = ?", Long.class, userId);
         insertInto("practice_log", values("practice_session_id", practiceSessionId, "pool_item_id", 1L, "is_adaptive", false));

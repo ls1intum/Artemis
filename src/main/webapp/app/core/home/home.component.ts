@@ -8,7 +8,9 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { MODULE_FEATURE_PASSKEY, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from 'app/app.constants';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { faArrowLeft, faCircleNotch, faKey } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faKey } from '@fortawesome/free-solid-svg-icons/faKey';
 import { TranslateService } from '@ngx-translate/core';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -17,7 +19,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { WebauthnService } from 'app/account/user/settings/credentials/passkey-settings/webauthn.service';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { LoginOptionsDTO } from '../auth/login-options.model';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
@@ -76,6 +78,8 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
     PASSWORD_MIN_LENGTH = PASSWORD_MIN_LENGTH;
     PASSWORD_MAX_LENGTH = PASSWORD_MAX_LENGTH;
     readonly authenticationError = signal(false);
+    /** The server could not check the credentials, for example during an outage of the LDAP directory, so the password may well be right. */
+    readonly authenticationUnavailable = signal(false);
     readonly account = signal<User | undefined>(undefined);
     password = '';
     rememberMe = true;
@@ -352,7 +356,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
                     this.externalIdpName.set(resolvedIdpName);
 
                     this.currentStage.set(2);
-                    this.authenticationError.set(false);
+                    this.clearAuthenticationErrors();
                     this.mainElementFocused = false;
                 },
                 error: () => {
@@ -360,9 +364,18 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
                     this.loginMethod.set('PASSWORD');
                     this.externalIdpName.set(null);
                     this.currentStage.set(2);
+                    this.clearAuthenticationErrors();
                     this.mainElementFocused = false;
                 },
             });
+    }
+
+    /**
+     * A new sign-in starts without the error of the previous attempt, which may have been for another account.
+     */
+    private clearAuthenticationErrors() {
+        this.authenticationError.set(false);
+        this.authenticationUnavailable.set(false);
     }
 
     /**
@@ -389,8 +402,10 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
             .then(() => {
                 this.handleLoginSuccess();
             })
-            .catch(() => {
-                this.authenticationError.set(true);
+            .catch((error: unknown) => {
+                const unavailable = error instanceof HttpErrorResponse && error.status === 503;
+                this.authenticationUnavailable.set(unavailable);
+                this.authenticationError.set(!unavailable);
             })
             .finally(() => {
                 this.isSubmittingLogin.set(false);
@@ -417,6 +432,7 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
      */
     private handleLoginSuccess() {
         this.authenticationError.set(false);
+        this.authenticationUnavailable.set(false);
 
         if (this.router.url === '/register' || /^\/activate\//.test(this.router.url) || /^\/reset\//.test(this.router.url)) {
             void this.router.navigate(['']);

@@ -232,7 +232,7 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
             FROM LectureUnit lu
                 LEFT JOIN LectureUnitProcessingState ps ON ps.lectureUnit.id = lu.id
                 LEFT JOIN LectureTranscription t ON t.lectureUnit.id = lu.id
-                    AND t.transcriptionStatus = TranscriptionStatus.COMPLETED
+                AND t.transcriptionStatus = TranscriptionStatus.COMPLETED
             WHERE lu.lecture.course.id = :courseId
             """)
     List<LectureUnitIngestedVersionsDTO> findIngestedVersionsByCourseId(@Param("courseId") long courseId);
@@ -261,7 +261,7 @@ public interface LectureUnitRepository extends ArtemisJpaRepository<LectureUnit,
                 LEFT JOIN avu.attachment a
                 LEFT JOIN LectureUnitProcessingState ps ON ps.lectureUnit.id = lu.id
                 LEFT JOIN LectureTranscription t ON t.lectureUnit.id = lu.id
-                    AND t.transcriptionStatus = TranscriptionStatus.COMPLETED
+                AND t.transcriptionStatus = TranscriptionStatus.COMPLETED
             WHERE lu.id = :lectureUnitId
             """)
     Optional<LectureUnitMaterialVersionsDTO> findMaterialVersionsById(@Param("lectureUnitId") long lectureUnitId);

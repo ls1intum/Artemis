@@ -522,7 +522,7 @@ describe('ExamUpdateComponent', () => {
 
         it('should show channel name input for test exams', async () => {
             examWithoutExercises.examMode = ExamMode.PRACTICE;
-            examWithoutExercises.channelName = 'test-exam';
+            examWithoutExercises.channelName = 'practice-exam';
             component.ngOnInit();
             await Promise.resolve();
             expect(component.hideChannelNameInput()).toBe(false);

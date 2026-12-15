@@ -380,9 +380,9 @@ public class ConversationResource extends ConversationManagementResource {
     @FeatureUsage(UserFeature.COURSE_SETTINGS)
     @PutMapping("{courseId}/enable")
     @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<Void> enableCommunication(@PathVariable long courseId, @RequestParam(required = false) boolean withMessaging) {
+    public ResponseEntity<Void> enableCommunication(@PathVariable long courseId, @RequestParam(required = false) Boolean withMessaging) {
         Course course = courseRepository.findByIdElseThrow(courseId);
-        if (withMessaging) {
+        if (Boolean.TRUE.equals(withMessaging)) {
             course.setCourseInformationSharingConfiguration(CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING);
         }
         else {

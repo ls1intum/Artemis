@@ -94,9 +94,9 @@ public interface PresentationAssessmentInstanceRepository
                 instance.language, instance.mode, instance.location, instance.meetingLink, instance.remark,
                 student.login, student.firstName, student.lastName, student.email)
             FROM PresentationAssessmentInstance instance
-            JOIN instance.presentationAssessment assessment
-            JOIN instance.student student
-            LEFT JOIN assessment.exercise exercise
+                JOIN instance.presentationAssessment assessment
+                JOIN instance.student student
+                LEFT JOIN assessment.exercise exercise
             WHERE instance.id IN :instanceIds
             """)
     List<PresentationAssessmentStudentRowDTO> findStudentRowsByInstanceIds(@Param("instanceIds") List<Long> instanceIds);
@@ -172,8 +172,8 @@ public interface PresentationAssessmentInstanceRepository
                 course.title, assessment.title, assessment.gradingMethod, assessment.maxPoints, instance.presentationDate, instance.resultPoints,
                 instance.passed, instance.rubricScore, instance.language, instance.mode, instance.location, instance.meetingLink, instance.remark)
             FROM PresentationAssessmentInstance instance
-            JOIN instance.presentationAssessment assessment
-            JOIN assessment.course course
+                JOIN instance.presentationAssessment assessment
+                JOIN assessment.course course
             WHERE instance.student.id = :userId
             ORDER BY course.title, assessment.title, instance.presentationDate, instance.id
             """)

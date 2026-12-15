@@ -5,6 +5,7 @@
         [nextSubmissionBusy]="nextSubmissionBusy()"
         [isTeamMode]="!!modelingExercise()?.teamMode"
         [isAssessor]="isAssessor()"
+        [(lockLost)]="lockLost"
         [isTestRun]="isTestRun()"
         [exerciseDashboardLink]="exerciseDashboardLink()"
         [canOverride]="canOverride"
@@ -92,7 +93,7 @@
                         />
                     }
 
-                    <jhi-assessment-note [assessmentNote]="result()?.assessmentNote" (onAssessmentNoteChange)="onAssessmentNoteChange($event)" />
+                    <jhi-assessment-note [readOnly]="lockLost()" [assessmentNote]="result()?.assessmentNote" (onAssessmentNoteChange)="onAssessmentNoteChange($event)" />
                 </div>
             </jhi-assessment-workspace>
         } @else {

@@ -315,7 +315,7 @@ public interface AttachmentRepository extends ArtemisJpaRepository<Attachment, L
             UPDATE Attachment a
             SET a.displayPageNumbers = :displayPageNumbers
             WHERE a.id = :attachmentId
-            AND a.version = :expectedVersion
+                AND a.version = :expectedVersion
             """)
     int updateDisplayPageNumbersIfVersionMatches(@Param("attachmentId") Long attachmentId, @Param("displayPageNumbers") List<Integer> displayPageNumbers,
             @Param("expectedVersion") Integer expectedVersion);
@@ -336,9 +336,9 @@ public interface AttachmentRepository extends ArtemisJpaRepository<Attachment, L
             UPDATE Attachment a
             SET a.displayPageNumbers = NULL
             WHERE a.id = :attachmentId
-            AND EXISTS (
-                SELECT ps.id FROM LectureUnitProcessingState ps
-                WHERE ps.lectureUnit.id = :lectureUnitId AND ps.claimToken = :claimToken AND ps.ingestionJobToken IS NULL
+                AND EXISTS (
+                    SELECT ps.id FROM LectureUnitProcessingState ps
+                    WHERE ps.lectureUnit.id = :lectureUnitId AND ps.claimToken = :claimToken AND ps.ingestionJobToken IS NULL
             )
             """)
     int clearDisplayPageNumbersIfRecoveryClaimHolds(@Param("attachmentId") Long attachmentId, @Param("lectureUnitId") Long lectureUnitId, @Param("claimToken") String claimToken);

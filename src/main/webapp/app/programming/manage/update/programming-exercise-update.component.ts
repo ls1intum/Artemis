@@ -1,3 +1,4 @@
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { createExerciseMetadataHandlers } from 'app/exercise/synchronization/metadata/exercise-metadata-handlers';
 import { isEqual } from 'lodash-es';
 import { CreateVariantWithAiButtonComponent } from 'app/hyperion/variants/create-variant-with-ai-button.component';
@@ -26,7 +27,6 @@ import { ProgrammingLanguageFeatureService } from 'app/programming/shared/servic
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import {
     APP_NAME_PATTERN_FOR_SWIFT,
-    EXERCISE_TITLE_NAME_PATTERN,
     EXERCISE_TITLE_NAME_REGEX,
     INVALID_DIRECTORY_NAME_PATTERN,
     INVALID_REPOSITORY_NAME_PATTERN,
@@ -104,6 +104,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
     styleUrls: ['../../shared/programming-exercise-form.css'],
     providers: [HyperionGenerationActivityFacade, TumAetUiConfirmationService],
     imports: [
+        CdkScrollable,
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
         CreateVariantWithAiButtonComponent,
@@ -1280,11 +1281,12 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         return this.isExamMode() || !this.programmingExercise?.allowOnlineIde || this.programmingExercise?.buildConfig!.theiaImage !== undefined;
     };
 
-    isEventInsideTextArea(event: Event): boolean {
-        if (event.target instanceof Element) {
-            return event.target.tagName === 'TEXTAREA' || event.target.className === 'native-edit-context';
-        }
-        return false;
+    /**
+     * Whether the Enter key keeps its default action. It does not in a text input, so that Enter does not submit the form; everywhere else
+     * (editors, buttons, links) it does.
+     */
+    allowEnter(event: Event): boolean {
+        return !(event.target instanceof HTMLInputElement);
     }
 
     /**
@@ -1746,7 +1748,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.checkoutSolutionRepositoryAllowed = this.checkoutSolutionRepositoryAllowed;
         config.invalidDirectoryNamePattern = this.invalidDirectoryNamePattern;
         config.invalidRepositoryNamePattern = this.invalidRepositoryNamePattern;
-        config.titleNamePattern = EXERCISE_TITLE_NAME_PATTERN;
+        config.titleNamePattern = EXERCISE_TITLE_NAME_REGEX;
         config.shortNamePattern = this.shortNamePattern;
         config.updateRepositoryName = this.updateRepositoryName;
         config.updateCheckoutDirectory = this.updateCheckoutDirectory;

@@ -81,7 +81,7 @@ export class PasswordComponent implements OnInit {
 
     readonly revokeSshKeys = signal(true);
 
-    readonly revokeVcsAccessTokens = signal(true);
+    readonly revokeGitTokens = signal(true);
 
     readonly passwordForm = new FormGroup<PasswordForm>({
         currentPassword: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
@@ -118,7 +118,7 @@ export class PasswordComponent implements OnInit {
         return {
             passkeys: this.revokePasskeys(),
             sshKeys: this.revokeSshKeys(),
-            vcsAccessTokens: this.revokeVcsAccessTokens(),
+            gitTokens: this.revokeGitTokens(),
         };
     }
 
@@ -136,7 +136,7 @@ export class PasswordComponent implements OnInit {
             // would reasonably expect to be revoked, having been shown these as selected by default.
             this.revokePasskeys.set(true);
             this.revokeSshKeys.set(true);
-            this.revokeVcsAccessTokens.set(true);
+            this.revokeGitTokens.set(true);
         }
     }
 

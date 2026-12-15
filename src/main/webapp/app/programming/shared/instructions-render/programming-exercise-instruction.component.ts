@@ -34,7 +34,8 @@ import { toFeedbacksOfResult } from 'app/assessment/shared/util/feedback-respons
 import { ProgrammingExerciseParticipationService } from 'app/programming/manage/services/programming-exercise-participation.service';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { findLatestResult } from 'app/foundation/util/utils';
-import { faFileAlt, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faFileAlt } from '@fortawesome/free-solid-svg-icons/faFileAlt';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { ExamExerciseUpdateHighlighterComponent } from 'app/exam/overview/exercises/exam-exercise-update-highlighter/exam-exercise-update-highlighter.component';
 import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
 import diff from 'html-diff-ts';
@@ -179,12 +180,13 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
 
     private processInputChanges({ participationChanged = true, generateHtmlEventsChanged = true }: { participationChanged?: boolean; generateHtmlEventsChanged?: boolean } = {}) {
         const exercise = this.exercise();
-        if (exercise?.isAtLeastTutor) {
+        // an exercise that is not saved yet has no test cases
+        if (exercise?.isAtLeastTutor && exercise.id !== undefined) {
             if (this.testCasesSubscription) {
                 this.testCasesSubscription.unsubscribe();
             }
             this.testCasesSubscription = this.programmingExerciseGradingService
-                .getTestCases(exercise.id!)
+                .getTestCases(exercise.id)
                 .pipe(
                     tap((testCases) => {
                         this.testCases = testCases;
@@ -294,7 +296,7 @@ export class ProgrammingExerciseInstructionComponent implements OnInit, OnDestro
             this.participationSubscription.unsubscribe();
         }
         this.participationSubscription = this.participationWebsocketService
-            .subscribeForLatestResultOfParticipation(this.participation()!.id!, this.personalParticipation(), this.exercise()!.id)
+            .subscribeForLatestResultOfParticipation(this.participation()!.id!, this.personalParticipation(), this.exercise())
             .pipe(filter((result) => !!result))
             .subscribe((result: Result) => {
                 this.latestResult = result;

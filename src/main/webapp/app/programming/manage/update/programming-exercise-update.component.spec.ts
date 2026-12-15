@@ -217,6 +217,20 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         expect(acknowledge).toHaveBeenCalledExactlyOnceWith('saved by settings');
     });
 
+    describe('allowEnter', () => {
+        it('should keep Enter from submitting the form in a text input only', () => {
+            const dispatchedOn = (element: HTMLElement) => {
+                const event = new KeyboardEvent('keydown', { key: 'Enter' });
+                Object.defineProperty(event, 'target', { value: element });
+                return event;
+            };
+            expect(comp.allowEnter(dispatchedOn(document.createElement('input')))).toBe(false);
+            expect(comp.allowEnter(dispatchedOn(document.createElement('textarea')))).toBe(true);
+            expect(comp.allowEnter(dispatchedOn(document.createElement('button')))).toBe(true);
+            expect(comp.allowEnter(dispatchedOn(document.createElement('a')))).toBe(true);
+        });
+    });
+
     describe('generation content revalidation', () => {
         function protectedSettings() {
             comp.programmingExercise = Object.assign(new ProgrammingExercise(new Course(), undefined), {
@@ -2097,6 +2111,22 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 });
                 expect(reasonKeys().filter((key) => key.startsWith('artemisApp.exercise.form.packageName.'))).toEqual(['artemisApp.exercise.form.packageName.maxlength']);
             });
+        });
+
+        it.each([
+            ['Task 1', false],
+            ['Übung 1', false],
+            ['Task 1?', true],
+            ['Task: 1', true],
+        ])('validates the whole title %s against the pattern', (title, invalid) => {
+            comp.programmingExercise.title = title;
+
+            const titlePatternReason = { translateKey: 'artemisApp.exercise.form.title.pattern', translateValues: {} };
+            if (invalid) {
+                expect(comp.getInvalidReasons()).toContainEqual(titlePatternReason);
+            } else {
+                expect(comp.getInvalidReasons()).not.toContainEqual(titlePatternReason);
+            }
         });
 
         it('find validation errors for input values not matching the pattern', () => {

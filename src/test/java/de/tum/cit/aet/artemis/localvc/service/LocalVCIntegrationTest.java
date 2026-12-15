@@ -8,6 +8,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -48,12 +49,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.ldap.UncategorizedLdapException;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
@@ -209,7 +214,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testAuthenticateAndAuthorizeGitRequestWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getParticipationVcsAccessToken(student, participation.getId()).getVcsAccessToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/info/refs");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -227,7 +232,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testAuthenticateAndAuthorizeGitPushWithParticipationTokenQueryCount() throws Exception {
         var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var token = localVCLocalCITestService.getParticipationVcsAccessToken(student, participation.getId()).getVcsAccessToken();
+        var token = localVCLocalCITestService.getStudentGitToken(student, participation.getId()).getToken();
         String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + token).getBytes(StandardCharsets.UTF_8));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-receive-pack");
         request.addHeader(HttpHeaders.AUTHORIZATION, authorizationHeader);
@@ -260,8 +265,8 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     void testFetchPush_usingVcsAccessToken() {
         var programmingParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
         var student = userUtilService.getUserByLogin(student1Login);
-        var participationVcsAccessToken = localVCLocalCITestService.getParticipationVcsAccessToken(student, programmingParticipation.getId());
-        var token = participationVcsAccessToken.getVcsAccessToken();
+        var studentGitToken = localVCLocalCITestService.getStudentGitToken(student, programmingParticipation.getId());
+        var token = studentGitToken.getToken();
         programmingExerciseRepository.save(programmingExercise);
 
         // Fetch from and push to the remote repository with participation VCS access token
@@ -275,13 +280,13 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
         // Try to fetch and push, when token is removed and re-added, which makes the previous token invalid
         userUtilService.deleteUserVcsAccessToken(studentWithToken);
-        localVCLocalCITestService.deleteParticipationVcsAccessToken(programmingParticipation.getId());
-        localVCLocalCITestService.createParticipationVcsAccessToken(student, programmingParticipation.getId());
+        localVCLocalCITestService.deleteStudentGitToken(programmingParticipation.getId());
+        localVCLocalCITestService.createStudentGitToken(student, programmingParticipation.getId());
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
 
         // Try to fetch and push with removed participation
-        localVCLocalCITestService.deleteParticipationVcsAccessToken(programmingParticipation.getId());
+        localVCLocalCITestService.deleteStudentGitToken(programmingParticipation.getId());
         localVCLocalCITestService.deleteParticipation(programmingParticipation);
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, token, projectKey1, assignmentRepositorySlug, NOT_AUTHORIZED);
@@ -337,6 +342,23 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         // Teaching assistants and higher should still be able to fetch and push.
         localVCLocalCITestService.testFetchSuccessful(assignmentRepository.workingCopy(), tutor1Login, projectKey1, assignmentRepositorySlug);
         localVCLocalCITestService.testPushSuccessful(assignmentRepository.workingCopy(), instructor1Login, projectKey1, assignmentRepositorySlug);
+    }
+
+    @Test
+    void testAuthorizeUserOverSsh_offlineIDENotAllowed() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        programmingExercise.setAllowOfflineIde(false);
+        programmingExerciseRepository.save(programmingExercise);
+        var exercise = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
+        var repositoryUri = new LocalVCRepositoryUri(localVCBaseUri, projectKey1, assignmentRepositorySlug);
+
+        for (RepositoryActionType action : List.of(RepositoryActionType.READ, RepositoryActionType.WRITE)) {
+            assertThatExceptionOfType(LocalVCForbiddenException.class)
+                    .isThrownBy(() -> localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(student1Login), exercise, action, repositoryUri, true));
+        }
+        // Teaching assistants and higher can still use git.
+        assertThat(localVCServletService.authorizeUser(student1Login, userUtilService.getUserByLogin(tutor1Login), exercise, RepositoryActionType.READ, repositoryUri, true))
+                .isPresent();
     }
 
     @Test
@@ -1210,6 +1232,48 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
             assertThatExceptionOfType(RateLimitExceededException.class).isThrownBy(() -> localVCServletService
                     .authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, USER_PASSWORD, clientAddress), RepositoryActionType.READ));
         });
+    }
+
+    /**
+     * When the LDAP directory is not reachable, the password cannot be checked. Git is told to try again later instead of getting an error of the server, or a
+     * rejected password, and the requests do not use up the budget of the client, which did nothing wrong.
+     */
+    @Test
+    void testUnreachableLdapDirectoryIsAnsweredAsUnavailableAndKeepsTheBudget() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        doThrow(new UncategorizedLdapException("simple bind failed")).when(ldapUserService).findByLogin(student1Login);
+        String password = USER_PASSWORD;
+        // only the password of an account of the directory is checked there
+        User student = userTestRepository.findOneByLogin(student1Login).orElseThrow();
+        student.setInternal(false);
+        userTestRepository.save(student);
+        try {
+            assertGitRequestsAreAnsweredAsUnavailable(password);
+        }
+        finally {
+            student.setInternal(true);
+            userTestRepository.save(student);
+        }
+    }
+
+    private void assertGitRequestsAreAnsweredAsUnavailable(String password) throws Exception {
+        runWithAuthenticationRateLimit(1, clientAddress -> {
+            String transferUri = "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/git-upload-pack";
+            for (int attempt = 0; attempt < 3; attempt++) {
+                assertThatExceptionOfType(AuthenticationServiceException.class).isThrownBy(() -> localVCServletService
+                        .authenticateAndAuthorizeGitRequest(createGitRequest(transferUri, student1Login, password, clientAddress), RepositoryActionType.READ));
+            }
+        });
+
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String repositoryUrl = localVCBaseUri + "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git";
+            String authorizationHeader = "Basic " + Base64.getEncoder().encodeToString((student1Login + ":" + password).getBytes(StandardCharsets.UTF_8));
+            for (String service : List.of("git-upload-pack", "git-receive-pack")) {
+                HttpResponse<String> response = sendInfoRefs(client, repositoryUrl, service, authorizationHeader, "2001:db8::1");
+                assertThat(response.statusCode()).as(service).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
+                assertThat(response.headers().firstValue(HttpHeaders.RETRY_AFTER)).as(service).hasValue("60");
+            }
+        }
     }
 
     /**

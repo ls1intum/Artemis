@@ -176,7 +176,8 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
     private MockHttpServletRequest authorizedRequest(String method, RepositoryActionType action, AuthenticationMechanism mechanism) {
         var request = new MockHttpServletRequest(method,
                 "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git/" + (method.equals("GET") ? "info/refs" : "git-upload-pack"));
-        accessLogRecorder.rememberSubjectHTTPS(request, userUtilService.getUserByLogin(student1Login), Optional.of(participation), mechanism);
+        accessLogRecorder.rememberSubjectHTTPS(request, userUtilService.getUserByLogin(student1Login), Optional.of(new AccessLogTarget.OfParticipation(participation.getId())),
+                mechanism);
         return request;
     }
 
@@ -189,7 +190,7 @@ class VcsAccessLogHttpsOperationsIntegrationTest extends AbstractProgrammingInte
      * learned, so each operation is written for itself, whatever the others do.
      */
     @ParameterizedTest
-    @EnumSource(value = AuthenticationMechanism.class, names = { "PASSWORD", "PARTICIPATION_VCS_ACCESS_TOKEN", "USER_VCS_ACCESS_TOKEN", "REPOSITORY_VCS_ACCESS_TOKEN" })
+    @EnumSource(value = AuthenticationMechanism.class, names = { "PASSWORD", "STUDENT_GIT_TOKEN", "USER_VCS_ACCESS_TOKEN", "STAFF_GIT_TOKEN" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void overlappingOperationsEachWriteTheirOwnEntry(AuthenticationMechanism mechanism) {
         var advertisement = authorizedRequest("GET", RepositoryActionType.READ, mechanism);

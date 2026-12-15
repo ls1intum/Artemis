@@ -880,18 +880,18 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
          */
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-        void testStudentCanSeeTestExamWithoutRegistration() throws Exception {
-            Exam testExam = ExamFactory.generateExam(course, ZonedDateTime.now().minusDays(5), ZonedDateTime.now().minusDays(4), ZonedDateTime.now().minusDays(3), true);
-            testExam.setTitle(SEARCH_PREFIX + " TestExamVisible");
-            testExam = examRepository.save(testExam);
+        void testStudentCanSeePracticeExamWithoutRegistration() throws Exception {
+            Exam practiceExam = ExamFactory.generateExam(course, ZonedDateTime.now().minusDays(5), ZonedDateTime.now().minusDays(4), ZonedDateTime.now().minusDays(3), true);
+            practiceExam.setTitle(SEARCH_PREFIX + " PracticeExamVisible");
+            practiceExam = examRepository.save(practiceExam);
 
             // No StudentExam registration for student1
 
-            searchableEntityWeaviateService.upsertExamAsync(ExamSearchableEntityDTO.fromExam(testExam));
-            assertExamExistsInWeaviate(weaviateService, testExam.getId());
+            searchableEntityWeaviateService.upsertExamAsync(ExamSearchableEntityDTO.fromExam(practiceExam));
+            assertExamExistsInWeaviate(weaviateService, practiceExam.getId());
 
-            awaitSearchResults("/api/search?q=" + SEARCH_PREFIX + "%20TestExamVisible&types=exam&courseIds=" + course.getId(),
-                    results -> assertThat(getResultTitles(results)).contains(SEARCH_PREFIX + " TestExamVisible"));
+            awaitSearchResults("/api/search?q=" + SEARCH_PREFIX + "%20PracticeExamVisible&types=exam&courseIds=" + course.getId(),
+                    results -> assertThat(getResultTitles(results)).contains(SEARCH_PREFIX + " PracticeExamVisible"));
         }
 
         /**
@@ -920,7 +920,7 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
          */
         @Test
         @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-        void testExamTypeAlsoReturnsItsExercises() throws Exception {
+        void practiceExamTypeAlsoReturnsItsExercises() throws Exception {
             var results = request.getList("/api/search?q=" + SEARCH_PREFIX + "%20Ongoing%20Exam%20Exercise&types=exam&courseIds=" + course.getId(), HttpStatus.OK,
                     GlobalSearchResultDTO.class);
 
@@ -1025,7 +1025,7 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
          */
         @Test
         @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-        void testExamTypeFilterIncludesExamExercises() throws Exception {
+        void practiceExamTypeFilterIncludesExamExercises() throws Exception {
             var results = request.getList("/api/search?q=" + SEARCH_PREFIX + "&types=exam&courseIds=" + course.getId(), HttpStatus.OK, GlobalSearchResultDTO.class);
             var titles = getResultTitles(results);
             var types = results.stream().map(GlobalSearchResultDTO::type).toList();
@@ -1042,7 +1042,7 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
          */
         @Test
         @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-        void testExamAndExerciseTypeFiltersDoNotDuplicateResults() throws Exception {
+        void practiceExamAndExerciseTypeFiltersDoNotDuplicateResults() throws Exception {
             var results = request.getList("/api/search?q=" + SEARCH_PREFIX + "&types=exam,exercise&courseIds=" + course.getId(), HttpStatus.OK, GlobalSearchResultDTO.class);
             var exerciseTitles = results.stream().filter(r -> SearchableEntitySchema.TypeValues.EXERCISE.equals(r.type())).map(GlobalSearchResultDTO::title).toList();
 
@@ -1055,7 +1055,7 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
          */
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-        void testExamModeFilterRespectsStudentExerciseAssignment() throws Exception {
+        void practiceExamModeFilterRespectsStudentExerciseAssignment() throws Exception {
             // Create an unassigned exercise in the ended exam
             var extraExerciseGroup = ExamFactory.generateExerciseGroup(true, endedExam);
             extraExerciseGroup = exerciseGroupRepository.save(extraExerciseGroup);
@@ -1248,7 +1248,7 @@ class ExerciseWeaviateResourceIntegrationTest extends AbstractProgrammingIntegra
 
         @Test
         @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-        void testExamVisibilityChangesRewriteChannelSearchVisibility() throws Exception {
+        void practiceExamVisibilityChangesRewriteChannelSearchVisibility() throws Exception {
             String channelName = "exam-date-change-channel";
             indexChannelOfExam(ZonedDateTime.now().plusDays(1), channelName);
             exam.setVisibleDate(ZonedDateTime.now().minusHours(1));

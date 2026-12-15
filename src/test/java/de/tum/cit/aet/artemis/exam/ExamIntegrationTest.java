@@ -273,6 +273,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // reset courses — must happen BEFORE outsider users are created so that
         // enrollPrefixedUsersInCourse (called inside addEmptyCourse) does not pick them up.
         course1 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
+        // The schedule and working-time tests extend exams by up to 30 days.
+        setCourseEndDate(now().plusMonths(3));
         course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
 
         // Add users that are not in the course (created AFTER enrollment so they stay unenrolled)
@@ -339,6 +341,29 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         // only exam3 should be returned
         assertThat(activeExams).contains(exam3);
         assertThat(activeExams).doesNotContain(exam4);
+    }
+
+    /**
+     * The exam attendance checker app (ls1intum/ArtemisExamChecker) reads the active exams and decodes the exam mode by name. Renaming a mode needs a release of the app that knows
+     * the new name first, so the wire format is pinned here. The entity based checks above would not notice a changed name.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor10", roles = "USER")
+    void testGetAllActiveExams_examModeHasTheNamesTheAttendanceCheckerAppDecodes() throws Exception {
+        var now = ZonedDateTime.now();
+        var real = examUtilService.addExam(course10, now.plusDays(1), now.plusDays(2), now.plusDays(3));
+        var practice = examUtilService.addExam(course10, now.plusDays(1), now.plusDays(2), now.plusDays(3));
+        practice.setExamMode(ExamMode.PRACTICE);
+        examRepository.save(practice);
+        var supervised = examUtilService.addExam(course10, now.plusDays(1), now.plusDays(2), now.plusDays(3));
+        supervised.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        examRepository.save(supervised);
+
+        List<JsonNode> activeExams = request.getList("/api/exam/exams/active", HttpStatus.OK, JsonNode.class, getPageParams());
+
+        Map<Long, String> modes = new HashMap<>();
+        activeExams.forEach(exam -> modes.put(exam.get("id").asLong(), exam.get("examMode").asString()));
+        assertThat(modes).containsEntry(real.getId(), "REAL").containsEntry(practice.getId(), "PRACTICE").containsEntry(supervised.getId(), "PRACTICE_WITH_SUPERVISED_SESSION");
     }
 
     @Test
@@ -674,7 +699,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         Exam examI = ExamFactory.generateExam(course1);
         examI.setPublishResultsDate(examI.getEndDate().plusMinutes(30));
         examI.setExamSummaryPublicationDate(examI.getEndDate().plusMinutes(60));
-        Exam examJ = ExamFactory.generateTestExam(course1);
+        Exam examJ = ExamFactory.generatePracticeExam(course1);
         examJ.setVisibleDate(examJ.getStartDate());
         return List.of(examA, examB, examC, examD, examE, examF, examG, examH, examI, examJ);
     }
@@ -684,6 +709,78 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_failsWithInvalidDates(Exam exam) throws Exception {
         request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
+    }
+
+    private void setCourseEndDate(ZonedDateTime endDate) {
+        Course course = courseRepository.findByIdElseThrow(course1.getId());
+        course.setEndDate(endDate);
+        course1 = courseRepository.save(course);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCreateExam_failsWhenTheExamEndsAfterTheCourseEnd() throws Exception {
+        Exam exam = ExamFactory.generateExam(course1, "examAfterCourseEnd");
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        setCourseEndDate(exam.getEndDate().minusMinutes(1));
+        try {
+            request.postAndExpectError("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST, "examEndAfterCourseEnd");
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCreateExam_succeedsWhenTheExamEndsAtTheCourseEnd() throws Exception {
+        // whole seconds, so that the end date survives the round trip through the database unchanged
+        ZonedDateTime start = now().truncatedTo(ChronoUnit.SECONDS).plusDays(1);
+        Exam exam = ExamFactory.generateExam(course1, start.minusHours(1), start, start.plusHours(2), false);
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        try {
+            setCourseEndDate(exam.getEndDate());
+            request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testImportExam_failsWhenTheExamEndsAfterTheCourseEnd() throws Exception {
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        setCourseEndDate(exam1.getEndDate().minusMinutes(1));
+        try {
+            request.postAndExpectError("/api/exam/courses/" + course1.getId() + "/exam-import", ExamImportDTO.of(exam1, course1.getId()), HttpStatus.BAD_REQUEST,
+                    "examEndAfterCourseEnd");
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateExam_checksTheCourseEndOnlyWhenTheEndDateMoves() throws Exception {
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        Exam exam = examRepository.findByIdElseThrow(exam1.getId());
+        setCourseEndDate(exam.getEndDate().minusMinutes(1));
+        try {
+            // an exam that already ends after its course stays editable, so that old exams do not get stuck
+            exam.setTitle("Title edited after the course end");
+            var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.OK);
+            assertThat(returnedExam.getTitle()).isEqualTo("Title edited after the course end");
+
+            // moving the end date of the exam keeps it beyond the course end and is refused
+            exam.setEndDate(exam.getEndDate().plusMinutes(10));
+            exam.setWorkingTime(exam.getWorkingTime() + 600);
+            request.putAndExpectError("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST, "examEndAfterCourseEnd");
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
     }
 
     @Test
@@ -707,18 +804,38 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     private static Stream<Arguments> invalidWorkingTimeChanges() {
         return Stream.of(false, true)
-                .flatMap(testExam -> Stream.of(-3000, -3001, 2_589_001, 5_000_000, Integer.MAX_VALUE, Integer.MIN_VALUE).map(delta -> Arguments.of(testExam, delta)));
+                .flatMap(practiceExam -> Stream.of(-3000, -3001, 2_589_001, 5_000_000, Integer.MAX_VALUE, Integer.MIN_VALUE).map(delta -> Arguments.of(practiceExam, delta)));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateExamWorkingTime_rejectsExtensionBeyondCourseEnd() throws Exception {
+        var exam = examRepository.findByIdElseThrow(exam1.getId());
+        var originalCourseEnd = course1.getEndDate();
+        var courseEnd = exam.getEndDate().plusMinutes(5);
+        setCourseEndDate(courseEnd);
+        try {
+            String url = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/working-time";
+            request.patch(url, 600, HttpStatus.BAD_REQUEST);
+            assertThat(examRepository.findByIdElseThrow(exam.getId()).getEndDate().toInstant()).isEqualTo(exam.getEndDate().toInstant());
+
+            var updated = request.patchWithResponseBody(url, 300, ExamDTO.class, HttpStatus.OK);
+            assertThat(updated.endDate().toInstant()).isEqualTo(courseEnd.toInstant());
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
     }
 
     @ParameterizedTest
     @MethodSource("invalidWorkingTimeChanges")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateExamWorkingTime_rejectsInvalidWorkingTime(boolean testExam, int delta) throws Exception {
+    void testUpdateExamWorkingTime_rejectsInvalidWorkingTime(boolean practiceExam, int delta) throws Exception {
         Exam exam = examUtilService.addExam(course1);
-        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
+        exam.setExamMode(practiceExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam.setStartDate(exam.getStartDate().truncatedTo(ChronoUnit.SECONDS));
         exam.setWorkingTime(3000);
-        exam.setEndDate(exam.getStartDate().plusSeconds(testExam ? 6600 : 3000));
+        exam.setEndDate(exam.getStartDate().plusSeconds(practiceExam ? 6600 : 3000));
         exam = examRepository.save(exam);
         StudentExam studentExam = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 3600);
         ZonedDateTime originalEndDate = exam.getEndDate();
@@ -735,18 +852,18 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     }
 
     private static Stream<Arguments> validWorkingTimeBounds() {
-        return Stream.of(false, true).flatMap(testExam -> Stream.of(Arguments.of(testExam, 1, 1), Arguments.of(testExam, 2_592_000, 3_110_400)));
+        return Stream.of(false, true).flatMap(practiceExam -> Stream.of(Arguments.of(practiceExam, 1, 1), Arguments.of(practiceExam, 2_592_000, 3_110_400)));
     }
 
     @ParameterizedTest
     @MethodSource("validWorkingTimeBounds")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateExamWorkingTime_acceptsWorkingTimeBounds(boolean testExam, int workingTime, int extendedWorkingTime) throws Exception {
+    void testUpdateExamWorkingTime_acceptsWorkingTimeBounds(boolean practiceExam, int workingTime, int extendedWorkingTime) throws Exception {
         Exam exam = examUtilService.addExam(course1);
-        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
+        exam.setExamMode(practiceExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam.setStartDate(exam.getStartDate().truncatedTo(ChronoUnit.SECONDS));
         exam.setWorkingTime(3000);
-        exam.setEndDate(exam.getStartDate().plusSeconds(testExam ? 6600 : 3000));
+        exam.setEndDate(exam.getStartDate().plusSeconds(practiceExam ? 6600 : 3000));
         exam = examRepository.save(exam);
         StudentExam studentExam = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 3600);
         String examUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId();
@@ -756,26 +873,26 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         assertThat(updatedExam.workingTime()).isEqualTo(workingTime);
         ExamDTO savedExam = request.get(examUrl, HttpStatus.OK, ExamDTO.class);
         assertThat(savedExam.workingTime()).isEqualTo(workingTime);
-        assertThat(savedExam.endDate().toInstant()).isEqualTo(savedExam.startDate().plusSeconds(workingTime + (testExam ? 3600 : 0)).toInstant());
+        assertThat(savedExam.endDate().toInstant()).isEqualTo(savedExam.startDate().plusSeconds(workingTime + (practiceExam ? 3600 : 0)).toInstant());
         List<StudentExamDTO> studentExams = request.getList(examUrl + "/student-exams", HttpStatus.OK, StudentExamDTO.class);
         assertThat(studentExams).filteredOn(candidate -> candidate.id() == studentExam.getId()).singleElement()
                 .satisfies(updatedStudentExam -> assertThat(updatedStudentExam.workingTime()).isEqualTo(extendedWorkingTime));
     }
 
     private static Stream<Arguments> projectedStudentWorkingTimeBounds() {
-        return Stream.of(false, true)
-                .flatMap(testExam -> Stream.of(Arguments.of(testExam, 2_592_000, false), Arguments.of(testExam, 2_486_000, false), Arguments.of(testExam, 2_485_513, true)));
+        return Stream.of(false, true).flatMap(
+                practiceExam -> Stream.of(Arguments.of(practiceExam, 2_592_000, false), Arguments.of(practiceExam, 2_486_000, false), Arguments.of(practiceExam, 2_485_513, true)));
     }
 
     @ParameterizedTest
     @MethodSource("projectedStudentWorkingTimeBounds")
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateExamWorkingTime_validatesProjectedStudentWorkingTime(boolean testExam, int studentWorkingTime, boolean representable) throws Exception {
+    void testUpdateExamWorkingTime_validatesProjectedStudentWorkingTime(boolean practiceExam, int studentWorkingTime, boolean representable) throws Exception {
         Exam exam = examUtilService.addExam(course1);
-        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
+        exam.setExamMode(practiceExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam.setStartDate(exam.getStartDate().truncatedTo(ChronoUnit.SECONDS));
         exam.setWorkingTime(3000);
-        exam.setEndDate(exam.getStartDate().plusSeconds(testExam ? 6600 : 3000));
+        exam.setEndDate(exam.getStartDate().plusSeconds(practiceExam ? 6600 : 3000));
         exam = examRepository.save(exam);
         StudentExam studentExam = examUtilService.addStudentExamWithUserAndWorkingTime(exam, student1, 3000);
         String examUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId();
@@ -795,8 +912,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @ParameterizedTest
     @ValueSource(ints = { -1, 0 })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateExamWorkingTime_testExamDurationIntegerBoundary(int offset) throws Exception {
-        Exam exam = examUtilService.addTestExam(course1);
+    void testUpdateExamWorkingTime_practiceExamDurationIntegerBoundary(int offset) throws Exception {
+        Exam exam = examUtilService.addPracticeExam(course1);
         exam.setStartDate(exam.getStartDate().truncatedTo(ChronoUnit.SECONDS));
         exam.setWorkingTime(1);
         exam.setEndDate(exam.getStartDate().plusSeconds((long) Integer.MAX_VALUE + offset));
@@ -805,7 +922,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         String examUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId();
         boolean exceedsDurationLimit = offset == 0;
 
-        request.patch(examUrl + "/working-time", 1, exceedsDurationLimit ? HttpStatus.BAD_REQUEST : HttpStatus.OK);
+        var originalCourseEnd = course1.getEndDate();
+        setCourseEndDate(exam.getEndDate().plusSeconds(1));
+        try {
+            request.patch(examUrl + "/working-time", 1, exceedsDurationLimit ? HttpStatus.BAD_REQUEST : HttpStatus.OK);
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
 
         ExamDTO savedExam = request.get(examUrl, HttpStatus.OK, ExamDTO.class);
         assertThat(savedExam.workingTime()).isEqualTo(exceedsDurationLimit ? 1 : 2);
@@ -1092,12 +1216,12 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExam_failsWithWorkingTimeTooHigh() throws Exception {
-        // Create a test exam since testExam mode cannot be changed after creation
-        Exam testExam = ExamFactory.generateTestExam(course1);
-        testExam = examRepository.save(testExam);
-        testExam.setWorkingTime(2592001); // Max allowed is 2592000 seconds (30 days)
+        // Create a test exam since practiceExam mode cannot be changed after creation
+        Exam practiceExam = ExamFactory.generatePracticeExam(course1);
+        practiceExam = examRepository.save(practiceExam);
+        practiceExam.setWorkingTime(2592001); // Max allowed is 2592000 seconds (30 days)
 
-        request.put("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(testExam), HttpStatus.BAD_REQUEST);
+        request.put("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(practiceExam), HttpStatus.BAD_REQUEST);
     }
 
     @Test
@@ -1155,7 +1279,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExam_failsForInvalidDates(Exam exam) throws Exception {
         // Dates in the updated exam are not valid -> bad request
-        Exam persistedExamWithSameMode = !exam.getExamMode().isReal() ? examRepository.save(ExamFactory.generateTestExam(course1)) : exam1;
+        Exam persistedExamWithSameMode = !exam.getExamMode().isReal() ? examRepository.save(ExamFactory.generatePracticeExam(course1)) : exam1;
         exam.setId(persistedExamWithSameMode.getId());
         request.put("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
     }
@@ -1204,19 +1328,19 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateExam_changeWorkingTimeOfTestExam() throws Exception {
-        Exam testExam = ExamFactory.generateTestExam(course1);
-        testExam = examRepository.save(testExam);
-        StudentExam studentExam = examUtilService.addStudentExam(testExam);
-        studentExam.setWorkingTime(testExam.getWorkingTime());
+    void testUpdateExam_changeWorkingTimeOfPracticeExam() throws Exception {
+        Exam practiceExam = ExamFactory.generatePracticeExam(course1);
+        practiceExam = examRepository.save(practiceExam);
+        StudentExam studentExam = examUtilService.addStudentExam(practiceExam);
+        studentExam.setWorkingTime(practiceExam.getWorkingTime());
         studentExamRepository.save(studentExam);
 
-        int originalWorkingTime = testExam.getWorkingTime();
+        int originalWorkingTime = practiceExam.getWorkingTime();
         int newWorkingTime = originalWorkingTime + 600;
-        ZonedDateTime originalEndDate = testExam.getEndDate();
+        ZonedDateTime originalEndDate = practiceExam.getEndDate();
 
-        testExam.setWorkingTime(newWorkingTime);
-        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(testExam), Exam.class, HttpStatus.OK);
+        practiceExam.setWorkingTime(newWorkingTime);
+        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(practiceExam), Exam.class, HttpStatus.OK);
 
         assertThat(returnedExam.getWorkingTime()).isEqualTo(newWorkingTime);
         assertThat(returnedExam.getEndDate()).isCloseTo(originalEndDate, within(1, ChronoUnit.SECONDS));
@@ -1227,18 +1351,18 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateExamWorkingTime_testExam() throws Exception {
-        Exam testExam = ExamFactory.generateTestExam(course1);
-        testExam = examRepository.save(testExam);
-        StudentExam studentExam = examUtilService.addStudentExam(testExam);
-        studentExam.setWorkingTime(testExam.getWorkingTime());
+    void testUpdateExamWorkingTime_practiceExam() throws Exception {
+        Exam practiceExam = ExamFactory.generatePracticeExam(course1);
+        practiceExam = examRepository.save(practiceExam);
+        StudentExam studentExam = examUtilService.addStudentExam(practiceExam);
+        studentExam.setWorkingTime(practiceExam.getWorkingTime());
         studentExamRepository.save(studentExam);
 
         int workingTimeChange = 600;
-        ZonedDateTime originalEndDate = testExam.getEndDate();
-        int expectedWorkingTime = testExam.getWorkingTime() + workingTimeChange;
+        ZonedDateTime originalEndDate = practiceExam.getEndDate();
+        int expectedWorkingTime = practiceExam.getWorkingTime() + workingTimeChange;
 
-        var returnedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testExam.getId() + "/working-time", workingTimeChange, Exam.class,
+        var returnedExam = request.patchWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/working-time", workingTimeChange, Exam.class,
                 HttpStatus.OK);
 
         assertThat(returnedExam.getWorkingTime()).isEqualTo(expectedWorkingTime);
@@ -1250,30 +1374,30 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateExamWorkingTime_testExam_failsWithWorkingTimeTooLow() throws Exception {
-        Exam testExam = ExamFactory.generateTestExam(course1);
-        testExam = examRepository.save(testExam);
+    void testUpdateExamWorkingTime_practiceExam_failsWithWorkingTimeTooLow() throws Exception {
+        Exam practiceExam = ExamFactory.generatePracticeExam(course1);
+        practiceExam = examRepository.save(practiceExam);
 
         // Default working time is 3000, setting change to -3000 pushes it to 0 (must be >= 1)
         int workingTimeChange = -3000;
 
-        request.patch("/api/exam/courses/" + course1.getId() + "/exams/" + testExam.getId() + "/working-time", workingTimeChange, HttpStatus.BAD_REQUEST);
+        request.patch("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/working-time", workingTimeChange, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExamWorkingTime_testWithSupervisedSession_failsWithWorkingTimeTooLow() throws Exception {
-        Exam testExam = ExamFactory.generateTestExam(course1);
-        testExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
-        testExam = examRepository.save(testExam);
+        Exam practiceExam = ExamFactory.generatePracticeExam(course1);
+        practiceExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        practiceExam = examRepository.save(practiceExam);
 
         int workingTimeChange = -3000;
 
-        request.patch("/api/exam/courses/" + course1.getId() + "/exams/" + testExam.getId() + "/working-time", workingTimeChange, HttpStatus.BAD_REQUEST);
+        request.patch("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/working-time", workingTimeChange, HttpStatus.BAD_REQUEST);
     }
 
     private Exam saveSupervisedSessionExam(ZonedDateTime start, ZonedDateTime end) {
-        Exam exam = ExamFactory.generateTestExam(course1);
+        Exam exam = ExamFactory.generatePracticeExam(course1);
         exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         exam.setVisibleDate(start.minusMinutes(5));
         exam.setStartDate(start);
@@ -1282,7 +1406,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     }
 
     private StudentExam addStartedAttempt(Exam exam, ZonedDateTime startedDate) {
-        StudentExam attempt = examUtilService.addStudentExamForTestExam(exam, TEST_PREFIX + "student1");
+        StudentExam attempt = examUtilService.addStudentExamForPracticeExam(exam, TEST_PREFIX + "student1");
         attempt.setStartedAndStartDate(startedDate);
         return studentExamRepository.save(attempt);
     }
@@ -1771,9 +1895,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         examUtilService.registerUsersForExamAndSaveExam(exam, TEST_PREFIX, 1, 1);
 
         // Add a TEST exam. Test exams are visible to all students in the course.
-        Exam testExam = examUtilService.addExam(course);
-        testExam.setExamMode(ExamMode.PRACTICE);
-        examRepository.save(testExam);
+        Exam practiceExam = examUtilService.addExam(course);
+        practiceExam.setExamMode(ExamMode.PRACTICE);
+        examRepository.save(practiceExam);
 
         // Add a PRACTICE_WITH_SUPERVISED_SESSION exam. Test exams are visible to all students in the course.
         Exam supervisedSessionExam = examUtilService.addExam(course);
@@ -1787,8 +1911,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         ExamForOverviewDTO returnedExam = exams.stream().filter(e -> e.id() == exam.getId()).findFirst().orElseThrow();
         assertThat(returnedExam.examMode()).isEqualTo(ExamMode.REAL);
 
-        ExamForOverviewDTO returnedTestExam = exams.stream().filter(e -> e.id() == testExam.getId()).findFirst().orElseThrow();
-        assertThat(returnedTestExam.examMode()).isEqualTo(ExamMode.PRACTICE);
+        ExamForOverviewDTO returnedPracticeExam = exams.stream().filter(e -> e.id() == practiceExam.getId()).findFirst().orElseThrow();
+        assertThat(returnedPracticeExam.examMode()).isEqualTo(ExamMode.PRACTICE);
 
         ExamForOverviewDTO returnedSupervisedSessionExam = exams.stream().filter(e -> e.id() == supervisedSessionExam.getId()).findFirst().orElseThrow();
         assertThat(returnedSupervisedSessionExam.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
@@ -1798,9 +1922,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = "admin", roles = "ADMIN")
     void testGetCurrentAndUpcomingExams() throws Exception {
         // Create TEST and PRACTICE_WITH_SUPERVISED_SESSION exams to verify all three modes render properly in the admin overview.
-        Exam testExam = examUtilService.addExam(course1);
-        testExam.setExamMode(ExamMode.PRACTICE);
-        examRepository.save(testExam);
+        Exam practiceExam = examUtilService.addExam(course1);
+        practiceExam.setExamMode(ExamMode.PRACTICE);
+        examRepository.save(practiceExam);
         Exam supervisedSessionExam = examUtilService.addExam(course1);
         supervisedSessionExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(supervisedSessionExam);
@@ -1831,8 +1955,8 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         assertThat(createdExam.visibleDate()).isNotNull();
         assertThat(createdExam.startDate()).isNotNull();
 
-        UpcomingExamDTO createdTestExam = exams.stream().filter(exam -> exam.id().equals(testExam.getId())).findFirst().orElseThrow();
-        assertThat(createdTestExam.examMode()).isEqualTo(ExamMode.PRACTICE);
+        UpcomingExamDTO createdPracticeExam = exams.stream().filter(exam -> exam.id().equals(practiceExam.getId())).findFirst().orElseThrow();
+        assertThat(createdPracticeExam.examMode()).isEqualTo(ExamMode.PRACTICE);
         UpcomingExamDTO createdSupervisedSessionExam = exams.stream().filter(exam -> exam.id().equals(supervisedSessionExam.getId())).findFirst().orElseThrow();
         assertThat(createdSupervisedSessionExam.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
     }
@@ -2873,14 +2997,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @ParameterizedTest
     @ValueSource(ints = { Integer.MIN_VALUE, -3, -2, -1, 1, 2, 3, 4, 5, 1 << 20, Integer.MAX_VALUE })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCreateTestExamWithInvalidCorrectionRounds(Integer plannedCorrectionRounds) throws Exception {
+    void testCreatePracticeExamWithInvalidCorrectionRounds(Integer plannedCorrectionRounds) throws Exception {
         // Test exams must have exactly 0 correction rounds
         testCreateAndGetExamWithCorrectionRoundsAndExpectedCreationStatus(true, plannedCorrectionRounds, plannedCorrectionRounds, HttpStatus.BAD_REQUEST);
     }
 
-    void testCreateAndGetExamWithCorrectionRoundsAndExpectedCreationStatus(boolean isTestExam, Integer plannedCorrectionRounds, int actualCorrectionRounds,
+    void testCreateAndGetExamWithCorrectionRoundsAndExpectedCreationStatus(boolean isPracticeExam, Integer plannedCorrectionRounds, int actualCorrectionRounds,
             HttpStatus expectedStatus) throws Exception {
-        final Exam exam = isTestExam ? ExamFactory.generateTestExam(course1) : ExamFactory.generateExam(course1);
+        final Exam exam = isPracticeExam ? ExamFactory.generatePracticeExam(course1) : ExamFactory.generateExam(course1);
         exam.setNumberOfCorrectionRoundsInExam(plannedCorrectionRounds);
         assertThat(exam.getNumberOfCorrectionRoundsInExam()).isEqualTo(actualCorrectionRounds);
         final URI receivedExamURI = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), expectedStatus);
@@ -3312,7 +3436,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         final SearchTermPageableSearchDTO<String> search = pageableSearchUtilService.configureSearch(title);
         final var result = request.getSearchResult("/api/exam/exams", HttpStatus.OK, Exam.class, pageableSearchUtilService.searchMapping(search));
         assertThat(result.getResultsOnPage()).hasSize(1).containsExactly(exam);
-        // Pin the exact fields the exam-import table renders off each paged row: id, title, course.title and testExam.
+        // Pin the exact fields the exam-import table renders off each paged row: id, title, course.title and practiceExam.
         Exam foundExam = result.getResultsOnPage().getFirst();
         assertThat(foundExam.getTitle()).isEqualTo(title);
         assertThat(foundExam.getExamMode()).isEqualTo(exam.getExamMode());
@@ -3323,7 +3447,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetAllExamsOnPage_withExercises_asInstructor_returnsExams() throws Exception {
-        var newExam = examUtilService.addTestExamWithExerciseGroup(course1, true);
+        var newExam = examUtilService.addPracticeExamWithExerciseGroup(course1, true);
         var searchTerm = "A very distinct title that should only ever exist once in the database";
         newExam.setTitle(searchTerm);
         examRepository.save(newExam);
@@ -3490,14 +3614,14 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testImportExamWithExercises_failsWithDateConflictTestExam() throws Exception {
+    void testImportExamWithExercises_failsWithDateConflictPracticeExam() throws Exception {
         // Working Time larger than Working window
-        final Exam examA = ExamFactory.generateTestExam(course1);
+        final Exam examA = ExamFactory.generatePracticeExam(course1);
         examA.setWorkingTime(3 * 60 * 60);
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exam-import", ExamImportDTO.of(examA, course1.getId()), HttpStatus.BAD_REQUEST, null);
 
         // Working Time larger than Working window
-        final Exam examB = ExamFactory.generateTestExam(course1);
+        final Exam examB = ExamFactory.generatePracticeExam(course1);
         examB.setWorkingTime(0);
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exam-import", ExamImportDTO.of(examB, course1.getId()), HttpStatus.BAD_REQUEST, null);
     }
@@ -3524,7 +3648,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exam-import", ExamImportDTO.of(examB, course1.getId()), HttpStatus.BAD_REQUEST, null);
 
         // Correction round != 0 for test exam
-        final Exam examC = ExamFactory.generateTestExam(course1);
+        final Exam examC = ExamFactory.generatePracticeExam(course1);
         examC.setNumberOfCorrectionRoundsInExam(1);
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exam-import", ExamImportDTO.of(examC, course1.getId()), HttpStatus.BAD_REQUEST, null);
     }
@@ -4157,9 +4281,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testGetExamSidebarDataForRealExams() throws Exception {
         Course course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         Exam exam = examUtilService.addExam(course);
-        Exam testExam = examUtilService.addTestExam(course);
+        Exam practiceExam = examUtilService.addPracticeExam(course);
         StudentExam studentExam1 = examUtilService.addStudentExamWithUser(exam, student1);
-        examUtilService.addStudentExamWithUser(testExam, student1);
+        examUtilService.addStudentExamWithUser(practiceExam, student1);
         Set<ExamSidebarDataDTO> examSidebarData = request.getSet("/api/exam/courses/" + course.getId() + "/real-exams-sidebar-data", HttpStatus.OK, ExamSidebarDataDTO.class);
         assertThat(examSidebarData).hasSize(1);
         ExamSidebarDataDTO element = examSidebarData.iterator().next();

@@ -86,9 +86,9 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     private Exam exam2;
 
-    private Exam testExam1;
+    private Exam practiceExam1;
 
-    private Exam testExam2;
+    private Exam practiceExam2;
 
     private ExerciseGroup exerciseGroup1;
 
@@ -100,9 +100,9 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     private StudentExam studentExam2;
 
-    private StudentExam studentExamForTestExam1;
+    private StudentExam studentExamForPracticeExam1;
 
-    private StudentExam studentExamForTestExam2;
+    private StudentExam studentExamForPracticeExam2;
 
     @AfterEach
     void cleanup() {
@@ -125,24 +125,24 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         exam1 = examUtilService.addExamWithExerciseGroup(course1, true);
         exam2 = examUtilService.addExamWithExerciseGroup(course2, true);
-        testExam1 = examUtilService.addTestExamWithExerciseGroup(course1, true);
-        var testExamExerciseGroup = testExam1.getExerciseGroups().getFirst();
-        testExam1 = examRepository.save(testExam1);
+        practiceExam1 = examUtilService.addPracticeExamWithExerciseGroup(course1, true);
+        var practiceExamExerciseGroup = practiceExam1.getExerciseGroups().getFirst();
+        practiceExam1 = examRepository.save(practiceExam1);
         ExamUser examUser = new ExamUser();
-        examUser.setExam(testExam1);
+        examUser.setExam(practiceExam1);
         examUser.setUser(student1);
         examUser = examUserRepository.save(examUser);
-        testExam1.setExamUsers(Set.of(examUser));
-        QuizExercise testExamQuiz = QuizExerciseFactory.generateQuizExerciseForExam(testExamExerciseGroup);
-        testExamExerciseGroup.addExercise(testExamQuiz);
-        exerciseRepository.save(testExamQuiz);
-        testExam2 = examUtilService.addTestExamWithExerciseGroup(course2, true);
-        testExam2 = examRepository.save(testExam2);
+        practiceExam1.setExamUsers(Set.of(examUser));
+        QuizExercise practiceExamQuiz = QuizExerciseFactory.generateQuizExerciseForExam(practiceExamExerciseGroup);
+        practiceExamExerciseGroup.addExercise(practiceExamQuiz);
+        exerciseRepository.save(practiceExamQuiz);
+        practiceExam2 = examUtilService.addPracticeExamWithExerciseGroup(course2, true);
+        practiceExam2 = examRepository.save(practiceExam2);
         ExamUser examUser1 = new ExamUser();
-        examUser1.setExam(testExam2);
+        examUser1.setExam(practiceExam2);
         examUser1.setUser(student1);
         examUser1 = examUserRepository.save(examUser1);
-        testExam2.setExamUsers(Set.of(examUser1));
+        practiceExam2.setExamUsers(Set.of(examUser1));
         exerciseGroup1 = exam1.getExerciseGroups().getFirst();
         QuizExercise quiz = QuizExerciseFactory.generateQuizExerciseForExam(exerciseGroup1);
         exerciseGroup1.addExercise(quiz);
@@ -150,8 +150,8 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         exerciseGroup2 = exam2.getExerciseGroups().getFirst();
         studentExam1 = examUtilService.addStudentExamWithUser(exam1, student1);
         studentExam2 = examUtilService.addStudentExam(exam2);
-        studentExamForTestExam1 = examUtilService.addStudentExamForTestExam(testExam1, student1);
-        studentExamForTestExam2 = examUtilService.addStudentExamForTestExam(testExam2, student1);
+        studentExamForPracticeExam1 = examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
+        studentExamForPracticeExam2 = examUtilService.addStudentExamForPracticeExam(practiceExam2, student1);
         ExamUser examUser2 = new ExamUser();
         examUser2.setExam(exam1);
         examUser2.setUser(student1);
@@ -430,32 +430,32 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCheckAndGetCourseAndExamAccessForConduction_examIsVisible() {
-        testExam1.setVisibleDate(ZonedDateTime.now().plusMinutes(5));
-        examRepository.save(testExam1);
-        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId())).isInstanceOf(AccessForbiddenException.class);
+        practiceExam1.setVisibleDate(ZonedDateTime.now().plusMinutes(5));
+        examRepository.save(practiceExam1);
+        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId())).isInstanceOf(AccessForbiddenException.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetOrCreateStudentExamAccess() {
         userUtilService.unenrollUserFromCourse(student1, course1);
-        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId())).isInstanceOf(AccessForbiddenException.class);
+        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId())).isInstanceOf(AccessForbiddenException.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetOrCreateStudentExamElseThrow_notVisible() {
-        testExam1.setVisibleDate(ZonedDateTime.now().plusHours(5));
-        examRepository.save(testExam1);
-        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId())).isInstanceOf(AccessForbiddenException.class);
+        practiceExam1.setVisibleDate(ZonedDateTime.now().plusHours(5));
+        examRepository.save(practiceExam1);
+        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId())).isInstanceOf(AccessForbiddenException.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetOrCreateStudentExamElseThrow_testExamEnded() {
-        testExam1.setEndDate(ZonedDateTime.now().minusHours(5));
-        examRepository.save(testExam1);
-        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId())).isInstanceOf(AccessForbiddenAlertException.class)
+    void testGetOrCreateStudentExamElseThrow_practiceExamEnded() {
+        practiceExam1.setEndDate(ZonedDateTime.now().minusHours(5));
+        examRepository.save(practiceExam1);
+        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId())).isInstanceOf(AccessForbiddenAlertException.class)
                 .satisfies(exception -> {
                     AccessForbiddenAlertException accessForbiddenAlertException = (AccessForbiddenAlertException) exception;
                     assertThat(accessForbiddenAlertException.getEntityName()).isEqualTo("Exam");
@@ -466,38 +466,38 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetOrCreateStudentExamElseThrow_multipleUnfinishedStudentExams() {
-        User user = studentExamForTestExam1.getUser();
-        examUtilService.addStudentExamForTestExam(testExam1, user);
-        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId())).isInstanceOf(IllegalStateException.class);
+        User user = studentExamForPracticeExam1.getUser();
+        examUtilService.addStudentExamForPracticeExam(practiceExam1, user);
+        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId())).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetExamInCourseElseThrow_success_studentOrCreateStudentExamPresent() {
-        StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId());
-        assertThat(studentExam.equals(studentExamForTestExam1)).isEqualTo(true);
+        StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId());
+        assertThat(studentExam.equals(studentExamForPracticeExam1)).isEqualTo(true);
 
-        StudentExam studentExam2 = examAccessService.getOrCreateStudentExamElseThrow(course2.getId(), testExam2.getId());
-        assertThat(studentExam2.equals(studentExamForTestExam2)).isEqualTo(true);
+        StudentExam studentExam2 = examAccessService.getOrCreateStudentExamElseThrow(course2.getId(), practiceExam2.getId());
+        assertThat(studentExam2.equals(studentExamForPracticeExam2)).isEqualTo(true);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetOrCreateStudentExamElseThrow_supervisedSessionActiveReturnsExistingAttempt() {
-        configureTestExam(testExam1, ZonedDateTime.now().minusMinutes(10), 3600, 180, true, ZonedDateTime.now().plusHours(2));
+        configurePracticeExam(practiceExam1, ZonedDateTime.now().minusMinutes(10), 3600, 180, true, ZonedDateTime.now().plusHours(2));
 
-        StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId());
+        StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId());
 
-        assertThat(studentExam.getId()).isEqualTo(studentExamForTestExam1.getId());
+        assertThat(studentExam.getId()).isEqualTo(studentExamForPracticeExam1.getId());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetOrCreateStudentExamElseThrow_supervisedSessionActiveGeneratesNewAttemptIfRegistered() {
-        studentExamRepository.delete(studentExamForTestExam1);
-        configureTestExam(testExam1, ZonedDateTime.now().minusMinutes(10), 3600, 180, true, ZonedDateTime.now().plusHours(2));
+        studentExamRepository.delete(studentExamForPracticeExam1);
+        configurePracticeExam(practiceExam1, ZonedDateTime.now().minusMinutes(10), 3600, 180, true, ZonedDateTime.now().plusHours(2));
 
-        StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId());
+        StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId());
 
         assertThat(studentExam).isNotNull();
     }
@@ -505,30 +505,30 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER") // student2 is typically not registered
     void testGetOrCreateStudentExamElseThrow_supervisedSessionActiveThrowsIfNotRegistered() {
-        configureTestExam(testExam1, ZonedDateTime.now().minusMinutes(10), 3600, 180, true, ZonedDateTime.now().plusHours(2));
+        configurePracticeExam(practiceExam1, ZonedDateTime.now().minusMinutes(10), 3600, 180, true, ZonedDateTime.now().plusHours(2));
 
-        // student2 is not registered for testExam1
-        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId())).isInstanceOf(AccessForbiddenException.class)
+        // student2 is not registered for practiceExam1
+        assertThatThrownBy(() -> examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId())).isInstanceOf(AccessForbiddenException.class)
                 .hasMessageContaining("User is not registered for the exam.");
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetOrCreateStudentExamElseThrow_supervisedSessionAndPracticeCreatesNewAttemptAfterPracticeStart() {
-        configureTestExam(testExam1, ZonedDateTime.now().minusHours(2), 1800, 180, true, ZonedDateTime.now().plusHours(2));
-        markStudentExamSubmitted(studentExamForTestExam1);
+        configurePracticeExam(practiceExam1, ZonedDateTime.now().minusHours(2), 1800, 180, true, ZonedDateTime.now().plusHours(2));
+        markStudentExamSubmitted(studentExamForPracticeExam1);
 
-        StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), testExam1.getId());
+        StudentExam studentExam = examAccessService.getOrCreateStudentExamElseThrow(course1.getId(), practiceExam1.getId());
 
-        assertThat(studentExam.getId()).isNotEqualTo(studentExamForTestExam1.getId());
+        assertThat(studentExam.getId()).isNotEqualTo(studentExamForPracticeExam1.getId());
     }
 
-    private void configureTestExam(Exam exam, ZonedDateTime startDate, int workingTime, int gracePeriod, boolean testExamWithSupervisedSession, ZonedDateTime endDate) {
+    private void configurePracticeExam(Exam exam, ZonedDateTime startDate, int workingTime, int gracePeriod, boolean practiceExamWithSupervisedSession, ZonedDateTime endDate) {
         exam.setVisibleDate(startDate.minusMinutes(10));
         exam.setStartDate(startDate);
         exam.setWorkingTime(workingTime);
         exam.setGracePeriod(gracePeriod);
-        exam.setExamMode(testExamWithSupervisedSession ? ExamMode.PRACTICE_WITH_SUPERVISED_SESSION : ExamMode.PRACTICE);
+        exam.setExamMode(practiceExamWithSupervisedSession ? ExamMode.PRACTICE_WITH_SUPERVISED_SESSION : ExamMode.PRACTICE);
         exam.setEndDate(endDate);
         examRepository.save(exam);
     }

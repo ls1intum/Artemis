@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { Component, OnInit, inject, input, signal, viewChild } from '@angular/core';
 import { HttpResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
@@ -12,6 +12,7 @@ import { MarkdownDirective } from 'app/foundation/directives/markdown.directive'
 
 @Component({
     selector: 'jhi-example-solution',
+    host: { '[attr.aria-busy]': '!exercise() || (!!exampleSolutionInfo()?.exampleSolutionUML && !!exampleSolutionInfo()?.modelingExercise && !exampleDiagram())' },
     templateUrl: './example-solution.component.html',
     imports: [HeaderExercisePageWithDetailsComponent, TranslateDirective, ModelingEditorComponent, ArtemisTranslatePipe, MarkdownDirective],
 })
@@ -23,6 +24,8 @@ export class ExampleSolutionComponent implements OnInit {
     private displayedExerciseId?: number;
     public readonly exercise = signal<Exercise | undefined>(undefined);
     public readonly exampleSolutionInfo = signal<ExampleSolutionInfo | undefined>(undefined);
+
+    protected readonly exampleDiagram = viewChild('exampleDiagram');
 
     readonly exerciseId = input<number>();
     readonly displayHeader = input(true);

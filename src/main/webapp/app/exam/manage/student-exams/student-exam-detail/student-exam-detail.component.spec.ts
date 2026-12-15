@@ -385,7 +385,7 @@ describe('StudentExamDetailComponent', () => {
             studentExamDetailComponent.course.set(courseWithInstructor);
             studentExamDetailComponent.student.set(student);
             studentExamDetailComponent.studentExam.set({ ...studentExam });
-            studentExamDetailComponent.isTestExam.set(false);
+            studentExamDetailComponent.isPracticeExam.set(false);
 
             studentExamDetailComponentFixture.detectChanges();
             await studentExamDetailComponentFixture.whenStable();
@@ -409,7 +409,7 @@ describe('StudentExamDetailComponent', () => {
             studentExamDetailComponent.course.set(courseWithInstructor);
             studentExamDetailComponent.student.set(student);
             studentExamDetailComponent.studentExam.set({ ...studentExam });
-            studentExamDetailComponent.isTestExam.set(false);
+            studentExamDetailComponent.isPracticeExam.set(false);
 
             studentExamDetailComponentFixture.detectChanges();
             await studentExamDetailComponentFixture.whenStable();
@@ -429,6 +429,6 @@ describe('StudentExamDetailComponent', () => {
         studentExamDetailComponent.studentExam.set(studentExam);
         const courseWithInstructor = { ...course, isAtLeastInstructor: true };
         studentExamDetailComponent.course.set(courseWithInstructor);
-        studentExamDetailComponent.isTestExam.set(false);
+        studentExamDetailComponent.isPracticeExam.set(false);
     }
 });

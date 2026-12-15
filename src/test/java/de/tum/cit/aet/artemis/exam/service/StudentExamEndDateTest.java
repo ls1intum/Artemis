@@ -16,14 +16,14 @@ class StudentExamEndDateTest {
     private static final ZonedDateTime STARTED = ZonedDateTime.parse("2030-02-01T08:00:00Z");
 
     @Test
-    void testExamUsesStartedDateWithGracePeriod() {
+    void practiceExamUsesStartedDateWithGracePeriod() {
         var end = StudentExam.individualEndDateWithGracePeriod(ExamMode.PRACTICE, null, EXAM_START, 30, STARTED, 3600);
 
         assertThat(end.toInstant()).isEqualTo(STARTED.plusSeconds(3630).toInstant());
     }
 
     @Test
-    void testExamWithoutStartedDateHasNoEnd() {
+    void practiceExamWithoutStartedDateHasNoEnd() {
         assertThat(StudentExam.individualEndDateWithGracePeriod(ExamMode.PRACTICE, null, EXAM_START, 30, null, 3600)).isNull();
     }
 

@@ -232,10 +232,11 @@ public class ModelingDemoService {
     }
 
     /**
-     * Creates the class diagram exercise of the demo test exam in the given exercise group. Like every exam exercise, it belongs to its exercise group instead of the course and
+     * Creates the class diagram exercise of the demo practice exam in the given exercise group. Like every exam exercise, it belongs to its exercise group instead of the course
+     * and
      * has no dates of its own: students work on it while they take the exam.
      *
-     * @param exerciseGroup the exercise group of the demo test exam the exercise belongs to.
+     * @param exerciseGroup the exercise group of the demo practice exam the exercise belongs to.
      * @return the created exercise.
      */
     public ModelingExercise createDemoExamExercise(ExerciseGroup exerciseGroup) {

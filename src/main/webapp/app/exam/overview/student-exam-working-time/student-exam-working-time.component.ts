@@ -14,14 +14,14 @@ export class StudentExamWorkingTimeComponent implements OnInit {
 
     readonly percentDifference = signal<number>(0);
     readonly isTestRun = signal<boolean>(false);
-    readonly isTestExam = signal<boolean>(false);
+    readonly isPracticeExam = signal<boolean>(false);
 
     ngOnInit() {
         this.isTestRun.set(this.studentExam().testRun ?? false);
-        this.isTestExam.set(!isRealExam(this.studentExam().exam));
+        this.isPracticeExam.set(!isRealExam(this.studentExam().exam));
         const workingTime = this.studentExam().workingTime;
         const exam = this.studentExam().exam;
-        if (exam && workingTime && !this.isTestRun() && !this.isTestExam()) {
+        if (exam && workingTime && !this.isTestRun() && !this.isPracticeExam()) {
             this.percentDifference.set(getRelativeWorkingTimeExtension(exam, workingTime));
         }
     }

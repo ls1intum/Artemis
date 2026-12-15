@@ -1,6 +1,13 @@
 import { PostPageRequestState } from 'app/communication/course-conversations-components/post-page-request-state';
 import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewEncapsulation, inject, input, output, signal, viewChild, viewChildren } from '@angular/core';
-import { faChevronLeft, faCircleNotch, faEnvelope, faFilter, faLongArrowAltDown, faLongArrowAltUp, faPlus, faTimes } from '@fortawesome/free-solid-svg-icons';
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faEnvelope } from '@fortawesome/free-solid-svg-icons/faEnvelope';
+import { faFilter } from '@fortawesome/free-solid-svg-icons/faFilter';
+import { faLongArrowAltDown } from '@fortawesome/free-solid-svg-icons/faLongArrowAltDown';
+import { faLongArrowAltUp } from '@fortawesome/free-solid-svg-icons/faLongArrowAltUp';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Subject, takeUntil } from 'rxjs';
 import { toObservable } from '@angular/core/rxjs-interop';
@@ -80,7 +87,10 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
     readonly isFetchingPosts = signal(true);
     readonly totalNumberOfPosts = signal(0);
     readonly posts = signal<Post[]>([]);
-    private allConversationIds: number[] = [];
+    /** Ids of the conversations of the user, undefined until they have been loaded. */
+    private allConversationIds: number[] | undefined = undefined;
+    /** Whether a fetch waits for the conversations of the user, because the server needs at least one conversation id. */
+    private fetchAwaitsConversations = false;
     private readonly postPageRequest = new PostPageRequestState();
     private initialScrollPositioned = false;
     private scrollFrame: number | undefined;
@@ -183,6 +193,9 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
         });
         this.courseConversationsService.conversationsOfUser$.pipe(takeUntil(this.ngUnsubscribe)).subscribe((conversations: ConversationDTO[]) => {
             this.allConversationIds = conversations.map((conversation) => conversation.id!);
+            if (this.fetchAwaitsConversations) {
+                this.fetchPosts(true);
+            }
         });
     }
 
@@ -226,6 +239,23 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
 
     public fetchPosts(forceUpdate = false, previousPage = this.page) {
         this.refreshConversationPostContextFilter();
+        this.fetchAwaitsConversations = false;
+        if (this.currentPostContextFilter && this.currentPostContextFilter.conversationIds?.length === 0) {
+            this.postPageRequest.invalidate();
+            // A search that is still pending must not publish its messages over this state either.
+            this.communicationService.resetCachedPosts();
+            if (this.allConversationIds === undefined) {
+                // Keep loading until the conversations of the user arrive, then fetch with their ids.
+                this.isFetchingPosts.set(true);
+                this.fetchAwaitsConversations = true;
+            } else {
+                // A user without conversations has no messages to search.
+                this.setPosts([]);
+                this.totalNumberOfPosts.set(0);
+                this.isFetchingPosts.set(false);
+            }
+            return;
+        }
         if (this.currentPostContextFilter) {
             this.isFetchingPosts.set(true);
             this.communicationService.getFilteredPosts(
@@ -255,7 +285,7 @@ export class CourseWideSearchComponent implements OnInit, AfterViewInit, OnDestr
 
         let conversationIds = searchConfig.selectedConversations?.map((conversation) => conversation.id!);
         if (!conversationIds || conversationIds.length === 0) {
-            conversationIds = this.allConversationIds;
+            conversationIds = this.allConversationIds ?? [];
         }
 
         this.currentPostContextFilter = {
