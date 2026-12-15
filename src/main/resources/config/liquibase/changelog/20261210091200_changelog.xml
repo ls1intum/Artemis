@@ -310,7 +310,7 @@
         <sql>ALTER TABLE metis_exercise_config ADD CONSTRAINT ck_metis_exercise_config_main_question_count CHECK (main_question_count BETWEEN 1 AND 5);</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_exercise_config DROP CHECK ck_metis_exercise_config_main_question_count;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_main_question_count;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_main_question_count;</sql>
         </rollback>
     </changeSet>
 
@@ -319,7 +319,7 @@
         <sql>ALTER TABLE metis_exercise_config ADD CONSTRAINT ck_metis_exercise_config_max_follow_ups_per_question CHECK (max_follow_ups_per_question BETWEEN 0 AND 3);</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_exercise_config DROP CHECK ck_metis_exercise_config_max_follow_ups_per_question;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_max_follow_ups_per_question;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_max_follow_ups_per_question;</sql>
         </rollback>
     </changeSet>
 
@@ -328,7 +328,7 @@
         <sql><![CDATA[ALTER TABLE metis_exercise_config ADD CONSTRAINT ck_metis_exercise_config_seconds_per_question CHECK (min_seconds_per_question >= 30 AND max_seconds_per_question <= 3600 AND min_seconds_per_question <= max_seconds_per_question);]]></sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_exercise_config DROP CHECK ck_metis_exercise_config_seconds_per_question;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_seconds_per_question;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_seconds_per_question;</sql>
         </rollback>
     </changeSet>
 
@@ -337,7 +337,7 @@
         <sql>ALTER TABLE metis_exercise_config ADD CONSTRAINT ck_metis_exercise_config_answer_length CHECK (answer_length BETWEEN 1 AND 5);</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_exercise_config DROP CHECK ck_metis_exercise_config_answer_length;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_answer_length;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_answer_length;</sql>
         </rollback>
     </changeSet>
 
@@ -346,7 +346,7 @@
         <sql>ALTER TABLE metis_exercise_config ADD CONSTRAINT ck_metis_exercise_config_complexity CHECK (complexity BETWEEN 1 AND 5);</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_exercise_config DROP CHECK ck_metis_exercise_config_complexity;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_complexity;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_complexity;</sql>
         </rollback>
     </changeSet>
 
@@ -355,7 +355,7 @@
         <sql>ALTER TABLE metis_exercise_config ADD CONSTRAINT ck_metis_exercise_config_likert_scale_points CHECK (likert_scale_points IN (5, 7));</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_exercise_config DROP CHECK ck_metis_exercise_config_likert_scale_points;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_likert_scale_points;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_likert_scale_points;</sql>
         </rollback>
     </changeSet>
 
@@ -364,7 +364,7 @@
         <sql><![CDATA[ALTER TABLE metis_exercise_config ADD CONSTRAINT ck_metis_exercise_config_follow_up_threshold CHECK (follow_up_threshold >= 1 AND follow_up_threshold < likert_scale_points);]]></sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_exercise_config DROP CHECK ck_metis_exercise_config_follow_up_threshold;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_follow_up_threshold;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_exercise_config DROP CONSTRAINT ck_metis_exercise_config_follow_up_threshold;</sql>
         </rollback>
     </changeSet>
 
@@ -373,7 +373,7 @@
         <sql>ALTER TABLE metis_question ADD CONSTRAINT ck_metis_question_question_order CHECK (question_order BETWEEN 1 AND 127);</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_question DROP CHECK ck_metis_question_question_order;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_question_order;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_question_order;</sql>
         </rollback>
     </changeSet>
 
@@ -382,7 +382,7 @@
         <sql>ALTER TABLE metis_question ADD CONSTRAINT ck_metis_question_regeneration_count CHECK (regeneration_count BETWEEN 0 AND 127);</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_question DROP CHECK ck_metis_question_regeneration_count;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_regeneration_count;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_regeneration_count;</sql>
         </rollback>
     </changeSet>
 
@@ -391,7 +391,7 @@
         <sql>ALTER TABLE metis_question ADD CONSTRAINT ck_metis_question_time_limit_seconds CHECK (time_limit_seconds BETWEEN 30 AND 3600);</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_question DROP CHECK ck_metis_question_time_limit_seconds;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_time_limit_seconds;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_time_limit_seconds;</sql>
         </rollback>
     </changeSet>
 
@@ -400,7 +400,7 @@
         <sql>ALTER TABLE metis_question ADD CONSTRAINT ck_metis_question_llm_score CHECK (llm_score BETWEEN 1 AND 7);</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_question DROP CHECK ck_metis_question_llm_score;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_llm_score;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_llm_score;</sql>
         </rollback>
     </changeSet>
 
@@ -409,7 +409,7 @@
         <sql>ALTER TABLE metis_question ADD CONSTRAINT ck_metis_question_focus_file_changed_lines CHECK (focus_file_changed_lines >= 0);</sql>
         <rollback>
             <sql dbms="mysql">ALTER TABLE metis_question DROP CHECK ck_metis_question_focus_file_changed_lines;</sql>
-            <sql dbms="postgresql,h2">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_focus_file_changed_lines;</sql>
+            <sql dbms="postgresql">ALTER TABLE metis_question DROP CONSTRAINT ck_metis_question_focus_file_changed_lines;</sql>
         </rollback>
     </changeSet>
 

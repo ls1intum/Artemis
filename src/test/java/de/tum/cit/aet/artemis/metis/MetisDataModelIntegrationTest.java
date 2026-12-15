@@ -79,7 +79,7 @@ import liquibase.resource.ClassLoaderResourceAccessor;
  * its own check, the unique keys refuse a second window per tutorial group, a second check per participation and a
  * second question per position, a focus file path of 1024 characters fits, every bounded column refuses a value past its
  * bounds by Bean Validation and by its check constraint alike (except that a position or a regeneration count of 128 is refused
- * by the column type on MySQL and H2, and by the constraint on PostgreSQL), an answering window that does not end after it starts is
+ * by the column type on MySQL, and by the constraint on PostgreSQL), an answering window that does not end after it starts is
  * refused in the same two ways, and the module condition follows its property.
  * Every programming exercise owns its configuration from the moment it is stored, with the column defaults, and storing it
  * again neither adds a second row nor resets the first.
@@ -123,7 +123,7 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
     /** A repository path of exactly 1024 characters, the longest the column holds: 58 nested directories and a long file name. */
     private static final String LONGEST_FOCUS_FILE_PATH = "src/" + "nested_directory/".repeat(58) + "A".repeat(29) + ".java";
 
-    /** What every engine says, in lower case, when it refuses a text longer than its column: "value too long" on PostgreSQL and H2, "data too long" on MySQL. */
+    /** What every engine says, in lower case, when it refuses a text longer than its column: "value too long" on PostgreSQL, "data too long" on MySQL. */
     private static final String TOO_LONG = "too long";
 
     /** The columns are datetime(3) without a zone, so what comes back is the same instant, not necessarily the same zone. */
@@ -557,8 +557,8 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
         MetisCheck check = metisCheckRepository.save(checkOf(participation));
         MetisQuestion stored = metisQuestionRepository.save(mainQuestionWithEveryFieldSet(check.getId()));
 
-        // MySQL and H2 refuse 128 as out of range of the tinyint column before any check runs. PostgreSQL stores a smallint and would take it; there the check
-        // constraint refuses it, so a test on any engine finds an overflow.
+        // MySQL refuses 128 as out of range of the tinyint column before any check runs. PostgreSQL stores a smallint and would take it; there the check
+        // constraint refuses it, so a test on either engine finds an overflow.
         for (String change : List.of("question_order = 128", "regeneration_count = 128")) {
             assertThatThrownBy(() -> jdbcTemplate.update("UPDATE metis_question SET " + change + " WHERE id = " + stored.getId())).as(change)
                     .isInstanceOf(DataAccessException.class);
@@ -837,7 +837,7 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
      * Fails when any Metis row names a parent that no longer exists, one count per foreign key. While every key is in place, no such row can exist; the sweep
      * therefore guards against a key that went missing from the changelog, over the whole tables rather than this test's fixture, since an orphan is an orphan
      * whichever test left it. A key that stopped cascading is caught before this: the deletion itself throws, or the single-row lookups above still find the
-     * child. The statements use nothing beyond a LEFT JOIN and read the same on H2, PostgreSQL and MySQL.
+     * child. The statements use nothing beyond a LEFT JOIN and read the same on PostgreSQL and MySQL.
      */
     private void assertNoOrphanRows() {
         assertThat(countRowsWithoutParent("metis_question", "check_id", "metis_check", "id")).as("questions whose check is gone").isZero();
