@@ -648,10 +648,11 @@ export class SandboxPolicyEditorComponent {
      * Loads the policies again and keeps the unsaved changes: each changed policy is rebased onto its new committed version; new policies stay. A changed
      * policy whose file someone deleted, renamed or broke meanwhile keeps its changes as a new policy.
      *
-     * @param announce whether to say that the newer policies were loaded, as after Reload; a reload after a change of the card says so only if it moved
-     *                     changes to a new policy
+     * @param announce       whether to say that the newer policies were loaded, as after Reload; a reload after a change of the card says so only if it
+     *                           moved changes to a new policy
+     * @param followScanning whether the reload reads a switch of library scanning, which new policies follow
      */
-    protected reload(announce = true): void {
+    protected reload(announce = true, followScanning = false): void {
         const exerciseId = this.exerciseId();
         if (exerciseId === undefined) {
             return;
@@ -671,7 +672,7 @@ export class SandboxPolicyEditorComponent {
                         if (this.banner()?.kind === 'conflict') {
                             this.banner.set(undefined);
                         }
-                        this.rebaseOnto(toLoadedPolicies(policies), announce);
+                        this.rebaseOnto(toLoadedPolicies(policies), announce, followScanning);
                         this.loading.set(false);
                         this.loadFailed.set(false);
                     }
@@ -704,7 +705,7 @@ export class SandboxPolicyEditorComponent {
     }
 
     /** Shows the loaded policies and rebases the unsaved changes made until now onto them, including those made while they were loading. */
-    private rebaseOnto(loaded: LoadedPolicies, announce: boolean): void {
+    private rebaseOnto(loaded: LoadedPolicies, announce: boolean, followScanning = false): void {
         const previous = this.policies();
         const deleted = this.deletedPolicies();
         const changed = (policy: EditorPolicy) => !!policy.working && (this.summaries().get(policy.id)?.total ?? 0) > 0;
@@ -721,8 +722,8 @@ export class SandboxPolicyEditorComponent {
                 }
                 return old && changed(old) ? rebasePolicy(old, file) : editorPolicyOf(file);
             });
-        // A new policy follows the language configuration of the committed policies, e.g. after library scanning was switched.
-        const languageConfiguration = files.find((file) => file.document)?.document?.languageConfiguration;
+        // After library scanning was switched, a new policy follows the language configuration of the committed policies; an ordinary reload keeps its own.
+        const languageConfiguration = followScanning ? files.find((file) => file.document)?.document?.languageConfiguration : undefined;
         const added = previous
             .filter((policy) => isNewPolicy(policy))
             .map((policy) => (policy.working && languageConfiguration ? cloneWith(policy, { working: cloneWith(policy.working, { languageConfiguration }) }) : policy));
@@ -991,7 +992,7 @@ export class SandboxPolicyEditorComponent {
                     this.unprocessed.set(undefined);
                     this.pendingScan.set(undefined);
                     if (result.policies && request.scan) {
-                        this.rebaseOnto(toLoadedPolicies(result.policies), false);
+                        this.rebaseOnto(toLoadedPolicies(result.policies), false, true);
                     } else if (result.policies) {
                         this.apply(toLoadedPolicies(result.policies));
                     }
@@ -1055,7 +1056,7 @@ export class SandboxPolicyEditorComponent {
     /** Reads the saved policies again after reading them failed, keeping the unsaved changes. */
     protected rereadSaved(): void {
         if (this.recovering() && !this.loading()) {
-            this.reload(false);
+            this.reload(false, true);
         }
     }
 
@@ -1065,7 +1066,7 @@ export class SandboxPolicyEditorComponent {
      */
     private readPushed(request: SaveRequest): void {
         if (request.scan) {
-            this.reload(false);
+            this.reload(false, true);
         } else {
             this.retryLoad();
         }

@@ -1329,6 +1329,19 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.banner()).toEqual({ kind: 'saved', hash: 'eeeeeee', scan: 'scanOn' });
         });
 
+        it('keeps the language configuration of a new policy when the policies are only read again', () => {
+            api.getPolicies.mockReturnValue(of(scanned()));
+            create();
+            handlers.addPolicy();
+            expect(comp.policies()[1].working?.languageConfiguration).toBe(SCANNING);
+
+            // A newer commit whose policy does not scan, read without a switch of library scanning.
+            api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+            handlers.reload();
+
+            expect(comp.policies()[1].working?.languageConfiguration).toBe(SCANNING);
+        });
+
         it('lets a policy that scans stop scanning without the agent, and a new policy follows the committed policies', () => {
             api.getPolicies.mockReturnValue(of(scanned()));
             create();
