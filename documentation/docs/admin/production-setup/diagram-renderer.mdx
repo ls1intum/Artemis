@@ -2,7 +2,7 @@
 id: diagram-renderer
 title: Deploy the diagram renderer
 sidebar_label: Diagram renderer
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-15
 ---
 
 Artemis sends PlantUML diagram rendering and Hyperion problem-statement validation to a stateless Go service.
@@ -33,9 +33,56 @@ curl --fail http://127.0.0.1:8079/health
 The dedicated Hyperion AI worker also uses the renderer. The test-server AI worker Compose project starts a renderer on the worker host and connects both containers to its private `diagrams` network. For other deployments, set `ARTEMIS_PLANTUML_URL` to an address the worker can reach.
 
 An Artemis JVM uses `artemis.plantuml.url` with the default `http://localhost:8079`.
-The same arrangement works for one replica on each VM. Restart each JVM after changing its configuration.
+The same arrangement works for one replica on each VM. Restart each JVM after changing its configuration. An
+installation that runs the cores on several VMs must set the URL on each core, because the default points at the VM
+itself and finds no renderer there.
+
+### Run the renderer on a dedicated services node
+
+For several VMs, run the renderer on its own host and let every core and Hyperion worker call it directly over the
+private network. Nginx is not involved: it needs no renderer location, no allowlist and no network connection to the
+renderer. This is the layout of the TUM installations. One former core node runs Docker Compose with the renderer and
+other small services, and it is no longer an upstream of the proxy.
+
+1. Start the renderer on the services node. Publish its port on the private address only, because the renderer has no
+   authentication:
+
+   ```bash
+   PLANTUML_BIND_ADDRESS=192.0.2.30 \
+     docker compose --env-file .env -f deployment/docker/plantuml-local.yml up -d --wait
+   curl --fail http://192.0.2.30:8079/health
+   ```
+
+   Write an IPv6 address in brackets, for example `PLANTUML_BIND_ADDRESS='[fd00::30]'`, because Compose joins it with the
+   port.
+
+   With the `ls1intum.artemis.services_node` role of the [Artemis Ansible collection](https://github.com/ls1intum/artemis-ansible-collection/tree/main/roles/services_node)
+   the same topology is deployed for you, with the image tag of the Artemis version, and a second service such as the
+   [JPlag worker](/admin/production-setup/jplag-worker) runs in the same Compose project.
+
+2. Allow TCP port 8079 from the cores and the Hyperion workers to the services node and from nowhere else. On a private
+   network that already encrypts traffic between the nodes, such as WireGuard, plain HTTP is enough. Use an encrypted
+   hop otherwise, because diagrams from exams travel over it.
+
+3. Set the base URL on each core and Hyperion generation worker and restart those processes. An IPv6 address needs
+   brackets:
+
+   ```env
+   ARTEMIS_PLANTUML_URL=http://192.0.2.30:8079
+   # ARTEMIS_PLANTUML_URL=http://[fd00::30]:8079
+   ```
+
+4. Check the connection from each core. The **PlantUML diagram renderer** component of the admin health page shows the
+   address that the core uses and reports `UP`.
+
+Multiple replicas can sit behind a private load balancer at the configured address, or run next to each other on the
+services node, where the gateway container balances between them. Scale the replicas with the memory and CPU of the host
+in mind: each replica may use two CPUs and 512 MiB.
 
 ### Share a renderer through the existing nginx proxy
+
+Use this arrangement if the cores can reach the nginx host but not a separate renderer host, or if you want one HTTPS
+address for every client.
 
 Core nodes and Hyperion workers on different VMs can use the existing Artemis HTTPS address on port 443.
 Place the renderer on the nginx host and connect nginx to the renderer's private Docker network. The supplied
