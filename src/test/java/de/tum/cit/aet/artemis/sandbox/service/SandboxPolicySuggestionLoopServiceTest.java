@@ -119,6 +119,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         });
         when(suggestionService.find(exercise)).thenAnswer(_ -> Optional.of(startedAt(suggestions.get(Math.min(started, suggestions.size()) - 1), lastStart, lastBase)));
         when(inputService.buildsRanFor(eq(exercise), any())).thenReturn(true);
+        // The head of the tests repository is the commit of the latest saved change.
+        when(inputService.testsHeadCommit(exercise)).thenAnswer(_ -> Optional.of(saved() ? SAVED : BASE_COMMIT));
     }
 
     private SandboxPolicySuggestionLoopService service(Executor executor) {
@@ -349,6 +351,107 @@ class SandboxPolicySuggestionLoopServiceTest {
         assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo("c".repeat(40)));
         verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
         verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
+    void endsWhenSomeonePushedWhileItWaitedForTheBuilds() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
+        when(inputService.solutionBlocksNothingAt(exercise, SAVED)).thenReturn(true);
+        // Another instructor pushed after the saved change, so its clean builds say nothing about the head.
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REPOSITORY_CHANGED);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> {
+            assertThat(round.savedCommitHash()).isEqualTo(SAVED);
+            assertThat(round.buildsFinishedAt()).isNotNull();
+        });
+    }
+
+    @Test
+    void stopsWhenTheInstructorAskedItToWhileTheSuggestionRan() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.ASKING_MODEL, 0, null));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        // The instructor asks it to stop, and the suggestion ends before the application reports again.
+        whileWaiting = () -> {
+            service.stop(exercise, null);
+            suggestions.set(0, suggestion(PolicySuggestionState.SUCCEEDED, 1, null));
+        };
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
+    }
+
+    @Test
+    void doesNotAskTheLanguageModelAgainOnceTheInstructorAskedItToStop() {
+        theSuggestionsAre(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now(clock), BASE_COMMIT, false, List.of(), false, List.of(), List.of(), null,
+                List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        // The request to stop arrives at the end of the wait before the next request, after the application last reported.
+        int[] pauses = { 0 };
+        service.useClockAndPause(clock, duration -> {
+            pauses[0]++;
+            clock.advance(pauses[0] == 1 ? Duration.ofSeconds(61) : Duration.ofSeconds(59));
+            if (pauses[0] == 2) {
+                service.stop(exercise, null);
+            }
+        });
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
+        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
+    }
+
+    @Test
+    void savesNothingWhenTheInstructorAsksItToStopWhileItClaimsTheExercise() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        SandboxPolicySuggestionLoopService[] service = new SandboxPolicySuggestionLoopService[1];
+        ProgrammingExerciseMutationGuardService mutationGuard = mock(ProgrammingExerciseMutationGuardService.class);
+        when(mutationGuard.claimExternalMutation(EXERCISE_ID)).thenAnswer(_ -> {
+            service[0].stop(exercise, null);
+            return new MutationLease(() -> {
+            }, false);
+        });
+        service[0] = new SandboxPolicySuggestionLoopService(suggestionService, policyService, inputService, mutationGuard, distributedDataProvider, jsonMapper, Runnable::run);
+        service[0].useClockAndPause(clock, clock::advance);
+
+        SandboxPolicySuggestionLoopDTO loop = service[0].start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
+        verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
+    }
+
+    @Test
+    void aBuildResultThatTheLookupFoundOnlyAfterTheDeadlineDoesNotCount() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
+        // The lookup that starts right before the deadline takes until after it.
+        when(inputService.buildsRanFor(exercise, SAVED)).thenAnswer(_ -> {
+            boolean late = clock.elapsed().plus(SandboxPolicySuggestionLoopService.POLL_INTERVAL).compareTo(SandboxPolicySuggestionLoopService.BUILDS_TIMEOUT) > 0;
+            if (late) {
+                clock.advance(SandboxPolicySuggestionLoopService.POLL_INTERVAL.multipliedBy(2));
+            }
+            return late;
+        });
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.BUILDS_TIMED_OUT);
+    }
+
+    @Test
+    void aRunningApplicationOutlivesItsLongestAdmittedRun() {
+        Duration longest = SandboxPolicySuggestionLoopService.LONGEST_ROUND.multipliedBy(SandboxPolicySuggestionLoopService.MAX_ROUNDS + 1L);
+        assertThat(SandboxPolicySuggestionLoopService.TIME_TO_LIVE).isGreaterThan(longest);
+        // A round that asks the model three times, each until its suggestion counts as interrupted, and waits for its builds as long as it may.
+        assertThat(SandboxPolicySuggestionLoopService.LONGEST_ROUND).isGreaterThan(SandboxPolicySuggestionLoopService.SUGGESTION_TIMEOUT
+                .multipliedBy(SandboxPolicySuggestionLoopService.MODEL_ATTEMPTS).plus(SandboxPolicySuggestionLoopService.BUILDS_TIMEOUT));
     }
 
     @Test

@@ -68,9 +68,6 @@ public class SandboxPolicySuggestionLoopService {
     /** The applications by exercise id, as JSON, like the suggestions. */
     private static final String LOOPS_MAP = "sandboxPolicySuggestionLoops";
 
-    /** How long an application can be read after its start. */
-    private static final Duration TIME_TO_LIVE = Duration.ofHours(6);
-
     /** The number of changes an application saves at most, unless the instructor chooses another one. */
     public static final int DEFAULT_ROUNDS = 3;
 
@@ -102,6 +99,19 @@ public class SandboxPolicySuggestionLoopService {
     static final int SAVE_ATTEMPTS = 12;
 
     private static final String EXERCISE_SAVE_RUNNING = "exerciseSaveRunning";
+
+    /**
+     * The longest a round may take within the limits above: each attempt at its suggestion with the wait before the next one, the attempts at its save, each
+     * of which waits {@link #POLL_INTERVAL}, and the wait for its builds, with a minute for each save itself.
+     */
+    static final Duration LONGEST_ROUND = SUGGESTION_TIMEOUT.multipliedBy(MODEL_ATTEMPTS).plus(MODEL_RETRY_DELAY.multipliedBy(MODEL_ATTEMPTS - 1L))
+            .plus(POLL_INTERVAL.plusMinutes(1).multipliedBy(SAVE_ATTEMPTS)).plus(BUILDS_TIMEOUT);
+
+    /**
+     * How long an application can be read after its start: a running one never expires within the limits, which allow {@link #MAX_ROUNDS} rounds and one more
+     * suggestion after the last save, and an ended one is still shown for a while.
+     */
+    public static final Duration TIME_TO_LIVE = LONGEST_ROUND.multipliedBy(MAX_ROUNDS + 1L).plusHours(1);
 
     /** The suggestion service refuses a start while a suggestion of the exercise runs. */
     private static final String SUGGESTION_RUNNING = "sandboxSuggestionRunning";
@@ -391,6 +401,10 @@ public class SandboxPolicySuggestionLoopService {
             run.finished.add(run.current);
             run.current = null;
             run.savedCommit = commit.get();
+            // A push while the builds ran makes its own commit the one the policies are judged by, which the builds of the saved commit say nothing about.
+            if (!inputService.testsHeadCommit(run.exercise).filter(run.savedCommit::equals).isPresent()) {
+                return new Ending(PolicySuggestionLoopState.STOPPED, PolicySuggestionLoopOutcome.REPOSITORY_CHANGED, null);
+            }
             // The builds of the saved commit already tell whether its policies are enough; only an access they still block is worth asking the model about.
             if (inputService.solutionBlocksNothingAt(run.exercise, run.savedCommit)) {
                 return new Ending(PolicySuggestionLoopState.FINISHED, PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS, null);
@@ -429,6 +443,8 @@ public class SandboxPolicySuggestionLoopService {
         ZonedDateTime deadline = ZonedDateTime.now(clock).plus(SUGGESTION_TIMEOUT);
         SandboxPolicySuggestionDTO started;
         while (true) {
+            // A request to stop that arrived while it waited, e.g. for the model to be asked again, keeps it from asking; a suggestion already asked ends.
+            requireOwnership(run);
             try {
                 started = suggestionService.start(run.exercise, run.courseId, run.user.getId());
                 break;
@@ -445,6 +461,8 @@ public class SandboxPolicySuggestionLoopService {
             ZonedDateTime startedAt = started.startedAt();
             Optional<SandboxPolicySuggestionDTO> suggestion = suggestionService.find(run.exercise).filter(found -> found.startedAt().isEqual(startedAt));
             if (suggestion.isEmpty() || !suggestion.get().state().isRunning()) {
+                // A request to stop that arrived while the suggestion ran ends the application as stopped, whatever the suggestion found.
+                requireOwnership(run);
                 return suggestion;
             }
             if (ZonedDateTime.now(clock).isAfter(deadline)) {
@@ -470,6 +488,8 @@ public class SandboxPolicySuggestionLoopService {
             // A request to stop that arrived while it waited, or another application that took the exercise, keeps it from saving.
             requireOwnership(run);
             try (var _ = mutationGuard.claimExternalMutation(run.exercise.getId())) {
+                // Claiming the exercise may take a while, during which a request to stop may arrive.
+                requireOwnership(run);
                 return Optional.ofNullable(policyService.saveAtUnchangedHead(run.exercise, named, run.user));
             }
             catch (ConflictException e) {
@@ -504,7 +524,8 @@ public class SandboxPolicySuggestionLoopService {
                 return false;
             }
             if (inputService.buildsRanFor(run.exercise, commitHash)) {
-                return true;
+                // The lookup may have taken until after the deadline, so a result it found only then does not count either.
+                return !ZonedDateTime.now(clock).isAfter(deadline);
             }
             waitAWhile(run);
         }

@@ -45,8 +45,6 @@ public class SandboxPolicySuggestionConfiguration implements LlmPresetAssignment
     /** An automatic application mostly waits for suggestions and builds, for up to hours, and runs at most once per exercise. */
     private static final int LOOP_WORKERS = 2;
 
-    private static final int QUEUED_LOOPS = 4;
-
     private final String preset;
 
     public SandboxPolicySuggestionConfiguration(@Value("${" + LLM_PRESET_KEY + ":}") String preset) {
@@ -82,7 +80,8 @@ public class SandboxPolicySuggestionConfiguration implements LlmPresetAssignment
 
     /**
      * The executor that runs the automatic applications of suggestions, apart from the one of the suggestions: an application waits for its suggestions,
-     * which need a worker of that executor themselves, and for builds, so it must not hold one of their workers.
+     * which need a worker of that executor themselves, and for builds, so it must not hold one of their workers. It has no queue, so a start either gets a
+     * worker or is refused.
      * <p>
      * In the {@code test} profile it is a {@link SyncTaskExecutor}, like the one of the suggestions.
      *
@@ -97,7 +96,9 @@ public class SandboxPolicySuggestionConfiguration implements LlmPresetAssignment
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(LOOP_WORKERS);
         executor.setMaxPoolSize(LOOP_WORKERS);
-        executor.setQueueCapacity(QUEUED_LOOPS);
+        // No application waits in a queue: one that waited could count as interrupted before a worker took it, because only a running one reports. A start
+        // that finds every worker busy is refused instead, which the service reports to the instructor.
+        executor.setQueueCapacity(0);
         executor.setThreadNamePrefix("sandbox-suggestion-loop-");
         return new ExceptionHandlingAsyncTaskExecutor(executor);
     }

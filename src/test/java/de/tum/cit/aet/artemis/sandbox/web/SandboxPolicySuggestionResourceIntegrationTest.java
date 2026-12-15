@@ -77,6 +77,7 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.FindingDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO.ViolationDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionLoopDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxSuggestionSaveResultDTO;
+import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionLoopService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionModelService;
 
 /**
@@ -287,7 +288,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     }
 
     private DistributedMap<String, String> loops() {
-        return distributedDataProvider.getExpiringMap("sandboxPolicySuggestionLoops", Duration.ofHours(6));
+        return distributedDataProvider.getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE);
     }
 
     private String loopPath(int maxRounds) {
@@ -664,11 +665,11 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void anAnswerThatStoppedAtTheOutputLimitOrIsEmptyIsNotUsed() throws Exception {
+    void anAnswerThatStoppedAtTheOutputLimitIsNotUsed() throws Exception {
         String headBefore = pushedHead();
         // The object is complete, but the model stopped at its output limit, so tests or findings may be missing behind it.
         ChatResponse truncated = new ChatResponse(List.of(new Generation(new AssistantMessage(ANSWER), ChatGenerationMetadata.builder().finishReason("length").build())));
-        when(azureOpenAiChatModel.call(any(Prompt.class))).thenReturn(truncated, response("  "));
+        when(azureOpenAiChatModel.call(any(Prompt.class))).thenReturn(truncated, truncated);
 
         SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
 
@@ -680,6 +681,22 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
         // The second request says that the first answer could not be read.
         assertThat(requestsToTheModel(2).getLast().get(MessageType.USER)).contains("Your previous answer was refused for the reasons between the following markers.",
                 "---\n- " + suggestion.problems().getFirst() + "\n---END REFUSAL ");
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void anEmptyReplyCountsAsNoAnswer() throws Exception {
+        String headBefore = pushedHead();
+        when(azureOpenAiChatModel.call(any(Prompt.class))).thenReturn(response("  "));
+
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
+
+        // Like a request that fails, an empty reply is no answer to refuse, so the model is not asked again at once; an automatic application asks it later.
+        assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.FAILED);
+        assertThat(suggestion.failure()).isEqualTo(PolicySuggestionFailure.MODEL_FAILED);
+        assertThat(suggestion.problems()).isEmpty();
+        requestsToTheModel(1);
         assertThat(pushedHead()).isEqualTo(headBefore);
     }
 

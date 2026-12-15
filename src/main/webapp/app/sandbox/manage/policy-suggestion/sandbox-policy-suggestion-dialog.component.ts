@@ -23,6 +23,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxPolicySuggestionApi } from 'app/openapi/api/sandbox-policy-suggestion-api';
+import { SandboxPolicySuggestionLoopStepEnum } from 'app/openapi/model/sandbox-policy-suggestion-loop';
 import { SandboxPolicyPreview } from 'app/openapi/model/sandbox-policy-preview';
 import { SandboxPolicySuggestion, SandboxPolicySuggestionFailureEnum, SandboxPolicySuggestionStateEnum } from 'app/openapi/model/sandbox-policy-suggestion';
 import { SandboxSuggestionAccess } from 'app/openapi/model/sandbox-suggestion-access';
@@ -163,16 +164,21 @@ export class SandboxPolicySuggestionDialogComponent {
     /** The automatic application, which the dialog asks to read its state again when the server says that one runs. */
     private readonly loop = viewChild(SandboxPolicySuggestionLoopComponent);
     /**
-     * Whether the dialog waits for the suggestion of a running automatic application: it shows none yet, or one that was made before the application
-     * started, e.g. a suggestion an instructor reviewed by hand before another one started the application.
+     * Whether the dialog waits for the suggestion of a running automatic application: it shows none yet, one that was made before the application started,
+     * e.g. a suggestion an instructor reviewed by hand before another one started the application, or one that ended while the application still suggests,
+     * e.g. one the language model did not answer, after which the application asks again in the same round.
      */
     private readonly waitsForTheSuggestionOfALoop = computed(() => {
         if (!this.loopRunning()) {
             return false;
         }
         const suggestion = this.suggestion();
-        const loopStartedAt = this.loop()?.loop()?.startedAt;
-        return !suggestion || (!!loopStartedAt && !!suggestion.startedAt && Date.parse(suggestion.startedAt) < Date.parse(loopStartedAt));
+        const loop = this.loop()?.loop();
+        const loopStartedAt = loop?.startedAt;
+        if (!suggestion || (!!loopStartedAt && !!suggestion.startedAt && Date.parse(suggestion.startedAt) < Date.parse(loopStartedAt))) {
+            return true;
+        }
+        return loop?.step === SandboxPolicySuggestionLoopStepEnum.Suggesting && suggestion.state === SandboxPolicySuggestionStateEnum.Failed;
     });
 
     /** The number of requests for the suggestion, so that only the answer to the latest one applies, and none after the dialog closed. */
@@ -438,9 +444,12 @@ export class SandboxPolicySuggestionDialogComponent {
                     if (error.status === 409 && (current || reopened())) {
                         // Someone started a suggestion for this exercise meanwhile: it is read, so that it is shown and waited for.
                         this.load();
-                        if (current && errorKeyOf(error) === LOOP_RUNNING) {
-                            // Another instructor started an automatic application, which the dialog shows and follows from now on.
-                            this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
+                        if (errorKeyOf(error) === LOOP_RUNNING) {
+                            // Another instructor started an automatic application, which the dialog shows and follows from now on, also after it was opened
+                            // again; only the request the dialog still shows reports why it was refused.
+                            if (current) {
+                                this.failure.set(this.errorMessage(error, `${PREFIX}.startFailed`));
+                            }
                             this.loop()?.reload();
                         }
                     } else if ((!answered(error) || error.status === 500) && (current || reopened())) {

@@ -1720,6 +1720,29 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             expect(button('sandbox-suggestion-start').disabled).toBe(true);
         });
 
+        it('keeps following the suggestions of an application that asks the language model again in the same round', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', rounds: [{ round: 1 }] })));
+            openWith({ state: 'FAILED', startedAt: '2026-12-15T10:00:05Z', failure: 'MODEL_FAILED' });
+            expect(comp.view()).toBe('failed');
+
+            // The application asks again after a while; its state, which the dialog follows, stays the same meanwhile.
+            const again = { ...running('ASKING_MODEL'), startedAt: '2026-12-15T10:02:10Z' };
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(again));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.view()).toBe('running');
+            expect(comp.suggestion()?.startedAt).toBe('2026-12-15T10:02:10Z');
+
+            // Once the dialog is closed, it no longer asks.
+            const calls = suggestionApi.getPolicySuggestion.mock.calls.length;
+            suggestionApi.getPolicySuggestion.mockReturnValue(of({ state: 'FAILED', startedAt: '2026-12-15T10:02:10Z', failure: 'MODEL_FAILED' }));
+            comp.visible.set(false);
+            fixture.detectChanges();
+            vi.advanceTimersByTime(POLL_INTERVAL * 3);
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(calls);
+        });
+
         it('asks for the suggestion of an application that was just started until it is there', () => {
             open();
             expect(comp.view()).toBe('intro');
@@ -1776,6 +1799,26 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(2);
             // The dialog reads the application too, so that it shows it and offers Stop.
             expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(2);
+        });
+
+        it('shows the application that another instructor started if the refusal of a start arrives after the dialog was opened again', () => {
+            open();
+            const pending = new Subject<SandboxPolicySuggestion>();
+            suggestionApi.startPolicySuggestion.mockReturnValue(pending as Observable<SandboxPolicySuggestion>);
+            handlers.start();
+            comp.visible.set(false);
+            fixture.detectChanges();
+            open();
+            const loopReads = suggestionApi.getPolicySuggestionLoop.mock.calls.length;
+
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop()));
+            pending.error(new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxSuggestionLoopRunning' } }));
+            fixture.detectChanges();
+
+            // The application is read, so that the dialog shows it and offers Stop, but the refusal of the request from before is not shown.
+            expect(suggestionApi.getPolicySuggestionLoop).toHaveBeenCalledTimes(loopReads + 1);
+            expect(comp.loopRunning()).toBe(true);
+            expect(comp.failure()).toBeUndefined();
         });
 
         it('keeps a reviewed change that the server refuses to save while an application runs, without calling it outdated', () => {
