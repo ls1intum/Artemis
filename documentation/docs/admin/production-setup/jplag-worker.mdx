@@ -2,7 +2,7 @@
 id: jplag-worker
 title: Running JPlag for Plagiarism Checks
 sidebar_label: JPlag
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-15
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -70,7 +70,7 @@ The Compose files for several nodes and the test server files with a dedicated b
 
 ### Other hosts
 
-Put the connection settings into an environment file that only root can read, and start the worker with the release tag of the Artemis server:
+Put the connection settings into an environment file that only root can read, and start the worker with the release tag of the Artemis server. If the store has an IPv6 address and Docker gives containers no IPv6 network, add `--network host`. The worker opens no port.
 
 ```bash
 docker run -d --name artemis-jplag --restart unless-stopped --init \
@@ -92,11 +92,28 @@ docker run -d --name artemis-jplag --restart unless-stopped --init \
 
 Do not give a worker a Redis client name that starts with `artemis`. Artemis counts such connections as cores and build agents.
 
-The worker only needs the keys below `artemis:jplag:`. A dedicated ACL user keeps it away from the build queue and the caches:
+The worker only needs the keys below `artemis:jplag:`. A dedicated ACL user keeps it away from the build queue and the caches. Enter this in `valkey-cli`:
 
-```bash
-ACL SETUSER jplag on >a-long-random-password ~artemis:jplag:* +@all -@dangerous +info
+```text
+ACL SETUSER jplag on >a-long-random-password resetchannels ~artemis:jplag:* +@all -@admin -@dangerous -function -script|flush -script|kill -script|debug +info
 ```
+
+The user can read and write only its own keys. It cannot use pub/sub channels, list keys, flush, change the configuration or the ACL, or manage functions and scripts. `+@all` stays because the Redis client runs its commands as Lua scripts. The server still checks every key that a script touches against `~artemis:jplag:*`. Without scripting the worker cannot take a job.
+
+A worker that uses this user keeps the cores' password out of its host. Give the cores the application user and the worker only its own.
+
+### A services node
+
+Where several small services run next to each other, give them one host. A services node runs Docker Compose with the JPlag worker, the [diagram renderer](/admin/production-setup/diagram-renderer) and whatever else you add, and it is not an upstream of the reverse proxy. The `ls1intum.artemis.services_node` role of the [Artemis Ansible collection](https://github.com/ls1intum/artemis-ansible-collection/tree/main/roles/services_node) deploys it:
+
+```yaml
+services_node_jplag_redis_password: "{{ valkey_jplag_password }}"  # the password of the ACL user above
+services_node_jplag_replicas: 2                                     # each replica runs one check at a time
+```
+
+The same collection creates the ACL user through the `valkey` role (`valkey_jplag_password`). The role runs the worker with the host network by default. A Docker bridge network has no IPv6 address, and a store on an IPv6 address, as in the TUM installations, is unreachable from it. The worker opens no port, so the host network exposes nothing.
+
+Update the workers together with the cores, because the image tag is the Artemis version. A check that runs during the switch ends with HTTP 503 and keeps its previous results.
 
 ### Kubernetes
 
