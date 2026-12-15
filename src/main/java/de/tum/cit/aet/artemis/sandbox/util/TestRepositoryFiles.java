@@ -337,8 +337,9 @@ public final class TestRepositoryFiles {
      */
     public static Map<String, Boolean> annotationStates(Map<String, String> javaSources) {
         Map<String, Boolean> states = new TreeMap<>();
-        javaSources.forEach((path, source) -> AresTestSources.relevantType(AresTestSources.analyze(path, source))
-                .filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable()).ifPresent(type -> {
+        // The simple name Policy is resolved like the evaluation and the rewriting resolve it: a type of the same package in another file shadows Ares.
+        summaries(javaSources).forEach(
+                summary -> AresTestSources.relevantType(summary).filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable()).ifPresent(type -> {
                     states.put(annotationKey(type.qualifiedName(), null), type.policies().getFirst().isActivated());
                     type.methodPolicies().forEach((method, annotation) -> {
                         if (annotation.isEvaluable()) {

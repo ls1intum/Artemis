@@ -219,6 +219,20 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void refusesToSwitchOffAnAnnotationIfItsSourceWouldExceedTheSizeTheReadersRead() throws IOException {
+        writeBuildFile();
+        String source = TEST_CLASS.formatted("de.example", "SortingTest");
+        // Just below the limit, which ", activated = false" would cross.
+        String padded = source + "// " + "x".repeat((int) TestRepositoryFiles.MAX_SOURCE_SIZE - source.length() - 10) + "\n";
+        assertThat((long) padded.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        writeSource("test/de/example/SortingTest.java", padded);
+
+        assertThatExceptionOfType(TestRepositoryCheckout.SourceTooLargeException.class).isThrownBy(() -> TestRepositoryCheckout.setPolicyAnnotationsActive(root, false))
+                .satisfies(exception -> assertThat(exception.path()).isEqualTo("test/de/example/SortingTest.java"));
+        assertThat(root.resolve("test/de/example/SortingTest.java")).content().isEqualTo(padded);
+    }
+
+    @Test
     void listsTheSourcesThatAreTooLargeToRewriteIfTheyMentionAPolicy() throws IOException {
         writeBuildFile();
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
@@ -826,6 +840,32 @@ class TestRepositoryCheckoutTest {
         assertThat(evaluate(sources, new BuildFiles("ext {\n    aresVersion = '2.2.1'\n}\n", null)).unsupportedReasons())
                 .containsExactly(new UnsupportedReason("de.example.SortingTest", UnsupportedReasonType.UNEVALUABLE_ARGUMENTS));
         assertThat(TestRepositoryFiles.annotationStates(sources)).isEmpty();
+    }
+
+    @Test
+    void theAnnotationStatesResolveTheSimpleNameLikeTheEvaluation() {
+        // A type of the same package in another file shadows the Ares Policy that the wildcard import provides.
+        String test = """
+                package de.example;
+
+                import de.tum.cit.ase.ares.api.*;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class SortingTest {
+
+                    @org.junit.jupiter.api.Test
+                    @Policy(activated = false)
+                    @de.tum.cit.ase.ares.api.Policy("Stress.yaml")
+                    void runs() {
+                    }
+                }
+                """;
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", test, "test/de/example/Policy.java",
+                "package de.example;\n\npublic @interface Policy {\n    boolean activated();\n}\n");
+
+        // Only the qualified annotation is Ares', and it is switched on.
+        assertThat(TestRepositoryFiles.annotationStates(sources)).containsEntry("de.example.SortingTest#runs", true);
     }
 
     @Test
