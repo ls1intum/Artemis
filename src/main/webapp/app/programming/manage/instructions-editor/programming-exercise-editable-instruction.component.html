@@ -32,7 +32,8 @@
                  of programming-specific syntax (task markers, PlantUML, test case status, etc.).
                  Uses templateParticipation if available (code editor context), otherwise falls back to participation.
                  The div wrapper with id="previewMonaco" is projected into the markdown editor's preview slot.
-                 Only renders when showPreview is true AND we have a valid participation to display results. -->
+                 Only renders when showPreview is true AND we have a valid participation to display results.
+                 An exercise without id (a new one, or one imported from a file) is previewed without results and test cases. -->
             <div id="previewMonaco" class="instructions-preview-wrapper">
                 @if (showPreview() && (participation() ?? exercise().templateParticipation)) {
                     <jhi-programming-exercise-instructions
