@@ -157,10 +157,9 @@ fi
 
 # -----------------------------------------------------------------------------
 if [ "$SKIP_INSTALL" = false ]; then
-    log "Installing dependencies and building the UI kit"
+    log "Installing dependencies"
     pnpm install --frozen-lockfile
     (cd src/test/playwright && pnpm install --frozen-lockfile)
-    pnpm run tum-aet-ui:build
 fi
 pnpm run prebuild -- --develop
 
