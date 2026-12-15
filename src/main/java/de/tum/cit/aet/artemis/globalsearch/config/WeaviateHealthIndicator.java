@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import io.weaviate.client6.v1.api.WeaviateClient;
 
 /**
@@ -19,6 +20,8 @@ import io.weaviate.client6.v1.api.WeaviateClient;
 @ConditionalOnProperty(name = "artemis.openapi-docs-generation", havingValue = "false", matchIfMissing = true)
 @Component
 public class WeaviateHealthIndicator implements HealthIndicator {
+
+    private static final String PRODUCT_NAME = "Weaviate";
 
     private final WeaviateClient client;
 
@@ -34,12 +37,13 @@ public class WeaviateHealthIndicator implements HealthIndicator {
         String address = properties.scheme() + "://" + properties.httpHost() + ":" + properties.httpPort();
         try {
             if (client.isReady()) {
-                return Health.up().withDetail("Address", address).build();
+                return Health.up().withDetail(HealthDetails.PRODUCT, PRODUCT_NAME).withDetail(HealthDetails.URL, address).build();
             }
-            return Health.status(ConnectorHealth.DEGRADED).withDetail("Address", address).withDetail("ready", false).build();
+            return Health.status(ConnectorHealth.DEGRADED).withDetail(HealthDetails.PRODUCT, PRODUCT_NAME).withDetail(HealthDetails.URL, address).withDetail("ready", false)
+                    .build();
         }
         catch (Exception e) {
-            return Health.status(ConnectorHealth.DEGRADED).withException(e).withDetail("Address", address).build();
+            return Health.status(ConnectorHealth.DEGRADED).withException(e).withDetail(HealthDetails.PRODUCT, PRODUCT_NAME).withDetail(HealthDetails.URL, address).build();
         }
     }
 }
