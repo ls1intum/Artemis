@@ -1529,6 +1529,25 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(query(element, 'sandbox-add-test-classes')).not.toBeNull();
     });
 
+    it('keeps showing the missing test classes of an active sandbox while a failed change shows its error and Retry', () => {
+        const missing = {
+            ...configuredConfig('3.4.1'),
+            policyFiles: [{ policyPath: 'SecurityPolicy.yaml', referencedBy: ['de.x.A', 'de.x.New'], missingTestClasses: ['de.x.New'] }],
+        };
+        const element = renderEdit(missing);
+        // The change is committed, but its builds do not start; reading the repository afterwards still reports the missing class.
+        api.addMissingTestClasses.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getConfiguration.mockReturnValue(of(missing));
+
+        fixture.componentInstance.onAddMissingTestClasses();
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.status()).toBe(SandboxCardStatus.ERROR);
+        expect(query(element, 'sandbox-retry')).not.toBeNull();
+        expect(query(element, 'sandbox-missing-test-classes')).not.toBeNull();
+        expect(query(element, 'sandbox-add-test-classes')).not.toBeNull();
+    });
+
     it('shows only what deactivating switches off and how activating again works, even when the tests use other parts of Ares (B4)', () => {
         renderEdit({
             ...configuredConfig('3.4.1'),
@@ -1957,5 +1976,24 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))).toBeNull();
         // The editor never reports the end of its save, so the card stops waiting for it.
         expect(card.policySaving()).toBe(false);
+    });
+
+    it('lets the policy editor follow a deactivation that was committed although its builds did not start', () => {
+        renderEdit(configuredConfig());
+        const card = fixture.componentInstance;
+        expect(fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))).not.toBeNull();
+        let request: TumAetUiConfirmationRequest | undefined;
+        vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm').mockImplementation((value) => (request = value));
+        api.deactivate.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+
+        card.onDeactivate();
+        request!.accept();
+        fixture.detectChanges();
+
+        // The card keeps the failure and its Retry, but the editor no longer shows policies the repository does not use.
+        expect(card.status()).toBe(SandboxCardStatus.ERROR);
+        expect(card.configuration()).toEqual(inactiveConfig());
+        expect(fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))).toBeNull();
     });
 });
