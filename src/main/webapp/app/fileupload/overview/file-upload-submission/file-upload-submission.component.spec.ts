@@ -450,8 +450,8 @@ describe('FileUploadSubmissionComponent', () => {
                 expect(load).toHaveBeenCalledTimes(2);
             }
             component.submissionFile.set(createFile('replacement.pdf', 'application/pdf'));
+            // No change detection from here on: the old response may arrive before the next one
             const upload = component.submitExercise();
-            fixture.detectChanges();
             expect(component.isSaving()).toBe(true);
             if (arrival === 'during') {
                 latestResult$.next({ id: 999 } as Result);
@@ -460,17 +460,17 @@ describe('FileUploadSubmissionComponent', () => {
 
             const replacement = createSubmittedSubmission();
             replacement.filePath = '/api/files/submissions/replacement.pdf';
+            const assessedReplacement = createAssessedSubmission('New file', -3);
+            assessedReplacement.filePath = replacement.filePath;
+            const repeatedResponse = new Subject<FileUploadSubmission>();
+            load.mockReturnValue(repeatedResponse);
             uploadResponse.next(new HttpResponse({ body: replacement }));
             uploadResponse.complete();
             await upload;
             staleResponse.next(createAssessedSubmission('Old file', -5));
             expect(component.submittedFileName()).toBe('replacement.pdf');
 
-            const assessedReplacement = createAssessedSubmission('New file', -3);
-            assessedReplacement.filePath = replacement.filePath;
-            load.mockReturnValue(of(assessedReplacement));
-            fixture.detectChanges();
-            await fixture.whenStable();
+            repeatedResponse.next(assessedReplacement);
             expect(component.submittedFileName()).toBe('replacement.pdf');
             expect(shownFeedback()).toEqual([['New file', -3]]);
         });
