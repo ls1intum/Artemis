@@ -221,7 +221,7 @@ export class UserManagementUpdateComponent implements OnInit {
         // and keys irreversibly. An administrator has no way to notice a mistyped click here the way the owner would, so
         // this is the site that most needs the question asked. A save that revokes nothing is not interrupted.
         if (updatedUser.revokeCredentials || deactivating) {
-            const confirmed = await this.credentialRevocationConfirmationService.confirm({ passkeys: true, sshKeys: true, vcsAccessTokens: true });
+            const confirmed = await this.credentialRevocationConfirmationService.confirm({ passkeys: true, sshKeys: true, gitTokens: true });
             if (!confirmed) {
                 return;
             }

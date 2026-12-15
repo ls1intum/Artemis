@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -161,5 +161,32 @@ describe('ProgrammingExerciseGradingService', () => {
         gradingService.getTestCases(exercise1.id).subscribe();
 
         expect(getStub).toHaveBeenCalledOnce();
+    });
+
+    it('should not subscribe to the test cases of an exercise whose test cases cannot be loaded', () => {
+        getStub.mockReturnValue(throwError(() => new Error('403')));
+        let testCases: ProgrammingExerciseTestCase[] | undefined = testCases1;
+
+        gradingService.subscribeForTestCases(exercise1.id).subscribe((value) => (testCases = value));
+
+        expect(testCases).toBeUndefined();
+        expect(subscribeStub).not.toHaveBeenCalled();
+    });
+
+    it('should close the connection when the last observer of the test cases leaves', () => {
+        const first = gradingService.subscribeForTestCases(exercise1.id).subscribe();
+        const second = gradingService.subscribeForTestCases(exercise1.id).subscribe();
+
+        first.unsubscribe();
+        // the other observer still needs the test cases
+        expect(exercise1TestCaseSubject.observed).toBe(true);
+
+        second.unsubscribe();
+        expect(exercise1TestCaseSubject.observed).toBe(false);
+
+        // a later observer loads the test cases again, as nothing kept them up to date in between
+        gradingService.subscribeForTestCases(exercise1.id).subscribe();
+        expect(getStub).toHaveBeenCalledTimes(2);
+        expect(exercise1TestCaseSubject.observed).toBe(true);
     });
 });

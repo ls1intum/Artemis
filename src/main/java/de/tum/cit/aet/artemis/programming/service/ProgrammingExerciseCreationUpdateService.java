@@ -47,7 +47,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -113,7 +113,7 @@ public class ProgrammingExerciseCreationUpdateService {
 
     private final Optional<AutomaticAfterDueDateService> automaticAfterDueDateService;
 
-    private final RepositoryVcsAccessTokenService repositoryVcsAccessTokenService;
+    private final StaffGitTokenService staffGitTokenService;
 
     private final TeamAssignmentConfigRepository teamAssignmentConfigRepository;
 
@@ -155,7 +155,7 @@ public class ProgrammingExerciseCreationUpdateService {
             ModuleFeatureService moduleFeatureService, TemplateProgrammingExerciseParticipationRepository templateProgrammingExerciseParticipationRepository,
             SolutionProgrammingExerciseParticipationRepository solutionProgrammingExerciseParticipationRepository, AuxiliaryRepositoryRepository auxiliaryRepositoryRepository,
             Optional<VersionControlService> versionControlService, GitService gitService, CompetencyExerciseLinkService competencyExerciseLinkService,
-            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, RepositoryVcsAccessTokenService repositoryVcsAccessTokenService,
+            Optional<AutomaticAfterDueDateService> automaticAfterDueDateService, StaffGitTokenService staffGitTokenService,
             TeamAssignmentConfigRepository teamAssignmentConfigRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
             ExerciseConfigurationService exerciseConfigurationService, CourseConfigurationRepository courseConfigurationRepository) {
         this.courseConfigurationRepository = courseConfigurationRepository;
@@ -181,7 +181,7 @@ public class ProgrammingExerciseCreationUpdateService {
         this.gitService = gitService;
         this.competencyExerciseLinkService = competencyExerciseLinkService;
         this.automaticAfterDueDateService = automaticAfterDueDateService;
-        this.repositoryVcsAccessTokenService = repositoryVcsAccessTokenService;
+        this.staffGitTokenService = staffGitTokenService;
     }
 
     /**
@@ -206,7 +206,7 @@ public class ProgrammingExerciseCreationUpdateService {
      * @param buildConfig         Its build configuration, which is stored as a row of its own
      * @param emptyRepositories   if true, clear sources in template, solution, and test repositories after setup
      * @return The new setup exercise
-     * @throws GitAPIException If something during the communication with the remote Git repository went wrong
+     * @throws GitAPIException If something during the communication with the remote git repository went wrong
      * @throws IOException     If the template files couldn't be read
      */
     public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, boolean emptyRepositories)
@@ -222,7 +222,7 @@ public class ProgrammingExerciseCreationUpdateService {
      * @param emptyRepositories             if true, clear sources in template, solution, and test repositories after setup
      * @param skipRepositoryAndBuildTrigger if true, skip repository setups, initial submissions, and build plan setup
      * @return The new setup exercise
-     * @throws GitAPIException If something during the communication with the remote Git repository went wrong
+     * @throws GitAPIException If something during the communication with the remote git repository went wrong
      * @throws IOException     If the template files couldn't be read
      */
     public ProgrammingExercise createProgrammingExercise(ProgrammingExercise programmingExercise, ProgrammingExerciseBuildConfig buildConfig, boolean emptyRepositories,
@@ -321,7 +321,7 @@ public class ProgrammingExerciseCreationUpdateService {
 
         // Pre-provision repository-scoped VCS access tokens for all current course staff for the exercise's base repositories. Done asynchronously (after the exercise is saved) so
         // exercise creation does not block on token generation for potentially many staff members; the clone-dialog lazy fallback covers the brief window before the tokens exist.
-        repositoryVcsAccessTokenService.ensureTokensForExerciseAsync(createdProgrammingExercise.getId());
+        staffGitTokenService.ensureTokensForExerciseAsync(createdProgrammingExercise.getId());
 
         return createdProgrammingExercise;
     }
@@ -431,7 +431,7 @@ public class ProgrammingExerciseCreationUpdateService {
         // Provision repository-scoped VCS access tokens for newly added base repositories (e.g. auxiliary repositories) for the course's staff. Done asynchronously (after the
         // save)
         // so updating an exercise does not block on token generation; the clone-dialog lazy fallback covers the brief window before the tokens exist.
-        repositoryVcsAccessTokenService.ensureTokensForExerciseAsync(savedProgrammingExercise.getId());
+        staffGitTokenService.ensureTokensForExerciseAsync(savedProgrammingExercise.getId());
 
         // The returned value should use test case names since it gets send back to the client
         savedProgrammingExercise.setProblemStatement(problemStatementWithTestNames);

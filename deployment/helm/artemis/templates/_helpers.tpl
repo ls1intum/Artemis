@@ -187,7 +187,7 @@ initContainers:
   # (a) Fix ownership of the shared volumes for uid/gid 1337 - many RWX
   # provisioners ignore fsGroup, so we chown as root before the app starts.
   - name: init-chown
-    image: busybox:1.37
+    image: busybox:1.38
     securityContext:
       runAsUser: 0
       runAsNonRoot: false
@@ -204,7 +204,7 @@ initContainers:
         mountPath: /opt/artemis/local
   # (b) Wait for PostgreSQL and Valkey before booting.
   - name: init-wait-deps
-    image: busybox:1.37
+    image: busybox:1.38
     command:
       - sh
       - -c
@@ -220,7 +220,7 @@ initContainers:
   # (c) Members wait for the leader to be ready so concurrent Liquibase
   # migrations on a fresh DB don't race on the artemis_version primary key.
   - name: init-wait-leader
-    image: busybox:1.37
+    image: busybox:1.38
     command:
       - sh
       - -c

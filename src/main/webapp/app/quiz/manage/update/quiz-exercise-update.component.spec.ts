@@ -2420,7 +2420,7 @@ describe('QuizExerciseUpdateComponent', () => {
             comp.init();
 
             expect(comp.quizExercise().quizQuestions).toHaveLength(1);
-            expect((comp.quizExercise().quizQuestions?.[0] as MultipleChoiceQuestion).title).toBe('Pooled question');
+            expect((comp.quizExercise().quizQuestions![0] as MultipleChoiceQuestion).title).toBe('Pooled question');
             expect(handoffService.take(123)).toEqual([]);
         });
 
@@ -2486,11 +2486,11 @@ describe('QuizExerciseUpdateComponent', () => {
             expect(comp.quizExercise().quizQuestions).toHaveLength(4);
             expect(comp.quizExercise().quizQuestions).not.toBe(originalReference);
             expect(comp.quizExercise().quizQuestions?.[0]).toBe(existingQuestion);
-            expect((comp.quizExercise().quizQuestions?.[1] as MultipleChoiceQuestion).title).toBe('Generated Title 1');
-            expect((comp.quizExercise().quizQuestions?.[1] as MultipleChoiceQuestion).text).toBe('First generated question');
-            expect((comp.quizExercise().quizQuestions?.[1] as MultipleChoiceQuestion).singleChoice).toBe(true);
-            expect((comp.quizExercise().quizQuestions?.[2] as MultipleChoiceQuestion).singleChoice).toBe(false);
-            expect((comp.quizExercise().quizQuestions?.[3] as MultipleChoiceQuestion).singleChoice).toBe(true);
+            expect((comp.quizExercise().quizQuestions![1] as MultipleChoiceQuestion).title).toBe('Generated Title 1');
+            expect((comp.quizExercise().quizQuestions![1] as MultipleChoiceQuestion).text).toBe('First generated question');
+            expect((comp.quizExercise().quizQuestions![1] as MultipleChoiceQuestion).singleChoice).toBe(true);
+            expect((comp.quizExercise().quizQuestions![2] as MultipleChoiceQuestion).singleChoice).toBe(false);
+            expect((comp.quizExercise().quizQuestions![3] as MultipleChoiceQuestion).singleChoice).toBe(true);
         });
 
         it('should keep the quiz serializable so that a titled quiz with generated questions becomes valid', () => {

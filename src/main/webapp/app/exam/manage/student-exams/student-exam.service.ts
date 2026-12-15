@@ -6,6 +6,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { StudentExamOrDTO } from 'app/exam/shared/entities/student-exam-dto.model';
+import { StudentExam as StudentExamEntity } from 'app/exam/shared/entities/student-exam.model';
 
 @Service()
 export class StudentExamService {
@@ -21,8 +22,27 @@ export class StudentExamService {
     find(courseId: number, examId: number, studentExamId: number): Observable<StudentExamWithGradeDTO> {
         return this.studentExamApi.getStudentExam(courseId, examId, studentExamId).pipe(
             map((studentExamWithGrade) => hydrate(new StudentExamWithGradeDTO(), studentExamWithGrade)),
-            tap((studentExamWithGrade) => this.processStudentExam(studentExamWithGrade.studentExam)),
+            tap((studentExamWithGrade) => {
+                this.processStudentExam(studentExamWithGrade.studentExam);
+                this.setAccessRightsForExercises(studentExamWithGrade.studentExam);
+            }),
         );
+    }
+
+    /**
+     * The exercises of a student exam reference neither their course nor their exam, so they get the access rights of the course of the exam, which
+     * {@link processStudentExam} set. The instructor's summary of the student exam needs them to decide whether it may follow the results of the exercises.
+     */
+    private setAccessRightsForExercises(studentExam?: StudentExamEntity) {
+        const course = studentExam?.exam?.course;
+        if (!course) {
+            return;
+        }
+        studentExam.exercises?.forEach((exercise) => {
+            exercise.isAtLeastTutor = course.isAtLeastTutor;
+            exercise.isAtLeastEditor = course.isAtLeastEditor;
+            exercise.isAtLeastInstructor = course.isAtLeastInstructor;
+        });
     }
 
     /**

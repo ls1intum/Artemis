@@ -103,7 +103,7 @@ planning it in advance: if a percentile is already bending, or the build queue h
 the window, a larger run costs hours and answers nothing.
 
 Hold the repository access mix fixed across the whole ladder. The tool draws it per student from four
-percentages that must add up to 100 (online IDE, password, participation token, and SSH), so record
+percentages that must add up to 100 (online IDE, password, student Git token, and SSH), so record
 all four alongside the result. Note that SSH clones bypass any rate limiting a reverse proxy applies
 to git over HTTP, which makes an all-SSH mix a poor choice for a first run against an unfamiliar
 deployment.
@@ -331,7 +331,7 @@ was slower than staging1, by 0.06 s.
 
 ### How the students authenticated
 
-Both cluster runs above had every student use a repository access token, which is what Artemis hands out
+Both cluster runs above had every student use a student Git token, which is what Artemis hands out
 through the Code button and what most students use. This matters more than it sounds: an earlier run with every
 student typing a password instead was markedly slower, because verifying a password is deliberately
 expensive and it dominated everything else on the core nodes. That comparison is an unverified

@@ -4,6 +4,9 @@ import { AccountService } from 'app/core/auth/account.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
+import { Course } from 'app/course/shared/entities/course.model';
+import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('Student Exam Service', () => {
@@ -50,4 +53,23 @@ describe('Student Exam Service', () => {
             expect(accountService.setAccessRightsForCourse).toHaveBeenCalledTimes(payloadStudentExam?.exam?.course ? 2 : 0);
         },
     );
+
+    it('should give the exercises of a found student exam the access rights of the course of the exam', () => {
+        vi.mocked(accountService.setAccessRightsForCourse).mockImplementation((course: Course) => {
+            course.isAtLeastTutor = true;
+            course.isAtLeastEditor = true;
+            course.isAtLeastInstructor = true;
+        });
+        // The exercises of a student exam reference neither their course nor their exam.
+        const studentExam = { exam: { course: { id: 1 } }, exercises: [{ id: 5, exerciseGroup: { id: 4 } } as Exercise] } as StudentExam;
+
+        let found: StudentExamWithGradeDTO | undefined;
+        service.find(1, 2, 3).subscribe((result) => (found = result));
+        httpMock.expectOne('/api/exam/courses/1/exams/2/student-exams/3').flush({ studentExam } as StudentExamWithGradeDTO);
+
+        const exercise = found?.studentExam?.exercises?.[0];
+        expect(exercise?.isAtLeastTutor).toBe(true);
+        expect(exercise?.isAtLeastEditor).toBe(true);
+        expect(exercise?.isAtLeastInstructor).toBe(true);
+    });
 });

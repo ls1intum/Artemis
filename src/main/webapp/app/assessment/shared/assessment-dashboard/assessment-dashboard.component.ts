@@ -222,7 +222,6 @@ export class AssessmentDashboardComponent implements OnInit {
                     next: (statsDto) => {
                         const stats = hydrate(new StatsForDashboard(), statsDto);
                         stats.numberOfSubmissions = hydrate(new DueDateStat(), stats.numberOfSubmissions);
-                        stats.numberOfAutomaticAssistedAssessments = hydrate(new DueDateStat(), stats.numberOfAutomaticAssistedAssessments);
                         this.stats.set(stats);
                         this.numberOfSubmissions.set(stats.numberOfSubmissions);
                         this.numberOfAssessmentsOfCorrectionRounds.set(stats.numberOfAssessmentsOfCorrectionRounds);

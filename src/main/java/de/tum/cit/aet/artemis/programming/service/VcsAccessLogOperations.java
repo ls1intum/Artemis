@@ -48,7 +48,7 @@ public final class VcsAccessLogOperations {
      * The mechanisms of git requests over HTTPS, the only ones whose advertisement is a request of its own. Over SSH one command is one entry, and a build agent is not a person.
      */
     private static final Set<AuthenticationMechanism> HTTPS_MECHANISMS = Set.of(AuthenticationMechanism.PASSWORD, AuthenticationMechanism.USER_VCS_ACCESS_TOKEN,
-            AuthenticationMechanism.PARTICIPATION_VCS_ACCESS_TOKEN, AuthenticationMechanism.REPOSITORY_VCS_ACCESS_TOKEN, AuthenticationMechanism.VCS_ACCESS_TOKEN,
+            AuthenticationMechanism.STUDENT_GIT_TOKEN, AuthenticationMechanism.STAFF_GIT_TOKEN, AuthenticationMechanism.VCS_ACCESS_TOKEN,
             AuthenticationMechanism.AGENT_ACCESS_TOKEN, AuthenticationMechanism.AUTH_HEADER_MISSING);
 
     /** Who advertised the references of a repository, how, from where, and for which kind of transfer. Advertisements with the same key are interchangeable. */

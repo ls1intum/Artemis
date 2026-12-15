@@ -124,7 +124,7 @@ public class ProgrammingExercisePartialUpdateResource {
     @Operation(summary = "Change the dates of a programming exercise", description = """
             Replaces the timeline of a programming exercise: releaseDate, startDate, dueDate, assessmentType, assessmentDueDate, \
             exampleSolutionPublicationDate and buildAndTestStudentSubmissionsAfterDueDate. A field that is missing from the request is cleared, \
-            so read the exercise first and send the current value of every field that must stay. A request with a personal access token can change only an \
+            so read the exercise first and send the current value of every field that must stay. A request with an agent token can change only an \
             exercise that students cannot see yet and that has no student participations, and releaseDate must stay in the future. \
             The exercise becomes visible automatically at releaseDate, so the instructor must review it before that date \
             and can move the date in the Artemis web interface.""")
@@ -175,7 +175,7 @@ public class ProgrammingExercisePartialUpdateResource {
     @AllowedScopes(AgentScope.PROGRAMMING_DRAFT)
     @Operation(summary = "Replace the problem statement of a programming exercise", description = """
             The request body is the new problem statement as plain Markdown text, not JSON. Test cases are referenced in tasks as \
-            [task][Task name](testName1,testName2). A request with a personal access token can change only an exercise that students \
+            [task][Task name](testName1,testName2). A request with an agent token can change only an exercise that students \
             cannot see yet and that has no student participations.""")
     public ResponseEntity<ProgrammingExerciseResponseDTO> updateProblemStatement(@PathVariable long exerciseId,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(mediaType = "text/plain", schema = @Schema(type = "string"))) @RequestBody String updatedProblemStatement,

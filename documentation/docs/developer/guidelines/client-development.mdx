@@ -24,7 +24,7 @@ Key principles:
 
 <Callout variant={CalloutVariant.danger}>
     **Legacy Angular decorators (`@Input`, `@Output`, `@ViewChild`, `@ViewChildren`, `@ContentChild`, `@ContentChildren`) must not be used in client code.** Use Angular's
-    signal-based APIs instead. The `localRules/enforce-signal-apis` ESLint rule rejects these decorators throughout `src/main/webapp/app/` and `src/test/javascript/`, including
+    signal-based APIs instead. The `localRules/enforce-signal-apis` lint rule rejects these decorators throughout `src/main/webapp/app/` and `src/test/javascript/`, including
     tests. Use signal APIs when changing an existing component; there is no unmigrated-module exception.
 </Callout>
 
@@ -72,7 +72,7 @@ Key principles:
 
 - A `computed()`, `linkedSignal()`, `effect()` or `afterRenderEffect()` must read at least one signal, otherwise it runs once and never again. Either a signal read is
   missing (`count` instead of `count()`), or the value is a constant and belongs in a plain `readonly` field. The `@angular-eslint/reactive-context-must-read-signal` rule
-  reports this, and `@angular-eslint/computed-must-return` reports a `computed()` that returns nothing.
+  reports this during the type check, and `@angular-eslint/computed-must-return` reports a `computed()` that returns nothing.
 - Use the `inject()` function for dependency injection instead of constructor injection: https://angular.dev/reference/migrations/inject-function
 - Declare every `inject()` field before any other class member. Fields initialize in the order they are declared, so a getter or method that an earlier field initializer
   calls would read `undefined` from a service declared further down, and TypeScript does not catch that indirection. The `@angular-eslint/inject-at-top` rule enforces this.
@@ -151,7 +151,7 @@ If you need more information/examples or methods to avoid function calls, have a
 
 ### Zoneless change detection & signal-based state
 
-The Artemis client runs **zoneless** ([`provideZonelessChangeDetection()`](https://angular.dev/guide/zoneless)). `zone.js` has been removed from the build, and `NgZone` is **banned** (a `no-restricted-imports` ESLint rule fails the build on any `import { NgZone } from '@angular/core'`). This changes the single most important rule about how you write components.
+The Artemis client runs **zoneless** ([`provideZonelessChangeDetection()`](https://angular.dev/guide/zoneless)). `zone.js` has been removed from the build, and `NgZone` is **banned** (a `no-restricted-imports` lint rule fails the build on any `import { NgZone } from '@angular/core'`). This changes the single most important rule about how you write components.
 
 <Callout variant={CalloutVariant.danger}>
 **Core rule: a component/directive member must be a signal (`signal` / `computed` / `input` / `model` / `viewChild` / `contentChild`). The _only_ exceptions are:**
@@ -162,7 +162,7 @@ The Artemis client runs **zoneless** ([`provideZonelessChangeDetection()`](https
 
 Everything else — any member you reassign that the template reads — must be signal-backed, so the view re-renders automatically when it changes. **Prefer too many signals over too few:** a signal whose value never changes is harmless, a missing one is a silent render bug. A field that the template never reads (a `Subscription`, a timer handle, an internal cache) may stay plain — it cannot cause a render bug.
 
-This is enforced by the `localRules/prefer-signal-template-state` ESLint rule (a mutable, template-read field that is not a signal is an error). Suppress it on a line only for a genuine case (3), with a justification:
+This is enforced by the `localRules/prefer-signal-template-state` lint rule (a mutable, template-read field that is not a signal is an error). Suppress it on a line only for a genuine case (3), with a justification:
 
 ```ts
 // eslint-disable-next-line localRules/prefer-signal-template-state -- [(ascending)] two-way to jhiSort; a signal cannot back [(x)]
@@ -242,7 +242,7 @@ set course(course: Course) {
 
 **Never navigate, and avoid writing template-bound signals, from an `effect()` — it can crash the client.** Both are imperative side effects that feed back into change detection and can form an infinite loop:
 
-- **`Router.navigate()` / `navigateByUrl()` inside an effect is the most dangerous.** Navigation destroys and re-creates components and rewrites their signals, which re-triggers the effect, which navigates again. This crashed the online code editor: an incoming result replaced a participation object (same id, new reference), re-running a navigation `effect`, which re-navigated and re-created the whole subtree — flooding the server with thousands of requests until the tab ran out of memory. Drive navigation from explicit user actions, or from a route guard or resolver that returns a redirect (see [Redirecting from guards and resolvers](#redirecting-from-guards-and-resolvers)). If reactive navigation is genuinely unavoidable, depend on a **stable `computed()` key** (so a replaced object with an unchanged id does not re-run the effect) and wrap the `navigate(...)` call in `untracked()`. The `localRules/no-navigation-in-effect` ESLint rule enforces this — navigation in an effect that is not wrapped in `untracked()` is an error.
+- **`Router.navigate()` / `navigateByUrl()` inside an effect is the most dangerous.** Navigation destroys and re-creates components and rewrites their signals, which re-triggers the effect, which navigates again. This crashed the online code editor: an incoming result replaced a participation object (same id, new reference), re-running a navigation `effect`, which re-navigated and re-created the whole subtree — flooding the server with thousands of requests until the tab ran out of memory. Drive navigation from explicit user actions, or from a route guard or resolver that returns a redirect (see [Redirecting from guards and resolvers](#redirecting-from-guards-and-resolvers)). If reactive navigation is genuinely unavoidable, depend on a **stable `computed()` key** (so a replaced object with an unchanged id does not re-run the effect) and wrap the `navigate(...)` call in `untracked()`. The `localRules/no-navigation-in-effect` lint rule enforces this — navigation in an effect that is not wrapped in `untracked()` is an error.
 - **Writing a signal in an effect** carries the same loop risk (an effect that writes a signal it also reads re-triggers itself forever). Prefer `computed()` for derived state; if a write is truly necessary, never write a signal the effect reads and wrap the write in `untracked()`. This case cannot be linted reliably (`.set()` / `.update()` are indistinguishable from `Map`/`Set` mutations at the syntax level), so it is on the author and reviewer to avoid it.
 
 ```ts
@@ -321,7 +321,7 @@ export class ExampleComponent {
 }
 ```
 
-An ESLint rule (`localRules/prefer-signal-reactivity-over-ngonchanges`) **errors** on `ngOnChanges` across `src/main/webapp/app`, `packages/tum-aet-ui/src/lib`, and `src/test/javascript`, including specs. The checked paths are free of the hook, and error severity prevents an accidental reintroduction from passing CI.
+A lint rule (`localRules/prefer-signal-reactivity-over-ngonchanges`) **errors** on `ngOnChanges` across `src/main/webapp/app`, `packages/tum-aet-ui/src/lib`, and `src/test/javascript`, including specs. The checked paths are free of the hook, and error severity prevents an accidental reintroduction from passing CI.
 
 The rule deliberately does **not** require an `@Component` / `@Directive` decorator. Angular invokes `ngOnChanges` on the component _instance_, so a hook inherited from an undecorated base class runs exactly like one declared on the component — requiring the decorator would leave that route open. Type-only declarations (`interface X { ngOnChanges(...) }`), object-literal properties, and `static ngOnChanges` helpers are not flagged, because Angular never calls those.
 
@@ -494,7 +494,7 @@ Never bind `outerHTML`: replacing the element Angular is bound to breaks the nex
 `@angular-eslint/template/no-outerhtml` rule enforces this.
 
 Avoid `$any()` in templates. The `@angular-eslint/template/no-any` rule enforces this. Read native input values through a template reference and handle library events in
-typed component methods. Call signals when checking their value; `@angular-eslint/no-uncalled-signals` catches checks of the signal function itself.
+typed component methods. Call signals when checking their value; `@angular-eslint/no-uncalled-signals` catches checks of the signal function itself during the type check.
 
 Use `NgOptimizedImage` and `ngSrc` for images whose intrinsic dimensions are known. Supply `width` and `height`, or use `fill` inside a positioned container with a defined
 size. Mark an image `priority` when it is expected to be the largest visible image on initial load. For user supplied images with unknown dimensions that must keep their
@@ -787,10 +787,36 @@ valid when its reasons are empty, so the status bar and the footer always agree.
 model does not — whether the title is already used, which plagiarism control is invalid — it exposes as a signal
 (`isTitleDisallowed`, `invalidControlNames`).
 
-### Prettier and ESLint
+### Formatting, linting and type checks
 
-- We use `prettier` to style code automatically and `eslint` to find additional issues.
-- You can find the corresponding commands to invoke those tools in `package.json`.
+Four tools check the client, and `package.json` has a command for each:
+
+- Prettier formats the code (`pnpm run prettier:write`).
+- [Oxlint](https://oxc.rs/docs/guide/usage/linter) lints the TypeScript and JavaScript, configured in `oxlint.config.mts`. Type-aware rules
+  such as `typescript/no-floating-promises` get their type information from tsrs, a port of the TypeScript compiler. tsrs checks each
+  file in the nearest `tsconfig.json` that contains it: the root one for the application, `src/tsconfig.json` (the test settings) for
+  the specs. The angular-eslint rules and the rules in `config/eslint/rules/` run as JavaScript plugins through Oxlint's
+  ESLint-compatible plugin API.
+- ESLint lints the Angular templates, the `.html` files and the inline `template:` strings of components, configured in
+  `eslint.config.mjs`. Oxlint cannot parse Angular templates.
+- The type check (`pnpm run type-check:client`, also part of `pnpm run compile:tests`) checks the application, its tests, the sources
+  of TUM AET UI and the app of its consumer test. On the same TypeScript program it runs `@angular-eslint/no-uncalled-signals` and
+  `@angular-eslint/reactive-context-must-read-signal`, ported to `supporting_scripts/client/type-check/signal-checks.mjs`: a JavaScript
+  plugin of Oxlint gets no type information, and building the program a second time in a linter would cost more than the rest of the
+  lint together. To suppress one of their findings, put
+  `// signal-checks-disable-next-line @angular-eslint/no-uncalled-signals -- <reason>` on the line above; Oxlint would report an
+  `eslint-disable` comment for these rules as unused.
+
+`pnpm run lint` runs Oxlint and ESLint; `pnpm run lint:fix` applies their fixes. Oxlint honours `eslint-disable` comments, and it fails
+on a disable comment that suppresses nothing. A new rule for TypeScript goes into `oxlint.config.mts`; a local one is tested with
+`createTypeScriptRuleTester()` from `config/eslint/rules/rule-tester.mjs`, which runs Oxlint's RuleTester. A rule for templates goes into
+`eslint.config.mjs`. Lists that both configurations use, such as the migrated modules and the import restrictions, are in
+`config/eslint/client-lint-settings.mjs`.
+
+To see Oxlint's findings in the editor, install the Oxc extension ([editor setup](https://oxc.rs/docs/guide/usage/linter/editors)): in
+VS Code from the Visual Studio Marketplace (`oxc.oxc-vscode`), in IntelliJ IDEA and WebStorm from the JetBrains Marketplace. It reads
+`oxlint.config.mts`, including the type-aware rules. The editor's ESLint integration now shows only the findings in templates.
+
 - Keep Angular lifecycle hooks synchronous and start async work in a separate method (`@angular-eslint/no-async-lifecycle-method`). Avoid repeating entries in component
   metadata arrays (`@angular-eslint/no-duplicates-in-metadata-arrays`).
 
@@ -879,7 +905,7 @@ RXJS subscriptions not being unsubscribed: https://www.twilio.com/blog/prevent-m
 
 ### Reporting unexpected errors
 
-A bare `console` call is invisible in production, and ESLint rejects it in application code. Report a state that should never happen, and that the
+A bare `console` call is invisible in production, and the linter rejects it in application code. Report a state that should never happen, and that the
 application recovers from, with `captureException` from `app/core/error-reporting/capture-exception`. It sends the report to the server, which
 writes it to its log, see [Client Error Reports](/admin/client-error-reports).
 
@@ -1137,7 +1163,7 @@ removed libraries from coming back:
 - Stylelint rejects hexadecimal, `rgb()`, `--bs-*` and `--p-*` values, PrimeNG selectors (`.p-*`, `p-*` tags, also
   behind `::ng-deep`) and Bootstrap component selectors (`.btn`, `.form-check`, `.modal`, ...).
 
-The rules apply to the modules in `migratedModules` of `eslint.config.mjs`, which lists every module. A new module
+The rules apply to the modules in `migratedModules` of `config/eslint/client-lint-settings.mjs`, which lists every module. A new module
 is added to that list, to the Stylelint overrides and to the `@source` list of `tailwind.css`; the
 `migration-source-coverage` test keeps the three consistent.
 
@@ -1258,7 +1284,7 @@ Here are the rules to follow when adding a chart:
     <tumaet-ui-doughnut-chart [labels]="…" [series]="…" aria-hidden="true" />
     ```
 
-    The `localRules/require-chart-accessible-name` ESLint rule enforces this for external templates and inline
+    The `localRules/require-chart-accessible-name` lint rule enforces this for external templates and inline
     `template:` strings alike. When one page renders several instances of the same chart component, pass the name
     in per instance (see `ParticipantScoresDistributionComponent`'s `ariaLabel` input) so they can be told apart.
 
@@ -1428,7 +1454,7 @@ For a thrown redirect, subscribe with an `error` callback and check that it rece
 configure the routes with `provideRouter(...)` and `provideLocationMocks()`, navigate, and assert `router.url` and the
 `urlChanges` of the `SpyLocation`; `localci-guard.spec.ts` shows both.
 
-The `localRules/no-navigation-in-guard-or-resolver` ESLint rule enforces this under `src/main/webapp` at error level.
+The `localRules/no-navigation-in-guard-or-resolver` lint rule enforces this under `src/main/webapp` at error level.
 It checks:
 
 - functional guards and resolvers declared with one of the types above, whether as a variable annotation, an `as` or
@@ -1530,7 +1556,7 @@ with a development build: only the production build minifies the scripts and mer
   lazy route takes from one file into the chunk that `main` loads, so the icons of the whole application would be part of the first download.
   `prebuild.mjs` writes one ES module per icon to `build/fontawesome` (`supporting_scripts/client/fontawesome-icons.mjs`), and the `paths` of the
   tsconfig files map the import to it; where it has not been written, and in the tests, the import resolves to the file that the package itself has
-  for the icon. ESLint rejects the package root. `node supporting_scripts/client/migrate-fontawesome-imports.mjs` rewrites imports after a merge
+  for the icon. The linter rejects the package root. `node supporting_scripts/client/migrate-fontawesome-imports.mjs` rewrites imports after a merge
   (`--check` only lists them), and moves `IconDefinition` and the other types that the packages re-export to `@fortawesome/fontawesome-svg-core`.
   A name that is not an icon file of the package, such as a deprecated alias that only the root exports, stays as it is and is reported.
   The generated modules record the version of each package in `build/fontawesome/packages.json`, because their paths in the source maps do not name the
