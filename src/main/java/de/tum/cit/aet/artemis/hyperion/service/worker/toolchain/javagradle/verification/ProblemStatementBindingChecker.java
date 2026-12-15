@@ -14,6 +14,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.springframework.web.client.RestClientException;
+
 import de.tum.cit.aet.artemis.hyperion.runtime.verification.GeneratedTestPlan;
 
 /** Parses and validates problem-statement {@code [task][title](testName)} bindings and detects grader-internal prose leaks. */
@@ -78,7 +80,12 @@ final class ProblemStatementBindingChecker {
     }
 
     static boolean hasInvalidDiagramSyntax(String problemStatement, Predicate<String> validDiagram) {
-        return PLANTUML_BLOCK.matcher(problemStatement).results().map(diagram -> TESTS_COLOR_NAME.matcher(diagram.group()).replaceAll("grey")).anyMatch(validDiagram.negate());
+        try {
+            return PLANTUML_BLOCK.matcher(problemStatement).results().map(diagram -> TESTS_COLOR_NAME.matcher(diagram.group()).replaceAll("grey")).anyMatch(validDiagram.negate());
+        }
+        catch (RestClientException e) {
+            throw new DifferentialVerifier.VerificationInfrastructureException("PlantUML validation service unavailable", e);
+        }
     }
 
     /** Artemis renders a directive outside every {@code @startuml}...{@code @enduml} block as stray statement text. */

@@ -21,7 +21,6 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.web.client.RestClientException;
 
 import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
 import de.tum.cit.aet.artemis.aiworker.dto.SandboxExecResultDTO;
@@ -56,6 +55,8 @@ public class DifferentialVerifier {
 
     private static final int MAX_READINESS_DIAGNOSTIC_CHARS = 4_000;
 
+    private static final BuildSummary STOPPED_BUILD = new BuildSummary(0, 0, -1, false, List.of(), List.of(), List.of(), "The job stopped before this verification build ran.");
+
     private static final int READINESS_DIAGNOSTIC_HEAD_CHARS = 700;
 
     private static final Pattern URI_CREDENTIALS = Pattern.compile("(?i)(https?://)[^\\s/@]+@");
@@ -89,9 +90,8 @@ public class DifferentialVerifier {
         approvedSpecs.rememberBaselineStudentTests(sessionId, AresSecurityPolicy.trustedStudentTests(tests, solution));
     }
 
-    public DifferentialVerifier(SandboxBuildCommands sandboxBuildCommandService, ApprovedSpecRegistry approvedSpecs, BooleanSupplier stopVerification,
-            Predicate<String> validDiagram) {
-        this.sandboxBuildCommandService = sandboxBuildCommandService;
+    public DifferentialVerifier(SandboxBuildCommands commands, ApprovedSpecRegistry approvedSpecs, BooleanSupplier stopVerification, Predicate<String> validDiagram) {
+        this.sandboxBuildCommandService = commands;
         this.approvedSpecs = approvedSpecs;
         this.stopVerification = stopVerification;
         this.validDiagram = validDiagram;
@@ -102,12 +102,7 @@ public class DifferentialVerifier {
     }
 
     boolean hasInvalidDiagramSyntax(String statement) {
-        try {
-            return ProblemStatementBindingChecker.hasInvalidDiagramSyntax(statement, validDiagram);
-        }
-        catch (RestClientException e) {
-            throw new VerificationInfrastructureException("PlantUML validation service unavailable", e);
-        }
+        return ProblemStatementBindingChecker.hasInvalidDiagramSyntax(statement, validDiagram);
     }
 
     private String readProblemStatement(InteractiveSandbox sandbox, String sessionId) {
@@ -645,13 +640,9 @@ public class DifferentialVerifier {
      */
     private BuildSummary runPristineBuild(InteractiveSandbox sandbox, String sessionId, String buildCommand, String assignmentName) {
         if (stopVerification.getAsBoolean()) {
-            return stoppedBuild();
+            return STOPPED_BUILD;
         }
         return runPristineBuildWithExecution(sandbox, sessionId, buildCommand, assignmentName).summary();
-    }
-
-    private static BuildSummary stoppedBuild() {
-        return new BuildSummary(0, 0, -1, false, List.of(), List.of(), List.of(), "The job stopped before this verification build ran.");
     }
 
     private PristineBuildExecution runPristineBuildWithExecution(InteractiveSandbox sandbox, String sessionId, String buildCommand, String assignmentName) {
@@ -930,7 +921,7 @@ public class DifferentialVerifier {
     private BuildSummary runSemanticMutantProbe(InteractiveSandbox sandbox, String sessionId, GenerationInput exercise, SeededStructuralTests seededStructuralTests,
             @Nullable SemanticMutant mutant, @Nullable Map<String, String> counterexampleProbe, Runnable restoreCandidate) {
         if (stopVerification.getAsBoolean()) {
-            return stoppedBuild();
+            return STOPPED_BUILD;
         }
         return SemanticMutantWorkspaceProbe.run(sandbox, sessionId, mutant, counterexampleProbe, restoreCandidate,
                 () -> seedPristineVerifyScript(sandbox, sessionId, exercise, seededStructuralTests),
