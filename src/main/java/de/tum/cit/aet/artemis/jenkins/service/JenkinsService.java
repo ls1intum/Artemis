@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.jenkins.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_JENKINS;
 
 import java.net.URI;
+import java.util.HashMap;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -17,6 +18,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.core.JacksonException;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import de.tum.cit.aet.artemis.jenkins.exception.JenkinsException;
 import de.tum.cit.aet.artemis.jenkins.service.build_plan.JenkinsBuildPlanService;
 import de.tum.cit.aet.artemis.jenkins.service.jobs.JenkinsJobService;
@@ -40,6 +42,8 @@ public class JenkinsService implements ContinuousIntegrationService {
 
     @Value("${artemis.continuous-integration.url}")
     private URI jenkinsServerUri;
+
+    private static final String JENKINS_VERSION_HEADER = "X-Jenkins";
 
     private final JenkinsBuildPlanService jenkinsBuildPlanService;
 
@@ -163,11 +167,15 @@ public class JenkinsService implements ContinuousIntegrationService {
 
     @Override
     public ConnectorHealth health() {
-        Map<String, Object> additionalInfo = Map.of("url", jenkinsServerUri);
+        Map<String, Object> additionalInfo = new HashMap<>();
+        additionalInfo.put(HealthDetails.URL, jenkinsServerUri);
+        additionalInfo.put(HealthDetails.PRODUCT, "Jenkins");
         try {
             URI uri = JenkinsEndpoints.HEALTH.buildEndpoint(jenkinsServerUri).build(true).toUri();
             // Note: we simply check if the login page is reachable
-            shortTimeoutRestClient.get().uri(uri).retrieve().body(String.class);
+            var response = shortTimeoutRestClient.get().uri(uri).retrieve().toBodilessEntity();
+            // Jenkins announces its version in a header of every response
+            HealthDetails.sanitizeVersion(response.getHeaders().getFirst(JENKINS_VERSION_HEADER)).ifPresent(version -> additionalInfo.put(HealthDetails.VERSION, version));
             return new ConnectorHealth(true, additionalInfo);
         }
         catch (Exception emAll) {

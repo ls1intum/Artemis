@@ -9,7 +9,11 @@ const PAGE_LINK_SIZE = 3;
 const NAV_BUTTON_CLASSES =
     'tumaet:inline-flex tumaet:h-7 tumaet:min-w-7 tumaet:shrink-0 tumaet:cursor-pointer tumaet:appearance-none tumaet:items-center tumaet:justify-center tumaet:rounded-md tumaet:border-0 tumaet:bg-transparent tumaet:px-1.5 tumaet:text-xs tumaet:tabular-nums tumaet:text-text tumaet:transition-colors tumaet:hover:bg-hover-background tumaet:disabled:pointer-events-none tumaet:disabled:opacity-40';
 
-/** Controlled, single-line paginator (at most 40px high) using zero-based page indexes. Meant for the footer of a table layout. */
+/**
+ * Controlled, single-line paginator (at most 40px high) with zero-based page indexes. It never changes `page` or `pageSize` itself:
+ * handle `pageChange` and `pageSizeChange` and bind the new values back. It adapts to its own width rather than the viewport, and is
+ * meant for the footer of `tumaet-ui-table-layout`, marked with `tumAetUiTableFooter`.
+ */
 @Component({
     selector: 'tumaet-ui-paginator',
     templateUrl: './tumaet-ui-paginator.component.html',
@@ -22,6 +26,7 @@ export class TumAetUiPaginatorComponent {
 
     private readonly direction = signal(this.directionality.value);
 
+    /** Accessible name of the navigation landmark. Defaults to the translated "Pagination"; set it when a page has several paginators. */
     readonly ariaLabel = input<string>();
     /** Total records in the consumer-owned result set. */
     readonly totalRecords = input(0, { transform: numberAttribute });
@@ -29,18 +34,22 @@ export class TumAetUiPaginatorComponent {
     readonly page = input(0, { transform: numberAttribute });
     /** Controlled number of records per page. */
     readonly pageSize = input(50, { transform: numberAttribute });
+    /** Choices of the page-size select. Include the current `pageSize`, otherwise the select shows no value. */
     readonly pageSizeOptions = input<number[]>([10, 20, 50, 100, 200]);
     readonly disabled = input(false, { transform: booleanAttribute });
+    /** Draws a border above the paginator. Turn it off where the content above already ends in one. */
     readonly showSeparator = input(true, { transform: booleanAttribute });
+    /** Shows the range of records on the page, such as "41–60 of 128", which shrinks to the total in a narrow paginator. */
     readonly showCurrentPageReport = input(true, { transform: booleanAttribute });
 
     /** Keeps the page-size select available in narrow tables where the rows themselves can scroll. */
     readonly compactPageSize = input(false, { transform: booleanAttribute });
+    /** Shows the page-size select. A paginator narrower than 36rem hides it unless `compactPageSize` is set. */
     readonly showRowsPerPage = input(true, { transform: booleanAttribute });
 
     /** Requests a zero-based page without mutating `page`. */
     readonly pageChange = output<number>();
-    /** Requests a page size without mutating `pageSize`. */
+    /** Requests a page size without mutating `pageSize`. It does not request a page, so reset `page`, usually to 0, as well. */
     readonly pageSizeChange = output<number>();
 
     protected readonly firstPageIcon = computed(() => (this.direction() === 'rtl' ? faAnglesRight : faAnglesLeft));

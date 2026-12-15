@@ -190,8 +190,8 @@ describe('Course Management Exercises Component', () => {
         solutionResults.next({ id: 31, score: 0 });
 
         expect(subscribe).toHaveBeenCalledTimes(2);
-        expect(subscribe).toHaveBeenCalledWith(10, false, 1);
-        expect(subscribe).toHaveBeenCalledWith(11, false, 1);
+        expect(subscribe).toHaveBeenCalledWith(10, false, expect.objectContaining({ id: 1 }));
+        expect(subscribe).toHaveBeenCalledWith(11, false, expect.objectContaining({ id: 1 }));
         expect(comp.cards()).not.toBe(oldCards);
         table.componentRef.setInput('exercises', comp.cards()[0].exercises);
         expect(table.componentInstance.rows()[0].programmingBuildWarning).toContain('artemisApp.programmingExercise.status.templateFulfillsTest');

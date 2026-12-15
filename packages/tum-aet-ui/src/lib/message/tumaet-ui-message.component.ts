@@ -17,6 +17,10 @@ const MESSAGE_SEVERITY: Record<TumAetUiMessageSeverity, string> = {
     contrast: 'tumaet:bg-contrast-background tumaet:text-contrast tumaet:outline-contrast-background',
 };
 
+/**
+ * Inline message about the state of a page or a form, such as a saved change or a failed upload. Give the text as `text`, or project
+ * content when it needs markup, such as a link.
+ */
 @Component({
     selector: 'tumaet-ui-message',
     templateUrl: './tumaet-ui-message.component.html',
@@ -30,10 +34,13 @@ const MESSAGE_SEVERITY: Record<TumAetUiMessageSeverity, string> = {
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TumAetUiMessageComponent {
+    /** `error` makes the message an `alert`, which a screen reader announces at once; every other severity makes it a polite `status`. */
     readonly severity = input<TumAetUiMessageSeverity>('info');
 
+    /** Message text. While it is empty, the projected content is shown instead. */
     readonly text = input<string>();
 
+    /** Font Awesome icon before the text. No severity brings an icon of its own. */
     readonly icon = input<IconProp>();
 
     /** Shows a dismiss button at the end of the message. The message does not hide itself: the host removes it on {@link dismissed}. */

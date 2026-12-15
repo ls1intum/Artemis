@@ -41,8 +41,7 @@ const meta = {
                 [tumAetUiInputSize]="tumAetUiInputSize"
                 [tumAetUiInputInvalid]="tumAetUiInputInvalid"
                 [disabled]="disabled"
-                [attr.aria-invalid]="tumAetUiInputInvalid || null"
-                [attr.aria-describedby]="tumAetUiInputInvalid ? 'course-title-error' : null"
+                [tumAetUiInputDescribedBy]="tumAetUiInputInvalid ? 'course-title-error' : undefined"
             />
             @if (tumAetUiInputInvalid) {
                 <div id="course-title-error" class="tumaet-ui-story-error" role="alert">Enter a course title.</div>
@@ -92,8 +91,7 @@ export const Multiline: Story = {
                 [tumAetUiInputSize]="tumAetUiInputSize"
                 [tumAetUiInputInvalid]="tumAetUiInputInvalid"
                 [disabled]="disabled"
-                [attr.aria-invalid]="tumAetUiInputInvalid || null"
-                [attr.aria-describedby]="tumAetUiInputInvalid ? 'course-description-error' : null"
+                [tumAetUiInputDescribedBy]="tumAetUiInputInvalid ? 'course-description-error' : undefined"
             ></textarea>
             @if (tumAetUiInputInvalid) {
                 <div id="course-description-error" class="tumaet-ui-story-error" role="alert">Enter a course description.</div>

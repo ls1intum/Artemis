@@ -8,6 +8,7 @@ import { TumAetUiInputDirective } from '../input/tumaet-ui-input.directive';
 import { TumAetUiPaginatorComponent } from '../paginator/tumaet-ui-paginator.component';
 import { TumAetUiTableSortableColumnComponent } from '../table-directive/tumaet-ui-table-sortable-column.component';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent } from '../table-directive/tumaet-ui-table.directive';
+import { TumAetUiTableEmptyLayoutActionsDirective } from './tumaet-ui-table-empty-layout-actions.directive';
 import { TumAetUiTableLayoutComponent } from './tumaet-ui-table-layout.component';
 
 interface ExampleUser {
@@ -48,12 +49,19 @@ const USERS: ExampleUser[] = Array.from({ length: TOTAL_USERS }, (_, index) => {
         TumAetUiPaginatorComponent,
         TumAetUiTableDirective,
         TumAetUiTableSortableColumnComponent,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <div style="display: flex; flex-direction: column; height: 520px">
-            <tumaet-ui-table-layout [loading]="loading()" [empty]="empty()" emptyTitle="tumAetUi.table.empty" emptyDescription="tumAetUi.table.searchPlaceholder" fill>
+            <tumaet-ui-table-layout
+                [loading]="loading()"
+                [empty]="empty()"
+                emptyTitle="No users yet"
+                emptyDescription="Create the first user or import users from a CSV file."
+                fill
+            >
                 <div tumAetUiTableToolbar style="display: flex; flex: 1; min-width: 0; align-items: center; gap: 0.5rem">
                     <input
                         tumAetUiInput
@@ -109,6 +117,8 @@ const USERS: ExampleUser[] = Array.from({ length: TOTAL_USERS }, (_, index) => {
                     </tbody>
                 </table>
 
+                <button tumAetUiButton tumAetUiTableEmptyLayoutActions type="button" size="small" severity="secondary" variant="outlined">Import users</button>
+
                 <tumaet-ui-paginator
                     tumAetUiTableFooter
                     [page]="page()"
@@ -162,7 +172,8 @@ class TableLayoutExampleComponent {
     }
 }
 
-interface TableLayoutStoryArgs {
+/** The other inputs of the frame are fixed by the example: they keep their API documentation but offer no control. */
+interface TableLayoutStoryArgs extends Pick<TumAetUiTableLayoutComponent, 'fill' | 'striped' | 'emptyTitle' | 'emptyDescription'> {
     loading: boolean;
     compact: boolean;
     empty: boolean;
@@ -172,13 +183,20 @@ interface TableLayoutStoryArgs {
 const meta = {
     title: 'Data Display/Table Layout',
     component: TumAetUiTableLayoutComponent,
+    subcomponents: {
+        EmptyLayoutActions: TumAetUiTableEmptyLayoutActionsDirective,
+    },
     decorators: [moduleMetadata({ imports: [TableLayoutExampleComponent] })],
     args: { loading: false, compact: false, empty: false, width: '100%' },
     argTypes: {
-        loading: { control: 'boolean', description: 'Dims the body with a spinner while rows load.' },
+        loading: { control: 'boolean' },
         compact: { control: 'boolean', description: 'Icons only in the toolbar, as applications do below the `md` breakpoint.' },
-        empty: { control: 'boolean', description: 'No rows: shows the empty state under the column header instead of a blank body.' },
+        empty: { control: 'boolean' },
         width: { control: 'text', description: 'Width of the story, to see the frame follow its container.' },
+        fill: { control: false },
+        striped: { control: false },
+        emptyTitle: { control: false },
+        emptyDescription: { control: false },
     },
     render: (args) => ({
         props: args,
@@ -186,12 +204,6 @@ const meta = {
     }),
     parameters: {
         layout: 'padded',
-        docs: {
-            description: {
-                component:
-                    'The design template for every data table: a sticky toolbar of at most 40px, a body that is the only part that scrolls under a sticky 30px column header, and a sticky footer of at most 40px with the range and a slim pager. Toolbar and footer never wrap. Scroll the rows, sort the columns and resize the story to see them stay in view.',
-            },
-        },
     },
 } satisfies Meta<TableLayoutStoryArgs>;
 

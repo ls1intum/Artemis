@@ -1,5 +1,11 @@
 {
     "error": {
+        "titleInvalid": "Der Titel ist ungültig. Verwende nur Buchstaben, Ziffern, Leerzeichen, Bindestriche und Unterstriche.",
+        "titlePatternInvalid": "Der Titel enthält Zeichen, die nicht erlaubt sind.",
+        "titleLengthInvalid": "Der Titel ist nicht gesetzt oder zu kurz.",
+        "checkoutDirectoriesInvalid": "Das Checkout-Verzeichnis eines Repositorys enthält Zeichen, die nicht erlaubt sind.",
+        "lifetimeTooLong": "Der Token ist länger gültig als erlaubt. Wähle eine kürzere Gültigkeitsdauer.",
+        "tooManyTokens": "Du hast die maximale Anzahl an Tokens erreicht. Widerrufe zuerst einen Token, den du nicht mehr verwendest.",
         "invalidKeyFormat": "SSH-Schlüssel konnte nicht gespeichert werden. Stelle sicher, dass es ein gültiger und unterstützter Schlüssel im richtigen Format ist.",
         "keyNotAccepted": "SSH-Schlüssel konnte nicht gespeichert werden. Der Schlüssel kann nicht hinzugefügt werden. Möglicherweise hast du ihn bereits hinzugefügt, andernfalls verwende einen anderen Schlüssel.",
         "keyLabelTooLong": "SSH-Schlüssel konnte nicht gespeichert werden. Das Label darf maximal 50 Zeichen besitzen.",
@@ -307,10 +313,6 @@
             "isNull": "Es wurde kein Kompetenzlink übermittelt.",
             "competencyMissing": "Der Kompetenzlink muss eine Kompetenz referenzieren.",
             "courseMissing": "Die referenzierte Kompetenz ist keinem Kurs zugeordnet."
-        },
-        "Exercise": {
-            "titleLengthInvalid": "Der Titel ist nicht gesetzt oder zu kurz.",
-            "titlePatternInvalid": "Der Titel ist ungültig."
         },
         "ModelingExercise": {
             "isNull": "Es wurde keine Modellierungsaufgabe übermittelt.",
