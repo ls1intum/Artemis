@@ -179,7 +179,7 @@ export class UpdatingResultComponent implements OnInit, OnDestroy {
         const exercise = this.exercise();
         const isProgramming = (exercise?.type ?? this.participation().exercise?.type) === ExerciseType.PROGRAMMING;
         this.resultSubscription = this.participationWebsocketService
-            .subscribeForLatestResultOfParticipation(this.participation().id!, this.personalParticipation(), exercise ? exercise.id : undefined)
+            .subscribeForLatestResultOfParticipation(this.participation().id!, this.personalParticipation(), exercise)
             .pipe(
                 // Ignore initial null result of subscription
                 filter((result) => !!result),
@@ -212,7 +212,7 @@ export class UpdatingResultComponent implements OnInit, OnDestroy {
         this.tearDownSubmissionSubscription();
         const participationId = this.participation().id!;
         this.submissionSubscription = this.submissionService
-            .getLatestPendingSubmissionByParticipationId(participationId, this.exercise().id!, this.personalParticipation())
+            .getLatestPendingSubmissionByParticipationId(participationId, this.exercise(), this.personalParticipation())
             .pipe(
                 filter(({ submission }) => this.shouldUpdateSubmissionState(submission)),
                 tap(({ submissionState, buildTimingInfo, submission }) => this.updateSubmissionState(submissionState, buildTimingInfo, submission?.submissionDate)),

@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.io.File;
 import java.io.FilenameFilter;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +27,7 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
@@ -35,11 +37,11 @@ import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.git.InMemoryRepositoryBuilder;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
@@ -76,10 +78,13 @@ public class ProgrammingExerciseParticipationService {
 
     private final UserRepository userRepository;
 
+    private final TempFileUtilService tempFileUtilService;
+
     public ProgrammingExerciseParticipationService(SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository,
             TemplateProgrammingExerciseParticipationRepository templateParticipationRepository, ProgrammingExerciseStudentParticipationRepository studentParticipationRepository,
             ParticipationRepository participationRepository, GitService gitService, BareGitRepositoryService bareGitRepositoryService,
-            Optional<VersionControlService> versionControlService, ResultRepository resultRepository, SubmissionRepository submissionRepository, UserRepository userRepository) {
+            Optional<VersionControlService> versionControlService, ResultRepository resultRepository, SubmissionRepository submissionRepository, UserRepository userRepository,
+            TempFileUtilService tempFileUtilService) {
         this.studentParticipationRepository = studentParticipationRepository;
         this.solutionParticipationRepository = solutionParticipationRepository;
         this.templateParticipationRepository = templateParticipationRepository;
@@ -89,6 +94,7 @@ public class ProgrammingExerciseParticipationService {
         this.bareGitRepositoryService = bareGitRepositoryService;
         this.resultRepository = resultRepository;
         this.submissionRepository = submissionRepository;
+        this.tempFileUtilService = tempFileUtilService;
         this.userRepository = userRepository;
     }
 
@@ -203,12 +209,30 @@ public class ProgrammingExerciseParticipationService {
 
     /**
      * Replaces all files except the .git folder of the target repository with the files from the source repository
+     * <p>
+     * The files of the source are its last commit, read from its bare repository. The working copy of the source on the server is the one the online editor
+     * uses, so it can hold changes that were not committed: they must not reach the target, and a pull into it fails as soon as they conflict with a push
+     * from elsewhere.
      *
      * @param targetUri the repository where all files should be replaced
      * @param sourceUri the repository that should be used as source for all files
      */
     public void resetRepository(LocalVCRepositoryUri targetUri, LocalVCRepositoryUri sourceUri) throws GitAPIException, IOException {
-        Repository sourceRepo = gitService.getOrCheckoutRepository(sourceUri, true, true);
+        Path sourceExport = tempFileUtilService.createTempDirectory("reset-source");
+        try {
+            Path sourcePath = sourceExport.resolve("source");
+            try (var bareSourceRepository = bareGitRepositoryService.getBareRepository(sourceUri, false)) {
+                InMemoryRepositoryBuilder.writeToDirectory(bareSourceRepository, sourcePath);
+            }
+            replaceRepositoryContent(targetUri, sourcePath);
+        }
+        finally {
+            FileUtils.deleteQuietly(sourceExport.toFile());
+        }
+        log.info("Reset repo by {}", SecurityUtils.getCurrentUserLogin().orElse("unknown"));
+    }
+
+    private void replaceRepositoryContent(LocalVCRepositoryUri targetUri, Path sourcePath) throws GitAPIException, IOException {
         // Everything in the target is replaced, so its working copy on the server must not block the reset because of a local modification that conflicts with the remote.
         // The lock of the target is held until the reset is committed, so that two resets of the same repository cannot interleave.
         gitService.replaceWorkingCopyContent(targetUri, targetRepo -> {
@@ -218,7 +242,7 @@ public class ProgrammingExerciseParticipationService {
             for (java.io.File file : targetRepoFiles) {
                 FileSystemUtils.deleteRecursively(file);
             }
-            final var sourceRepoFiles = Optional.ofNullable(sourceRepo.getLocalPath().toFile().listFiles(filter)).orElseGet(() -> new File[0]);
+            final var sourceRepoFiles = Optional.ofNullable(sourcePath.toFile().listFiles(filter)).orElseGet(() -> new File[0]);
             for (java.io.File file : sourceRepoFiles) {
                 if (file.isDirectory()) {
                     FileUtils.copyDirectory(file, targetRepo.getLocalPath().resolve(file.toPath().getFileName()).toFile());
@@ -239,8 +263,6 @@ public class ProgrammingExerciseParticipationService {
             gitService.stageAllChanges(targetRepo);
             gitService.commitAndPush(targetRepo, commitMessage, true, null);
         });
-
-        log.info("Reset repo by {}", SecurityUtils.getCurrentUserLogin().orElse("unknown"));
     }
 
     /**
