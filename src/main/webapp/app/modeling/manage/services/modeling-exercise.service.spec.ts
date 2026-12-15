@@ -10,10 +10,8 @@ import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import dayjs from 'dayjs/esm';
-import * as helper from 'app/foundation/util/download.util';
 import { Router } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
-import { lastValueFrom } from 'rxjs';
 import { UMLDiagramType } from '@tumaet/apollon';
 import { provideHttpClient } from '@angular/common/http';
 
@@ -123,18 +121,6 @@ describe('ModelingExercise Service', () => {
 
         const req = httpMock.expectOne({ method: 'DELETE' });
         req.flush({ status: 200 });
-    });
-
-    it('should convert model to pdf', async () => {
-        vi.spyOn(helper, 'downloadStream').mockReturnValue();
-        const blob = new Blob(['test'], { type: 'text/html' }) as File;
-
-        const promise = lastValueFrom(service.convertToPdf('model1', 'filename'));
-        const req = httpMock.expectOne({ method: 'POST' });
-        req.flush(blob);
-
-        const result = await promise;
-        expect(result.body).toEqual(blob);
     });
 
     it('should re-evaluate and update a modelling exercise', () => {
