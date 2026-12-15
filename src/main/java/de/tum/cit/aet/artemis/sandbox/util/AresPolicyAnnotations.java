@@ -236,13 +236,30 @@ final class AresPolicyAnnotations {
      * @return the rewritten source
      */
     static String setActive(String source, boolean active) {
+        return setActive(source, active, false);
+    }
+
+    /**
+     * Like {@link #setActive(String, boolean)}, resolving the simple name {@code Policy} like the evaluation does, see {@link #find(String, boolean)}.
+     *
+     * @param source                the content of a Java file
+     * @param active                whether the annotations should enforce their policy
+     * @param packageDeclaresPolicy whether the package of the source declares a top-level type named {@code Policy} in any file of the repository
+     * @return the rewritten source
+     */
+    static String setActive(String source, boolean active, boolean packageDeclaresPolicy) {
         StringBuilder result = new StringBuilder(source);
-        List<Annotation> annotations = find(source);
+        List<Annotation> annotations = find(source, packageDeclaresPolicy);
         // Replace from the end, so the offsets of the annotations before stay valid.
         for (int i = annotations.size() - 1; i >= 0; i--) {
             Annotation annotation = annotations.get(i);
             if (annotation.isActivated() != active) {
-                result.replace(annotation.start(), annotation.end(), render(annotation, active));
+                String rendered = render(annotation, active);
+                // Without its argument list, the name would run into a token that follows directly, e.g. @Policy(activated = false)class becomes
+                // @Policyclass, so a space separates them.
+                boolean runsIntoNext = annotation.end() < source.length() && Character.isJavaIdentifierPart(source.charAt(annotation.end()))
+                        && Character.isJavaIdentifierPart(rendered.charAt(rendered.length() - 1));
+                result.replace(annotation.start(), annotation.end(), runsIntoNext ? rendered + " " : rendered);
             }
         }
         return result.toString();

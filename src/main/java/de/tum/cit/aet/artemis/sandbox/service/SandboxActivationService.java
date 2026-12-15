@@ -32,6 +32,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
@@ -166,10 +167,17 @@ public class SandboxActivationService {
      * student code by Ares, which can block its reflection or file access, so a list that cannot be rewritten rejects the operation before anything is
      * committed.
      *
-     * @throws BadRequestAlertException if a policy file lists its test classes in a form Artemis does not rewrite
+     * @throws BadRequestAlertException if a policy file lists its test classes in a form Artemis does not rewrite, or its list cannot be located at all, so
+     *                                      the classes it misses are not even known
      */
     private static void addMissingTestClassesToPolicies(Path root, SandboxState state) {
         for (PolicyFile policyFile : state.policyFiles()) {
+            if (policyFile.problem() == PolicyFileProblem.TEST_CLASS_LIST_NOT_FOUND) {
+                throw new BadRequestAlertException(
+                        "The test classes cannot be added to " + policyFile.policyPath() + " automatically, because its list of test classes"
+                                + " cannot be located. Write the list as theFollowingClassesAreTestClasses with the names of the test classes.",
+                        ENTITY_NAME, "sandboxTestClassesNotAdded");
+            }
             if (policyFile.problem() == null && !policyFile.missingTestClasses().isEmpty()
                     && !TestRepositoryCheckout.addTestClassesToPolicy(root, policyFile.policyPath(), policyFile.missingTestClasses())) {
                 throw new BadRequestAlertException("The test classes cannot be added to " + policyFile.policyPath() + " automatically, because its list of test classes is"
@@ -181,6 +189,7 @@ public class SandboxActivationService {
     private void applyActivation(Repository repository, String frameworkVersion, Optional<String> packageName) {
         Path root = repository.getLocalPath();
         requireSupported(TestRepositoryCheckout.evaluate(root));
+        requireRewritableSources(root);
         BuildTool buildTool = TestRepositoryCheckout.detectBuildTool(root).orElseThrow(
                 () -> new BadRequestAlertException("The sandbox requires a Gradle or Maven test repository that uses Ares.", ENTITY_NAME, "sandboxUnsupportedProject"));
         // The pinned version decides which rules a policy file has to satisfy, so it is written before the files are evaluated.
@@ -200,7 +209,7 @@ public class SandboxActivationService {
         for (PolicyFile policyFile : state.policyFiles()) {
             if (policyFile.problem() == PolicyFileProblem.MISSING) {
                 String path = TestRepositoryFiles.validatePolicyPath(policyFile.policyPath()).orElseThrow();
-                String policy = TestRepositoryCommitFiles.findPreviousPolicy(repository, path).orElseGet(() -> generatePolicy(root, buildTool, packageName));
+                String policy = previousPolicy(repository, path).orElseGet(() -> generatePolicy(root, buildTool, packageName));
                 TestRepositoryCheckout.writePolicy(root, path, policy);
             }
             else if (policyFile.problem() != null && policyFile.problem().breaksTheSandbox()) {
@@ -288,6 +297,35 @@ public class SandboxActivationService {
         }
     }
 
+    /**
+     * The last version of a policy file in the history, which activating restores.
+     *
+     * @throws BadRequestAlertException if the last version exists but cannot be read, e.g. because it is too large: restoring an older version or a default
+     *                                      one instead would silently drop the changes of the instructor
+     */
+    private static Optional<String> previousPolicy(Repository repository, String path) {
+        Optional<PolicyFileContent> previous = TestRepositoryCommitFiles.findPreviousPolicy(repository, path);
+        if (previous.isPresent() && previous.get().content() == null) {
+            throw new BadRequestAlertException("The last version of the policy file " + path + " in the history cannot be read (" + previous.get().problem()
+                    + "), so it is not restored. Fix or remove it in the tests repository first.", ENTITY_NAME, "sandboxPreviousPolicyUnreadable");
+        }
+        return previous.map(PolicyFileContent::content);
+    }
+
+    /**
+     * Rejects a change before it rewrites any annotation if a Java source that may hold one is above the size limit: the evaluation and the rewriting both
+     * skip such a source, so deleting a shared policy would leave its annotation pointing to the deleted file, and the change would report a state that this
+     * source does not have.
+     */
+    private static void requireRewritableSources(Path root) {
+        List<String> tooLarge = TestRepositoryCheckout.oversizedPolicySources(root);
+        if (!tooLarge.isEmpty()) {
+            throw new BadRequestAlertException(
+                    "The sandbox cannot be changed automatically, because these test sources are larger than 1 MiB and are not read: " + String.join(", ", tooLarge), ENTITY_NAME,
+                    "sandboxSourceTooLarge");
+        }
+    }
+
     private static BadRequestAlertException policyNotRepairable(PolicyFile policyFile) {
         return new BadRequestAlertException("The policy file " + policyFile.policyPath() + " cannot be repaired automatically (" + policyFile.problem() + ").", ENTITY_NAME,
                 "sandboxPolicyNotRepairable");
@@ -300,6 +338,7 @@ public class SandboxActivationService {
             // Nothing to do; a commit here would also become a misleading restore point for the next activation.
             return;
         }
+        requireRewritableSources(root);
         TestRepositoryCheckout.deletePolicy(root);
         TestRepositoryCheckout.setPolicyAnnotationsActive(root, false);
     }

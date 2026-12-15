@@ -831,6 +831,24 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aPushThatFailsAfterTheServerTookItIsAppliedAlsoIfSomeonePushedOnTopOfItMeanwhile() throws Exception {
+        // The server takes the commit, someone pushes on top of it, and only then is the lost answer to the push checked.
+        doAnswer(call -> {
+            String remoteRef = "refs/heads/" + call.getArgument(2, String.class);
+            try (Git git = new Git(call.getArgument(0, Repository.class))) {
+                git.push().setRefSpecs(new RefSpec(call.getArgument(1, String.class) + ":" + remoteRef)).call();
+            }
+            pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Edited in the online editor", StandardCharsets.UTF_8));
+            throw new TransportException("Connection reset while reading the answer to the push");
+        }).when(gitService).pushCommitWithLease(any(Repository.class), anyString(), anyString(), anyString());
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        // The change is saved, so it is no conflict.
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+    }
+
+    @Test
     void aConcurrentPushIsNeitherOverwrittenNorReportedAsApplied() throws Exception {
         pushConcurrentlyAfterCheckout = true;
 
@@ -1116,6 +1134,48 @@ class SandboxActivationServiceTest {
                 .matches(exception -> "sandboxTestClassesNotAdded".equals(exception.getErrorKey()));
         assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(policy);
+    }
+
+    @Test
+    void addingTheDiscoveredTestClassesFailsIfTheListOfTestClassesCannotBeLocated() throws Exception {
+        String policy = CUSTOM_POLICY.replace("  theFollowingClassesAreTestClasses:\n    - \"de.example.SortingTest\"\n", "  theFollowingClassesAreTestClasses: [42]\n");
+        pushPolicyAndVersion(policy, "2.3.0");
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        assertThat(configurationService.getConfiguration(exercise).policyFiles()).singleElement()
+                .satisfies(policyFile -> assertThat(policyFile.problem()).isEqualTo(PolicyFileProblem.TEST_CLASS_LIST_NOT_FOUND));
+        int commitsBefore = pushedCommitCount();
+
+        // Reporting success would change nothing, and the same request would report success again.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> activationService.addMissingTestClasses(exercise, user))
+                .matches(exception -> "sandboxTestClassesNotAdded".equals(exception.getErrorKey()));
+        assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
+    }
+
+    @Test
+    void aDeactivationIsRefusedIfATestSourceIsTooLargeToSwitchOff() throws Exception {
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/LargeTest.java").toFile(),
+                NEW_TEST_CLASS.replace("NewTest", "LargeTest") + "// " + "x".repeat(1024 * 1024) + "\n", StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        int commitsBefore = pushedCommitCount();
+
+        // Deleting the shared policy would leave the annotation of the large test pointing to the deleted file.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxSourceTooLarge".equals(exception.getErrorKey()));
+        assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(CUSTOM_POLICY);
+    }
+
+    @Test
+    void reactivationRefusesToRestoreAnOlderPolicyIfTheLastOneCannotBeRead() throws Exception {
+        // The last policy before the deactivation is above the size limit; restoring the one before it would drop what the instructor changed since.
+        pushPolicyAndVersion(CUSTOM_POLICY + "#" + "x".repeat(300 * 1024) + "\n", "2.2.1");
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        int commitsBefore = pushedCommitCount();
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> activationService.activate(exercise, "2.2.1", user))
+                .matches(exception -> "sandboxPreviousPolicyUnreadable".equals(exception.getErrorKey()));
+        assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
     }
 
     @Test
