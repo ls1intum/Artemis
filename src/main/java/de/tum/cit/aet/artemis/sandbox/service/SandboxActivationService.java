@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
 import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxConfigurationDTO;
 import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicySchema;
+import de.tum.cit.aet.artemis.sandbox.util.SecurityPolicyYaml;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryCheckout;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryCommitFiles;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryFiles;
@@ -178,11 +179,24 @@ public class SandboxActivationService {
                                 + " cannot be located. Write the list as theFollowingClassesAreTestClasses with the names of the test classes.",
                         ENTITY_NAME, "sandboxTestClassesNotAdded");
             }
-            if (policyFile.problem() == null && !policyFile.missingTestClasses().isEmpty()
-                    && !TestRepositoryCheckout.addTestClassesToPolicy(root, policyFile.policyPath(), policyFile.missingTestClasses())) {
+            if (policyFile.problem() == null && !policyFile.missingTestClasses().isEmpty() && !addTestClasses(root, policyFile)) {
                 throw new BadRequestAlertException("The test classes cannot be added to " + policyFile.policyPath() + " automatically, because its list of test classes is"
                         + " written in a form Artemis does not rewrite. Add them to the file yourself.", ENTITY_NAME, "sandboxTestClassesNotAdded");
             }
+        }
+    }
+
+    /**
+     * @return whether the policy file lists its missing test classes now
+     * @throws BadRequestAlertException if the policy would become too large to be read, so nothing is committed
+     */
+    private static boolean addTestClasses(Path root, PolicyFile policyFile) {
+        try {
+            return TestRepositoryCheckout.addTestClassesToPolicy(root, policyFile.policyPath(), policyFile.missingTestClasses());
+        }
+        catch (TestRepositoryCheckout.PolicyTooLargeException e) {
+            throw new BadRequestAlertException("The test classes cannot be added to " + e.policyPath() + ", because the policy would become larger than "
+                    + SecurityPolicyYaml.MAX_POLICY_SIZE / 1024 + " KiB, which Ares does not read. Split the policy first.", ENTITY_NAME, "sandboxPolicyTooLarge");
         }
     }
 
