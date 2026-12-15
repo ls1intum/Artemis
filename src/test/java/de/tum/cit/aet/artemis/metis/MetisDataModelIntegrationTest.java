@@ -9,6 +9,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -77,7 +79,8 @@ import liquibase.resource.ClassLoaderResourceAccessor;
  * its own check, the unique keys refuse a second window per tutorial group, a second check per participation and a
  * second question per position, a focus file path of 1024 characters fits, every bounded column refuses a value past its
  * bounds by Bean Validation and by its check constraint alike (except that a position or a regeneration count of 128 is refused
- * by the column type on MySQL and H2, and by the constraint on PostgreSQL), and the module condition follows its property.
+ * by the column type on MySQL, and by the constraint on PostgreSQL), an answering window that does not end after it starts is
+ * refused in the same two ways, and the module condition follows its property.
  * Every programming exercise owns its configuration from the moment it is stored, with the column defaults, and storing it
  * again neither adds a second row nor resets the first.
  *
@@ -100,6 +103,11 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
     /** Every timestamp in the fixtures is a distinct offset from this one, so a value written to the wrong column is caught. */
     private static final ZonedDateTime BASE = ZonedDateTime.parse("2026-03-01T10:00:00Z");
 
+    /** The smallest distance between two timestamps the columns tell apart. */
+    private static final ZonedDateTime A_MILLISECOND_LATER = BASE.plus(1, ChronoUnit.MILLIS);
+
+    private static final DateTimeFormatter SQL_TIMESTAMP_FORMAT = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss.SSS", Locale.ROOT);
+
     private static final int MAIN_QUESTION_ORDER = 1;
 
     private static final int FOLLOW_UP_ORDER = 2;
@@ -110,12 +118,12 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
     /** The changelog that creates the Metis tables, and its changeSet that gives the programming exercises stored before it their configuration. */
     private static final String CHANGELOG = "config/liquibase/changelog/20261210091200_changelog.xml";
 
-    private static final String BACKFILL_CHANGE_SET = "20261210091200-17-backfill-metis-exercise-config";
+    private static final String BACKFILL_CHANGE_SET = "20261210091200-19-backfill-metis-exercise-config";
 
     /** A repository path of exactly 1024 characters, the longest the column holds: 58 nested directories and a long file name. */
     private static final String LONGEST_FOCUS_FILE_PATH = "src/" + "nested_directory/".repeat(58) + "A".repeat(29) + ".java";
 
-    /** What every engine says, in lower case, when it refuses a text longer than its column: "value too long" on PostgreSQL and H2, "data too long" on MySQL. */
+    /** What every engine says, in lower case, when it refuses a text longer than its column: "value too long" on PostgreSQL, "data too long" on MySQL. */
     private static final String TOO_LONG = "too long";
 
     /** The columns are datetime(3) without a zone, so what comes back is the same instant, not necessarily the same zone. */
@@ -529,13 +537,28 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
         assertTheDatabaseJudges(bound, "UPDATE metis_question SET " + bound.sqlChange() + " WHERE id = " + stored.getId());
     }
 
+    /**
+     * A window of a tutorial group that ends after it starts, or does not: Bean Validation and the database judge it alike. A window whose group could never
+     * take the check would otherwise be stored without complaint.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("groupWindowsInAndOutOfOrder")
+    void aGroupWindowIsJudgedAlikeByValidationAndByTheDatabase(Bound<MetisGroupWindow> bound) {
+        MetisGroupWindow stored = metisGroupWindowRepository.save(windowWithEveryFieldSet());
+        MetisGroupWindow window = windowWithEveryFieldSet();
+        bound.entityChange().accept(window);
+        assertThat(VALIDATOR.validate(window)).extracting(violation -> violation.getPropertyPath().toString()).as("Bean Validation").containsExactlyElementsOf(bound.violations());
+
+        assertTheDatabaseJudges(bound, "UPDATE metis_group_window SET " + bound.sqlChange() + " WHERE id = " + stored.getId());
+    }
+
     @Test
     void aPositionOrRegenerationCountPastTheTinyintRangeIsRefusedOnEveryEngine() {
         MetisCheck check = metisCheckRepository.save(checkOf(participation));
         MetisQuestion stored = metisQuestionRepository.save(mainQuestionWithEveryFieldSet(check.getId()));
 
-        // MySQL and H2 refuse 128 as out of range of the tinyint column before any check runs. PostgreSQL stores a smallint and would take it; there the check
-        // constraint refuses it, so a test on any engine finds an overflow.
+        // MySQL refuses 128 as out of range of the tinyint column before any check runs. PostgreSQL stores a smallint and would take it; there the check
+        // constraint refuses it, so a test on either engine finds an overflow.
         for (String change : List.of("question_order = 128", "regeneration_count = 128")) {
             assertThatThrownBy(() -> jdbcTemplate.update("UPDATE metis_question SET " + change + " WHERE id = " + stored.getId())).as(change)
                     .isInstanceOf(DataAccessException.class);
@@ -604,6 +627,7 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
         String complexity = "ck_metis_exercise_config_complexity";
         String likert = "ck_metis_exercise_config_likert_scale_points";
         String threshold = "ck_metis_exercise_config_follow_up_threshold";
+        String window = "ck_metis_exercise_config_window";
         return Stream.of(Bound.valid("no hint", config -> config.setInstructorHint(null), "instructor_hint = NULL"),
                 Bound.longestText("a hint", MetisExerciseConfig::setInstructorHint, "instructor_hint", MetisExerciseConfig.MAX_INSTRUCTOR_HINT_LENGTH),
                 Bound.textPastItsColumn("a hint", MetisExerciseConfig::setInstructorHint, "instructor_hint", MetisExerciseConfig.MAX_INSTRUCTOR_HINT_LENGTH, "instructorHint"),
@@ -657,7 +681,42 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
                 Bound.refused("a follow-up threshold at the top of seven points", config -> {
                     config.setLikertScalePoints(7);
                     config.setFollowUpThreshold(7);
-                }, "likert_scale_points = 7, follow_up_threshold = 7", "followUpThresholdBelowTheTopScore", threshold));
+                }, "likert_scale_points = 7, follow_up_threshold = 7", "followUpThresholdBelowTheTopScore", threshold),
+                // A null start means the due date and a null end no end, so only a window with both ends can be out of order.
+                Bound.valid("a window without a start", config -> setWindow(config, null, BASE), "window_start = NULL, window_end = " + sqlTimestamp(BASE)),
+                Bound.valid("a window without an end", config -> setWindow(config, BASE, null), "window_start = " + sqlTimestamp(BASE) + ", window_end = NULL"),
+                Bound.valid("a window that ends a millisecond after it starts", config -> setWindow(config, BASE, A_MILLISECOND_LATER), sqlWindow(BASE, A_MILLISECOND_LATER)),
+                Bound.refused("a window that ends when it starts", config -> setWindow(config, BASE, BASE), sqlWindow(BASE, BASE), "windowOrdered", window),
+                Bound.refused("a window that ends before it starts", config -> setWindow(config, A_MILLISECOND_LATER, BASE), sqlWindow(A_MILLISECOND_LATER, BASE), "windowOrdered",
+                        window));
+    }
+
+    static Stream<Bound<MetisGroupWindow>> groupWindowsInAndOutOfOrder() {
+        String order = "ck_metis_group_window_order";
+        return Stream.of(
+                Bound.valid("a window that ends a millisecond after it starts", window -> setWindow(window, BASE, A_MILLISECOND_LATER), sqlWindow(BASE, A_MILLISECOND_LATER)),
+                Bound.refused("a window that ends when it starts", window -> setWindow(window, BASE, BASE), sqlWindow(BASE, BASE), "windowOrdered", order),
+                Bound.refused("a window that ends before it starts", window -> setWindow(window, A_MILLISECOND_LATER, BASE), sqlWindow(A_MILLISECOND_LATER, BASE), "windowOrdered",
+                        order));
+    }
+
+    private static void setWindow(MetisExerciseConfig config, @Nullable ZonedDateTime start, @Nullable ZonedDateTime end) {
+        config.setWindowStart(start);
+        config.setWindowEnd(end);
+    }
+
+    private static void setWindow(MetisGroupWindow window, ZonedDateTime start, ZonedDateTime end) {
+        window.setWindowStart(start);
+        window.setWindowEnd(end);
+    }
+
+    private static String sqlWindow(ZonedDateTime start, ZonedDateTime end) {
+        return "window_start = " + sqlTimestamp(start) + ", window_end = " + sqlTimestamp(end);
+    }
+
+    /** A timestamp literal with milliseconds, which both engines read. */
+    private static String sqlTimestamp(ZonedDateTime time) {
+        return "TIMESTAMP '" + SQL_TIMESTAMP_FORMAT.format(time) + "'";
     }
 
     static Stream<Bound<MetisQuestion>> questionValuesAtAndPastTheirBounds() {
@@ -779,7 +838,7 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
      * Fails when any Metis row names a parent that no longer exists, one count per foreign key. While every key is in place, no such row can exist; the sweep
      * therefore guards against a key that went missing from the changelog, over the whole tables rather than this test's fixture, since an orphan is an orphan
      * whichever test left it. A key that stopped cascading is caught before this: the deletion itself throws, or the single-row lookups above still find the
-     * child. The statements use nothing beyond a LEFT JOIN and read the same on H2, PostgreSQL and MySQL.
+     * child. The statements use nothing beyond a LEFT JOIN and read the same on PostgreSQL and MySQL.
      */
     private void assertNoOrphanRows() {
         assertThat(countRowsWithoutParent("metis_question", "check_id", "metis_check", "id")).as("questions whose check is gone").isZero();

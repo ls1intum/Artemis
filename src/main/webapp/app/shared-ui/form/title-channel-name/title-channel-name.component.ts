@@ -26,7 +26,8 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
     title = model<string | undefined>(undefined);
     channelName = model<string | undefined>(undefined);
     channelNamePrefix = input<string | undefined>('');
-    titlePattern = input<string>();
+    /** Validates the whole title; a RegExp is used as it is, so it must anchor both ends itself. */
+    titlePattern = input<RegExp>();
     hideTitleLabel = input<boolean>(false);
     hideChannelNameLabel = input<boolean>(false);
     titleHelpIconText = input<string>();

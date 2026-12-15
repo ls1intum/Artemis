@@ -114,6 +114,7 @@ Foundations:
 - elevation: `--tumaet-ui-shadow-{xs,sm,md,lg,xl}`;
 - focus: `--tumaet-ui-focus-color`;
 - resizable panel divider: `--tumaet-ui-splitter-divider-size` (defaults to `6px`);
+- progress bar: `--tumaet-ui-progress-bar-transition-duration` (defaults to `1s`);
 - accordion panel: `--tumaet-ui-accordion-header-padding`, `--tumaet-ui-accordion-content-padding`,
   `--tumaet-ui-accordion-icon-size`, and `--tumaet-ui-accordion-icon-color`;
 - menu group label: `--tumaet-ui-menu-group-label-padding` and
@@ -142,6 +143,10 @@ Colors:
   `--tumaet-ui-table-striped-background`, `--tumaet-ui-table-header-background`,
   `--tumaet-ui-table-header-hover-background`, `--tumaet-ui-tooltip-background`,
   `--tumaet-ui-tooltip-color`.
+
+To recolor a single component that draws in the primary color, such as the progress bar or the
+progress spinner, set `--tumaet-ui-primary-color` on that component's element instead of adding a
+component token.
 
 Primary is the brand fill; accent is the brand foreground for content and controls. Each state
 token is a fill or border, its `-contrast` token is text on that fill, and its `-foreground` token

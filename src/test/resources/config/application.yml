@@ -39,6 +39,11 @@ artemis:
     feature-usage:
         enabled: false
 
+    # Off in tests: a sample would use up the health requests that the tests of the external systems expect from their mock servers. The tests of the history call the
+    # service directly.
+    health:
+        sampling-enabled: false
+
     push-notification-relay: https://hermes-staging.artemis.cit.tum.de
     sharing:
         enabled: true

@@ -405,6 +405,8 @@
                 "iris": "Iris",
                 "metis": "Comprehension check",
                 "collapsePanel": "Collapse panel",
+                "unreadCount": "{{ count }} unread",
+                "dismissNotice": "Dismiss",
                 "noResults": "You have no results yet",
                 "instructorActions": {
                     "title": "Instructor actions",

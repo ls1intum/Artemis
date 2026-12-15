@@ -27,7 +27,6 @@ import { ProgrammingLanguageFeatureService } from 'app/programming/shared/servic
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import {
     APP_NAME_PATTERN_FOR_SWIFT,
-    EXERCISE_TITLE_NAME_PATTERN,
     EXERCISE_TITLE_NAME_REGEX,
     INVALID_DIRECTORY_NAME_PATTERN,
     INVALID_REPOSITORY_NAME_PATTERN,
@@ -203,6 +202,11 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     categoriesChanged = (categories: ExerciseCategory[]) => this.updateCategories(categories);
     projectTypeChanged = (projectType: ProjectType) => this.onProjectTypeChange(projectType);
     staticCodeAnalysisChanged = () => this.onStaticCodeAnalysisChanged();
+    // The child components call the callbacks of the creation config as methods of the config, so they must be bound to this component.
+    recreateBuildPlanChanged = () => this.onRecreateBuildPlanChange();
+    repositoryNameUpdater = (editedAuxiliaryRepository: AuxiliaryRepository) => this.updateRepositoryName(editedAuxiliaryRepository);
+    checkoutDirectoryUpdater = (editedAuxiliaryRepository: AuxiliaryRepository) => this.updateCheckoutDirectory(editedAuxiliaryRepository);
+    auxiliaryRepositoryChecksRefresher = () => this.refreshAuxiliaryRepositoryChecks();
 
     auxiliaryRepositoryDuplicateNames = false;
     auxiliaryRepositoryDuplicateDirectories = false;
@@ -1796,11 +1800,11 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.checkoutSolutionRepositoryAllowed = this.checkoutSolutionRepositoryAllowed;
         config.invalidDirectoryNamePattern = this.invalidDirectoryNamePattern;
         config.invalidRepositoryNamePattern = this.invalidRepositoryNamePattern;
-        config.titleNamePattern = EXERCISE_TITLE_NAME_PATTERN;
+        config.titleNamePattern = EXERCISE_TITLE_NAME_REGEX;
         config.shortNamePattern = this.shortNamePattern;
-        config.updateRepositoryName = this.updateRepositoryName;
-        config.updateCheckoutDirectory = this.updateCheckoutDirectory;
-        config.refreshAuxiliaryRepositoryChecks = this.refreshAuxiliaryRepositoryChecks;
+        config.updateRepositoryName = this.repositoryNameUpdater;
+        config.updateCheckoutDirectory = this.checkoutDirectoryUpdater;
+        config.refreshAuxiliaryRepositoryChecks = this.auxiliaryRepositoryChecksRefresher;
         // Assigned directly, never with a `?? []` fallback: this getter runs on every change-detection pass, so a
         // fallback would hand the category selector a new array identity each pass. On a creation page, where the
         // categories start out empty, that re-seeds the selector on every pass, which re-dirties this component and
@@ -1832,7 +1836,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         config.validOnlineIdeSelection = this.validOnlineIdeSelection;
         config.inProductionEnvironment = this.inProductionEnvironment;
         config.recreateBuildPlans = this.importOptions.recreateBuildPlans;
-        config.recreateBuildPlanChange = this.onRecreateBuildPlanChange;
+        config.recreateBuildPlanChange = this.recreateBuildPlanChanged;
         return config as ProgrammingExerciseCreationConfig;
     }
 

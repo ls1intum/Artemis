@@ -2,7 +2,7 @@
 id: entity-ownership
 title: Entity Ownership and Orphans
 sidebar_label: Entity Ownership
-last_reviewed: 2026-11-04
+last_reviewed: 2026-12-15
 ---
 
 Every row in the Artemis database belongs to something. A quiz question belongs to its quiz, a
@@ -63,10 +63,11 @@ them present, because no single column can say it:
 private Post post;
 ```
 
-`EntityOwnershipArchitectureTest` holds every entity to one of the two statements, checks that a
-declared parent is actually required, and checks that a named constraint exists in a Liquibase
-changelog — so an entity cannot claim a guarantee the schema does not make. It also holds the list
-of entities that do not satisfy this yet. That list may only shrink.
+`EntityOwnershipArchitectureTest` holds every entity to one of the two statements and checks that the
+mapping requires a declared parent. `EntityOwnershipDatabaseTest` reads the migrated schema and checks
+that the column is `NOT NULL` there, or that the named constraint exists — so an entity cannot claim a
+guarantee the schema does not make. The first test also holds the list of entities that do not satisfy
+this yet. That list may only shrink.
 
 ## Ownership by module
 
@@ -77,6 +78,7 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 
 | Entity | Belongs to | Parent required | Orphan possible | Notes |
 | --- | --- | --- | --- | --- |
+| `AgentToken` | User `user_id` | Required | No | Cascades on user deletion. |
 | `Authority` | — | Root | No | Reference data. |
 | `ConductAgreement` | Course `course_id` and User `user_id` | Required (all) | No | Cascades on both. |
 | `Organization` | — | Root | No | Reference data. |
@@ -135,6 +137,8 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `KnowledgeArea` | KnowledgeArea `parent_id` | Optional | **Yes** | Self-referencing tree; a null parent is a legitimate root. |
 | `LearnerProfile` | User `user_id` | Required | No | Unique per account, cascades on account deletion. |
 | `LearningPath` | Course `course_id` and User `user_id` | Required (all) | No | Cascades on both. |
+| `PracticeLog` | PracticeSession `practice_session_id` | Required | No | Cascades. |
+| `PracticeSession` | User `user_id` and Course `course_id` | Required (all) | No | Cascades on both. |
 | `ScienceCourseConsent` | User `user_id` and Course `course_id` | Required (both) | No | One decision per account and course; cascades on both. |
 | `ScienceEnabledCourse` | Course `course_id` | Required | No | Whether a course collects science data; cascades on the course. |
 | `ScienceEvent` | — | Root | No | Analytics event; `resource_id` is an untyped pointer with no foreign key, and `course_id` is optional because events predating course-level collection have no course to name. |
@@ -172,6 +176,7 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `Course` | — | Root | No | The main aggregate root. |
 | `CourseAthenaConfig` | Course `course_id` | Required | No | Cascades on course deletion. The course carries no mapped association to it. |
 | `CourseConfiguration` | Course `course_id` | Required | No | Cascades on course deletion. The course carries no mapped association to it. |
+| `CourseHomeVisit` | User `user_id` | Required | No | Cascades on user deletion, and with the course it names. |
 | `CourseRequest` | User `requester_id` | Required | No | `created_course_id` is a result link, not a parent. |
 
 ### Exam
@@ -198,11 +203,30 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `Exercise` and 5 subclasses | Course `course_id` or ExerciseGroup `exercise_group_id` | Required (check constraint) | No | `CHECK_EXERCISE_COURSE_OR_EXERCISE_GROUP`. |
 | `ExerciseVariantGroup` | Course `course_id` | Required | No | The key lives on the group, so a course-less group cannot be written. |
 | `ExerciseVersion` | Exercise `exercise_id` | Required | No | Cascades on exercise deletion. |
-| `Participation` and 2 subclasses | Exercise `exercise_id` | Optional | **Yes** | Nullable. Template and solution participations are reached from the exercise instead. |
+| `Participation` and 4 subclasses | Exercise `exercise_id` | Optional | **Yes** | Nullable. Template and solution participations are reached from the exercise instead. |
 | `Submission` and 5 subclasses | Participation `participation_id` | Optional | **Yes** | Nullable. |
 | `SubmissionVersion` | Submission `submission_id` | Required | No | Cascades on submission deletion. |
 | `Team` | Exercise `exercise_id` | Required | No |  |
 | `TeamAssignmentConfig` | Exercise `exercise_id` | Required | No | Cascades on exercise deletion. The exercise carries no mapped association to it. |
+
+### Global search
+
+| Entity | Belongs to | Parent required | Orphan possible | Notes |
+| --- | --- | --- | --- | --- |
+| `IngestionCoverageEntry` | — | Root | No | Derived read model, keyed by a plain course id with no foreign key; the recompute reconciles it with the current courses. |
+| `SearchableEntityReconcileState` | — | Root | No | Operational log, one row per reconcile pass. |
+| `SearchableEntitySyncState` | — | Root | No | Sync ledger, keyed by the type and id of an entity of many different tables. |
+| `WeaviateOutboxEntry` | — | Root | No | Work queue; a row is deleted once its write is confirmed. |
+
+### Hyperion
+
+| Entity | Belongs to | Parent required | Orphan possible | Notes |
+| --- | --- | --- | --- | --- |
+| `HyperionCourseSettingsEntity` | Course `course_id` | Required | No | Holds the course key as its primary key; cascades. |
+| `QuizQuestionPoolBuild` | Course `course_id` | Required | No | Cascades. |
+| `QuizQuestionPoolFigureDescription` | Course `course_id` | Required | No | Cascades, and with the lecture unit it names. |
+| `QuizQuestionPoolItem` | Course `course_id` | Required | No | Cascades, and with the competency and the lecture unit it names. |
+| `QuizQuestionPoolLectureUnit` | Course `course_id` | Required | No | Cascades, and with the lecture unit it names. |
 
 ### Iris
 
@@ -237,6 +261,8 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `LectureUnitCompletion` | LectureUnit `lecture_unit_id` and User `user_id` | Required (all) | No |  |
 | `LectureUnitProcessingState` | LectureUnit `lecture_unit_id` | Required | No | Cascades. |
 | `Slide` | AttachmentVideoUnit `attachment_unit_id` | Required | No | Cascades. A slide the instructor replaced is marked `superseded` rather than detached. |
+| `TumLiveRecordingCleanup` | — | Root | No | Work queue of recordings to delete in TUM.Live; an entry outlives the unit, lecture and course it came from. |
+| `TumLiveUnitUpload` | AttachmentVideoUnit `lecture_unit_id` | Required | No | Required, but without a foreign key: the row outlives a deleted unit until its pending upload is settled, and the cleanup job then removes it. |
 
 ### Local CI
 
@@ -289,6 +315,9 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | --- | --- | --- | --- | --- |
 | `PresentationAssessment` | Course `course_id` | Required | No | Cascades on course deletion. The linked exercise is an optional reference. |
 | `PresentationAssessmentInstance` | PresentationAssessment `presentation_assessment_id` | Required | No | Cascades on assessment deletion. |
+| `PresentationRubricCriterion` | PresentationAssessment `presentation_assessment_id` | Required | No | Cascades. |
+| `PresentationRubricLevel` | PresentationRubricCriterion `criterion_id` | Required | No | Cascades. |
+| `PresentationRubricRating` | PresentationAssessmentInstance `instance_id` | Required | No | Cascades, and with the criterion and the level it names. |
 
 ### Programming
 
@@ -487,7 +516,7 @@ name.
 
 ## Where orphans are still possible
 
-Of the 154 tables behind the 193 entities, 100 have a required parent, 24 are roots by design, 19 are
+Of the 176 tables behind the 215 entities, 113 have a required parent, 29 are roots by design, 23 are
 join entities whose parents are all required and five carry a check constraint over alternative
 parents. That leaves **6 tables where the schema permits an orphan**, in two shapes.
 

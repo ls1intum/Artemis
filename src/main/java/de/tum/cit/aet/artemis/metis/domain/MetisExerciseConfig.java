@@ -86,7 +86,10 @@ public class MetisExerciseConfig {
     @Column(name = "enabled", nullable = false)
     private boolean enabled = false;
 
-    /** Start of the default time window in which students may take the check, or null to start at the due date. */
+    /**
+     * Start of the default time window in which students may take the check, or null to start at the due date. It lies before {@link #windowEnd}, which
+     * {@link #isWindowOrdered()} checks.
+     */
     @Nullable
     @Column(name = "window_start")
     private ZonedDateTime windowStart;
@@ -189,6 +192,18 @@ public class MetisExerciseConfig {
 
     public void setWindowEnd(@Nullable ZonedDateTime windowEnd) {
         this.windowEnd = windowEnd;
+    }
+
+    /**
+     * Whether the default window ends after it starts, so that a student can take the check in it. A null start stands for the due date and a null end for no
+     * end, so there is nothing to compare when either is missing. The database refuses an empty window as well, for the writes that do not pass through
+     * validation.
+     *
+     * @return true unless both ends are set and the end does not lie after the start
+     */
+    @AssertTrue(message = "The answering window must end after it starts")
+    public boolean isWindowOrdered() {
+        return windowStart == null || windowEnd == null || windowStart.isBefore(windowEnd);
     }
 
     public int getMainQuestionCount() {
