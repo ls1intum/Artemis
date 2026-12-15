@@ -43,7 +43,13 @@ function trackInputModality(document: Document): void {
  */
 const ARROW_EDGE_INSET_PX = 12;
 
-/** Tooltip shown on hover or focus and associated with its host through `aria-describedby`. */
+/**
+ * Short hint for the element it sits on, shown on hover and on keyboard focus and associated with the host through
+ * `aria-describedby`. Focus from a click does not show it; Escape, a click anywhere and leaving the window hide it.
+ *
+ * Clicks pass through the bubble to whatever it covers, so its content cannot be interactive. Use `tumaet-ui-popover`
+ * for content with links or controls.
+ */
 @Directive({
     selector: '[tumAetUiTooltip]',
     host: {
@@ -59,8 +65,12 @@ export class TumAetUiTooltipDirective implements OnDestroy {
     private readonly overlayService = inject(TumAetUiOverlayService);
     private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
 
-    /** A plain hint, or several items to render as a bulleted list. */
+    /**
+     * A plain hint, several items to render as a bulleted list, or an `ng-template` for formatted content. Empty text, an
+     * empty list or `undefined` shows no tooltip, so a binding can turn it off.
+     */
     readonly content = input.required<string | readonly string[] | TemplateRef<unknown> | undefined>({ alias: 'tumAetUiTooltip' });
+    /** Preferred side of the host. The bubble flips to the opposite side when this one has no room. */
     readonly placement = input<TumAetUiOverlayPlacement>('top', { alias: 'tumAetUiTooltipPlacement' });
     /**
      * Whether the tooltip adds itself to the host's `aria-describedby` while open. Turn this off on a host that is
@@ -68,6 +78,7 @@ export class TumAetUiTooltipDirective implements OnDestroy {
      */
     readonly describesHost = input(true, { alias: 'tumAetUiTooltipDescribesHost', transform: booleanAttribute });
     readonly showDelayMs = input(150, { transform: numberAttribute });
+    /** How long the tooltip stays after the pointer or focus has left the host. A pointer that reaches the bubble in time keeps it open. */
     readonly hideDelayMs = input(100, { transform: numberAttribute });
 
     private readonly text = computed(() => (typeof this.content() === 'string' ? (this.content() as string) : ''));
@@ -117,7 +128,7 @@ export class TumAetUiTooltipDirective implements OnDestroy {
         this.scheduleHideIfInactive();
     }
 
-    /** Clicking a trigger focuses it, and focus outlives the pointer — so that focus must not hold the tooltip open. */
+    /** Clicking a trigger focuses it, and focus outlives the pointer, so that focus must not hold the tooltip open. */
     protected onPointerDown(): void {
         this.pointerFocus = true;
     }

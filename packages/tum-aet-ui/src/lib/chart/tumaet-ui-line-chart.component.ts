@@ -41,11 +41,11 @@ interface LineView {
 let nextLineChartId = 0;
 
 /**
- * A line chart rendered as inline SVG, with one line per series.
+ * Line chart rendered as inline SVG, with one line per series, for trends over ordered categories such as weeks.
  *
- * Hovering reports every series at the hovered category at once, which is what makes several lines
- * comparable at a glance; a series marked as a reference line is drawn dashed and stays out of the
- * legend, the tooltip and select events.
+ * Hovering anywhere in the plot reports every series at the nearest category at once, which makes several lines comparable at a
+ * glance. A series marked as `referenceLine` is drawn dashed and stays out of the legend, the tooltip and select events. The chart
+ * fills its parent, so give the parent or the chart a height; a visually hidden table lists every value for assistive technology.
  */
 @Component({
     selector: 'tumaet-ui-line-chart',
@@ -66,17 +66,35 @@ export class TumAetUiLineChartComponent {
     private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly canvas = viewChild.required<ElementRef<SVGSVGElement>>('canvas');
 
+    /** Category labels along the x axis, in order. The `data` of every series is index-aligned with them. */
     readonly labels = input.required<readonly string[]>();
+    /**
+     * Series to draw, each with one value per label and colored by `color`. An `undefined` value breaks the line unless
+     * `config.spanGaps` is set. Only series with a `label` appear in the legend.
+     */
     readonly series = input.required<readonly TumAetUiChartSeries[]>();
+    /**
+     * Axes, legend, tooltip and line style, all optional. By default the y axis fits the data instead of starting at zero (set
+     * `yAxis.min` to change that), segments are straight, every point has a marker and the legend is hidden.
+     */
     readonly config = input<TumAetUiLineChartConfig>({});
+    /** Accessible name of the chart and caption of its hidden data table. Without it or `ariaLabelledBy`, the SVG is hidden from assistive technology. */
     readonly ariaLabel = input<string>();
 
     /** Names the chart from a visible heading instead of a literal label. */
     readonly ariaLabelledBy = input<string>();
 
-    /** Marks points as clickable, which shows a pointer cursor. `dataSelect` is emitted regardless. */
+    /**
+     * Makes every point a focusable button named by its category and value, which Enter or Space selects, and shows a pointer cursor.
+     * Name the chart as well: an unnamed chart hides its points from assistive technology. Clicks emit `dataSelect` either way.
+     */
     readonly interactive = input(false, { transform: booleanAttribute });
 
+    /**
+     * Emits the selected point: a click selects the nearest point within 40px, and Enter or Space the focused one when `interactive` is
+     * set. `seriesIndex` and `index` point into `series` and `labels`; the payload adds the labels, the value and the `meta` entry.
+     * Reference lines never emit, and neither does a chart whose `config.points` is false.
+     */
     readonly dataSelect = output<TumAetUiChartSelectEvent>();
 
     protected readonly pointRadius = POINT_RADIUS;

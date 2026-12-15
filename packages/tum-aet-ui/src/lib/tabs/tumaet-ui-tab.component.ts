@@ -23,12 +23,12 @@ export class TumAetUiTabComponent extends Tab implements OnInit, OnDestroy {
     private readonly tabsService = inject(TumAetUiTabsService);
     private removeFromTabs?: () => void;
 
-    /** Value that associates this tab with a tab panel. */
+    /** Pairs this tab with the `tumaet-ui-tab-panel` of the same value. A number and a string never match: `[value]="1"` is not `value="1"`. */
     // eslint-disable-next-line @angular-eslint/no-input-rename -- the public name must stay `value`; see `value` below.
     readonly tabValue = input.required<number | string>({ alias: 'value' });
 
     /**
-     * The key aria identifies this tab by: `tabValue` passed through {@link tabKey}, so `1` and `'1'` stay two tabs.
+     * @internal The key aria identifies this tab by: `tabValue` passed through {@link tabKey}, so `1` and `'1'` stay two tabs.
      *
      * Aria keys a tab by the string in its `value` input, while this tab accepts numbers as well. Overriding `value` with
      * a wider input type would break the type of the aria class for every consumer that checks library types, so this

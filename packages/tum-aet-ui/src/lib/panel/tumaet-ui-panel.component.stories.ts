@@ -1,5 +1,6 @@
-import { argsToTemplate } from '@storybook/angular-vite';
+import { argsToTemplate, moduleMetadata } from '@storybook/angular-vite';
 import type { Meta, StoryObj } from '@storybook/angular-vite';
+import { TumAetUiTagComponent } from '../tag/tumaet-ui-tag.component';
 import { TumAetUiPanelComponent } from './tumaet-ui-panel.component';
 
 interface PanelStoryArgs {
@@ -18,6 +19,7 @@ const meta = {
         toggleable: false,
         collapsed: false,
     },
+    decorators: [moduleMetadata({ imports: [TumAetUiTagComponent] })],
     render: ({ content, ...args }) => {
         return {
             props: {
@@ -28,7 +30,7 @@ const meta = {
                 <tumaet-ui-panel
                     [(collapsed)]="collapsed"
                     ${argsToTemplate(args, { exclude: ['collapsed'] })}
-                    style="display: block; width: min(28rem, 100%);"
+                    style="width: min(28rem, 100%);"
                 >
                     <p style="margin: 0;">{{ content }}</p>
                 </tumaet-ui-panel>
@@ -43,10 +45,22 @@ type Story = StoryObj<PanelStoryArgs>;
 
 export const Default: Story = {};
 
+/** Header markup goes into an element with `tumAetUiPanelHeader`. It does not name the toggle, so `toggleAriaLabel` does. */
 export const Toggleable: Story = {
     args: {
         toggleable: true,
     },
+    render: (args) => ({
+        props: args,
+        template: `
+            <tumaet-ui-panel [(collapsed)]="collapsed" [toggleable]="toggleable" [toggleAriaLabel]="header" style="width: min(28rem, 100%);">
+                <span tumAetUiPanelHeader style="display: flex; align-items: center; gap: 0.5rem;">
+                    {{ header }} <tumaet-ui-tag value="Due tomorrow" severity="warn" size="sm" />
+                </span>
+                <p style="margin: 0;">{{ content }}</p>
+            </tumaet-ui-panel>
+        `,
+    }),
 };
 
 export const Collapsed: Story = {

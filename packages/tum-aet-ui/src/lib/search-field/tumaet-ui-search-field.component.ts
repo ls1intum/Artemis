@@ -5,7 +5,10 @@ import { TumAetUiInputDirective } from '../input/tumaet-ui-input.directive';
 import { TumAetUiInputSize } from '../input/tumaet-ui-input.variants';
 import { TumAetUiTranslatePipe } from '../i18n/tumaet-ui-translate.pipe';
 
-/** Text field for filtering a view: a leading magnifier and a clear control that appears once there is a term. */
+/**
+ * Text field for filtering a view: a leading magnifier and a clear control that appears once there is a term. Bind the term with
+ * `[(value)]`; the field is not a form control.
+ */
 @Component({
     selector: 'tumaet-ui-search-field',
     templateUrl: './tumaet-ui-search-field.component.html',

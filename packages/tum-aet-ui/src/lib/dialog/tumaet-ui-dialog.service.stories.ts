@@ -44,7 +44,18 @@ class ProgrammaticDialogExampleComponent {
 const meta = {
     title: 'Overlays/Programmatic dialog',
     component: ProgrammaticDialogExampleComponent,
-    parameters: { controls: { disable: true } },
+    parameters: {
+        controls: { disable: true },
+        docs: {
+            description: {
+                component:
+                    '`TumAetUiDialogService.open(component, options)` shows a component in the same modal shell as `tumaet-ui-dialog` and returns a `TumAetUiDialogRef`. ' +
+                    'The component injects that ref to close the dialog with `close(result)` or to cancel it with `dismiss()`, as Escape and the close button do. ' +
+                    'The opener reads the outcome from `onClose` or from the `result` promise, which rejects on dismissal. ' +
+                    'The options need a `header`, a header component in `templates`, or an `ariaLabel`, so the dialog has an accessible name.',
+            },
+        },
+    },
 } satisfies Meta<ProgrammaticDialogExampleComponent>;
 
 export default meta;

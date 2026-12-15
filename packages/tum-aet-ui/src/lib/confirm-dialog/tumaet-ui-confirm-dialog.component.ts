@@ -7,7 +7,13 @@ import { TumAetUiConfirmationService } from './tumaet-ui-confirmation.service';
 
 let nextConfirmDialogId = 0;
 
-/** Renders requests from the nearest `TumAetUiConfirmationService` as modal decisions. */
+/**
+ * Shows the requests of the nearest `TumAetUiConfirmationService` as modal decisions with a confirm and a cancel button.
+ *
+ * The service is not provided in root: add it to the `providers` of the component or route that renders this dialog, and
+ * call its `confirm()` with a `TumAetUiConfirmationRequest`. Escape and the close button cancel the request, like the
+ * cancel button.
+ */
 @Component({
     selector: 'tumaet-ui-confirm-dialog',
     templateUrl: './tumaet-ui-confirm-dialog.component.html',
@@ -17,7 +23,7 @@ let nextConfirmDialogId = 0;
 export class TumAetUiConfirmDialogComponent {
     private readonly confirmationService = inject(TumAetUiConfirmationService);
 
-    /** Static key used to select this dialog's confirmation requests. */
+    /** Shows only the requests with the same `key`, so several dialogs can share one service. Without it, the dialog shows requests without a key. */
     readonly key = input<string>();
 
     protected readonly messageId = `tumaet-ui-confirm-dialog-message-${nextConfirmDialogId++}`;

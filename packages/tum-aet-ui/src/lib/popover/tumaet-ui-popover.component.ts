@@ -51,14 +51,17 @@ export class TumAetUiPopoverComponent implements OnDestroy {
     private readonly document = inject(DOCUMENT);
     private readonly interactivityChecker = inject(InteractivityChecker);
 
+    /** Preferred side of the trigger. The panel flips to the opposite side when this one has no room. */
     readonly placement = input<TumAetUiOverlayPlacement>('bottom');
     /** Lines a popover above or below its trigger up with the trigger's centre, start edge or end edge. */
     readonly alignment = input<TumAetUiOverlayAlignment>('center');
+    /** `none` removes the inner spacing of the panel, for content that brings its own, such as sections with dividers. */
     readonly padding = input<TumAetUiPopoverPaddingOption>('default');
     /** What opens the popover through {@link TumAetUiPopoverTriggerDirective}; see the class description. */
     readonly openOn = input<TumAetUiPopoverOpenOn>('click');
     /** Accessible name announced for the role="dialog" panel. Required: a dialog must have a name. */
     readonly ariaLabel = input.required<string>();
+    /** Emits `true` when the popover opens and `false` as soon as it starts closing, however it was opened or closed. */
     readonly openChange = output<boolean>();
     /**
      * Emits once a closed popover is fully gone: its panel has faded out, been disposed and handed focus back to the

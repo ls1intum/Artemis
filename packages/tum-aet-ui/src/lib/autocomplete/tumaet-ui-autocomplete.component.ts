@@ -37,7 +37,11 @@ export interface TumAetUiAutoCompleteOptionEvent {
 
 let nextAutoCompleteId = 0;
 
-/** Single- or multi-value ControlValueAccessor with consumer-supplied suggestions. */
+/**
+ * Text field that offers suggestions for what the user types, as a form control for `ngModel` or a reactive form. The consumer answers
+ * each `searchRequested` by setting `suggestions`, which are shown as given. Without `multiple`, the form value is the typed text until
+ * the user picks a suggestion, which then becomes the value as a whole.
+ */
 @Component({
     selector: 'tumaet-ui-autocomplete',
     templateUrl: './tumaet-ui-autocomplete.component.html',
@@ -66,19 +70,23 @@ export class TumAetUiAutoCompleteComponent implements ControlValueAccessor {
     /** Optional rich suggestion content. Selection and accessibility remain owned by the control. */
     readonly optionTemplate = input<TemplateRef<{ $implicit: unknown }>>();
 
+    /** Lets the user pick several suggestions, shown as removable chips in the field. The form value is then an array of them. */
     readonly multiple = input(false, { transform: booleanAttribute });
 
     readonly placeholder = input<string>();
 
     readonly disabled = input(false, { transform: booleanAttribute });
 
-    /** Minimum query length before a search request emits. */
+    /** Minimum query length before a search request emits. Shorter queries close the panel, unless `completeOnFocus` is set. */
     readonly minLength = input(1, { transform: numberAttribute });
 
     /** Delay between the latest input and a search request. */
     readonly debounceMs = input(300, { transform: numberAttribute });
 
-    /** Requests suggestions when the empty input receives focus. */
+    /**
+     * Requests suggestions whenever the input receives focus, with the current query, and without delay for queries shorter than
+     * `minLength`, so suggestions are offered before the user types.
+     */
     readonly completeOnFocus = input(false, { transform: booleanAttribute });
 
     /**
@@ -94,14 +102,20 @@ export class TumAetUiAutoCompleteComponent implements ControlValueAccessor {
     readonly required = input(false, { transform: booleanAttribute });
     readonly name = input<string>();
     readonly ariaLabel = input<string>();
+    /** Accessible name of the remove button on each chip; defaults to the translated "Remove". */
     readonly removeAriaLabel = input<string>();
-    /** Message shown when a completed search returns no suggestions. */
+    /** Message shown when a completed search returns no suggestions; defaults to the translated "No results found". */
     readonly emptyMessage = input<string>();
     /** Message shown below the suggestions inside the panel, for example that only the first matches are listed. */
     readonly footerMessage = input<string>();
-    /** Requests suggestions for the current text query. */
+    /** Requests suggestions for `query`; answer it by setting `suggestions`. `minLength`, `debounceMs` and `completeOnFocus` decide when it emits. */
     readonly searchRequested = output<TumAetUiAutoCompleteSearchEvent>();
+    /**
+     * Emits the suggestion the user picks as `value`. Typed text emits nothing, and with `multiple` neither does a suggestion that
+     * is already picked.
+     */
     readonly optionSelected = output<TumAetUiAutoCompleteOptionEvent>();
+    /** Emits the value the user removes with `multiple`, through the chip's remove button or Backspace in the empty field. */
     readonly optionRemoved = output<TumAetUiAutoCompleteOptionEvent>();
 
     private readonly fallbackInputId = `tumaet-ui-autocomplete-${nextAutoCompleteId++}`;

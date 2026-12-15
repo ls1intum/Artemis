@@ -7,8 +7,8 @@ import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateDocumentationDire
 
 /**
  * Presents a consistent empty state for views without content, including empty search results, while leaving
- * actions and documentation links to the host application. Both content slots are optional. Project each action
- * with `[tumAetUiEmptyStateActions]` and a documentation link with `[tumAetUiEmptyStateDocumentation]`.
+ * actions and documentation links to the host application. Both content slots are optional: put each action into an
+ * `<ng-template tumAetUiEmptyStateActions>` and a documentation link into an `<ng-template tumAetUiEmptyStateDocumentation>`.
  */
 @Component({
     selector: 'tumaet-ui-empty-state',
@@ -31,7 +31,10 @@ export class TumAetUiEmptyStateComponent {
     /** Visual treatment of the decorative icon container. */
     readonly variant = input<TumAetUiEmptyStateVariant>('outlined');
 
-    /** Optional heading that describes what content is missing. */
+    /**
+     * Optional heading that describes what content is missing, rendered as an `<h2>`. Bind it as `[title]`: a static
+     * `title` attribute would also stay on the host element and show as a browser tooltip.
+     */
     readonly title = input<string>();
 
     /** Optional explanation shown below the heading. */

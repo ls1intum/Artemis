@@ -19,8 +19,11 @@ interface SliceView {
 }
 
 /**
- * A doughnut chart rendered as inline SVG, drawn from the first series. An `arcWidth` of 1 fills the
- * ring completely and produces a pie chart.
+ * Doughnut chart rendered as inline SVG, for the shares of a whole. It draws only the first series, one slice per label; a
+ * `config.arcWidth` of 1 fills the ring and produces a pie chart.
+ *
+ * The chart fills its parent, so give the parent or the chart a height; the ring fits the shorter side. Its legend names the
+ * slices, and a visually hidden table lists every value for assistive technology.
  */
 @Component({
     selector: 'tumaet-ui-doughnut-chart',
@@ -34,9 +37,13 @@ export class TumAetUiDoughnutChartComponent {
     private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly canvas = viewChild.required<ElementRef<SVGSVGElement>>('canvas');
 
+    /** Slice labels, index-aligned with the `data` of the first series. */
     readonly labels = input.required<readonly string[]>();
+    /** Only the first series is drawn: its `data` sizes the slices and its `colors` colors them. Missing and negative values draw no slice. */
     readonly series = input.required<readonly TumAetUiChartSeries[]>();
+    /** Ring width, padding, legend and tooltip, all optional. By default the ring is a quarter of the radius wide and the legend is hidden. */
     readonly config = input<TumAetUiDoughnutChartConfig>({});
+    /** Accessible name of the chart and caption of its hidden data table. Without it or `ariaLabelledBy`, the SVG is hidden from assistive technology. */
     readonly ariaLabel = input<string>();
 
     /** Names the chart from a visible heading instead of a literal label. */
@@ -45,6 +52,10 @@ export class TumAetUiDoughnutChartComponent {
     /** Marks slices as clickable, which shows a pointer cursor. `dataSelect` is emitted regardless. */
     readonly interactive = input(false, { transform: booleanAttribute });
 
+    /**
+     * Emits the clicked slice: `index` points into `labels`, `seriesIndex` is always 0, and the payload adds the labels, the value and
+     * the `meta` entry. Slices cannot be focused, so a keyboard cannot select them.
+     */
     readonly dataSelect = output<TumAetUiChartSelectEvent>();
 
     private readonly size = observeChartSize(this.canvas);
