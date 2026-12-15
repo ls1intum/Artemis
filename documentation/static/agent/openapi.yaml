@@ -2242,6 +2242,10 @@ components:
         allowOfflineIde: {type: boolean}
         quizStarted: {type: boolean}
         quizEnded: {type: boolean}
+        studentParticipations:
+          type: array
+          items: {$ref: '#/components/schemas/StudentParticipationDTO'}
+          maxItems: 10000
     LectureReferenceDTO:
       type: object
       properties:

@@ -37,6 +37,7 @@ import { CourseManagementService } from 'app/course/manage/services/course-manag
 import { ParticipationWebsocketService } from 'app/course/shared/services/participation-websocket.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 
 @Component({
@@ -200,6 +201,20 @@ describe('CourseExerciseRowComponent', () => {
         expect(fixture.debugElement.query(By.css('jhi-submission-result-status'))).toBeNull();
         expect(fixture.debugElement.query(By.css('jhi-exercise-details-student-actions'))).toBeNull();
         expect(fixture.debugElement.query(By.css('[jhiTranslate="artemisApp.courseOverview.exerciseList.noDueDate"]'))).not.toBeNull();
+    });
+
+    it.each([
+        [false, true],
+        [true, false],
+    ])('should tag a quiz the student took part in as live only while it runs (ended: %s)', async (quizEnded, expectedLive) => {
+        const participation = { id: 3, initializationState: InitializationState.FINISHED } as StudentParticipation;
+        getAllParticipationsStub.mockReturnValue([]);
+        fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.QUIZ, quizEnded, studentParticipations: [participation] } as QuizExercise);
+        TestBed.tick();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect((fixture.componentInstance.enrichedExercise() as QuizExercise).isActiveQuiz).toBe(expectedLive);
     });
 
     it('should refresh the enriched exercise when a participation arrives over the websocket', async () => {

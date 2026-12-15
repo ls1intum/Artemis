@@ -145,6 +145,38 @@ describe('CourseCompetenciesDetails', () => {
         expect(exerciseUnit).not.toBeNull();
     });
 
+    it('should show lecture units first and then exercises, both in a fixed order', () => {
+        const unit = (id: number, releaseDate?: dayjs.Dayjs) => Object.assign(new TextUnit(), { id, releaseDate });
+        const exercise = (id: number, title: string, dueDate?: dayjs.Dayjs) => ({ id, title, dueDate }) as TextExercise;
+        const now = dayjs();
+        const tomorrow = now.add(1, 'day');
+        const competency = {
+            id: 1,
+            lectureUnitLinks: [
+                new CompetencyLectureUnitLink(this, unit(3), 1),
+                new CompetencyLectureUnitLink(this, unit(2, tomorrow), 1),
+                new CompetencyLectureUnitLink(this, unit(1, tomorrow), 1),
+                new CompetencyLectureUnitLink(this, unit(4, now.subtract(1, 'day')), 1),
+            ],
+            exerciseLinks: [
+                new CompetencyExerciseLink(this, exercise(10, 'Without due date B'), 1),
+                new CompetencyExerciseLink(this, exercise(11, 'Due later', now.add(5, 'days')), 1),
+                new CompetencyExerciseLink(this, exercise(12, 'Without due date A'), 1),
+                new CompetencyExerciseLink(this, exercise(13, 'Due soon', tomorrow), 1),
+                new CompetencyExerciseLink(this, exercise(14, 'Missed long ago', now.subtract(10, 'days')), 1),
+                new CompetencyExerciseLink(this, exercise(15, 'Missed yesterday', now.subtract(1, 'day')), 1),
+            ],
+        } as Competency;
+        vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: competency })));
+
+        fixture.detectChanges();
+
+        const shownIds = component.competency()!.lectureUnitLinks!.map((link) => link.lectureUnit?.id);
+        // lecture units by release date (without one last), then by id;
+        // exercises: upcoming soonest first, then missed most recent first, then without a due date by title
+        expect(shownIds).toEqual([4, 1, 2, 3, 13, 11, 15, 14, 12, 10]);
+    });
+
     it('should pass the real link weights to the units as relevance', () => {
         const competency = {
             id: 1,
