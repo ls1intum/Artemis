@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
@@ -56,6 +58,30 @@ class ApollonHealthIndicatorTest extends AbstractSpringIntegrationIndependentTes
     void healthUp_withoutVersion_forAnOlderServerThatAnswersWithPlainText() {
         apollonRequestMockProvider.mockStatus(true);
         final Health health = apollonHealthIndicator.health();
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"status\":\"OK\"}", "{\"status\":\"OK\",\"version\":null}", "{\"status\":\"OK\",\"version\":\"  \"}", "{\"version\":{\"major\":5}}", "[]", "null",
+            "<html><body>OK</body></html>", "{\"status\":" })
+    void healthUp_withoutVersion_forAnAnswerThatCarriesNoUsableVersion(String body) {
+        // A server that predates the version, a proxy that answers with a page and a truncated body must neither fail the check nor make up a version
+        apollonRequestMockProvider.mockStatusWithBody(body);
+
+        final Health health = apollonHealthIndicator.health();
+
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION).doesNotContainKey("error");
+        assertThat(health.getDetails()).containsEntry(HealthDetails.PRODUCT, "Apollon converter");
+    }
+
+    @Test
+    void healthUp_withoutVersion_forAnEmptyAnswer() {
+        apollonRequestMockProvider.mockStatusWithBody("");
+
+        final Health health = apollonHealthIndicator.health();
+
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION);
     }

@@ -6,7 +6,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,6 +83,30 @@ class WeaviateHealthIndicatorTest {
         Health health = healthIndicator.health();
 
         // The instance answered the readiness check, so a missing version must not degrade it
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION).doesNotContainKey("error");
+    }
+
+    @Test
+    void healthUp_withoutVersion_whenTheMetadataIsTooSlow() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        when(client.isReady()).thenReturn(true);
+        when(client.meta()).thenAnswer(_ -> {
+            release.await(30, TimeUnit.SECONDS);
+            return new InstanceMetadata("node1", "1.33.4", Map.of(), null);
+        });
+        var indicator = new WeaviateHealthIndicator(client, new WeaviateConfigurationProperties(true, "localhost", 8001, 50051, "http", "Artemis_", "none", null, null, null),
+                Duration.ofMillis(100));
+
+        Health health;
+        try {
+            health = indicator.health();
+        }
+        finally {
+            release.countDown();
+        }
+
+        // A ready instance stays UP, only the version is missing
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION).doesNotContainKey("error");
     }
