@@ -5,9 +5,8 @@ import { TumAetUiTabsService, tabKey } from './tumaet-ui-tabs.service';
 /**
  * Content panel shown when its value matches the containing tabs value.
  *
- * The panel element inside is an Angular Aria tab panel: it owns the `tabpanel` role and `aria-labelledby`, and renders
- * the projected content only while its tab is selected. A panel whose value matches no tab stays hidden unless its value
- * is the active one, as before; aria on its own would show it, because it only hides a panel whose tab is unselected.
+ * The panel element inside is an Angular Aria tab panel: it owns the `tabpanel` role and `aria-labelledby`. An inactive
+ * panel is hidden and inert, and renders no content unless `preserveContent` keeps it.
  */
 @Component({
     selector: 'tumaet-ui-tab-panel',
@@ -42,14 +41,21 @@ export class TumAetUiTabPanelComponent implements OnInit, OnDestroy {
     private readonly tabsService = inject(TumAetUiTabsService);
     private removeFromTabs?: () => void;
 
-    /** Value that associates this panel with a tab. */
+    /** Pairs this panel with the `tumaet-ui-tab` of the same value. */
     readonly value = input.required<number | string>();
-    /** Keep inactive content in the DOM. */
+    /**
+     * Keeps the content in the DOM, hidden, after its tab is deselected, so state such as form input survives switching
+     * tabs. Content is still rendered only once the panel is first shown.
+     */
     readonly preserveContent = input(false, { transform: booleanAttribute });
-    /** Fill a bounded parent's height, including the internal ARIA panel. The consumer retains scrolling policy. */
+    /**
+     * Stretches the panel to the height of a bounded `tumaet-ui-tab-panels`, for content with its own scroll area, such as
+     * an editor or a chat. The panel adds no scrolling of its own.
+     */
     readonly fill = input(false, { transform: booleanAttribute });
 
     protected readonly key = computed(() => tabKey(this.value()));
+    // Aria only hides a panel whose tab is unselected, so it would show a panel whose value matches no tab.
     protected readonly active = computed(() => this.tabsService.active() === this.value());
 
     ngOnInit(): void {

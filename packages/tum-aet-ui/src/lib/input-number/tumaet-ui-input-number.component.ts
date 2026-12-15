@@ -14,7 +14,10 @@ interface LocaleNumberSyntax {
     minusSigns: readonly string[];
 }
 
-/** Numeric input with locale grouping, optional affixes, optional decimals and step controls. */
+/**
+ * Numeric input with locale grouping, optional affixes, optional decimals and step controls. It is a form control without a value input:
+ * bind it with `ngModel` or a reactive form. The value is a `number`, or `undefined` while the field is empty.
+ */
 @Component({
     selector: 'tumaet-ui-input-number',
     templateUrl: './tumaet-ui-input-number.component.html',
@@ -42,7 +45,10 @@ export class TumAetUiInputNumberComponent implements ControlValueAccessor {
      * By default the step is added to the value as it is, so `1.3` steps up to `1.8`.
      */
     readonly snapToStep = input(false, { transform: booleanAttribute });
-    /** Shows increment and decrement controls. */
+    /**
+     * Shows increment and decrement controls. Stacked at the end of the field, they serve the pointer only: they take no focus and are hidden
+     * from assistive technology, which steps with Arrow Up and Down. `horizontalButtons` makes them focusable buttons.
+     */
     readonly showButtons = input(false, { transform: booleanAttribute });
     /** Places the controls on both sides of the field, minus before and plus after, instead of stacked at its end. */
     readonly horizontalButtons = input(false, { transform: booleanAttribute });
@@ -69,7 +75,10 @@ export class TumAetUiInputNumberComponent implements ControlValueAccessor {
     readonly maxFractionDigits = input(0, { transform: numberAttribute });
     /** Locale used for formatting; omit it to use the browser locale. */
     readonly locale = input<string>();
-    /** Additional symbols accepted as decimal separators while typing. */
+    /**
+     * Additional symbols accepted as decimal separators while typing, e.g. `['.', ',']`; they take effect only with a positive
+     * `maxFractionDigits`. Turn off `useGrouping` when a symbol is also the locale's group separator, or a grouped number is read as a fraction.
+     */
     readonly acceptedDecimalSeparators = input<readonly string[]>([]);
     /**
      * `id` of the inner `<input>`, so an external `<label for>` associates. Defaults to the id of an enclosing

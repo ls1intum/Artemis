@@ -1,7 +1,11 @@
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faCircleQuestion } from '@fortawesome/free-solid-svg-icons';
+import { argsToTemplate, moduleMetadata } from '@storybook/angular-vite';
 import type { Meta, StoryObj } from '@storybook/angular-vite';
 import dayjs from 'dayjs/esm';
 import { expect, screen, waitForElementToBeRemoved, within } from 'storybook/test';
 import { formStoryDecorator } from '../../../.storybook/story-decorators';
+import { TumAetUiTooltipDirective } from '../tooltip/tumaet-ui-tooltip.directive';
 import { TumAetUiDatePickerComponent } from './tumaet-ui-date-picker.component';
 
 const meta = {
@@ -16,6 +20,12 @@ const meta = {
         value: {
             control: false,
         },
+        startAt: { control: false },
+        min: { control: false },
+        max: { control: false },
+        valueChange: { control: false },
+        inputValidityChange: { control: false },
+        touch: { control: false },
     },
     decorators: [formStoryDecorator],
 } satisfies Meta<TumAetUiDatePickerComponent>;
@@ -60,12 +70,29 @@ export const CalendarInteraction: Story = {
     },
 };
 
+/** An element marked `tumAetUiDatePickerLabelAddon`, here a help icon that explains the range, follows the label on its line. */
 export const LimitedRange: Story = {
     args: {
         value: dayjs('2026-06-15T08:30:00'),
         min: dayjs('2026-06-10'),
         max: dayjs('2026-06-20'),
     },
+    decorators: [moduleMetadata({ imports: [FaIconComponent, TumAetUiTooltipDirective] })],
+    render: (args) => ({
+        props: { ...args, faCircleQuestion },
+        template: `
+            <tumaet-ui-date-picker ${argsToTemplate(args)}>
+                <fa-icon
+                    tumAetUiDatePickerLabelAddon
+                    [icon]="faCircleQuestion"
+                    tabindex="0"
+                    role="img"
+                    aria-label="Help"
+                    tumAetUiTooltip="Choose a day from 10 to 20 June."
+                />
+            </tumaet-ui-date-picker>
+        `,
+    }),
     play: async ({ canvas, userEvent }) => {
         await userEvent.click(canvas.getByRole('button', { name: 'Open calendar' }));
 

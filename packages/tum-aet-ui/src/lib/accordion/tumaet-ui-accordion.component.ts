@@ -29,13 +29,7 @@ import { AccordionGroup } from '@angular/aria/accordion';
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TumAetUiAccordionComponent {
-    /**
-     * Whether several panels may be open at once. By default opening a panel closes the others.
-     *
-     * The aria group allows several open panels and reads that setting once while it is constructed, so it cannot be
-     * given another default. The accordion therefore leaves aria in its permissive mode and closes the other panels
-     * itself.
-     */
+    /** Whether several panels may be open at once. By default opening a panel closes the others. */
     readonly multiExpandable = input(false, { transform: booleanAttribute });
 
     private readonly panels = new Set<TumAetUiAccordionPanel>();
@@ -60,7 +54,13 @@ export class TumAetUiAccordionComponent {
         return () => this.panels.delete(panel);
     }
 
-    /** @internal Closes every other panel once `opened` was expanded, unless several may be open. */
+    /**
+     * @internal Closes every other panel once `opened` was expanded, unless several may be open.
+     *
+     * The aria group allows several open panels and reads that setting once while it is constructed, so it cannot be
+     * given another default. The accordion therefore leaves aria in its permissive mode and closes the other panels
+     * itself.
+     */
     panelOpened(opened: TumAetUiAccordionPanel): void {
         if (this.multiExpandable()) {
             return;

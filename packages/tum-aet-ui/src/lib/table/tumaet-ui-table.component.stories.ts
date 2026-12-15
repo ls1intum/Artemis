@@ -42,6 +42,9 @@ const meta = {
         rowActions: {
             control: false,
         },
+        rowHighlighted: {
+            control: false,
+        },
         trackBy: {
             control: false,
         },
@@ -54,6 +57,10 @@ type Story = StoryObj<TumAetUiTableComponent<Participant>>;
 
 export const Default: Story = {};
 
+/**
+ * Row actions get a trailing column with a visually hidden "Actions" header. Controls for the whole table go into the toolbar, next to
+ * the search field, with `[tumAetUiTableToolbar]`.
+ */
 export const RowActions: Story = {
     decorators: [
         moduleMetadata({
@@ -63,7 +70,8 @@ export const RowActions: Story = {
     render: (args) => ({
         props: args,
         template: `
-            <tumaet-ui-table ${argsToTemplate(args, { exclude: ['rowActions', 'trackBy'] })} [rowActions]="actions">
+            <tumaet-ui-table ${argsToTemplate(args, { exclude: ['rowActions', 'rowHighlighted', 'trackBy'] })} [rowActions]="actions">
+                <button tumAetUiButton tumAetUiTableToolbar size="small" severity="secondary" variant="outlined" type="button">Export</button>
                 <ng-template #actions let-participant>
                     <button tumAetUiButton size="small" type="button" [attr.aria-label]="'Inspect ' + participant.name">Inspect</button>
                 </ng-template>
