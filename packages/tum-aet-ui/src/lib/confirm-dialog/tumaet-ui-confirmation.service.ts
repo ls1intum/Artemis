@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, TemplateRef, signal } from '@angular/core';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { TumAetUiButtonSeverity } from '../button/tumaet-ui-button.variants';
 
@@ -6,8 +6,10 @@ import { TumAetUiButtonSeverity } from '../button/tumaet-ui-button.variants';
 export interface TumAetUiConfirmationRequest {
     /** Dialog title. */
     header: string;
-    /** Body text shown next to the optional icon. */
+    /** Body text shown next to the optional icon; it is also the dialog's accessible description. */
     message: string;
+    /** Optional structured content, such as lists or code, shown below the message. */
+    details?: TemplateRef<unknown>;
     /** Invoked when the user confirms. */
     accept: () => void;
     /** Invoked when the user cancels or dismisses the dialog. */

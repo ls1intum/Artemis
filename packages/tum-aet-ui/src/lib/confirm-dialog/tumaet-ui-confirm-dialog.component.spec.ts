@@ -1,17 +1,21 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
-import { Component, signal } from '@angular/core';
+import { Component, TemplateRef, signal, viewChild } from '@angular/core';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
 import { TumAetUiConfirmDialogComponent } from './tumaet-ui-confirm-dialog.component';
 import { TumAetUiConfirmationService } from './tumaet-ui-confirmation.service';
 
 @Component({
-    template: `<tumaet-ui-confirm-dialog [key]="key()" />`,
+    template: `
+        <tumaet-ui-confirm-dialog [key]="key()" />
+        <ng-template #details><code>detail-content</code></ng-template>
+    `,
     imports: [TumAetUiConfirmDialogComponent],
     providers: [TumAetUiConfirmationService],
 })
 class HostComponent {
     readonly key = signal<string | undefined>(undefined);
+    readonly details = viewChild.required('details', { read: TemplateRef });
 }
 
 describe('TumAetUiConfirmDialogComponent', () => {
@@ -59,6 +63,27 @@ describe('TumAetUiConfirmDialogComponent', () => {
         const message = document.querySelector('.tumaet-ui-confirm-dialog-message')!;
         expect(message.textContent).toBe('First line\nSecond line');
         expect(message.classList).toContain('tumaet:whitespace-pre-line');
+    });
+
+    it('renders the details template below the message, outside the accessible description', () => {
+        service.confirm({
+            header: 'h',
+            message: 'Lead line',
+            details: fixture.componentInstance.details(),
+            acceptLabel: 'Yes',
+            rejectLabel: 'No',
+            accept: () => {},
+        });
+        fixture.detectChanges();
+        const details = document.querySelector('.tumaet-ui-confirm-dialog-details');
+        expect(details?.querySelector('code')?.textContent).toBe('detail-content');
+        expect(document.querySelector('.tumaet-ui-confirm-dialog-message')?.textContent).toBe('Lead line');
+    });
+
+    it('renders no details container without a details template', () => {
+        service.confirm({ header: 'h', message: 'm', acceptLabel: 'Yes', rejectLabel: 'No', accept: () => {} });
+        fixture.detectChanges();
+        expect(document.querySelector('.tumaet-ui-confirm-dialog-details')).toBeNull();
     });
 
     it('runs accept and closes when the confirm button is clicked', () => {
