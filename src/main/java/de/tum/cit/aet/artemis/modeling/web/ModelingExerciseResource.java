@@ -220,7 +220,7 @@ public class ModelingExerciseResource {
     @ManualConfig
     @AllowedScopes(AgentScope.EXERCISES_DRAFT)
     @Operation(summary = "Create a modeling exercise", description = """
-            Creates a modeling exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with a \
+            Creates a modeling exercise in a course (set courseId; exercise groups of exams are not available to tokens). A request with an \
             agent token must set releaseDate to a time in the future. The exercise becomes visible automatically at releaseDate, \
             so the instructor must review it before that date and can move the date in the Artemis web interface. \
             title, diagramType, maxPoints, includedInOverallScore and courseId are required, and the \
