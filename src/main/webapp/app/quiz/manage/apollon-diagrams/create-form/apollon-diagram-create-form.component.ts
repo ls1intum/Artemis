@@ -6,8 +6,7 @@ import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { FormsModule } from '@angular/forms';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { UMLDiagramType } from '@tumaet/apollon';
-import type { DiagramType } from 'app/openapi/model/diagram-type';
+import { DiagramType } from 'app/openapi/model/diagram-type';
 import { TranslateService } from '@ngx-translate/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -17,17 +16,17 @@ import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 
 /** The diagram types Artemis offers for Apollon drag-and-drop quiz questions. */
 const DIAGRAM_TYPES: readonly DiagramType[] = [
-    UMLDiagramType.ClassDiagram,
-    UMLDiagramType.ActivityDiagram,
-    UMLDiagramType.ObjectDiagram,
-    UMLDiagramType.UseCaseDiagram,
-    UMLDiagramType.CommunicationDiagram,
-    UMLDiagramType.ComponentDiagram,
-    UMLDiagramType.DeploymentDiagram,
-    UMLDiagramType.PetriNet,
-    UMLDiagramType.SyntaxTree,
-    UMLDiagramType.Flowchart,
-    UMLDiagramType.BPMN,
+    DiagramType.ClassDiagram,
+    DiagramType.ActivityDiagram,
+    DiagramType.ObjectDiagram,
+    DiagramType.UseCaseDiagram,
+    DiagramType.CommunicationDiagram,
+    DiagramType.ComponentDiagram,
+    DiagramType.DeploymentDiagram,
+    DiagramType.PetriNet,
+    DiagramType.SyntaxTree,
+    DiagramType.Flowchart,
+    DiagramType.Bpmn,
 ];
 
 @Component({

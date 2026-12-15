@@ -13,7 +13,6 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
-import { UMLDiagramType } from '@tumaet/apollon';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -23,6 +22,7 @@ import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { ApollonDiagramApi } from 'app/openapi/api/apollon-diagram-api';
+import { DiagramType } from 'app/openapi/model/diagram-type';
 
 @Component({
     selector: 'jhi-apollon-diagram-list',
@@ -139,7 +139,7 @@ export class ApollonDiagramListComponent {
             autoFocus: 'first-tabbable',
             ariaLabel: this.translateService.instant('artemisApp.apollonDiagram.home.createLabel'),
             // class diagram is the default value and can be changed by the user in the creation dialog
-            data: { apollonDiagram: new ApollonDiagram(UMLDiagramType.ClassDiagram, courseId) },
+            data: { apollonDiagram: new ApollonDiagram(DiagramType.ClassDiagram, courseId) },
         });
         ref?.onClose.subscribe((diagram: ApollonDiagram | undefined) => {
             if (diagram) {

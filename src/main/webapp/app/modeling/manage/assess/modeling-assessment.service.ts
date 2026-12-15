@@ -12,9 +12,7 @@ import { ModelingAssessmentApi } from 'app/openapi/api/modeling-assessment-api';
 import type { ComplaintResponseRequest } from 'app/openapi/model/complaint-response-request';
 import type { Feedback as FeedbackRequest } from 'app/openapi/model/feedback';
 import type { Result as ResultResponse } from 'app/openapi/model/result';
-import type { Visibility } from 'app/openapi/model/visibility';
-
-const VISIBILITIES: readonly Visibility[] = ['ALWAYS', 'AFTER_DUE_DATE', 'NEVER'];
+import { VisibilityValues } from 'app/openapi/model/visibility';
 
 /** The longest feedback `text` the server stores; a longer description has to go into `detailText`. */
 export const MAX_FEEDBACK_TEXT_LENGTH = 500;
@@ -162,7 +160,7 @@ function toResult(response: ResultResponse): Result {
  */
 function toModelingFeedbackRequest(feedback: Feedback): FeedbackRequest {
     const request = toFeedbackRequest(feedback);
-    request.visibility = 'visibility' in feedback ? VISIBILITIES.find((visibility) => visibility === feedback.visibility) : undefined;
+    request.visibility = 'visibility' in feedback ? VisibilityValues.find((visibility) => visibility === feedback.visibility) : undefined;
     return request;
 }
 
