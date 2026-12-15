@@ -129,6 +129,12 @@ public final class PolicyAssignments {
                 else if (!testClassNames.contains(name)) {
                     classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, List.of(), false, false, List.of(), List.of(), List.of()));
                 }
+                else {
+                    // A test class whose annotations the Security Framework cannot assign, e.g. one without a @Policy yet, is listed with its tests all the same,
+                    // as a class that cannot be assigned.
+                    List<String> testCases = AresTestCases.testCases(javaSources.get(summary.path()), type.simpleName());
+                    classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, testCases, false, false, List.of(), List.of(), List.of()));
+                }
             }
         }
         return new SandboxTestStructureDTO(List.copyOf(classes.values()));
@@ -229,7 +235,9 @@ public final class PolicyAssignments {
      * @return the analysis of each source
      */
     private static List<AresTestSources.Summary> summaries(Map<String, String> javaSources) {
-        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue())).toList();
+        // The same analysis as the evaluation of the configuration, so that a Policy type of the own package declared in another file is no Ares annotation here
+        // either.
+        return TestRepositoryFiles.summaries(javaSources);
     }
 
     /**

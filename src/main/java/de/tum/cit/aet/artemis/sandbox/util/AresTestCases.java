@@ -271,7 +271,7 @@ final class AresTestCases {
         if (!typeBefore || close < 0) {
             return false;
         }
-        int after = skipDimensions(masked, close + 1);
+        int after = skipDimensions(masked, index, close + 1);
         boolean declares = after < masked.length() && (masked.charAt(after) == '{' || masked.charAt(after) == ';' || masked.startsWith(THROWS_KEYWORD, after));
         return declares && hasReturnType(masked, method.start(1));
     }
@@ -287,15 +287,59 @@ final class AresTestCases {
     }
 
     /**
-     * @return the offset after the array dimensions that may follow the parameters of a method, e.g. in {@code DynamicTest checks()[]}, and the whitespace
-     *         around them
+     * @return the offset after the array dimensions that may follow the parameters of a method, e.g. in {@code DynamicTest checks()[]}, with the type
+     *         annotations of the dimensions, e.g. in {@code DynamicTest checks() @Checked []}, and the whitespace around them
      */
-    private static int skipDimensions(String masked, int offset) {
+    private static int skipDimensions(String masked, JavaSourceIndex index, int offset) {
         int position = offset;
-        while (position < masked.length() && (Character.isWhitespace(masked.charAt(position)) || masked.charAt(position) == '[' || masked.charAt(position) == ']')) {
-            position++;
+        while (position < masked.length()) {
+            char character = masked.charAt(position);
+            if (Character.isWhitespace(character) || character == '[' || character == ']') {
+                position++;
+            }
+            else if (character == '@') {
+                int afterAnnotation = skipAnnotation(masked, index, position);
+                // Only a dimension follows a type annotation there; anything else is no method declaration this reads.
+                int next = skipWhitespace(masked, afterAnnotation);
+                if (afterAnnotation == position || next >= masked.length() || (masked.charAt(next) != '[' && masked.charAt(next) != '@')) {
+                    return position;
+                }
+                position = afterAnnotation;
+            }
+            else {
+                break;
+            }
         }
         return position;
+    }
+
+    /**
+     * @param at the offset of the {@code @} of an annotation
+     * @return the offset after its name, which may be qualified, and its arguments; the offset itself if no name follows or its arguments are not closed
+     */
+    private static int skipAnnotation(String masked, JavaSourceIndex index, int at) {
+        int position = at + 1;
+        while (true) {
+            int nameStart = skipWhitespace(masked, position);
+            int nameEnd = nameStart;
+            while (nameEnd < masked.length() && Character.isJavaIdentifierPart(masked.charAt(nameEnd))) {
+                nameEnd++;
+            }
+            if (nameEnd == nameStart) {
+                return at;
+            }
+            position = nameEnd;
+            int next = skipWhitespace(masked, position);
+            if (next < masked.length() && masked.charAt(next) == '.') {
+                position = next + 1;
+                continue;
+            }
+            if (next < masked.length() && masked.charAt(next) == '(') {
+                int close = index.closingBracket(next);
+                return close < 0 ? at : close + 1;
+            }
+            return position;
+        }
     }
 
     /**
