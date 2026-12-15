@@ -438,6 +438,15 @@ class AresPolicyAnnotationsTest {
     }
 
     @Test
+    void keepsTheNameApartFromATokenThatFollowsTheRemovedArgumentsDirectly() {
+        String source = "@de.tum.cit.ase.ares.api.Policy(activated = false)class Example {}";
+
+        assertThat(AresPolicyAnnotations.setActive(source, true)).isEqualTo("@de.tum.cit.ase.ares.api.Policy class Example {}");
+        assertThat(AresPolicyAnnotations.setActive("@de.tum.cit.ase.ares.api.Policy(activated = false) class Example {}", true))
+                .isEqualTo("@de.tum.cit.ase.ares.api.Policy class Example {}");
+    }
+
+    @Test
     void findsAnAnnotationWithoutArgumentsAtTheEndOfTheFile() {
         String original = "package de.example;\n\nclass SortingTest {\n}\n@de.tum.cit.ase.ares.api.Policy  ";
 

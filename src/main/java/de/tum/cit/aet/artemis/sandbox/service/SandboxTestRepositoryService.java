@@ -218,8 +218,9 @@ public class SandboxTestRepositoryService {
         catch (GitAPIException e) {
             try (Repository serverRepository = bareGitRepositoryService.getBareRepository(configurationService.testRepositoryUri(exercise), branch, false)) {
                 ObjectId head = serverRepository.resolve(Constants.R_HEADS + branch);
-                if (head != null && head.name().equals(commitHash)) {
-                    // The push reached the server and failed only afterwards, e.g. while reading its answer, so the change is saved.
+                if (head != null && contains(serverRepository, head, commitHash)) {
+                    // The push reached the server and failed only afterwards, e.g. while reading its answer, so the change is saved, also if someone pushed
+                    // on top of it before the answer was checked.
                     log.warn("The push of {} to the tests repository of exercise {} failed after the server took it", commitHash, exercise.getId(), e);
                     return;
                 }
@@ -230,6 +231,20 @@ public class SandboxTestRepositoryService {
                 }
             }
             throw e;
+        }
+    }
+
+    /** Whether the history of a head of the server repository contains a commit, which only exists there if a push brought it. */
+    private static boolean contains(Repository serverRepository, ObjectId head, String commitHash) throws IOException {
+        ObjectId commit = ObjectId.fromString(commitHash);
+        if (head.equals(commit)) {
+            return true;
+        }
+        if (!serverRepository.getObjectDatabase().has(commit)) {
+            return false;
+        }
+        try (RevWalk revWalk = new RevWalk(serverRepository)) {
+            return revWalk.isMergedInto(revWalk.parseCommit(commit), revWalk.parseCommit(head));
         }
     }
 

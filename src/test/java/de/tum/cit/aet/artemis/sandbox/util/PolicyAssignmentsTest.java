@@ -175,6 +175,28 @@ class PolicyAssignmentsTest {
     }
 
     @Test
+    void listsATestClassWithoutAPolicyWithItsTestsAsOneThatCannotBeAssigned() {
+        String unconfigured = SORTING_TEST.replace("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n", "");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", unconfigured);
+
+        assertThat(PolicyAssignments.testStructure(sources).testClasses()).containsExactly(
+                new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTest", List.of("sorts", "sortsManyElements"), false, false, List.of(), List.of(), List.of()));
+    }
+
+    @Test
+    void aPolicyTypeOfTheOwnPackageInAnotherFileIsNoAresAnnotationOfATestMethod() {
+        // The method annotation binds to de.example.Policy, not to the Ares one of the wildcard import (JLS 6.4.1), so the class policy applies to sorts().
+        String sortingTest = SORTING_TEST.replace("import org.junit.jupiter.api.Test;", "import org.junit.jupiter.api.Test;\n\nimport de.tum.cit.ase.ares.api.*;")
+                .replace("    @Test\n    public void sorts()", "    @Policy(activated = false)\n    @Test\n    public void sorts()");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest, "test/de/example/Policy.java",
+                "package de.example;\n\n@interface Policy {\n    boolean activated();\n}\n");
+
+        assertThat(PolicyAssignments.assignedTestsByPolicy(sources)).isEqualTo(Map.of("SecurityPolicy.yaml", List.of("de.example.SortingTest")));
+        assertThat(PolicyAssignments.testStructure(sources).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals("de.example.SortingTest")).singleElement()
+                .satisfies(testClass -> assertThat(testClass.fixedCases()).isEmpty());
+    }
+
+    @Test
     void aNameThatSeveralInheritedTestsShareIsOverriddenOnlyIfEachOfThemIs() {
         String parameterized = "    @org.junit.jupiter.params.ParameterizedTest\n    public void sorts(int size) {\n    }\n\n    @Test\n    public void sortsManyElements()";
         String overloads = SORTING_TEST.replace("    @Test\n    public void sortsManyElements()", parameterized);
