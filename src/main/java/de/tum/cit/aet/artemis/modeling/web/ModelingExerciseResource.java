@@ -289,7 +289,7 @@ public class ModelingExerciseResource {
      * @return The desired page, sorted and matching the given query
      */
     // The generic sort column of the search object is not documented by springdoc on its own.
-    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, schema = @Schema(type = "string"))
+    @Parameter(name = "sortedColumn", in = ParameterIn.QUERY, required = true, schema = @Schema(type = "string"))
     @GetMapping("modeling-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
