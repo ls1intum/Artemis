@@ -339,8 +339,9 @@ export class SandboxPolicySuggestionDialogComponent {
             });
         });
         effect(() => {
-            // An automatic application starts its suggestion a moment after it was started, so the dialog asks for it until it is there.
-            const waits = this.waitsForTheSuggestionOfALoop() && this.visible() && !this.loading();
+            // An automatic application starts its suggestion a moment after it was started, so the dialog asks for it until it is there. Once reading it
+            // failed several times, the dialog offers Retry instead of asking on.
+            const waits = this.waitsForTheSuggestionOfALoop() && this.visible() && !this.loading() && !this.loadFailed();
             untracked(() => {
                 if (waits && (!this.poll || this.poll.closed)) {
                     this.pollLater();

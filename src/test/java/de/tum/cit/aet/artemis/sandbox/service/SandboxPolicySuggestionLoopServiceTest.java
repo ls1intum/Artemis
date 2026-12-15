@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,6 +41,7 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
+import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
@@ -443,6 +447,30 @@ class SandboxPolicySuggestionLoopServiceTest {
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.BUILDS_TIMED_OUT);
+    }
+
+    @Test
+    void aSaveThatTakesLongerThanTheLifetimeOfTheEntryDoesNotEndTheApplication() {
+        // The map of the applications, whose entries expire after the lifetime unless the application renews them.
+        DistributedMap<String, String> loops = spy(
+                distributedDataProvider.<String, String>getExpiringMap("sandboxPolicySuggestionLoops", SandboxPolicySuggestionLoopService.TIME_TO_LIVE));
+        distributedDataProvider = spy(distributedDataProvider);
+        doReturn(loops).when(distributedDataProvider).getExpiringMap(eq("sandboxPolicySuggestionLoops"), any());
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()), suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        // The save takes longer than the whole lifetime of an entry.
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenAnswer(_ -> {
+            clock.advance(SandboxPolicySuggestionLoopService.TIME_TO_LIVE.plusHours(1));
+            return SAVED;
+        });
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.FINISHED);
+        // Every report after the save renewed the lifetime of the entry, so it lives on from then.
+        ArgumentCaptor<Duration> renewed = ArgumentCaptor.forClass(Duration.class);
+        verify(loops, atLeast(3)).refreshTimeToLive(eq(String.valueOf(EXERCISE_ID)), renewed.capture());
+        assertThat(renewed.getAllValues()).containsOnly(SandboxPolicySuggestionLoopService.TIME_TO_LIVE);
     }
 
     @Test

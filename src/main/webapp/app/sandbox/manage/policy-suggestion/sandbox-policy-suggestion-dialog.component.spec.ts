@@ -1743,6 +1743,23 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(calls);
         });
 
+        it('stops asking for the suggestion of a running application once several requests failed, and offers Retry', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', rounds: [{ round: 1 }] })));
+            openWith({ ...running('ASKING_MODEL'), startedAt: '2026-12-15T10:02:10Z' });
+            suggestionApi.getPolicySuggestion.mockReturnValue(refused(503));
+
+            vi.advanceTimersByTime(3 * POLL_INTERVAL);
+            fixture.detectChanges();
+            expect(comp.view()).toBe('loadFailed');
+            const calls = suggestionApi.getPolicySuggestion.mock.calls.length;
+
+            // The application still runs, but the dialog does not start asking again on its own.
+            vi.advanceTimersByTime(10 * POLL_INTERVAL);
+            fixture.detectChanges();
+            expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(calls);
+            expect(element('sandbox-suggestion-reload')).not.toBeNull();
+        });
+
         it('asks for the suggestion of an application that was just started until it is there', () => {
             open();
             expect(comp.view()).toBe('intro');

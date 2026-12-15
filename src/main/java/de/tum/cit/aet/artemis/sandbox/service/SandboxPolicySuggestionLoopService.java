@@ -108,8 +108,8 @@ public class SandboxPolicySuggestionLoopService {
             .plus(POLL_INTERVAL.plusMinutes(1).multipliedBy(SAVE_ATTEMPTS)).plus(BUILDS_TIMEOUT);
 
     /**
-     * How long an application can be read after its start: a running one never expires within the limits, which allow {@link #MAX_ROUNDS} rounds and one more
-     * suggestion after the last save, and an ended one is still shown for a while.
+     * How long an application can be read after it last reported: each report renews it, and it covers even the longest run within the limits, which allow
+     * {@link #MAX_ROUNDS} rounds and one more suggestion after the last save, so a running one never expires; an ended one is still shown for a while.
      */
     public static final Duration TIME_TO_LIVE = LONGEST_ROUND.multipliedBy(MAX_ROUNDS + 1L).plusHours(1);
 
@@ -298,7 +298,7 @@ public class SandboxPolicySuggestionLoopService {
         if (!loops.remove(key, claim.stored()) || claim.replaced() == null) {
             return;
         }
-        read(claim.replaced()).map(previous -> Duration.between(ZonedDateTime.now(clock), previous.startedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive)
+        read(claim.replaced()).map(previous -> Duration.between(ZonedDateTime.now(clock), previous.updatedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive)
                 .ifPresent(rest -> loops.putIfAbsent(key, claim.replaced(), rest));
     }
 
@@ -564,12 +564,15 @@ public class SandboxPolicySuggestionLoopService {
     private void store(Run run, PolicySuggestionLoopStep step) throws StopRequestedException, SupersededException {
         ZonedDateTime now = ZonedDateTime.now(clock);
         String next = write(run.state(PolicySuggestionLoopState.RUNNING, step, null, null, now));
-        if (!loops().replace(run.key, run.stored, next)) {
+        DistributedMap<String, String> loops = loops();
+        if (!loops.replace(run.key, run.stored, next)) {
             if (ownedWithStopRequested(run)) {
                 throw new StopRequestedException();
             }
             throw new SupersededException();
         }
+        // Each report renews the lifetime of the entry, so a running application never expires, however long one of its steps, e.g. a save, takes.
+        loops.refreshTimeToLive(run.key, TIME_TO_LIVE);
         run.stored = next;
         run.step = step;
         run.reportedAt = now;
@@ -586,10 +589,12 @@ public class SandboxPolicySuggestionLoopService {
         String next = write(run.state(ending.state(), null, ending.outcome(), ending.failure(), ZonedDateTime.now(clock)));
         DistributedMap<String, String> loops = loops();
         if (loops.replace(run.key, run.stored, next)) {
+            loops.refreshTimeToLive(run.key, TIME_TO_LIVE);
             return;
         }
         String stored = loops.get(run.key);
         if (owns(run, stored) && loops.replace(run.key, stored, next)) {
+            loops.refreshTimeToLive(run.key, TIME_TO_LIVE);
             return;
         }
         log.info("The automatic application for programming exercise {} could not store its end, because it no longer has its slot", run.exercise.getId());
