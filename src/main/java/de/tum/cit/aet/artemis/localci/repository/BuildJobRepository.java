@@ -43,9 +43,10 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     /**
      * @param participationId the id of the participation
      * @param commitHash      the commit the build job builds
-     * @return whether a build job of the participation for the commit was ever queued, whatever its status
+     * @param buildStatuses   the statuses to leave out
+     * @return whether a build job of the participation for the commit exists whose status is none of the given ones
      */
-    boolean existsByParticipationIdAndCommitHash(long participationId, String commitHash);
+    boolean existsByParticipationIdAndCommitHashAndBuildStatusNotIn(long participationId, String commitHash, Collection<BuildStatus> buildStatuses);
 
     @EntityGraph(type = LOAD, attributePaths = { "result", "result.submission", "result.submission.participation", "result.submission.participation.exercise" })
     List<BuildJob> findWithDataByIdIn(List<Long> ids);
