@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.TemplateEngine;
@@ -60,10 +61,11 @@ public class OIDCAuthenticationFailureHandler implements AuthenticationFailureHa
     @Override
     public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response, AuthenticationException exception) throws IOException, ServletException {
         String failureCode = exception instanceof OAuth2AuthenticationException oauth2Exception ? oauth2Exception.getError().getErrorCode() : null;
-        if (AUTHORIZATION_REQUEST_NOT_FOUND.equals(failureCode) || INTERNAL_ACCOUNT.equals(failureCode)) {
+        if (AUTHORIZATION_REQUEST_NOT_FOUND.equals(failureCode) || INTERNAL_ACCOUNT.equals(failureCode) || OIDCService.MISSING_USERNAME_CLAIM.equals(failureCode)
+                || request.getParameter(OAuth2ParameterNames.ERROR) != null) {
             // The browser came back without the state cookie of its login attempt, e.g. because the cookie expired, was blocked or the login was opened in another browser,
-            // or the login name belongs to an account with a password of its own. Neither is a defect of the server and the user simply signs in again,
-            // so there is no stack trace to analyse.
+            // the login name belongs to an account with a password of its own, the identity provider released no login for the account, or the identity provider itself
+            // refused the login and says so in the callback. None is a defect of the server, so there is no stack trace to analyse.
             log.warn("OIDC authentication failed: {}", exception.getMessage());
         }
         else {
