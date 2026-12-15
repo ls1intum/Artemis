@@ -213,6 +213,7 @@ public final class TestRepositoryCheckout {
      * @param repositoryRoot root of the checked-out exercise-tests repository
      * @param active         whether the annotations should enforce their policy
      * @return the number of files that changed
+     * @throws SourceTooLargeException if a source would become larger than the readers read
      */
     public static int setPolicyAnnotationsActive(Path repositoryRoot, boolean active) {
         return setPolicyAnnotationsActive(repositoryRoot, (_, _) -> active);
@@ -243,8 +244,14 @@ public final class TestRepositoryCheckout {
         int changedFiles = 0;
         for (Path javaFile : javaFiles(repositoryRoot)) {
             String content = readFile(javaFile);
-            boolean active = activeForFile.test(repositoryRoot.relativize(javaFile).toString().replace('\\', '/'), content);
-            if (writeIfChanged(javaFile, content, AresPolicyAnnotations.setActive(content, active, AresTestSources.packageDeclaresPolicy(content, shadowingTypes)))) {
+            String path = repositoryRoot.relativize(javaFile).toString().replace('\\', '/');
+            boolean active = activeForFile.test(path, content);
+            String rewritten = AresPolicyAnnotations.setActive(content, active, AresTestSources.packageDeclaresPolicy(content, shadowingTypes));
+            // A source the readers skip as too large could no longer be changed back, e.g. the next activation would refuse it.
+            if (rewritten.getBytes(StandardCharsets.UTF_8).length > TestRepositoryFiles.MAX_SOURCE_SIZE) {
+                throw new SourceTooLargeException(path);
+            }
+            if (writeIfChanged(javaFile, content, rewritten)) {
                 changedFiles++;
             }
         }
@@ -277,6 +284,24 @@ public final class TestRepositoryCheckout {
         }
         updated.ifPresent(policy -> writePolicy(root, validatedPath.get(), policy));
         return updated.isPresent();
+    }
+
+    /** A test source that rewriting its annotations would make larger than the readers read, see {@link #setPolicyAnnotationsActive}. */
+    public static final class SourceTooLargeException extends RuntimeException {
+
+        private final String path;
+
+        private SourceTooLargeException(String path) {
+            super("The test source " + path + " would become larger than " + TestRepositoryFiles.MAX_SOURCE_SIZE + " bytes");
+            this.path = path;
+        }
+
+        /**
+         * @return the path of the source, relative to the root of the repository
+         */
+        public String path() {
+            return path;
+        }
     }
 
     /** A policy that would become larger than the readers read, see {@link #addTestClassesToPolicy}. */

@@ -219,6 +219,20 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void refusesToSwitchOffAnAnnotationIfItsSourceWouldExceedTheSizeTheReadersRead() throws IOException {
+        writeBuildFile();
+        String source = TEST_CLASS.formatted("de.example", "SortingTest");
+        // Just below the limit, which ", activated = false" would cross.
+        String padded = source + "// " + "x".repeat((int) TestRepositoryFiles.MAX_SOURCE_SIZE - source.length() - 10) + "\n";
+        assertThat((long) padded.getBytes(StandardCharsets.UTF_8).length).isLessThanOrEqualTo(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        writeSource("test/de/example/SortingTest.java", padded);
+
+        assertThatExceptionOfType(TestRepositoryCheckout.SourceTooLargeException.class).isThrownBy(() -> TestRepositoryCheckout.setPolicyAnnotationsActive(root, false))
+                .satisfies(exception -> assertThat(exception.path()).isEqualTo("test/de/example/SortingTest.java"));
+        assertThat(root.resolve("test/de/example/SortingTest.java")).content().isEqualTo(padded);
+    }
+
+    @Test
     void listsTheSourcesThatAreTooLargeToRewriteIfTheyMentionAPolicy() throws IOException {
         writeBuildFile();
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
