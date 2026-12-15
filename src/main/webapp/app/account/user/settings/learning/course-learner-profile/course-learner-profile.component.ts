@@ -142,6 +142,9 @@ export class CourseLearnerProfileComponent implements OnInit {
         try {
             const profiles = await this.learnerProfileAPIService.getCourseLearnerProfilesForCurrentUser();
             this.courseLearnerProfiles.set(profiles);
+            if (profiles.length > 0) {
+                this.courseChanged(profiles[0].courseId);
+            }
         } catch (error) {
             this.handleError(error);
         }
