@@ -320,7 +320,7 @@ describe('ParticipationSubmissionComponent', () => {
             fixture.detectChanges();
             fixture.detectChanges();
 
-            expect(buildService.getLatestPendingSubmissionByParticipationId).toHaveBeenCalledWith(1, 100, false);
+            expect(buildService.getLatestPendingSubmissionByParticipationId).toHaveBeenCalledWith(1, expect.objectContaining({ id: 100 }), false);
             expect(progress()).toHaveLength(1);
             expect(progress()[0].componentInstance.isQueued()).toBe(true);
             const results = fixture.debugElement.queryAll(By.directive(ResultComponent)).map((element) => element.componentInstance as ResultComponent);
@@ -651,7 +651,7 @@ describe('ParticipationSubmissionComponent', () => {
 
             expect(progress()).toHaveLength(1);
             expect(progress()[0].componentInstance.isQueued()).toBe(true);
-            expect(buildService.getLatestPendingSubmissionByParticipationId).toHaveBeenCalledWith(1, 100, false);
+            expect(buildService.getLatestPendingSubmissionByParticipationId).toHaveBeenCalledWith(1, expect.objectContaining({ id: 100 }), false);
         });
 
         it('keeps build progress visible if refreshing the participation fails', () => {

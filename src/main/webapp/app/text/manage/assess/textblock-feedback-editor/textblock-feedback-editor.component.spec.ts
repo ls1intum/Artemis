@@ -8,7 +8,8 @@ import { TranslateService, provideTranslateService } from '@ngx-translate/core';
 import { MockProvider } from 'ng-mocks';
 import { GradingInstruction } from 'app/exercise/structured-grading-criterion/grading-instruction.model';
 import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grading-criterion.model';
-import { ChangeDetectorRef } from '@angular/core';
+import { GradingInstructionSelectionService } from 'app/exercise/structured-grading-criterion/grading-instruction-selection.service';
+import { ChangeDetectorRef, signal } from '@angular/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TextAssessmentEventType } from 'app/text/shared/entities/text-assesment-event.model';
 import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-activated-route';
@@ -20,6 +21,7 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { provideHttpClient } from '@angular/common/http';
 import { AssessmentCorrectionRoundBadgeComponent } from 'app/assessment/manage/unreferenced-feedback-detail/assessment-correction-round-badge/assessment-correction-round-badge.component';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { MenuHarness } from '@angular/aria/menu/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
@@ -49,6 +51,11 @@ describe('TextBlockFeedbackEditorComponent', () => {
         fixture.changeDetectorRef.detectChanges();
     }
 
+    function pressEscapeInFeedback(): void {
+        const textarea = compiled.querySelector('textarea.unified-feedback-detail-input') as HTMLTextAreaElement;
+        textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    }
+
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [FaIconComponent, TextBlockFeedbackEditorComponent, AssessmentCorrectionRoundBadgeComponent],
@@ -76,6 +83,21 @@ describe('TextBlockFeedbackEditorComponent', () => {
         fixture.detectChanges();
     });
 
+    it('keeps title editing connected to the text-block feedback', async () => {
+        const changes = vi.fn();
+        component.feedbackChange.subscribe(changes);
+        await fixture.whenStable();
+        const title = compiled.querySelector('.unified-feedback-title-input') as HTMLTextAreaElement;
+
+        title.value = 'Tutor title';
+        title.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+
+        expect(component.feedback().text).toBe('Tutor title');
+        expect(changes).toHaveBeenCalledWith(component.feedback());
+        expect(compiled.querySelector('jhi-points-input')).not.toBeNull();
+    });
+
     it('should create', () => {
         expect(component).toBeTruthy();
 
@@ -86,40 +108,18 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(input).toBeTruthy();
     });
 
-    it('should show delete button for empty feedback only', () => {
-        let button = compiled.querySelector('#dismiss-icon');
-        let confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeTruthy();
-        expect(confirm).toBeFalsy();
-
-        component.feedback().credits = 1;
-        reapplyFeedback();
-        button = compiled.querySelector('#dismiss-icon');
-        confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeFalsy();
-        expect(confirm).toBeTruthy();
-
-        component.feedback().detailText = 'Lorem Ipsum';
-        reapplyFeedback();
-        button = compiled.querySelector('#dismiss-icon');
-        confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeFalsy();
-        expect(confirm).toBeTruthy();
-
-        component.feedback().credits = 0;
-        reapplyFeedback();
-        button = compiled.querySelector('#dismiss-icon');
-        confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeFalsy();
-        expect(confirm).toBeTruthy();
-
-        component.feedback().detailText = '';
-        reapplyFeedback();
-
-        button = compiled.querySelector('#dismiss-icon');
-        confirm = compiled.querySelector('#confirm-icon');
-        expect(button).toBeTruthy();
-        expect(confirm).toBeFalsy();
+    it('offers the two-step delete action for both empty and populated assessment feedback', () => {
+        for (const [credits, detailText] of [
+            [0, ''],
+            [1, ''],
+            [1, 'Tutor comment'],
+            [0, 'Tutor comment'],
+        ] as const) {
+            component.feedback().credits = credits;
+            component.feedback().detailText = detailText;
+            reapplyFeedback();
+            expect(compiled.querySelector('[data-testid="delete-feedback"] button')).not.toBeNull();
+        }
     });
 
     it('should call escKeyup when keyEvent', () => {
@@ -136,14 +136,41 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(component.escKeyup).toHaveBeenCalledOnce();
     });
 
-    it('should show confirmIcon if feedback dismission needs to be confirmed', () => {
-        // Set feedback credits to non-zero which requires confirmation
-        component.feedback().credits = 1;
-        fixture.changeDetectorRef.detectChanges();
+    it('removes a new, empty feedback when Escape is pressed', () => {
+        const close = vi.fn();
+        component.onClose.subscribe(close);
 
-        // Verify confirm icon is displayed when feedback has credits
-        const confirmIcon = compiled.querySelector('#confirm-icon');
-        expect(confirmIcon).toBeTruthy();
+        pressEscapeInFeedback();
+
+        expect(close).toHaveBeenCalledOnce();
+    });
+
+    it('only arms the delete confirmation when Escape is pressed on a feedback with content', () => {
+        component.feedback().detailText = 'Tutor comment';
+        reapplyFeedback();
+        const close = vi.fn();
+        component.onClose.subscribe(close);
+
+        pressEscapeInFeedback();
+        fixture.detectChanges();
+
+        expect(close).not.toHaveBeenCalled();
+        const deleteButton = compiled.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement;
+        expect(deleteButton.querySelector(`[data-icon="${faTimes.iconName}"]`)).not.toBeNull();
+        deleteButton.click();
+        expect(close).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the feedback until the tutor clicks the delete control twice', () => {
+        component.feedback().credits = 1;
+        reapplyFeedback();
+        const close = vi.fn();
+        component.onClose.subscribe(close);
+        (compiled.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement).click();
+        expect(close).not.toHaveBeenCalled();
+        fixture.detectChanges();
+        (compiled.querySelector('[data-testid="delete-feedback"] button') as HTMLButtonElement).click();
+        expect(close).toHaveBeenCalledOnce();
     });
 
     it('should show link icon when feedback is associated with grading instruction', () => {
@@ -185,10 +212,10 @@ describe('TextBlockFeedbackEditorComponent', () => {
         // given
         component.feedback().correctionStatus = FeedbackCorrectionErrorType.MISSING_GRADING_INSTRUCTION;
         //@ts-ignore
-        vi.spyOn(component.structuredGradingCriterionService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation();
+        vi.spyOn(component.structuredGradingCriterionService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(true);
 
         // when
-        const mockEvent = { preventDefault: vi.fn(), dataTransfer: { getData: vi.fn().mockReturnValue('{}') } } as unknown as Event;
+        const mockEvent = { preventDefault: vi.fn(), dataTransfer: { getData: vi.fn().mockReturnValue('{"id":1,"credits":1}') } } as unknown as Event;
         component.connectFeedbackWithInstruction(mockEvent);
 
         // then
@@ -229,10 +256,10 @@ describe('TextBlockFeedbackEditorComponent', () => {
         fixture.componentRef.setInput('feedback', feedback);
         fixture.changeDetectorRef.detectChanges();
         //@ts-ignore
-        vi.spyOn(component.structuredGradingCriterionService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation();
+        vi.spyOn(component.structuredGradingCriterionService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockReturnValue(true);
         //@ts-ignore
         const typeSpy = vi.spyOn(component.textAssessmentAnalytics, 'sendAssessmentEvent');
-        const mockEvent = { preventDefault: vi.fn(), dataTransfer: { getData: vi.fn().mockReturnValue('{}') } } as unknown as Event;
+        const mockEvent = { preventDefault: vi.fn(), dataTransfer: { getData: vi.fn().mockReturnValue('{"id":1,"credits":1}') } } as unknown as Event;
 
         component.connectFeedbackWithInstruction(mockEvent);
 
@@ -301,6 +328,42 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(component.feedback().gradingInstruction).toEqual(instruction);
         expect(component.feedback().credits).toBe(1);
         expect(component.feedback().correctionStatus).toBeUndefined();
+    });
+
+    it('should not link an instruction from the menu once its usage limit is reached', async () => {
+        const exhausted = { id: 2, credits: 1, usageCount: 1, instructionDescription: 'Used up' } as GradingInstruction;
+        const available = { id: 3, credits: 2, instructionDescription: 'Still free' } as GradingInstruction;
+        // The assessment already applies the exhausted instruction once, elsewhere
+        TestBed.inject(GradingInstructionSelectionService).register({
+            appliedInstructionIds: signal<ReadonlySet<number>>(new Set([2])),
+            appliedInstructionCounts: signal<ReadonlyMap<number, number>>(new Map([[2, 1]])),
+            removableInstructionIds: signal<ReadonlySet<number>>(new Set()),
+            applyInstruction: vi.fn(),
+            unapplyOneInstruction: vi.fn(),
+            unapplyInstruction: vi.fn(),
+        });
+        fixture.componentRef.setInput('criteria', [{ id: 1, title: 'Correctness', structuredGradingInstructions: [exhausted, available] } as GradingCriterion]);
+        fixture.detectChanges();
+        const changeSpy = vi.spyOn(component.feedbackChange, 'emit');
+
+        (compiled.querySelector('[data-testid="feedback-instruction-menu"]') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        await TestbedHarnessEnvironment.documentRootLoader(fixture).getHarness(MenuHarness);
+        const [exhaustedItem, availableItem] = Array.from(document.querySelectorAll<HTMLElement>('tumaet-ui-menu [tumAetUiMenuItem]'));
+        expect(exhaustedItem.getAttribute('aria-disabled')).toBe('true');
+        expect(availableItem.getAttribute('aria-disabled')).not.toBe('true');
+
+        exhaustedItem.click();
+        component.updateAssessmentWithDropdown(exhausted);
+
+        expect(component.feedback().gradingInstruction).toBeUndefined();
+        expect(changeSpy).not.toHaveBeenCalled();
+
+        // A feedback that already carries the instruction keeps it selectable, since relinking it adds no application
+        component.feedback().gradingInstruction = exhausted;
+        reapplyFeedback();
+        component.updateAssessmentWithDropdown(exhausted);
+        expect(changeSpy).toHaveBeenCalledOnce();
     });
 
     it('should colour a grading instruction by its credits', () => {
