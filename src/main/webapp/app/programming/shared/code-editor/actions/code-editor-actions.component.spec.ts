@@ -747,6 +747,53 @@ describe('CodeEditorActionsComponent', () => {
         fixture.destroy();
     });
 
+    it.each([false, true])('should retain saved files and newer edits when the commit is rate-limited (edited: %s)', (edited) => {
+        const unsavedFiles = { 'src/Main.java': 'class Main {}' };
+        const saveObservable = new Subject<FileSubmission>();
+        const onSavedFilesSpy = vi.spyOn(comp.onSavedFiles, 'emit');
+        const onErrorSpy = vi.spyOn(comp.onError, 'emit');
+        comp.commitState.set(CommitState.UNCOMMITTED_CHANGES);
+        comp.editorState.set(EditorState.UNSAVED_CHANGES);
+        comp.isBuilding.set(false);
+        fixture.componentRef.setInput('unsavedFiles', unsavedFiles);
+        fixture.detectChanges();
+        updateFilesStub.mockReturnValue(saveObservable);
+
+        fixture.debugElement.query(By.css('#submit_button')).nativeElement.click();
+        expect(updateFilesStub).toHaveBeenCalledWith([{ fileName: 'src/Main.java', fileContent: 'class Main {}' }], true, codeEditorRepositoryFileService.getRestResourceUrl());
+
+        if (edited) {
+            fixture.componentRef.setInput('unsavedFiles', { 'src/Main.java': 'class Main { int value; }' });
+        }
+        saveObservable.error(new FileCommitError({ 'src/Main.java': undefined }, new HttpErrorResponse({ status: 429 })));
+
+        if (edited) {
+            expect(onSavedFilesSpy).not.toHaveBeenCalled();
+        } else {
+            expect(onSavedFilesSpy).toHaveBeenCalledExactlyOnceWith({ 'src/Main.java': undefined });
+        }
+        expect(comp.editorState()).toEqual(edited ? EditorState.UNSAVED_CHANGES : EditorState.CLEAN);
+        expect(onErrorSpy).toHaveBeenCalledExactlyOnceWith('commitLimitReached');
+        expect(comp.commitState()).toEqual(CommitState.UNCOMMITTED_CHANGES);
+        expect(comp.isBuilding()).toBe(false);
+    });
+
+    it('should report a refused commit without unsaved files', () => {
+        const commitObservable = new Subject<void>();
+        const onErrorSpy = vi.spyOn(comp.onError, 'emit');
+        comp.commitState.set(CommitState.UNCOMMITTED_CHANGES);
+        comp.editorState.set(EditorState.CLEAN);
+        fixture.componentRef.setInput('unsavedFiles', {});
+        fixture.detectChanges();
+        commitStub.mockReturnValue(commitObservable);
+
+        fixture.debugElement.query(By.css('#submit_button')).nativeElement.click();
+        commitObservable.error(new HttpErrorResponse({ status: 429 }));
+
+        expect(onErrorSpy).toHaveBeenCalledExactlyOnceWith('commitLimitReached');
+        expect(comp.commitState()).toEqual(CommitState.UNCOMMITTED_CHANGES);
+    });
+
     it.each([true, false])('should autosave unsaved files after 30 seconds if autosave is not disabled', async (disableAutoSave: boolean) => {
         vi.useFakeTimers();
         const unsavedFiles = { fileName: 'lorem ipsum fileContent lorem ipsum' };

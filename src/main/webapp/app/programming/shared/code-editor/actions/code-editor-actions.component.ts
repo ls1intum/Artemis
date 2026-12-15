@@ -41,6 +41,11 @@ type FileUpdate = { fileName: string; fileContent: string };
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
+/**
+ * Whether the server refused a commit because the user committed too often within a short time. The files of such a request are saved nonetheless.
+ */
+const isCommitLimitReached = (error: unknown): boolean => error instanceof HttpErrorResponse && error.status === 429;
+
 @Component({
     selector: 'jhi-code-editor-actions',
     templateUrl: './code-editor-actions.component.html',
@@ -371,6 +376,9 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
                         ([fileName, content]) => !Object.hasOwn(combinedSubmission, fileName) || !!combinedSubmission[fileName] || content !== unsavedFilesValue[fileName],
                     );
                     this.editorState.set(hasUnsavedFiles ? EditorState.UNSAVED_CHANGES : EditorState.CLEAN);
+                    if (error instanceof FileCommitError && isCommitLimitReached(error.cause)) {
+                        return throwError(() => error.cause);
+                    }
                     if (error.message === ConnectionError.message) {
                         this.onError.emit('saveFailed' + error.message);
                     } else {
@@ -464,6 +472,10 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
             .subscribe({
                 error: (error: HttpErrorResponse) => {
                     this.commitState.set(CommitState.UNCOMMITTED_CHANGES);
+                    if (isCommitLimitReached(error)) {
+                        this.onError.emit('commitLimitReached');
+                        return;
+                    }
                     if (error.message === ConnectionError.message) {
                         this.onError.emit('submitFailed' + error.message);
                     } else {

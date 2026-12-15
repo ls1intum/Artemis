@@ -12,7 +12,7 @@
 #-----------------------------------------------------------------------------------------------------------------------
 
 # Same pinned JDK as the production Dockerfile; Renovate bumps both.
-FROM docker.io/library/eclipse-temurin:25.0.5_8-jdk@sha256:b8705e936964c228dfce359e63dbf08f6c69cb380ed1d576b1f6b1064f15567d
+FROM docker.io/library/eclipse-temurin:25.0.5.1_2-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677
 
 # scanner contract: the checkout lives inside the image, at /src
 # .oss-scanner/Dockerfile.dockerignore keeps .github in the context, unlike the root .dockerignore.

@@ -447,6 +447,18 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1")
+    void getDataForFileUpload_ofExamExerciseOnlyOnceTheExamContentIsAvailable() throws Exception {
+        FileUploadExercise notStarted = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, false);
+        Participation early = participationUtilService.createAndSaveParticipationForExercise(notStarted, TEST_PREFIX + "student1");
+        request.get("/api/fileupload/participations/" + early.getId() + "/file-upload-editor", HttpStatus.FORBIDDEN, FileUploadSubmissionDTO.class);
+
+        FileUploadExercise started = fileUploadExerciseUtilService.addEnrolledCourseExamExerciseGroupWithOneFileUploadExercise(TEST_PREFIX, true);
+        Participation running = participationUtilService.createAndSaveParticipationForExercise(started, TEST_PREFIX + "student1");
+        request.get("/api/fileupload/participations/" + running.getId() + "/file-upload-editor", HttpStatus.OK, FileUploadSubmissionDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1")
     void getDataForFileUpload_latestSubmissionOfParticipationNull() throws Exception {
         FileUploadSubmission fileUploadSubmission = ParticipationFactory.generateFileUploadSubmission(true);
         List<Feedback> feedbacks = ParticipationFactory.generateFeedback();
