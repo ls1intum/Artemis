@@ -50,7 +50,7 @@
                 (detailsItemSelected)="selectDetailsTab($event)"
             >
                 <div assessmentWorkspaceCanvas class="modeling-assessment-page__canvas">
-                    <jhi-assessment-submission-panel [score]="scoreSummary()" [maxPoints]="getTotalMaxPoints(modelingExercise())" [scrollContent]="false">
+                    <jhi-assessment-submission-panel [score]="scoreSummary()" [maxPoints]="getTotalMaxPoints(modelingExercise())" [course]="course()" [scrollContent]="false">
                         <jhi-modeling-assessment
                             [diagramType]="modelingExercise()?.diagramType"
                             [umlModel]="model()!"

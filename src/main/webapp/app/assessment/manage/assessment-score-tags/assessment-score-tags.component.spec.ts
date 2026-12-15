@@ -3,6 +3,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { AssessmentScoreTagsComponent } from 'app/assessment/manage/assessment-score-tags/assessment-score-tags.component';
+import { AssessmentSubmissionPanelComponent } from 'app/assessment/manage/assessment-submission-panel/assessment-submission-panel.component';
+import { By } from '@angular/platform-browser';
 import { Course } from 'app/course/shared/entities/course.model';
 
 describe('AssessmentScoreTagsComponent', () => {
@@ -36,5 +38,15 @@ describe('AssessmentScoreTagsComponent', () => {
         fixture.componentRef.setInput('course', { accuracyOfScores: 1 } as Course);
 
         expect(roundedScore()).toEqual({ awarded: 7.7, deducted: -1, total: 6.7 });
+    });
+
+    it('should get the course from the submission panel', () => {
+        const panel = TestBed.createComponent(AssessmentSubmissionPanelComponent);
+        panel.componentRef.setInput('score', { awarded: 1.25, deducted: 0, total: 1.25 });
+        panel.componentRef.setInput('course', { accuracyOfScores: 1 } as Course);
+        panel.detectChanges();
+
+        const tags = panel.debugElement.query(By.directive(AssessmentScoreTagsComponent)).componentInstance as any;
+        expect(tags.roundedScore().total).toBe(1.3);
     });
 });

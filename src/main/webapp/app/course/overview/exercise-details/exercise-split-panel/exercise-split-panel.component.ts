@@ -136,6 +136,8 @@ export class ExerciseSplitPanelComponent {
     readonly practiceParticipation = input<StudentParticipation>();
     readonly plagiarismCaseInfo = input<PlagiarismCaseInfo>();
     readonly latestRatedResult = input<Result>();
+    /** The assessment the rating is for, which is not rated itself for a late submission. */
+    readonly latestTutorAssessment = input<Result>();
     readonly resultWithComplaint = input<Result>();
     readonly allowComplaintsForAutomaticAssessments = input<boolean>(false);
     readonly exampleSolutionInfo = input<ExampleSolutionInfo>();
@@ -252,10 +254,7 @@ export class ExerciseSplitPanelComponent {
         );
     });
 
-    readonly showRating = computed(() => {
-        const result = this.latestRatedResult();
-        return !!this.gradedStudentParticipation() && !!result && (result.assessmentType === AssessmentType.MANUAL || result.assessmentType === AssessmentType.SEMI_AUTOMATIC);
-    });
+    readonly showRating = computed(() => !!this.gradedStudentParticipation() && !!this.latestTutorAssessment());
 
     constructor() {
         // Keep _quizBatchStarted / _quizEnded in sync with the exercise input.
