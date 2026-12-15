@@ -14,6 +14,8 @@ import type { Feedback as FeedbackRequest } from 'app/openapi/model/feedback';
 import type { Result as ResultResponse } from 'app/openapi/model/result';
 import type { Visibility } from 'app/openapi/model/visibility';
 
+const VISIBILITIES: readonly Visibility[] = ['ALWAYS', 'AFTER_DUE_DATE', 'NEVER'];
+
 /** The longest feedback `text` the server stores; a longer description has to go into `detailText`. */
 export const MAX_FEEDBACK_TEXT_LENGTH = 500;
 
@@ -22,8 +24,6 @@ export const MAX_FEEDBACK_TEXT_LENGTH = 500;
  * this length inline; a longer one comes back as a short preview, which the box would then edit in place of the full text.
  */
 const MAX_FEEDBACK_DESCRIPTION_LENGTH = 1000;
-
-const VISIBILITIES: readonly Visibility[] = ['ALWAYS', 'AFTER_DUE_DATE', 'NEVER'];
 
 /**
  * Saves and loads modeling assessments through the generated client. It stays because the editors read Result instances
@@ -86,8 +86,11 @@ export class ModelingAssessmentService {
         return request.pipe(map((response) => this.convertResult(toResult(response))));
     }
 
-    getExampleAssessment(exerciseId: number, submissionId: number): Observable<Result> {
-        return this.modelingAssessmentApi.getModelingExampleAssessment(exerciseId, submissionId).pipe(map((response) => this.convertResult(toResult(response))));
+    /** Emits undefined while the example has no assessment: the server then answers with an empty body. */
+    getExampleAssessment(exerciseId: number, submissionId: number): Observable<Result | undefined> {
+        return this.modelingAssessmentApi
+            .getModelingExampleAssessment(exerciseId, submissionId)
+            .pipe(map((response?: ResultResponse | null) => (response ? this.convertResult(toResult(response)) : undefined)));
     }
 
     cancelAssessment(submissionId: number, resultId?: number): Observable<void> {
