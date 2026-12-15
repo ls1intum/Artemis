@@ -1,18 +1,17 @@
-import { ChangeDetectionStrategy, Component, OnInit, WritableSignal, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, WritableSignal, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
-import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
-import { NgTemplateOutlet } from '@angular/common';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiListComponent, TumAetUiListItemDirective } from '@tumaet/ui-angular/list';
-import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
-import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { ProgrammingLanguage } from 'app/programming/shared/entities/programming-exercise.model';
 import { IdeSettingsService } from 'app/account/user/settings/exercises/ide-preferences/ide-settings.service';
 import { Ide } from 'app/account/user/settings/exercises/ide-preferences/ide.model';
@@ -20,22 +19,15 @@ import { Ide } from 'app/account/user/settings/exercises/ide-preferences/ide.mod
 @Component({
     selector: 'jhi-ide-preferences',
     templateUrl: './ide-settings.component.html',
-    styleUrls: ['./ide-settings.css'],
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
         TranslateDirective,
-        HelpIconComponent,
-        NgTemplateOutlet,
         FaIconComponent,
         FormsModule,
-        TumAetUiButtonComponent,
         TumAetUiButtonDirective,
-        TumAetUiListComponent,
-        TumAetUiListItemDirective,
-        TumAetUiMenuComponent,
-        TumAetUiMenuItemDirective,
-        TumAetUiMenuTriggerDirective,
-        TumAetUiSelectButtonComponent,
+        TumAetUiMessageComponent,
+        TumAetUiSelectComponent,
+        TumAetUiTableDirective,
         ArtemisTranslatePipe,
     ],
 })
@@ -43,22 +35,45 @@ export class IdeSettingsComponent implements OnInit {
     private ideSettingsService = inject(IdeSettingsService);
 
     protected readonly ProgrammingLanguage = ProgrammingLanguage;
-    protected readonly faPlus = faPlus;
-    protected readonly faTrash = faTrash;
     protected readonly faSpinner = faSpinner;
+    protected readonly faPlus = faPlus;
+    protected readonly faCheck = faCheck;
+    protected readonly faCircleInfo = faCircleInfo;
     // Hides the IDE button rows until the predefined IDEs and the saved preferences have loaded, so the
     // selection is not first rendered on the VS Code default and then jumped to the actually saved IDE.
     readonly isLoading = signal<boolean>(true);
     readonly PREDEFINED_IDE = signal<Ide[]>([{ name: 'VS Code', deepLink: 'vscode://vscode.git/clone?url={cloneUrl}' }]);
+    readonly defaultIdeOptions = computed(() => this.computeDefaultIdeOptions());
 
     programmingLanguageToIde: WritableSignal<Map<ProgrammingLanguage, Ide>> = signal(new Map([[ProgrammingLanguage.EMPTY, this.PREDEFINED_IDE()[0]]]));
 
     readonly assignedProgrammingLanguages = signal<ProgrammingLanguage[]>([]);
     // languages that have no IDE assigned yet
     readonly remainingProgrammingLanguages = signal<ProgrammingLanguage[]>(Object.values(ProgrammingLanguage).filter((x) => x !== ProgrammingLanguage.EMPTY));
+    readonly editingLanguage = signal<ProgrammingLanguage | undefined>(undefined);
+    readonly isCreating = signal(false);
+    readonly draftLanguage = signal<ProgrammingLanguage | undefined>(undefined);
+    readonly draftIdeDeepLink = signal<string | undefined>(undefined);
+    readonly showJetBrainsHelp = computed(() => this.computeShowJetBrainsHelp());
+    readonly tableRows = computed(() => this.computeTableRows());
 
     ngOnInit() {
         void this.initializeIdeSettingsComponent();
+    }
+
+    private computeDefaultIdeOptions(): Ide[] {
+        const order = ['VS Code', 'Cursor', 'XCode', 'IntelliJ', 'PyCharm', 'CLion'];
+        return [...this.PREDEFINED_IDE()].sort((first, second) => order.indexOf(first.name) - order.indexOf(second.name));
+    }
+
+    private computeShowJetBrainsHelp(): boolean {
+        const hasSavedJetBrainsIde = Array.from(this.programmingLanguageToIde().values()).some((ide) => ide.deepLink.startsWith('jetbrains://'));
+        const isEditing = this.isCreating() || this.editingLanguage() !== undefined;
+        return hasSavedJetBrainsIde || (isEditing && (this.draftIdeDeepLink()?.startsWith('jetbrains://') ?? false));
+    }
+
+    private computeTableRows(): ProgrammingLanguage[] {
+        return this.remainingProgrammingLanguages().length ? [...this.assignedProgrammingLanguages(), ProgrammingLanguage.EMPTY] : this.assignedProgrammingLanguages();
     }
 
     private async initializeIdeSettingsComponent(): Promise<void> {
@@ -93,23 +108,12 @@ export class IdeSettingsComponent implements OnInit {
         }
     }
 
-    addProgrammingLanguage(programmingLanguage: ProgrammingLanguage) {
-        this.ideSettingsService.saveIdePreference(programmingLanguage, this.PREDEFINED_IDE()[0]).subscribe((ide) => {
-            this.programmingLanguageToIde.update((map) => new Map(map.set(programmingLanguage, ide)));
-
-            this.assignedProgrammingLanguages.update((languages) => [...languages, programmingLanguage]);
-            this.remainingProgrammingLanguages.update((languages) => languages.filter((x) => x !== programmingLanguage));
-        });
-    }
-
     changeIde(programmingLanguage: ProgrammingLanguage, ide: Ide) {
         this.ideSettingsService.saveIdePreference(programmingLanguage, ide).subscribe({
             next: (savedIde) => {
                 this.programmingLanguageToIde.update((map) => new Map(map.set(programmingLanguage, savedIde)));
             },
-            // The control holds the option the user clicked, and a one-way binding only writes back when the
-            // bound value changes. Republish the map so the selection snaps back to what is actually saved.
-            error: () => this.programmingLanguageToIde.update((map) => new Map(map)),
+            error: () => undefined,
         });
     }
 
@@ -125,14 +129,35 @@ export class IdeSettingsComponent implements OnInit {
         });
     }
 
-    /**
-     * Applies a selection made by deep link, which is what the option list writes: two `Ide` objects for the
-     * same IDE are separate instances, so they are matched on their deep link rather than by identity.
-     */
-    changeIdeByDeepLink(programmingLanguage: ProgrammingLanguage, deepLink: unknown) {
-        const ide = this.PREDEFINED_IDE().find((candidate) => candidate.deepLink === deepLink);
-        if (ide) {
-            this.changeIde(programmingLanguage, ide);
-        }
+    startCreating() {
+        this.draftLanguage.set(undefined);
+        this.draftIdeDeepLink.set(undefined);
+        this.isCreating.set(true);
+    }
+
+    startEditing(language: ProgrammingLanguage) {
+        this.isCreating.set(false);
+        this.editingLanguage.set(language);
+        this.draftIdeDeepLink.set(this.programmingLanguageToIde().get(language)?.deepLink);
+    }
+
+    cancelEditing() {
+        this.isCreating.set(false);
+        this.editingLanguage.set(undefined);
+        this.draftLanguage.set(undefined);
+    }
+
+    saveDraft() {
+        const language = this.isCreating() ? this.draftLanguage() : this.editingLanguage();
+        const ide = this.PREDEFINED_IDE().find((candidate) => candidate.deepLink === this.draftIdeDeepLink());
+        if (!language || !ide) return;
+        this.ideSettingsService.saveIdePreference(language, ide).subscribe((savedIde) => {
+            this.programmingLanguageToIde.update((map) => new Map(map.set(language, savedIde)));
+            if (this.isCreating()) {
+                this.assignedProgrammingLanguages.update((languages) => [...languages, language]);
+                this.remainingProgrammingLanguages.update((languages) => languages.filter((candidate) => candidate !== language));
+            }
+            this.cancelEditing();
+        });
     }
 }

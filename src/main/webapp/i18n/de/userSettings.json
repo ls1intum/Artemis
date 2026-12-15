@@ -104,10 +104,16 @@
                 "featureDisabled": "Die Erhebung von Kursinteraktionsdaten ist derzeit deaktiviert. Deine bisherigen Entscheidungen gelten wieder, falls sie reaktiviert wird. Für jeden Kurs, für den du der Datenerhebung nicht zugestimmt hast, bleibt diese standardmäßig deaktiviert."
             },
             "idePreferencesPage": {
-                "description": "Wähle die IDEs, die du für das Öffnen von Programmieraufgaben verwenden möchtest.",
+                "description": "Wenn du das Repository einer Programmieraufgabe klonst, kannst du es im Klon-Dialog direkt in einer IDE öffnen. Wähle unten deine bevorzugte IDE als Standard für alle Programmieraufgaben. Wenn du für verschiedene Programmiersprachen unterschiedliche IDEs verwendest, kannst du sprachspezifische Einstellungen hinzufügen, die Vorrang vor dem Standard haben.",
                 "default": "Standard",
-                "jetbrainsHelp": "Um JetBrains IDEs zu verwenden, installiere bitte die JetBrains Toolbox.",
-                "addNewLanguage": "Neue sprachspezifische Einstellungen hinzufügen"
+                "jetbrainsHelp": "Wenn das Öffnen eines Repositorys in deiner IDE fehlschlägt, prüfe, ob dein System jetbrains://-Links unterstützt. Die Installation von JetBrains Toolbox kann dies ermöglichen.",
+                "addNewLanguage": "Einstellung hinzufügen",
+                "languageSpecific": "Sprachspezifisch",
+                "language": "Sprache",
+                "ide": "IDE",
+                "chooseLanguage": "Sprache wählen",
+                "chooseIde": "IDE wählen",
+                "jetbrainsHelpTitle": "JetBrains-IDEs:"
             },
             "LLMUsageSettingsPage": {
                 "cloudAccepted": "Du hast Cloud-KI am {{acceptedDate}} ausgewählt.",
