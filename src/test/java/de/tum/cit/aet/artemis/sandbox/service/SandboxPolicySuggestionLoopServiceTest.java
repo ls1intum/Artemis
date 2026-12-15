@@ -293,6 +293,33 @@ class SandboxPolicySuggestionLoopServiceTest {
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SUGGESTION_FAILED);
         assertThat(loop.failure()).isEqualTo(PolicySuggestionFailure.MODEL_FAILED);
         verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
+        // The language model did not answer, so the round asked it again before it gave up.
+        verify(suggestionService, times(SandboxPolicySuggestionLoopService.MODEL_ATTEMPTS)).start(exercise, COURSE_ID, 3L);
+    }
+
+    @Test
+    void asksTheLanguageModelAgainAfterAWhileWhenItDidNotAnswer() {
+        SandboxPolicySuggestionDTO unanswered = new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now(clock), BASE_COMMIT, false, List.of(), false,
+                List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of());
+        theSuggestionsAre(unanswered, suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        ZonedDateTime before = ZonedDateTime.now(clock);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+        verify(suggestionService, times(2)).start(exercise, COURSE_ID, 3L);
+        assertThat(ZonedDateTime.now(clock)).isAfterOrEqualTo(before.plus(SandboxPolicySuggestionLoopService.MODEL_RETRY_DELAY));
+    }
+
+    @Test
+    void doesNotAskAgainForAnAnswerThatTheChecksRefused() {
+        theSuggestionsAre(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now(clock), BASE_COMMIT, false, List.of(), false, List.of(), List.of(), null,
+                List.of(), PolicySuggestionFailure.INVALID_ANSWER, List.of()));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.failure()).isEqualTo(PolicySuggestionFailure.INVALID_ANSWER);
+        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
     }
 
     @Test

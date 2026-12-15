@@ -92,6 +92,12 @@ public class SandboxPolicySuggestionLoopService {
     /** An application that has not stored its state for this long counts as interrupted, e.g. because its node was restarted. */
     static final Duration INTERRUPTED_AFTER = Duration.ofMinutes(10);
 
+    /** How often a round asks the language model at most, as long as it does not answer, e.g. because its provider limits the requests per minute. */
+    static final int MODEL_ATTEMPTS = 3;
+
+    /** How long a round waits before it asks the language model again after it did not answer. */
+    static final Duration MODEL_RETRY_DELAY = Duration.ofMinutes(2);
+
     /** How often a save is tried again while another save or a repository copy of the exercise runs. */
     static final int SAVE_ATTEMPTS = 12;
 
@@ -324,7 +330,7 @@ public class SandboxPolicySuggestionLoopService {
         for (int round = 1;; round++) {
             run.round = round;
             store(run, PolicySuggestionLoopStep.SUGGESTING);
-            Optional<SandboxPolicySuggestionDTO> suggested = suggest(run);
+            Optional<SandboxPolicySuggestionDTO> suggested = suggestUntilTheModelAnswers(run);
             if (suggested.isEmpty() || suggested.get().state() != PolicySuggestionState.SUCCEEDED) {
                 return new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SUGGESTION_FAILED, suggested.map(SandboxPolicySuggestionDTO::failure).orElse(null));
             }
@@ -388,6 +394,28 @@ public class SandboxPolicySuggestionLoopService {
             // The builds of the saved commit already tell whether its policies are enough; only an access they still block is worth asking the model about.
             if (inputService.solutionBlocksNothingAt(run.exercise, run.savedCommit)) {
                 return new Ending(PolicySuggestionLoopState.FINISHED, PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS, null);
+            }
+        }
+    }
+
+    /**
+     * Makes the suggestion of a round. A request the language model did not answer, e.g. because its provider refused it with HTTP 429, is made again after
+     * {@link #MODEL_RETRY_DELAY}, at most {@link #MODEL_ATTEMPTS} times; an answer that the checks refused is not, the suggestion has asked again for it.
+     *
+     * @return the last suggestion; empty if another suggestion took its place
+     */
+    private Optional<SandboxPolicySuggestionDTO> suggestUntilTheModelAnswers(Run run) throws StopRequestedException, SupersededException, InterruptedException {
+        for (int attempt = 1;; attempt++) {
+            Optional<SandboxPolicySuggestionDTO> suggested = suggest(run);
+            boolean modelFailed = suggested.filter(suggestion -> suggestion.failure() == PolicySuggestionFailure.MODEL_FAILED).isPresent();
+            if (!modelFailed || attempt == MODEL_ATTEMPTS) {
+                return suggested;
+            }
+            log.info("The language model did not answer round {} of the automatic application for programming exercise {}; it is asked again in {}", run.round,
+                    run.exercise.getId(), MODEL_RETRY_DELAY);
+            ZonedDateTime until = ZonedDateTime.now(clock).plus(MODEL_RETRY_DELAY);
+            while (ZonedDateTime.now(clock).isBefore(until)) {
+                waitAWhile(run);
             }
         }
     }
