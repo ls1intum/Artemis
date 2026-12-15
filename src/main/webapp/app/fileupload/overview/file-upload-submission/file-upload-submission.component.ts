@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet, UpperCasePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -36,7 +36,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 import { FileService } from 'app/foundation/service/file.service';
-import { EMPTY, Observable, catchError, filter, firstValueFrom, map, skip, startWith, switchMap, take } from 'rxjs';
+import { BehaviorSubject, EMPTY, Observable, catchError, filter, firstValueFrom, map, skip, startWith, switchMap, take } from 'rxjs';
 import { AssessmentSubmissionPanelComponent } from 'app/assessment/manage/assessment-submission-panel/assessment-submission-panel.component';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
@@ -132,7 +132,8 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
 
     isOwnerOfParticipation = signal(false);
     isSaving = signal(false);
-    private readonly isSaving$ = toObservable(this.isSaving);
+    /** {@link isSaving} without the delay of toObservable, in which a pending request could still be answered. */
+    private readonly isSaving$ = new BehaviorSubject(false);
 
     // Converted Getters to Computed
     unreferencedFeedback = computed(() => {
@@ -302,6 +303,7 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
             return;
         }
         this.isSaving.set(true);
+        this.isSaving$.next(true);
 
         try {
             const res = await firstValueFrom(this.fileUploadSubmissionService.update(submission, currentExercise.id, file));
@@ -352,6 +354,7 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
             this.submissionFile.set(undefined);
         } finally {
             this.isSaving.set(false);
+            this.isSaving$.next(false);
         }
     }
 
