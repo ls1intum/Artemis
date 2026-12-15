@@ -46,8 +46,8 @@
                                 @if (!showsGeneralFeedbackPanel) {
                                     <jhi-general-feedback [feedbacks]="unreferencedFeedback" [course]="course()" [separated]="true" />
                                 }
-                                <!-- In a course the exercise details panel asks for the rating; an exam summary has no such panel. -->
-                                @if (isOwnerOfParticipation() && isExamSummary()) {
+                                <!-- In a course the exercise details panel asks for the rating, but not for AI feedback; an exam summary has no such panel. -->
+                                @if (isOwnerOfParticipation() && (isExamSummary() || isAutomaticResult)) {
                                     <jhi-rating class="block mt-2" [result]="result()" [participation]="participation()" />
                                 }
                             </jhi-assessment-submission-panel>

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.core.config.websocket;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,6 +20,7 @@ import org.springframework.messaging.simp.stomp.StompBrokerRelayMessageHandler;
 import org.springframework.stereotype.Component;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 
 @Profile(PROFILE_CORE)
 @Component
@@ -42,7 +44,11 @@ public class WebsocketBrokerHealthIndicator implements HealthIndicator, Applicat
     @Override
     public Health health() {
         boolean isRunning = stompBrokerRelayMessageHandler.map(StompBrokerRelayMessageHandler::isRunning).orElse(true);
-        Map<String, Object> additionalInformation = Map.of("ipAddresses", brokerAddresses, "isRunning", isRunning, "isBrokerAvailable", isBrokerAvailable);
+        Map<String, Object> additionalInformation = new HashMap<>(Map.of("ipAddresses", brokerAddresses, "isRunning", isRunning, "isBrokerAvailable", isBrokerAvailable));
+        additionalInformation.put(HealthDetails.PRODUCT, "STOMP message broker");
+        if (!brokerAddresses.isEmpty() && !brokerAddresses.getFirst().isBlank()) {
+            additionalInformation.put(HealthDetails.URL, brokerAddresses.getFirst().trim());
+        }
         return new ConnectorHealth(isBrokerAvailable && isRunning, additionalInformation, null).asActuatorHealth();
     }
 
