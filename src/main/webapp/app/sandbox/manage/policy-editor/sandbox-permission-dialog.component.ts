@@ -22,10 +22,102 @@ export type NetworkAction = (typeof NETWORK_ACTIONS)[number];
 /** One part of a fully qualified Java name, with the characters Java allows in identifiers, e.g. {@code ArbeiterÄ}; the server checks reserved words. */
 const IDENTIFIER = /^[\p{L}\p{Nl}\p{Sc}\p{Pc}][\p{L}\p{Nl}\p{Sc}\p{Pc}\p{Nd}\p{Mn}\p{Mc}]*$/u;
 
-/** Whether the text is a fully qualified Java name, a package or a class: identifiers separated by dots. */
-function isQualifiedName(text: string): boolean {
-    return text.split('.').every((part) => IDENTIFIER.test(part));
+/** The words no part of a name may be, like the server and Ares check them. */
+const JAVA_RESERVED_WORDS = new Set([
+    'abstract',
+    'assert',
+    'boolean',
+    'break',
+    'byte',
+    'case',
+    'catch',
+    'char',
+    'class',
+    'const',
+    'continue',
+    'default',
+    'do',
+    'double',
+    'else',
+    'enum',
+    'extends',
+    'false',
+    'final',
+    'finally',
+    'float',
+    'for',
+    'goto',
+    'if',
+    'implements',
+    'import',
+    'instanceof',
+    'int',
+    'interface',
+    'long',
+    'native',
+    'new',
+    'null',
+    'package',
+    'private',
+    'protected',
+    'public',
+    'return',
+    'short',
+    'static',
+    'strictfp',
+    'super',
+    'switch',
+    'synchronized',
+    'this',
+    'throw',
+    'throws',
+    'transient',
+    'true',
+    'try',
+    'void',
+    'volatile',
+    'while',
+    '_',
+]);
+
+/** The words a type may not be named, although a package may, e.g. {@code org.record}. */
+const JAVA_RESTRICTED_TYPE_NAMES = new Set(['var', 'yield', 'record', 'sealed', 'permits']);
+
+/**
+ * Whether the text is a fully qualified Java name: identifiers separated by dots, none of which is a reserved word.
+ *
+ * @param typeName whether the last part names a type, which must not be a restricted type name either
+ */
+function isQualifiedName(text: string, typeName = false): boolean {
+    const parts = text.split('.');
+    const last = parts[parts.length - 1];
+    return parts.every((part) => IDENTIFIER.test(part) && !JAVA_RESERVED_WORDS.has(part)) && !(typeName && JAVA_RESTRICTED_TYPE_NAMES.has(last));
 }
+
+/** A {@code ..} part of a path, which the server refuses: at its start or after a separator, and followed by a separator or the end. */
+const PARENT_DIRECTORY = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
+
+const IPV4_COMPONENT = '(?:25[0-5]|2[0-4]\\d|1\\d{2}|[1-9]?\\d)';
+const IPV4_ADDRESS = `(?:${IPV4_COMPONENT}\\.){3}${IPV4_COMPONENT}`;
+const IPV6_COMPONENT = '[0-9A-Fa-f]{1,4}';
+const IPV6_ADDRESS = [
+    `(?:${IPV6_COMPONENT}:){7}${IPV6_COMPONENT}`,
+    `(?:${IPV6_COMPONENT}:){1,7}:`,
+    `(?:${IPV6_COMPONENT}:){1,6}:${IPV6_COMPONENT}`,
+    `(?:${IPV6_COMPONENT}:){1,5}(?::${IPV6_COMPONENT}){1,2}`,
+    `(?:${IPV6_COMPONENT}:){1,4}(?::${IPV6_COMPONENT}){1,3}`,
+    `(?:${IPV6_COMPONENT}:){1,3}(?::${IPV6_COMPONENT}){1,4}`,
+    `(?:${IPV6_COMPONENT}:){1,2}(?::${IPV6_COMPONENT}){1,5}`,
+    `${IPV6_COMPONENT}:(?::${IPV6_COMPONENT}){1,6}`,
+    `:(?:(?::${IPV6_COMPONENT}){1,7}|:)`,
+    `(?:${IPV6_COMPONENT}:){6}${IPV4_ADDRESS}`,
+    `::(?:ffff(?::0{1,4})?:)?${IPV4_ADDRESS}`,
+    `(?:${IPV6_COMPONENT}:){1,4}:${IPV4_ADDRESS}`,
+].join('|');
+const DNS_LABEL = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
+const DNS_NAME = `(?!\\d+\\.\\d+\\.\\d+\\.\\d+\\.?$)(?=.{1,253}\\.?$)${DNS_LABEL}(?:\\.${DNS_LABEL})*\\.?`;
+/** The hosts the server accepts, like its schema: any host, localhost, an IPv4 or IPv6 address or a DNS name. */
+const HOST = new RegExp(`^(?:\\*|localhost|${IPV4_ADDRESS}|${IPV6_ADDRESS}|${DNS_NAME})$`);
 
 /** The characters the server refuses in a path, a command or an argument. */
 const UNSUPPORTED_CHARACTERS = /[\r\n\0]/;
@@ -168,12 +260,19 @@ export class SandboxPermissionDialogComponent {
         if (!paths.length || paths.some((path) => !path.trim())) {
             return 'pathRequired';
         }
-        return paths.some((path) => UNSUPPORTED_CHARACTERS.test(path)) ? 'pathCharacters' : undefined;
+        if (paths.some((path) => UNSUPPORTED_CHARACTERS.test(path))) {
+            return 'pathCharacters';
+        }
+        // Like the server, a path may not lead out of the directory with a .. part.
+        return paths.some((path) => PARENT_DIRECTORY.test(path.trim())) ? 'pathParent' : undefined;
     }
 
     private networkProblem(): string | undefined {
         if (!this.host() || /\s/.test(this.host())) {
             return 'hostRequired';
+        }
+        if (!HOST.test(this.host())) {
+            return 'hostFormat';
         }
         return isWholeNumberWithin(this.port(), 0, MAX_PORT) ? undefined : 'portRange';
     }
@@ -198,7 +297,7 @@ export class SandboxPermissionDialogComponent {
 
     private threadsProblem(): string | undefined {
         const threadClass = this.threadClass().trim();
-        if (!isQualifiedName(threadClass) && !THREAD_TOKENS.test(threadClass)) {
+        if (!isQualifiedName(threadClass, true) && !THREAD_TOKENS.test(threadClass)) {
             return 'className';
         }
         // Like the server, a limit of zero is accepted.

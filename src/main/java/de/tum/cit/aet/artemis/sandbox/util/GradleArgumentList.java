@@ -40,10 +40,20 @@ final class GradleArgumentList {
      */
     static List<String> javaAgentsIn(String code, boolean[] strings, int from, int to, boolean afterCall) {
         // More agents than the detection follows make the build file one whose agent cannot be told, see AresAgentDetection#gradleAttachesAresAgent.
+        // The agent runs to the end of its string, spaces included, and every dollar sign of that whole value must be interpolated, also one after a space.
         return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().limit(AresAgentDetection.MAX_GRADLE_DECLARATIONS + 1L)
-                .filter(agent -> strings[agent.start()] && isWholeArgument(code, strings, agent.start() - 1, new ArgumentList(from, to, afterCall))
-                        && interpolatesEveryDollarSign(code.charAt(agent.start() - 1), agent.group(1)))
-                .map(agent -> code.substring(agent.start(1), endOfLiteralValue(code, strings, agent.start() - 1))).toList();
+                .filter(agent -> strings[agent.start()] && isWholeArgument(code, strings, agent.start() - 1, new ArgumentList(from, to, afterCall)))
+                .map(agent -> new QuotedAgent(code.charAt(agent.start() - 1), code.substring(agent.start(1), endOfLiteralValue(code, strings, agent.start() - 1))))
+                .filter(agent -> interpolatesEveryDollarSign(agent.quote(), agent.value())).map(QuotedAgent::value).toList();
+    }
+
+    /**
+     * An agent as written in a string literal.
+     *
+     * @param quote the quote that opens the literal
+     * @param value the agent, up to the end of the literal
+     */
+    private record QuotedAgent(char quote, String value) {
     }
 
     /**

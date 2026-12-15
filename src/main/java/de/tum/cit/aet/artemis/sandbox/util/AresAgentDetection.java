@@ -202,8 +202,7 @@ public final class AresAgentDetection {
         Optional<BuildTool> buildTool = TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom());
         boolean maven = buildTool.map(BuildTool.MAVEN::equals).orElse(buildFiles.gradleBuild() == null);
         if (maven) {
-            return Stream.ofNullable(buildFiles.mavenPom()).map(content -> BuildFileSyntax.withoutMarked(content, BuildFileSyntax.mavenCommentsAndCdata(content)))
-                    .anyMatch(MavenAgentDetection::attachesAresAgent);
+            return Stream.ofNullable(buildFiles.mavenPom()).map(BuildFileSyntax::mavenWithoutCommentsAndCdata).anyMatch(MavenAgentDetection::attachesAresAgent);
         }
         return Stream.ofNullable(buildFiles.gradleBuild()).map(content -> BuildFileSyntax.withoutMarked(content, GradleStringSyntax.comments(content)))
                 .anyMatch(AresAgentDetection::gradleAttachesAresAgent);

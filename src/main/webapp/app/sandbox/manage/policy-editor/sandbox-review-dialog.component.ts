@@ -16,7 +16,7 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { SandboxPolicyPreview, SandboxPolicyPreviewVerdictEnum } from 'app/openapi/model/sandbox-policy-preview';
-import { DiffRow, countKey, diffLines, diffStats } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
+import { DiffRow, diffLines, diffStats } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
 const PREFIX = 'artemisApp.sandbox.editor.review.';
 
@@ -68,7 +68,6 @@ export type ReviewAssignmentsState = 'ready' | 'loading' | 'failed';
     ],
 })
 export class SandboxReviewDialogComponent {
-    protected readonly countKey = countKey;
     protected readonly faCheck = faCheck;
     protected readonly faChevronRight = faChevronRight;
     protected readonly faCircleInfo = faCircleInfo;
@@ -126,6 +125,14 @@ export class SandboxReviewDialogComponent {
 
     readonly assignmentsAdded = computed(() => this.assignments().filter((assignment) => assignment.sign === '+').length);
     readonly assignmentsRemoved = computed(() => this.assignments().filter((assignment) => assignment.sign === '−').length);
+    /** The assignments as the list shows them: each entry written like a method reference, e.g. {@code de.example.SortingTest.runs}, and its released test cases. */
+    readonly shownAssignments = computed(() =>
+        this.assignments().map((assignment) => ({
+            assignment,
+            label: assignment.entry.replace('#', '.'),
+            releasedText: assignment.released?.join(', '),
+        })),
+    );
 
     readonly verdict = computed(() => this.preview()?.verdict);
     readonly blocked = computed(() => this.verdict() === SandboxPolicyPreviewVerdictEnum.Incompatible || this.problems().length > 0);
