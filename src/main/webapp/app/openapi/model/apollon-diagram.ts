@@ -11,7 +11,7 @@
 import type { DiagramType } from './diagram-type';
 
 export interface ApollonDiagram {
-    id?: number;
+    id: number;
     title?: string;
     jsonRepresentation?: string;
     diagramType?: DiagramType;

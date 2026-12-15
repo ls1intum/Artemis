@@ -11,7 +11,7 @@
 import type { Result } from './result';
 
 export interface ExampleModelingSubmission {
-    id?: number;
+    id: number;
     model?: string;
     explanationText?: string;
     submitted?: boolean;

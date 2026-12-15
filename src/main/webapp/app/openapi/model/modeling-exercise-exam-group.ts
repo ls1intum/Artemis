@@ -11,7 +11,7 @@
 import type { ModelingExerciseExamReference } from './modeling-exercise-exam-reference';
 
 export interface ModelingExerciseExamGroup {
-    id?: number;
+    id: number;
     title?: string;
     isMandatory?: boolean;
     exam?: ModelingExerciseExamReference;

@@ -24,7 +24,7 @@ import type { PlagiarismDetectionConfig } from './plagiarism-detection-config';
 import type { CompetencyLink } from './competency-link';
 
 export interface ModelingExerciseResponse {
-    id?: number;
+    id: number;
     title?: string;
     shortName?: string;
     type?: string;
@@ -40,7 +40,7 @@ export interface ModelingExerciseResponse {
     assessmentDueDate?: string;
     exampleSolutionPublicationDate?: string;
     assessmentType?: AssessmentType;
-    secondCorrectionEnabled?: boolean;
+    secondCorrectionEnabled: boolean;
     presentationScoreEnabled?: boolean;
     problemStatement?: string;
     diagramType?: DiagramType;
@@ -49,7 +49,7 @@ export interface ModelingExerciseResponse {
     gradingInstructions?: string;
     categories?: Array<string>;
     channelName?: string;
-    allowComplaintsForAutomaticAssessments?: boolean;
+    allowComplaintsForAutomaticAssessments: boolean;
     courseId?: number;
     courseAccuracyOfScores?: number;
     course?: CourseForQuizExercise;
@@ -60,7 +60,7 @@ export interface ModelingExerciseResponse {
     gradingCriteria?: Array<GradingCriterion>;
     competencyLinks?: Array<CompetencyLink>;
     plagiarismDetectionConfig?: PlagiarismDetectionConfig;
-    gradingInstructionFeedbackUsed?: boolean;
+    gradingInstructionFeedbackUsed: boolean;
     exampleSubmissions?: Array<ModelingExampleSubmission>;
     teamMode?: boolean;
     exerciseGroup?: ModelingExerciseExamGroup;

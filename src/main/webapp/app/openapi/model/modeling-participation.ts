@@ -14,9 +14,9 @@ import type { InitializationState } from './initialization-state';
 import type { Team } from './team';
 
 export interface ModelingParticipation {
-    id?: number;
+    id: number;
     type?: string;
-    testRun?: boolean;
+    testRun: boolean;
     initializationState?: InitializationState;
     initializationDate?: string;
     individualDueDate?: string;

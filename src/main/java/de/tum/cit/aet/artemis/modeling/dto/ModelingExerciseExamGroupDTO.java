@@ -28,7 +28,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param exam        the minimal exam reference the client reads
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ModelingExerciseExamGroupDTO(Long id, String title, Boolean isMandatory, ExamReferenceDTO exam) implements Serializable {
+public record ModelingExerciseExamGroupDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title, Boolean isMandatory, ExamReferenceDTO exam)
+        implements Serializable {
 
     /**
      * Minimal exam reference carrying the fields the unchanged client reads off {@code exercise.exerciseGroup.exam}.
@@ -44,8 +45,8 @@ public record ModelingExerciseExamGroupDTO(Long id, String title, Boolean isMand
      */
     @Schema(name = "ModelingExerciseExamReferenceDTO")
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record ExamReferenceDTO(Long id, String title, ExamMode examMode, ZonedDateTime publishResultsDate, ZonedDateTime exampleSolutionPublicationDate,
-            Integer numberOfCorrectionRoundsInExam, CourseForQuizExerciseDTO course) implements Serializable {
+    public record ExamReferenceDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) Long id, String title, ExamMode examMode, ZonedDateTime publishResultsDate,
+            ZonedDateTime exampleSolutionPublicationDate, Integer numberOfCorrectionRoundsInExam, CourseForQuizExerciseDTO course) implements Serializable {
     }
 
     /**

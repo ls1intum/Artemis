@@ -12,7 +12,7 @@ import type { CourseForQuizExercise } from './course-for-quiz-exercise';
 import type { ExamMode } from './exam-mode';
 
 export interface ModelingExerciseExamReference {
-    id?: number;
+    id: number;
     title?: string;
     examMode?: ExamMode;
     publishResultsDate?: string;

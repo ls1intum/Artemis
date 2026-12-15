@@ -11,7 +11,7 @@
 import type { ExampleModelingSubmission } from './example-modeling-submission';
 
 export interface ModelingExampleSubmission {
-    id?: number;
-    usedForTutorial?: boolean;
+    id: number;
+    usedForTutorial: boolean;
     submission?: ExampleModelingSubmission;
 }

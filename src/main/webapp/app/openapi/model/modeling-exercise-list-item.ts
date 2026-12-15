@@ -16,7 +16,7 @@ import type { GradingCriterion } from './grading-criterion';
 import type { ExerciseType } from './exercise-type';
 
 export interface ModelingExerciseListItem {
-    id?: number;
+    id: number;
     title?: string;
     shortName?: string;
     type?: string;

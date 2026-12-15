@@ -6994,12 +6994,14 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Result'}
         submissionExerciseType: {type: string}
+      required: [id]
     ModelingExampleSubmission:
       type: object
       properties:
         id: {type: integer, format: int64}
         usedForTutorial: {type: boolean}
         submission: {$ref: '#/components/schemas/ExampleModelingSubmission'}
+      required: [id, usedForTutorial]
     ModelingExerciseExamGroup:
       type: object
       properties:
@@ -7007,6 +7009,7 @@ components:
         title: {type: string}
         isMandatory: {type: boolean}
         exam: {$ref: '#/components/schemas/ModelingExerciseExamReference'}
+      required: [id]
     ModelingExerciseExamReference:
       type: object
       properties:
@@ -7017,6 +7020,7 @@ components:
         exampleSolutionPublicationDate: {type: string, format: date-time}
         numberOfCorrectionRoundsInExam: {type: integer, format: int32}
         course: {$ref: '#/components/schemas/CourseForQuizExercise'}
+      required: [id]
     ModelingExerciseResponse:
       type: object
       properties:
@@ -7072,6 +7076,8 @@ components:
         teamMode: {type: boolean}
         exerciseGroup: {$ref: '#/components/schemas/ModelingExerciseExamGroup'}
         exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
+      required: [allowComplaintsForAutomaticAssessments, gradingInstructionFeedbackUsed,
+        id, secondCorrectionEnabled]
     ModelingSubmissionRequest:
       type: object
       properties:
@@ -7091,6 +7097,7 @@ components:
         student: {$ref: '#/components/schemas/UserName'}
         team: {$ref: '#/components/schemas/Team'}
         exercise: {$ref: '#/components/schemas/ModelingExerciseResponse'}
+      required: [id, testRun]
     ModelingSubmissionResponse:
       type: object
       properties:
@@ -7106,6 +7113,7 @@ components:
         results:
           type: array
           items: {$ref: '#/components/schemas/Result'}
+      required: [submissionExerciseType]
     Team:
       type: object
       properties:
@@ -7132,6 +7140,7 @@ components:
         jsonRepresentation: {type: string}
         diagramType: {$ref: '#/components/schemas/DiagramType'}
         courseId: {type: integer, format: int64}
+      required: [id]
     SimpleLectureCourse:
       type: object
       properties:
@@ -9625,6 +9634,7 @@ components:
         examId: {type: integer, format: int64}
         examTitle: {type: string}
         exerciseGroup: {$ref: '#/components/schemas/ModelingExerciseExamGroup'}
+      required: [id]
     SearchResultPageDTOModelingExerciseListItem:
       type: object
       properties:
