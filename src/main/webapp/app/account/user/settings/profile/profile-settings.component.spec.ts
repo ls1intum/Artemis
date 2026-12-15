@@ -9,8 +9,6 @@ import { IdeSettingsComponent } from 'app/account/user/settings/exercises/ide-pr
 import { QuizTrainingSettingsComponent } from 'app/account/user/settings/exercises/quiz-training-settings/quiz-training-settings.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ProfileSettingsComponent } from './profile-settings.component';
-import { TranslateService } from '@ngx-translate/core';
-import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 @Component({ selector: 'jhi-account-information', template: '' })
 class MockAccountInformationComponent {}
@@ -36,10 +34,7 @@ describe('ProfileSettingsComponent', () => {
 
         await TestBed.configureTestingModule({
             imports: [ProfileSettingsComponent],
-            providers: [
-                { provide: ProfileService, useValue: profileService },
-                { provide: TranslateService, useClass: MockTranslateService },
-            ],
+            providers: [{ provide: ProfileService, useValue: profileService }],
         })
             .overrideComponent(ProfileSettingsComponent, {
                 remove: {
@@ -63,13 +58,13 @@ describe('ProfileSettingsComponent', () => {
         fixture.detectChanges();
     };
 
-    it('renders Account Information, Notifications, Privacy, and IDE Preferences in that order', () => {
+    it('renders Account Information, Notifications, Quiz Training, and IDE Preferences in that order', () => {
         createComponent();
 
         expect(fixture.nativeElement.querySelector('jhi-account-information')).toBeTruthy();
         expect(fixture.nativeElement.querySelector('jhi-email-notifications-settings')).toBeTruthy();
         const sections = Array.from(fixture.nativeElement.querySelectorAll('section')).map((section: Element) => section.firstElementChild?.tagName.toLowerCase());
-        expect(sections).toEqual(['jhi-account-information', 'jhi-email-notifications-settings', 'h2', 'jhi-ide-preferences']);
+        expect(sections).toEqual(['jhi-account-information', 'jhi-email-notifications-settings', 'jhi-quiz-training-settings', 'jhi-ide-preferences']);
         expect(fixture.nativeElement.querySelector('jhi-quiz-training-settings')).toBeTruthy();
     });
 
@@ -85,7 +80,7 @@ describe('ProfileSettingsComponent', () => {
         createComponent();
 
         expect(fixture.nativeElement.querySelector('jhi-science-settings')).toBeTruthy();
-        const privacySection = fixture.nativeElement.querySelectorAll('section')[2];
-        expect(Array.from(privacySection.children, (element: Element) => element.tagName.toLowerCase())).toEqual(['h2', 'jhi-science-settings', 'jhi-quiz-training-settings']);
+        const sections = Array.from(fixture.nativeElement.querySelectorAll('section')).map((section: Element) => section.firstElementChild?.tagName.toLowerCase());
+        expect(sections).toEqual(['jhi-account-information', 'jhi-email-notifications-settings', 'jhi-science-settings', 'jhi-quiz-training-settings', 'jhi-ide-preferences']);
     });
 });

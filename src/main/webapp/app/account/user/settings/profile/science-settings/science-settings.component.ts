@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { EMPTY, Subject, catchError, finalize, switchMap } from 'rxjs';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ScienceCourseConsentSettings, ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
@@ -44,6 +45,8 @@ export class ScienceSettingsComponent implements OnInit {
     private readonly translateService = inject(TranslateService);
     private readonly featureToggleService = inject(FeatureToggleService);
     private readonly confirmationService = inject(TumAetUiConfirmationService);
+
+    protected readonly faCircleInfo = faCircleInfo;
 
     readonly consents = signal<ScienceCourseConsentSettings[]>([]);
     /** True until this page's own response arrived, so nothing but the spinner shows before it. */

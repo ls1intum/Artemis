@@ -1,7 +1,6 @@
 @layer tumaet-ui {
     :host {
-        display: grid;
-        grid-template-rows: 1fr;
+        display: block;
         border-radius: var(--tumaet-ui-radius-md);
         outline-width: 1px;
         outline-style: solid;
@@ -13,7 +12,6 @@
     .tumaet-ui-message-content {
         display: flex;
         align-items: center;
-        min-height: 0;
         padding: calc(var(--tumaet-ui-spacing) * 2) calc(var(--tumaet-ui-spacing) * 3);
         gap: calc(var(--tumaet-ui-spacing) * 2);
     }

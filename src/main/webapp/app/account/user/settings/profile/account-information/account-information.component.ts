@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, OnInit, Signal, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, Signal, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { User } from 'app/account/user/user.model';
 import { AccountService } from 'app/core/auth/account.service';
@@ -80,10 +80,15 @@ export class AccountInformationComponent implements OnInit {
     readonly pendingChangeRequestRunning = signal(false);
     /** Translation key of the error of the last resend or cancel request, undefined when there is none */
     readonly errorMessageKey = signal<string | undefined>(undefined);
+    readonly hasStatusMessages = computed(() => this.computeHasStatusMessages());
     /** Whether the server can send emails. Without it an email change cannot be confirmed. */
     readonly mailConfigured = this.profileService.getProfileInfo().mailConfigured ?? true;
 
     private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
+
+    private computeHasStatusMessages(): boolean {
+        return this.emailChangeRequested() || this.confirmationMailsResent() || this.emailChangeCancelled() || !!this.errorMessageKey() || !!this.pendingEmailChange();
+    }
 
     ngOnInit(): void {
         // Email changes are confirmed by mail, so only internal accounts that are not synchronized through SAML2 can have a pending request

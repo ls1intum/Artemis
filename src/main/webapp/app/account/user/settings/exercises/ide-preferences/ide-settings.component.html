@@ -1,5 +1,5 @@
 <div class="flex flex-col gap-4">
-    <h2 class="m-0 text-xl font-bold" jhiTranslate="artemisApp.userSettings.categories.IDE_PREFERENCES"></h2>
+    <h2 class="m-0 text-xl leading-none font-bold" jhiTranslate="artemisApp.userSettings.categories.IDE_PREFERENCES"></h2>
     <p class="m-0 text-[var(--artemis-control-muted)]">
         <span jhiTranslate="artemisApp.userSettings.idePreferencesPage.description"></span>
     </p>
@@ -14,7 +14,9 @@
     } @else {
         <div class="grid gap-6 lg:grid-cols-2">
             <section class="flex flex-col gap-4">
-                <h3 class="m-0 text-base font-medium text-[var(--tumaet-ui-text-color)]">{{ 'artemisApp.userSettings.idePreferencesPage.default' | artemisTranslate }}:</h3>
+                <h3 class="m-0 text-base leading-none font-medium text-[var(--tumaet-ui-text-color)]">
+                    {{ 'artemisApp.userSettings.idePreferencesPage.default' | artemisTranslate }}:
+                </h3>
                 <div
                     class="grid grid-cols-3 gap-3 max-[640px]:grid-cols-2"
                     role="group"
@@ -36,7 +38,7 @@
                 </div>
             </section>
             <section class="flex flex-col gap-4">
-                <h3 class="m-0 text-base font-medium text-[var(--tumaet-ui-text-color)]">
+                <h3 class="m-0 text-base leading-none font-medium text-[var(--tumaet-ui-text-color)]">
                     {{ 'artemisApp.userSettings.idePreferencesPage.languageSpecific' | artemisTranslate }}:
                 </h3>
                 <div class="flex min-h-[12.75rem] flex-col gap-4">

@@ -42,9 +42,6 @@ export class QuizTrainingSettingsComponent implements OnInit {
 
     private saveSettings(): void {
         this.quizTrainingApi.updateLeaderboardSettings({ showInLeaderboard: this.isVisibleInLeaderboard() }).subscribe({
-            next: () => {
-                this.alertService.success('artemisApp.userSettings.quizTrainingSettings.updateSuccess');
-            },
             error: (error) => {
                 onError(this.alertService, error);
             },

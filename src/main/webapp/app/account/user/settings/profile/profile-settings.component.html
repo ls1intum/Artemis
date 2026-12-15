@@ -7,14 +7,13 @@
         <jhi-email-notifications-settings />
     </section>
 
-    <section class="flex flex-col gap-6">
-        <div class="flex flex-col gap-2">
-            <h2 class="m-0 text-xl font-bold" jhiTranslate="artemisApp.userSettings.privacySettings.title"></h2>
-            <p class="m-0 text-sm text-muted-color" jhiTranslate="artemisApp.userSettings.privacySettings.description"></p>
-        </div>
-        @if (isDataSharingAvailable) {
-            <jhi-science-settings class="flex flex-col gap-4" />
-        }
+    @if (isDataSharingAvailable) {
+        <section>
+            <jhi-science-settings />
+        </section>
+    }
+
+    <section>
         <jhi-quiz-training-settings />
     </section>
 
