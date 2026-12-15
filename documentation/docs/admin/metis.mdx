@@ -2,7 +2,7 @@
 id: metis
 title: Metis Comprehension Checks
 sidebar_label: Metis Setup
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-15
 ---
 
 import {CalloutVariant} from "../../src/components/Callout/Callout.types";
@@ -186,7 +186,7 @@ log and `metis` in the `activeModuleFeatures` of `/management/info`. Every numbe
 | `artemis.metis.generation.max-problem-statement-characters` | `6000` | Length of the problem statement excerpt in the prompt. |
 | `artemis.metis.generation.max-transient-failures` | `3` | Generation attempts with an unavailable endpoint after which a check fails with `LLM_UNAVAILABLE`. |
 | `artemis.metis.conversation.answer-grace-seconds` | `15` | Grace after a question's deadline and after the end of the window, for answers still in transit. |
-| `artemis.metis.conversation.max-answer-characters` | `5000` | Longer answers are cut, never rejected. At most `5000`, the length the database stores. |
+| `artemis.metis.conversation.max-answer-characters` | `5000` | Longer answers are cut to this length. At most `5000`, the length that the database stores and the answer box accepts. |
 
 ## Data protection and consent
 
@@ -261,9 +261,9 @@ to the whole instance: the dialog offers the option for every AI feature.
 For every check, Artemis stores its status, the reason of a skip or failure, the commit the questions were generated
 from, the model, the prompt version and the timestamps. For every question it stores the text, the focus file path and
 its number of changed lines, the time limit, the answer, the rating, the model's rationale and the timestamps. Tutors,
-editors and instructors of the course see all of this on the dashboard and can export it as a CSV file with the
-students' logins and names. Students see their own answers, and the ratings with their rationale once their window
-has ended, or right after they completed the check if the window has no end.
+editors and instructors of the course see the questions with the answers and ratings on the dashboard and can export
+all of this as a CSV file with the students' logins and names. Students see their own answers, and the ratings with
+their rationale once their window has ended, or right after they completed the check if the window has no end.
 
 The data belongs to the participation: deleting the participation, the exercise or the course, resetting the course,
 or deleting the student's account removes it. The data export of a user account does not contain Metis answers.
