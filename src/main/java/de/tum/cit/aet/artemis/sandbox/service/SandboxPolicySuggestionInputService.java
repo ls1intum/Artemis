@@ -120,8 +120,7 @@ public class SandboxPolicySuggestionInputService {
         if (participation == null) {
             return false;
         }
-        return programmingSubmissionRepository.findCommitHashesByParticipationId(participation.getId()).stream().filter(submission -> commitHash.equals(submission.commitHash()))
-                .anyMatch(submission -> resultRepository.existsBySubmissionId(submission.id()));
+        return programmingSubmissionRepository.existsResultForParticipationAndCommitHash(participation.getId(), commitHash);
     }
 
     /**

@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -27,12 +29,15 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.core.task.TaskRejectedException;
 
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
@@ -55,6 +60,9 @@ class SandboxPolicySuggestionLoopServiceTest {
 
     private static final String BASE_COMMIT = "0".repeat(40);
 
+    /** The commit that each saved change of these tests creates. */
+    private static final String SAVED = "c".repeat(40);
+
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     /** The applications that wait for a worker, as with a busy executor. */
@@ -64,6 +72,9 @@ class SandboxPolicySuggestionLoopServiceTest {
     private final List<SandboxPolicySuggestionDTO> suggestions = new ArrayList<>();
 
     private SandboxPolicySuggestionService suggestionService;
+
+    /** The map of the applications, which every service of a test shares, like the nodes of a cluster. */
+    private LocalDataProviderService distributedDataProvider;
 
     private SandboxPolicyService policyService;
 
@@ -81,12 +92,16 @@ class SandboxPolicySuggestionLoopServiceTest {
 
     private int started;
 
+    /** The commit the latest suggestion was made for. */
+    private String lastBase = BASE_COMMIT;
+
     /** When the latest suggestion was started; the service answers every suggestion as the one of that start. */
     private ZonedDateTime lastStart;
 
     @BeforeEach
     void setUp() {
         suggestionService = mock(SandboxPolicySuggestionService.class);
+        distributedDataProvider = new LocalDataProviderService();
         policyService = mock(SandboxPolicyService.class);
         inputService = mock(SandboxPolicySuggestionInputService.class);
         exercise = mock(ProgrammingExercise.class);
@@ -98,9 +113,11 @@ class SandboxPolicySuggestionLoopServiceTest {
         when(suggestionService.start(eq(exercise), eq(COURSE_ID), anyLong())).thenAnswer(_ -> {
             started++;
             lastStart = ZonedDateTime.now(clock);
+            // A suggestion is made for the head of the tests repository, which a saved change moved to its commit.
+            lastBase = saved() ? SAVED : BASE_COMMIT;
             return suggestion(PolicySuggestionState.COLLECTING, 0, null);
         });
-        when(suggestionService.find(exercise)).thenAnswer(_ -> Optional.of(startedAt(suggestions.get(Math.min(started, suggestions.size()) - 1), lastStart)));
+        when(suggestionService.find(exercise)).thenAnswer(_ -> Optional.of(startedAt(suggestions.get(Math.min(started, suggestions.size()) - 1), lastStart, lastBase)));
         when(inputService.buildsRanFor(eq(exercise), any())).thenReturn(true);
     }
 
@@ -108,8 +125,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         ProgrammingExerciseMutationGuardService mutationGuard = mock(ProgrammingExerciseMutationGuardService.class);
         when(mutationGuard.claimExternalMutation(EXERCISE_ID)).thenReturn(new MutationLease(() -> {
         }, false));
-        SandboxPolicySuggestionLoopService service = new SandboxPolicySuggestionLoopService(suggestionService, policyService, inputService, mutationGuard,
-                new LocalDataProviderService(), jsonMapper, executor);
+        SandboxPolicySuggestionLoopService service = new SandboxPolicySuggestionLoopService(suggestionService, policyService, inputService, mutationGuard, distributedDataProvider,
+                jsonMapper, executor);
         service.useClockAndPause(clock, duration -> {
             whileWaiting.run();
             clock.advance(duration);
@@ -125,9 +142,14 @@ class SandboxPolicySuggestionLoopServiceTest {
         return new SandboxPolicySuggestionDTO(state, ZonedDateTime.now(clock), BASE_COMMIT, false, builds, false, List.of(), List.of(), change, List.of(), null, List.of());
     }
 
-    private static SandboxPolicySuggestionDTO startedAt(SandboxPolicySuggestionDTO suggestion, ZonedDateTime startedAt) {
-        return new SandboxPolicySuggestionDTO(suggestion.state(), startedAt, suggestion.baseCommitHash(), suggestion.outdated(), suggestion.builds(), suggestion.inputTruncated(),
+    private static SandboxPolicySuggestionDTO startedAt(SandboxPolicySuggestionDTO suggestion, ZonedDateTime startedAt, String baseCommitHash) {
+        return new SandboxPolicySuggestionDTO(suggestion.state(), startedAt, baseCommitHash, suggestion.outdated(), suggestion.builds(), suggestion.inputTruncated(),
                 suggestion.tests(), suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems());
+    }
+
+    /** Whether the application saved a change, which every test lets create the commit {@link #SAVED}. */
+    private boolean saved() {
+        return mockingDetails(policyService).getInvocations().stream().anyMatch(invocation -> invocation.getMethod().getName().equals("saveAtUnchangedHead"));
     }
 
     private void theSuggestionsAre(SandboxPolicySuggestionDTO... answers) {
@@ -273,7 +295,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         when(inputService.buildsRanFor(exercise, "c".repeat(40))).thenReturn(false);
         SandboxPolicySuggestionLoopService service = service(Runnable::run);
         // The instructor asks it to stop while it waits for the builds of the first saved change.
-        whileWaiting = () -> service.stop(exercise);
+        whileWaiting = () -> service.stop(exercise, null);
 
         SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
 
@@ -337,12 +359,79 @@ class SandboxPolicySuggestionLoopServiceTest {
         when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user)))
                 .thenThrow(new ConflictException("An exercise save is running", "hyperionExerciseGeneration", "exerciseSaveRunning")).thenReturn("c".repeat(40));
         // The instructor asks it to stop while it waits for the other save; the lease is free again before its next report.
-        whileWaiting = () -> service.stop(exercise);
+        whileWaiting = () -> service.stop(exercise, null);
 
         SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
 
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
         verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
+    void endsWhenTheNextRoundIsNotMadeForTheSavedCommit() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()), suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenReturn(SAVED);
+        // Someone pushed to the tests repository after the builds of the saved change, so the next suggestion is made for that push.
+        doAnswer(_ -> Optional.of(startedAt(suggestions.get(Math.min(started, suggestions.size()) - 1), lastStart, started > 1 ? "d".repeat(40) : BASE_COMMIT)))
+                .when(suggestionService).find(exercise);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REPOSITORY_CHANGED);
+    }
+
+    @Test
+    void waitsForASuggestionThatAnInstructorStartedJustBefore() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        when(suggestionService.start(eq(exercise), eq(COURSE_ID), anyLong()))
+                .thenThrow(new ConflictException("A policy suggestion for this exercise is already running.", "sandboxConfiguration", "sandboxSuggestionRunning")).thenAnswer(_ -> {
+                    started++;
+                    lastStart = ZonedDateTime.now(clock);
+                    return suggestion(PolicySuggestionState.COLLECTING, 0, null);
+                });
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+        verify(suggestionService, times(2)).start(exercise, COURSE_ID, 3L);
+    }
+
+    @Test
+    void recordsTheHeadCommitWhenAPushedChangeCannotBeCompleted() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
+                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(SAVED));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.SAVE_FAILED);
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
+        // The same request is sent again, which resumes the processing, before the application gives up.
+        verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
+    void doesNotStopAnotherApplicationThanTheOneTheInstructorSaw() {
+        SandboxPolicySuggestionLoopService service = service(queued::add);
+        SandboxPolicySuggestionLoopDTO running = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(service.stop(exercise, running.startedAt().minusMinutes(5))).hasValueSatisfying(loop -> assertThat(loop.stopRequested()).isFalse());
+        assertThat(service.stop(exercise, running.startedAt())).hasValueSatisfying(loop -> assertThat(loop.stopRequested()).isTrue());
+    }
+
+    @Test
+    void aStartThatFindsNoFreeWorkerPutsTheEndedApplicationBack() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        SandboxPolicySuggestionLoopDTO ended = service.start(exercise, COURSE_ID, user, 3);
+        SandboxPolicySuggestionLoopService busy = service(_ -> {
+            throw new TaskRejectedException("The queue is full");
+        });
+
+        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy.start(exercise, COURSE_ID, user, 3));
+
+        assertThat(busy.find(exercise)).contains(ended);
     }
 
     @Test
@@ -360,7 +449,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         SandboxPolicySuggestionLoopService service = service(Runnable::run);
         service.start(exercise, COURSE_ID, user, 3);
 
-        assertThat(service.stop(exercise)).hasValueSatisfying(loop -> {
+        assertThat(service.stop(exercise, null)).hasValueSatisfying(loop -> {
             assertThat(loop.stopRequested()).isFalse();
             assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
         });

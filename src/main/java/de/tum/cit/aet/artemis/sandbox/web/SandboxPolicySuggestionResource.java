@@ -1,9 +1,13 @@
 package de.tum.cit.aet.artemis.sandbox.web;
 
+import java.time.ZonedDateTime;
+
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -203,14 +207,17 @@ public class SandboxPolicySuggestionResource {
      * a suggestion it waits for still ends.
      *
      * @param exerciseId of the programming exercise
+     * @param startedAt  when the application the instructor wants to stop was started; another application of the exercise is then left running. Without
+     *                       it, the current one is asked to stop
      * @return 200 (OK) with the application, or 204 (No Content) if the exercise has none
      */
     @DeleteMapping("programming-exercises/{exerciseId}/policy-suggestion/loop")
     @EnforceAtLeastInstructorInExercise
-    public ResponseEntity<SandboxPolicySuggestionLoopDTO> stopPolicySuggestionLoop(@PathVariable long exerciseId) {
+    public ResponseEntity<SandboxPolicySuggestionLoopDTO> stopPolicySuggestionLoop(@PathVariable long exerciseId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable ZonedDateTime startedAt) {
         log.debug("REST request to stop the automatic application of the sandbox policy suggestions of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
-        return loopService.stop(exercise).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+        return loopService.stop(exercise, startedAt).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /**
