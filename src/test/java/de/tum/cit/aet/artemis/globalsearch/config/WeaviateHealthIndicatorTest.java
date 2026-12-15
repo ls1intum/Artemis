@@ -1,7 +1,9 @@
 package de.tum.cit.aet.artemis.globalsearch.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -18,7 +20,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.mock.env.MockEnvironment;
 
+import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
 import de.tum.cit.aet.artemis.core.service.connectors.HealthDetails;
 import io.weaviate.client6.v1.api.InstanceMetadata;
@@ -37,10 +42,13 @@ class WeaviateHealthIndicatorTest {
 
     private WeaviateHealthIndicator healthIndicator;
 
+    private WeaviateConfigurationProperties properties() {
+        return new WeaviateConfigurationProperties(true, "localhost", 8001, 50051, "http", "Artemis_", "none", null, null, null);
+    }
+
     @BeforeEach
     void setUp() {
-        WeaviateConfigurationProperties properties = new WeaviateConfigurationProperties(true, "localhost", 8001, 50051, "http", "Artemis_", "none", null, null, null);
-        healthIndicator = new WeaviateHealthIndicator(client, properties);
+        healthIndicator = new WeaviateHealthIndicator(client, properties());
     }
 
     @Test
@@ -95,8 +103,7 @@ class WeaviateHealthIndicatorTest {
             release.await(30, TimeUnit.SECONDS);
             return new InstanceMetadata("node1", "1.33.4", Map.of(), null);
         });
-        var indicator = new WeaviateHealthIndicator(client, new WeaviateConfigurationProperties(true, "localhost", 8001, 50051, "http", "Artemis_", "none", null, null, null),
-                Duration.ofMillis(100));
+        var indicator = new WeaviateHealthIndicator(client, properties(), Duration.ofMillis(100), Duration.ofSeconds(5));
 
         Health health;
         try {
@@ -109,6 +116,60 @@ class WeaviateHealthIndicatorTest {
         // A ready instance stays UP, only the version is missing
         assertThat(health.getStatus()).isEqualTo(Status.UP);
         assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION).doesNotContainKey("error");
+    }
+
+    @Test
+    void healthUp_startsOnlyOneMetadataLookupWhileAnEarlierOneIsStillRunning() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        when(client.isReady()).thenReturn(true);
+        when(client.meta()).thenAnswer(_ -> {
+            release.await(30, TimeUnit.SECONDS);
+            return new InstanceMetadata("node1", "1.33.4", Map.of(), null);
+        });
+        var indicator = new WeaviateHealthIndicator(client, properties(), Duration.ofMillis(50), Duration.ofSeconds(5));
+
+        try {
+            for (int i = 0; i < 3; i++) {
+                assertThat(indicator.health().getStatus()).isEqualTo(Status.UP);
+            }
+            // The client cannot abort the request under way, so the next health requests wait for it instead of adding more
+            verify(client, times(1)).meta();
+        }
+        finally {
+            release.countDown();
+        }
+
+        // Once the request is answered, the next health request starts a new lookup and reports the version
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(indicator.health().getDetails()).containsEntry(HealthDetails.VERSION, "1.33.4"));
+    }
+
+    @Test
+    void healthUp_withoutAskingForTheVersion_whenTheReadinessCheckUsedUpTheBudget() throws Exception {
+        when(client.isReady()).thenAnswer(_ -> {
+            Thread.sleep(150);
+            return true;
+        });
+        var indicator = new WeaviateHealthIndicator(client, properties(), Duration.ofSeconds(2), Duration.ofMillis(100));
+
+        Health health = indicator.health();
+
+        assertThat(health.getStatus()).isEqualTo(Status.UP);
+        assertThat(health.getDetails()).doesNotContainKey(HealthDetails.VERSION);
+        verify(client, never()).meta();
+    }
+
+    @Test
+    void theIndicatorCanBeCreatedBySpring_whichNeedsToKnowWhichConstructorToUse() {
+        var environment = new MockEnvironment().withProperty(Constants.WEAVIATE_ENABLED_PROPERTY_NAME, "true");
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.setEnvironment(environment);
+            context.registerBean(WeaviateClient.class, () -> client);
+            context.registerBean(WeaviateConfigurationProperties.class, this::properties);
+            context.register(WeaviateHealthIndicator.class);
+            context.refresh();
+
+            assertThat(context.getBean(WeaviateHealthIndicator.class)).isNotNull();
+        }
     }
 
     @Test
