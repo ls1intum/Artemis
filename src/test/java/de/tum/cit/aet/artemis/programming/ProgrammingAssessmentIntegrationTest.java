@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.assertj.core.data.Offset;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -1338,6 +1340,37 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
             assertThat(feedback.featureBonusPoints()).isEqualTo(6.0);
             assertThat(feedback.credits()).isZero();
         });
+    }
+
+    private static Stream<ProgrammingManualFeedbackDTO> invalidFeatureBonuses() {
+        return Stream.of(
+                // regular credits on a feature bonus
+                new ProgrammingManualFeedbackDTO(null, "Search", "Added search.", false, null, 2.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null, 6.0),
+                // not an unreferenced feedback
+                new ProgrammingManualFeedbackDTO(null, "Search", "Added search.", false, null, 0.0, true, FeedbackType.MANUAL, null, null, null, 6.0),
+                new ProgrammingManualFeedbackDTO(null, "Search", "Added search.", false, "file:src/Main.java_line:1", 0.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null,
+                        6.0),
+                // amount outside (0, 9999]
+                new ProgrammingManualFeedbackDTO(null, "Search", "Added search.", false, null, 0.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null, 0.0),
+                new ProgrammingManualFeedbackDTO(null, "Search", "Added search.", false, null, 0.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null, 10000.0),
+                // missing name or justification
+                new ProgrammingManualFeedbackDTO(null, null, "Added search.", false, null, 0.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null, 6.0),
+                new ProgrammingManualFeedbackDTO(null, " ", "Added search.", false, null, 0.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null, 6.0),
+                new ProgrammingManualFeedbackDTO(null, "Search", null, false, null, 0.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null, 6.0),
+                new ProgrammingManualFeedbackDTO(null, "Search", " ", false, null, 0.0, true, FeedbackType.MANUAL_UNREFERENCED, null, null, null, 6.0));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidFeatureBonuses")
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void rejectsAnInvalidFeatureBonus(ProgrammingManualFeedbackDTO featureBonus) throws Exception {
+        programmingExercise.setBonusPoints(0.0);
+        programmingExercise.setFeatureBonusPoints(5.0);
+        programmingExerciseRepository.save(programmingExercise);
+
+        String url = "/api/programming/participations/" + programmingExerciseStudentParticipation.getId() + "/manual-results";
+        var body = new ProgrammingManualResultRequestDTO(null, 0.0, null, true, List.of(featureBonus), null);
+        request.put(url, body, HttpStatus.BAD_REQUEST);
     }
 
     private void assessmentDueDatePassed() {

@@ -332,6 +332,28 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         expect(comp.submitBusy()).toBe(false);
     });
 
+    it.each([
+        { text: 'Search', detailText: 'Added search.', featureBonusPoints: 3, valid: true },
+        { text: ' ', detailText: 'Added search.', featureBonusPoints: 3, valid: false },
+        { text: 'Search', detailText: undefined, featureBonusPoints: 3, valid: false },
+        { text: 'Search', detailText: 'Added search.', featureBonusPoints: 0, valid: false },
+        { text: 'Search', detailText: 'Added search.', featureBonusPoints: 101, valid: false },
+        // the points input reports Infinity for a very long number until it loses focus
+        { text: 'Search', detailText: 'Added search.', featureBonusPoints: Infinity, valid: false },
+        { text: 'Search', detailText: 'Added search.', featureBonusPoints: Number.NaN, valid: false },
+    ])('validates a feature bonus card: $text, $detailText, $featureBonusPoints', ({ text, detailText, featureBonusPoints, valid }) => {
+        comp.exercise.set(exercise);
+        comp.manualResult.set(result);
+        comp.unreferencedFeedback.set([
+            { type: FeedbackType.MANUAL_UNREFERENCED, text: 'Base work', detailText: 'Core requirements met.', credits: 1 },
+            { type: FeedbackType.MANUAL_UNREFERENCED, text, detailText, credits: 0, featureBonusPoints },
+        ]);
+
+        comp.validateFeedback();
+
+        expect(comp.assessmentsAreValid()).toBe(valid);
+    });
+
     it('still saves incomplete feedback with an assessment note, like the Save button', () => {
         const feedback = { id: 407, type: FeedbackType.MANUAL, reference: 'file:file1.java_line:1', detailText: 'Comment', credits: 1 } as Feedback;
         result.feedbacks = [feedback];

@@ -417,8 +417,8 @@ public class ProgrammingExercise extends Exercise {
     @Override
     public void validateGeneralSettings() {
         super.validateGeneralSettings();
-        if (featureBonusPoints != null && (isExamExercise() || !Double.isFinite(featureBonusPoints) || featureBonusPoints < 0 || featureBonusPoints > 9999
-                || getBonusPoints() != null && getBonusPoints() != 0)) {
+        if (featureBonusPoints != null
+                && (isExamExercise() || !Double.isFinite(featureBonusPoints) || featureBonusPoints < 0 || featureBonusPoints > 9999 || getBonusPoints() != 0)) {
             throw new BadRequestAlertException("Count out requires a course exercise and a separate bonus limit between 0 and 9999.", "programmingExercise",
                     "invalidFeatureBonusPoints");
         }

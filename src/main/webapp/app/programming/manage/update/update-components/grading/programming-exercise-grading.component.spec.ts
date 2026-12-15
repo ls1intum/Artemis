@@ -154,6 +154,26 @@ describe('ProgrammingExerciseGradingComponent', () => {
         expect(exercise.bonusPoints).toBe(5);
     });
 
+    it('edits the bonus limit in Count out mode and the bonus points in Count in mode', () => {
+        exercise.bonusPoints = undefined;
+        exercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_AS_BONUS;
+
+        comp.setCountOut(true);
+        expect(exercise.featureBonusPoints).toBe(0);
+        comp.setBonusPoints(4);
+        expect(exercise.featureBonusPoints).toBe(4);
+        expect(exercise.bonusPoints).toBe(0);
+        comp.setBonusPoints(undefined);
+        expect(exercise.featureBonusPoints).toBe(0);
+
+        // a bonus exercise has no bonus points of its own, so the limit is not carried over
+        comp.setCountOut(false);
+        expect(exercise.featureBonusPoints).toBeUndefined();
+        expect(exercise.bonusPoints).toBe(0);
+        comp.setBonusPoints(2);
+        expect(exercise.bonusPoints).toBe(2);
+    });
+
     it('should create a grading summary', () => {
         fixture.detectChanges();
 
