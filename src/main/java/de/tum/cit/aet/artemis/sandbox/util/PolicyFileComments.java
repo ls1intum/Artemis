@@ -6,6 +6,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
@@ -69,11 +70,15 @@ final class PolicyFileComments {
         List<List<String>> writtenPaths = paths(writtenLines);
         for (int index = 0; index < writtenLines.size(); index++) {
             String line = writtenLines.get(index);
+            String indent = line.substring(0, indentOf(line));
             List<String> comments = commentsAbove.remove(writtenPaths.get(index));
             if (comments != null) {
-                String indent = line.substring(0, indentOf(line));
                 comments.forEach(comment -> result.append(indent).append(comment).append('\n'));
             }
+            // A field that the writer puts on the line of its list entry, e.g. readAllFiles of "- readAllFiles: true", keeps the comment it had on a line of
+            // its own below the entry.
+            fieldOnEntryLine(writtenPaths.get(index), line).map(commentsAbove::remove)
+                    .ifPresent(fieldComments -> fieldComments.forEach(comment -> result.append(indent).append(comment).append('\n')));
             result.append(line).append('\n');
         }
         pending.forEach(comment -> result.append(comment).append('\n'));
@@ -151,6 +156,25 @@ final class PolicyFileComments {
             return list.stream().map(PolicyFileComments::canonical).toList().toString();
         }
         return String.valueOf(value);
+    }
+
+    /**
+     * @param path the path of a line, see {@link #paths}
+     * @return for a list entry whose line starts a mapping, e.g. {@code - readAllFiles: true}, the path of that first field as a line of its own below the
+     *         entry would have; empty for another line
+     */
+    private static Optional<List<String>> fieldOnEntryLine(List<String> path, String line) {
+        String content = line.strip();
+        if (path.isEmpty() || !content.startsWith("-")) {
+            return Optional.empty();
+        }
+        String field = content.substring(1).strip();
+        if (field.isEmpty() || field.startsWith("\"") || field.startsWith("'") || field.indexOf(':') < 0) {
+            return Optional.empty();
+        }
+        List<String> fieldPath = new ArrayList<>(path);
+        fieldPath.add(key(field));
+        return Optional.of(fieldPath);
     }
 
     /**
