@@ -108,7 +108,7 @@ export const appConfig: ApplicationConfig = {
                       .catch((error) => {
                           // Runs inside APP_INITIALIZER, before the application has started; log to the console so the
                           // failure stays observable.
-                          // eslint-disable-next-line no-console, no-undef -- app-initializer diagnostic
+                          // eslint-disable-next-line no-console -- app-initializer diagnostic
                           console.warn('SAML2 second-step exchange failed during app initialization', error);
                           return undefined;
                       })
@@ -131,7 +131,7 @@ export const appConfig: ApplicationConfig = {
             const translationsLoaded = lastValueFrom(translateService.use(languageKey)).catch((error) => {
                 // Runs inside APP_INITIALIZER, before the application has started; log to the console so a flaky
                 // i18n load stays observable.
-                // eslint-disable-next-line no-console, no-undef -- app-initializer diagnostic
+                // eslint-disable-next-line no-console -- app-initializer diagnostic
                 console.warn('Translation load failed during app initialization', error);
                 return undefined;
             });
