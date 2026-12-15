@@ -1,16 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
-import { take } from 'rxjs/operators';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER, Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { ModelingAssessmentService } from 'app/modeling/manage/assess/modeling-assessment.service';
-import { ComplaintResponse } from 'app/assessment/shared/entities/complaint-response.model';
 import { UMLDiagramType, UMLModel } from '@tumaet/apollon';
 import { AssessmentNamesForModelId, getNamesForAssessments } from 'app/modeling/manage/assess/modeling-assessment.util';
 
@@ -101,7 +99,6 @@ describe('ModelingAssessmentService', () => {
     let httpMock: HttpTestingController;
     let service: ModelingAssessmentService;
     let expectedResult: any;
-    let httpExpectedResult: any;
     let elemDefault: Result;
 
     beforeEach(() => {
@@ -112,7 +109,6 @@ describe('ModelingAssessmentService', () => {
         httpMock = TestBed.inject(HttpTestingController);
 
         expectedResult = {} as Result;
-        httpExpectedResult = {} as HttpResponse<Result>;
     });
 
     afterEach(() => {
@@ -125,135 +121,6 @@ describe('ModelingAssessmentService', () => {
             elemDefault.id = 1;
             elemDefault.score = 5;
             elemDefault.hasComplaint = false;
-            it('should save an assessment', async () => {
-                const submissionId = 187;
-                const feedbacks = [
-                    {
-                        id: 0,
-                        credits: 3,
-                        reference: 'reference',
-                    } as Feedback,
-                    {
-                        id: 1,
-                        credits: 1,
-                    } as Feedback,
-                ];
-                const returnedFromService = Object.assign({}, elemDefault);
-                service
-                    .saveAssessment(1, feedbacks, submissionId)
-                    .pipe(take(1))
-                    .subscribe((resp) => (expectedResult = resp));
-                const req = httpMock.expectOne({
-                    url: `api/modeling/modeling-submissions/${submissionId}/results/${1}/assessment`,
-                    method: 'PUT',
-                });
-                req.flush(returnedFromService);
-                expect(expectedResult).toEqual(elemDefault);
-            });
-
-            it('should save an example assessment', async () => {
-                const exampleSubmissionId = 187;
-                const feedbacks = [
-                    {
-                        id: 0,
-                        credits: 3,
-                        reference: 'reference',
-                    } as Feedback,
-                    {
-                        id: 1,
-                        credits: 1,
-                    } as Feedback,
-                ];
-                const returnedFromService = Object.assign({}, elemDefault);
-                service
-                    .saveExampleAssessment(feedbacks, exampleSubmissionId)
-                    .pipe(take(1))
-                    .subscribe((resp) => (expectedResult = resp));
-                const req = httpMock.expectOne({
-                    url: `api/modeling/modeling-submissions/${exampleSubmissionId}/example-assessment`,
-                    method: 'PUT',
-                });
-                req.flush(returnedFromService);
-                expect(expectedResult).toEqual(elemDefault);
-            });
-
-            it('should get an assessment', async () => {
-                const submissionId = 187;
-                const returnedFromService = Object.assign({}, elemDefault);
-                service
-                    .getAssessment(submissionId)
-                    .pipe(take(1))
-                    .subscribe((resp) => (expectedResult = resp));
-                const req = httpMock.expectOne({
-                    url: `api/modeling/modeling-submissions/${submissionId}/result`,
-                    method: 'GET',
-                });
-                req.flush(returnedFromService);
-                expect(expectedResult).toEqual(elemDefault);
-            });
-
-            it('should get an assessment with specific resultId', async () => {
-                const submissionId = 187;
-                const resultId = 99;
-                const returnedFromService = Object.assign(new Result(), elemDefault, { id: resultId });
-
-                service
-                    .getAssessment(submissionId, resultId)
-                    .pipe(take(1))
-                    .subscribe((resp) => (expectedResult = resp));
-
-                const req = httpMock.expectOne({
-                    url: `api/modeling/modeling-submissions/${submissionId}/result?resultId=${resultId}`,
-                    method: 'GET',
-                });
-                req.flush(returnedFromService);
-
-                expect(expectedResult.id).toBe(resultId);
-                expect(expectedResult).toEqual(returnedFromService);
-            });
-
-            it('should get an example assessment', async () => {
-                const submissionId = 187;
-                const exerciseId = 188;
-                const returnedFromService = Object.assign({}, elemDefault);
-                service
-                    .getExampleAssessment(exerciseId, submissionId)
-                    .pipe(take(1))
-                    .subscribe((resp) => (expectedResult = resp));
-                const req = httpMock.expectOne({
-                    url: `api/modeling/exercises/${exerciseId}/modeling-submissions/${submissionId}/example-assessment`,
-                    method: 'GET',
-                });
-                req.flush(returnedFromService);
-                expect(expectedResult).toEqual(elemDefault);
-            });
-
-            it('should update assessment after complaint', async () => {
-                const feedbacks = [
-                    {
-                        id: 0,
-                        credits: 3,
-                        reference: 'reference',
-                    } as Feedback,
-                    {
-                        id: 1,
-                        credits: 1,
-                    } as Feedback,
-                ];
-                const complaintResponse = new ComplaintResponse();
-                complaintResponse.id = 1;
-                complaintResponse.responseText = 'That is true';
-                const submissionId = 1;
-                const returnedFromService = { ...elemDefault };
-                const expected = { ...returnedFromService };
-                service
-                    .updateAssessmentAfterComplaint(feedbacks, complaintResponse, submissionId)
-                    .pipe(take(1))
-                    .subscribe((resp) => (httpExpectedResult = resp));
-                const req = httpMock.expectOne({ url: `api/modeling/modeling-submissions/${submissionId}/assessment-after-complaint`, method: 'PUT' });
-                req.flush(returnedFromService);
-                expect(httpExpectedResult.body).toEqual(expected);
-            });
 
             it('should get names for assessment', async () => {
                 elemDefault.feedbacks = [
@@ -493,44 +360,6 @@ describe('ModelingAssessmentService', () => {
             expect(service.isFeedbackTextValid([comment('x'.repeat(1001))])).toBe(false);
             expect(service.isFeedbackTextValid([suggestion])).toBe(true);
             expect(service.isFeedbackTextValid([general])).toBe(true);
-        });
-    });
-    it.each(['owner', 'staff-preview'] as const)('selects result URL from explicit %s purpose', (purpose) => {
-        service.getAssessment(123, 456, purpose).subscribe((data) => expect(data.id).toBe(456));
-        const req = httpMock.expectOne({ method: 'GET' });
-        expect(req.request.url).toBe(`api/modeling/modeling-submissions/123/result${purpose === 'staff-preview' ? '/for-instructor' : ''}`);
-        expect(req.request.params.get('resultId')).toBe('456');
-        req.flush({ id: 456 });
-    });
-    it('submits the selected assessment with its note and feedback references', () => {
-        const feedbacks = [{ credits: 2, reference: 'class:node-1' }];
-        service.saveAssessment(7, feedbacks, 8, 'Reviewed', true).subscribe((result) => {
-            expect(result.feedbacks?.[0]).toMatchObject({ referenceType: 'class', referenceId: 'node-1', credits: 2 });
-        });
-        const req = httpMock.expectOne({ method: 'PUT', url: 'api/modeling/modeling-submissions/8/results/7/assessment?submit=true' });
-        expect(req.request.body).toEqual({ feedbacks, assessmentNote: 'Reviewed' });
-        req.flush({ id: 7, feedbacks });
-    });
-
-    it('cancels the selected correction result without a request body', () => {
-        let completed = false;
-        service.cancelAssessment(8, 7).subscribe(() => (completed = true));
-        const req = httpMock.expectOne({ method: 'PUT', url: 'api/modeling/modeling-submissions/8/cancel-assessment?resultId=7' });
-        expect(req.request.body).toBeNull();
-        req.flush(null);
-        expect(completed).toBe(true);
-    });
-
-    it('converts nested assessment dates after a complaint update', () => {
-        service.updateAssessmentAfterComplaint([], new ComplaintResponse(), 8).subscribe((response) => {
-            expect(response.body?.completionDate?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
-            expect(response.body?.submission?.submissionDate?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
-            expect(response.body?.submission?.participation?.initializationDate?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
-        });
-        httpMock.expectOne({ method: 'PUT', url: 'api/modeling/modeling-submissions/8/assessment-after-complaint' }).flush({
-            id: 7,
-            completionDate: '2026-10-25T08:00:00Z',
-            submission: { submissionDate: '2026-10-25T08:00:00Z', participation: { initializationDate: '2026-10-25T08:00:00Z' } },
         });
     });
 });

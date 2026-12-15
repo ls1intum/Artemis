@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, ParamMap, Router, RouterModule, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { AssessmentLayoutComponent } from 'app/assessment/manage/assessment-layout/assessment-layout.component';
-import { ComplaintService, EntityResponseType } from 'app/assessment/shared/services/complaint.service';
+import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { ComplaintResponse } from 'app/assessment/shared/entities/complaint-response.model';
@@ -983,7 +983,7 @@ describe('ModelingAssessmentEditorComponent', () => {
                 ),
             );
         } else {
-            serviceSpy.mockReturnValue(of({ body: changedResult } as EntityResponseType));
+            serviceSpy.mockReturnValue(of(changedResult));
         }
 
         component.ngOnInit();
