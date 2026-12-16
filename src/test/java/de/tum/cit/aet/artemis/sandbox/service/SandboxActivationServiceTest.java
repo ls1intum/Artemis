@@ -713,14 +713,19 @@ class SandboxActivationServiceTest {
                 .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + qualifiedName + " value)"));
     }
 
-    @Test
-    void aTestMethodWhoseParameterTypeATypeOfThePackageShadowedDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void aTestMethodWhoseParameterTypeARepositoryTypeShadowedDoesNotTakeOverTheStateOfTheReplacedOne(boolean memberType) throws Exception {
         String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.*;\n").replace("    @Test\n    void sorts()",
                 "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Date date)");
+        // A type of the package or a member type of the class shadows java.util.Date, so sorts(Date) takes a de.example.Date or a SortingTest.Date.
+        String shadowed = memberType ? withSwitchedOffMethod.replace("class SortingTest {\n", "class SortingTest {\n\n    static class Date {\n    }\n") : withSwitchedOffMethod;
+        assertThat(shadowed.contains("static class Date")).isEqualTo(memberType);
         pushCheckoutChange(checkout -> {
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
-            // A type of the package shadows java.util.Date, so sorts(Date) takes a de.example.Date.
-            FileUtils.writeStringToFile(checkout.resolve("test/de/example/Date.java").toFile(), "package de.example;\n\nclass Date {\n}\n", StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), shadowed, StandardCharsets.UTF_8);
+            if (!memberType) {
+                FileUtils.writeStringToFile(checkout.resolve("test/de/example/Date.java").toFile(), "package de.example;\n\nclass Date {\n}\n", StandardCharsets.UTF_8);
+            }
         });
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         activationService.deactivate(exercise, user);
