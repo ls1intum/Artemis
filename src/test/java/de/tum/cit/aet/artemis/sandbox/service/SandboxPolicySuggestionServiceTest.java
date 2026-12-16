@@ -314,7 +314,7 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aStartWhileARefusedStartPutsThePreviousSuggestionBackKeepsItsOwnTime() throws Exception {
         String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(30), BASE_COMMIT, false,
-                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of(), List.of()));
         suggestions().put(KEY, previous);
         // Another start arrives right after the refused start put the previous suggestion back, before it set the rest of its time.
         CountDownLatch otherStarted = new CountDownLatch(1);
@@ -353,7 +353,7 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aStartRenewsTheTimeOfTheSlotBeforeItReplacesThePreviousSuggestion() {
         String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(110), BASE_COMMIT, false,
-                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of(), List.of()));
         suggestions().put(KEY, previous, Duration.ofMinutes(10));
         // The entry would expire if its old time ran out between the replacement and the renewal, so the renewal must come first.
         List<String> calls = new ArrayList<>();
