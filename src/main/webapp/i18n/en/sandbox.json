@@ -48,7 +48,8 @@
                 "NO_ARES_2": "{{ location }}: The tests do not use Ares 2.",
                 "NO_ARES_VERSION_PINNED": "{{ location }}: The build file does not pin an Ares version.",
                 "ARES_VERSION_IN_MAVEN_PROFILE": "{{ location }}: A Maven profile pins the Ares version, so the version the build uses depends on the active profiles.",
-                "SOURCE_TOO_LARGE": "{{ location }}: The Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds."
+                "SOURCE_TOO_LARGE": "{{ location }}: The Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds.",
+                "UNICODE_ESCAPE": "{{ location }}: The Java file writes code or a comment with a Unicode escape such as \\u0054, which Java reads differently than it is written. Write the characters themselves."
             },
             "sync": {
                 "loading": "Loading the state of the tests repository…",
