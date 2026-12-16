@@ -812,7 +812,9 @@ export class SandboxPolicyEditorComponent {
 
     protected deletePolicy(): void {
         const policy = this.deletingPolicy();
-        if (!policy) {
+        // A confirmation opened before the editor locked, e.g. for a reload, must not change the policies the reload replaces.
+        if (!policy || this.editingDisabled()) {
+            this.deletingPolicyId.set(undefined);
             return;
         }
         this.policies.update((policies) => policies.filter((candidate) => candidate.id !== policy.id));
