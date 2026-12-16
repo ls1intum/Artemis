@@ -14,6 +14,7 @@ import {
     joinArguments,
     nameFromPath,
     newPolicyDocument,
+    normalizedPolicyPath,
     policyFileName,
     policyPathFor,
     rebasePolicy,
@@ -283,6 +284,30 @@ describe('sandbox-policy-editor.util', () => {
 
         expect(rebased.working?.files).toEqual([{ path: 'data/input.txt', read: true, overwrite: true, create: false, execute: false, delete: false }]);
         expect(rebased.working?.threads).toEqual([{ threadClass: 'java.lang.Thread', maxThreads: 3 }]);
+    });
+
+    it('names a path like the server, without . parts and repeated separators', () => {
+        expect(normalizedPolicyPath('./test/Policy2.yaml')).toBe('test/Policy2.yaml');
+        expect(normalizedPolicyPath('test/./policies//A.yaml')).toBe('test/policies/A.yaml');
+        expect(normalizedPolicyPath('A.yaml')).toBe('A.yaml');
+    });
+
+    it('keeps the change of the newer commit to a row whose other permission the unsaved changes changed', () => {
+        const policy = editorPolicyOf(FILE);
+        // The unsaved changes grant Delete on logs/ while the newer commit revokes Create on it.
+        const edited = {
+            ...policy,
+            working: withRows(policy.working!, 'files', [DOCUMENT.files![0], { path: 'logs/', read: false, overwrite: true, create: true, execute: false, delete: true }]),
+        };
+        const newer: PolicyFile = {
+            ...FILE,
+            document: { ...DOCUMENT, files: [DOCUMENT.files![0], { path: 'logs/', read: false, overwrite: true, create: false, execute: false, delete: false }] },
+        };
+
+        const rebased = rebasePolicy(edited, newer);
+
+        expect(rebased.working?.files?.[1]).toEqual({ path: 'logs/', read: false, overwrite: true, create: false, execute: false, delete: true });
+        expect(summarizeChanges(rebased).total).toBe(1);
     });
 
     it('returns the newer policy as it is when it or the unsaved one cannot be edited', () => {

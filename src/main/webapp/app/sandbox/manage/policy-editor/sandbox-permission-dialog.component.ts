@@ -94,6 +94,31 @@ function isQualifiedName(text: string, typeName = false): boolean {
     return parts.every((part) => IDENTIFIER.test(part) && !JAVA_RESERVED_WORDS.has(part)) && !(typeName && JAVA_RESTRICTED_TYPE_NAMES.has(last));
 }
 
+/** The longest path, thread class or package name Ares reads. */
+const MAX_VALUE_LENGTH = 1024;
+
+/** The placeholders Ares replaces in a path; another {@code ${...}} in a path is refused. */
+const KNOWN_PLACEHOLDERS = ['${PROJECT_ROOT}', '${java.home}', '${user.home}', '${java.io.tmpdir}'];
+
+/** Whether every {@code ${} of a path starts a placeholder Ares knows and the path has no {@code *}, which Ares only accepts as the whole path. */
+function usesOnlyKnownPlaceholders(path: string): boolean {
+    let index = 0;
+    while (index < path.length) {
+        if (path.startsWith('${', index)) {
+            const placeholder = KNOWN_PLACEHOLDERS.find((candidate) => path.startsWith(candidate, index));
+            if (!placeholder) {
+                return false;
+            }
+            index += placeholder.length;
+        } else if (path[index] === '*') {
+            return false;
+        } else {
+            index++;
+        }
+    }
+    return true;
+}
+
 /** A {@code ..} part of a path, which the server refuses: at its start or after a separator, and followed by a separator or the end. */
 const PARENT_DIRECTORY = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
 
@@ -245,6 +270,9 @@ export class SandboxPermissionDialogComponent {
             case 'threads':
                 return this.threadsProblem();
             case 'packages':
+                if (this.packageName().trim().length > MAX_VALUE_LENGTH) {
+                    return 'tooLong';
+                }
                 // Like the server, * permits importing every package.
                 return this.packageName().trim() === '*' || isQualifiedName(this.packageName().trim()) ? undefined : 'packageName';
             default:
@@ -263,8 +291,16 @@ export class SandboxPermissionDialogComponent {
         if (paths.some((path) => UNSUPPORTED_CHARACTERS.test(path))) {
             return 'pathCharacters';
         }
-        // Like the server, a path may not lead out of the directory with a .. part.
-        return paths.some((path) => PARENT_DIRECTORY.test(path.trim())) ? 'pathParent' : undefined;
+        // Like the server, which checks each path as it is saved: it may not lead out of the directory with a .. part, ...
+        if (paths.some((path) => PARENT_DIRECTORY.test(path))) {
+            return 'pathParent';
+        }
+        // ... it may only be * as a whole and name the placeholders Ares knows, e.g. ${PROJECT_ROOT}, ...
+        if (paths.some((path) => path !== '*' && !usesOnlyKnownPlaceholders(path))) {
+            return 'pathPattern';
+        }
+        // ... and it is at most as long as Ares reads.
+        return paths.some((path) => path.length > MAX_VALUE_LENGTH) ? 'tooLong' : undefined;
     }
 
     private networkProblem(): string | undefined {
@@ -297,6 +333,9 @@ export class SandboxPermissionDialogComponent {
 
     private threadsProblem(): string | undefined {
         const threadClass = this.threadClass().trim();
+        if (threadClass.length > MAX_VALUE_LENGTH) {
+            return 'tooLong';
+        }
         if (!isQualifiedName(threadClass, true) && !THREAD_TOKENS.test(threadClass)) {
             return 'className';
         }

@@ -72,6 +72,11 @@ interface ClassView extends Omit<ClassNode, 'cases'>, SelectionView {
     locked: boolean;
     /** Whether the class lists its test cases one by one; a class without test cases is a case of its own. */
     expandable: boolean;
+    /**
+     * Whether checking every test case it offers assigns only those test cases, not the class as a whole, because the sandbox is switched off for one of
+     * its other test cases, whose annotation keeps it that way.
+     */
+    casesOnly: boolean;
 }
 
 /** A package as the template shows it. */
@@ -228,6 +233,7 @@ export class SandboxAddTestCasesDialogComponent {
                         open: this.isOpen(node.qualifiedName, false),
                         locked: !node.available.length,
                         expandable: node.cases.length > 1 || node.cases[0].key !== node.qualifiedName,
+                        casesOnly: !node.switchedOff && node.cases.some((testCase) => testCase.switchedOff),
                         cases: node.cases.map((testCase) =>
                             cloneWith(testCase, { checked: !!testCase.coveredBy || this.selection().has(testCase.key), change: this.changeOf(testCase.key) }),
                         ),

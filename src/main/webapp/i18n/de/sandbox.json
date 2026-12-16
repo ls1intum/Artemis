@@ -378,6 +378,8 @@
                         "pathRequired": "Gib einen Pfad ein.",
                         "pathCharacters": "Ein Pfad darf keinen Zeilenumbruch und kein NUL-Zeichen enthalten.",
                         "pathParent": "Ein Pfad darf keinen ..-Teil enthalten, der aus seinem Verzeichnis führt.",
+                        "pathPattern": "Ein Pfad kann nur als Ganzes * sein, und die einzigen Platzhalter, die er nennen kann, sind ${PROJECT_ROOT}, ${java.home}, ${user.home} und ${java.io.tmpdir}.",
+                        "tooLong": "Ein Eintrag kann höchstens 1024 Zeichen lang sein.",
                         "hostRequired": "Gib einen Hostnamen oder eine IP-Adresse ohne Leerzeichen ein.",
                         "hostFormat": "Gib *, localhost, eine IP-Adresse oder einen DNS-Namen wie example.org ein.",
                         "portRange": "Gib einen Port zwischen 0 und 65535 ein.",
@@ -444,7 +446,8 @@
                         "casesUnknown": "Artemis kann die Testfälle von {{ testClass }} nicht laden, die zum Beibehalten des Entfernens nötig sind. Du kannst sie auch unter „Testfälle hinzufügen“ wählen.",
                         "groupRemoved": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie die Richtlinie ihrer Klassenannotation, die das Entfernen eines davon ändern würde. Behalte alle Testfälle.",
                         "keepsClassPolicy": "In der neueren Version haben {{ testCases }} von {{ testClass }} denselben Namen oder sind geerbt, daher behält ihre Klassenannotation diese Richtlinie, die dann auch {{ removed }} behalten würde. Behalte alle Testfälle, oder ordne {{ removed }} zuerst einer anderen Richtlinie zu.",
-                        "groupOwnedElsewhere": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie gemeinsam die Richtlinie ihrer Klassenannotation, aber {{ policy }} weist einige davon schon zu. Weise zuerst alle einer Richtlinie zu."
+                        "groupOwnedElsewhere": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie gemeinsam die Richtlinie ihrer Klassenannotation, aber {{ policy }} weist einige davon schon zu. Weise zuerst alle einer Richtlinie zu.",
+                        "runBySubclasses": "Andere Testklassen erweitern {{ testClass }} und führen {{ testCases }} mit deren Annotationen aus, daher können ihre Testfälle nicht einzeln zugewiesen werden. Behalte alle Testfälle."
                     }
                 },
                 "assign": {
@@ -466,9 +469,11 @@
                     "switchedOff": "Die Sandbox ist für diese Klasse deaktiviert, daher können ihre Testfälle keine Richtlinie verwenden.",
                     "switchedOffCase": "Dieser Testfall kann nicht zugeordnet werden: Seine eigene @Policy-Annotation deaktiviert die Sandbox.",
                     "switchedOffTag": "Sandbox deaktiviert",
+                    "casesOnlyTag": "Nur diese Testfälle",
+                    "casesOnly": "Die Sandbox ist für einen anderen Testfall dieser Klasse deaktiviert, daher werden die ausgewählten Testfälle einzeln erfasst, nicht die Klasse als Ganzes. Ein später zur Klasse hinzugefügter Testfall verwendet diese Richtlinie nicht.",
                     "willBeAdded": "Wird hinzugefügt",
                     "willBeRemoved": "Wird entfernt",
-                    "hint": "Eine vollständig angehakte Klasse wird als Ganzes erfasst; sonst nur die angehakten Testfälle.",
+                    "hint": "Eine vollständig ausgewählte Klasse wird als Ganzes erfasst, außer die Sandbox ist für einen ihrer Testfälle deaktiviert; sonst werden nur die ausgewählten Testfälle erfasst.",
                     "selectAll": "Alle nicht zugeordneten Testfälle auswählen ({{ count }})",
                     "noChanges": "Keine Änderungen",
                     "apply": "Übernehmen",

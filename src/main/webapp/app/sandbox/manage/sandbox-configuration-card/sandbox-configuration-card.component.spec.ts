@@ -1731,6 +1731,21 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(query(element, 'sandbox-retry')).toBeNull();
     });
 
+    it('drops a failed change and its Retry once the policy editor saved on top of it', () => {
+        const element = renderEdit(misconfiguredConfig('MISSING'));
+        api.activate.mockReturnValueOnce(throwError(() => new Error('PROCESSING_FAILED')));
+        fixture.componentInstance.onFrameworkVersionChanged('3.4.1');
+        fixture.detectChanges();
+        expect(query(element, 'sandbox-retry')).not.toBeNull();
+
+        (fixture.componentInstance as unknown as { onPoliciesSaved(configuration: SandboxConfiguration): void }).onPoliciesSaved(configuredConfig('3.4.1'));
+        fixture.detectChanges();
+
+        expect(fixture.componentInstance.hasFailedOperation()).toBe(false);
+        expect(fixture.componentInstance.status()).toBe(SandboxCardStatus.CONFIGURED);
+        expect(query(element, 'sandbox-retry')).toBeNull();
+    });
+
     it('announces the sync line to screen readers, so they hear when a change completes or fails', () => {
         fixture.componentRef.setInput('programmingExercise', javaExercise(42));
         fixture.detectChanges();
