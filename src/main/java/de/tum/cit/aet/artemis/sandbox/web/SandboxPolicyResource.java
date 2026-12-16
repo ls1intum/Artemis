@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
-import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -36,8 +35,8 @@ import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicyService;
 
 /**
  * REST controller for the policy editor of the sandbox: the security policies of a Java programming exercise and the test cases they apply to, as the
- * exercise-tests repository defines them. Reads and previews are open to editors of the exercise's course; saving requires an instructor of it and commits
- * every change in one commit to the exercise-tests repository.
+ * exercise-tests repository defines them. Editors and instructors of the exercise's course can read, preview and save them, like they can activate,
+ * deactivate and switch the version of the sandbox; a save commits every change in one commit to the exercise-tests repository.
  */
 @Conditional(SandboxEnabled.class)
 @Lazy
@@ -120,7 +119,7 @@ public class SandboxPolicyResource {
      * @return 200 (OK) with the policies and the sandbox configuration after the commit, or 409 (Conflict) if the policies changed since they were loaded
      */
     @PutMapping("programming-exercises/{exerciseId}/policies")
-    @EnforceAtLeastInstructorInExercise
+    @EnforceAtLeastEditorInExercise
     public ResponseEntity<SandboxPolicySaveResultDTO> savePolicies(@PathVariable long exerciseId, @RequestBody SandboxPolicyChangeDTO change) {
         log.debug("REST request to save a change of the sandbox policies of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
