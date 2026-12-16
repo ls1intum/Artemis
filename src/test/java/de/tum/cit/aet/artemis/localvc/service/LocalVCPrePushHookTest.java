@@ -551,6 +551,31 @@ class LocalVCPrePushHookTest {
     }
 
     @Test
+    void onPreReceive_treeWhosePathsAddUpToMoreThanTheLimit_isRejected() throws Exception {
+        try (ObjectInserter inserter = repository.newObjectInserter()) {
+            ObjectId blobId = inserter.insert(Constants.OBJ_BLOB, "x".getBytes(StandardCharsets.UTF_8));
+            String longName = "n".repeat(250);
+            // within the limits for entries and depth, but every one of the files has a path of about 25,000 bytes
+            TreeFormatter leaf = new TreeFormatter();
+            for (int index = 0; index < 1500; index++) {
+                leaf.append(longName + "%04d".formatted(index), FileMode.REGULAR_FILE, blobId);
+            }
+            ObjectId tree = inserter.insert(leaf);
+            for (int depth = 1; depth < LocalVCPrePushHook.MAX_TREE_DEPTH; depth++) {
+                TreeFormatter formatter = new TreeFormatter();
+                formatter.append(longName, FileMode.TREE, tree);
+                tree = inserter.insert(formatter);
+            }
+            ReceiveCommand command = receive(commitWithTree(inserter, tree), DEFAULT_REF);
+
+            run(command);
+
+            assertThat(command.getResult()).isEqualTo(ReceiveCommand.Result.REJECTED_OTHER_REASON);
+            assertThat(command.getMessage()).contains("limits for the number of files");
+        }
+    }
+
+    @Test
     void onPreReceive_ordinaryTree_isAccepted() throws Exception {
         ReceiveCommand command = receive(commitWithRegularFile("src/Main.java", "class Main {}".getBytes(StandardCharsets.UTF_8)), DEFAULT_REF);
 

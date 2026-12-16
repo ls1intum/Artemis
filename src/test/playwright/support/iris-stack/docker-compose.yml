@@ -1,6 +1,6 @@
 # Iris (real-Pyris) e2e stack.
 #
-# Brings up a REAL Pyris (the Iris LLM microservice from ls1intum/edutelligence)
+# Brings up a REAL Pyris (the Iris LLM microservice from ls1intum/Pyris)
 # wired against a real Weaviate and a MOCK OpenAI-compatible LLM, so the Artemis
 # Iris UI can be exercised end to end over the genuine Artemis<->Pyris wire
 # contract without ever hitting a real model.
@@ -14,9 +14,8 @@
 #                the host via http://host.docker.internal:8080 (the server.url
 #                Artemis hands to Pyris must be host-reachable from the container).
 #
-# Build the Pyris image first (its build context is the edutelligence repo root,
-# outside this Artemis repo) — see README.md in this directory. The image tag is
-# overridable via PYRIS_IMAGE (default pyris-e2e:local).
+# Pull a commit-specific image or build from the Pyris repository root first.
+# See README.md in this directory. PYRIS_IMAGE overrides the default pyris-e2e:local tag.
 #
 # Start:   docker compose -f src/test/playwright/support/iris-stack/docker-compose.yml up -d
 # Stop:    docker compose -f src/test/playwright/support/iris-stack/docker-compose.yml down -v
@@ -45,8 +44,8 @@ services:
   weaviate:
     # Consumed by Pyris's Weaviate client only (Artemis never talks to this instance), but kept in
     # sync with WEAVIATE_SERVER_VERSION in the repo root .env so the E2E stack and the Artemis dev
-    # stack run the same server. When bumping, re-check it against edutelligence's weaviate-client.
-    image: cr.weaviate.io/semitechnologies/weaviate:1.40.12
+    # stack run the same server. When bumping, re-check it against the Pyris weaviate-client.
+    image: cr.weaviate.io/semitechnologies/weaviate:1.41.3
     container_name: iris-e2e-weaviate
     command:
       - --host

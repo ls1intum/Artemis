@@ -1,7 +1,7 @@
 # Iris (real-Pyris) e2e stack
 
-This brings up a **real Pyris** (the Iris LLM microservice from
-[`ls1intum/edutelligence`](https://github.com/ls1intum/edutelligence), subdir `iris/`)
+This brings up a **real Pyris** (the Iris service from
+[`ls1intum/Pyris`](https://github.com/ls1intum/Pyris))
 wired into the Artemis e2e setup, with **only the LLM mocked**. It exercises the genuine
 Artemis ↔ Pyris wire contract (pipeline run, async status callbacks, health) end to end,
 without ever contacting a real model.
@@ -20,7 +20,7 @@ Components (see `docker-compose.yml`):
 | Service     | Image                                             | Purpose                                                            |
 | ----------- | ------------------------------------------------- | ------------------------------------------------------------------ |
 | `pyris-app` | `pyris-e2e:local` (built, see below)              | Real Pyris. Reads the mounted config; calls back to Artemis on the host. |
-| `weaviate`  | `cr.weaviate.io/semitechnologies/weaviate:1.40.12`| Vector DB. Required for Pyris `/health` to be UP and for chat to run. Kept in sync with `WEAVIATE_SERVER_VERSION` in the root `.env`. |
+| `weaviate`  | `cr.weaviate.io/semitechnologies/weaviate:1.41.3` | Vector DB. Required for Pyris `/health` to be UP and for chat to run. Kept in sync with `WEAVIATE_SERVER_VERSION` in the root `.env`. |
 | `mock-llm`  | `iris-mock-llm:local` (built from `../iris-mock-llm`) | Deterministic OpenAI-compatible LLM. Canned reply contains `mock-llm`. |
 
 ## Why this is the high-fidelity version
@@ -33,48 +33,42 @@ machine, and Pyris's health gating — all against the genuine Pyris code.
 
 ## Version compatibility (important)
 
-The unified chat pipeline (`POST /api/v1/pipelines/chat/run` + the
-`/api/iris/internal/pipelines/chat/runs/{token}/status` callback) on the Artemis side
-matches edutelligence **`origin/main`**, which introduced the unified `chat` endpoint in
-commit `82185b1f` (PR #434, "Merge chattype-specific pipelines into a single chat
-pipeline"). Older Pyris checkouts (and the stale local `iris/video-transcription-pipeline`
-branch) still use the *split* `course-chat`/`lecture-chat` endpoints and are **not**
-compatible with this Artemis branch. Build from `origin/main` (or a commit that contains
-`82185b1f`).
+Use Pyris `main` or a ref that supports the unified chat pipeline
+(`POST /api/v1/pipelines/chat/run` and the
+`/api/iris/internal/pipelines/chat/runs/{token}/status` callback). This contract was
+introduced in [EduTelligence commit `82185b1f`](https://github.com/ls1intum/edutelligence/commit/82185b1f)
+(PR #434). Older Pyris checkouts used separate `course-chat` and `lecture-chat` endpoints.
 
-This stack was validated against edutelligence `origin/main` at commit `f63e2337`, and again
-at commit `7a9b99383d` (the run-state/activity-visibility + streaming-answer pipeline, see
+Earlier versions of this stack were tested against EduTelligence commits
+[`f63e2337`](https://github.com/ls1intum/edutelligence/commit/f63e2337) and
+[`7a9b99383d`](https://github.com/ls1intum/edutelligence/commit/7a9b99383d)
+(run-state tracking and streaming answers, see
 [#13149](https://github.com/ls1intum/Artemis/pull/13149)).
 
 ## 1. Get the Pyris image
 
-**Fastest: pull the published image.** edutelligence's own CI
-(`iris_build-and-push-docker.yml`) builds and pushes `ghcr.io/ls1intum/edutelligence/iris:latest`
-to GitHub Container Registry on every push to `main` (it's public, no login needed), so you
-usually don't need to build locally at all:
+From a Pyris checkout at the commit you want to test, pull the image for that exact SHA.
 
 ```bash
-docker pull ghcr.io/ls1intum/edutelligence/iris:latest
-docker tag ghcr.io/ls1intum/edutelligence/iris:latest pyris-e2e:local
+pyris_sha=$(git rev-parse --verify HEAD)
+pyris_image="ghcr.io/ls1intum/pyris:pyris-main-${pyris_sha}"
+docker pull "$pyris_image" && docker tag "$pyris_image" pyris-e2e:local
 ```
 
-The image is tagged with the exact commit it was built from
-(`org.opencontainers.image.revision` label), so `docker inspect pyris-e2e:local --format
-'{{index .Config.Labels "org.opencontainers.image.revision"}}'` tells you precisely which
-edutelligence commit you're running.
-
-**Building from source** is only needed to test an in-progress edutelligence branch/PR that
-hasn't been merged to `main` yet (no published image exists for those). Pyris's Dockerfile
-(`iris/Dockerfile`) copies paths relative to the edutelligence repo root (e.g.
-`COPY iris/pyproject.toml ...`), so the **build context must be the edutelligence repo root**,
-not `iris/`:
+Check the published image's revision label with `docker image inspect`.
 
 ```bash
-# from a fresh checkout of edutelligence at the branch/commit you want to test:
-git clone https://github.com/ls1intum/edutelligence.git
-cd edutelligence
-git checkout <branch-or-commit>   # must contain 82185b1f, see "Version compatibility" above
-docker build -f iris/Dockerfile -t pyris-e2e:local .
+docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' pyris-e2e:local
+```
+
+If the image is unavailable, build from the Pyris repository root. In this example,
+replace `main` with the branch, tag, or commit you want to test.
+
+```bash
+git clone https://github.com/ls1intum/Pyris.git
+cd Pyris
+git checkout main
+docker build -f Dockerfile -t pyris-e2e:local .
 ```
 
 Override the tag the stack uses with `PYRIS_IMAGE` if you build/pull it under another name.

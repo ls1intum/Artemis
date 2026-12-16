@@ -19,6 +19,7 @@ interface PopoverStoryArgs {
 const meta = {
     title: 'Overlays/Popover',
     component: TumAetUiPopoverComponent,
+    subcomponents: { PopoverTrigger: TumAetUiPopoverTriggerDirective },
     args: {
         alignment: 'center',
         ariaLabel: 'Exercise actions',

@@ -18,7 +18,8 @@ import {
 import { TUM_AET_UI_TRANSLATOR } from '../i18n/tumaet-ui-translations';
 
 /**
- * Two persistent panels separated by a keyboard and pointer operated separator.
+ * Two panels separated by a separator that the pointer and the keyboard resize. Provide the panels as two
+ * `<ng-template #panel>` children, in order; content outside them is not rendered.
  * Sizes and minimums are percentages of the available space excluding the gutter.
  * Arrow keys adjust by two percentage points (ten with Shift); Home/End reach the limits.
  */
@@ -37,19 +38,29 @@ export class TumAetUiSplitterComponent {
     private readonly renderer = inject(Renderer2);
     private readonly translator = inject(TUM_AET_UI_TRANSLATOR);
 
+    /** `horizontal` places the panels side by side, `vertical` stacks them. */
     readonly layout = input<'horizontal' | 'vertical'>('horizontal');
-    /** Initial nonnegative relative weights, normalized to 100; user resizes are retained until these inputs change. */
+    /**
+     * Initial nonnegative relative weights, normalized to 100, so `[1, 2]` gives a third and two thirds. A size stored under
+     * `stateKey` takes precedence. A new value of this input or of `minSizes` sets the size again.
+     */
     readonly panelSizes = input<readonly number[]>([50, 50]);
-    /** Impossible minimums whose sum exceeds 100 are proportionally normalized. */
+    /** Minimum size of each panel in percent. Minimums whose sum exceeds 100 are scaled down proportionally. */
     readonly minSizes = input<readonly number[]>([10, 10]);
-    /** Optional local-storage key. Each orientation retains an independent size. */
+    /** Local-storage key under which the size of the first panel is kept across visits, separately for each layout. */
     readonly stateKey = input<string>();
+    /** Accessible name of the separator; defaults to the translated "Resize panels". */
     readonly ariaLabel = input<string>();
     /** Explicit gutter width in pixels; otherwise the splitter divider CSS token applies. */
     readonly gutterSize = input<number>();
     /** Fix the second panel to a CSS size and hide the separator while retaining both panel views. */
     readonly collapsedSecondSize = input<string>();
+    /**
+     * Both panel sizes in percent on every change by the pointer or the keyboard, including the restore when a drag is
+     * cancelled. Not emitted for changes of the inputs.
+     */
     readonly sizesChange = output<number[]>();
+    /** Both panel sizes in percent once a drag ends or a resizing key is pressed, after they were stored under `stateKey`. Not emitted for a cancelled drag. */
     readonly resizeEnd = output<number[]>();
 
     protected readonly panels = contentChildren('panel', { read: TemplateRef<unknown> });

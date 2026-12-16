@@ -154,6 +154,7 @@ apply from: "gradle/spotless.gradle"
 apply from: "gradle/sbom.gradle"
 apply from: "gradle/dependency-families.gradle"
 apply from: "gradle/dependency-hygiene.gradle"
+apply from: "gradle/icu4j.gradle"
 apply from: "gradle/sonar.gradle"
 
 // The rest of the SBOM configuration lives in gradle/sbom.gradle. Only this one property has to be set here:
@@ -425,6 +426,12 @@ configurations.configureEach {
     exclude group: "org.apache.lucene", module: "lucene-analyzers-common"
 
     exclude group: "org.jasypt", module: "jasypt"
+
+    // Redisson declares RxJava for its RxJava API (RedissonClient.rxJava()), which Artemis does not use
+    exclude group: "io.reactivex.rxjava3", module: "rxjava"
+    // grpc-protobuf (Weaviate client) declares the Google API protos for io.grpc.protobuf.StatusProto, which neither the
+    // Weaviate client nor Artemis calls
+    exclude group: "com.google.api.grpc", module: "proto-google-common-protos"
 
     // required by JPlag, but not used in this project
     exclude group: "xerces", module: "xercesImpl"
@@ -790,6 +797,7 @@ dependencies {
     implementation "org.postgresql:postgresql:42.7.15"
 
     // Charset detection for repository files and JPlag, and browser-compatible UTS #46 normalization for the image host policy.
+    // The runtime classpaths get this jar without its locale data: see gradle/icu4j.gradle before using another ICU4J API.
     implementation "com.ibm.icu:icu4j:79.1"
     // Required by exam session service
     implementation "com.github.seancfoley:ipaddress:5.6.2"

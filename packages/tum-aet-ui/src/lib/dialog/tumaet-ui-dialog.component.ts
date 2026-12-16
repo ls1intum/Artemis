@@ -64,7 +64,15 @@ function unlockPageScroll(): void {
     root.style.paddingRight = previousRootPaddingRight;
 }
 
-/** Controlled modal dialog built on Angular CDK Dialog. */
+/**
+ * Modal dialog whose open state is bound to `visible`, for a focused task or decision on top of the page.
+ *
+ * Project the body as content, and optionally an `<ng-template #header>` that replaces the `header` text and an
+ * `<ng-template #footer>` for the actions. The dialog needs an accessible name from `header`, a header template or
+ * `ariaLabel`, and throws when it opens without one. While open it traps focus and keeps the page behind it from
+ * scrolling; on closing it returns focus to the element that had it. To open a component as a dialog from code, use
+ * `TumAetUiDialogService`.
+ */
 @Component({
     selector: 'tumaet-ui-dialog',
     templateUrl: './tumaet-ui-dialog.component.html',
@@ -82,7 +90,7 @@ export class TumAetUiDialogComponent implements OnDestroy {
     readonly header = input<string>();
     /** Hides the header; an `ariaLabel` is then required. */
     readonly showHeader = input(true, { transform: booleanAttribute });
-    /** Shows the close button without changing Escape or backdrop behavior. */
+    /** Shows the close button, which sits in the header and so needs `showHeader`. It does not affect closing with Escape or the backdrop. */
     readonly closable = input(true, { transform: booleanAttribute });
     /** Allows Escape to close the dialog. */
     readonly closeOnEscape = input(true, { transform: booleanAttribute });
@@ -94,13 +102,19 @@ export class TumAetUiDialogComponent implements OnDestroy {
     readonly contentPadding = input<'default' | 'none'>('default');
     /** Accessible name used when no visible header or header template is present. */
     readonly ariaLabel = input<string>();
+    /** Accessible name of the close button; defaults to the translated "Close". */
     readonly closeButtonAriaLabel = input<string>();
+    /** `alertdialog` for an urgent decision that interrupts the user, such as confirming a destructive action. */
     readonly role = input<DialogRole>('dialog');
     readonly ariaDescribedBy = input<string>();
     /** Initial focus target. Dialog focus keeps long content at its starting scroll position. */
     readonly autoFocus = input<'dialog' | 'first-tabbable'>('first-tabbable');
 
     readonly shown = output<void>();
+    /**
+     * Emits once the dialog has closed, however it was closed: the close button, Escape, a backdrop click or `visible` set
+     * to `false`. Not emitted when the component is destroyed while the dialog is open.
+     */
     readonly hidden = output<void>();
 
     private readonly panel = viewChild.required('panel', { read: TemplateRef });
@@ -144,7 +158,7 @@ export class TumAetUiDialogComponent implements OnDestroy {
         const ref = this.dialog.open(this.panel(), {
             panelClass: 'tumaet-ui-overlay',
             viewContainerRef: this.viewContainerRef,
-            // Page scrolling is held by lockPageScroll() instead — see the note on that function.
+            // Page scrolling is held by lockPageScroll() instead; see the note on that function.
             scrollStrategy: this.overlay.scrollStrategies.noop(),
             hasBackdrop: true,
             backdropClass: 'cdk-overlay-dark-backdrop',

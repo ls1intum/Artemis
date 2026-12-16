@@ -5,6 +5,14 @@ import { TUM_AET_UI_TRANSLATOR } from '../i18n/tumaet-ui-translations';
 
 let nextPanelId = 0;
 
+/**
+ * A bordered section with a header, which `toggleable` makes collapsible. Use `tumaet-ui-accordion` for a stack of
+ * collapsible sections.
+ *
+ * Give the header as text, or project markup into an element with `tumAetUiPanelHeader`. An element with
+ * `tumAetUiPanelFooter` follows the content, without its padding. Collapsed content and footer stay in the DOM, hidden
+ * and inert, so they keep their state.
+ */
 @Component({
     selector: 'tumaet-ui-panel',
     templateUrl: './tumaet-ui-panel.component.html',
@@ -20,8 +28,8 @@ export class TumAetUiPanelComponent {
     private readonly translator = inject(TUM_AET_UI_TRANSLATOR);
 
     /**
-     * Header title text. Omit when projecting a `[tumAetUiPanelHeader]` slot instead, and set `toggleAriaLabel`
-     * alongside it — projected markup does not label the toggle.
+     * Header text. Omit it when projecting a `[tumAetUiPanelHeader]` element instead, and then set `toggleAriaLabel`:
+     * projected markup does not name the toggle, which would only be called "Collapse" or "Expand".
      */
     readonly header = input<string>('');
 
