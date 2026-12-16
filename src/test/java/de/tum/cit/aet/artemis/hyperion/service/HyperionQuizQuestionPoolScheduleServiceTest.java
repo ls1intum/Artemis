@@ -260,7 +260,7 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
     private static HyperionCourseSettingsEntity settings(long courseId, boolean enabled) {
         HyperionCourseSettingsEntity entity = new HyperionCourseSettingsEntity();
         entity.setCourseId(courseId);
-        entity.setSettings(new HyperionCourseSettings(enabled, 12, false, 12, 1, 4, 20, 50, 30));
+        entity.setSettings(new HyperionCourseSettings(enabled, 12, false, 12, 1, 4, 20, 50, 30, false, false));
         return entity;
     }
 }

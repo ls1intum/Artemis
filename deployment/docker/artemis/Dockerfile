@@ -24,7 +24,7 @@ ARG RUNTIME_STAGE="runtime_${ARTEMIS_ROLE}"
 #-----------------------------------------------------------------------------------------------------------------------
 # build stage
 #-----------------------------------------------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM docker.io/library/eclipse-temurin:25.0.5_8-jdk@sha256:b8705e936964c228dfce359e63dbf08f6c69cb380ed1d576b1f6b1064f15567d AS builder
+FROM --platform=$BUILDPLATFORM docker.io/library/eclipse-temurin:25.0.5.1_2-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS builder
 ARG ARTEMIS_ROLE
 
 # The downloaded Node 26 ARM64 binary links libatomic.so.1, which the JDK base image
@@ -49,10 +49,6 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 # be present at install time (pnpm applies patches during resolution, not via a
 # postinstall hook like patch-package did).
 COPY config/pnpm/patches config/pnpm/patches/
-# pnpm resolves the `workspace:*` dependencies while installing, so every workspace member's
-# manifest has to exist by then. Manifests only: copying sources here would invalidate the cached
-# install layer on every package edit. A new member without its own COPY aborts the install.
-COPY packages/tum-aet-ui/package.json packages/tum-aet-ui/
 
 # One Gradle invocation does both the cache config and the pnpm install. The
 # BuildKit pnpm-store cache mount below is reused on warm builds; pnpm's
@@ -94,7 +90,7 @@ RUN \
 #-----------------------------------------------------------------------------------------------------------------------
 # external build stage
 #-----------------------------------------------------------------------------------------------------------------------
-FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS external_builder
+FROM docker.io/library/alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS external_builder
 
 # Existing local scripts supply the versioned universal WAR in build/libs.
 # CI supplies an exact filename when packaging a role WAR.
@@ -112,7 +108,7 @@ FROM ${WAR_FILE_STAGE} AS war_file
 #-----------------------------------------------------------------------------------------------------------------------
 # extract stage (explode the WAR so the runtime image runs from a flat classpath -> faster startup)
 #-----------------------------------------------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM docker.io/library/eclipse-temurin:25.0.5_8-jdk@sha256:b8705e936964c228dfce359e63dbf08f6c69cb380ed1d576b1f6b1064f15567d AS extractor
+FROM --platform=$BUILDPLATFORM docker.io/library/eclipse-temurin:25.0.5.1_2-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS extractor
 ARG ARTEMIS_ROLE
 
 WORKDIR /extract
@@ -142,7 +138,7 @@ RUN set -eu; \
 #-----------------------------------------------------------------------------------------------------------------------
 # The runtime uses Oracle JDK 25.0.5.1 until a Temurin 25 image of the same update release is published.
 # The archive is pinned by version and verified against Oracle's published SHA-256 checksum.
-FROM docker.io/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS runtime_jdk
+FROM docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS runtime_jdk
 
 ARG TARGETARCH
 ARG JDK_VERSION=25.0.5.1
@@ -169,7 +165,7 @@ RUN case "${TARGETARCH}" in \
 #-----------------------------------------------------------------------------------------------------------------------
 # runtime stage
 #-----------------------------------------------------------------------------------------------------------------------
-FROM docker.io/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS runtime_base
+FROM docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS runtime_base
 
 # Same location as in the Temurin images, so that JAVA_HOME does not change for anything that relies on it.
 ENV JAVA_HOME=/opt/java/openjdk
@@ -218,8 +214,8 @@ COPY --chown=artemis:artemis --from=extractor /extract/app /opt/artemis/app
 # `jarmode=tools extract` flattens the WAR: the former WEB-INF/classes/** content (including static/)
 # is hoisted to the root of the thin app/Artemis.jar, so the client lives at static/** here — every
 # entry name below is relative to that flattened root, not to WEB-INF/classes/.
-# The Tailwind directive list is a denylist: revisit it whenever Tailwind gains one. The same
-# invariant is asserted for the package stylesheet in packages/tum-aet-ui/check-styles.mjs.
+# The Tailwind directive list is a denylist: revisit it whenever Tailwind gains one. The kit
+# repository ls1intum/tum-aet-ui-angular asserts the same invariant for the @tumaet/ui-angular stylesheet.
 # `jar` prefix-matches entry names, so every stylesheet arrives together with its .css.map, and that
 # map embeds the original source, directives and all. Only the .css files are scanned.
 ARG ARTEMIS_ROLE

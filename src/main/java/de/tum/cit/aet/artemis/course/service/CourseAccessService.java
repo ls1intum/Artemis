@@ -37,7 +37,7 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.EnrollmentService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 
 /**
  * Service for managing course access, including enrollment and unenrollment of users.
@@ -68,11 +68,11 @@ public class CourseAccessService {
 
     private final Optional<LearningPathApi> learningPathApi;
 
-    private final RepositoryVcsAccessTokenService repositoryVcsAccessTokenService;
+    private final StaffGitTokenService staffGitTokenService;
 
     public CourseAccessService(AuthorizationCheckService authCheckService, EnrollmentService enrollmentService, CourseRepository courseRepository, UserService userService,
             UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository, Optional<LearnerProfileApi> learnerProfileApi,
-            AuditEventRepository auditEventRepository, Optional<LearningPathApi> learningPathApi, RepositoryVcsAccessTokenService repositoryVcsAccessTokenService) {
+            AuditEventRepository auditEventRepository, Optional<LearningPathApi> learningPathApi, StaffGitTokenService staffGitTokenService) {
         this.authCheckService = authCheckService;
         this.enrollmentService = enrollmentService;
         this.courseRepository = courseRepository;
@@ -82,7 +82,7 @@ public class CourseAccessService {
         this.learnerProfileApi = learnerProfileApi;
         this.auditEventRepository = auditEventRepository;
         this.learningPathApi = learningPathApi;
-        this.repositoryVcsAccessTokenService = repositoryVcsAccessTokenService;
+        this.staffGitTokenService = staffGitTokenService;
     }
 
     /**
@@ -166,7 +166,7 @@ public class CourseAccessService {
             });
         }
         if (isStaffRole(courseRole)) {
-            repositoryVcsAccessTokenService.ensureTokensForStaffUsersInCourseAsync(foundUsers, finalCourse);
+            staffGitTokenService.ensureTokensForStaffUsersInCourseAsync(foundUsers, finalCourse);
         }
 
         return notFoundStudentsDTOs;
@@ -204,7 +204,7 @@ public class CourseAccessService {
         // Pre-provision repository-scoped VCS access tokens for the staff member across all base repositories of the course's programming exercises. Run asynchronously so adding a
         // staff member to a course with many programming exercises does not block the request; the clone-dialog lazy fallback covers the brief window before the tokens exist.
         if (isStaffRole(role)) {
-            repositoryVcsAccessTokenService.ensureTokensForStaffUserInCourseAsync(user, course);
+            staffGitTokenService.ensureTokensForStaffUserInCourseAsync(user, course);
         }
     }
 
@@ -220,7 +220,7 @@ public class CourseAccessService {
         // Remove the staff member's repository-scoped VCS access tokens for this course, unless they still hold another staff role in it. Run asynchronously so the request does
         // not block; a token that lingers briefly is harmless because authorization is re-checked on every git operation.
         if (isStaffRole(role)) {
-            repositoryVcsAccessTokenService.deleteForUserInCourseIfNoLongerStaffAsync(user, course);
+            staffGitTokenService.deleteForUserInCourseIfNoLongerStaffAsync(user, course);
         }
     }
 

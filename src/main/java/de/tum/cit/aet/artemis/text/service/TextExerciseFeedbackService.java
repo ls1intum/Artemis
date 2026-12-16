@@ -159,8 +159,8 @@ public class TextExerciseFeedbackService {
                 var feedback = new Feedback();
 
                 feedback.setText(individualFeedbackItem.title());
+                // Stores a long description in full and marks it, so clients load the full text instead of showing the preview
                 feedback.setDetailText(individualFeedbackItem.description());
-                feedback.setHasLongFeedbackText(false);
                 feedback.setType(FeedbackType.AUTOMATIC);
                 feedback.setCredits(individualFeedbackItem.credits());
 

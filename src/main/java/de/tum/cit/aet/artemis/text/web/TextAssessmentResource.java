@@ -452,6 +452,10 @@ public class TextAssessmentResource extends AssessmentResource {
                         .build();
             }
 
+            if (result == null && exercise.isTeamMode()) {
+                // team tutors start the assessment of a selected submission here instead of through the random selection, which checks the limit
+                textSubmissionService.checkSubmissionLockLimit(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getId());
+            }
             textSubmission = textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission.getId(), correctionRound);
             // reconnect with participation
             textSubmission.setParticipation(participation);
@@ -555,7 +559,8 @@ public class TextAssessmentResource extends AssessmentResource {
             // (non-general, referenced) feedbacks are exposed; the submission text/blocks are still included so the tutor can assess.
             final List<FeedbackDTO> maskedFeedbacks = result.getFeedbacks().stream()
                     .filter(feedback -> !FeedbackType.MANUAL_UNREFERENCED.equals(feedback.getType()) && StringUtils.hasText(feedback.getReference()))
-                    .map(feedback -> new FeedbackDTO(feedback.getId(), null, null, false, feedback.getReference(), null, null, feedback.getType(), null, null, null)).toList();
+                    .map(feedback -> new FeedbackDTO(feedback.getId(), null, null, false, feedback.getReference(), null, null, feedback.getType(), null, null, null, null))
+                    .toList();
             return ResponseEntity.ok().body(new TextExampleResultDTO(null, maskedFeedbacks, submissionDTO));
         }
 

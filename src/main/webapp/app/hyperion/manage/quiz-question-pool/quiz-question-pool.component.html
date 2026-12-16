@@ -356,14 +356,14 @@
                         (isInstructor() ? 'artemisApp.hyperion.quizQuestionPool.progress.empty' : 'artemisApp.hyperion.quizQuestionPool.setup.editor') | artemisTranslate
                     "
                 >
-                    <ng-container tumAetUiEmptyStateActions>
+                    <ng-template tumAetUiEmptyStateActions>
                         @if (isInstructor()) {
                             <button tumAetUiButton type="button" size="small" [disabled]="isStartingBuild() || isRunning() || isModelMissing()" (click)="startBuild()">
                                 <fa-icon [icon]="faPlay" class="me-1" />
                                 <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.progress.build"></span>
                             </button>
                         }
-                    </ng-container>
+                    </ng-template>
                 </tumaet-ui-empty-state>
             }
             @if (isInstructor() && settings()) {
@@ -459,6 +459,14 @@
                                     jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.counts"
                                     [translateValues]="{ count: unit.questionCount, approved: unit.approvedCount }"
                                 ></span>
+                                @if (unit.testableSlides !== undefined) {
+                                    <span
+                                        class="text-sm text-muted-color"
+                                        jhiTranslate="artemisApp.hyperion.quizQuestionPool.units.testableSlides"
+                                        [translateValues]="{ count: unit.testableSlides }"
+                                        [attr.data-testid]="'pool-unit-testable-slides-' + unit.lectureUnitId"
+                                    ></span>
+                                }
                                 @if (unit.lastBuiltAt) {
                                     <span
                                         class="text-sm text-muted-color"

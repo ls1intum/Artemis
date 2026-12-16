@@ -63,9 +63,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
@@ -100,10 +100,10 @@ class LocalVCServletServiceTest {
     private AuxiliaryRepositoryService auxiliaryRepositoryService;
 
     @Mock
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Mock
-    private RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository;
+    private StaffGitTokenRepository staffGitTokenRepository;
 
     @Mock
     private ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository;
@@ -168,10 +168,9 @@ class LocalVCServletServiceTest {
         ReflectionTestUtils.setField(repositoryResolver, "localVCBaseUri", URI.create("http://localhost"));
         // The constructor takes the size limits as primitives, which constructor injection of mocks cannot provide, so the service is built explicitly
         localVCServletService = new LocalVCServletService(authenticationManager, userRepository, programmingExerciseRepository, programmingExerciseBuildConfigRepository,
-                repositoryAccessService, programmingExerciseParticipationService, auxiliaryRepositoryService, Optional.of(vcsAccessLogService),
-                participationVCSAccessTokenRepository, repositoryVCSAccessTokenRepository, authorizationCheckService, rateLimitService, userVcsAccessTokenService,
-                repositoryResolver, accessLogRecorder, buildAgentAuthenticationService, passwordAuthenticationNoticeService, buildAgentNetworkPolicy,
-                mock(LocalVCAgentTokenService.class), 20, 50);
+                repositoryAccessService, programmingExerciseParticipationService, auxiliaryRepositoryService, Optional.of(vcsAccessLogService), studentGitTokenRepository,
+                staffGitTokenRepository, authorizationCheckService, rateLimitService, userVcsAccessTokenService, repositoryResolver, accessLogRecorder,
+                buildAgentAuthenticationService, passwordAuthenticationNoticeService, buildAgentNetworkPolicy, mock(LocalVCAgentTokenService.class), 20, 50);
     }
 
     @Test
@@ -385,7 +384,7 @@ class LocalVCServletServiceTest {
     }
 
     @Nested
-    class ParticipationVcsAccessTokenAuthentication {
+    class StudentGitTokenAuthentication {
 
         private static final long TEAM_PARTICIPATION_ID = 7L;
 
@@ -403,8 +402,8 @@ class LocalVCServletServiceTest {
         }
 
         private boolean authenticate(String providedToken, GitRepositoryAccessDTO exercise, Supplier<ProgrammingExerciseParticipation> requestedParticipation) throws Exception {
-            Method method = LocalVCServletService.class.getDeclaredMethod("tryAuthenticationWithParticipationVCSAccessToken", User.class, String.class,
-                    GitRepositoryAccessDTO.class, Supplier.class);
+            Method method = LocalVCServletService.class.getDeclaredMethod("tryAuthenticationWithStudentGitToken", User.class, String.class, GitRepositoryAccessDTO.class,
+                    Supplier.class);
             method.setAccessible(true);
             return (boolean) method.invoke(localVCServletService, testUser, providedToken, exercise, requestedParticipation);
         }
@@ -414,7 +413,7 @@ class LocalVCServletServiceTest {
             String token = vcsAccessToken('t');
             when(programmingExerciseParticipationService.findTeamParticipationByExerciseAndUser(testExercise.getId(), testUser))
                     .thenReturn(Optional.of(participation(TEAM_PARTICIPATION_ID, false)));
-            when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), TEAM_PARTICIPATION_ID)).thenReturn(Optional.of(token));
+            when(studentGitTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), TEAM_PARTICIPATION_ID)).thenReturn(Optional.of(token));
 
             assertThat(authenticate(token, exerciseOfMode(ExerciseMode.TEAM), () -> participation(TEAM_PARTICIPATION_ID, false))).isTrue();
         }
@@ -423,7 +422,7 @@ class LocalVCServletServiceTest {
         void practiceRepositoryOfATeamExercise_acceptsOnlyTheTokenOfThePracticeParticipation() throws Exception {
             String practiceToken = vcsAccessToken('p');
             String teamToken = vcsAccessToken('t');
-            when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), PRACTICE_PARTICIPATION_ID)).thenReturn(Optional.of(practiceToken));
+            when(studentGitTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), PRACTICE_PARTICIPATION_ID)).thenReturn(Optional.of(practiceToken));
             Supplier<ProgrammingExerciseParticipation> practiceRepository = () -> participation(PRACTICE_PARTICIPATION_ID, true);
 
             assertThat(authenticate(practiceToken, exerciseOfMode(ExerciseMode.TEAM), practiceRepository)).isTrue();
@@ -436,7 +435,7 @@ class LocalVCServletServiceTest {
         @Test
         void individualRepository_acceptsTheTokenOfTheRequestedParticipation() throws Exception {
             String token = vcsAccessToken('i');
-            when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), 3L)).thenReturn(Optional.of(token));
+            when(studentGitTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), 3L)).thenReturn(Optional.of(token));
 
             assertThat(authenticate(token, exerciseOfMode(ExerciseMode.INDIVIDUAL), () -> participation(3L, false))).isTrue();
             assertThat(authenticate(vcsAccessToken('x'), exerciseOfMode(ExerciseMode.INDIVIDUAL), () -> participation(3L, false))).isFalse();
@@ -454,7 +453,7 @@ class LocalVCServletServiceTest {
         void aPasswordIsNotLookedUpAsAToken() throws Exception {
             assertThat(authenticate("a-password", exerciseOfMode(ExerciseMode.TEAM), () -> participation(TEAM_PARTICIPATION_ID, false))).isFalse();
 
-            verifyNoInteractions(participationVCSAccessTokenRepository, programmingExerciseParticipationService);
+            verifyNoInteractions(studentGitTokenRepository, programmingExerciseParticipationService);
         }
     }
 

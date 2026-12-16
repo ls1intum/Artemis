@@ -55,7 +55,7 @@ Before installing Artemis, install and configure the following dependencies:
    After that, any `pnpm` command run inside the Artemis repository automatically uses the pinned version. Verify the setup with:
 
    ```bash
-   pnpm --version          # should print 12.25.1 (matches packageManager in package.json)
+   pnpm --version          # should print 12.29.0 (matches packageManager in package.json)
    which pnpm              # should point at the Corepack shim, e.g. ~/.nvm/.../bin/pnpm
    ```
 
@@ -524,7 +524,7 @@ Restarting never duplicates the demo data. Deleted demo content is recreated on 
 
 ### Hyperion (Optional)
 
-Hyperion provides AI-assisted exercise creation features via Spring AI. No external Edutelligence service is required, only a LLM provider such as OpenAI or Azure OpenAI.
+Hyperion provides AI-assisted exercise creation features via Spring AI. Configure an LLM provider such as OpenAI or Azure OpenAI.
 
 <Callout variant={CalloutVariant.info}>
     For local development with LM Studio (no cloud API keys required), see the [Spring AI Development Guide](/developer/spring-ai).
