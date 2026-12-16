@@ -251,6 +251,9 @@ class AresAgentDetectionTest {
         String inClosure = variable.replace("def agentJar = configurations.agent", "def agentJar = files()\ndef unusedSetup = {\n    agentJar.from(configurations.agent)\n}");
         assertThat(AresAgentDetection.attachesAresAgent(gradle(inClosure))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(inClosure.replace("def unusedSetup = {", "if (false) {")))).isFalse();
+        // Setup text in a string sets nothing either.
+        String inString = variable.replace("def agentJar = configurations.agent", "def agentJar = files()\ndef example = '''\nagentJar.from(configurations.agent)\n'''");
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(inString))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(
                 gradle(direct.replace("agent \"de.tum.cit.ase:ares:${aresVersion}:agent\"", "agent(\n        \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n    )")))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(chained))).isTrue();
