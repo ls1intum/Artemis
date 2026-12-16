@@ -155,6 +155,22 @@ describe('SandboxTestCasesComponent', () => {
         expect(changes).toEqual([{ tests: ['de.a.SortingTest', 'de.c.NewTest'], extraClasses: [] }]);
     });
 
+    it('asks for the test structure while Add Test Cases is open, also for whole-class assignments of a newer commit', () => {
+        fixture.componentRef.setInput('policy', policy(['de.a.SortingTest']));
+        fixture.detectChanges();
+        let requested = 0;
+        comp.structureRequested.subscribe(() => requested++);
+
+        (comp as unknown as { openAssign(): void }).openAssign();
+        fixture.detectChanges();
+        const whenOpened = requested;
+        expect(whenOpened).toBeGreaterThan(0);
+        // A reload brings the policies of a newer commit while the dialog is open.
+        fixture.componentRef.setInput('policy', { ...policy(['de.a.SortingTest']), baseTests: ['de.a.SortingTest'] });
+        fixture.detectChanges();
+        expect(requested).toBe(whenOpened + 1);
+    });
+
     it('removes and restores the overloaded and inherited test cases of a class together', () => {
         let structureRequests = 0;
         comp.structureRequested.subscribe(() => structureRequests++);
