@@ -941,6 +941,28 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void resumingTheProcessingOfASavedChangeChangesNothingThatAnotherEditorSavedSince() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        // Another editor changes the tests repository before the first one resumes the processing of the deactivation.
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Edited by another editor", StandardCharsets.UTF_8));
+        String headBefore = pushedHead();
+        int commitsBefore = pushedCommitCount();
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+
+        SandboxConfigurationDTO config = activationService.resumeProcessing(exercise, user);
+
+        // Nothing is written again; the processing runs at the head, which holds the deactivation.
+        assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
+        assertThat(pushedHead()).isEqualTo(headBefore);
+        assertThat(readPushed("README.md")).contains("Edited by another editor");
+        assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
+        verify(localVCPushProcessingService).processNewPush(eq(headBefore), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+    }
+
+    @Test
     void aRetryResumesAProcessingThatFailedAfterSavingTheSubmission() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         // The processing saves the solution submission and then fails, e.g. while triggering the builds.
