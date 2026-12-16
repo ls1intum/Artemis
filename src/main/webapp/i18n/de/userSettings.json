@@ -397,7 +397,7 @@
                 "description": "Lege fest, ob dein Name und deine Quiz-Training-Ergebnisse kursübergreifend in der Bestenliste angezeigt werden.",
                 "leaderboardVisibilityTooltip": "Bestimmt, ob dein Name und deine Ergebnisse in der Quiz-Training Bestenliste angezeigt werden",
                 "leaderboardVisibilityInfo": "Wenn aktiviert, wird dein Name kursübergreifend in der Quiz-Training Bestenliste angezeigt. Deaktiviere diese Option, wenn du nicht in der Bestenliste erscheinen möchtest.",
-                "visitQuizTrainingFirst": "Öffne einen Kurs und wähle den Tab „Quiz Training“. Entscheide im Einführungsdialog, ob du in der Bestenliste erscheinen möchtest, und wähle „Bestätigen“. Danach kannst du deine Auswahl hier ändern."
+                "visitQuizTrainingFirst": "Die Bestenlisten-Einstellungen sind noch nicht verfügbar. Öffne den Tab „Quiz Training“ in einem Kurs, um deine Bestenlisten-Einstellung einzurichten. Danach kannst du sie hier ändern."
             },
             "credentialRevocation": {
                 "title": "Zugangsdaten widerrufen",

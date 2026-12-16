@@ -397,7 +397,7 @@
                 "description": "Choose whether your name and quiz training results appear on the leaderboard across all courses.",
                 "leaderboardVisibilityTooltip": "Determines if your name and results are shown in the Quiz Training leaderboard",
                 "leaderboardVisibilityInfo": "When enabled, your name will appear in the Quiz Training leaderboard across all courses. Disable this option if you don't want to appear in the leaderboard.",
-                "visitQuizTrainingFirst": "Open a course and select its Quiz Training tab. In the introductory dialog, choose whether to appear on the leaderboard and select Confirm. You can change that choice here afterward."
+                "visitQuizTrainingFirst": "Leaderboard settings aren’t available yet. Open a course’s Quiz Training tab to set up your leaderboard preference. You can then change it here."
             },
             "credentialRevocation": {
                 "title": "Revoke Credentials",
