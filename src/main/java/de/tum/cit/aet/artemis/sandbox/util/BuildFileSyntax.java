@@ -270,9 +270,9 @@ final class BuildFileSyntax {
                 quote = character;
                 started = true;
             }
-            // Like Surefire, which replaces line breaks by spaces and then splits at spaces only: a tab or another space character, e.g. U+2003, stays in
-            // the argument.
-            else if (character == ' ' || character == '\n' || character == '\r') {
+            // Like Surefire, which turns ASCII whitespace into spaces and then splits at spaces only: another space character, e.g. U+2003, stays in the
+            // argument.
+            else if (character == ' ' || character == '\t' || character == '\n' || character == '\r' || character == '\f' || character == '\u000B') {
                 if (started) {
                     arguments.add(argument.toString());
                     argument.setLength(0);
@@ -283,6 +283,10 @@ final class BuildFileSyntax {
                 argument.append(character);
                 started = true;
             }
+        }
+        // Surefire refuses an argLine with a quote it does not close, so it passes no argument at all.
+        if (quote != 0) {
+            return List.of();
         }
         if (started) {
             arguments.add(argument.toString());

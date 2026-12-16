@@ -71,13 +71,16 @@ class AresAgentDetectionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "<forkCount>&#48;</forkCount>", "<forkCount>&#x30;C</forkCount>", "<forkCount>${zero}</forkCount>", "<forkCount>&unknown;</forkCount>" })
+    @ValueSource(strings = { "<forkCount>&#48;</forkCount>", "<forkCount>&#x30;C</forkCount>", "<forkCount>${zero}</forkCount>", "<forkCount>&unknown;</forkCount>",
+            "<forkCount>+0</forkCount>", "<forkCount>0.0C</forkCount>", "<forkCount>-1</forkCount>", "<forkCount>1.5</forkCount>" })
     void readsTheForkCountAsMavenDecodesIt(String forkCount) throws IOException {
         String maven = mavenTemplate().replaceFirst("<properties>", "<properties><zero>&#48;</zero>");
 
         // Maven decodes the character references, also those of a property, so Surefire runs the tests in its own JVM; an entity Artemis does not know may be 0.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, forkCount)))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>&#49;</forkCount>")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>+2</forkCount>")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>0.5C</forkCount>")))).isTrue();
     }
 
     @Test
@@ -405,6 +408,11 @@ class AresAgentDetectionTest {
         // Surefire splits at spaces only: another space character, e.g. U+2003, stays inside the system property.
         String emSpace = "-Dexample=x&#x2003;-javaagent:${project.build.directory}/ares/ares-agent.jar";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, emSpace)))).isFalse();
+        // Surefire turns ASCII whitespace, e.g. a tab, into spaces first.
+        String tabbed = "-Dexample=x&#9;-javaagent:${project.build.directory}/ares/ares-agent.jar";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, tabbed)))).isTrue();
+        // Surefire refuses an argLine with an unclosed quote.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, "\"-javaagent:${project.build.directory}/ares/ares-agent.jar")))).isFalse();
         // A space written as a reference separates the arguments.
         String spaced = "-Dexample=x&#32;-javaagent:${project.build.directory}/ares/ares-agent.jar";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, spaced)))).isTrue();
@@ -424,6 +432,17 @@ class AresAgentDetectionTest {
                 + "<execution><id>policy-tests</id><phase>test</phase><goals><goal>test</goal></goals><configuration combine.self=\"override\"><includes/></configuration>"
                 + "</execution></executions>";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(skipped, overriding)))).isFalse();
+        // Maven decodes the fields of an execution, so an uninstrumented execution bound to te&#115;t runs in test.
+        String encoded = "<executions><execution><id>plain</id><phase>te&#115;t</phase><goals><goal>te&#115;t</goal></goals><configuration combine.self=\"override\">"
+                + "<includes/></configuration></execution></executions>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, encoded)))).isFalse();
+        // The direct declaration sets skipTests false over a managed true.
+        int start = maven.lastIndexOf("<plugin>", maven.indexOf("<artifactId>maven-surefire-plugin</artifactId>"));
+        String managedSkip = maven.replaceFirst("<build>", Matcher.quoteReplacement(
+                "<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><configuration><skipTests>true</skipTests></configuration></plugin></plugins></pluginManagement>"));
+        assertThat(start).isNotNegative();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(managedSkip))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(managedSkip, "<skipTests>false</skipTests>")))).isTrue();
         // A default execution bound after test does not run in mvn clean test, so only the execution bound to test counts.
         String laterDefault = "<executions><execution><id>default-test</id><phase>integration-test</phase><configuration><argLine/></configuration></execution>"
                 + "<execution><id>instrumented</id><phase>test</phase><goals><goal>test</goal></goals></execution></executions>";
@@ -566,6 +585,9 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs([['-javaagent:ares-agent.jar']])\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(['-javaagent:ares-agent.jar'], '-Xmx1g')\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs((['-javaagent:ares-agent.jar']), '-Xmx1g')\n}\n"))).isFalse();
+        // Parentheses around a later argument group it like those around the first.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs('-Xmx1g', ('-javaagent:ares-agent.jar'))\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs('-Xmx1g', ['-javaagent:ares-agent.jar'])\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(((['-javaagent:ares-agent.jar'])))\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs ['-javaagent:ares-agent.jar']\n}\n"))).isFalse();
         String maven = mavenTemplate();
