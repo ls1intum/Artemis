@@ -267,8 +267,9 @@ final class AresTestCases {
         Map<String, String> imported = importedTypes(masked);
         List<String> wildcardImports = wildcardImports(masked);
         List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
+        MethodsAfterAnnotations methods = new MethodsAfterAnnotations(masked);
         for (MatchResult annotation : testAnnotations(masked, index, composedTests)) {
-            MatchResult method = methodAfter(masked, annotation.end());
+            MatchResult method = methods.after(annotation);
             if (method != null && !signatures.containsKey(method.start(1))) {
                 signatures.put(method.start(1), signature(masked, index, memberStart(masked, annotation.start()), method, imported, wildcardImports, typeVariableScopes));
             }
@@ -852,8 +853,9 @@ final class AresTestCases {
         if (type.isEmpty()) {
             return new TestMethods(offsets, overloaded);
         }
+        MethodsAfterAnnotations methods = new MethodsAfterAnnotations(masked);
         for (MatchResult annotation : testAnnotations(masked, index, composedTests)) {
-            MatchResult method = methodAfter(masked, annotation.end());
+            MatchResult method = methods.after(annotation);
             // Only a method the type declares itself is a test case of its own: not one of a nested type such as a jqwik group, where no @Policy may go, and
             // not one of another top-level type of the file, e.g. a helper with jqwik examples.
             if (method != null && AresTestSources.isDeclaredInBody(type.get(), method.start(1), depth)) {
@@ -881,16 +883,57 @@ final class AresTestCases {
      * @return the match of the name of the method that the annotation ending at the offset annotates, its group 1 being the name; null if none follows
      */
     private static @Nullable MatchResult methodAfter(String masked, int offset) {
+        return scanForMethod(masked, offset).method();
+    }
+
+    /**
+     * Where the scan for the method after an annotation ended.
+     *
+     * @param method    the match of the name of the method, see {@link #methodAfter}; null if none follows
+     * @param stoppedAt the offset where the scan stopped: the name of the method, or what ends the member
+     */
+    private record MethodScan(@Nullable MatchResult method, int stoppedAt) {
+    }
+
+    /**
+     * The methods that the test annotations of a source annotate, in the order of the annotations. All annotations of a run before one declaration lead to
+     * the same declaration, so the run is scanned once for its first annotation rather than again for every further one, e.g. thousands of uses of a
+     * repeatable composed annotation before one method.
+     */
+    private static final class MethodsAfterAnnotations {
+
+        private final String masked;
+
+        private int lastAnnotationStart = -1;
+
+        private MethodScan last = new MethodScan(null, -1);
+
+        MethodsAfterAnnotations(String masked) {
+            this.masked = masked;
+        }
+
+        @Nullable
+        MatchResult after(MatchResult annotation) {
+            // The scan for an earlier annotation passed over this one, which therefore annotates what that scan found.
+            if (annotation.start() <= lastAnnotationStart || annotation.start() >= last.stoppedAt()) {
+                last = scanForMethod(masked, annotation.end());
+            }
+            lastAnnotationStart = annotation.start();
+            return last.method();
+        }
+    }
+
+    private static MethodScan scanForMethod(String masked, int offset) {
         int position = skipArguments(masked, skipWhitespace(masked, offset));
         while (position < masked.length()) {
             char character = masked.charAt(position);
             if (endsTheMember(character)) {
-                return null;
+                return new MethodScan(null, position);
             }
             if (character == '@') {
                 Matcher name = ANNOTATION_NAME.matcher(masked).region(position, masked.length());
                 if (!name.lookingAt()) {
-                    return null;
+                    return new MethodScan(null, position);
                 }
                 position = skipArguments(masked, skipWhitespace(masked, name.end()));
                 continue;
@@ -898,15 +941,15 @@ final class AresTestCases {
             // The annotation is on a nested type, not on a method. Transparent bounds let the look-behinds see the character before the region, so no match
             // starts inside an identifier.
             if (TYPE_DECLARATION.matcher(masked).region(position, masked.length()).useTransparentBounds(true).lookingAt()) {
-                return null;
+                return new MethodScan(null, position);
             }
             Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked).region(position, masked.length()).useTransparentBounds(true);
             if (method.lookingAt()) {
-                return asMethodName(method);
+                return new MethodScan(asMethodName(method), position);
             }
             position++;
         }
-        return null;
+        return new MethodScan(null, position);
     }
 
     private static boolean endsTheMember(char character) {
