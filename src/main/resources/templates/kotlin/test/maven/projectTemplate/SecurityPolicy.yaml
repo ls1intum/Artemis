@@ -18,6 +18,8 @@ regardingTheSupervisedCode:
     regardingCommandExecutions: [ ]
     regardingThreadCreations: [ ]
     regardingPackageImports:
+      # Ares 2.2.2 and newer permit only java.lang and java.io implicitly; Kotlin collections compile to java.util
+      - importTheFollowingPackage: "java.util"
       # Kotlin classes use the annotations of the JetBrains annotations library (@NotNull, @Nullable)
       - importTheFollowingPackage: "kotlin"
       - importTheFollowingPackage: "org.jetbrains.annotations"
