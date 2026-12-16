@@ -99,6 +99,18 @@ describe('SandboxAddTestCasesDialogComponent', () => {
         expect(applied[0]).not.toContain('de.a.MathTest');
     });
 
+    it('says that a fully checked class with a switched-off test case captures only its test cases, not the class as a whole', () => {
+        const math = comp.view()[0].classes.find((node) => node.qualifiedName === 'de.a.MathTest')!;
+        expect(math.casesOnly).toBe(true);
+        handlers.toggleKeys(math.available);
+        const checked = comp.view()[0].classes.find((node) => node.qualifiedName === 'de.a.MathTest')!;
+        expect(checked.allSelected).toBe(true);
+        expect(checked.casesOnly).toBe(true);
+        // A class without a switched-off test case is captured as a whole, so it shows no such note.
+        expect(comp.view()[0].classes.find((node) => node.qualifiedName === 'de.a.SortingTest')!.casesOnly).toBe(false);
+        expect(comp.view()[1].classes[0].casesOnly).toBe(false);
+    });
+
     it('selects only the test cases a search shows and keeps assigned entries the tree does not show', () => {
         fixture.componentRef.setInput('ownTests', ['de.a.SortingTest#bubble', 'de.a.SortingTest#gone']);
         comp.visible.set(false);
