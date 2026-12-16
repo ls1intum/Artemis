@@ -341,7 +341,8 @@ public final class TestRepositoryFiles {
     /**
      * The signature by which an annotation of a test method is restored, e.g. {@code sorts(int)}: a method of the same name with other parameters, e.g. one
      * that replaced it, is another method, which keeps the state of its own annotation rather than taking over the one the earlier method had. The parameter
-     * types are named by their simple names, so writing a type differently, e.g. {@code java.lang.String} for {@code String}, keeps the state.
+     * types are named without the package {@code java.lang}, so writing such a type differently, e.g. {@code java.lang.String} for {@code String}, keeps
+     * the state, while a type of another package, e.g. {@code java.sql.Date} for {@code java.util.Date}, makes another method.
      *
      * @param type   the test class
      * @param method the name of a test method of it with a {@code @Policy} annotation, which no other test method of the class has

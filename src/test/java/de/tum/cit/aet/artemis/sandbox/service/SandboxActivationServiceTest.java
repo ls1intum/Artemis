@@ -651,6 +651,26 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aTestMethodWhoseParameterTypeIsOfAnotherPackageDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(java.util.Date date)");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, a method with a parameter of another type of the same simple name replaces the switched-off one.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(java.util.Date date)", "void sorts(java.sql.Date date)"),
+                    StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(java.sql.Date date)"));
+    }
+
+    @Test
     void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeIsWrittenDifferently() throws Exception {
         String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
                 "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @org.junit.jupiter.params.ParameterizedTest\n"
