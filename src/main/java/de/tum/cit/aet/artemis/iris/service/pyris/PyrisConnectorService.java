@@ -21,6 +21,8 @@ import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -153,12 +155,13 @@ public class PyrisConnectorService {
      * @param excludeCourseIds optional list of course IDs Pyris has to hide itself; only needed for a caller sent without a course ceiling, since every other
      *                             exclusion is already subtracted from {@code courseIds}
      * @param accessContext    the requesting user's role-grouped course access, applied by Pyris as an opaque filter; null for old clients
+     * @param selection        the verified AI choice for a user query, absent for internal course material lookups
      * @return list of matching lecture search results
      */
     public List<PyrisLectureSearchResultDTO> searchLectures(String query, int limit, @Nullable List<Long> courseIds, @Nullable List<Long> excludeCourseIds,
-            @Nullable PyrisAccessContextDTO accessContext) {
+            @Nullable PyrisAccessContextDTO accessContext, @Nullable AiSelectionDecision selection) {
         try {
-            var requestDTO = new PyrisLectureSearchRequestDTO(query, limit, artemisBaseUrl, courseIds, excludeCourseIds, accessContext);
+            var requestDTO = new PyrisLectureSearchRequestDTO(query, limit, artemisBaseUrl, courseIds, excludeCourseIds, accessContext, selection);
             var response = client.searchLectures(requestDTO);
             if (!response.getStatusCode().is2xxSuccessful() || !response.hasBody() || response.getBody() == null) {
                 return List.of();
@@ -166,7 +169,7 @@ public class PyrisConnectorService {
             return response.getBody();
         }
         catch (HttpStatusCodeException e) {
-            throw toIrisException(e);
+            throw toSearchException(e, selection);
         }
         catch (RestClientException | IllegalArgumentException e) {
             // Pyris is down or too slow, which is an outage of another service and no defect of Artemis, so the stack trace is not needed. A connection that fails
@@ -218,7 +221,7 @@ public class PyrisConnectorService {
             }
         }
         catch (HttpStatusCodeException e) {
-            throw toIrisException(e);
+            throw toSearchException(e, aiSelection);
         }
         catch (ResourceAccessException e) {
             log.warn("Pyris did not take the async search/ask request: {}", e.getMessage());
@@ -325,6 +328,29 @@ public class PyrisConnectorService {
         catch (JacksonException _) {
             return false;
         }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record ModelRejection(@Nullable Reason detail) {
+
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        private record Reason(@Nullable String type) {
+        }
+    }
+
+    private RuntimeException toSearchException(HttpStatusCodeException e, @Nullable AiSelectionDecision selection) {
+        if (selection == AiSelectionDecision.LOCAL_AI && e.getStatusCode() == HttpStatus.BAD_REQUEST) {
+            try {
+                var response = objectMapper.readValue(e.getResponseBodyAsByteArray(), ModelRejection.class);
+                if (response != null && response.detail() != null && "local_llm_disabled".equals(response.detail().type())) {
+                    return new PyrisUnavailableException("Local AI search is unavailable");
+                }
+            }
+            catch (JacksonException _) {
+                // Unexpected response bodies may contain credentials. Only pass on the status.
+            }
+        }
+        return toIrisException(e);
     }
 
     private IrisException toIrisException(HttpStatusCodeException e) {

@@ -651,6 +651,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
           }
         }
       }
@@ -2947,6 +2950,14 @@
               }
             ],
             "x-pyris-alias": "access_context"
+          },
+          "selection": {
+            "type": "string",
+            "enum": [
+              "CLOUD_AI",
+              "LOCAL_AI"
+            ],
+            "description": "AI mode selected by the user. Older callers and course maintenance omit this field and use the default models."
           }
         },
         "type": "object",

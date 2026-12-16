@@ -99,12 +99,15 @@ public class UserAiPreferenceService {
      * entity instead has nothing to read and would reject every account.
      *
      * @param userId the account
+     * @return the verified model selection, so callers can use it without a second, potentially different read
      * @throws AccessForbiddenException if the account has not opted in
      */
-    public void hasOptedIntoLlmUsageElseThrow(long userId) {
-        if (!hasOptedIntoLlmUsage(userId)) {
+    public AiSelectionDecision hasOptedIntoLlmUsageElseThrow(long userId) {
+        AiSelectionDecision decision = findDecision(userId);
+        if (decision == null || decision == AiSelectionDecision.NO_AI) {
             throw new AccessForbiddenException("The user has not selected to use AI.");
         }
+        return decision;
     }
 
     /**

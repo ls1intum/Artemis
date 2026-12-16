@@ -148,6 +148,20 @@ class IrisGlobalSearchIntegrationTest extends AbstractIrisIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void search_shouldForwardTheRecordedLocalDecisionToPyris() throws Exception {
+        enrollStudent1(courseUtilService.createCourse());
+        userUtilService.setAiSelectionDecision(userUtilService.getUserByLogin(TEST_PREFIX + "student1"), AiSelectionDecision.LOCAL_AI);
+        var sent = new AtomicReference<PyrisLectureSearchRequestDTO>();
+        irisRequestMockProvider.mockSearchLectures(List.of(), sent::set);
+
+        request.postListWithResponseBody("/api/iris/lecture-search", new GlobalSearchLectureRequestDTO("machine learning", 5, null, null), PyrisLectureSearchResultDTO.class,
+                HttpStatus.OK);
+
+        assertThat(sent.get().selection()).isEqualTo(AiSelectionDecision.LOCAL_AI);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void search_shouldForwardExactServerUrlAsInstanceIdentity() throws Exception {
         enrollStudent1(courseUtilService.createCourse());
         AtomicReference<PyrisLectureSearchRequestDTO> sent = new AtomicReference<>();

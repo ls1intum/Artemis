@@ -48,7 +48,7 @@ public class IrisLectureSearchApi extends AbstractIrisApi {
     public List<IrisLectureSnippetDTO> searchLectures(String query, int limit, @Nullable List<Long> courseIds) {
         var user = userRepository.getUserWithCourseRolesAndAuthorities();
         var accessContext = irisAccessContextService.resolveAccessContext(user);
-        return pyrisConnectorService.searchLectures(query, limit, courseIds, null, accessContext).stream()
+        return pyrisConnectorService.searchLectures(query, limit, courseIds, null, accessContext, null).stream()
                 .map(r -> new IrisLectureSnippetDTO(r.lecture().name(), r.lectureUnit().name(), r.snippet())).toList();
     }
 
@@ -69,7 +69,7 @@ public class IrisLectureSearchApi extends AbstractIrisApi {
         }
         List<Long> courseIds = List.of(courseId);
         var accessContext = new PyrisAccessContextDTO(courseIds, courseIds, List.of(), List.of(), courseIds, ZonedDateTime.now(), false);
-        return pyrisConnectorService.searchLectures(query, limit, courseIds, null, accessContext).stream()
+        return pyrisConnectorService.searchLectures(query, limit, courseIds, null, accessContext, null).stream()
                 .map(result -> new IrisLectureSnippetDTO(result.lecture().name(), result.lectureUnit().name(), result.snippet())).toList();
     }
 }

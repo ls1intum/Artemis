@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import de.tum.cit.aet.artemis.core.domain.AiSelectionDecision;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.iris.exception.IrisInternalPyrisErrorException;
 
@@ -43,7 +44,7 @@ class PyrisConnectorFailureTest {
     @ValueSource(ints = { 204, 302 })
     void unusableSearchResponsesProduceEmptyCollections(int status) {
         server.expect(requestTo(SEARCH_URL)).andRespond(withStatus(HttpStatusCode.valueOf(status)));
-        assertThat(service.searchLectures("Java", 5, null, null, null)).isEmpty();
+        assertThat(service.searchLectures("Java", 5, null, null, null, null)).isEmpty();
         server.verify();
     }
 
@@ -58,9 +59,28 @@ class PyrisConnectorFailureTest {
     }
 
     @Test
+    void localModelRejectionMakesSearchUnavailableWithoutRelayingTheBody() {
+        server.expect(requestTo(SEARCH_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST)
+                .body("{\"detail\":{\"type\":\"local_llm_disabled\",\"errorMessage\":\"private details\"}}").contentType(MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> service.searchLectures("Java", 5, null, null, null, AiSelectionDecision.LOCAL_AI)).isExactlyInstanceOf(PyrisUnavailableException.class)
+                .hasMessage("Local AI search is unavailable");
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "null", "local_llm_disabled", "{\"detail\":\"local_llm_disabled\"}", "{\"detail\":{\"type\":\"other\"}}" })
+    void otherLocalSearchErrorsKeepTheirStatus(String body) {
+        server.expect(requestTo(SEARCH_URL)).andRespond(withStatus(HttpStatus.BAD_REQUEST).body(body).contentType(MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> service.searchLectures("Java", 5, null, null, null, AiSelectionDecision.LOCAL_AI)).isExactlyInstanceOf(IrisInternalPyrisErrorException.class);
+        server.verify();
+    }
+
+    @Test
     void searchTransportFailuresHaveOperationSpecificMessages() {
         server.expect(requestTo(SEARCH_URL)).andRespond(withException(new IOException("timeout")));
-        assertThatThrownBy(() -> service.searchLectures("Java", 5, null, null, null)).isInstanceOf(PyrisConnectorException.class)
+        assertThatThrownBy(() -> service.searchLectures("Java", 5, null, null, null, null)).isInstanceOf(PyrisConnectorException.class)
                 .hasMessage("Could not fetch lecture search results from Pyris");
     }
 
@@ -69,7 +89,7 @@ class PyrisConnectorFailureTest {
     void jsonNullErrorBodyOnlyRelaysTheStatus(int status) {
         server.expect(requestTo(SEARCH_URL)).andRespond(withStatus(HttpStatusCode.valueOf(status)).body("null").contentType(MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> service.searchLectures("Java", 5, null, null, null)).isExactlyInstanceOf(IrisInternalPyrisErrorException.class)
+        assertThatThrownBy(() -> service.searchLectures("Java", 5, null, null, null, null)).isExactlyInstanceOf(IrisInternalPyrisErrorException.class)
                 .satisfies(error -> assertThat(((IrisInternalPyrisErrorException) error).getTranslationParams()).containsEntry("pyrisErrorMessage",
                         status + " " + HttpStatus.valueOf(status).getReasonPhrase()));
     }
@@ -80,7 +100,7 @@ class PyrisConnectorFailureTest {
         server.expect(requestTo(SEARCH_URL)).andRespond(withStatus(HttpStatusCode.valueOf(status))
                 .body("{\"detail\":{\"errorMessage\":\"internal host db-7 failed with token abc\"}}").contentType(MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> service.searchLectures("Java", 5, null, null, null)).isExactlyInstanceOf(IrisInternalPyrisErrorException.class)
+        assertThatThrownBy(() -> service.searchLectures("Java", 5, null, null, null, null)).isExactlyInstanceOf(IrisInternalPyrisErrorException.class)
                 .satisfies(error -> assertThat(((IrisInternalPyrisErrorException) error).getTranslationParams().get("pyrisErrorMessage"))
                         .isEqualTo(status + " " + HttpStatus.valueOf(status).getReasonPhrase()));
     }

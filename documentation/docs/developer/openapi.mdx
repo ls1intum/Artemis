@@ -116,6 +116,11 @@ request and response schemas to Artemis records. If your IDE builds without Grad
 before compiling. `PyrisOpenApiContractTest` checks that Jackson can map required fields on the records. Verify the
 serialized requests against Pyris as well. The normal, census and health clients share this interface and keep their own timeouts.
 
+For student searches, Artemis forwards the account's verified AI choice as `selection` on the synchronous lecture
+search and as `settings.selection` on the asynchronous answer request. Older callers omit the synchronous field and
+older Pyris versions ignore it. Upgrade Pyris first, then Artemis, and verify all local and shared provider assignments
+before enabling local AI.
+
 Callbacks, worker claims and heartbeats go in the opposite direction. Artemis defines those endpoints under
 `/api/iris/internal` and the Pyris specification covers only requests that Pyris receives.
 
