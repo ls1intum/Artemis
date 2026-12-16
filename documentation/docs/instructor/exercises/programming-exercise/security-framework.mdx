@@ -105,7 +105,7 @@ lists the reasons, which can be:
 - The build file does not pin an Ares version through `aresVersion` (Gradle) or `ares.version` (Maven).
 - A Maven profile sets `ares.version`, so the version the build uses depends on which profiles are active.
 - A Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds.
-- A Java file writes code or a comment with a Unicode escape such as `\u0054`, which Java reads differently than it is written.
+- A Java file writes code or a comment with a Unicode escape such as `\u0054`, or its code holds an invisible character that Java ignores in names, so Java reads it differently than it is written.
 - A `@Policy` annotation is on a method, a field or a nested class, or on an annotation type.
 - Tests or Ares annotations are inside a nested class.
 - A file declares several top-level types that are test classes or carry a `@Policy` annotation.

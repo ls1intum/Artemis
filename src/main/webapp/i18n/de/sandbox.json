@@ -49,7 +49,7 @@
                 "NO_ARES_VERSION_PINNED": "{{ location }}: Die Build-Datei legt keine Ares-Version fest.",
                 "ARES_VERSION_IN_MAVEN_PROFILE": "{{ location }}: Ein Maven-Profil legt die Ares-Version fest, daher hängt die verwendete Version von den aktiven Profilen ab.",
                 "SOURCE_TOO_LARGE": "{{ location }}: Die Java-Datei ist größer als 1 MiB, daher kann Artemis nicht lesen, welche Tests und Richtlinien sie enthält.",
-                "UNICODE_ESCAPE": "{{ location }}: Die Java-Datei schreibt Code oder einen Kommentar mit einem Unicode-Escape wie \\u0054, den Java anders liest, als er dasteht. Schreibe die Zeichen selbst."
+                "UNICODE_ESCAPE": "{{ location }}: Die Java-Datei schreibt Code oder einen Kommentar mit einem Unicode-Escape wie \\u0054 oder mit einem unsichtbaren Zeichen, das Java in Namen ignoriert, sodass Java ihn anders liest, als er dasteht. Schreibe die Zeichen selbst und entferne unsichtbare."
             },
             "sync": {
                 "loading": "Der Zustand des Test-Repositorys wird geladen…",
