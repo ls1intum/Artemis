@@ -373,6 +373,11 @@ class SandboxPolicyServiceTest {
                 document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
     }
 
+    private static SandboxPolicyDocumentDTO withLanguageConfiguration(SandboxPolicyDocumentDTO document, String languageConfiguration) {
+        return new SandboxPolicyDocumentDTO(document.policyPath(), languageConfiguration, document.supervisedPackage(), document.mainClass(), document.testClasses(),
+                document.files(), document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
+    }
+
     private static SandboxPolicyChangeDTO.PolicyChangeDTO edited(SandboxPolicyDocumentDTO document, List<String> assignedTests) {
         return new SandboxPolicyChangeDTO.PolicyChangeDTO(document.policyPath(), document, assignedTests);
     }
@@ -525,6 +530,78 @@ class SandboxPolicyServiceTest {
                 .isThrownBy(() -> policyService.save(exercise(), change(loaded, added(belowAFile, List.of("de.example.StressTest"))), user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalidPath"));
         assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void refusesToSwitchAPolicyToTheBuildToolTheTestsRepositoryIsNotBuiltWith() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO maven = withLanguageConfiguration(loadedPolicy(loaded), "JAVA_USING_MAVEN_ARCHUNIT_AND_ASPECTJ");
+        String headBefore = pushedHead();
+
+        // The tests repository pins Ares in build.gradle, so Ares would refuse a Maven configuration and fail every test; the review never shows it either.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change(loaded, edited(maven, BOTH_CLASSES))))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyBuildToolMismatch"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(maven, BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyBuildToolMismatch"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void refusesANewPolicyWithTheBuildToolTheTestsRepositoryIsNotBuiltWith() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO existing = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyDocumentDTO stress = withLanguageConfiguration(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")),
+                "JAVA_USING_MAVEN_WALA_AND_INSTRUMENTATION");
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(
+                () -> policyService.save(exercise(), change(loaded, edited(existing, List.of("de.example.SortingTest")), added(stress, List.of("de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyBuildToolMismatch"));
+    }
+
+    @Test
+    void keepsAPolicyThatAlreadyNamesTheOtherBuildTool() throws Exception {
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY.replace("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ", "JAVA_USING_MAVEN_ARCHUNIT_AND_ASPECTJ"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+
+        policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME))
+                .hasValueSatisfying(content -> assertThat(content).contains("JAVA_USING_MAVEN_ARCHUNIT_AND_ASPECTJ").contains("onThisPathAndAllPathsBelow: \"logs/\""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { " Stress.yaml", "Stress.yaml ", "policies /Stress.yaml", " policies/Stress.yaml" })
+    void refusesANewPolicyWhoseFolderOrFileNameStartsOrEndsWithASpace(String policyPath) throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO existing = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyDocumentDTO stress = withTestClasses(loadedPolicy(loaded), policyPath, List.of("de.example.StressTest"));
+        SandboxPolicyChangeDTO change = change(loaded, edited(existing, List.of("de.example.SortingTest")), added(stress, List.of("de.example.StressTest")));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalidPath"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalidPath"));
+    }
+
+    @Test
+    void aPolicyWhoseNameStartsWithASpaceCanStillBeEditedAndRenamed() throws Exception {
+        pushToTests(Map.of(" Padded.yaml", POLICY, TestRepositoryFiles.POLICY_FILE_NAME, POLICY, STRESS_TEST_PATH,
+                STRESS_TEST.replace("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")", "@de.tum.cit.ase.ares.api.Policy(value = \" Padded.yaml\")")));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO padded = loaded.policies().stream().filter(policy -> policy.policyPath().equals(" Padded.yaml")).findFirst().orElseThrow().document();
+
+        policyService.save(exercise(), change(loaded, edited(withFiles(padded, List.of(LOGS)), List.of("de.example.StressTest"))), user);
+        assertThat(readPushed(" Padded.yaml")).hasValueSatisfying(content -> assertThat(content).contains("onThisPathAndAllPathsBelow: \"logs/\""));
+
+        SandboxPoliciesDTO edited = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO renamed = withTestClasses(
+                edited.policies().stream().filter(policy -> policy.policyPath().equals(" Padded.yaml")).findFirst().orElseThrow().document(), "Padded.yaml",
+                List.of("de.example.StressTest"));
+        policyService.save(exercise(), change(edited, new SandboxPolicyChangeDTO.PolicyChangeDTO(" Padded.yaml", renamed, List.of("de.example.StressTest"))), user);
+        assertThat(readPushed("Padded.yaml")).isPresent();
+        assertThat(readPushed(" Padded.yaml")).isEmpty();
+        assertThat(readPushed(STRESS_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"Padded.yaml\")"));
     }
 
     @Test
