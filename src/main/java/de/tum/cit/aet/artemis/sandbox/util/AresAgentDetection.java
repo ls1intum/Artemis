@@ -192,20 +192,36 @@ public final class AresAgentDetection {
      * {@code ares-agent.jar}, or, in Gradle, takes its file from the configuration that declares the Ares agent, like the templates do with
      * {@code configurations.aresAgent}. Another agent, such as JaCoCo, and text in comments do not count. Only the build file of the build tool that pins
      * the Ares version counts, see {@link TestRepositoryFiles#detectBuildTool(String, String)}, since another build file the repository keeps,
-     * e.g. a {@code pom.xml} next to the {@code build.gradle}, does not run; without a pin, the Gradle build counts if there is one. Only an option that
+     * e.g. a {@code pom.xml} next to the {@code build.gradle}, does not run; without a pin, the Gradle build counts if there is one. If both pin it, the
+     * project type of the exercise decides which one runs, so both have to attach the agent. Only an option that
      * reaches the JVM of every test task counts, see {@link MavenAgentDetection#attachesAresAgent(String)} and {@link #passedJavaAgents(String)}.
      *
      * @param buildFiles the build files at the root of a repository
      * @return whether the build file of the repository's build tool attaches the Ares agent
      */
     public static boolean attachesAresAgent(BuildFiles buildFiles) {
-        Optional<BuildTool> buildTool = TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom());
-        boolean maven = buildTool.map(BuildTool.MAVEN::equals).orElse(buildFiles.gradleBuild() == null);
-        if (maven) {
-            return Stream.ofNullable(buildFiles.mavenPom()).map(BuildFileSyntax::mavenWithoutCommentsAndCdata).anyMatch(MavenAgentDetection::attachesAresAgent);
+        String gradleBuild = buildFiles.gradleBuild();
+        String mavenPom = buildFiles.mavenPom();
+        boolean gradlePins = gradleBuild != null && BuildFileSyntax.assignsGradleAresVersion(gradleBuild);
+        boolean mavenPins = mavenPom != null && !BuildFileSyntax.aresVersionPins(mavenPom, BuildTool.MAVEN).isEmpty();
+        if (gradlePins && mavenPins) {
+            // Both build files pin Ares, so the project type of the exercise decides which one runs; whichever it is has to attach the agent.
+            return mavenAttachesAresAgent(mavenPom) && gradleFileAttachesAresAgent(gradleBuild);
         }
-        return Stream.ofNullable(buildFiles.gradleBuild()).map(content -> BuildFileSyntax.withoutMarked(content, GradleStringSyntax.comments(content)))
-                .anyMatch(AresAgentDetection::gradleAttachesAresAgent);
+        Optional<BuildTool> buildTool = TestRepositoryFiles.detectBuildTool(gradleBuild, mavenPom);
+        boolean maven = buildTool.map(BuildTool.MAVEN::equals).orElse(gradleBuild == null);
+        if (maven) {
+            return mavenPom != null && mavenAttachesAresAgent(mavenPom);
+        }
+        return gradleBuild != null && gradleFileAttachesAresAgent(gradleBuild);
+    }
+
+    private static boolean mavenAttachesAresAgent(String mavenPom) {
+        return MavenAgentDetection.attachesAresAgent(BuildFileSyntax.mavenWithoutCommentsAndCdata(mavenPom));
+    }
+
+    private static boolean gradleFileAttachesAresAgent(String gradleBuild) {
+        return gradleAttachesAresAgent(BuildFileSyntax.withoutMarked(gradleBuild, GradleStringSyntax.comments(gradleBuild)));
     }
 
     /**
@@ -796,10 +812,10 @@ public final class AresAgentDetection {
     }
 
     /**
-     * @return for each provider class, by its name, the variables or properties that hold an instance of it: those that every assignment gives a new
+     * @return for each provider class, by its name, the variables or properties that hold an instance of it: those that a single assignment gives a new
      *         instance of the class, e.g. {@code aresJvmArguments} of {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)}; a variable that
-     *         another assignment gives a different value, e.g. {@code aresJvmArguments = { -> [] } as CommandLineArgumentProvider}, may hold another
-     *         provider, so it does not count. None count if the build file has too many assignments to read, see {@link #MAX_GRADLE_STATEMENTS}.
+     *         another assignment gives a value, even a new instance of the same class, may hold another instance than the one whose file the build file sets
+     *         up, so it does not count. None count if the build file has too many assignments to read, see {@link #MAX_GRADLE_STATEMENTS}.
      */
     private static Map<String, Set<String>> providerHolders(String code, List<MatchResult> providers) {
         Map<String, Set<String>> holders = new HashMap<>();
@@ -808,13 +824,13 @@ public final class AresAgentDetection {
         if (assignments.size() > MAX_GRADLE_STATEMENTS) {
             return holders;
         }
-        // The provider class that every assignment to a name gives a new instance of, by the name; empty if the assignments differ.
-        Map<String, Optional<String>> instantiatedByEveryAssignment = new HashMap<>();
+        // The provider class that the only assignment to a name gives a new instance of, by the name; empty if the name is assigned more than once.
+        Map<String, Optional<String>> instantiatedByTheOnlyAssignment = new HashMap<>();
         for (MatchResult assignment : assignments) {
             Optional<String> instantiated = providerOf(statementAfter(code, assignment.end()).strip(), providers, Map.of());
-            instantiatedByEveryAssignment.merge(assignment.group(1), instantiated, (previous, current) -> previous.equals(current) ? previous : Optional.empty());
+            instantiatedByTheOnlyAssignment.merge(assignment.group(1), instantiated, (previous, current) -> Optional.empty());
         }
-        instantiatedByEveryAssignment.forEach((name, provider) -> provider.ifPresent(type -> holders.get(type).add(name)));
+        instantiatedByTheOnlyAssignment.forEach((name, provider) -> provider.ifPresent(type -> holders.get(type).add(name)));
         return holders;
     }
 
