@@ -745,6 +745,25 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.hasFailedOperation()).toBe(false);
         });
 
+        it('keeps resuming the builds of a saved change after a resume was refused, also when the card is shown again', () => {
+            initEdit(configuredConfig());
+            api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
+            api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+            deactivateConfirmed();
+            // Another change of the exercise is running, so the resume is refused; the builds of the saved deactivation are still outstanding.
+            api.resumeProcessing.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
+            comp.onRetry();
+
+            hideAndShow();
+
+            expect(comp.hasFailedOperation()).toBe(true);
+            api.resumeProcessing.mockReturnValue(of(inactiveConfig()));
+            comp.onRetry();
+            expect(api.deactivate).toHaveBeenCalledOnce();
+            expect(api.resumeProcessing).toHaveBeenCalledTimes(2);
+            expect(comp.hasFailedOperation()).toBe(false);
+        });
+
         it('does not undo the activation of another editor when it retries a saved deactivation whose builds did not start', () => {
             initEdit(configuredConfig());
             api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));

@@ -85,11 +85,16 @@ final class ComposedTestAnnotations {
     /**
      * Java translates every Unicode escape before it reads the code (JLS 3.3), but this class reads the source as written, so an escape in the code or in a
      * comment, e.g. in the name of a test annotation or as a line break that ends a line comment, may hide what Java reads. In a literal an escape is only
-     * text, unless it writes a character that ends the literal or an escape sequence: a quote, a backslash or a line break.
+     * text, unless it writes a character that ends the literal or an escape sequence: a quote, a backslash or a line break. Likewise, Java leaves out a
+     * character of the code that is ignorable in identifiers, so {@code Te}, a zero width non-joiner and {@code st} name {@code Test}.
      *
      * @param masked the source masked by {@link AresPolicyAnnotations#mask(String)}
      */
     static boolean hasUnreadableUnicodeEscape(String source, String masked) {
+        // Java also ignores an identifier-ignorable character in an identifier (JLS 3.8), e.g. a zero width non-joiner in the name of a test annotation.
+        if (masked.codePoints().anyMatch(Character::isIdentifierIgnorable)) {
+            return true;
+        }
         if (!source.contains("\\u")) {
             return false;
         }
