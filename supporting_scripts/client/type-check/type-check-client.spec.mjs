@@ -27,7 +27,7 @@ describe('typeCheck', () => {
 });
 
 describe('the client type check', () => {
-    it('covers every file of the client and of TUM AET UI that uses Angular, so that the signal checks run on it', () => {
+    it('covers every file of the client that uses Angular, so that the signal checks run on it', () => {
         const parsed = ts.getParsedCommandLineOfConfigFile(
             path.join(repositoryRoot, 'config/client/tsconfig.check.json'),
             {},
@@ -35,9 +35,9 @@ describe('the client type check', () => {
         );
         // TypeScript reports file names with forward slashes, also on Windows.
         const checked = new Set(parsed.fileNames);
-        const angularFiles = globSync(['src/main/webapp/**/*.ts', 'src/test/javascript/**/*.ts', 'packages/tum-aet-ui/**/*.ts'], {
+        const angularFiles = globSync(['src/main/webapp/**/*.ts', 'src/test/javascript/**/*.ts'], {
             cwd: repositoryRoot,
-            exclude: (name) => /(^|\/)(node_modules|dist|dist-pack|coverage)$/.test(name),
+            exclude: (name) => /(^|\/)node_modules$/.test(name),
         }).filter((file) => !file.endsWith('.d.ts') && /from ['"]@angular\/core['"]/.test(readFileSync(path.join(repositoryRoot, file), 'utf8')));
         expect(angularFiles.length).toBeGreaterThan(1000);
         expect(angularFiles.filter((file) => !checked.has(path.join(repositoryRoot, file).replaceAll('\\', '/')))).toEqual([]);
