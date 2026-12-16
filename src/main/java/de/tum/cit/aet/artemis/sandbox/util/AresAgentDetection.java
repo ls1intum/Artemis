@@ -754,7 +754,10 @@ public final class AresAgentDetection {
      * any of them, and every test task, e.g. both {@code structuralTests} and {@code behaviorTests} of an exercise with sequential test runs.
      */
     private static boolean gradleAttachesAresAgent(String code) {
-        List<String> configurations = GRADLE_ARES_AGENT.matcher(code).results().map(AresAgentDetection::configurationOf).distinct().limit(MAX_GRADLE_DECLARATIONS + 1L).toList();
+        boolean[] strings = GradleStringSyntax.commentsAndStrings(code);
+        GradleBraces braces = GradleBraces.of(code, strings);
+        List<String> configurations = GRADLE_ARES_AGENT.matcher(code).results().filter(declaration -> declaredCertainly(code, strings, braces, declaration.start()))
+                .map(AresAgentDetection::configurationOf).distinct().limit(MAX_GRADLE_DECLARATIONS + 1L).toList();
         if (configurations.isEmpty() || configurations.size() > MAX_GRADLE_DECLARATIONS) {
             return false;
         }
@@ -768,10 +771,23 @@ public final class AresAgentDetection {
         List<String> aresOnly = configurations.stream().filter(configuration -> dependencies.getOrDefault(configuration, 0L) == 1).toList();
         // Each agent is checked once, though several test tasks receive it.
         Map<String, Boolean> aresAgents = new HashMap<>();
-        boolean[] strings = GradleStringSyntax.commentsAndStrings(code);
-        GradleBraces braces = GradleBraces.of(code, strings);
         return passed.stream().allMatch(agents -> agents.stream().anyMatch(agent -> aresAgents.computeIfAbsent(agent,
                 candidate -> namesAres(candidate) || aresOnly.stream().anyMatch(configuration -> takesFileFrom(code, strings, braces, candidate, configuration)))));
+    }
+
+    /**
+     * Whether the dependency declared at the offset is certainly in its configuration: code rather than text in a string, e.g. in a triple-quoted one, on
+     * the top level of the build file or directly in its top-level {@code dependencies} block, and under no condition, e.g. not in {@code if (false) { ... }}.
+     * A declaration in a closure or method, which may never run, leaves the configuration empty, so the agent then has no file.
+     *
+     * @param strings for each character of the build file whether it belongs to a string
+     */
+    private static boolean declaredCertainly(String code, boolean[] strings, GradleBraces braces, int offset) {
+        if (strings[offset] || runsConditionally(code, strings, braces, offset)) {
+            return false;
+        }
+        List<Integer> blocks = braces.around(offset);
+        return blocks.isEmpty() || (blocks.size() == 1 && "dependencies".equals(GradleBraces.blockOpener(code, strings, blocks.getFirst()).strip()));
     }
 
     /**
