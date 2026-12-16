@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MockPipe, MockProvider } from 'ng-mocks';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { CopyToClipboardButtonComponent } from 'app/shared-ui/components/buttons/copy-to-clipboard-button/copy-to-clipboard-button.component';
-import { ClipboardModule } from '@angular/cdk/clipboard';
+import { Clipboard, ClipboardModule } from '@angular/cdk/clipboard';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TranslateService } from '@ngx-translate/core';
 
@@ -46,6 +46,7 @@ describe('CopyToClipboardButtonComponent', () => {
 
     it('should show it was copied on click', async () => {
         vi.useFakeTimers();
+        vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
         fixture.detectChanges();
         const copyButton = fixture.debugElement.nativeElement.querySelector('#copyButton');
         copyButton.click();
@@ -55,5 +56,15 @@ describe('CopyToClipboardButtonComponent', () => {
         fixture.detectChanges();
         expect(component.wasCopied()).toBeFalsy();
         vi.useRealTimers();
+    });
+
+    it('should not show it was copied if the browser refuses the copy', () => {
+        const copySpy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(false);
+        fixture.detectChanges();
+        const copyButton = fixture.debugElement.nativeElement.querySelector('#copyButton');
+        copyButton.click();
+
+        expect(copySpy).toHaveBeenCalledWith('text');
+        expect(component.wasCopied()).toBeFalsy();
     });
 });
