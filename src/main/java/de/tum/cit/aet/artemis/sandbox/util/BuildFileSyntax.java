@@ -244,14 +244,14 @@ final class BuildFileSyntax {
 
     /**
      * The arguments Surefire passes to the test JVM for an {@code argLine}: it splits the text at whitespace outside double or single quotes and removes the
-     * quotes, so {@code "-Dexample=some value"} is one argument. Characters written as references, e.g. a quote as {@code &quot;} or a space as
-     * {@code &#32;}, count as the characters themselves.
+     * quotes, so {@code "-Dexample=some value"} is one argument. The text is the value Maven read, with its references already decoded once, see
+     * {@link #decodeXmlReferences}; a reference that remains, e.g. {@code &#32;} written as {@code &amp;#32;}, is text and no space.
      *
-     * @param argLine the text of the {@code argLine}
+     * @param argLine the value of the {@code argLine}, as Maven read it
      * @return its arguments, in order
      */
     static List<String> argLineArguments(String argLine) {
-        String text = decodeXmlReferences(argLine);
+        String text = argLine;
         List<String> arguments = new ArrayList<>();
         StringBuilder argument = new StringBuilder();
         char quote = 0;
@@ -801,7 +801,8 @@ final class BuildFileSyntax {
     }
 
     /**
-     * The POM as Maven reads its elements: without comments, which become spaces, and with the text of each CDATA section in place of the section, written
+     * The POM as Maven reads its elements: without comments, which Maven drops without a trace, e.g. within {@code -javaagent:<!-- -->ares-agent.jar}, and with the text of each
+     * CDATA section in place of the section, written
      * as XML text, e.g. {@code <![CDATA[-Da=<b>]]>} as {@code -Da=&lt;b&gt;}, so that a value in CDATA reads like the same value without it and the
      * markup in it is no element.
      *
@@ -821,10 +822,7 @@ final class BuildFileSyntax {
             int close = content.indexOf(closing, start + opening.length());
             int end = close < 0 ? content.length() : close + closing.length();
             result.append(content, index, start);
-            if (isComment) {
-                result.append(" ".repeat(end - start));
-            }
-            else {
+            if (!isComment) {
                 String text = content.substring(start + opening.length(), close < 0 ? content.length() : close);
                 result.append(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"));
             }
