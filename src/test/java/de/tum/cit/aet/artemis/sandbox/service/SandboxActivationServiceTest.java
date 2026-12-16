@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -23,11 +24,18 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
@@ -61,12 +69,16 @@ import org.springframework.core.io.Resource;
 import org.yaml.snakeyaml.Yaml;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
+import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
@@ -76,6 +88,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
@@ -174,6 +187,17 @@ class SandboxActivationServiceTest {
 
     private ProgrammingSubmissionTestRepository programmingSubmissionRepository;
 
+    private BuildJobRepository buildJobRepository;
+
+    /** The commits whose processing queued the builds; see {@link #processingSchedulesTheBuilds()}. */
+    private final Set<String> scheduledCommits = ConcurrentHashMap.newKeySet();
+
+    /** The commits whose build job LocalCI saved as QUEUED but never added to the queue. */
+    private final Set<String> savedButNotQueuedCommits = ConcurrentHashMap.newKeySet();
+
+    /** The build queue of LocalCI; empty for an instance without LocalCI, e.g. with Jenkins. */
+    private Optional<DistributedDataAccessService> distributedDataAccess = Optional.empty();
+
     private LocalDataProviderService distributedDataProvider;
 
     private SandboxConfigurationService configurationService;
@@ -242,6 +266,18 @@ class SandboxActivationServiceTest {
         when(resourceLoaderService.getResource(any(Path.class))).thenAnswer(call -> new FileSystemResource(MAIN_RESOURCES.resolve(call.getArgument(0, Path.class))));
         localVCPushProcessingService = mock(LocalVCPushProcessingService.class);
         programmingSubmissionRepository = mock(ProgrammingSubmissionTestRepository.class);
+        buildJobRepository = mock(BuildJobRepository.class);
+        // The builds of a commit count as scheduled once a processing of it returned, which queues the build of the solution.
+        scheduledCommits.clear();
+        savedButNotQueuedCommits.clear();
+        distributedDataAccess = Optional.empty();
+        // A scheduled commit has a build job that an agent took; a commit that was saved but not queued has a QUEUED one.
+        when(buildJobRepository.existsByParticipationIdAndCommitHashAndBuildStatusNotIn(eq(SOLUTION_PARTICIPATION_ID), anyString(), anyCollection())).thenAnswer(call -> {
+            String commit = call.getArgument(1, String.class);
+            Collection<?> leftOut = call.getArgument(2, Collection.class);
+            return scheduledCommits.contains(commit) || (savedButNotQueuedCommits.contains(commit) && !leftOut.contains(BuildStatus.QUEUED));
+        });
+        processingSchedulesTheBuilds();
         distributedDataProvider = new LocalDataProviderService();
 
         Services services = createService("2.3.0", "2.2.1");
@@ -269,7 +305,8 @@ class SandboxActivationServiceTest {
         SandboxConfigurationService configuration = new SandboxConfigurationService(bareGitRepositoryService, buildConfigRepository, resourceLoaderService, "main",
                 configuredVersions);
         SandboxTestRepositoryService testRepository = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService, pushProcessing,
-                solutionParticipationRepository, programmingSubmissionRepository, distributedDataProvider, configuration);
+                solutionParticipationRepository, programmingSubmissionRepository, buildJobRepository, distributedDataAccess, distributedDataProvider, configuration);
+        testRepository.useQueueHandoffGrace(Duration.ofMillis(10));
         return new Services(configuration, new SandboxActivationService(configuration, testRepository, resourceLoaderService));
     }
 
@@ -1027,7 +1064,7 @@ class SandboxActivationServiceTest {
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
 
         // The retry finds nothing left to change, but the pushed change has not been processed yet.
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        processingSchedulesTheBuilds();
         SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
 
         assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
@@ -1075,7 +1112,7 @@ class SandboxActivationServiceTest {
         assertThat(submittedCommits).containsExactly(pushedHead);
 
         // Although the submission exists, the processing did not complete, so the retry resumes it.
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
         verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
@@ -1126,7 +1163,7 @@ class SandboxActivationServiceTest {
         String later = pushedHead();
 
         // The processing of the head builds the change as well.
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
         verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
@@ -1146,7 +1183,7 @@ class SandboxActivationServiceTest {
         when(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(SOLUTION_PARTICIPATION_ID, later)).thenReturn(true);
 
         // The submission of the later commit does not prove that its builds were triggered, so the retry resumes the processing at the head.
-        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        processingSchedulesTheBuilds();
         activationService.deactivate(exercise, user);
         verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
@@ -1161,6 +1198,180 @@ class SandboxActivationServiceTest {
         activationService.deactivate(exercise, user);
         when(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(SOLUTION_PARTICIPATION_ID, pushedHead())).thenReturn(true);
 
+        activationService.deactivate(exercise, user);
+
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    /** Lets the push processing return normally, which queues the builds of the commit it processes. */
+    private void processingSchedulesTheBuilds() throws Exception {
+        doAnswer(call -> {
+            scheduledCommits.add(call.getArgument(0, String.class));
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
+    void aChangeWhoseProcessingFailedAfterItQueuedTheBuildsIsSavedAndNotProcessedAgain() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The processing queues the build of the solution and fails afterwards, e.g. while it records the docker image.
+        doAnswer(call -> {
+            scheduledCommits.add(call.getArgument(0, String.class));
+            throw new VersionControlException("Recording the docker image failed");
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+
+        SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
+
+        assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
+        // A retry does not queue the builds a second time.
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
+    void aRetryDuringTheProcessingOfTheChangeWaitsForItAndDoesNotProcessTheChangeAgain() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The processing of the change is held up before it queues the builds, e.g. while it waits for the database.
+        CountDownLatch processing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        doAnswer(call -> {
+            if (calls.incrementAndGet() == 1) {
+                processing.countDown();
+                assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+            }
+            scheduledCommits.add(call.getArgument(0, String.class));
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> change = executor.submit(() -> activationService.deactivate(exercise, user));
+            assertThat(processing.await(30, TimeUnit.SECONDS)).isTrue();
+            // The instructor retries, e.g. after the request timed out in the client; the change is pushed already, so the retry finds nothing to commit.
+            Future<?> retry = executor.submit(() -> activationService.deactivate(exercise, user));
+            Thread.sleep(300);
+            release.countDown();
+            change.get(30, TimeUnit.SECONDS);
+            retry.get(30, TimeUnit.SECONDS);
+        }
+        finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+
+        verify(localVCPushProcessingService, times(1)).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+    }
+
+    @Test
+    void aRetryResumesAProcessingThatSavedTheSubmissionAlthoughItsPendingEntryIsGone() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The processing saves the solution submission and fails before it queues the builds.
+        Set<String> submittedCommits = ConcurrentHashMap.newKeySet();
+        when(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(eq(SOLUTION_PARTICIPATION_ID), anyString()))
+                .thenAnswer(call -> submittedCommits.contains(call.getArgument(1, String.class)));
+        doAnswer(call -> {
+            submittedCommits.add(call.getArgument(0, String.class));
+            throw new VersionControlException("Reading the head of the solution failed");
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        String pushedHead = pushedHead();
+        // The pending entry expired or was lost with a restart of all nodes.
+        distributedDataProvider.getExpiringMap("sandboxPendingProcessing", Duration.ofDays(7)).clear();
+
+        // The submission does not show that the builds were queued, so the retry resumes the processing.
+        processingSchedulesTheBuilds();
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+    }
+
+    @Test
+    void aRepeatedActionDoesNotProcessAChangeWhoseBuildsHaveAResultAlthoughTheirBuildJobsAreGone() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // The build jobs were cleaned up; the results of the builds remain.
+        scheduledCommits.clear();
+        when(programmingSubmissionRepository.existsResultForParticipationAndCommitHash(SOLUTION_PARTICIPATION_ID, pushedHead())).thenReturn(true);
+
+        activationService.deactivate(exercise, user);
+
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
+    void aRepeatedActionDoesNotProcessAChangeAgainWhoseBuildsLeftNoLocalTrace() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // With Jenkins, the processing only asks Jenkins to build: no build job and no result exist until Jenkins reports back.
+        doAnswer(_ -> null).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        activationService.deactivate(exercise, user);
+
+        activationService.deactivate(exercise, user);
+
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
+    void aBuildJobThatWasSavedButNeverQueuedDoesNotCountAsQueued() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // LocalCI saves the build job as QUEUED before it adds it to the queue, and adding it fails.
+        doAnswer(call -> {
+            savedButNotQueuedCommits.add(call.getArgument(0, String.class));
+            throw new VersionControlException("Adding the build job to the queue failed");
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+
+        // The retry resumes the processing instead of taking the saved job for a queued one.
+        processingSchedulesTheBuilds();
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+    }
+
+    @Test
+    void aChangeWhoseBuildJobIsInTheQueueIsNotProcessedAgainAfterTheProcessingFailed() throws Exception {
+        DistributedDataAccessService queue = mock(DistributedDataAccessService.class);
+        distributedDataAccess = Optional.of(queue);
+        activationService = createService("2.3.0", "2.2.1").activation();
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The build job reached the queue, and the processing failed afterwards; no agent has taken the job yet, so it is still saved as QUEUED.
+        doAnswer(call -> {
+            String commit = call.getArgument(0, String.class);
+            savedButNotQueuedCommits.add(commit);
+            BuildJobQueueItem queued = mock(BuildJobQueueItem.class);
+            when(queued.buildConfig()).thenReturn(mock(BuildConfig.class));
+            when(queued.buildConfig().commitHashToBuild()).thenReturn(commit);
+            when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of(queued));
+            throw new VersionControlException("Recording the docker image failed");
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+
+        SandboxConfigurationDTO config = activationService.deactivate(exercise, user);
+
+        assertThat(config.status()).isEqualTo(SandboxStatus.INACTIVE);
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
+    void aBuildJobThatAnAgentIsTakingFromTheQueueCountsAsQueued() throws Exception {
+        DistributedDataAccessService queue = mock(DistributedDataAccessService.class);
+        distributedDataAccess = Optional.of(queue);
+        activationService = createService("2.3.0", "2.2.1").activation();
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The job reached the queue, and the processing failed afterwards. When the retry looks, an agent has taken the job out of the queue, but has not yet
+        // added it to the jobs in processing; a moment later it has.
+        doAnswer(call -> {
+            String commit = call.getArgument(0, String.class);
+            savedButNotQueuedCommits.add(commit);
+            BuildJobQueueItem processing = mock(BuildJobQueueItem.class);
+            when(processing.buildConfig()).thenReturn(mock(BuildConfig.class));
+            when(processing.buildConfig().commitHashToBuild()).thenReturn(commit);
+            when(queue.getQueuedJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of());
+            when(queue.getProcessingJobsForParticipation(SOLUTION_PARTICIPATION_ID)).thenReturn(List.of(), List.of(processing));
+            throw new VersionControlException("Recording the docker image failed");
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+
+        activationService.deactivate(exercise, user);
         activationService.deactivate(exercise, user);
 
         verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
