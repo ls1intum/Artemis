@@ -46,6 +46,14 @@ class AresAgentDetectionTest {
         return pom.substring(0, end) + xml + pom.substring(end);
     }
 
+    /** Inserts the XML at the end of the last declaration of Surefire, which is the one the build uses if a managed one comes before it. */
+    private static String inAppliedSurefirePlugin(String pom, String xml) {
+        int surefire = pom.lastIndexOf("<artifactId>maven-surefire-plugin</artifactId>");
+        int end = pom.indexOf("</plugin>", surefire);
+        assertThat(surefire).isNotNegative();
+        return pom.substring(0, end) + xml + pom.substring(end);
+    }
+
     private static String mavenTemplate() throws IOException {
         return Files.readString(TEMPLATES.resolve(MAVEN_TEMPLATE), StandardCharsets.UTF_8);
     }
@@ -452,6 +460,15 @@ class AresAgentDetectionTest {
         String laterDefault = "<executions><execution><id>default-test</id><phase>integration-test</phase><configuration><argLine/></configuration></execution>"
                 + "<execution><id>instrumented</id><phase>test</phase><goals><goal>test</goal></goals></execution></executions>";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, laterDefault)))).isTrue();
+        // A managed execution and one the build declares with the same id are one execution: its skipTests false replaces the managed true, but the managed
+        // forkCount 0 stays, so the tests run in the Maven JVM without the agent.
+        String managedInProcess = maven.replaceFirst("<build>",
+                Matcher.quoteReplacement("<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><executions><execution><id>default-test</id>"
+                        + "<configuration><skipTests>true</skipTests><forkCount>0</forkCount></configuration></execution></executions></plugin></plugins></pluginManagement>"));
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inAppliedSurefirePlugin(managedInProcess, execution.formatted("<skipTests>false</skipTests>"))))).isFalse();
+        // A fork count that the declared execution sets itself replaces the managed one.
+        assertThat(AresAgentDetection
+                .attachesAresAgent(mavenBuild(inAppliedSurefirePlugin(managedInProcess, execution.formatted("<skipTests>false</skipTests><forkCount>1</forkCount>"))))).isTrue();
     }
 
     @Test
