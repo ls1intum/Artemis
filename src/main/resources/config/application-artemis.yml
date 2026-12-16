@@ -9,7 +9,7 @@ artemis:
       # Home calls the LLM preset assigned here (see artemis.llm), independently of Iris and Atlas.
       # local-llm-preset: <preset> # Approved local inference for students who chose Local AI.
       # cloud-llm-preset: <preset> # External inference for students who chose Cloud AI.
-      # Fixed limits: 3 seconds, at most 160 output tokens, 4 workers, no queued work or retries.
+      # Fixed limits: 4 seconds, at most 512 output tokens, 4 workers, no queued work or retries.
   tum-live:
     integration-enabled: false
     # api-base-url: https://live.example.edu/api/v2

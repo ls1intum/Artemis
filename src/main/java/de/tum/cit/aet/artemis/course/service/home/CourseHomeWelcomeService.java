@@ -116,7 +116,7 @@ public class CourseHomeWelcomeService {
      */
     public CourseHomeGeneratedWelcomeDTO generateBounded(long courseId, User user, CourseHomeWelcomeRequestDTO request, Instant asOf) {
         try {
-            return generate(courseId, user, request, asOf).get(3500, TimeUnit.MILLISECONDS);
+            return generate(courseId, user, request, asOf).get(4500, TimeUnit.MILLISECONDS);
         }
         catch (InterruptedException ex) {
             Thread.currentThread().interrupt();

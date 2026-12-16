@@ -18,9 +18,9 @@ Hyperion hosts two new server components for quiz authoring, backed by a set of 
 
 <Image src={subsystemDecomposition} alt="Subsystem Decomposition" size={ImageSize.large} caption="Subsystem Decomposition: Hyperion's Quiz Generation and Competency Context Components" />
 
-The diagram groups the system into four parts: the Artemis server, the Artemis quiz client, and the external services Edutelligence and the LLM provider. Hyperion hosts the two new server components shown above, `HyperionQuizQuestionGenerationService` (Quiz Generation) and `HyperionCompetencyContextService` (Competency Context).
+The diagram shows the Artemis server, the Artemis quiz client, Pyris (labeled Edutelligence), and the LLM provider. Hyperion hosts the two server components shown above, `HyperionQuizQuestionGenerationService` (Quiz Generation) and `HyperionCompetencyContextService` (Competency Context).
 
-Quiz Generation builds structured prompts, calls the LLM provider through its service, and parses and validates the responses into valid Artemis questions. Competency Context aggregates the course context and exposes it to Quiz Generation, drawing entirely on existing Artemis services: it reads the competencies, their typed relations, and the linked exercises from Atlas's Competency Service, which in turn resolves the exercises through its own competency-exercise links; fetches the corresponding lecture units from the Lecture Service and calls Edutelligence's Lecture Snippet Service for embedded lecture retrieval.
+Quiz Generation builds structured prompts, calls the LLM provider through its service, and parses and validates the responses into valid Artemis questions. Competency Context gathers competencies, typed relations, and linked exercises from Atlas's Competency Service. It fetches the corresponding lecture units from the Lecture Service and uses Pyris for semantic lecture search.
 
 Both components are backed by Spring AI prompt files under `src/main/resources/prompts/hyperion/`, rendered by `HyperionPromptTemplateService`. All three service beans are lazily initialized and only registered in the Spring context when Hyperion is enabled through configuration; see [Hyperion Setup](../../admin/hyperion) for details.
 
@@ -32,7 +32,7 @@ The system supports two generation modes: a free-topic mode, where the instructo
 
 Both modes render a different user-prompt template against the same system prompt. The free-topic template takes the topic, an optional custom prompt, the language, and the desired question counts and difficulty. The competency-grounded template instead takes the selected competencies, their relations, and the assembled lecture context, alongside the same options as the free-topic template. The two templates are `generate_quiz_questions_user.st` and `generate_quiz_questions_user_competency.st`, both rendered against the shared `generate_quiz_questions_system.st` system prompt.
 
-The sequence diagram below traces a competency-grounded generation request: the generation service delegates context assembly to the context service, which fans out to Atlas and Edutelligence before the generation service builds the prompt, calls the LLM, and validates the response.
+In the sequence diagram below, the context service gathers information from Atlas and Pyris (labeled Edutelligence). The generation service then builds the prompt, calls the LLM, and validates the response.
 
 <Image src={generationSequence} alt="Grounded Generation Sequence Diagram" size={ImageSize.large} caption="Sequence Diagram of the Competency-Grounded Generation Flow" />
 

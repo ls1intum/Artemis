@@ -130,36 +130,64 @@
             <br />
             <div class="flex flex-wrap">
                 @if (!result()?.completionDate) {
-                    <button
-                        type="button"
-                        class="m-1"
-                        (click)="save.emit()"
-                        [disabled]="saveDisabled"
-                        [tumAetUiTooltip]="('artemisApp.assessment.button.control' | artemisTranslate) + ' + S'"
-                        tumAetUiButton
-                        severity="primary"
+                    <span
+                        class="assessment-disabled-tooltip-control"
+                        data-testid="assessment-save-control"
+                        [attr.tabindex]="saveDisabled ? 0 : null"
+                        [attr.role]="saveDisabled ? 'button' : null"
+                        [attr.aria-disabled]="saveDisabled || null"
+                        [attr.aria-label]="saveDisabled ? ('entity.action.save' | artemisTranslate) : null"
+                        [tumAetUiTooltip]="
+                            saveDisabled && !assessmentsAreValid()
+                                ? ('artemisApp.assessment.messages.incompleteFeedbackSave' | artemisTranslate)
+                                : ('artemisApp.assessment.button.control' | artemisTranslate) + ' + S'
+                        "
                     >
-                        @if (saveBusy()) {
-                            <fa-icon [icon]="faSpinner" animation="spin" />
-                        }
-                        <fa-icon [icon]="faSave" />
-                        <span jhiTranslate="entity.action.save"></span>
-                    </button>
-                    <button
-                        type="button"
-                        id="submit"
-                        class="m-1"
-                        (click)="onSubmit.emit(); sendSubmitAssessmentEventToAnalytics()"
-                        [disabled]="submitDisabled"
-                        [tumAetUiTooltip]="('artemisApp.assessment.button.control' | artemisTranslate) + ' + Enter'"
-                        tumAetUiButton
-                        severity="success"
+                        <button
+                            type="button"
+                            class="m-1"
+                            (click)="save.emit()"
+                            [disabled]="saveDisabled"
+                            [attr.aria-hidden]="saveDisabled || null"
+                            tumAetUiButton
+                            severity="primary"
+                        >
+                            @if (saveBusy()) {
+                                <fa-icon [icon]="faSpinner" animation="spin" />
+                            }
+                            <fa-icon [icon]="faSave" />
+                            <span jhiTranslate="entity.action.save"></span>
+                        </button>
+                    </span>
+                    <span
+                        class="assessment-disabled-tooltip-control"
+                        data-testid="assessment-submit-control"
+                        [attr.tabindex]="submitDisabled ? 0 : null"
+                        [attr.role]="submitDisabled ? 'button' : null"
+                        [attr.aria-disabled]="submitDisabled || null"
+                        [attr.aria-label]="submitDisabled ? ('entity.action.submit' | artemisTranslate) : null"
+                        [tumAetUiTooltip]="
+                            !assessmentsAreValid()
+                                ? ('artemisApp.assessment.messages.incompleteFeedback' | artemisTranslate)
+                                : ('artemisApp.assessment.button.control' | artemisTranslate) + ' + Enter'
+                        "
                     >
-                        @if (submitBusy()) {
-                            <fa-icon [icon]="faSpinner" animation="spin" />
-                        }
-                        <span jhiTranslate="entity.action.submit"></span>
-                    </button>
+                        <button
+                            type="button"
+                            id="submit"
+                            class="m-1"
+                            tumAetUiButton
+                            severity="success"
+                            (click)="onSubmit.emit(); sendSubmitAssessmentEventToAnalytics()"
+                            [disabled]="submitDisabled"
+                            [attr.aria-hidden]="submitDisabled || null"
+                        >
+                            @if (submitBusy()) {
+                                <fa-icon [icon]="faSpinner" animation="spin" />
+                            }
+                            <span jhiTranslate="entity.action.submit"></span>
+                        </button>
+                    </span>
                     @if (!isTestRun()) {
                         <button
                             data-button-intent="destructive"

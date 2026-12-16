@@ -25,7 +25,7 @@ Use this page together with the [Artemis Intelligence ecosystem map](/admin/arte
 
 `PyrisInternalStatusUpdateResource` is the callback entry point. It authenticates the tracked job and verifies that the path run ID matches it before `PyrisStatusUpdateService` routes the update to the Artemis owner of that job. Terminal updates remove the job; non-terminal updates keep it available for subsequent callbacks. The callback contract, rather than a direct connection to Iris internals, is the stable Artemis responsibility.
 
-For the implementation hierarchy, executor behavior, and Iris-owned agents, see the [Iris pipeline system](https://ls1intum.github.io/edutelligence/iris/docs/developer/pipeline-system). For Iris-owned retrieval and content collections, see the [Iris RAG pipeline](https://ls1intum.github.io/edutelligence/iris/docs/developer/rag-pipeline).
+For the implementation hierarchy, executor behavior, and Iris-owned agents, see the [Iris pipeline system](https://ls1intum.github.io/Pyris/docs/developer/pipeline-system). For Iris-owned retrieval and content collections, see the [Iris RAG pipeline](https://ls1intum.github.io/Pyris/docs/developer/rag-pipeline).
 
 ### Chat, tutor suggestions, autonomous tutor, and competency extraction
 
@@ -50,7 +50,7 @@ These paths are conditional on Iris being enabled. Artemis creates the request a
 - **FAQs:** `FaqService` uses `PyrisFaqApi` and `PyrisWebhookService` to ingest changed FAQs or remove deleted ones. FAQ ingestion is governed by the course Iris settings. Artemis tracks the request lifecycle, while Iris owns indexing and retrieval behavior.
 - **Callback integrity:** `PyrisInternalStatusUpdateResource` has separate callback contracts for lecture and FAQ ingestion. A callback must authenticate a matching tracked job and have the expected job type before Artemis accepts it.
 
-Iris owns the ingestion implementation, transcription behavior, RAG collections, and vector processing. Read the [Iris RAG pipeline](https://ls1intum.github.io/edutelligence/iris/docs/developer/rag-pipeline) before changing an Artemis payload or relying on service-side retrieval behavior.
+Iris owns the ingestion implementation, transcription behavior, RAG collections, and vector processing. Read the [Iris RAG pipeline](https://ls1intum.github.io/Pyris/docs/developer/rag-pipeline) before changing an Artemis payload or relying on service-side retrieval behavior.
 
 ### Lecture context on a chat request
 
@@ -157,7 +157,7 @@ Athena is an external assessment service. Artemis determines which configured At
 
 `AthenaModuleService` resolves configured module URLs, obtains module availability for a course/exercise type, and validates whether an exercise may use the configured module. The forwarding services convert Artemis domain data into Athena contracts and use the Athena connector; they do not give Athena direct database access.
 
-For the service-owned module layout, decorators, and module manager conventions, see the [Athena module structure](https://ls1intum.github.io/edutelligence/athena/docs/dev/module/structure/).
+For the service-owned module layout, decorators, and module manager conventions, see the [Athena module structure](https://ls1intum.github.io/Athena/docs/dev/module/structure/).
 
 ### Feedback, submissions, scheduling, and repository access
 
