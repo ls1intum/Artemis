@@ -426,13 +426,14 @@ final class AresTestCases {
         // The type parameters of the method itself precede its return type.
         String header = masked.substring(memberStart, declaration);
         Set<String> typeVariables = TypeVariableScopes.typeVariables(header);
-        Map<String, String> bounds = new HashMap<>();
-        // The scopes are in the order of the file, so a type variable of a member type shadows one of the type around it, and one of the method both.
+        // The bounds of each scope, outermost first, so a type variable of a member type shadows one of the type around it, and one of the method both. A
+        // bound is resolved in the scope that declares its type variable, so a method type variable does not shadow the one a class bound refers to.
+        List<Map<String, String>> bounds = new ArrayList<>();
         typeVariableScopes.around(declaration).forEach(scope -> {
             typeVariables.addAll(scope.names());
-            bounds.putAll(scope.bounds());
+            bounds.add(scope.bounds());
         });
-        bounds.putAll(methodTypeParameterBounds(header));
+        bounds.add(methodTypeParameterBounds(header));
         Set<String> importedNames = new HashSet<>();
         UnaryOperator<String> resolve = simpleName -> {
             if (typeVariables.contains(simpleName)) {
@@ -551,27 +552,30 @@ final class AresTestCases {
 
     /**
      * The erasure of a type variable where the method at the offset is declared: its leftmost bound, qualified like a parameter type, or
-     * {@code java.lang.Object} without a bound. A bound that is another type variable is followed to its own bound, e.g. {@code Number} for {@code T} with
-     * {@code <U extends Number, T extends U>}.
+     * {@code java.lang.Object} without a bound. A bound that is another type variable is followed to its own bound in the scope that declares the bound, e.g.
+     * {@code Number} for {@code T} with {@code <U extends Number, T extends U>}, also if a method declares another {@code U}.
      *
-     * @param bounds      the bounds of the type variables in scope by their names
+     * @param bounds      the bounds of the type variables of each scope around the method, the outermost first and the method last
      * @param markImports whether a bound that a single-type import resolves is marked like in {@link TestSignature#importMarkedText()}
      * @return the qualified erasure; a bound the file does not resolve, e.g. a type of the package, marked with {@link #UNRESOLVED_TYPE}; null for a name
      *         that only may be a type variable, or for bounds that refer to each other
      */
-    private static @Nullable String erasure(JavaSourceIndex index, String typeVariable, Map<String, String> bounds, int offset, Map<String, String> imported,
+    private static @Nullable String erasure(JavaSourceIndex index, String typeVariable, List<Map<String, String>> bounds, int offset, Map<String, String> imported,
             Set<String> typeVariables, Set<String> importedNames, boolean markImports) {
         Set<String> followed = new HashSet<>();
         String variable = typeVariable;
-        while (followed.add(variable) && bounds.containsKey(variable)) {
-            String bound = bounds.get(variable);
+        int scope = declaringScope(bounds, variable, bounds.size() - 1);
+        while (scope >= 0 && followed.add(scope + ":" + variable)) {
+            String bound = bounds.get(scope).get(variable);
             if (bound.isEmpty()) {
                 return OBJECT;
             }
             int dot = bound.indexOf('.');
             String firstName = dot < 0 ? bound : bound.substring(0, dot);
-            if (typeVariables.contains(firstName)) {
+            int boundScope = declaringScope(bounds, firstName, scope);
+            if (boundScope >= 0) {
                 variable = firstName;
+                scope = boundScope;
                 continue;
             }
             String resolved = importedType(index, firstName, offset, imported, typeVariables);
@@ -584,6 +588,16 @@ final class AresTestCases {
             return dot >= 0 && isPackageName(index, firstName, offset, typeVariables, importedNames) ? bound : UNRESOLVED_TYPE + bound;
         }
         return null;
+    }
+
+    /** @return the innermost scope up to the given one that declares the type variable; -1 if none does */
+    private static int declaringScope(List<Map<String, String>> bounds, String variable, int innermost) {
+        for (int scope = innermost; scope >= 0; scope--) {
+            if (bounds.get(scope).containsKey(variable)) {
+                return scope;
+            }
+        }
+        return -1;
     }
 
     /**
