@@ -710,6 +710,7 @@
                     "again": "Try Again"
                 },
                 "outdated": "The tests repository changed after this suggestion was made, so its change can no longer be saved. Suggest again to get one for the current state.",
+                "warnings": "This suggestion permits accesses that are rarely meant. Check that the tests need them before you save it:",
                 "inputTruncated": "The exercise is larger than what Artemis sends to the language model, so the model saw only a part of it. Check this suggestion with particular care.",
                 "tests": {
                     "title": "Accesses the tests need",
