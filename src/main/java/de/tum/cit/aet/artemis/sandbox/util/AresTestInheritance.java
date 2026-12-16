@@ -252,6 +252,7 @@ final class AresTestInheritance {
          */
         private Optional<Set<InheritedMemberType>> combine(AresTestSources.TypeDeclaration type) {
             Set<InheritedMemberType> memberTypes = new HashSet<>();
+            Set<String> ownNames = type.memberTypes().stream().map(AresTestSources.MemberType::simpleName).collect(Collectors.toSet());
             type.memberTypes().forEach(memberType -> memberTypes.add(
                     new InheritedMemberType(memberType.simpleName(), type.qualifiedName(), type.packageName(), memberType.visibleInOtherPackages(), !memberType.privateType())));
             int height = 0;
@@ -262,10 +263,10 @@ final class AresTestInheritance {
                     return Optional.empty();
                 }
                 height = Math.max(height, heights.get(supertype.get()) + 1);
-                // A private member type is in scope only in the type that declares it.
+                // A private member type is in scope only in the type that declares it, and a member type of the type hides an inherited one of the same name.
                 inherited.get().stream()
                         .filter(memberType -> memberType.inheritable() && (memberType.visibleInOtherPackages() || memberType.declaringPackage().equals(type.packageName())))
-                        .forEach(memberTypes::add);
+                        .filter(memberType -> !ownNames.contains(memberType.simpleName())).forEach(memberTypes::add);
             }
             if (height > MAX_HIERARCHY_DEPTH) {
                 return Optional.empty();

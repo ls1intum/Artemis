@@ -14,10 +14,10 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -409,13 +409,21 @@ public class SandboxPolicyService {
     }
 
     /**
-     * Finds the commit that holds a saved change: the commit that carries its fingerprint, also if someone pushed since. A change that wrote what the files
+     * Finds the commit that holds a saved change: the commit this request pushed or recognized, or else the commit that carries its fingerprint, also if
+     * someone pushed since. A change that wrote what the files
      * held already created no commit, so the commit it was checked against holds it. That is only so for a change that was confirmed to write nothing: if the
      * commit of the change is missing, e.g. because someone replaced the history after the push, the commit the change was checked against never held it.
      *
      * @throws IOException if the commit of the change is not in the tests repository
      */
     private static String savedCommit(Repository repository, ObjectId head, Committed committed, SandboxPolicyChangeDTO change) throws IOException {
+        // The exact commit of the change, kept by its id, so a push or a rewrite of the branch after it does not hide it.
+        if (committed.commit() != null) {
+            if (!repository.getObjectDatabase().has(ObjectId.fromString(committed.commit()))) {
+                throw new IOException("The commit of the saved change is not in the tests repository");
+            }
+            return committed.commit();
+        }
         Optional<String> applied = appliedCommit(repository, head, committed.fingerprint(), String.valueOf(change.baseCommitHash()));
         if (applied.isPresent()) {
             return applied.get();
@@ -445,7 +453,7 @@ public class SandboxPolicyService {
         String fingerprint = fingerprint(change);
         // The commit the change was checked against, so a change that wrote nothing new answers with what it validated, not with a commit pushed after it.
         AtomicReference<ObjectId> validated = new AtomicReference<>();
-        AtomicBoolean savedBefore = new AtomicBoolean();
+        AtomicReference<String> savedBefore = new AtomicReference<>();
         String message = commitMessage(change.commitMessage());
         String created = testRepositoryService.commitToTestRepository(exercise, user, message, POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
             try {
@@ -454,7 +462,7 @@ public class SandboxPolicyService {
                 Optional<String> appliedCommit = head == null ? Optional.empty() : appliedCommit(repository, head, fingerprint, baseCommitHash);
                 if (appliedCommit.isPresent()) {
                     PolicyConflicts.requireStillApplied(repository, appliedCommit.get());
-                    savedBefore.set(true);
+                    savedBefore.set(appliedCommit.get());
                     return;
                 }
                 if (atUnchangedHead) {
@@ -468,7 +476,7 @@ public class SandboxPolicyService {
         });
         log.info("User {} changed the security policies {} and removed {} of programming exercise {}", user.getLogin(),
                 change.policies().stream().map(policy -> policy.document().policyPath()).toList(), change.removedPolicyPaths(), exercise.getId());
-        return new Committed(fingerprint, validated.get(), created == null && !savedBefore.get());
+        return new Committed(fingerprint, validated.get(), created == null && savedBefore.get() == null, created != null ? created : savedBefore.get());
     }
 
     /**
@@ -477,8 +485,10 @@ public class SandboxPolicyService {
      * @param fingerprint  the fingerprint of the change, which its commit carries
      * @param validated    the commit the change was checked against; null for an empty repository
      * @param wroteNothing whether the change wrote only what the files held already, so that it created no commit and was not saved by an earlier request
+     * @param commit       the hash of the commit of the change: the one this request pushed or the one an earlier request pushed, which this one recognized;
+     *                         null if the change wrote nothing
      */
-    private record Committed(String fingerprint, @Nullable ObjectId validated, boolean wroteNothing) {
+    private record Committed(String fingerprint, @Nullable ObjectId validated, boolean wroteNothing, @Nullable String commit) {
     }
 
     /**
