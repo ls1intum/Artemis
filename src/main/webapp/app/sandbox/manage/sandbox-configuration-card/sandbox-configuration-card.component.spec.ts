@@ -919,6 +919,77 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
     });
 
+    describe('notes of a newer Ares version', () => {
+        const NOTE = 'Ares 3.4.1 permits only java.lang implicitly.';
+        const withNotes = (config: SandboxConfiguration): SandboxConfiguration => ({ ...config, upgradeNotes: { '3.4.1': [NOTE] } });
+
+        it('asks before an active exercise moves to a version with notes and shows them', () => {
+            initEdit(withNotes(configuredConfig('3.3.0')));
+            api.updateFrameworkVersion.mockReturnValue(of(configuredConfig('3.4.1')));
+            const request = captureConfirmation();
+
+            comp.onFrameworkVersionChanged('3.4.1');
+
+            expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
+            expect(request().key).toBe('sandboxUpgradeConfirmation');
+            expect(request().header).toBe('artemisApp.sandbox.upgradeConfirmation.header');
+            expect(request().acceptSeverity).toBe('warn');
+            expect(comp.selectedVersion()).toBe('3.4.1');
+            expect(comp['pendingUpgradeNotes']()).toEqual([NOTE]);
+
+            request().accept();
+            expect(api.updateFrameworkVersion).toHaveBeenCalledExactlyOnceWith(42, { frameworkVersion: '3.4.1' });
+            expect(comp.state().frameworkVersion).toBe('3.4.1');
+        });
+
+        it('keeps the pinned version when the move is cancelled', () => {
+            initEdit(withNotes(configuredConfig('3.3.0')));
+            const request = captureConfirmation();
+
+            comp.onFrameworkVersionChanged('3.4.1');
+            request().reject!();
+
+            expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
+            expect(comp.selectedVersion()).toBe('3.3.0');
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+        });
+
+        it('moves to a version without notes right away', () => {
+            initEdit(withNotes(configuredConfig('3.4.1')));
+            const confirm = vi.spyOn(confirmationService(), 'confirm');
+            api.updateFrameworkVersion.mockReturnValue(of(configuredConfig('3.2.2')));
+
+            comp.onFrameworkVersionChanged('3.2.2');
+
+            expect(confirm).not.toHaveBeenCalled();
+            expect(api.updateFrameworkVersion).toHaveBeenCalledExactlyOnceWith(42, { frameworkVersion: '3.2.2' });
+        });
+
+        it('asks before a repair with a newer version', () => {
+            initEdit(withNotes(misconfiguredConfig('UNPARSEABLE')));
+            api.activate.mockReturnValue(of(configuredConfig('3.4.1')));
+            const request = captureConfirmation();
+
+            comp.onFrameworkVersionChanged('3.4.1');
+            expect(api.activate).not.toHaveBeenCalled();
+
+            request().accept();
+            expect(api.activate).toHaveBeenCalledExactlyOnceWith(42, { frameworkVersion: '3.4.1' });
+        });
+
+        it('shows the notes of the version an activation pins in the activation confirmation, without asking twice', () => {
+            initEdit({ ...inactiveConfig(), upgradeNotes: { '3.4.1': [NOTE] } });
+            api.activate.mockReturnValue(of(configuredConfig('3.4.1')));
+            const confirm = vi.spyOn(confirmationService(), 'confirm');
+
+            comp.onActivate();
+
+            expect(confirm).toHaveBeenCalledOnce();
+            expect(confirm.mock.calls[0][0].key).toBe('sandboxActivateConfirmation');
+            expect(comp['pendingUpgradeNotes']()).toEqual([NOTE]);
+        });
+    });
+
     describe('MISCONFIGURED in edit mode', () => {
         it('repairs by activating with the current version, without asking for confirmation', () => {
             initEdit(misconfiguredConfig());
