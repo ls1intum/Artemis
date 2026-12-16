@@ -18,7 +18,7 @@
     {
       "customType": "regex",
       "description": "Versions of tools that a script runs with pnpm dlx, declared as a constant below a '// renovate:' comment (they are not dependencies, so the npm manager does not see them)",
-      "managerFilePatterns": ["/^packages/tum-aet-ui/pack\\.mjs$/", "/^supporting_scripts/.*\\.mjs$/"],
+      "managerFilePatterns": ["/^supporting_scripts/.*\\.mjs$/"],
       "matchStrings": ["// renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\r?\\n\\s*const \\w+ = '(?<currentValue>[^']+)';"]
     }
   ],
