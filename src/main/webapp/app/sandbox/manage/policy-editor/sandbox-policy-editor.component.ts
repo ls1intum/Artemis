@@ -1080,7 +1080,10 @@ export class SandboxPolicyEditorComponent {
                     this.reviewOpen.set(false);
                     this.pendingScan.set(undefined);
                     const errorKey = errorKeyOf(error);
-                    if (error.status === 409 && request === this.unprocessed()) {
+                    // Only these conflicts say that the policies changed since they were loaded; another one, e.g. a save of the exercise that runs at the
+                    // same time, only refuses the request for now, so a Retry of it may succeed later.
+                    const policiesChanged = error.status === 409 && (errorKey === 'error.sandboxPolicyChanged' || errorKey === 'error.sandboxConcurrentChange');
+                    if (policiesChanged && request === this.unprocessed()) {
                         // A Retry of a pushed change that the server refuses can never succeed, because the policies changed since, so it is no longer offered.
                         // The change is committed already, so the editor replaces what it shows by the current policies instead of rebasing it onto them as
                         // unsaved changes; the builds of the earlier save may still not have started, which the notice says.
@@ -1089,7 +1092,7 @@ export class SandboxPolicyEditorComponent {
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.retryConflict`) });
                         // A switch of library scanning saved none of the unsaved changes, so they are rebased onto the current policies instead.
                         this.readPushed(request);
-                    } else if (error.status === 409) {
+                    } else if (policiesChanged) {
                         this.showConflict(exerciseId);
                     } else if (errorKey === 'error.sandboxPolicySavedButNotRead') {
                         // The change is pushed and processed; only reading it back failed, so the editor reads the saved policies instead of offering to save again.
