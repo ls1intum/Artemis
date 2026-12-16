@@ -270,7 +270,9 @@ final class BuildFileSyntax {
                 quote = character;
                 started = true;
             }
-            else if (Character.isWhitespace(character)) {
+            // Like Surefire, which replaces line breaks by spaces and then splits at spaces only: a tab or another space character, e.g. U+2003, stays in
+            // the argument.
+            else if (character == ' ' || character == '\n' || character == '\r') {
                 if (started) {
                     arguments.add(argument.toString());
                     argument.setLength(0);

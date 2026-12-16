@@ -614,6 +614,22 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.totalChanges()).toBe(0);
     });
 
+    it('closes the review when a reload rebases its draft onto newer policies, and ignores the preview of the older draft', () => {
+        create();
+        editFirstPolicy();
+        const preview$ = new Subject<SandboxPolicyPreview>();
+        api.previewPolicies.mockReturnValue(preview$);
+        handlers.openReview();
+        expect(comp.reviewOpen()).toBe(true);
+
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        (comp as unknown as { reload(announce: boolean): void }).reload(false);
+        preview$.next({ files: [] });
+
+        expect(comp.reviewOpen()).toBe(false);
+        expect(comp.reviewPreview()).toBeUndefined();
+    });
+
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
         create();
         const structure$ = new Subject<SandboxTestStructure>();
@@ -1433,6 +1449,28 @@ describe('SandboxPolicyEditorComponent', () => {
             const kept = comp.policies().find((policy) => policy.id === added);
             expect(kept).toBeDefined();
             expect(kept?.working?.languageConfiguration).toBe(SCANNING);
+        });
+
+        it('pauses editing while the policies of a refused switch Retry cannot be read, and lets new policies follow the switch only without the agent', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            handlers.addPolicy();
+            const added = comp.policies()[1].id;
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+            api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
+            handlers.retrySave();
+            expect(comp.editingDisabled()).toBe(true);
+
+            // Meanwhile someone removed the agent; the committed policies still scan.
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: false }));
+            handlers.reload();
+
+            expect(comp.editingDisabled()).toBe(false);
+            expect(comp.policies().find((policy) => policy.id === added)?.working?.languageConfiguration).toBe('JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ');
         });
 
         it('keeps the language configuration of a new policy when the policies are only read again', () => {
