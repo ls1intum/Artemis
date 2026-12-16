@@ -246,6 +246,31 @@ describe('HealthComponent', () => {
         expect(element.querySelector('[data-testid="healthCheck"]')).toBeNull();
     });
 
+    it('should show a service that reports no version, like an Apollon converter that predates the version, without a version and without an error', () => {
+        const withoutVersion: SystemHealthOverview = {
+            ...OVERVIEW,
+            groups: [
+                {
+                    id: 'infrastructure',
+                    status: 'UP',
+                    services: [
+                        service('apollon', 'infrastructure', 'UP', { product: 'Apollon converter', url: 'https://apollon.example.org' }),
+                        service('weaviate', 'infrastructure', 'UP'),
+                    ],
+                },
+            ],
+        };
+
+        const element = create(withoutVersion);
+
+        expect(element.querySelector('[data-testid="health-load-error"]')).toBeNull();
+        expect(element.querySelector('#apollon [data-testid="product-info"]')!.textContent).toContain('Apollon converter');
+        expect(element.querySelector('#apollon [data-testid="version-info"]')).toBeNull();
+        expect(element.querySelector('#apollon')!.textContent).not.toContain('undefined');
+        // Nothing is known about a service that reports neither a product nor a version, so no empty line is drawn for it
+        expect(element.querySelector('#weaviate [data-testid="product-info"]')).toBeNull();
+    });
+
     it('should draw no history for a service that has none', () => {
         const withoutHistory: SystemHealthOverview = {
             ...OVERVIEW,
