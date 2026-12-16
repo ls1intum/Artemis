@@ -88,6 +88,7 @@ export class FileUploadSubmissionComponent implements ComponentCanDeactivate, Ex
     fileUploadExercise = signal<FileUploadExercise | undefined>(undefined);
     participation = signal<StudentParticipation | undefined>(undefined);
     result = signal<Result | undefined>(undefined);
+    readonly displayedResult = this.result.asReadonly();
     submissionFile = signal<File | undefined>(undefined);
 
     // Derived state via computed signals
