@@ -13,16 +13,21 @@ export type TumAetUiDialogInputs<T> = {
 export interface TumAetUiDialogOptions<D = Record<string, unknown>, T = unknown> {
     header?: string;
     ariaLabel?: string;
+    /** Defaults to `medium`, while a `tumaet-ui-dialog` without a size fits its content. */
     size?: TumAetUiDialogSize;
     showHeader?: boolean;
     closable?: boolean;
     closeOnEscape?: boolean;
     dismissableMask?: boolean;
+    /** Defaults to `dialog`, which focuses the panel itself, while a `tumaet-ui-dialog` focuses its first tabbable element. */
     autoFocus?: 'dialog' | 'first-tabbable';
     /** `none` removes the content inset for content that lays out its own edges, such as a full-bleed canvas. */
     contentPadding?: 'default' | 'none';
+    /** Values for the signal inputs of the content component, set before it first renders. */
     inputValues?: TumAetUiDialogInputs<T>;
+    /** Read by the content, header and footer components through `TumAetUiDialogConfig.data`. */
     data?: D;
+    /** Components rendered in the header, in place of the `header` text, and in the footer. */
     templates?: { header?: Type<unknown>; footer?: Type<unknown> };
 }
 
@@ -70,10 +75,15 @@ export class TumAetUiDialogRef<R = unknown, T = unknown> {
         }
     }
 
+    /** Closes the dialog with a result: `result` resolves with `value`, and `onClose` emits it. */
     close(value?: R): void {
         this.finish(value, false);
     }
 
+    /**
+     * Closes the dialog without a result, as Escape, the close button and an enabled backdrop click do: `result` rejects
+     * with `reason`, `dismissed` emits it, and `onClose` emits `undefined`.
+     */
     dismiss(reason: unknown = 'dismissed'): void {
         this.finish(undefined, true, reason);
     }

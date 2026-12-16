@@ -8,6 +8,10 @@ export interface TumAetUiCheckboxChangeEvent {
     checked: boolean;
 }
 
+/**
+ * Checkbox on a native `<input type="checkbox">`. Bind its state with `[(checked)]`, or use it as a form control with `ngModel` or a
+ * reactive form. It renders no label: point a `<label for>` at `inputId`, or set `ariaLabel`.
+ */
 @Component({
     selector: 'tumaet-ui-checkbox',
     templateUrl: './tumaet-ui-checkbox.component.html',
@@ -37,6 +41,7 @@ export class TumAetUiCheckboxComponent implements ControlValueAccessor {
      */
     readonly indeterminate = input(false, { transform: booleanAttribute });
 
+    /** Emits the new state and the native change event when the user toggles the checkbox. A value set through `checked` or a form does not emit. */
     readonly changed = output<TumAetUiCheckboxChangeEvent>();
 
     protected readonly faCheck = faCheck;

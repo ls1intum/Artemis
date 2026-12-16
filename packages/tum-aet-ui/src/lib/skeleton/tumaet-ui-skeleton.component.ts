@@ -9,7 +9,7 @@ export type TumAetUiSkeletonShape = 'rectangle' | 'circle';
  * or styles on the host, and compose several of them to sketch a row, a card, or a list.
  *
  * ```html
- * <div aria-busy="true" [attr.aria-label]="'Loading results'">
+ * <div role="status" aria-busy="true" aria-label="Loading results">
  *     <tumaet-ui-skeleton shape="circle" class="size-10" />
  *     <tumaet-ui-skeleton class="h-4 w-1/2" />
  *     <tumaet-ui-skeleton class="h-3 w-3/4" />

@@ -12,6 +12,7 @@ import { singleSeriesChart } from 'app/shared-ui/chart/tum-aet-ui-chart-adapters
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiBarChartComponent, TumAetUiBarChartConfig } from '@tumaet/ui-angular/chart';
+import { EMPTY, Observable, Subject, catchError, switchMap } from 'rxjs';
 
 @Component({
     selector: 'jhi-statistics-graph',
@@ -55,6 +56,8 @@ export class StatisticsGraphComponent {
 
     // Left arrow -> decrease, right arrow -> increase
     private currentPeriod = 0;
+    /** Requests for the chart data; a new request cancels the previous one, so a late response cannot overwrite newer data. */
+    private readonly chartDataRequests = new Subject<Observable<number[]>>();
 
     // Icons
     faArrowLeft = faArrowLeft;
@@ -64,6 +67,16 @@ export class StatisticsGraphComponent {
         this.translateService.onLangChange.pipe(takeUntilDestroyed()).subscribe(() => {
             this.onSystemLanguageChange();
         });
+        this.chartDataRequests
+            .pipe(
+                // A failed request is reported by the HTTP error handling; it must not end the subscription, or the chart would not load again.
+                switchMap((request) => request.pipe(catchError(() => EMPTY))),
+                takeUntilDestroyed(),
+            )
+            .subscribe((res: number[]) => {
+                this.dataForSpanType = res;
+                this.pushToData();
+            });
         effect(() => {
             this.setupAndInitializeChart();
         });
@@ -80,19 +93,13 @@ export class StatisticsGraphComponent {
     private initializeChart(): void {
         this.createLabels();
         if (this.statisticsView() === StatisticsView.ARTEMIS) {
-            this.service.getChartData(this.currentSpan(), this.currentPeriod, this.graphType()).subscribe((res: number[]) => {
-                this.dataForSpanType = res;
-                this.pushToData();
-            });
+            this.chartDataRequests.next(this.service.getChartData(this.currentSpan(), this.currentPeriod, this.graphType()));
         } else {
             const entityId = this.entityId();
-            if (entityId === undefined) {
-                return;
-            }
-            this.service.getChartDataForContent(this.currentSpan(), this.currentPeriod, this.graphType(), this.statisticsView(), entityId).subscribe((res: number[]) => {
-                this.dataForSpanType = res;
-                this.pushToData();
-            });
+            // Without an entity there is nothing to request, but a pending response for the previous chart must not arrive either.
+            this.chartDataRequests.next(
+                entityId === undefined ? EMPTY : this.service.getChartDataForContent(this.currentSpan(), this.currentPeriod, this.graphType(), this.statisticsView(), entityId),
+            );
         }
     }
 

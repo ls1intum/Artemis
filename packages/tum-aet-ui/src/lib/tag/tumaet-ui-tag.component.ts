@@ -24,6 +24,10 @@ const TAG_SEVERITY: Record<TumAetUiTagSeverity, string> = {
     contrast: 'tumaet:bg-contrast-background tumaet:text-contrast',
 };
 
+/**
+ * Small label for a status or a category, such as Draft or Overdue. Give the text as `value` or project content, such as an icon
+ * followed by text. The color only supports the text, which has to name the status on its own.
+ */
 @Component({
     selector: 'tumaet-ui-tag',
     templateUrl: './tumaet-ui-tag.component.html',
@@ -32,8 +36,11 @@ const TAG_SEVERITY: Record<TumAetUiTagSeverity, string> = {
 })
 export class TumAetUiTagComponent {
     readonly severity = input<TumAetUiTagSeverity>('secondary');
+    /** `sm` is lighter, for a tag that annotates other content, such as a row of status markers above a card. */
     readonly size = input<TumAetUiTagSize>('md');
+    /** Text of the tag. While it is empty, the projected content is shown instead. */
     readonly value = input<string>();
+    /** Draws the tag as a pill instead of with slightly rounded corners. */
     readonly rounded = input(false, { transform: booleanAttribute });
 
     protected readonly tagClasses = computed(() =>

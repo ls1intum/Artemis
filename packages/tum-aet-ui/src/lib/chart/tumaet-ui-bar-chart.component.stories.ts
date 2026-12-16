@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/angular-vite';
+import { expect, fn } from 'storybook/test';
 
 import { TumAetUiBarChartComponent } from './tumaet-ui-bar-chart.component';
 
@@ -33,6 +34,22 @@ export default meta;
 type Story = StoryObj<TumAetUiBarChartComponent>;
 
 export const Default: Story = {};
+
+/** Interactive bars are buttons in the tab order, named by category and value; Enter or Space selects one through `dataSelect`. */
+export const Interactive: Story = {
+    args: {
+        dataSelect: fn(),
+        interactive: true,
+    },
+    play: async ({ args, canvas, userEvent }) => {
+        const firstBar = await canvas.findByRole('button', { name: '[0, 20): 4' });
+        await userEvent.tab();
+        await expect(firstBar).toHaveFocus();
+
+        await userEvent.keyboard('{Enter}');
+        await expect(args.dataSelect).toHaveBeenCalledWith(expect.objectContaining({ seriesIndex: 0, index: 0, label: '[0, 20)', value: 4 }));
+    },
+};
 
 export const WithDataLabels: Story = {
     args: {

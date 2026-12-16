@@ -1,3 +1,6 @@
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faClock } from '@fortawesome/free-solid-svg-icons';
+import { argsToTemplate, moduleMetadata } from '@storybook/angular-vite';
 import type { Meta, StoryObj } from '@storybook/angular-vite';
 
 import { TumAetUiTagComponent, TumAetUiTagSeverity } from './tumaet-ui-tag.component';
@@ -39,11 +42,17 @@ export const InReview: Story = {
     },
 };
 
+/** Without a `value`, the tag shows its projected content, here an icon followed by text. */
 export const DueSoon: Story = {
     args: {
         severity: 'warn',
-        value: 'Due soon',
+        value: undefined,
     },
+    decorators: [moduleMetadata({ imports: [FaIconComponent] })],
+    render: (args) => ({
+        props: { ...args, faClock },
+        template: `<tumaet-ui-tag ${argsToTemplate(args)}><fa-icon [icon]="faClock" />Due soon</tumaet-ui-tag>`,
+    }),
 };
 
 export const Overdue: Story = {

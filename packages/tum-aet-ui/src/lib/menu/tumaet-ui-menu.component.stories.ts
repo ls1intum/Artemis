@@ -11,7 +11,7 @@ import { TumAetUiMenuTriggerDirective } from './tumaet-ui-menu-trigger.directive
 const meta = {
     title: 'Navigation/Menu',
     component: TumAetUiMenuComponent,
-    subcomponents: { TumAetUiMenuGroupComponent, TumAetUiMenuSeparatorComponent },
+    subcomponents: { TumAetUiMenuTriggerDirective, TumAetUiMenuItemDirective, TumAetUiMenuGroupComponent, TumAetUiMenuSeparatorComponent },
     decorators: [
         moduleMetadata({
             imports: [TumAetUiButtonDirective, TumAetUiMenuGroupComponent, TumAetUiMenuItemDirective, TumAetUiMenuSeparatorComponent, TumAetUiMenuTriggerDirective],

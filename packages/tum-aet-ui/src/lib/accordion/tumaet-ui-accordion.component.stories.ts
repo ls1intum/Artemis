@@ -1,6 +1,7 @@
 import { moduleMetadata } from '@storybook/angular-vite';
 import type { Meta, StoryObj } from '@storybook/angular-vite';
 import { expect, fireEvent, waitFor } from 'storybook/test';
+import { TumAetUiTagComponent } from '../tag/tumaet-ui-tag.component';
 import { TumAetUiAccordionPanelComponent } from './tumaet-ui-accordion-panel.component';
 import { TumAetUiAccordionComponent } from './tumaet-ui-accordion.component';
 
@@ -18,7 +19,7 @@ const meta = {
     },
     decorators: [
         moduleMetadata({
-            imports: [TumAetUiAccordionPanelComponent],
+            imports: [TumAetUiAccordionPanelComponent, TumAetUiTagComponent],
         }),
     ],
     args: {
@@ -37,7 +38,8 @@ const meta = {
                     <tumaet-ui-accordion-panel header="Which programming languages are supported?">
                         Java, Python, C, Swift, Kotlin and more than ten further languages.
                     </tumaet-ui-accordion-panel>
-                    <tumaet-ui-accordion-panel header="How does automatic grading work?">
+                    <tumaet-ui-accordion-panel>
+                        <span tumAetUiAccordionHeader>How does automatic grading work? <tumaet-ui-tag value="New" severity="info" size="sm" /></span>
                         Every submission is built and tested, and the result appears within seconds.
                     </tumaet-ui-accordion-panel>
                     <tumaet-ui-accordion-panel header="Can exams be archived?" [disabled]="true">
@@ -65,7 +67,8 @@ export const KeyboardNavigation: Story = {
     tags: ['!dev', '!autodocs'],
     play: async ({ canvas, userEvent }) => {
         const languages = canvas.getByRole('button', { name: 'Which programming languages are supported?' });
-        const grading = canvas.getByRole('button', { name: 'How does automatic grading work?' });
+        // The projected header markup, tag included, names the button.
+        const grading = canvas.getByRole('button', { name: 'How does automatic grading work? New' });
         const archive = canvas.getByRole('button', { name: 'Can exams be archived?' });
 
         await userEvent.click(languages);

@@ -50,7 +50,8 @@ let nextMultiSelectId = 0;
  * it on outside clicks.
  *
  * The trigger is a `div` with `role="combobox"` rather than a `button`, so that a projected `#selectedItems` template
- * may hold interactive content of its own (a chip with a remove button, say).
+ * may hold interactive content of its own (a chip with a remove button, say). Keys pressed in such content stay with it, but a
+ * click bubbles to the trigger and toggles the panel, so stop its propagation.
  *
  * Content projection slots, matched by template reference name:
  * - `<ng-template #option let-option let-selected="selected">`: replaces the label of an option row.
@@ -77,6 +78,7 @@ export class TumAetUiMultiSelectComponent extends OptionControl implements Contr
 
     readonly size = input<TumAetUiMultiSelectSize>();
 
+    /** `outlined` draws the trigger like an outlined primary button, for a control in a toolbar beside such buttons. */
     readonly variant = input<TumAetUiMultiSelectVariant>('default');
 
     /**
@@ -85,10 +87,15 @@ export class TumAetUiMultiSelectComponent extends OptionControl implements Contr
      */
     readonly maxSelectedLabels = input(3);
 
-    /** `id` of the trigger, so an external `<label for>` associates. Defaults to the id of an enclosing `tumaet-ui-form-field`. */
+    /**
+     * `id` of the trigger, so an external `<label for>` associates. Defaults to the id of an enclosing `tumaet-ui-form-field`,
+     * and to a unique per-instance id outside one.
+     */
     readonly inputId = input<string>();
     readonly name = input<string>();
+    /** Names the trigger and the listbox. Inside a `tumaet-ui-form-field`, it replaces the field's label as the trigger's name. */
     readonly ariaLabel = input<string>();
+    /** Shown in the panel when `options` is empty; defaults to the translated "No available options". */
     readonly emptyMessage = input<string>();
 
     /** Emits the new array of chosen values whenever an option is toggled. */

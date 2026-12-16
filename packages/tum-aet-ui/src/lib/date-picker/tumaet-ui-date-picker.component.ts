@@ -55,7 +55,9 @@ const INPUT_SIZE: Record<TumAetUiInputSize, string> = {
 const INPUT_SIZE_NORMAL = 'tumaet:py-2 tumaet:ps-3 tumaet:pe-17';
 
 /**
- * Date-and-time field with typed input and an accessible calendar dialog; `timeOnly` reduces it to a time.
+ * Date-and-time field with typed input and an accessible calendar dialog; `dateOnly` and `timeOnly` reduce it to a date or a time.
+ * It is a signal forms value control, not a `ControlValueAccessor`: bind `[(value)]` or `[formField]`, since `ngModel` and the reactive
+ * form directives do not apply.
  *
  * An element marked `tumAetUiDatePickerLabelAddon`, such as a help icon, is shown right after the visible label, so it stays on
  * one line with the label and the time-zone indicator. It needs `labelName` and is dropped together with the label by `hideLabelName`.
@@ -102,7 +104,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
      */
     readonly invalid = input(false, { transform: booleanAttribute });
     readonly disabled = input(false, { transform: booleanAttribute });
-    /** Hides the visible label while retaining the input's accessible name. */
+    /** Hides the visible label and the label addon. The label then no longer names the input, so set `ariaLabel` or `ariaLabelledBy`. */
     readonly hideLabelName = input(false, { transform: booleanAttribute });
     /** Hides the built-in validation message without changing validity or `aria-invalid`. */
     readonly hideValidationMessage = input(false, { transform: booleanAttribute });
@@ -120,7 +122,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
 
     /**
      * Renders the picker's controls in place instead of behind a field and overlay: no text input, no trigger
-     * icon, no popup - just the calendar and time steppers, always visible. Pairs with `timeOnly` to show a bare
+     * icon and no popup, only the calendar and time steppers, always visible. Pairs with `timeOnly` to show a bare
      * time stepper the reader never has to open.
      */
     readonly inline = input(false, { transform: booleanAttribute });
@@ -130,11 +132,14 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
     /**
      * Opens the calendar when the input itself is clicked, not only its trigger icon. Off by default: the panel
      * traps focus, so a picker whose readers type the date want a plain cursor on click, while one used purely by
-     * pointer wants the calendar. The session form asks for it; the date fields that are typed into do not.
+     * pointer wants the calendar.
      */
     readonly openOnClick = input(false, { transform: booleanAttribute });
 
-    /** Month the calendar opens on while the field is empty; a held value always wins. Defaults to the current month. */
+    /**
+     * Month the calendar opens on while the field is empty; a held value always wins. Defaults to the current month, or to the month
+     * of `min` or `max` when today lies outside them.
+     */
     readonly startAt = input<dayjs.Dayjs>();
 
     /**
@@ -147,7 +152,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
 
     /** ID used to associate the input, label, validation message, and dialog. */
     readonly inputId = input(`tumaet-ui-date-picker-${nextDatePickerId++}`);
-    /** Visible label text or package translation key. */
+    /** Visible label text. It goes through the kit's translator, which `provideTumAetUiTranslator` replaces, so it may also be a translation key. */
     readonly labelName = input<string>();
     /** Accessible name used when no visible label is rendered. */
     readonly ariaLabel = input<string>();
