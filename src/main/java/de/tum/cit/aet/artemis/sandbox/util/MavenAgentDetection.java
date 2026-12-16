@@ -309,9 +309,11 @@ final class MavenAgentDetection {
     /** @return the execution that the inherited one and the own one make up, see {@link #mergedExecutions} */
     private static List<Element> mergeExecution(List<Element> inherited, List<Element> own) {
         List<Element> merged = new ArrayList<>(own.stream().filter(element -> !CONFIGURATION.equals(element.name())).toList());
-        // A phase or id of the own execution replaces the inherited one; goals of both run.
-        inherited.stream().filter(element -> "goals".equals(element.name()) || named(own, element.name()).findAny().isEmpty())
-                .filter(element -> !CONFIGURATION.equals(element.name())).forEach(merged::add);
+        // A phase or id of the own execution replaces the inherited one; goals of both run. The names are collected once, so a long execution costs no
+        // more than reading it.
+        Set<String> ownNames = own.stream().map(Element::name).collect(Collectors.toSet());
+        inherited.stream().filter(element -> "goals".equals(element.name()) || !ownNames.contains(element.name())).filter(element -> !CONFIGURATION.equals(element.name()))
+                .forEach(merged::add);
         Optional<Element> ownConfiguration = named(own, CONFIGURATION).findFirst();
         Optional<Element> inheritedConfiguration = named(inherited, CONFIGURATION).findFirst();
         if (ownConfiguration.isPresent() && (inheritedConfiguration.isEmpty() || MAVEN_OVERRIDING_CONFIGURATION.matcher(ownConfiguration.get().startTag()).find())) {
@@ -585,7 +587,7 @@ final class MavenAgentDetection {
         BitSet managed = new BitSet(code.length());
         elements(MAVEN_PLUGIN_MANAGEMENT, MAVEN_PLUGIN_MANAGEMENT_END, code).forEach(management -> managed.set(management.start(), management.end()));
         return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code).filter(plugin -> builds.get(plugin.start()))
-                .filter(plugin -> named(children(plugin.group()), "artifactId").anyMatch(artifact -> MAVEN_SUREFIRE_ARTIFACT.equals(artifact.content().strip())))
+                .filter(plugin -> named(children(plugin.group()), "artifactId").anyMatch(artifact -> MAVEN_SUREFIRE_ARTIFACT.equals(decodeXml(artifact.content()).strip())))
                 .filter(plugin -> isSurefireGroup(children(plugin.group())))
                 .filter(plugin -> !profiles[plugin.start()] || (withActiveProfiles && inActivatedProfile(activated, plugin)))
                 .map(plugin -> new Declaration(plugin.group(), managed.get(plugin.start()))).toList();
