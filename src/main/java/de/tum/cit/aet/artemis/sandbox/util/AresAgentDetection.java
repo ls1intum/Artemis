@@ -327,8 +327,9 @@ public final class AresAgentDetection {
             return Optional.of(new Effect(GradleTestTasks.Scope.UNKNOWN, true, true, List.of(), List.of()));
         }
         int argumentsEnd = endOfArguments(code, build.strings(), call.end());
-        // A call that may not run proves nothing, but one that may remove the agent counts as removing it.
-        boolean certain = !runsConditionally(code, build.strings(), build.braces(), call.start()) && !hasCondition(code, build.strings(), call.end(), argumentsEnd);
+        // A call that may not run, or whose arguments are not read to their end, proves nothing, but one that may remove the agent counts as removing it.
+        boolean certain = argumentsEnd >= 0 && !runsConditionally(code, build.strings(), build.braces(), call.start())
+                && !hasCondition(code, build.strings(), call.end(), argumentsEnd);
         if (name.contains("argumentproviders")) {
             return providerEffect(build, call, scope, certain);
         }
@@ -361,6 +362,9 @@ public final class AresAgentDetection {
         String method = registration.group(1);
         int valueEnd = method != null ? GradleArgumentList.closingBracket(code, build.strings(), registration.start(2), code.length())
                 : endOfArguments(code, build.strings(), registration.start());
+        if (valueEnd < 0) {
+            return Optional.empty();
+        }
         boolean single = "add".equals(method) || registration.group(3) != null;
         RegisteredValue registered = new RegisteredValue(registration.end(), valueEnd, single, "addAll".equals(method));
         List<String> provided = registeredProviders(code, build.strings(), registered, build.providers(), build.providerHolders()).stream()
@@ -627,8 +631,9 @@ public final class AresAgentDetection {
             int bodyEnd = GradleBraces.endOfBlock(code, strings, method.end());
             Matcher returned = GRADLE_RETURN.matcher(code).region(method.end(), bodyEnd);
             int valueStart = returned.lookingAt() ? returned.end() : method.end();
-            int valueEnd = Math.min(endOfArguments(code, strings, valueStart), bodyEnd);
-            return code.substring(valueEnd, bodyEnd).isBlank() && !hasCondition(code, strings, valueStart, valueEnd)
+            int argumentsEnd = endOfArguments(code, strings, valueStart);
+            int valueEnd = Math.min(argumentsEnd, bodyEnd);
+            return argumentsEnd >= 0 && code.substring(valueEnd, bodyEnd).isBlank() && !hasCondition(code, strings, valueStart, valueEnd)
                     ? GradleArgumentList.javaAgentsIn(code, strings, valueStart, valueEnd, false)
                     : List.of();
         }
@@ -736,9 +741,15 @@ public final class AresAgentDetection {
      * The end of the statement that starts at the offset, extended to the line on which every bracket that it opens is closed again.
      *
      * @param strings for each character of the build file whether it belongs to a string, whose brackets are text
+     * @return the end; -1 if the statement runs on beyond {@link #MAX_STATEMENT_LENGTH} characters, which Artemis does not read, so what it does with its
+     *         arguments, e.g. a {@code .replace('ares', 'jacoco')} after many spaces, is unknown
      */
     private static int endOfArguments(String code, boolean[] strings, int offset) {
-        int end = offset + statementAfter(code, offset).length();
+        String statement = statementAfter(code, offset);
+        if (statement.length() >= MAX_STATEMENT_LENGTH && offset + statement.length() < code.length()) {
+            return -1;
+        }
+        int end = offset + statement.length();
         int open = GradleBraces.openBrackets(code, strings, offset, end);
         while (open > 0 && end < code.length()) {
             int next = code.indexOf('\n', end + 1);
