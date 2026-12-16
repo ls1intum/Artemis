@@ -654,6 +654,45 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.reviewPreview()).toBeUndefined();
     });
 
+    it('keeps offering Retry for a save whose processing failed when a conflict only refuses the retry for now', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        comp.sectionCollapsed.set(false);
+        save();
+        fixture.detectChanges();
+        const first = sent();
+
+        // A save of the exercise runs at the same time, so the server refuses the retry before it processes anything.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
+        element('sandbox-banner-retry')!.click();
+        fixture.detectChanges();
+
+        expect(comp.banner()?.kind).toBe('processingFailed');
+        expect(element('sandbox-banner-retry-error')).not.toBeNull();
+        expect((element('sandbox-banner-retry') as HTMLButtonElement).disabled).toBe(false);
+        expect(comp.editingDisabled()).toBe(true);
+
+        answerSaves();
+        element('sandbox-banner-retry')!.click();
+        expect(sent()).toBe(first);
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+    });
+
+    it('fails a new save that a conflict only refuses for now, without showing a conflict of the policies', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.exerciseSaveRunning' } })));
+        comp.sectionCollapsed.set(false);
+        save();
+        fixture.detectChanges();
+
+        expect(comp.banner()?.kind).toBe('failed');
+        expect(element('sandbox-banner-conflict')).toBeNull();
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+    });
+
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
         create();
         const structure$ = new Subject<SandboxTestStructure>();
@@ -1011,7 +1050,7 @@ describe('SandboxPolicyEditorComponent', () => {
     });
 
     describe('conflicts', () => {
-        const conflict = () => throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyConflict' } }));
+        const conflict = () => throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } }));
 
         it('names who saved newer policies and keeps the unsaved changes until a reload rebases them', () => {
             create();
