@@ -150,8 +150,8 @@ class TestRepositoryCheckoutTest {
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
         FileUtils.writeStringToFile(root.resolve("test/de/example/SortingCase.java").toFile(), "package de.example;\n\n@org.junit.jupiter.api.Test\n@interface SortingCase {\n}\n",
                 StandardCharsets.UTF_8);
-        FileUtils.writeStringToFile(root.resolve("test/de/example/OtherTest.java").toFile(), "package de.example;\n\nclass OtherTest {\n\n    @SortingCase\n    void runs() {\n    }\n}\n",
-                StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(root.resolve("test/de/example/OtherTest.java").toFile(),
+                "package de.example;\n\nclass OtherTest {\n\n    @SortingCase\n    void runs() {\n    }\n}\n", StandardCharsets.UTF_8);
 
         assertThat(TestRepositoryCheckout.findTestClasses(root)).containsExactly("de.example.OtherTest", "de.example.SortingTest");
     }
