@@ -53,7 +53,7 @@
             }
 
             @if (editable()) {
-                @if (!readOnly() && selectionService.hasArmedInstruction()) {
+                @if (!readOnly() && !isFeatureBonus() && selectionService.hasArmedInstruction()) {
                     <button
                         class="assessment-apply-instruction"
                         tumAetUiButton
@@ -153,7 +153,7 @@
         horizontalButtons
         [incrementLabel]="'artemisApp.assessment.detail.increasePoints' | artemisTranslate"
         [decrementLabel]="'artemisApp.assessment.detail.decreasePoints' | artemisTranslate"
-        snapToStep
+        [snapToStep]="!isFeatureBonus()"
         [min]="CREDITS_MIN"
         [max]="CREDITS_MAX"
         [step]="CREDITS_STEP"

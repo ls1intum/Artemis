@@ -109,6 +109,71 @@ describe('ProgrammingExerciseGradingComponent', () => {
         expect(editGroupDatesSpy).toHaveBeenCalledOnce();
     });
 
+    it('keeps the bonus limit when selecting the active mode again', () => {
+        exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+        exercise.bonusPoints = 5;
+        fixture.detectChanges();
+
+        const countOut = fixture.debugElement.query(By.css('[data-testid="feature-bonus-count-out"]')).nativeElement as HTMLButtonElement;
+        const countIn = fixture.debugElement.query(By.css('[data-testid="feature-bonus-count-in"]')).nativeElement as HTMLButtonElement;
+        countOut.click();
+        countOut.click();
+        fixture.detectChanges();
+
+        expect(countOut.getAttribute('aria-pressed')).toBe('true');
+        expect(exercise.featureBonusPoints).toBe(5);
+        expect(exercise.bonusPoints).toBe(0);
+
+        countIn.click();
+        fixture.detectChanges();
+
+        expect(countIn.getAttribute('aria-pressed')).toBe('true');
+        expect(exercise.featureBonusPoints).toBeUndefined();
+        expect(exercise.bonusPoints).toBe(5);
+    });
+
+    it('shows the mode picker only with manual assessment enabled and preserves the limit until explicitly disabled', () => {
+        exercise.featureBonusPoints = 5;
+        exercise.bonusPoints = 0;
+        const countOut = () => fixture.debugElement.query(By.css('[data-testid="feature-bonus-count-out"]'));
+        fixture.detectChanges();
+        expect(countOut()).toBeNull();
+        expect(exercise.featureBonusPoints).toBe(5);
+        expect(exercise.bonusPoints).toBe(0);
+
+        const timeline = fixture.debugElement.query(By.css('jhi-programming-exercise-timeline'));
+        timeline.triggerEventHandler('assessmentTypeChange', AssessmentType.SEMI_AUTOMATIC);
+        fixture.detectChanges();
+        countOut().nativeElement.click();
+        expect(exercise.featureBonusPoints).toBe(5);
+
+        timeline.triggerEventHandler('assessmentTypeChange', AssessmentType.AUTOMATIC);
+        fixture.detectChanges();
+        expect(countOut()).toBeNull();
+        expect(exercise.featureBonusPoints).toBeUndefined();
+        expect(exercise.bonusPoints).toBe(5);
+    });
+
+    it('edits the bonus limit in Count out mode and the bonus points in Count in mode', () => {
+        exercise.bonusPoints = undefined;
+        exercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_AS_BONUS;
+
+        comp.setCountOut(true);
+        expect(exercise.featureBonusPoints).toBe(0);
+        comp.setBonusPoints(4);
+        expect(exercise.featureBonusPoints).toBe(4);
+        expect(exercise.bonusPoints).toBe(0);
+        comp.setBonusPoints(undefined);
+        expect(exercise.featureBonusPoints).toBe(0);
+
+        // a bonus exercise has no bonus points of its own, so the limit is not carried over
+        comp.setCountOut(false);
+        expect(exercise.featureBonusPoints).toBeUndefined();
+        expect(exercise.bonusPoints).toBe(0);
+        comp.setBonusPoints(2);
+        expect(exercise.bonusPoints).toBe(2);
+    });
+
     it('should create a grading summary', () => {
         fixture.detectChanges();
 
@@ -452,6 +517,25 @@ describe('ProgrammingExerciseGradingComponent', () => {
             fixture.componentRef.setInput('scoreAccuracy', 1);
             fixture.detectChanges();
             await fixture.whenStable();
+            expect(comp.bonusPointsField()?.hasError('scorePrecision')).toBe(true);
+            expect(comp.formValid).toBe(false);
+        });
+
+        it('keeps a stored feature bonus limit valid after the course precision is reduced', async () => {
+            exercise.assessmentType = AssessmentType.SEMI_AUTOMATIC;
+            exercise.bonusPoints = 0;
+            exercise.featureBonusPoints = 5.5;
+            fixture.componentRef.setInput('originalExercise', { ...exercise } as ProgrammingExercise);
+            fixture.componentRef.setInput('scoreAccuracy', 0);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(comp.bonusPointsField()?.hasError('scorePrecision')).toBe(false);
+            expect(comp.formValid).toBe(true);
+
+            await type(fixture.debugElement.nativeElement.querySelector('#field_bonusPoints'), '4.5');
             expect(comp.bonusPointsField()?.hasError('scorePrecision')).toBe(true);
             expect(comp.formValid).toBe(false);
         });

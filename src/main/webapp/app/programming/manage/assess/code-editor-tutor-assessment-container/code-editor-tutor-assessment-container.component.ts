@@ -28,7 +28,7 @@ import { ProgrammingSubmissionService } from 'app/programming/shared/services/pr
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { CodeEditorContainerComponent } from 'app/programming/manage/code-editor/container/code-editor-container.component';
 import { assessmentNavigateBack } from 'app/foundation/util/navigate-back.util';
-import { Feedback, FeedbackSuggestionType, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
+import { Feedback, FeedbackSuggestionType, FeedbackType, MAX_MANUAL_CREDITS } from 'app/assessment/shared/entities/feedback.model';
 import { FEEDBACK_CREDITS_OUT_OF_BOUNDS, alertUpdateAfterComplaintFailure } from 'app/assessment/shared/util/feedback-credits-bounds.util';
 import { StructuredGradingCriterionService } from 'app/exercise/structured-grading-criterion/structured-grading-criterion.service';
 import { catchError, filter, switchMap, tap } from 'rxjs/operators';
@@ -900,6 +900,11 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      */
     validateFeedback(): void {
         this.calculateTotalScore();
+        const featureBonuses = this.unreferencedFeedback().filter((feedback) => feedback.featureBonusPoints != undefined);
+        if (featureBonuses.some((feedback) => !feedback.text?.trim() || !feedback.detailText?.trim() || !isValidFeatureBonusAmount(feedback.featureBonusPoints))) {
+            this.assessmentsAreValid.set(false);
+            return;
+        }
         if (this.exercise().allowComplaintsForAutomaticAssessments) {
             // We don't need manual feedback here
             this.assessmentsAreValid.set(true);
@@ -1024,4 +1029,9 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         // Shared with the score summary of the feedback list, so both can never disagree.
         return this.structuredGradingCriterionService.computeAssessmentScore(feedbacks, getTotalMaxPoints(this.exercise()), true).total;
     }
+}
+
+/** A feature bonus needs a finite amount above 0 that the points input can hold; the input reports `Infinity` for very long numbers until it loses focus. */
+function isValidFeatureBonusAmount(points: number | undefined): boolean {
+    return points !== undefined && Number.isFinite(points) && points > 0 && points <= MAX_MANUAL_CREDITS;
 }

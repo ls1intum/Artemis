@@ -76,6 +76,50 @@ describe('Unreferenced Feedback Detail Component', () => {
         expect(getLongFeedbackTextSpy).toHaveBeenCalledOnce();
     });
 
+    it('does not apply an armed grading instruction to feature bonus feedback', () => {
+        fixture.componentRef.setInput('feedback', { featureBonusPoints: 5, credits: 0 } as Feedback);
+        const applyInstruction = vi.spyOn(sgiService, 'applyArmedInstructionToFeedback');
+
+        comp.applyArmedInstruction();
+
+        expect(applyInstruction).not.toHaveBeenCalled();
+    });
+
+    it('ignores a grading instruction dropped on feature bonus feedback', () => {
+        fixture.componentRef.setInput('feedback', { featureBonusPoints: 5, credits: 0 } as Feedback);
+        const update = vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent');
+        const change = vi.spyOn(comp.onFeedbackChange, 'emit');
+
+        comp.updateFeedbackOnDrop(new Event('drop'));
+
+        expect(update).not.toHaveBeenCalled();
+        expect(change).not.toHaveBeenCalled();
+    });
+
+    it('stores points of a feature bonus as its amount and keeps its credits at 0', () => {
+        fixture.componentRef.setInput('feedback', { featureBonusPoints: 5, credits: 0 } as Feedback);
+        const change = vi.spyOn(comp.onFeedbackChange, 'emit');
+
+        comp.updatePoints(3);
+        expect(comp.feedback().featureBonusPoints).toBe(3);
+        expect(comp.feedback().credits).toBe(0);
+
+        comp.updatePoints(undefined);
+        expect(comp.feedback().featureBonusPoints).toBe(0);
+        expect(change).toHaveBeenCalledTimes(2);
+    });
+
+    it('stores points of regular feedback as its credits', () => {
+        fixture.componentRef.setInput('feedback', { credits: 1 } as Feedback);
+        const change = vi.spyOn(comp.onFeedbackChange, 'emit');
+
+        comp.updatePoints(2.5);
+
+        expect(comp.feedback().credits).toBe(2.5);
+        expect(comp.feedback().featureBonusPoints).toBeUndefined();
+        expect(change).toHaveBeenCalledOnce();
+    });
+
     it('should update feedback with SGI and emit to parent', () => {
         const instruction: GradingInstruction = { id: 1, credits: 2, feedback: 'test', gradingScale: 'good', instructionDescription: 'description of instruction', usageCount: 0 };
         const feedback = {
