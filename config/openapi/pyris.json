@@ -1,0 +1,4507 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pyris",
+    "version": "1.0.0",
+    "description": "The Artemis tutoring, search and ingestion service. Send the configured installation key as the complete Authorization header. Accepted jobs report results to the Artemis run identified by settings."
+  },
+  "paths": {
+    "/api/v1/courses/{course_id}/faqs/{faq_id}/ingestion-state": {
+      "get": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Get FAQ ingestion state",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "x-go-type": "int"
+            }
+          },
+          {
+            "name": "faq_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "x-go-type": "int"
+            }
+          },
+          {
+            "name": "base_url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FAQ ingestion state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestionStateResponseDTO"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "operationId": "faqIngestionState"
+      }
+    },
+    "/api/v1/courses/{course_id}/ingestion-census": {
+      "get": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Get Course Ingestion Census",
+        "operationId": "ingestionCensus",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "x-go-type": "int"
+            }
+          },
+          {
+            "name": "base_url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestionCensusDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/lectures/{lecture_id}/lectureUnits/{lecture_unit_id}/ingestion-state": {
+      "get": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Get Lecture Unit Ingestion State",
+        "operationId": "lectureIngestionState",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "x-go-type": "int"
+            }
+          },
+          {
+            "name": "lecture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "x-go-type": "int"
+            }
+          },
+          {
+            "name": "lecture_unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "x-go-type": "int"
+            }
+          },
+          {
+            "name": "base_url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestionStateResponseDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/faq-census": {
+      "get": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Get Faq Census",
+        "operationId": "faqCensus",
+        "parameters": [
+          {
+            "name": "base_url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaqCensusDTO"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/health/": {
+      "get": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Health",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IrisHealthResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Artemis-Base-Url",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pipelines/autonomous-tutor/run": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Run Autonomous Tutor Pipeline",
+        "operationId": "runAutonomousTutor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutonomousTutorPipelineExecutionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/pipelines/chat/run": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Run Chat Pipeline",
+        "operationId": "runChat",
+        "parameters": [
+          {
+            "name": "event",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Event query parameter"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatPipelineExecutionDTO",
+                "description": "Chat Pipeline Execution DTO"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/pipelines/competency-extraction/run": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Run Competency Extraction Pipeline",
+        "operationId": "runCompetencyExtraction",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompetencyExtractionPipelineExecutionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/pipelines/global-search/run": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Run Global Search Pipeline",
+        "operationId": "runGlobalSearch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GlobalSearchRequestDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/pipelines/inconsistency-check/run": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Run Inconsistency Check Pipeline",
+        "operationId": "runInconsistencyCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InconsistencyCheckPipelineExecutionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/pipelines/rewriting/run": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Run Rewriting Pipeline",
+        "operationId": "runRewriting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewritingPipelineExecutionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/pipelines/struggle-intervention/run": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Run Struggle Intervention Pipeline",
+        "operationId": "runStruggleIntervention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StruggleInterventionPipelineExecutionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/pipelines/tutor-suggestion/run": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Run Communication Tutor Suggestions Pipeline",
+        "operationId": "runTutorSuggestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommunicationTutorSuggestionPipelineExecutionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/pipelines/{feature}/variants": {
+      "get": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Get Pipeline",
+        "operationId": "variants",
+        "parameters": [
+          {
+            "name": "feature",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeatureDTO"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/search/lectures": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Lecture Search",
+        "operationId": "searchLectures",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LectureSearchRequestDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LectureSearchResultDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/faqs/delete": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Faq Deletion Webhook",
+        "operationId": "deleteFaqs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaqDeletionExecutionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/faqs/ingest": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Faq Ingestion Webhook",
+        "operationId": "ingestFaq",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FaqIngestionPipelineExecutionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/lectures/delete": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Lecture Deletion Webhook",
+        "operationId": "deleteLectures",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LecturesDeletionExecutionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidVariant"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/lectures/metadata": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Lecture Metadata Webhook",
+        "operationId": "updateLectureMetadata",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LectureUnitMetadataUpdateDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "404": {
+            "description": "Lecture unit has not been ingested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/lectures/visibility": {
+      "post": {
+        "tags": [
+          "Pyris"
+        ],
+        "summary": "Lecture Visibility Webhook",
+        "operationId": "updateLectureVisibility",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LectureUnitVisibilityUpdateDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted. The response body is JSON null."
+          },
+          "404": {
+            "description": "Lecture unit has not been ingested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Weaviate remained rate-limited past the request budget",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitError"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/MissingKey"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccessContext": {
+        "properties": {
+          "courseIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "x-pyris-alias": "course_ids"
+          },
+          "editorCourseIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "x-pyris-alias": "editor_course_ids"
+          },
+          "taCourseIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "x-pyris-alias": "ta_course_ids"
+          },
+          "studentCourseIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "x-pyris-alias": "student_course_ids"
+          },
+          "staffCourseIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "x-pyris-alias": "staff_course_ids"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unrestricted": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "type": "object",
+        "description": "Course IDs grouped by the user's role, resolved by Artemis before the request is sent.\n\nPyris treats this as an opaque filter."
+      },
+      "AnswerPostDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolvesPost": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "userID": {
+            "type": "integer"
+          },
+          "redacted": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "userID"
+        ]
+      },
+      "AutonomousTutorPipelineExecutionDTO": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          },
+          "course": {
+            "$ref": "#/components/schemas/CourseDTO"
+          },
+          "post": {
+            "$ref": "#/components/schemas/PostDTO"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserDTO"
+          },
+          "programmingExercise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgrammingExerciseDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "programming_exercise"
+          },
+          "textExercise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextExerciseDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "text_exercise"
+          },
+          "lecture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PyrisLectureDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "course",
+          "post",
+          "user"
+        ]
+      },
+      "BuildLogEntryDTO": {
+        "properties": {
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ChatPipelineExecutionDTO": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          },
+          "chatMode": {
+            "$ref": "#/components/schemas/IrisChatMode",
+            "x-pyris-alias": "chat_mode"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserDTO"
+          },
+          "course": {
+            "$ref": "#/components/schemas/CourseDTO"
+          },
+          "sessionTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "session_title"
+          },
+          "chatHistory": {
+            "items": {
+              "$ref": "#/components/schemas/PyrisMessage"
+            },
+            "type": "array",
+            "default": [],
+            "x-pyris-alias": "chat_history"
+          },
+          "customInstructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "x-pyris-alias": "custom_instructions"
+          },
+          "programmingExercise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgrammingExerciseDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "programming_exercise"
+          },
+          "textExercise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextExerciseDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "text_exercise"
+          },
+          "lecture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PyrisLectureDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lectureUnitId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "lecture_unit_id"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VideoContextDTO"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SlidesContextDTO"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CombinedViewContextDTO"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional array of context objects (video/slides/combinedView) the student is currently viewing"
+          },
+          "programmingExerciseSubmission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgrammingSubmissionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "programming_exercise_submission"
+          },
+          "textExerciseSubmission": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "text_exercise_submission"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "chatMode",
+          "user",
+          "course"
+        ],
+        "description": "Data Transfer Object for chat pipeline execution"
+      },
+      "CombinedViewContextDTO": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "combinedView"
+          },
+          "slides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlidesContextDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "video": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoContextDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "description": "Context indicating the student is viewing a lecture unit in the combined\nview.\n\nSent from Artemis as part of the optional context array. It nests an optional\n``slides`` and an optional ``video`` object describing the student's current\nposition; at least one of them is always present. Used for RAG filtering to\nscope retrieval to the specific lecture unit."
+      },
+      "CommunicationTutorSuggestionPipelineExecutionDTO": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          },
+          "chatMode": {
+            "$ref": "#/components/schemas/IrisChatMode",
+            "x-pyris-alias": "chat_mode",
+            "x-go-type-skip-optional-pointer": true,
+            "description": "Optional for tutor suggestions. These sessions have no chat mode in Artemis."
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserDTO"
+          },
+          "course": {
+            "$ref": "#/components/schemas/CourseDTO"
+          },
+          "sessionTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "session_title"
+          },
+          "chatHistory": {
+            "items": {
+              "$ref": "#/components/schemas/PyrisMessage"
+            },
+            "type": "array",
+            "default": [],
+            "x-pyris-alias": "chat_history"
+          },
+          "customInstructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "x-pyris-alias": "custom_instructions"
+          },
+          "programmingExerciseDTO": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgrammingExerciseDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "programming_exercise"
+          },
+          "textExerciseDTO": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TextExerciseDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "text_exercise"
+          },
+          "lecture": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PyrisLectureDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lectureUnitId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "lecture_unit_id"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/VideoContextDTO"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SlidesContextDTO"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CombinedViewContextDTO"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional array of context objects (video/slides/combinedView) the student is currently viewing"
+          },
+          "programmingExerciseSubmission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgrammingSubmissionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "programming_exercise_submission"
+          },
+          "textExerciseSubmission": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "text_exercise_submission"
+          },
+          "lectureId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "lecture_id"
+          },
+          "post": {
+            "$ref": "#/components/schemas/PostDTO"
+          },
+          "submission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgrammingSubmissionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "user",
+          "course",
+          "post"
+        ]
+      },
+      "Competency": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Title of the competency that contains no more than 4 words"
+          },
+          "description": {
+            "type": "string",
+            "description": "Description of the competency as plain string. DO NOT RETURN A LIST OF STRINGS."
+          },
+          "taxonomy": {
+            "$ref": "#/components/schemas/CompetencyTaxonomy",
+            "description": "Selected taxonomy based on bloom's taxonomy"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "description",
+          "taxonomy"
+        ],
+        "description": "Represents a competency with a title, description, and taxonomy level.\n\nValidates that the title contains no more than 4 words and that the selected taxonomy is valid."
+      },
+      "CompetencyDTO": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "taxonomy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompetencyTaxonomy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "softDueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "optional": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exerciseList": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": []
+          }
+        },
+        "type": "object"
+      },
+      "CompetencyExtractionPipelineExecutionDTO": {
+        "properties": {
+          "execution": {
+            "$ref": "#/components/schemas/PipelineExecutionDTO"
+          },
+          "courseDescription": {
+            "type": "string"
+          },
+          "currentCompetencies": {
+            "items": {
+              "$ref": "#/components/schemas/Competency"
+            },
+            "type": "array",
+            "default": []
+          },
+          "taxonomyOptions": {
+            "items": {
+              "$ref": "#/components/schemas/CompetencyTaxonomy"
+            },
+            "type": "array",
+            "default": []
+          },
+          "maxN": {
+            "type": "integer",
+            "description": "Maximum number of competencies to extract from the course description",
+            "default": 10
+          }
+        },
+        "type": "object",
+        "required": [
+          "execution",
+          "courseDescription"
+        ]
+      },
+      "CompetencyTaxonomy": {
+        "type": "string",
+        "enum": [
+          "REMEMBER",
+          "UNDERSTAND",
+          "APPLY",
+          "ANALYZE",
+          "EVALUATE",
+          "CREATE"
+        ]
+      },
+      "CourseDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startTime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endTime": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "defaultProgrammingLanguage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxComplaints": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxTeamComplaints": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxComplaintTimeDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxRequestMoreFeedbackTimeDays": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxPoints": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "presentationScore": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exercises": {
+            "items": {
+              "$ref": "#/components/schemas/ExerciseWithSubmissionsDTO"
+            },
+            "type": "array",
+            "default": []
+          },
+          "exams": {
+            "items": {
+              "$ref": "#/components/schemas/ExamDTO"
+            },
+            "type": "array",
+            "default": []
+          },
+          "competencies": {
+            "items": {
+              "$ref": "#/components/schemas/CompetencyDTO"
+            },
+            "type": "array",
+            "default": []
+          },
+          "lectures": {
+            "items": {
+              "$ref": "#/components/schemas/PyrisLectureDTO"
+            },
+            "type": "array",
+            "default": []
+          },
+          "studentAnalyticsDashboardEnabled": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "description": "Data Transfer Object representing a course and its configuration."
+      },
+      "CourseInfo": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "DifficultyLevel": {
+        "type": "string",
+        "enum": [
+          "EASY",
+          "MEDIUM",
+          "HARD"
+        ]
+      },
+      "EntityCandidateDTO": {
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "x-pyris-alias": "entity_type"
+          },
+          "entityId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "entity_id"
+          },
+          "courseId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "course_id"
+          },
+          "courseName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "course_name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shortName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "short_name"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "releaseDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "release_date"
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "start_date"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "due_date"
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "end_date"
+          },
+          "visibleDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "visible_date"
+          },
+          "examVisibleDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "exam_visible_date"
+          },
+          "examStartDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "exam_start_date"
+          },
+          "examEndDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "exam_end_date"
+          },
+          "maxPoints": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "max_points"
+          },
+          "quizDurationSeconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "quiz_duration_seconds"
+          },
+          "programmingLanguage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "programming_language"
+          },
+          "exerciseType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "exercise_type"
+          },
+          "unitType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "unit_type"
+          },
+          "faqState": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "faq_state"
+          },
+          "channelIsPublic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "channel_is_public"
+          },
+          "passage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "entityType"
+        ],
+        "description": "A pre-fetched SearchableEntities row, forwarded by Artemis.\n\nArtemis owns entity visibility (channel membership, exam assignment,\nrole-dependent release rules live in its database), so it runs the\nfiltered entity search and forwards the surviving candidates. Pyris only\nrenders, reranks and gates them — it never queries the entity collection\nitself."
+      },
+      "EpisodeDTO": {
+        "properties": {
+          "episodeId": {
+            "type": "string",
+            "x-pyris-alias": "episode_id"
+          },
+          "isNew": {
+            "type": "boolean",
+            "x-pyris-alias": "is_new"
+          },
+          "hints": {
+            "items": {
+              "$ref": "#/components/schemas/EpisodeHintDTO"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object",
+        "required": [
+          "episodeId",
+          "isNew"
+        ]
+      },
+      "EpisodeHintDTO": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "ambient",
+              "active"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "atSessionS": {
+            "type": "number",
+            "x-pyris-alias": "at_session_s",
+            "format": "double"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "text",
+          "atSessionS"
+        ]
+      },
+      "ExamDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isTextExam": {
+            "type": "boolean",
+            "default": false
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishResultsDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "examStudentReviewStart": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "examStudentReviewEnd": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "description": "ExamDTO represents an exam with properties such as title, exam type, start date, end date, publish results date,\nand exam student review periods."
+      },
+      "ExerciseMode": {
+        "type": "string",
+        "enum": [
+          "INDIVIDUAL",
+          "TEAM"
+        ]
+      },
+      "ExerciseType": {
+        "type": "string",
+        "enum": [
+          "PROGRAMMING",
+          "QUIZ",
+          "MODELING",
+          "TEXT",
+          "FILE_UPLOAD"
+        ],
+        "description": "The type of an exercise (e.g., programming, quiz, text)."
+      },
+      "ExerciseWithSubmissionsDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ExerciseType"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ExerciseMode"
+          },
+          "maxPoints": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bonusPoints": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "difficultyLevel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifficultyLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "releaseDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inclusionMode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncludedInOverallScore"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "presentationScoreEnabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "submissions": {
+            "items": {
+              "$ref": "#/components/schemas/SimpleSubmissionDTO"
+            },
+            "type": "array",
+            "default": []
+          },
+          "problemStatement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "type",
+          "mode"
+        ],
+        "description": "ExerciseWithSubmissionsDTO represents an exercise along with its associated submissions and key metadata such as\ntype, mode, points, dates, and difficulty level."
+      },
+      "FaqCensusDTO": {
+        "properties": {
+          "faqs": {
+            "items": {
+              "$ref": "#/components/schemas/FaqCensusEntryDTO"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object",
+        "description": "Every FAQ row of one Artemis instance, plus legacy rows without a base URL.",
+        "required": [
+          "faqs"
+        ]
+      },
+      "FaqCensusEntryDTO": {
+        "properties": {
+          "courseId": {
+            "type": "integer"
+          },
+          "faqId": {
+            "type": "integer"
+          },
+          "ownedRowCount": {
+            "type": "integer",
+            "default": 0
+          },
+          "legacyRowCount": {
+            "type": "integer",
+            "default": 0
+          },
+          "ownedFingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "courseId",
+          "faqId",
+          "ownedRowCount",
+          "legacyRowCount",
+          "ownedFingerprint"
+        ],
+        "description": "What the index holds for one FAQ.\n\nOwned rows carry the asking instance's base URL. Legacy rows were written before FAQ rows\ncarried a base URL, so their owner is unknown:\nArtemis replaces them when it pushes the FAQ, but never deletes them as orphans."
+      },
+      "FaqDTO": {
+        "properties": {
+          "faqId": {
+            "type": "integer"
+          },
+          "courseId": {
+            "type": "integer"
+          },
+          "questionTitle": {
+            "type": "string",
+            "default": ""
+          },
+          "questionAnswer": {
+            "type": "string",
+            "default": ""
+          },
+          "courseName": {
+            "type": "string",
+            "default": ""
+          },
+          "courseDescription": {
+            "type": "string",
+            "default": ""
+          },
+          "contentFingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "faqId",
+          "courseId"
+        ],
+        "description": "An FAQ as Artemis sends it for ingestion and deletion.\n\nArtemis omits empty values, so an FAQ without an answer arrives without ``questionAnswer``, and\na deletion of an FAQ that no longer exists\nin Artemis carries only the ids. The fingerprint is sent by Artemis versions that reconcile FAQs\nand stored as the row's stamp."
+      },
+      "FaqDeletionExecutionDto": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          },
+          "pyrisFaqWebhookDTO": {
+            "$ref": "#/components/schemas/FaqDTO",
+            "x-pyris-alias": "faq"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "pyrisFaqWebhookDTO"
+        ]
+      },
+      "FaqIngestionPipelineExecutionDto": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          },
+          "pyrisFaqWebhookDTO": {
+            "$ref": "#/components/schemas/FaqDTO",
+            "x-pyris-alias": "faq"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "pyrisFaqWebhookDTO"
+        ]
+      },
+      "FeatureDTO": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description"
+        ]
+      },
+      "FeedbackDTO": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "testCaseName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "credits": {
+            "type": "number",
+            "format": "double"
+          },
+          "positive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hasTestCase": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "credits"
+        ],
+        "description": "One feedback item of a submission's latest result, as Artemis sends it."
+      },
+      "GlobalSearchRequestDTO": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 10,
+            "minimum": 1,
+            "default": 5
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          },
+          "accessContext": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccessContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "access_context"
+          },
+          "entityCandidates": {
+            "items": {
+              "$ref": "#/components/schemas/EntityCandidateDTO"
+            },
+            "type": "array",
+            "x-pyris-alias": "entity_candidates"
+          },
+          "courseIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "course_ids"
+          },
+          "excludeCourseIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "x-pyris-alias": "exclude_course_ids"
+          },
+          "searchesNothing": {
+            "type": "boolean",
+            "default": false,
+            "x-pyris-alias": "searches_nothing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "settings"
+        ],
+        "description": "Request DTO for the asynchronous global search answer pipeline."
+      },
+      "ImageMessageContentDTO": {
+        "properties": {
+          "pdfFile": {
+            "type": "string",
+            "x-pyris-alias": "base64"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "pdfFile"
+        ]
+      },
+      "IncludedInOverallScore": {
+        "type": "string",
+        "enum": [
+          "INCLUDED_COMPLETELY",
+          "INCLUDED_AS_BONUS",
+          "NOT_INCLUDED"
+        ]
+      },
+      "InconsistencyCheckPipelineExecutionDTO": {
+        "properties": {
+          "execution": {
+            "$ref": "#/components/schemas/PipelineExecutionDTO"
+          },
+          "exercise": {
+            "$ref": "#/components/schemas/ProgrammingExerciseDTO"
+          }
+        },
+        "type": "object",
+        "required": [
+          "execution",
+          "exercise"
+        ]
+      },
+      "IngestionCensusDTO": {
+        "properties": {
+          "courseId": {
+            "type": "integer"
+          },
+          "currentPipelineVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "truncated": {
+            "type": "boolean",
+            "default": false
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/IngestionCensusUnitDTO"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object",
+        "required": [
+          "courseId",
+          "currentPipelineVersion",
+          "truncated",
+          "units"
+        ],
+        "description": "Index state for every lecture unit of one course.\n\nUnits appear when ANY collection holds rows for them, so orphaned content\nwhose unit row is gone is still visible to the caller."
+      },
+      "IngestionCensusUnitDTO": {
+        "properties": {
+          "lectureId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lectureUnitId": {
+            "type": "integer"
+          },
+          "contentFingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unitRowCount": {
+            "type": "integer",
+            "default": 0
+          },
+          "expectedChunkCount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pipelineVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "qualityScore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chunkCount": {
+            "type": "integer",
+            "default": 0
+          },
+          "generationCount": {
+            "type": "integer",
+            "default": 0
+          },
+          "chunkPageMin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chunkPageMax": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chunkVersionMin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chunkVersionMax": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missingPageCount": {
+            "type": "integer",
+            "default": 0
+          },
+          "nullDisplayCount": {
+            "type": "integer",
+            "default": 0
+          },
+          "courseLanguage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transcriptionCount": {
+            "type": "integer",
+            "default": 0
+          },
+          "segmentCount": {
+            "type": "integer",
+            "default": 0
+          },
+          "segmentPageMin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "segmentPageMax": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "truncated": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "lectureId",
+          "lectureUnitId",
+          "contentFingerprint",
+          "unitRowCount",
+          "expectedChunkCount",
+          "pipelineVersion",
+          "qualityScore",
+          "chunkCount",
+          "generationCount",
+          "chunkPageMin",
+          "chunkPageMax",
+          "chunkVersionMin",
+          "chunkVersionMax",
+          "missingPageCount",
+          "nullDisplayCount",
+          "courseLanguage",
+          "transcriptionCount",
+          "segmentCount",
+          "segmentPageMin",
+          "segmentPageMax",
+          "truncated"
+        ],
+        "description": "Aggregated index state for one lecture unit."
+      },
+      "IngestionPipelineExecutionDto": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          },
+          "pyrisLectureUnit": {
+            "$ref": "#/components/schemas/LectureUnitPageDTO",
+            "x-pyris-alias": "lecture_unit"
+          },
+          "lectureUnitId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "lecture_unit_id"
+          }
+        },
+        "required": [
+          "settings",
+          "pyrisLectureUnit"
+        ],
+        "type": "object",
+        "description": "A lecture ingestion job returned by the Artemis worker claim operation."
+      },
+      "IngestionStateResponseDTO": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "NOT_STARTED",
+              "DONE"
+            ]
+          }
+        }
+      },
+      "IrisChatMode": {
+        "type": "string",
+        "enum": [
+          "COURSE_CHAT",
+          "LECTURE_CHAT",
+          "PROGRAMMING_EXERCISE_CHAT",
+          "TEXT_EXERCISE_CHAT"
+        ]
+      },
+      "IrisHealthResponse": {
+        "properties": {
+          "isHealthy": {
+            "type": "boolean"
+          },
+          "bootId": {
+            "type": "string"
+          },
+          "modules": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModuleStatus"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object",
+        "required": [
+          "isHealthy",
+          "bootId",
+          "modules"
+        ],
+        "description": "Overall health response, including all module statuses."
+      },
+      "IrisMessageRole": {
+        "type": "string",
+        "enum": [
+          "USER",
+          "LLM",
+          "SYSTEM",
+          "TOOL",
+          "ARTIFACT",
+          "COMMAND",
+          "CTXSWAP",
+          "SUMMARY"
+        ]
+      },
+      "JsonMessageContentDTO": {
+        "properties": {
+          "jsonContent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "x-pyris-alias": "json_content"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jsonContent"
+        ]
+      },
+      "LectureInfo": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "LectureSearchRequestDTO": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "artemisBaseUrl": {
+            "type": "string",
+            "minLength": 1,
+            "x-pyris-alias": "artemis_base_url"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 20,
+            "minimum": 1,
+            "default": 10
+          },
+          "courseIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "course_ids"
+          },
+          "excludeCourseIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "x-pyris-alias": "exclude_course_ids"
+          },
+          "accessContext": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccessContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "access_context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "artemisBaseUrl"
+        ],
+        "description": "Request DTO for the synchronous lecture search endpoint."
+      },
+      "LectureSearchResultDTO": {
+        "properties": {
+          "course": {
+            "$ref": "#/components/schemas/CourseInfo"
+          },
+          "lecture": {
+            "$ref": "#/components/schemas/LectureInfo"
+          },
+          "lectureUnit": {
+            "$ref": "#/components/schemas/LectureUnitInfo"
+          },
+          "snippet": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "required": [
+          "course",
+          "lecture",
+          "lectureUnit",
+          "snippet"
+        ]
+      },
+      "LectureUnitInfo": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "pageNumber": {
+            "type": "integer"
+          },
+          "sourceType": {
+            "type": "string"
+          },
+          "queryParams": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number",
+                  "format": "double"
+                }
+              ]
+            },
+            "type": "object",
+            "x-go-type": "map[string]any"
+          },
+          "displayMeta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "link",
+          "pageNumber",
+          "sourceType",
+          "queryParams",
+          "displayMeta"
+        ],
+        "description": "Metadata for a lecture unit returned in search results."
+      },
+      "LectureUnitMetadataUpdateDTO": {
+        "properties": {
+          "lectureUnitId": {
+            "type": "integer",
+            "x-pyris-alias": "lecture_unit_id"
+          },
+          "lectureUnitName": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "lecture_unit_name"
+          },
+          "lectureUnitLink": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "lecture_unit_link"
+          },
+          "lectureId": {
+            "type": "integer",
+            "x-pyris-alias": "lecture_id"
+          },
+          "lectureName": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "lecture_name"
+          },
+          "courseId": {
+            "type": "integer",
+            "x-pyris-alias": "course_id"
+          },
+          "courseName": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "course_name"
+          },
+          "courseDescription": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "course_description"
+          },
+          "videoLink": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "video_link"
+          },
+          "baseUrl": {
+            "type": "string",
+            "x-pyris-alias": "base_url",
+            "minLength": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "lectureUnitId",
+          "lectureId",
+          "courseId",
+          "baseUrl"
+        ],
+        "description": "Lightweight lecture-unit metadata payload sent by Artemis."
+      },
+      "LectureUnitPageDTO": {
+        "properties": {
+          "pdfFile": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "pdf_file_base64"
+          },
+          "attachmentVersion": {
+            "type": "integer",
+            "default": 0,
+            "x-pyris-alias": "attachment_version"
+          },
+          "transcription": {
+            "$ref": "#/components/schemas/TranscriptionDTO"
+          },
+          "lectureUnitId": {
+            "type": "integer",
+            "x-pyris-alias": "lecture_unit_id"
+          },
+          "lectureUnitName": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "lecture_unit_name"
+          },
+          "lectureUnitLink": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "lecture_unit_link"
+          },
+          "lectureId": {
+            "type": "integer",
+            "x-pyris-alias": "lecture_id"
+          },
+          "lectureName": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "lecture_name"
+          },
+          "courseId": {
+            "type": "integer",
+            "x-pyris-alias": "course_id"
+          },
+          "courseName": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "course_name"
+          },
+          "courseDescription": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "course_description"
+          },
+          "courseLanguage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "course_language"
+          },
+          "videoLink": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "video_link"
+          },
+          "videoSourceType": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VideoSourceType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "TUM_LIVE",
+            "x-pyris-alias": "video_source_type"
+          },
+          "displayPageNumbers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "display_page_numbers"
+          },
+          "contentFingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "content_fingerprint"
+          },
+          "forceReingest": {
+            "type": "boolean",
+            "default": false,
+            "x-pyris-alias": "force_reingest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lectureUnitId",
+          "lectureId",
+          "courseId"
+        ],
+        "description": "DTO for lecture unit ingestion webhooks.\n\nMirrors the Artemis PyrisLectureUnitWebhookDTO structure.\nUsed for ingestion and deletion pipelines."
+      },
+      "LectureUnitVisibilityUpdateDTO": {
+        "properties": {
+          "lectureUnitId": {
+            "type": "integer",
+            "x-pyris-alias": "lecture_unit_id"
+          },
+          "lectureId": {
+            "type": "integer",
+            "x-pyris-alias": "lecture_id"
+          },
+          "courseId": {
+            "type": "integer",
+            "x-pyris-alias": "course_id"
+          },
+          "baseUrl": {
+            "type": "string",
+            "x-pyris-alias": "base_url",
+            "minLength": 1
+          },
+          "releaseDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "release_date",
+            "x-pyris-aware": true
+          },
+          "slides": {
+            "items": {
+              "$ref": "#/components/schemas/SlideVisibilityDTO"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lectureUnitId",
+          "lectureId",
+          "courseId",
+          "baseUrl"
+        ],
+        "description": "Lightweight lecture-unit visibility payload sent by Artemis."
+      },
+      "LecturesDeletionExecutionDto": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          },
+          "pyrisLectureUnits": {
+            "items": {
+              "$ref": "#/components/schemas/LectureUnitPageDTO"
+            },
+            "type": "array",
+            "x-pyris-alias": "lecture_units"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "pyrisLectureUnits"
+        ]
+      },
+      "ModuleStatus": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ServiceStatus"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metaData": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "error",
+          "metaData"
+        ],
+        "description": "Represents the health status of a single module."
+      },
+      "PipelineEnum": {
+        "type": "string",
+        "enum": [
+          "IRIS_CODE_FEEDBACK",
+          "IRIS_CHAT_COURSE_MESSAGE",
+          "IRIS_CHAT_EXERCISE_MESSAGE",
+          "IRIS_CHAT_EXERCISE_AGENT_MESSAGE",
+          "IRIS_INTERACTION_SUGGESTION",
+          "IRIS_CHAT_LECTURE_MESSAGE",
+          "IRIS_CHAT_COMPACTION",
+          "IRIS_COMPETENCY_GENERATION",
+          "IRIS_CITATION_PIPELINE",
+          "IRIS_RERANKER_PIPELINE",
+          "IRIS_SUMMARY_PIPELINE",
+          "IRIS_LECTURE_RETRIEVAL_PIPELINE",
+          "IRIS_LECTURE_INGESTION",
+          "IRIS_FAQ_INGESTION",
+          "IRIS_FAQ_RETRIEVAL_PIPELINE",
+          "IRIS_INCONSISTENCY_CHECK",
+          "IRIS_REWRITING_PIPELINE",
+          "IRIS_VIDEO_TRANSCRIPTION_INGESTION",
+          "IRIS_LECTURE_SUMMARY_PIPELINE",
+          "IRIS_TUTOR_SUGGESTION_PIPELINE",
+          "IRIS_SESSION_TITLE_GENERATION_PIPELINE",
+          "IRIS_MCQ_GENERATION_PIPELINE",
+          "IRIS_GLOBAL_SEARCH_PIPELINE",
+          "NOT_SET"
+        ],
+        "description": "PipelineEnum defines the enumeration of various IRIS pipelines used throughout the application."
+      },
+      "PipelineExecutionDTO": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings"
+        ]
+      },
+      "PipelineExecutionSettingsDTO": {
+        "properties": {
+          "authenticationToken": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true,
+            "x-go-type": "Credential",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "selection": {
+            "type": "string",
+            "default": "CLOUD_AI"
+          },
+          "artemisBaseUrl": {
+            "type": "string",
+            "minLength": 1
+          },
+          "variant": {
+            "type": "string",
+            "default": "default"
+          },
+          "supportLevel": {
+            "type": "string",
+            "enum": [
+              "low",
+              "moderate",
+              "high"
+            ],
+            "default": "moderate"
+          },
+          "streamResponse": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "authenticationToken",
+          "artemisBaseUrl"
+        ],
+        "description": "The settings Artemis sends with every pipeline run."
+      },
+      "PostDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "content": {
+            "type": "string"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerPostDTO"
+            },
+            "type": "array",
+            "default": []
+          },
+          "userID": {
+            "type": "integer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "content",
+          "userID"
+        ]
+      },
+      "ProgrammingExerciseDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          },
+          "problemStatement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "programmingLanguage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "templateRepository": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "default": {}
+          },
+          "solutionRepository": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "default": {}
+          },
+          "testRepository": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "default": {}
+          },
+          "maxPoints": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recentChanges": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Git diff of the recent changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "description": "Data Transfer Object for representing programming exercises.\nThis DTO includes properties such as the programming language, repositories\nfor templates, solutions, and tests, as well as the problem statement, start and end dates,\nmaximum points, and recent changes (e.g., Git diffs)."
+      },
+      "ProgrammingSubmissionDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repository": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "default": {}
+          },
+          "submittedRepository": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "default": {}
+          },
+          "submittedRepositoryAvailable": {
+            "type": "boolean",
+            "default": false
+          },
+          "isPractice": {
+            "type": "boolean"
+          },
+          "buildFailed": {
+            "type": "boolean"
+          },
+          "buildLogEntries": {
+            "items": {
+              "$ref": "#/components/schemas/BuildLogEntryDTO"
+            },
+            "type": "array",
+            "default": []
+          },
+          "latestResult": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "isPractice",
+          "buildFailed"
+        ],
+        "description": "A student's programming submission, including both the live working copy and the last submitted code."
+      },
+      "PyrisLectureDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/PyrisLectureUnitDTO"
+            },
+            "type": "array",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "description": "DTO for lecture data in chat pipelines.\n\nMirrors the Artemis PyrisLectureDTO structure exactly."
+      },
+      "PyrisLectureUnitDTO": {
+        "properties": {
+          "lectureUnitId": {
+            "type": "integer"
+          },
+          "courseId": {
+            "type": "integer"
+          },
+          "lectureId": {
+            "type": "integer"
+          },
+          "releaseDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attachmentVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "lectureUnitId",
+          "courseId",
+          "lectureId"
+        ],
+        "description": "DTO for lecture unit data in chat pipelines.\n\nMirrors the Artemis PyrisLectureUnitDTO structure exactly.\nUsed in PyrisLectureDTO.units for lecture chat pipeline execution."
+      },
+      "PyrisMessage": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "token_usage": {
+            "$ref": "#/components/schemas/TokenUsageDTO"
+          },
+          "sentAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "sent_at"
+          },
+          "sender": {
+            "$ref": "#/components/schemas/IrisMessageRole"
+          },
+          "contents": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TextMessageContentDTO"
+                },
+                {
+                  "$ref": "#/components/schemas/ImageMessageContentDTO"
+                },
+                {
+                  "$ref": "#/components/schemas/JsonMessageContentDTO"
+                },
+                {
+                  "$ref": "#/components/schemas/ToolMessageContentDTO"
+                }
+              ]
+            },
+            "type": "array",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "sender"
+        ],
+        "description": "A single message exchanged with an LLM, with optional token metadata."
+      },
+      "RequestError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "type",
+                  "errorMessage"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string"
+                  },
+                  "errorMessage": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      "ResultDTO": {
+        "properties": {
+          "completionDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "successful": {
+            "type": "boolean",
+            "default": false
+          },
+          "feedbacks": {
+            "items": {
+              "$ref": "#/components/schemas/FeedbackDTO"
+            },
+            "type": "array",
+            "default": []
+          }
+        },
+        "type": "object"
+      },
+      "RewritingPipelineExecutionDTO": {
+        "properties": {
+          "execution": {
+            "$ref": "#/components/schemas/PipelineExecutionDTO"
+          },
+          "courseId": {
+            "type": "integer"
+          },
+          "toBeRewritten": {
+            "type": "string"
+          }
+        },
+        "type": "object",
+        "required": [
+          "execution",
+          "courseId",
+          "toBeRewritten"
+        ]
+      },
+      "ServiceStatus": {
+        "type": "string",
+        "enum": [
+          "UP",
+          "WARN",
+          "DEGRADED",
+          "DOWN"
+        ]
+      },
+      "SimpleSubmissionDTO": {
+        "properties": {
+          "timestamp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0
+          }
+        },
+        "type": "object"
+      },
+      "SlideVisibilityDTO": {
+        "properties": {
+          "slideNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "x-pyris-alias": "slide_number"
+          },
+          "hiddenUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "hidden_until",
+            "x-pyris-aware": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "slideNumber"
+        ],
+        "description": "Visibility state for one PDF slide."
+      },
+      "SlidesContextDTO": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "slides"
+          },
+          "lectureUnitId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "x-pyris-alias": "lecture_unit_id"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "lectureUnitId",
+          "page"
+        ],
+        "description": "Context about a slides/PDF lecture unit the student is currently viewing.\n\nSent from Artemis as part of the optional context array."
+      },
+      "StruggleAlert": {
+        "properties": {
+          "tSessionS": {
+            "type": "number",
+            "x-pyris-alias": "t_session_s",
+            "format": "double"
+          },
+          "primaryBoundary": {
+            "type": "string",
+            "enum": [
+              "FM",
+              "E4",
+              "N1",
+              "STATE",
+              "TPS"
+            ],
+            "x-pyris-alias": "primary_boundary"
+          },
+          "boundaryTypes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "FM",
+                "E4",
+                "N1",
+                "STATE",
+                "TPS"
+              ]
+            },
+            "type": "array",
+            "x-pyris-alias": "boundary_types"
+          },
+          "severity": {
+            "type": "number",
+            "format": "double"
+          },
+          "path": {
+            "type": "string",
+            "enum": [
+              "armed",
+              "e6",
+              "discrete"
+            ]
+          },
+          "inWarmup": {
+            "type": "boolean",
+            "x-pyris-alias": "in_warmup"
+          },
+          "inGrace": {
+            "type": "boolean",
+            "x-pyris-alias": "in_grace"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tSessionS",
+          "primaryBoundary",
+          "boundaryTypes",
+          "severity",
+          "path",
+          "inWarmup",
+          "inGrace"
+        ]
+      },
+      "StruggleInterventionPipelineExecutionDTO": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/PipelineExecutionSettingsDTO"
+          },
+          "struggleSignal": {
+            "$ref": "#/components/schemas/StruggleSignal",
+            "x-pyris-alias": "struggle_signal"
+          },
+          "programmingExercise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgrammingExerciseDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "programming_exercise"
+          },
+          "programmingExerciseSubmission": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgrammingSubmissionDTO"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-pyris-alias": "programming_exercise_submission"
+          },
+          "chatHistory": {
+            "items": {
+              "$ref": "#/components/schemas/PyrisMessage"
+            },
+            "type": "array",
+            "x-pyris-alias": "chat_history"
+          },
+          "course": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CourseDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intent": {
+            "type": "string",
+            "enum": [
+              "decide",
+              "confirm_close",
+              "help_request"
+            ],
+            "default": "decide"
+          },
+          "episode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proactivity_mode": {
+            "type": "string",
+            "enum": [
+              "pull",
+              "push"
+            ],
+            "default": "push"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "struggleSignal"
+        ],
+        "description": "Execution payload for the struggle-intervention pipeline: the struggle\nsignal plus the optional exercise/submission/history context to gate on."
+      },
+      "StruggleSignal": {
+        "properties": {
+          "alert": {
+            "$ref": "#/components/schemas/StruggleAlert"
+          },
+          "trajectory": {
+            "items": {
+              "$ref": "#/components/schemas/StruggleTick"
+            },
+            "type": "array"
+          },
+          "sessionSeconds": {
+            "type": "number",
+            "x-pyris-alias": "session_seconds",
+            "format": "double"
+          }
+        },
+        "type": "object",
+        "required": [
+          "alert",
+          "trajectory",
+          "sessionSeconds"
+        ]
+      },
+      "StruggleTick": {
+        "properties": {
+          "t": {
+            "type": "number",
+            "format": "double"
+          },
+          "s": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "type": "object",
+        "required": [
+          "t",
+          "s"
+        ],
+        "description": "One 10-s engine tick of the severity (sBase) trajectory."
+      },
+      "TextExerciseDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          },
+          "problemStatement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "startDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exampleSolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ]
+      },
+      "TextMessageContentDTO": {
+        "properties": {
+          "textContent": {
+            "type": "string",
+            "default": "",
+            "x-pyris-alias": "text_content"
+          }
+        },
+        "type": "object"
+      },
+      "TokenUsageDTO": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "default": ""
+          },
+          "numInputTokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "costPerMillionInputToken": {
+            "type": "number",
+            "default": 0,
+            "format": "double"
+          },
+          "numOutputTokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "costPerMillionOutputToken": {
+            "type": "number",
+            "default": 0,
+            "format": "double"
+          },
+          "numCachedInputTokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "costPerMillionCachedInputToken": {
+            "type": "number",
+            "default": 0,
+            "format": "double"
+          },
+          "numCacheWriteInputTokens": {
+            "type": "integer",
+            "default": 0
+          },
+          "costPerMillionCacheWriteInputToken": {
+            "type": "number",
+            "default": 0,
+            "format": "double"
+          },
+          "totalCostUsd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pipelineId": {
+            "$ref": "#/components/schemas/PipelineEnum",
+            "default": "NOT_SET"
+          }
+        },
+        "type": "object",
+        "description": "Token usage data transfer object\n\n``num_input_tokens`` is the full prompt size. The cached and cache-write\ncounts are the parts of it the provider read from or wrote to its prompt\ncache; they are billed at their own rates, the rest at the input rate."
+      },
+      "ToolMessageContentDTO": {
+        "properties": {
+          "toolName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "",
+            "x-pyris-alias": "name"
+          },
+          "toolContent": {
+            "type": "string",
+            "x-pyris-alias": "tool_content"
+          },
+          "toolCallId": {
+            "type": "string",
+            "x-pyris-alias": "tool_call_id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "toolContent",
+          "toolCallId"
+        ]
+      },
+      "TranscriptionDTO": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "default": "en"
+          },
+          "segments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TranscriptionSegmentDTO"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TranscriptionSegmentDTO": {
+        "properties": {
+          "startTime": {
+            "type": "number",
+            "format": "double"
+          },
+          "endTime": {
+            "type": "number",
+            "format": "double"
+          },
+          "text": {
+            "type": "string"
+          },
+          "slideNumber": {
+            "type": "integer",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "startTime",
+          "endTime",
+          "text"
+        ]
+      },
+      "UserDTO": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "firstName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "langKey": {
+            "type": "string",
+            "default": "en"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ]
+      },
+      "ValidationError": {
+        "type": "object",
+        "required": [
+          "status_code",
+          "message",
+          "data"
+        ],
+        "properties": {
+          "status_code": {
+            "type": "integer",
+            "enum": [
+              10422
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "type": "null",
+            "x-go-type": "any"
+          }
+        }
+      },
+      "VideoContextDTO": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "video"
+          },
+          "lectureUnitId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "x-pyris-alias": "lecture_unit_id"
+          },
+          "timestamp": {
+            "type": "number",
+            "minimum": 0,
+            "format": "double"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "lectureUnitId",
+          "timestamp"
+        ],
+        "description": "Context about a video lecture unit the student is currently viewing.\n\nSent from Artemis as part of the optional context array."
+      },
+      "VideoSourceType": {
+        "type": "string",
+        "enum": [
+          "TUM_LIVE",
+          "YOUTUBE"
+        ],
+        "description": "How a lecture video is hosted, driving download-step selection.\n\nBackward compatibility: missing / null on the wire is treated as TUM_LIVE\nby consumers so that older Artemis deployments continue to work."
+      },
+      "RateLimitError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": [
+              "errorMessage"
+            ],
+            "properties": {
+              "errorMessage": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "installationKey": {
+        "type": "apiKey",
+        "name": "Authorization",
+        "in": "header"
+      }
+    },
+    "responses": {
+      "MissingKey": {
+        "description": "Missing installation key",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/RequestError"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Invalid key or installation outside its scope",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/RequestError"
+            }
+          }
+        }
+      },
+      "InvalidRequest": {
+        "description": "Invalid request. The error omits input values.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ValidationError"
+            }
+          }
+        }
+      },
+      "InvalidVariant": {
+        "description": "Unknown feature, unavailable variant or invalid model configuration",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/RequestError"
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "installationKey": []
+    }
+  ]
+}

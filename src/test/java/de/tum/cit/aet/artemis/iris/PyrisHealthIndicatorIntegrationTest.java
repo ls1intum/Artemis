@@ -17,6 +17,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestClient;
 
 import de.tum.cit.aet.artemis.core.service.connectors.ConnectorHealth;
+import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisHealthIndicator;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisRestartWatchService;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisHealthStatusDTO;
@@ -223,9 +224,8 @@ class PyrisHealthIndicatorIntegrationTest extends AbstractIrisIntegrationTest {
     void shouldReturnDegradedWhenUrlIsNotAbsolute() {
         // The production client converts the URI with toURL(), which throws an IllegalArgumentException for a relative URI. A misconfigured optional system must not fail the
         // health request.
-        var indicator = new PyrisHealthIndicator(RestClient.builder().requestFactory(new SimpleClientHttpRequestFactory()).build(), mock(PyrisRestartWatchService.class));
-        ReflectionTestUtils.setField(indicator, "irisUrl", URI.create(""));
-        ReflectionTestUtils.setField(indicator, "artemisBaseUrl", "http://localhost");
+        var indicator = new PyrisHealthIndicator(RestClient.builder().requestFactory(new SimpleClientHttpRequestFactory()).build(), mock(PyrisRestartWatchService.class),
+                JsonObjectMapper.get(), URI.create(""), "http://localhost");
 
         Health health = indicator.health(false);
 

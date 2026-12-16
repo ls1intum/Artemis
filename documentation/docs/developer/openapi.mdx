@@ -2,7 +2,7 @@
 id: openapi
 title: OpenAPI and API-driven Development
 sidebar_label: OpenAPI
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-16
 ---
 
 import Callout from '../../src/components/Callout/Callout';
@@ -95,6 +95,28 @@ To fix a failure, regenerate the specification and the client as described above
 The test covers only the quiz operations. The other modules in the specification are not compared. File downloads declared
 as Spring `Resource` responses use inline binary schemas, not DTO references. Other quiz response objects must use DTOs:
 `pruneOpenApiSpec` removes an operation whose body is an entity, and the test then reports that operation as missing.
+
+## Pyris HTTP client
+
+For calls from Artemis to [Pyris](https://github.com/ls1intum/Pyris), Pyris owns the API. Edit `api/openapi.json` in the
+Pyris repository and run `go generate ./internal/api` there to update the Go server interface and wire types.
+
+Artemis keeps a copy of that contract in `config/openapi/pyris.json` so a build uses the same API even when the two
+repositories change independently. To adopt a new version with the repositories checked out side by side, run these
+commands from the Artemis root.
+
+```bash
+cp ../Pyris/api/openapi.json config/openapi/pyris.json
+./gradlew generatePyrisClient compileJava -x webapp
+```
+
+Commit the updated contract. Gradle generates `PyrisHttpClient` under the build directory whenever the input changes.
+When adding an operation, include its `operationId` in the filter of `generatePyrisClient` in `build.gradle` and map its
+request and response schemas to Artemis records. Run the Iris connector tests and verify the serialized requests
+against Pyris. The normal, census and health clients share this interface and keep their own timeouts.
+
+Callbacks, worker claims and heartbeats go in the opposite direction. Artemis defines those endpoints under
+`/api/iris/internal` and the Pyris specification covers only requests that Pyris receives.
 
 ## The Agent API Specification
 
