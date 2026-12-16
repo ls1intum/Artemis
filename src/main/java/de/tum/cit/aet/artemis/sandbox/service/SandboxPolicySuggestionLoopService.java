@@ -371,8 +371,7 @@ public class SandboxPolicySuggestionLoopService {
             catch (SavedButUnconfirmedException e) {
                 // The commit may be in the tests repository, so the round names the head commit, which the instructor checks.
                 log.warn("The automatic application for programming exercise {} saved round {}, but the save could not be completed", run.exercise.getId(), round, e);
-                run.current = new RoundDTO(round, run.current.baseCommitHash(), blocked, run.current.testsWithAccess(), run.current.changedPolicies(),
-                        inputService.testsHeadCommit(run.exercise).orElse(null), null);
+                recordUnconfirmedSave(run);
                 return new Ending(PolicySuggestionLoopState.FAILED, PolicySuggestionLoopOutcome.SAVE_FAILED, null);
             }
             catch (ConflictException e) {
@@ -447,7 +446,8 @@ public class SandboxPolicySuggestionLoopService {
             // A request to stop that arrived while it waited, e.g. for the model to be asked again, keeps it from asking; a suggestion already asked ends.
             requireOwnership(run);
             try {
-                started = suggestionService.start(run.exercise, run.courseId, run.user.getId());
+                // A round after a save judges the saved commit by its own builds, not by a later build of another commit.
+                started = suggestionService.start(run.exercise, run.courseId, run.user.getId(), run.savedCommit != null);
                 break;
             }
             catch (ConflictException e) {
@@ -486,6 +486,29 @@ public class SandboxPolicySuggestionLoopService {
         String message = "Allow the accesses the policy suggestion found (automatic round " + run.round + " of " + run.maxRounds + ")";
         SandboxPolicyChangeDTO named = new SandboxPolicyChangeDTO(change.baseCommitHash(), message, change.policies(), change.removedPolicyPaths());
         run.resumedSave = false;
+        try {
+            return saveAttempts(run, named);
+        }
+        catch (StopRequestedException e) {
+            // A stop after a save that pushed the change, but could not confirm it, still records the pushed commit, so the change does not show as unsaved.
+            if (run.resumedSave) {
+                recordUnconfirmedSave(run);
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Records in the current round that its change may be in the tests repository: it names the head commit, which the instructor checks.
+     */
+    private void recordUnconfirmedSave(Run run) {
+        RoundDTO current = run.current;
+        run.current = new RoundDTO(current.round(), current.baseCommitHash(), current.blockedAccesses(), current.testsWithAccess(), current.changedPolicies(),
+                inputService.testsHeadCommit(run.exercise).orElse(null), null);
+    }
+
+    private Optional<String> saveAttempts(Run run, SandboxPolicyChangeDTO named)
+            throws StopRequestedException, SupersededException, InterruptedException, SavedButUnconfirmedException {
         for (int attempt = 1;; attempt++) {
             // A request to stop that arrived while it waited, or another application that took the exercise, keeps it from saving.
             requireOwnership(run);

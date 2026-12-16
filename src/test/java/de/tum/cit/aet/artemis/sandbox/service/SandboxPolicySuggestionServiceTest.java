@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -90,7 +91,7 @@ class SandboxPolicySuggestionServiceTest {
                 "2.2.1", false, List.of(), null);
         when(policyService.getSnapshot(exercise))
                 .thenReturn(new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED, policies, new SandboxTestStructureDTO(List.of()), Map.of(), null, Set.of()));
-        when(inputService.collect(any(), any())).thenReturn(new PolicySuggestionInput("Sort the numbers.", Map.of(), Map.of(), Map.of(), List.of()));
+        when(inputService.collect(any(), any(), anyBoolean())).thenReturn(new PolicySuggestionInput("Sort the numbers.", Map.of(), Map.of(), Map.of(), List.of()));
         when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(BASE_COMMIT));
     }
 
@@ -125,13 +126,13 @@ class SandboxPolicySuggestionServiceTest {
 
         assertThat(suggestions().get(KEY)).isEqualTo(other);
         verifyNoInteractions(modelService);
-        verify(inputService, never()).collect(any(), any());
+        verify(inputService, never()).collect(any(), any(), anyBoolean());
     }
 
     @Test
     void aSuggestionThatLosesItsSlotWhileItReadsTheExerciseDoesNotAskTheModel() {
         String[] other = new String[1];
-        when(inputService.collect(any(), any())).thenAnswer(_ -> {
+        when(inputService.collect(any(), any(), anyBoolean())).thenAnswer(_ -> {
             other[0] = anotherSuggestionTakesTheSlot();
             return new PolicySuggestionInput(null, Map.of(), Map.of(), Map.of(), List.of());
         });
@@ -162,7 +163,7 @@ class SandboxPolicySuggestionServiceTest {
     @Test
     void aSuggestionThatLosesItsSlotWhileItFailsDoesNotStoreTheFailure() {
         String[] other = new String[1];
-        when(inputService.collect(any(), any())).thenAnswer(_ -> {
+        when(inputService.collect(any(), any(), anyBoolean())).thenAnswer(_ -> {
             other[0] = anotherSuggestionTakesTheSlot();
             throw new IllegalStateException("The repository cannot be read");
         });

@@ -21,6 +21,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.dto.BuildResultSubmissionDTO;
@@ -403,6 +404,32 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             WHERE ps.participation.id = :participationId AND ps.commitHash = :commitHash
             """)
     boolean existsResultForParticipationAndCommitHash(@Param("participationId") long participationId, @Param("commitHash") String commitHash);
+
+    /**
+     * The completed results of the builds of a commit for a participation, the latest first.
+     *
+     * @param participationId the participation, e.g. the template or solution participation of an exercise
+     * @param commitHash      the commit, e.g. one of the tests repository that started the builds
+     * @param limit           how many results to read
+     * @return the results, the one completed last first
+     */
+    @Query("""
+            SELECT r
+            FROM ProgrammingSubmission ps
+                JOIN ps.results r
+            WHERE ps.participation.id = :participationId AND ps.commitHash = :commitHash AND r.completionDate IS NOT NULL
+            ORDER BY r.completionDate DESC, r.id DESC
+            """)
+    List<Result> findResultsForParticipationAndCommitHash(@Param("participationId") long participationId, @Param("commitHash") String commitHash, Pageable limit);
+
+    /**
+     * @param participationId the participation, e.g. the template or solution participation of an exercise
+     * @param commitHash      the commit, e.g. one of the tests repository that started the builds
+     * @return the result of the build of the commit that completed last; empty if none completed
+     */
+    default Optional<Result> findLatestResultForParticipationAndCommitHash(long participationId, String commitHash) {
+        return findResultsForParticipationAndCommitHash(participationId, commitHash, PageRequest.of(0, 1)).stream().findFirst();
+    }
 
     /**
      * Checks whether a successful TEST build result newer than the pre-trigger baseline exists.

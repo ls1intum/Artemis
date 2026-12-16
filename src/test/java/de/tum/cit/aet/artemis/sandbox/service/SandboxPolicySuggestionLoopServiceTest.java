@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
@@ -114,7 +115,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         user.setId(3L);
         user.setLogin("instructor1");
         clock = new MutableClock(Instant.parse("2026-12-15T09:00:00Z"));
-        when(suggestionService.start(eq(exercise), eq(COURSE_ID), anyLong())).thenAnswer(_ -> {
+        when(suggestionService.start(eq(exercise), eq(COURSE_ID), anyLong(), anyBoolean())).thenAnswer(_ -> {
             started++;
             lastStart = ZonedDateTime.now(clock);
             // A suggestion is made for the head of the tests repository, which a saved change moved to its commit.
@@ -212,7 +213,9 @@ class SandboxPolicySuggestionLoopServiceTest {
         assertThat(saved.getValue().policies()).isEqualTo(change().policies());
         assertThat(saved.getValue().baseCommitHash()).isEqualTo(BASE_COMMIT);
         assertThat(saved.getValue().commitMessage()).contains("automatic round 1 of 3");
-        verify(suggestionService, times(2)).start(exercise, COURSE_ID, 3L);
+        // The first round reads the latest builds; the round after the save reads the builds of the saved commit, not a later build of another one.
+        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L, false);
+        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L, true);
     }
 
     @Test
@@ -230,7 +233,7 @@ class SandboxPolicySuggestionLoopServiceTest {
             assertThat(round.buildsFinishedAt()).isNotNull();
         });
         // The builds answer what a further suggestion would ask the language model.
-        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
+        verify(suggestionService, times(1)).start(eq(exercise), eq(COURSE_ID), eq(3L), anyBoolean());
     }
 
     @Test
@@ -284,7 +287,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.BUILDS_TIMED_OUT);
         assertThat(clock.elapsed()).isGreaterThan(SandboxPolicySuggestionLoopService.BUILDS_TIMEOUT);
-        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
+        verify(suggestionService, times(1)).start(eq(exercise), eq(COURSE_ID), eq(3L), anyBoolean());
     }
 
     @Test
@@ -300,7 +303,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         assertThat(loop.failure()).isEqualTo(PolicySuggestionFailure.MODEL_FAILED);
         verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
         // The language model did not answer, so the round asked it again before it gave up.
-        verify(suggestionService, times(SandboxPolicySuggestionLoopService.MODEL_ATTEMPTS)).start(exercise, COURSE_ID, 3L);
+        verify(suggestionService, times(SandboxPolicySuggestionLoopService.MODEL_ATTEMPTS)).start(eq(exercise), eq(COURSE_ID), eq(3L), anyBoolean());
     }
 
     @Test
@@ -313,7 +316,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
-        verify(suggestionService, times(2)).start(exercise, COURSE_ID, 3L);
+        verify(suggestionService, times(2)).start(eq(exercise), eq(COURSE_ID), eq(3L), anyBoolean());
         assertThat(ZonedDateTime.now(clock)).isAfterOrEqualTo(before.plus(SandboxPolicySuggestionLoopService.MODEL_RETRY_DELAY));
     }
 
@@ -331,7 +334,7 @@ class SandboxPolicySuggestionLoopServiceTest {
             lastStart = ZonedDateTime.now(clock);
             lastBase = BASE_COMMIT;
             return suggestion(PolicySuggestionState.COLLECTING, 0, null);
-        }).when(suggestionService).start(eq(exercise), eq(COURSE_ID), anyLong());
+        }).when(suggestionService).start(eq(exercise), eq(COURSE_ID), anyLong(), anyBoolean());
         doAnswer(_ -> Optional.ofNullable(lastStart)
                 .map(start -> startedAt(
                         suggestion(ZonedDateTime.now(clock).isBefore(start.plus(wait)) ? PolicySuggestionState.ASKING_MODEL : PolicySuggestionState.SUCCEEDED, 0, null), start,
@@ -353,7 +356,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
         assertThat(loop.failure()).isEqualTo(PolicySuggestionFailure.INVALID_ANSWER);
-        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
+        verify(suggestionService, times(1)).start(eq(exercise), eq(COURSE_ID), eq(3L), anyBoolean());
     }
 
     @Test
@@ -381,7 +384,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
         assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo("c".repeat(40)));
-        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
+        verify(suggestionService, times(1)).start(eq(exercise), eq(COURSE_ID), eq(3L), anyBoolean());
         verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
     }
 
@@ -437,7 +440,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
 
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
-        verify(suggestionService, times(1)).start(exercise, COURSE_ID, 3L);
+        verify(suggestionService, times(1)).start(eq(exercise), eq(COURSE_ID), eq(3L), anyBoolean());
     }
 
     @Test
@@ -587,7 +590,7 @@ class SandboxPolicySuggestionLoopServiceTest {
     @Test
     void waitsForASuggestionThatAnInstructorStartedJustBefore() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
-        when(suggestionService.start(eq(exercise), eq(COURSE_ID), anyLong()))
+        when(suggestionService.start(eq(exercise), eq(COURSE_ID), anyLong(), anyBoolean()))
                 .thenThrow(new ConflictException("A policy suggestion for this exercise is already running.", "sandboxConfiguration", "sandboxSuggestionRunning")).thenAnswer(_ -> {
                     started++;
                     lastStart = ZonedDateTime.now(clock);
@@ -597,7 +600,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
         assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
-        verify(suggestionService, times(2)).start(exercise, COURSE_ID, 3L);
+        verify(suggestionService, times(2)).start(eq(exercise), eq(COURSE_ID), eq(3L), anyBoolean());
     }
 
     @Test
@@ -613,6 +616,24 @@ class SandboxPolicySuggestionLoopServiceTest {
         assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
         // The same request is sent again, which resumes the processing, before the application gives up.
         verify(policyService, times(SandboxPolicySuggestionLoopService.SAVE_ATTEMPTS)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
+    void recordsThePushedCommitWhenTheInstructorStopsItWhileItResumesASave() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        // The first attempt pushes the change, but its processing fails; the instructor asks it to stop before the next attempt resumes it.
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
+                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of(SAVED));
+        whileWaiting = () -> service.stop(exercise, null);
+
+        SandboxPolicySuggestionLoopDTO loop = service.start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.STOPPED_BY_INSTRUCTOR);
+        // The change is in the tests repository, so the round names its commit rather than showing it as unsaved.
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
+        verify(policyService, times(1)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
     }
 
     @Test

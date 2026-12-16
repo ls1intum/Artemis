@@ -91,15 +91,17 @@ public class SandboxPolicySuggestionInputService {
     /**
      * Reads the exercise for a suggestion.
      *
-     * @param exercise the programming exercise, with its template and solution participation
-     * @param snapshot the commit of the tests repository the suggestion is made for
+     * @param exercise              the programming exercise, with its template and solution participation
+     * @param snapshot              the commit of the tests repository the suggestion is made for
+     * @param buildsOfTheBaseCommit whether to read the latest builds of that commit, see {@link #latestBuild}, instead of the latest builds of the exercise
      * @return what was read
      */
-    public PolicySuggestionInput collect(ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot) {
+    public PolicySuggestionInput collect(ProgrammingExercise exercise, SandboxPolicyService.Snapshot snapshot, boolean buildsOfTheBaseCommit) {
         String branch = configurationService.repositoryBranch(exercise);
         Map<String, String> testFiles = withBuildFiles(snapshot.buildFiles(), snapshot.javaSources());
-        List<BuildOutcome> builds = List.of(latestBuild(PolicySuggestionBuild.TEMPLATE, exercise.getTemplateParticipation()),
-                latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation()));
+        String testsCommit = buildsOfTheBaseCommit ? snapshot.policies().baseCommitHash() : null;
+        List<BuildOutcome> builds = List.of(latestBuild(PolicySuggestionBuild.TEMPLATE, exercise.getTemplateParticipation(), testsCommit),
+                latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation(), testsCommit));
         return new PolicySuggestionInput(exercise.getProblemStatement(), filesOf(exercise.getVcsTemplateRepositoryUri(), branch, exercise),
                 filesOf(exercise.getVcsSolutionRepositoryUri(), branch, exercise), testFiles, builds);
     }
@@ -132,7 +134,7 @@ public class SandboxPolicySuggestionInputService {
      * @return whether the latest solution build is of that commit, did not fail, ran tests and has no blocked access
      */
     public boolean solutionBlocksNothingAt(ProgrammingExercise exercise, String commitHash) {
-        BuildOutcome solution = latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation());
+        BuildOutcome solution = latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation(), null);
         return solution.available() && !solution.buildFailed() && commitHash.equals(solution.commitHash()) && !solution.tests().isEmpty()
                 && solution.tests().stream().allMatch(test -> test.violations().isEmpty());
     }
@@ -193,9 +195,21 @@ public class SandboxPolicySuggestionInputService {
     /**
      * Reads the latest build result of a repository: its test cases with the accesses Ares blocked, and the end of the build log if the build failed before
      * the tests ran.
+     *
+     * @param testsCommit the commit of the tests repository whose builds count, which a change of the tests starts, so that a later build of another commit
+     *                        does not hide them; null for the latest build of any commit
      */
-    private BuildOutcome latestBuild(PolicySuggestionBuild build, @Nullable ProgrammingExerciseParticipation participation) {
-        Optional<Result> latest = participation == null ? Optional.empty() : resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId());
+    private BuildOutcome latestBuild(PolicySuggestionBuild build, @Nullable ProgrammingExerciseParticipation participation, @Nullable String testsCommit) {
+        Optional<Result> latest;
+        if (participation == null) {
+            latest = Optional.empty();
+        }
+        else if (testsCommit == null) {
+            latest = resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId());
+        }
+        else {
+            latest = programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(participation.getId(), testsCommit);
+        }
         if (latest.isEmpty()) {
             return BuildOutcome.none(build);
         }

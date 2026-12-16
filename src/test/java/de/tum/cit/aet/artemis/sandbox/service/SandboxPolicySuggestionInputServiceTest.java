@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionBuild;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionInput.BuildOutcome;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
 
 /**
  * Tests what {@link SandboxPolicySuggestionInputService} reads if a part of the exercise is missing or cannot be read: a suggestion is then made from the rest,
@@ -114,7 +115,7 @@ class SandboxPolicySuggestionInputServiceTest {
         when(exercise.getVcsSolutionRepositoryUri()).thenReturn(solutionUri);
         when(bareGitRepositoryService.getBareRepository(eq(solutionUri), anyString(), anyBoolean())).thenThrow(new GitException("The repository is gone"));
 
-        PolicySuggestionInput input = service.collect(exercise, snapshot(new BuildFiles(null, "<project/>")));
+        PolicySuggestionInput input = service.collect(exercise, snapshot(new BuildFiles(null, "<project/>")), false);
 
         assertThat(input.problemStatement()).isEqualTo("Sort the numbers.");
         assertThat(input.templateFiles()).isEmpty();
@@ -131,7 +132,7 @@ class SandboxPolicySuggestionInputServiceTest {
         when(exercise.getVcsSolutionRepositoryUri()).thenReturn(solutionUri);
         when(bareGitRepositoryService.getBareRepository(eq(solutionUri), anyString(), anyBoolean())).thenReturn(emptyRepository());
 
-        PolicySuggestionInput input = service.collect(exercise, snapshot(new BuildFiles("plugins { id 'java' }", null)));
+        PolicySuggestionInput input = service.collect(exercise, snapshot(new BuildFiles("plugins { id 'java' }", null)), false);
 
         assertThat(input.solutionFiles()).isEmpty();
         assertThat(input.testFiles().keySet()).containsExactly("build.gradle", "test/SortingTest.java");
@@ -151,12 +152,38 @@ class SandboxPolicySuggestionInputServiceTest {
     }
 
     @Test
+    void aSuggestionForTheBuildsOfItsCommitReadsTheLatestBuildOfThatCommitNotALaterOneOfAnother() {
+        // The latest build of the solution is one of another commit, e.g. of an older commit built again.
+        theSolutionHasAFailedBuild();
+        String baseCommit = "d".repeat(40);
+        Result ofTheBaseCommit = new Result();
+        ofTheBaseCommit.setId(RESULT_ID + 1);
+        ofTheBaseCommit.setCompletionDate(ZonedDateTime.now().minusMinutes(5));
+        when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(PARTICIPATION_ID, baseCommit)).thenReturn(Optional.of(ofTheBaseCommit));
+        ProgrammingSubmission submission = new ProgrammingSubmission();
+        submission.setCommitHash(baseCommit);
+        when(programmingSubmissionRepository.findByResultId(RESULT_ID + 1)).thenReturn(Optional.of(submission));
+        SandboxPolicyService.Snapshot snapshot = new SandboxPolicyService.Snapshot(SandboxStatus.CONFIGURED,
+                new SandboxPoliciesDTO(baseCommit, null, "2.2.1", false, List.of(), null), null, Map.of(), new BuildFiles(null, null), Set.of());
+
+        BuildOutcome pinned = service.collect(exercise, snapshot, true).builds().getLast();
+        BuildOutcome latest = service.collect(exercise, snapshot, false).builds().getLast();
+
+        assertThat(pinned.commitHash()).isEqualTo(baseCommit);
+        assertThat(pinned.buildFailed()).isFalse();
+        assertThat(latest.commitHash()).isEqualTo("c".repeat(40));
+        // Without a finished build of the commit, there is none to read.
+        when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(PARTICIPATION_ID, baseCommit)).thenReturn(Optional.empty());
+        assertThat(service.collect(exercise, snapshot, true).builds().getLast()).isEqualTo(BuildOutcome.none(PolicySuggestionBuild.SOLUTION));
+    }
+
+    @Test
     void aFailedBuildKeepsTheEndOfItsLog() {
         theSolutionHasAFailedBuild();
         List<BuildLogEntry> log = IntStream.rangeClosed(1, 100).mapToObj(line -> new BuildLogEntry(ZonedDateTime.now(), "line " + line)).toList();
         when(buildLogEntryService.getLatestBuildLogs(any())).thenReturn(log);
 
-        BuildOutcome solution = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
+        BuildOutcome solution = service.collect(exercise, snapshot(new BuildFiles(null, null)), false).builds().getLast();
 
         assertThat(solution.available()).isTrue();
         assertThat(solution.buildFailed()).isTrue();
@@ -171,14 +198,14 @@ class SandboxPolicySuggestionInputServiceTest {
         theSolutionHasAFailedBuild();
         when(buildLogEntryService.getLatestBuildLogs(any())).thenReturn(List.of());
 
-        BuildOutcome withoutLog = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
+        BuildOutcome withoutLog = service.collect(exercise, snapshot(new BuildFiles(null, null)), false).builds().getLast();
 
         assertThat(withoutLog.buildFailed()).isTrue();
         assertThat(withoutLog.logTail()).isNull();
 
         when(buildLogEntryService.getLatestBuildLogs(any())).thenThrow(new IllegalStateException("The build log is gone"));
 
-        BuildOutcome withUnreadableLog = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
+        BuildOutcome withUnreadableLog = service.collect(exercise, snapshot(new BuildFiles(null, null)), false).builds().getLast();
 
         assertThat(withUnreadableLog.buildFailed()).isTrue();
         assertThat(withUnreadableLog.logTail()).isNull();
