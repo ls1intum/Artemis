@@ -37,6 +37,12 @@ final class RestorationKeys {
          */
         boolean isMemberType(String simpleName);
 
+        /**
+         * @return the qualified name of the member type in scope of the class with the name, e.g. {@code de.example.First.Value}; empty if there is none,
+         *         if several supertypes provide one, or if the member types are unknown
+         */
+        Optional<String> memberType(String simpleName);
+
         /** @return the qualified name of the top-level type of the package of the class with the name; empty if there is none */
         Optional<String> packageType(String simpleName);
     }
@@ -47,11 +53,13 @@ final class RestorationKeys {
      *         {@code java.lang} or a wildcard import of a JDK package, provides it, e.g. {@code check(String)} for {@code check(?String)} and
      *         {@code check(java.lang.String)}, {@code sorts(java.util.Date)} for {@code sorts(?Date)} with {@code import java.util.*;} and
      *         {@code sorts(java.util.Date)}, and {@code sorts(de.example.Payload)} for {@code sorts(?Payload)} with a type {@code de.example.Payload}.
-     *         Types of other packages keep their package, e.g. {@code java.sql.Date}. A simple name that a member type in scope may have keeps its
-     *         mark, e.g. {@code ?Date}, so it stays apart from the type it shadows. If such a name may name a type of a wildcard import, whose types are
+     *         Types of other packages keep their package, e.g. {@code java.sql.Date}. A simple name of a member type in scope is qualified with the type
+     *         that declares it, e.g. {@code sorts(de.example.First.Value)}, so it stays apart from the type it shadows and from a member type of the same
+     *         name of another superclass; where that type is unknown, the name keeps its mark, e.g. {@code ?Value}. If such a name may name a type of a wildcard import, whose
+     *         types are
      *         unknown, the text ends with the wildcard imports, e.g. {@code sorts(?Date) with example.*}, so the same text with {@code import other.*;}
      *         is another method. A name that an import resolves, but that a member type in scope may shadow, makes the text end with that name, e.g.
-     *         {@code sorts(java.util.Date) shadowing Date}, since the parameter may take the member type instead.
+     *         {@code sorts(java.util.Date) shadowing Date by de.example.Base.Date}, since the parameter may take the member type instead.
      *
      * @param signature the signature of a test method
      * @param names     how the repository resolves simple names where the method is declared
@@ -63,8 +71,10 @@ final class RestorationKeys {
         while (unresolved.find()) {
             String simpleName = unresolved.group(1);
             Optional<String> resolved = Optional.empty();
-            if (unresolved.group(2) == null && !names.isMemberType(simpleName)) {
-                resolved = names.packageType(simpleName).or(() -> JdkTypes.resolve(simpleName, signature.wildcardImports()));
+            if (unresolved.group(2) == null) {
+                // A member type in scope shadows a type of the package, which shadows java.lang and the wildcard imports.
+                resolved = names.isMemberType(simpleName) ? names.memberType(simpleName)
+                        : names.packageType(simpleName).or(() -> JdkTypes.resolve(simpleName, signature.wildcardImports()));
             }
             unknown |= resolved.isEmpty();
             unresolved.appendReplacement(canonical,
@@ -75,7 +85,8 @@ final class RestorationKeys {
         if (unknown && !signature.wildcardImports().isEmpty()) {
             simpleText += " with " + signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
         }
-        List<String> shadowedImports = signature.importedNames().stream().filter(names::isMemberType).sorted().toList();
+        List<String> shadowedImports = signature.importedNames().stream().filter(names::isMemberType)
+                .map(name -> name + " by " + names.memberType(name).orElse(AresTestCases.UNRESOLVED_TYPE + name)).sorted().toList();
         return shadowedImports.isEmpty() ? simpleText : simpleText + " shadowing " + String.join(", ", shadowedImports);
     }
 }
