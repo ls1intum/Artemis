@@ -318,6 +318,34 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void aLongWaitForAnotherSuggestionDoesNotShortenTheOwnSuggestion() {
+        Duration wait = Duration.ofMinutes(18);
+        ZonedDateTime begin = ZonedDateTime.now(clock);
+        // An instructor's suggestion runs for 18 minutes; the own suggestion then also takes 18 minutes, within the limit of the suggestion service.
+        // Stubbed without calling the mocks, whose answers of the set-up would count a start and read a suggestion.
+        doAnswer(_ -> {
+            if (ZonedDateTime.now(clock).isBefore(begin.plus(wait))) {
+                throw new ConflictException("A suggestion is running", "sandbox", "sandboxSuggestionRunning");
+            }
+            started++;
+            lastStart = ZonedDateTime.now(clock);
+            lastBase = BASE_COMMIT;
+            return suggestion(PolicySuggestionState.COLLECTING, 0, null);
+        }).when(suggestionService).start(eq(exercise), eq(COURSE_ID), anyLong());
+        doAnswer(_ -> Optional.ofNullable(lastStart)
+                .map(start -> startedAt(
+                        suggestion(ZonedDateTime.now(clock).isBefore(start.plus(wait)) ? PolicySuggestionState.ASKING_MODEL : PolicySuggestionState.SUCCEEDED, 0, null), start,
+                        lastBase)))
+                .when(suggestionService).find(exercise);
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.NO_BLOCKED_ACCESS);
+        assertThat(loop.failure()).isNull();
+        assertThat(clock.elapsed()).isGreaterThanOrEqualTo(wait.multipliedBy(2));
+    }
+
+    @Test
     void doesNotAskAgainForAnAnswerThatTheChecksRefused() {
         theSuggestionsAre(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now(clock), BASE_COMMIT, false, List.of(), false, List.of(), List.of(), null,
                 List.of(), PolicySuggestionFailure.INVALID_ANSWER, List.of()));

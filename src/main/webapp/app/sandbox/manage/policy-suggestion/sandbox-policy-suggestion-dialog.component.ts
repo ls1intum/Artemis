@@ -165,8 +165,9 @@ export class SandboxPolicySuggestionDialogComponent {
     private readonly loop = viewChild(SandboxPolicySuggestionLoopComponent);
     /**
      * Whether the dialog waits for the suggestion of a running automatic application: it shows none yet, one that was made before the application started,
-     * e.g. a suggestion an instructor reviewed by hand before another one started the application, or one that ended while the application still suggests,
-     * e.g. one the language model did not answer, after which the application asks again in the same round.
+     * e.g. a suggestion an instructor reviewed by hand before another one started the application, or one that ended while the application still suggests:
+     * one the language model did not answer, after which the application asks again in the same round, or the succeeded one of the previous round, which
+     * the server still shows while the next round starts its suggestion.
      */
     private readonly waitsForTheSuggestionOfALoop = computed(() => {
         if (!this.loopRunning()) {
@@ -178,7 +179,10 @@ export class SandboxPolicySuggestionDialogComponent {
         if (!suggestion || (!!loopStartedAt && !!suggestion.startedAt && Date.parse(suggestion.startedAt) < Date.parse(loopStartedAt))) {
             return true;
         }
-        return loop?.step === SandboxPolicySuggestionLoopStepEnum.Suggesting && suggestion.state === SandboxPolicySuggestionStateEnum.Failed;
+        return (
+            loop?.step === SandboxPolicySuggestionLoopStepEnum.Suggesting &&
+            (suggestion.state === SandboxPolicySuggestionStateEnum.Failed || suggestion.state === SandboxPolicySuggestionStateEnum.Succeeded)
+        );
     });
 
     /** The number of requests for the suggestion, so that only the answer to the latest one applies, and none after the dialog closed. */

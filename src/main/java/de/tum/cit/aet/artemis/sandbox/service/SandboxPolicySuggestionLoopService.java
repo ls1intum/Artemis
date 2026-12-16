@@ -101,10 +101,10 @@ public class SandboxPolicySuggestionLoopService {
     private static final String EXERCISE_SAVE_RUNNING = "exerciseSaveRunning";
 
     /**
-     * The longest a round may take within the limits above: each attempt at its suggestion with the wait before the next one, the attempts at its save, each
-     * of which waits {@link #POLL_INTERVAL}, and the wait for its builds, with a minute for each save itself.
+     * The longest a round may take within the limits above: each attempt at its suggestion, after waiting for one that ran already, with the wait before the
+     * next one, the attempts at its save, each of which waits {@link #POLL_INTERVAL}, and the wait for its builds, with a minute for each save itself.
      */
-    static final Duration LONGEST_ROUND = SUGGESTION_TIMEOUT.multipliedBy(MODEL_ATTEMPTS).plus(MODEL_RETRY_DELAY.multipliedBy(MODEL_ATTEMPTS - 1L))
+    static final Duration LONGEST_ROUND = SUGGESTION_TIMEOUT.multipliedBy(2L * MODEL_ATTEMPTS).plus(MODEL_RETRY_DELAY.multipliedBy(MODEL_ATTEMPTS - 1L))
             .plus(POLL_INTERVAL.plusMinutes(1).multipliedBy(SAVE_ATTEMPTS)).plus(BUILDS_TIMEOUT);
 
     /**
@@ -440,7 +440,8 @@ public class SandboxPolicySuggestionLoopService {
      * @return the ended suggestion; empty if another suggestion took its place, which only happens once it counted as interrupted
      */
     private Optional<SandboxPolicySuggestionDTO> suggest(Run run) throws StopRequestedException, SupersededException, InterruptedException {
-        ZonedDateTime deadline = ZonedDateTime.now(clock).plus(SUGGESTION_TIMEOUT);
+        // The wait for a suggestion that runs already and the own suggestion each have their own limit, so a long wait does not cut the own one short.
+        ZonedDateTime admissionDeadline = ZonedDateTime.now(clock).plus(SUGGESTION_TIMEOUT);
         SandboxPolicySuggestionDTO started;
         while (true) {
             // A request to stop that arrived while it waited, e.g. for the model to be asked again, keeps it from asking; a suggestion already asked ends.
@@ -451,12 +452,13 @@ public class SandboxPolicySuggestionLoopService {
             }
             catch (ConflictException e) {
                 // A suggestion that an instructor started just before this application took the exercise is waited for, then this one starts.
-                if (!SUGGESTION_RUNNING.equals(e.getErrorKey()) || ZonedDateTime.now(clock).isAfter(deadline)) {
+                if (!SUGGESTION_RUNNING.equals(e.getErrorKey()) || ZonedDateTime.now(clock).isAfter(admissionDeadline)) {
                     throw e;
                 }
             }
             waitAWhile(run);
         }
+        ZonedDateTime deadline = ZonedDateTime.now(clock).plus(SUGGESTION_TIMEOUT);
         while (true) {
             ZonedDateTime startedAt = started.startedAt();
             Optional<SandboxPolicySuggestionDTO> suggestion = suggestionService.find(run.exercise).filter(found -> found.startedAt().isEqual(startedAt));

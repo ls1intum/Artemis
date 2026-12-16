@@ -1779,6 +1779,20 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
             expect(comp.view()).toBe('running');
         });
 
+        it('follows the suggestion of a later round while the server still shows the succeeded one of the previous round', () => {
+            suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', startedAt: '2026-12-15T10:00:00Z', rounds: [{ round: 1 }, { round: 2 }] })));
+            // The suggestion of round 1 started after the application, and round 2 has not replaced it yet.
+            openWith(succeeded({ startedAt: '2026-12-15T10:00:05Z' }));
+            expect(comp.view()).toBe('succeeded');
+
+            const ofRoundTwo = { ...running('ASKING_MODEL'), startedAt: '2026-12-15T10:20:00Z' };
+            suggestionApi.getPolicySuggestion.mockReturnValue(of(ofRoundTwo));
+            vi.advanceTimersByTime(POLL_INTERVAL);
+            fixture.detectChanges();
+
+            expect(comp.view()).toBe('running');
+        });
+
         it('follows the suggestion of an application that started after the suggestion the dialog shows', () => {
             // A suggestion of before stays stored until the application starts its own.
             suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(runningLoop({ step: 'SUGGESTING', startedAt: '2026-12-15T10:00:00Z', rounds: [{ round: 1 }] })));
