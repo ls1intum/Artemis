@@ -161,8 +161,9 @@ final class MavenAgentDetection {
      * if it is bound to no phase or its own
      * configuration sets {@code skip}, {@code skipTests} or {@code skipExec}; if every execution skips them, the build runs no tests with the agent. A
      * {@code jvm} setting, which starts another program in place of the JVM, makes the agent one Artemis cannot tell. A profile that can apply on its own
-     * and sets an {@code argLine}, a {@code forkCount} of 0, a property one of these refers to or a configuration of Surefire with {@code combine.self} may
-     * replace them, so then the agent does not count; a profile without an activation only applies if the build names it, which the build of the Artemis
+     * and sets an {@code argLine}, a {@code forkCount} of 0, a property one of these refers to, a configuration of Surefire with {@code combine.self}, an
+     * execution or a skip setting of Surefire may replace them, so then the agent does not count; a profile without an activation only applies if the build names it, which the
+     * build of the Artemis
      * templates, {@code mvn clean test}, does not do.
      *
      * @param code the POM without comments
@@ -200,8 +201,11 @@ final class MavenAgentDetection {
         }
         List<String> profilePlugins = surefirePlugins(code, profiles, activated, true).stream().filter(declaration -> !plugins.contains(declaration)).map(Declaration::text)
                 .toList();
+        // An execution or a skip setting of the profile may also change which executions run, e.g. enable one that the build skips and that runs the tests in
+        // the Maven JVM, since Maven merges the executions of the same id.
         return profilePlugins.stream().flatMap(declaration -> settings(declaration, MAVEN_FORK_COUNT)).anyMatch(forkCount -> inProcess(forkCount, properties))
-                || profilePlugins.stream().anyMatch(declaration -> replacesInherited(declaration) || MAVEN_JVM.matcher(declaration).find());
+                || profilePlugins.stream().anyMatch(declaration -> replacesInherited(declaration) || MAVEN_JVM.matcher(declaration).find()
+                        || !executions(List.of(declaration)).isEmpty() || !skipSettings(declaration).isEmpty());
     }
 
     /** Whether another program in place of the JVM, e.g. a script, may start the tests without the arguments of Surefire. */
