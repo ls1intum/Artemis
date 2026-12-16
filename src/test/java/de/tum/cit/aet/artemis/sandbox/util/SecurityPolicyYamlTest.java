@@ -30,6 +30,18 @@ class SecurityPolicyYamlTest {
             """;
 
     @Test
+    void refusesToAddTestClassesToAPolicyWithAValueThatContainsItself() {
+        // Two reads of such a value are two lists that each contain themselves, which cannot be compared without recursing endlessly.
+        String policy = BLOCK_LIST_POLICY + "notes: &loop [*loop]\n";
+
+        assertThat(SecurityPolicyYaml.addTestClasses(policy, List.of("de.example.NewTest"), false)).isEmpty();
+        assertThat(SecurityPolicyYaml.addTestClasses(policy, List.of("de.example.NewTest"), true)).isEmpty();
+        // A value that only occurs twice does not contain itself.
+        String shared = BLOCK_LIST_POLICY + "shared: &shared [a]\nnotes: [*shared, *shared]\n";
+        assertThat(SecurityPolicyYaml.addTestClasses(shared, List.of("de.example.NewTest"), false)).isPresent();
+    }
+
+    @Test
     void readsTheTestClasses() {
         SecurityPolicyYaml.ReadPolicy policy = SecurityPolicyYaml.read(BLOCK_LIST_POLICY);
 
