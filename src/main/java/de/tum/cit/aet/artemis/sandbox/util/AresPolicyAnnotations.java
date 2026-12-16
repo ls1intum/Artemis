@@ -409,7 +409,7 @@ final class AresPolicyAnnotations {
             String target = methodPolicyPaths.getOrDefault(method, classPolicyPath != null && !kept && hasOwnArguments(annotation, classAnnotation) ? classPolicyPath : null);
             rewriteMethodAnnotation(edits, source, classAnnotation, annotation, target, kept);
         });
-        addMethodAnnotations(edits, path, source, type, classAnnotation, methodPolicyPaths);
+        addMethodAnnotations(edits, path, source, type, classAnnotation, methodPolicyPaths, repositoryTypes.composedTests());
         return edits.applyTo(source);
     }
 
@@ -481,8 +481,8 @@ final class AresPolicyAnnotations {
      * annotation, indented like it.
      */
     private static void addMethodAnnotations(Edits edits, String path, String source, AresTestSources.TypeDeclaration type, Annotation classAnnotation,
-            Map<String, String> methodPolicyPaths) {
-        Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source, type.simpleName());
+            Map<String, String> methodPolicyPaths, Set<String> composedTests) {
+        Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source, type.simpleName(), composedTests);
         String lineSeparator = lineSeparatorOf(source);
         methodPolicyPaths.forEach((method, target) -> {
             if (type.methodPolicies().containsKey(method)) {
