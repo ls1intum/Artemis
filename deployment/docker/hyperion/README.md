@@ -76,13 +76,15 @@ The image builds Artemis's canonical Gradle test harness and both canonical Mave
 test harnesses (`PLAIN_MAVEN`, `MAVEN_MAVEN`) with the trusted readiness fixture
 online at image-build time, then repeats each build offline. Maven is a pinned
 Apache distribution verified by checksum. It retains
-the canonical Teamscale plugin, wrapper, Java 25 toolchain, Ares 2 policy and test dependency
-versions. The supported fixture has no static code analysis, sequential tests or
-private Maven Central mirror. A deployment with a private mirror needs its own
-qualified cache; never copy repository credentials into a sandbox image.
+the canonical wrapper, Java 25 toolchain, Ares 2 policy and test dependency
+versions. The supported fixture has no static code analysis or sequential tests.
+A Maven Central mirror needs no cache of its own, because builds resolve it from the image.
+Dependencies that the canonical harnesses do not use, such as those of a private repository,
+need a custom sandbox image; never copy repository credentials into a sandbox image.
 
 Runtime builds execute as UID 1000 without network access. Each pristine Gradle build
-copies the public image cache to bounded private tmpfs; each Maven build runs offline
+copies the image's Gradle home to bounded private tmpfs and reads the offline repository
+in place; each Maven build runs offline
 with a fresh private local repository on tmpfs and the image repository chained behind
 it as a read-only tail (`maven.repo.local.tail`); no writable dependency
 cache is shared with another execution. Authoring uses JUnit's `Simple`
