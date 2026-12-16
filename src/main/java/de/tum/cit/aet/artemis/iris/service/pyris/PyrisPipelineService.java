@@ -122,10 +122,10 @@ public class PyrisPipelineService {
      * @param aiSelection   the current AI selection of the user
      * @param variant       the variant of the pipeline
      * @param supportLevel  the instructional support level ("low" / "moderate" / "high")
-     * @param dispatch      the generated client operation for the mapped DTO
-     * @param <T>           the request type of the pipeline
      * @param runId         the run id of the registered job
      * @param dtoMapper     a function to create the concrete DTO type for this pipeline from the base DTO
+     * @param dispatch      the generated client operation for the mapped DTO
+     * @param <T>           the request type of the pipeline
      * @param statusUpdater a consumer to update the status of the pipeline execution
      */
     public <T> void executePipeline(String name, AiSelectionDecision aiSelection, String variant, String supportLevel, String runId,

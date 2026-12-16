@@ -112,8 +112,9 @@ cp ../Pyris/api/openapi.json config/openapi/pyris.json
 
 Commit the updated contract. Gradle generates `PyrisHttpClient` under the build directory whenever the input changes.
 When adding an operation, include its `operationId` in the filter of `generatePyrisClient` in `build.gradle` and map its
-request and response schemas to Artemis records. Run the Iris connector tests and verify the serialized requests
-against Pyris. The normal, census and health clients share this interface and keep their own timeouts.
+request and response schemas to Artemis records. If your IDE builds without Gradle, run `./gradlew generatePyrisClient`
+before compiling. `PyrisOpenApiContractTest` checks that Jackson can map required fields on the records. Verify the
+serialized requests against Pyris as well. The normal, census and health clients share this interface and keep their own timeouts.
 
 Callbacks, worker claims and heartbeats go in the opposite direction. Artemis defines those endpoints under
 `/api/iris/internal` and the Pyris specification covers only requests that Pyris receives.
