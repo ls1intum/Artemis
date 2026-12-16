@@ -814,6 +814,28 @@ class SandboxActivationServiceTest {
                 content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Value value)"));
     }
 
+    @Test
+    void aTestMethodWhoseParameterTypeIsAMemberTypeOfAnotherSuperclassDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("class SortingTest {", "class SortingTest extends First {").replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Value value)");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            for (String superclass : List.of("First", "Second")) {
+                FileUtils.writeStringToFile(checkout.resolve("test/de/example/" + superclass + ".java").toFile(),
+                        "package de.example;\n\nclass " + superclass + " {\n\n    public static class Value {\n    }\n}\n", StandardCharsets.UTF_8);
+            }
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, the class extends another superclass, so Value names the member type of Second: another method.
+        replaceInSortingTest("class SortingTest extends First {", "class SortingTest extends Second {");
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Value value)"));
+    }
+
     private void replaceInSortingTest(String text, String replacement) throws Exception {
         pushCheckoutChange(checkout -> {
             Path testFile = checkout.resolve("test/de/example/SortingTest.java");

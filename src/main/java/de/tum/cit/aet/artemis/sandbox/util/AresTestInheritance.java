@@ -193,6 +193,29 @@ final class AresTestInheritance {
             return resolve(type).map(memberTypes -> memberTypes.stream().map(InheritedMemberType::simpleName).collect(Collectors.toSet()));
         }
 
+        /**
+         * @param type a top-level type of the repository
+         * @return for the simple name of each member type in scope in its body the qualified name of the type it names, e.g. {@code de.example.First.Value}:
+         *         its own member type, which hides an inherited one of the same name, or the only one it inherits of that name; none for a name that
+         *         several supertypes provide; empty where the member types are unknown, see {@link #inScope}
+         */
+        Optional<Map<String, String>> qualifiedInScope(AresTestSources.TypeDeclaration type) {
+            return resolve(type).map(memberTypes -> {
+                Map<String, Set<String>> declaringTypes = new HashMap<>();
+                memberTypes.forEach(memberType -> declaringTypes.computeIfAbsent(memberType.simpleName(), _ -> new HashSet<>()).add(memberType.declaringType()));
+                Map<String, String> qualified = new HashMap<>();
+                declaringTypes.forEach((simpleName, declaring) -> {
+                    if (declaring.contains(type.qualifiedName())) {
+                        qualified.put(simpleName, type.qualifiedName() + "." + simpleName);
+                    }
+                    else if (declaring.size() == 1) {
+                        qualified.put(simpleName, declaring.iterator().next() + "." + simpleName);
+                    }
+                });
+                return qualified;
+            });
+        }
+
         private Optional<Set<InheritedMemberType>> resolve(AresTestSources.TypeDeclaration start) {
             Deque<AresTestSources.TypeDeclaration> pending = new ArrayDeque<>();
             Set<String> onPath = new HashSet<>();
@@ -229,8 +252,8 @@ final class AresTestInheritance {
          */
         private Optional<Set<InheritedMemberType>> combine(AresTestSources.TypeDeclaration type) {
             Set<InheritedMemberType> memberTypes = new HashSet<>();
-            type.memberTypes().forEach(memberType -> memberTypes
-                    .add(new InheritedMemberType(memberType.simpleName(), type.packageName(), memberType.visibleInOtherPackages(), !memberType.privateType())));
+            type.memberTypes().forEach(memberType -> memberTypes.add(
+                    new InheritedMemberType(memberType.simpleName(), type.qualifiedName(), type.packageName(), memberType.visibleInOtherPackages(), !memberType.privateType())));
             int height = 0;
             for (List<String> candidates : type.supertypes()) {
                 Optional<String> supertype = candidates.stream().filter(types::containsKey).findFirst();
@@ -253,11 +276,12 @@ final class AresTestInheritance {
     }
 
     /**
-     * A member type of a type, with the package of the type that declares it.
+     * A member type of a type, with the type that declares it and its package.
      *
-     * @param inheritable whether a subclass inherits it, i.e. it is not private
+     * @param declaringType the qualified name of the top-level type that declares it
+     * @param inheritable   whether a subclass inherits it, i.e. it is not private
      */
-    private record InheritedMemberType(String simpleName, String declaringPackage, boolean visibleInOtherPackages, boolean inheritable) {
+    private record InheritedMemberType(String simpleName, String declaringType, String declaringPackage, boolean visibleInOtherPackages, boolean inheritable) {
     }
 
     /** @return the test methods of the type, grouped by their name, in the order of their first declaration */
