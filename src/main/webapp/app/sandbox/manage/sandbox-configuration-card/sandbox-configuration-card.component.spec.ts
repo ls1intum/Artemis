@@ -49,6 +49,7 @@ type SandboxApiMock = {
     deactivate: ReturnType<typeof vi.fn>;
     updateFrameworkVersion: ReturnType<typeof vi.fn>;
     addMissingTestClasses: ReturnType<typeof vi.fn>;
+    resumeProcessing: ReturnType<typeof vi.fn>;
 };
 
 const createApiMock = (): SandboxApiMock => ({
@@ -58,6 +59,7 @@ const createApiMock = (): SandboxApiMock => ({
     deactivate: vi.fn(),
     updateFrameworkVersion: vi.fn(),
     addMissingTestClasses: vi.fn(),
+    resumeProcessing: vi.fn(),
 });
 
 const javaExercise = (id?: number, projectType = ProjectType.PLAIN_GRADLE): ProgrammingExercise => {
@@ -733,12 +735,41 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.hasFailedOperation()).toBe(true);
             expect(comp.isToggleOn()).toBe(false);
 
+            api.resumeProcessing.mockReturnValue(of(inactiveConfig()));
+            comp.onRetry();
+
+            // The saved deactivation is not sent again; only its builds are started.
+            expect(api.deactivate).toHaveBeenCalledOnce();
+            expect(api.resumeProcessing).toHaveBeenCalledExactlyOnceWith(42);
+            expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
+            expect(comp.hasFailedOperation()).toBe(false);
+        });
+
+        it('does not undo the activation of another editor when it retries a saved deactivation whose builds did not start', () => {
+            initEdit(configuredConfig());
+            api.deactivate.mockReturnValueOnce(throwError(() => processingFailed()));
+            api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+            deactivateConfirmed();
+            // Another editor activates the sandbox again before Retry; resuming the processing changes nothing in the repository and answers with it.
+            api.resumeProcessing.mockReturnValue(of(configuredConfig()));
+
+            comp.onRetry();
+
+            expect(api.deactivate).toHaveBeenCalledOnce();
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+            expect(comp.isToggleOn()).toBe(true);
+        });
+
+        it('retries a change that failed before it was saved by sending it again', () => {
+            initEdit(configuredConfig());
+            api.deactivate.mockReturnValueOnce(throwError(() => new Error('SYNC_FAILED')));
+            deactivateConfirmed();
+
             api.deactivate.mockReturnValue(of(inactiveConfig()));
             comp.onRetry();
 
             expect(api.deactivate).toHaveBeenCalledTimes(2);
-            expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
-            expect(comp.hasFailedOperation()).toBe(false);
+            expect(api.resumeProcessing).not.toHaveBeenCalled();
         });
 
         it('keeps a newer load when the read after a failure arrives after it', () => {

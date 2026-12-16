@@ -136,6 +136,24 @@ public class SandboxResource {
     }
 
     /**
+     * POST programming-exercises/:exerciseId/configuration/resume-processing : starts the builds of a sandbox change that was saved, but whose builds did not
+     * start, without changing the tests repository again.
+     *
+     * @param exerciseId of the programming exercise
+     * @return 200 (OK) with the resulting configuration
+     */
+    @PostMapping("programming-exercises/{exerciseId}/configuration/resume-processing")
+    @EnforceAtLeastEditorInExercise
+    public ResponseEntity<SandboxConfigurationDTO> resumeProcessing(@PathVariable long exerciseId) {
+        log.debug("REST request to resume the processing of a sandbox change of programming exercise {}", exerciseId);
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        User user = userRepository.getUserWithAuthorities();
+        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
+            return ResponseEntity.ok(activationService.resumeProcessing(exercise, user));
+        }
+    }
+
+    /**
      * PUT programming-exercises/:exerciseId/configuration/framework-version : pins another Ares version for an exercise whose sandbox is active.
      *
      * @param exerciseId of the programming exercise
