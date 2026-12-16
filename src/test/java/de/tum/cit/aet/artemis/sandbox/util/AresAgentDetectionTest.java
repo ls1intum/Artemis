@@ -754,7 +754,13 @@ class AresAgentDetectionTest {
 
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.addAll([\n        aresJvmArguments\n    ])")))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders << aresJvmArguments")))).isTrue();
-        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.add(objects.newInstance(AresJvmArguments))")))).isTrue();
+        // Only the instance that the build file configures receives the agent file; a new instance of the same class, or another variable that holds one,
+        // passes an empty file.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.add(objects.newInstance(AresJvmArguments))")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(instance, instance + "\ndef freshJvmArguments = objects.newInstance(AresJvmArguments)")
+                .replace(registration, "jvmArgumentProviders.add(freshJvmArguments)")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(instance, instance + "\ndef freshJvmArguments = objects.newInstance(AresJvmArguments)")
+                .replace("aresJvmArguments.agentJar.from", "freshJvmArguments.agentJar.from").replace(registration, "jvmArgumentProviders.add(freshJvmArguments)")))).isTrue();
         // A filtered or transformed value may hold no provider, and add takes a list as a single element.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.addAll([aresJvmArguments].findAll { false })")))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.add([aresJvmArguments].find { false })")))).isFalse();

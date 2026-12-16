@@ -347,8 +347,81 @@ public final class AresAgentDetection {
         boolean single = "add".equals(method) || registration.group(3) != null;
         RegisteredValue registered = new RegisteredValue(registration.end(), valueEnd, single, "addAll".equals(method));
         List<String> provided = registeredProviders(code, build.strings(), registered, build.providers(), build.providerHolders()).stream()
-                .flatMap(provider -> providedAgents(code, build.strings(), build.braces(), provider).stream()).toList();
+                .flatMap(instance -> providedAgents(code, build.strings(), build.braces(), instance.provider()).stream()
+                        .filter(agent -> configuresItsFile(code, build.strings(), agent, instance)))
+                .toList();
         return Optional.of(new Effect(scope, false, false, List.of(), provided));
+    }
+
+    /**
+     * An instance of an argument provider that a registration passes.
+     *
+     * @param provider the class of the instance, a match of {@link #argumentProviders}
+     * @param holder   the variable or property that holds the instance, e.g. {@code aresJvmArguments}; empty for a new instance, e.g.
+     *                     {@code objects.newInstance(AresJvmArguments)}
+     */
+    private record ProviderInstance(MatchResult provider, Optional<String> holder) {
+    }
+
+    /**
+     * Whether the instance receives the file that an agent of its class takes through one of its properties, e.g. {@code agentJar} of
+     * {@code "-javaagent:${agentJar.singleFile.absolutePath}"}: the class itself or the holder of the instance has to give the property a value, as the
+     * templates do with {@code aresJvmArguments.agentJar.from(configurations.aresAgent)}. A new instance, or one whose property only another instance
+     * configures, passes an empty file, so its agent does not count. An agent that does not take its file through a property, e.g. one that names the
+     * configuration itself, is the same for every instance. Which file the property takes is checked later, see {@link #takesFileFrom}.
+     */
+    private static boolean configuresItsFile(String code, boolean[] strings, String agent, ProviderInstance instance) {
+        Matcher interpolation = INTERPOLATION.matcher(agent);
+        if (!interpolation.find()) {
+            return true;
+        }
+        Matcher variable = VARIABLE_FILE.matcher(interpolatedExpression(interpolation.group()));
+        if (!variable.matches()) {
+            return true;
+        }
+        String property = variable.group(1);
+        int classStart = instance.provider().end();
+        int classEnd = endOfBlock(code, strings, classStart);
+        Matcher identifier = IDENTIFIER.matcher(code);
+        int occurrences = 0;
+        while (identifier.find()) {
+            if (strings[identifier.start()] || !identifier.group().equals(property)) {
+                continue;
+            }
+            if (++occurrences > MAX_GRADLE_STATEMENTS) {
+                return false;
+            }
+            Matcher assignment = TAKES_VALUE.matcher(statementAfter(code, identifier.end()));
+            if (!assignment.lookingAt() || EMPTY_COLLECTION.matcher(statementAfter(code, identifier.end())).matches()) {
+                continue;
+            }
+            boolean inClass = identifier.start() >= classStart && identifier.start() < classEnd;
+            if (inClass || instance.holder().filter(holder -> qualifiedBy(code, identifier.start(), holder)).isPresent()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the name at the offset is a property of the holder, e.g. {@code agentJar} in {@code aresJvmArguments.agentJar}. */
+    private static boolean qualifiedBy(String code, int offset, String holder) {
+        int index = offset;
+        while (index > 0 && Character.isWhitespace(code.charAt(index - 1))) {
+            index--;
+        }
+        if (index == 0 || code.charAt(index - 1) != '.') {
+            return false;
+        }
+        index--;
+        while (index > 0 && Character.isWhitespace(code.charAt(index - 1))) {
+            index--;
+        }
+        int start = index - holder.length();
+        return start >= 0 && code.startsWith(holder, start) && (start == 0 || !isIdentifierPart(code.charAt(start - 1)));
+    }
+
+    private static boolean isIdentifierPart(char character) {
+        return Character.isLetterOrDigit(character) || character == '_' || character == '$' || character == '.';
     }
 
     /**
@@ -643,14 +716,14 @@ public final class AresAgentDetection {
     }
 
     /**
-     * The provider classes whose instance the registration passes to {@code jvmArgumentProviders}: a new instance or a variable that holds one, see
+     * The provider instances that the registration passes to {@code jvmArgumentProviders}: a new instance or a variable that holds one, see
      * {@link #providerHolders}, e.g. {@code jvmArgumentProviders.add(aresJvmArguments)} with {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)},
      * or the elements of a list of them, e.g. {@code jvmArgumentProviders.addAll([aresJvmArguments])}. A value that code transforms, e.g.
      * {@code [aresJvmArguments].findAll { false }}, passes no provider Artemis can tell.
      *
      * @param registered the value the registration passes
      */
-    private static List<MatchResult> registeredProviders(String code, boolean[] strings, RegisteredValue registered, List<MatchResult> providers,
+    private static List<ProviderInstance> registeredProviders(String code, boolean[] strings, RegisteredValue registered, List<MatchResult> providers,
             Map<String, Set<String>> holders) {
         if (registered.end() < 0) {
             return List.of();
@@ -668,8 +741,14 @@ public final class AresAgentDetection {
         else {
             elements = registered.several() ? List.of() : List.of(value);
         }
-        Set<String> provided = elements.stream().map(element -> providerOf(element, providers, holders)).flatMap(Optional::stream).collect(Collectors.toSet());
-        return providers.stream().filter(provider -> provided.contains(provider.group(1))).toList();
+        List<ProviderInstance> instances = new ArrayList<>();
+        for (String element : elements) {
+            Optional<String> type = providerOf(element, providers, holders);
+            Optional<String> holder = instantiatedClass(element).isPresent() ? Optional.empty() : Optional.of(element);
+            type.flatMap(name -> providers.stream().filter(provider -> provider.group(1).equals(name)).findFirst())
+                    .ifPresent(provider -> instances.add(new ProviderInstance(provider, holder)));
+        }
+        return instances;
     }
 
     /** The elements of a list between the offsets, split at its commas outside strings and brackets. */
