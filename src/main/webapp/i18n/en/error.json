@@ -428,6 +428,7 @@
         "sandboxTestClassesNotAdded": "The test classes could not be added automatically, because the list of test classes in the policy is written in a form Artemis does not rewrite. Add them to the file yourself.",
         "sandboxPolicyFileIgnored": "The security policy file is ignored by Git, for example by an entry in .gitignore, so it would not be committed. Remove the entry and try again.",
         "sandboxPolicyReadOnly": "The policy {{ path }} can only be changed in the repository, because the editor cannot keep all of its content.",
+        "sandboxPolicyBuildToolMismatch": "The policy {{ path }} names another build tool than {{ buildTool }}, which the tests repository is built with, so Ares would fail every test it guards.",
         "sandboxPolicyFileExists": "The file {{ path }} already exists in the tests repository. Choose another name for the policy.",
         "sandboxPolicyVersionIncompatible": "Ares {{ version }} does not accept these parts of the security policy, so every test would fail: {{ details }}. Remove them or choose a newer version.",
         "sandboxPolicyUnused": "No test uses the policy {{ path }}. Assign at least one test case to it.",

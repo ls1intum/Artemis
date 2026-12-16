@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.dto;
 
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -24,10 +25,13 @@ import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
  *                                   file is read, e.g. while the sandbox is inactive
  * @param aresApiUses            the parts of Ares the tests use besides the sandbox, so the Ares library cannot be removed from the build without migrating
  *                                   them first (decision B4 of Ares2 issue #386)
+ * @param upgradeNotes           per selectable Ares version newer than the pinned one, what to check before the exercise moves to it, e.g. a permission that
+ *                                   is no longer granted implicitly; only versions with notes are listed, also while the sandbox is inactive
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record SandboxConfigurationDTO(SandboxStatus status, @Nullable String frameworkVersion, List<String> disabledTestClasses, List<SandboxPolicyFileDTO> policyFiles,
-        List<SandboxUnsupportedReasonDTO> unsupportedReasons, List<SandboxVersionCompatibilityDTO> versionCompatibilities, List<SandboxAresApiUseDTO> aresApiUses) {
+        List<SandboxUnsupportedReasonDTO> unsupportedReasons, List<SandboxVersionCompatibilityDTO> versionCompatibilities, List<SandboxAresApiUseDTO> aresApiUses,
+        Map<String, List<String>> upgradeNotes) {
 
     /**
      * A part of Ares a test file uses besides the sandbox.
@@ -76,13 +80,15 @@ public record SandboxConfigurationDTO(SandboxStatus status, @Nullable String fra
      * @param state                  the state of the tests repository
      * @param frameworkVersion       the Ares version pinned in its build file, if any
      * @param versionCompatibilities whether each selectable Ares version accepts its policy files
+     * @param upgradeNotes           per selectable Ares version, what to check before the exercise moves to it
      * @return the DTO for the state
      */
-    public static SandboxConfigurationDTO of(SandboxState state, @Nullable String frameworkVersion, List<SandboxVersionCompatibilityDTO> versionCompatibilities) {
+    public static SandboxConfigurationDTO of(SandboxState state, @Nullable String frameworkVersion, List<SandboxVersionCompatibilityDTO> versionCompatibilities,
+            Map<String, List<String>> upgradeNotes) {
         List<SandboxPolicyFileDTO> policyFiles = state.policyFiles().stream()
                 .map(policyFile -> new SandboxPolicyFileDTO(policyFile.policyPath(), policyFile.referencedBy(), policyFile.problem(), policyFile.missingTestClasses())).toList();
         List<SandboxUnsupportedReasonDTO> reasons = state.unsupportedReasons().stream().map(reason -> new SandboxUnsupportedReasonDTO(reason.location(), reason.type())).toList();
         List<SandboxAresApiUseDTO> aresApiUses = state.aresApiUses().stream().map(use -> new SandboxAresApiUseDTO(use.location(), use.api())).toList();
-        return new SandboxConfigurationDTO(state.status(), frameworkVersion, state.disabledTestClasses(), policyFiles, reasons, versionCompatibilities, aresApiUses);
+        return new SandboxConfigurationDTO(state.status(), frameworkVersion, state.disabledTestClasses(), policyFiles, reasons, versionCompatibilities, aresApiUses, upgradeNotes);
     }
 }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,6 +31,10 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
  * A checked answer names only tests of the tests repository that can use a policy, holds each test once and each resource of a test once, and grants nothing
  * with a wildcard: Ares reads {@code *} as every path, host, command, thread class or package and the port {@code 0} as every port, which an instructor can
  * still write into a policy by hand. Everything that is refused is reported as a problem, so that the model can be asked again with the problems.
+ * <p>
+ * A suggestion may not permit Ares itself, nor more threads of a class than {@link #MAX_THREADS}, which an instructor can still write into a policy by hand.
+ * Accesses that a test may genuinely need but that are rarely meant, a shell or the internals of the JDK, are accepted with a warning that the instructor
+ * reads before saving the suggestion.
  */
 public final class PolicySuggestionAnswers {
 
@@ -45,6 +50,18 @@ public final class PolicySuggestionAnswers {
 
     /** Longer reasons and explanations are cut: they are shown to the instructor and change nothing. */
     static final int MAX_REASON_LENGTH = 600;
+
+    /** The most threads of one class a suggestion may permit; more are hardly needed by a test and let the student code exhaust the machine. */
+    static final int MAX_THREADS = 100;
+
+    /** The package of Ares itself: permitting it, or a package that contains it, lets the student code reach the API of the sandbox. */
+    private static final String ARES_PACKAGE = "de.tum.cit.ase.ares";
+
+    /** Packages of the internals of the JDK and of reflection, through which the student code can get around the checks of the sandbox. */
+    private static final List<String> INTERNAL_PACKAGES = List.of("sun", "com.sun", "jdk.internal", "java.lang.reflect", "java.lang.invoke");
+
+    /** Commands that run a shell, which can start every other command, by the file name of the executable without {@code .exe}. */
+    private static final List<String> SHELLS = List.of("sh", "bash", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "cmd", "powershell", "pwsh");
 
     /** The problems reported at most, so that the next request to the model and the error shown to the instructor stay short. */
     static final int MAX_PROBLEMS = 20;
@@ -72,8 +89,9 @@ public final class PolicySuggestionAnswers {
      *
      * @param answer   the answer in the form the policies are built from: without the parts that were refused
      * @param problems what was refused, one sentence each; empty if the whole answer can be used
+     * @param warnings what the answer permits that the instructor should look at before saving it, one sentence each
      */
-    public record Checked(PolicySuggestionAnswer answer, List<String> problems) {
+    public record Checked(PolicySuggestionAnswer answer, List<String> problems, List<String> warnings) {
 
         /**
          * @return whether the whole answer can be used
@@ -111,7 +129,7 @@ public final class PolicySuggestionAnswers {
         listed.forEach((entry, test) -> tests.add(checkedPermissions(entry, test, problems)));
         tests.removeIf(PolicySuggestionAnswers::grantsNothing);
         List<Finding> findings = checkedFindings(answer.findings(), classes, problems);
-        return new Checked(new PolicySuggestionAnswer(List.copyOf(tests), findings), problems.stream().limit(MAX_PROBLEMS).toList());
+        return new Checked(new PolicySuggestionAnswer(List.copyOf(tests), findings), problems.stream().limit(MAX_PROBLEMS).toList(), warnings(tests));
     }
 
     /**
@@ -273,6 +291,10 @@ public final class PolicySuggestionAnswers {
             problems.add("A thread class" + NOT_A_WILDCARD);
             return Optional.empty();
         }
+        if (thread.maxThreads() > MAX_THREADS) {
+            problems.add("The thread class " + quoted(threadClass.orElse("")) + " permits " + thread.maxThreads() + " threads; at most " + MAX_THREADS + " are accepted.");
+            return Optional.empty();
+        }
         return threadClass.map(valid -> new ThreadAccess(valid, thread.maxThreads(), reason(thread.reason())));
     }
 
@@ -280,6 +302,10 @@ public final class PolicySuggestionAnswers {
         Optional<String> packageName = name(permission.packageName(), "A package", problems);
         if (packageName.isPresent() && packageName.get().equals(WILDCARD)) {
             problems.add("A package" + NOT_A_WILDCARD);
+            return Optional.empty();
+        }
+        if (packageName.isPresent() && (isWithin(packageName.get(), ARES_PACKAGE) || isWithin(ARES_PACKAGE, packageName.get()))) {
+            problems.add("The package " + quoted(packageName.get()) + " is or contains the package " + ARES_PACKAGE + " of Ares, which no policy may permit.");
             return Optional.empty();
         }
         return packageName.map(valid -> new PackageAccess(valid, reason(permission.reason())));
@@ -330,6 +356,37 @@ public final class PolicySuggestionAnswers {
         List<T> joined = new ArrayList<>(first);
         joined.addAll(second);
         return joined;
+    }
+
+    /**
+     * @return whether the package is the other one or lies below it, e.g. {@code java.lang.reflect} within {@code java.lang}, but not {@code java.langx}
+     */
+    private static boolean isWithin(String packageName, String other) {
+        return packageName.equals(other) || packageName.startsWith(other + ".");
+    }
+
+    /**
+     * @param tests the checked accesses of the tests
+     * @return a sentence for each shell and each internal package of the JDK a test may access
+     */
+    private static List<String> warnings(List<TestPermissions> tests) {
+        List<String> warnings = new ArrayList<>();
+        for (TestPermissions test : tests) {
+            test.commands().stream().filter(command -> isShell(command.command())).forEach(command -> warnings.add(test.test() + ": The command " + quoted(command.command())
+                    + " starts a shell, which can run every other command. Check that the test needs it and that its arguments run only what the test needs."));
+            test.packages().stream().map(PackageAccess::packageName).filter(packageName -> INTERNAL_PACKAGES.stream().anyMatch(internal -> isWithin(packageName, internal)))
+                    .forEach(packageName -> warnings.add(test.test() + ": The package " + quoted(packageName)
+                            + " belongs to the internals of the JDK or to reflection, through which code can get around the sandbox."));
+        }
+        return List.copyOf(warnings);
+    }
+
+    /**
+     * @return whether the executable is a shell, by its file name without the directory and without {@code .exe}, in any case
+     */
+    private static boolean isShell(String command) {
+        String fileName = command.substring(Math.max(command.lastIndexOf('/'), command.lastIndexOf('\\')) + 1).toLowerCase(Locale.ROOT);
+        return SHELLS.contains(fileName.endsWith(".exe") ? fileName.substring(0, fileName.length() - ".exe".length()) : fileName);
     }
 
     private static boolean grantsNothing(TestPermissions test) {

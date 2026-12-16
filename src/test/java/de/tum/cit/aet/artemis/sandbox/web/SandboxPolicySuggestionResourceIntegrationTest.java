@@ -520,6 +520,22 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void aSuggestionThatPermitsAShellCarriesAWarningAlsoOnceTheTestsChanged() throws Exception {
+        theModelAnswers(ANSWER.replace("\"reason\": \"The solution reads the numbers to sort from this file.\" } ]",
+                "\"reason\": \"The solution reads the numbers to sort from this file.\" } ], \"commands\": [ { \"command\": \"bash\", \"arguments\": [ \"-c\", \"make\" ] } ]"));
+
+        SandboxPolicySuggestionDTO suggestion = startSuggestion(HttpStatus.OK);
+
+        assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.SUCCEEDED);
+        assertThat(suggestion.warnings()).singleElement().asString().startsWith(SORTING_TEST + "#sorts: The command \"bash\" starts a shell");
+        RepositoryExportTestUtil.writeFilesAndPush(testsRepository, Map.of("notes.txt", "a newer commit\n"), "Add notes");
+        SandboxPolicySuggestionDTO outdated = request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class);
+        assertThat(outdated.outdated()).isTrue();
+        assertThat(outdated.warnings()).isEqualTo(suggestion.warnings());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void aRefusedAnswerIsAskedForAgainWithItsProblems() throws Exception {
         String refused = ANSWER.replace(SORTING_TEST + "#sorts", "de.example.UnknownTest").replace("./data/input.txt", "*");
         theModelAnswers(refused, ANSWER);
@@ -662,7 +678,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
     void aSecondSuggestionIsRefusedWhileOneRunsAndAnInterruptedOneIsReplaced() throws Exception {
         String key = String.valueOf(programmingExercise.getId());
         SandboxPolicySuggestionDTO running = new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, ZonedDateTime.now().minusMinutes(1), pushedHead(), false, List.of(),
-                false, List.of(), List.of(), null, List.of(), null, List.of());
+                false, List.of(), List.of(), null, List.of(), null, List.of(), List.of());
         suggestions().put(key, jsonMapper.writeValueAsString(running));
 
         startSuggestion(HttpStatus.CONFLICT);
@@ -671,7 +687,7 @@ class SandboxPolicySuggestionResourceIntegrationTest extends AbstractSandboxInte
 
         // A suggestion whose node went away never ends, so after a while it counts as failed and no longer blocks the next one.
         SandboxPolicySuggestionDTO stale = new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, ZonedDateTime.now().minusMinutes(31), pushedHead(), false, List.of(),
-                false, List.of(), List.of(), null, List.of(), null, List.of());
+                false, List.of(), List.of(), null, List.of(), null, List.of(), List.of());
         suggestions().put(key, jsonMapper.writeValueAsString(stale));
         SandboxPolicySuggestionDTO interrupted = request.get(basePath + "/policy-suggestion", HttpStatus.OK, SandboxPolicySuggestionDTO.class);
         assertThat(interrupted.state()).isEqualTo(PolicySuggestionState.FAILED);
