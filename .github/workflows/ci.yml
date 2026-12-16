@@ -44,7 +44,8 @@ permissions: {}
 
 jobs:
   detect-changes:
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    if: >-
+      github.event.action != 'edited' || github.event.changes.base != null
     name: Detect Changed Areas
     runs-on: ubuntu-latest
     timeout-minutes: 10
