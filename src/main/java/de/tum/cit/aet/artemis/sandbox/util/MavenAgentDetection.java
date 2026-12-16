@@ -243,7 +243,8 @@ final class MavenAgentDetection {
         boolean declaresDefaultExecution = false;
         Optional<List<List<Element>>> executions = mergedExecutions(plugins);
         if (executions.isEmpty()) {
-            // Maven refuses a POM that declares an execution twice in one section, so it runs no tests Artemis could tell the agent of.
+            // Maven refuses a POM that declares an execution twice in one section, and an id that refers to a property leaves open which execution it is,
+            // so either way Artemis cannot tell the agent of the tests that run.
             return List.of();
         }
         for (List<Element> parts : executions.get()) {
@@ -284,7 +285,7 @@ final class MavenAgentDetection {
      *
      * @param plugins the declarations of Surefire outside profiles
      * @return the executions; empty if a section declares an execution id twice, which Maven refuses, and which is checked before anything is merged, so
-     *         that thousands of such executions cost no more than reading them
+     *         that thousands of such executions cost no more than reading them, or if an id refers to a property, which leaves open which execution it is
      */
     private static Optional<List<List<Element>>> mergedExecutions(List<Declaration> plugins) {
         Map<String, List<Element>> managed = new LinkedHashMap<>();
@@ -292,6 +293,10 @@ final class MavenAgentDetection {
         for (Declaration declaration : plugins) {
             for (List<Element> execution : executions(List.of(declaration.text()))) {
                 String id = named(execution, "id").map(element -> decodeXml(element.content()).strip()).findFirst().orElse(DEFAULT_EXECUTION_ID);
+                // Maven expands a property in an id, e.g. ${run.id}, which may name default-test or another execution, so it is not known which one runs.
+                if (id.contains("${")) {
+                    return Optional.empty();
+                }
                 if ((declaration.managed() ? managed : applied).putIfAbsent(id, execution) != null) {
                     return Optional.empty();
                 }

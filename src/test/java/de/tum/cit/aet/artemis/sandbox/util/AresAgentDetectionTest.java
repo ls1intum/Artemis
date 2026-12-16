@@ -270,6 +270,19 @@ class AresAgentDetectionTest {
     }
 
     @Test
+    void anExecutionWhoseIdRefersToAPropertyMayRunTheTestsWithoutTheAgent() throws IOException {
+        String maven = Files.readString(TEMPLATES.resolve(MAVEN_TEMPLATE), StandardCharsets.UTF_8);
+        // Maven expands the id to default-test, which runs the tests in the Maven JVM without the argLine of the plugin.
+        String withProperty = maven.replaceFirst("<properties>", "<properties><run.id>default-test</run.id>");
+        assertThat(withProperty).isNotEqualTo(maven);
+        String interpolated = inSurefirePlugin(withProperty,
+                "<executions><execution><id>${run.id}</id><configuration><forkCount>0</forkCount></configuration></execution></executions>");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(interpolated))).isFalse();
+        // The same execution with the id written out is read as the default one.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(interpolated.replace("${run.id}", "default-test")))).isFalse();
+    }
+
+    @Test
     void aProfileThatCanApplyOnItsOwnAndEnablesASkippedExecutionMayRunTheTestsWithoutTheAgent() throws IOException {
         String maven = Files.readString(TEMPLATES.resolve(MAVEN_TEMPLATE), StandardCharsets.UTF_8);
         // An execution that runs the tests in the Maven JVM, which the build skips, so the agent of the plugin still reaches every execution that runs.
