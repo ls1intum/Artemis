@@ -348,7 +348,7 @@ public final class AresAgentDetection {
         RegisteredValue registered = new RegisteredValue(registration.end(), valueEnd, single, "addAll".equals(method));
         List<String> provided = registeredProviders(code, build.strings(), registered, build.providers(), build.providerHolders()).stream()
                 .flatMap(instance -> providedAgents(code, build.strings(), build.braces(), instance.provider()).stream()
-                        .filter(agent -> configuresItsFile(code, build.strings(), agent, instance)))
+                        .filter(agent -> configuresItsFile(code, build.strings(), build.braces(), agent, instance)))
                 .toList();
         return Optional.of(new Effect(scope, false, false, List.of(), provided));
     }
@@ -370,7 +370,7 @@ public final class AresAgentDetection {
      * configures, passes an empty file, so its agent does not count. An agent that does not take its file through a property, e.g. one that names the
      * configuration itself, is the same for every instance. Which file the property takes is checked later, see {@link #takesFileFrom}.
      */
-    private static boolean configuresItsFile(String code, boolean[] strings, String agent, ProviderInstance instance) {
+    private static boolean configuresItsFile(String code, boolean[] strings, Braces braces, String agent, ProviderInstance instance) {
         Matcher interpolation = INTERPOLATION.matcher(agent);
         if (!interpolation.find()) {
             return true;
@@ -395,8 +395,14 @@ public final class AresAgentDetection {
             if (!assignment.lookingAt() || EMPTY_COLLECTION.matcher(statementAfter(code, identifier.end())).matches()) {
                 continue;
             }
-            boolean inClass = identifier.start() >= classStart && identifier.start() < classEnd;
-            if (inClass || instance.holder().filter(holder -> qualifiedBy(code, identifier.start(), holder)).isPresent()) {
+            // Only a setup that certainly runs counts: in the body of the class itself, e.g. a field initializer, or on the top level of the build file for
+            // the holder; one under a condition, e.g. in if (false) { ... }, or in a method or closure, which may never run, leaves the file empty.
+            int block = braces.innermostAt(identifier.start());
+            if (runsConditionally(code, strings, braces, identifier.start())) {
+                continue;
+            }
+            boolean inClass = identifier.start() >= classStart && identifier.start() < classEnd && block == classStart - 1;
+            if (inClass || (block < 0 && instance.holder().filter(holder -> qualifiedBy(code, identifier.start(), holder)).isPresent())) {
                 return true;
             }
         }
@@ -892,8 +898,10 @@ public final class AresAgentDetection {
         List<String> aresOnly = configurations.stream().filter(configuration -> dependencies.getOrDefault(configuration, 0L) == 1).toList();
         // Each agent is checked once, though several test tasks receive it.
         Map<String, Boolean> aresAgents = new HashMap<>();
+        boolean[] strings = GradleStringSyntax.commentsAndStrings(code);
+        Braces braces = Braces.of(code, strings);
         return passed.stream().allMatch(agents -> agents.stream().anyMatch(agent -> aresAgents.computeIfAbsent(agent,
-                candidate -> namesAres(candidate) || aresOnly.stream().anyMatch(configuration -> takesFileFrom(code, candidate, configuration)))));
+                candidate -> namesAres(candidate) || aresOnly.stream().anyMatch(configuration -> takesFileFrom(code, strings, braces, candidate, configuration)))));
     }
 
     /**
@@ -903,7 +911,7 @@ public final class AresAgentDetection {
      * file; a value that merely mentions the configuration, e.g. in a condition such as {@code useAres ? configurations.aresAgent : files('jacoco.jar')},
      * leaves open which file the agent takes.
      */
-    private static boolean takesFileFrom(String code, String agent, String configuration) {
+    private static boolean takesFileFrom(String code, boolean[] strings, Braces braces, String agent, String configuration) {
         Matcher interpolation = INTERPOLATION.matcher(agent);
         if (!interpolation.find()) {
             return false;
@@ -936,7 +944,8 @@ public final class AresAgentDetection {
                 if (!isFileOf(assignedValue(statement, assignment), configuration)) {
                     return false;
                 }
-                takesValue = true;
+                // A value given under a condition, e.g. in if (false) { ... }, may never be given, so it alone does not set the file.
+                takesValue |= !runsConditionally(code, strings, braces, identifier.start());
             }
         }
         return takesValue;
@@ -1025,7 +1034,7 @@ public final class AresAgentDetection {
      * Whether the file name of the agent JAR names Ares, e.g. {@code ares-agent.jar} or {@code ares-2.2.1-agent.jar}. Only the literal part of the file name
      * counts: neither its directories, e.g. {@code /shares/jacocoagent.jar}, nor the options after {@code =}, e.g. {@code jacocoagent.jar=destfile=ares.exec},
      * nor an interpolation, because a variable is named freely, e.g. {@code ${aresAgentJar}} may hold JaCoCo; an interpolated agent counts only through
-     * {@link #takesFileFrom(String, String, String)}.
+     * {@link #takesFileFrom}.
      */
     static boolean namesAres(String agent) {
         String path = INTERPOLATION.matcher(agent).replaceAll("");
