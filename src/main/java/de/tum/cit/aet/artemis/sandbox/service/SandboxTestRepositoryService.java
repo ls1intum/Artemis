@@ -31,6 +31,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
@@ -38,6 +39,8 @@ import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
+import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
@@ -156,8 +159,15 @@ public class SandboxTestRepositoryService {
      * @param action        what the change does, recorded in the commit so a later activation can find the last deactivation
      * @param change        changes the files of the checkout
      * @return the configuration after the change
+     * @throws AccessForbiddenException if the course has ended: like a push to the tests repository, see
+     *                                      {@link de.tum.cit.aet.artemis.programming.service.RepositoryAccessService#checkCourseOpenElseThrow}, a change is
+     *                                      refused until the end date of the course is extended
      */
     public SandboxConfigurationDTO changeTestRepository(ProgrammingExercise exercise, User user, String commitMessage, String action, Consumer<Repository> change) {
+        Course course = exercise.getCourseViaExerciseGroupOrCourseMember();
+        if (course != null && ExerciseDateService.isCourseEnded(course.getEndDate())) {
+            throw new AccessForbiddenException("The course has ended. Extend the course end date to change the sandbox of this exercise.");
+        }
         LocalVCRepositoryUri testRepositoryUri = configurationService.testRepositoryUri(exercise);
         String branch = configurationService.repositoryBranch(exercise);
         Repository repository = null;
@@ -310,7 +320,12 @@ public class SandboxTestRepositoryService {
         localVCPushProcessingService.ifPresent(pushProcessingService -> {
             try (Repository serverRepository = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false)) {
                 pushProcessingService.processNewPush(commitHash, serverRepository, user, Optional.empty(), Optional.empty());
-                // Only now is the processing complete: the submission is saved, the results are marked as outdated and the builds are triggered.
+                if (distributedDataAccessService.isPresent() && !buildsAdmitted(exercise, commitHash)) {
+                    // LocalCI skips a build whose commits are not available yet, e.g. the head of the solution repository, without an error. The builds
+                    // were not started then, so the change must not count as processed; a retry starts them.
+                    throw new IllegalStateException("LocalCI did not queue the build of the solution for the tests commit " + commitHash);
+                }
+                // Only now is the processing complete: the submission is saved, the results are marked as outdated and the builds are queued.
                 completeProcessing(exercise, commitHash);
             }
             catch (RuntimeException e) {

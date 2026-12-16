@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ErrorConstants;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -314,11 +315,20 @@ public class SandboxActivationService {
     /**
      * The last version of a policy file in the history, which activating restores.
      *
-     * @throws BadRequestAlertException if the last version exists but cannot be read, e.g. because it is too large: restoring an older version or a default
-     *                                      one instead would silently drop the changes of the instructor
+     * @throws BadRequestAlertException          if the last version exists but cannot be read, e.g. because it is too large: restoring an older version or a
+     *                                               default one instead would silently drop the changes of the instructor
+     * @throws InternalServerErrorAlertException if the history cannot be read, for the same reason: whether a last version exists is unknown
      */
     private static Optional<String> previousPolicy(Repository repository, String path) {
-        Optional<PolicyFileContent> previous = TestRepositoryCommitFiles.findPreviousPolicy(repository, path);
+        Optional<PolicyFileContent> previous;
+        try {
+            previous = TestRepositoryCommitFiles.findPreviousPolicy(repository, path);
+        }
+        catch (IOException e) {
+            log.error("Could not read the history of the policy file {} of {}", path, repository.getLocalPath(), e);
+            throw new InternalServerErrorAlertException("The history of the policy file " + path + " could not be read, so the sandbox was not activated. Please retry.",
+                    ENTITY_NAME, "sandboxPolicyHistoryUnreadable");
+        }
         if (previous.isPresent() && previous.get().content() == null) {
             throw new BadRequestAlertException("The last version of the policy file " + path + " in the history cannot be read (" + previous.get().problem()
                     + "), so it is not restored. Fix or remove it in the tests repository first.", ENTITY_NAME, "sandboxPreviousPolicyUnreadable");
