@@ -98,7 +98,7 @@
             @if (showRating()) {
                 @defer (on idle) {
                     <div class="-mx-2 flex flex-wrap">
-                        <jhi-rating class="mt-2 w-full max-w-full shrink-0 px-2" [result]="latestTutorAssessment()!" [participation]="gradedStudentParticipation()!" />
+                        <jhi-rating class="mt-2 w-full max-w-full shrink-0 px-2" [result]="assessmentToRate()!" [participation]="gradedStudentParticipation()!" />
                     </div>
                 }
             }
