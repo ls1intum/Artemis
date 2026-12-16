@@ -17,9 +17,6 @@ record Supertypes(@Nullable String superclass, List<String> all) {
     /** Separates the names in the clauses {@code extends} and {@code implements} of a type declaration. */
     private static final Pattern SUPERTYPE_SEPARATOR = Pattern.compile("[\\s,]+");
 
-    /** A dot of a qualified name with the whitespace Java allows around it, e.g. in {@code extends de.example . ParentTest}. */
-    private static final Pattern DOT_WITH_WHITESPACE = Pattern.compile("\\s*+\\.\\s*+");
-
     /**
      * Reads both the superclass and the other supertypes from the header, so an annotation, e.g. in {@code extends @Marker ParentTest}, hides neither.
      *
@@ -30,7 +27,7 @@ record Supertypes(@Nullable String superclass, List<String> all) {
         List<String> names = new ArrayList<>();
         String superclass = null;
         String keyword = null;
-        for (String token : SUPERTYPE_SEPARATOR.split(DOT_WITH_WHITESPACE.matcher(outsideBrackets).replaceAll("."))) {
+        for (String token : SUPERTYPE_SEPARATOR.split(withoutWhitespaceAroundDots(outsideBrackets))) {
             if ("permits".equals(token)) {
                 break;
             }
@@ -43,6 +40,39 @@ record Supertypes(@Nullable String superclass, List<String> all) {
             }
         }
         return new Supertypes(superclass, List.copyOf(names));
+    }
+
+    /**
+     * Removes the whitespace Java allows around the dots of a qualified name, e.g. in {@code extends de.example . ParentTest}, in one pass, so a long run of
+     * whitespace without a dot after it is read once.
+     */
+    private static String withoutWhitespaceAroundDots(String header) {
+        StringBuilder joined = new StringBuilder(header.length());
+        int index = 0;
+        while (index < header.length()) {
+            char character = header.charAt(index);
+            if (!Character.isWhitespace(character)) {
+                joined.append(character);
+                index++;
+                // Whitespace after a dot belongs to the qualified name.
+                if (character == '.') {
+                    while (index < header.length() && Character.isWhitespace(header.charAt(index))) {
+                        index++;
+                    }
+                }
+                continue;
+            }
+            int runEnd = index;
+            while (runEnd < header.length() && Character.isWhitespace(header.charAt(runEnd))) {
+                runEnd++;
+            }
+            // Whitespace before a dot belongs to the qualified name, other whitespace separates names.
+            if (runEnd >= header.length() || header.charAt(runEnd) != '.') {
+                joined.append(header, index, runEnd);
+            }
+            index = runEnd;
+        }
+        return joined.toString();
     }
 
     /**
