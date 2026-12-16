@@ -1219,6 +1219,30 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void answersWithTheSavedPoliciesAlsoIfSomeoneRewritesTheHistoryRightAfterTheSave() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        String headBefore = pushedHead();
+        SandboxPolicyDocumentDTO withLogs = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        // Right after the push, someone force-pushes the branch back to the commit before the save, which removes the saved commit from its history.
+        doAnswer(_ -> {
+            try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build()) {
+                var update = repository.updateRef("refs/heads/main");
+                update.setNewObjectId(ObjectId.fromString(headBefore));
+                update.setForceUpdate(true);
+                update.update();
+            }
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(), change(loaded, edited(withLogs, loaded.policies().getFirst().assignedTests())), user);
+
+        // The answer shows the policies of the saved commit, not the ones before the save.
+        assertThat(pushedHead()).isEqualTo(headBefore);
+        assertThat(result.policies().baseCommitHash()).isNotEqualTo(headBefore);
+        assertThat(result.policies().policies().getFirst().document().files()).contains(LOGS);
+    }
+
+    @Test
     void reportsAChangeThatWasSavedButCouldNotBeReadBackApartFromAFailedSave() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
