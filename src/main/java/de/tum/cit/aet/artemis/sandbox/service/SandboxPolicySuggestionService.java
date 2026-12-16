@@ -264,10 +264,11 @@ public class SandboxPolicySuggestionService {
             }
             PolicySuggestionChanges.Built built = PolicySuggestionChanges.build(snapshot.policies(), snapshot.structure(), checked.answer().tests(),
                     snapshot.takenPaths()::contains);
-            problems = built.change() == null ? built.problems() : problemsOf(exercise, snapshot, built.change());
+            SandboxPolicyChangeDTO change = built.change();
+            problems = change == null ? built.problems() : problemsOf(exercise, snapshot, change);
             if (problems.isEmpty()) {
                 log.info("Suggested the security policies of programming exercise {}: {} tests need accesses, {} findings, {} policies change", exercise.getId(),
-                        checked.answer().tests().size(), checked.answer().findings().size(), built.change() == null ? 0 : built.change().policies().size());
+                        checked.answer().tests().size(), checked.answer().findings().size(), change == null ? 0 : change.policies().size());
                 return progress.succeeded(checked.answer(), built);
             }
         }

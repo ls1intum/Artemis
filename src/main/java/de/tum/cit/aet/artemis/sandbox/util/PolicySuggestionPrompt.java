@@ -314,10 +314,10 @@ public final class PolicySuggestionPrompt {
                 truncated = true;
                 text.append("[not listed: ").append(failed.size() - listed).append(" more failed test cases]\n");
             }
-            if (build.logTail() != null && !build.logTail().isBlank()) {
+            String log = build.logTail();
+            if (log != null && !log.isBlank()) {
                 // Of a build log only the end is read, where the error stands, and the text says so. That is no part of the exercise the model misses, so
                 // it does not count as cut: nearly every log of a failed build is longer.
-                String log = build.logTail();
                 boolean whole = log.length() <= MAX_LOG_LENGTH;
                 text.append(whole ? "End of the build log:\n" : "End of the build log, its last " + MAX_LOG_LENGTH + " characters:\n");
                 text.append(whole ? log : log.substring(log.length() - MAX_LOG_LENGTH));
