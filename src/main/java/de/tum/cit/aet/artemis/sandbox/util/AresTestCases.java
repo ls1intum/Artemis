@@ -16,6 +16,7 @@ import java.util.function.UnaryOperator;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 
@@ -218,8 +219,14 @@ final class AresTestCases {
      * @param importedNames          the first names of the type names whose meaning a member type in scope of the class would change: the simple names
      *                                   that only a single-type import resolves, and the packages that start a qualified name, e.g. {@code a} in
      *                                   {@code a.Inner}
+     * @param wildcardImports        the packages and types whose members the file imports on demand, sorted, e.g. {@code java.util}; a simple name marked
+     *                                   with {@code ?} may name a type of one of them
      */
-    record TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames) {
+    record TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames, List<String> wildcardImports) {
+
+        TestSignature(String name, String text, boolean visibleInOtherPackages, Set<String> importedNames) {
+            this(name, text, visibleInOtherPackages, importedNames, List.of());
+        }
 
         /**
          * @return whether a parameter type is a simple name that the file does not resolve itself, so the same text in another file, also of the same
@@ -232,10 +239,16 @@ final class AresTestCases {
         /**
          * @return the text without the marks of names the file does not resolve and without the package {@code java.lang}, e.g. {@code check(String)} for
          *         both {@code check(?String)} and {@code check(java.lang.String)}: a type of {@code java.lang} is the same for both spellings, while types of
-         *         other packages keep their package, e.g. {@code java.util.Date} and {@code java.sql.Date}
+         *         other packages keep their package, e.g. {@code java.util.Date} and {@code java.sql.Date}. A name the file does not resolve may name a type of
+         *         a wildcard import, so the text then ends with them, e.g. {@code sorts(Date) with java.util.*}: {@code sorts(Date)} with
+         *         {@code import java.sql.*;} instead is another method.
          */
         String simpleText() {
-            return JAVA_LANG_QUALIFIER.matcher(text.replace(String.valueOf(UNRESOLVED_TYPE), "")).replaceAll("");
+            String simpleText = JAVA_LANG_QUALIFIER.matcher(text.replace(String.valueOf(UNRESOLVED_TYPE), "")).replaceAll("");
+            if (!dependsOnPackage() || wildcardImports.isEmpty()) {
+                return simpleText;
+            }
+            return simpleText + " with " + wildcardImports.stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
         }
     }
 
@@ -270,11 +283,12 @@ final class AresTestCases {
     static Map<Integer, TestSignature> testSignatures(String masked, JavaSourceIndex index, Set<String> composedTests) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
+        List<String> wildcardImports = AresPolicyAnnotations.wildcardImports(masked).stream().distinct().sorted().toList();
         List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
         for (MatchResult annotation : testAnnotations(masked, index, composedTests)) {
             MatchResult method = methodAfter(masked, annotation.end());
             if (method != null && !signatures.containsKey(method.start(1))) {
-                signatures.put(method.start(1), signature(masked, index, memberStart(masked, annotation.start()), method, imported, typeVariableScopes));
+                signatures.put(method.start(1), signature(masked, index, memberStart(masked, annotation.start()), method, imported, wildcardImports, typeVariableScopes));
             }
         }
         return signatures;
@@ -293,11 +307,13 @@ final class AresTestCases {
     static Map<Integer, TestSignature> methodSignatures(String masked, JavaSourceIndex index) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
+        List<String> wildcardImports = AresPolicyAnnotations.wildcardImports(masked).stream().distinct().sorted().toList();
         List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
         Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked);
         while (method.find()) {
             if (isMethodDeclaration(masked, index, method)) {
-                signatures.put(method.start(1), signature(masked, index, memberStart(masked, method.start(1)), method.toMatchResult(), imported, typeVariableScopes));
+                signatures.put(method.start(1),
+                        signature(masked, index, memberStart(masked, method.start(1)), method.toMatchResult(), imported, wildcardImports, typeVariableScopes));
             }
         }
         return signatures;
@@ -455,7 +471,7 @@ final class AresTestCases {
      * @param memberStart the offset where the declaration of the method starts, before its annotations and modifiers, see {@link #memberStart(String, int)}
      * @param method      the name of the method and its opening parenthesis, see {@link #methodAfter(String, int)}
      */
-    private static TestSignature signature(String masked, JavaSourceIndex index, int memberStart, MatchResult method, Map<String, String> imported,
+    private static TestSignature signature(String masked, JavaSourceIndex index, int memberStart, MatchResult method, Map<String, String> imported, List<String> wildcardImports,
             List<TypeVariableScope> typeVariableScopes) {
         int close = index.closingBracket(method.end() - 1);
         String parameters = masked.substring(method.end(), close < 0 ? masked.length() : close);
@@ -485,7 +501,7 @@ final class AresTestCases {
         };
         TypeNames names = new TypeNames(resolve, name -> isPackageName(index, name, declaration, typeVariables, importedNames));
         String text = method.group(1) + "(" + parameterTypes(parameters, names) + ")";
-        return new TestSignature(method.group(1), text, visible, Set.copyOf(importedNames));
+        return new TestSignature(method.group(1), text, visible, Set.copyOf(importedNames), wildcardImports);
     }
 
     /**
