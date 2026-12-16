@@ -56,6 +56,7 @@ import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
+import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
@@ -260,8 +261,8 @@ class SandboxPolicyServiceTest {
         SandboxConfigurationService configurationService = new SandboxConfigurationService(bareGitRepositoryService, buildConfigRepository, resourceLoaderService, "main",
                 new String[] { "2.2.1" });
         SandboxTestRepositoryService testRepositoryService = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService,
-                Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), new LocalDataProviderService(),
-                configurationService);
+                Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), mock(BuildJobRepository.class),
+                Optional.empty(), new LocalDataProviderService(), configurationService);
         activationService = new SandboxActivationService(configurationService, testRepositoryService, resourceLoaderService);
         policyService = new SandboxPolicyService(configurationService, testRepositoryService, bareGitRepositoryService, JsonMapper.builder().build());
     }
@@ -1819,6 +1820,28 @@ class SandboxPolicyServiceTest {
         assertThat(readPushed(CHILD_TEST_PATH)).hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"Renamed.yaml\")\nclass")
                 .contains("@de.tum.cit.ase.ares.api.Policy(value = \"OwnTests.yaml\")"));
         assertThat(policyService.getPolicies(exercise()).policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("OwnTests.yaml", "Renamed.yaml");
+    }
+
+    @Test
+    void refusesARenameOnceAnInheritedTestOfAClassAssignedCaseByCaseWasReplacedUnderTheSameName() throws Exception {
+        SandboxPoliciesDTO initial = withChildTest();
+        SandboxPolicyDocumentDTO own = withTestClasses(loadedPolicy(initial), "OwnTests.yaml", List.of("de.example.ChildTest"));
+        List<String> kept = new ArrayList<>(CHILD_INHERITED);
+        kept.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+        policyService.save(exercise(), change(initial, edited(loadedPolicy(initial), kept), added(own, List.of("de.example.ChildTest#testOwnB"))), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO policy = loaded.policies().getLast().document();
+        SandboxPolicyChangeDTO rename = change(loaded,
+                new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", withTestClasses(policy, "Renamed.yaml", policy.testClasses()), kept));
+        // Meanwhile, the superclass replaces testMergeSort() by testMergeSort(RepetitionInfo), which ChildTest inherits under the same name.
+        pushToTests(SORTING_TEST_PATH,
+                readPushed(SORTING_TEST_PATH).orElseThrow().replace("void testMergeSort()", "void testMergeSort(org.junit.jupiter.api.RepetitionInfo repetition)"));
+        String headBefore = pushedHead();
+
+        // The rename would move the replaced test of ChildTest to the renamed policy, which the review never showed.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), rename, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
     }
 
     @Test
