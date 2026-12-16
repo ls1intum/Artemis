@@ -273,6 +273,11 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         assertThat(added.policyFiles()).singleElement().satisfies(policyFile -> assertThat(policyFile.missingTestClasses()).isNullOrEmpty());
         assertThat(parentOf(pushedHead())).isEqualTo(beforeAdding);
         assertThat(Files.readString(pulledTestsRepository().resolve("SecurityPolicy.yaml"))).contains("de.example.NewTest");
+
+        // Resuming the processing writes nothing, since every change was processed.
+        String beforeResuming = pushedHead();
+        assertThat(change("resume-processing", null, HttpStatus.OK).status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(pushedHead()).isEqualTo(beforeResuming);
     }
 
     @Test
@@ -284,6 +289,7 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         change("activate", "2.2.1", HttpStatus.FORBIDDEN);
         change("framework-version", "2.2.1", HttpStatus.FORBIDDEN);
         change("add-missing-test-classes", null, HttpStatus.FORBIDDEN);
+        change("resume-processing", null, HttpStatus.FORBIDDEN);
 
         assertThat(pushedHead()).isEqualTo(headBefore);
     }
@@ -298,6 +304,7 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
         change("activate", "2.2.1", HttpStatus.FORBIDDEN);
         change("framework-version", "2.2.1", HttpStatus.FORBIDDEN);
         change("add-missing-test-classes", null, HttpStatus.FORBIDDEN);
+        change("resume-processing", null, HttpStatus.FORBIDDEN);
 
         assertThat(pushedHead()).isEqualTo(headBefore);
     }
