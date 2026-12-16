@@ -50,6 +50,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
@@ -171,9 +172,11 @@ public class SandboxPolicyService {
         boolean configured = state.status() == SandboxStatus.CONFIGURED;
         Set<String> deleted = configured ? PolicyChanges.changedPaths(path -> TestRepositoryCommitFiles.readPolicyFile(repository, tree, path), change, existing).deleted()
                 : deletedPolicyFiles(repository, tree, change);
+        @Nullable
+        BuildTool buildTool = TestRepositoryCommitFiles.detectBuildTool(repository, tree).orElse(null);
         boolean attachesAresAgent = AresAgentDetection.attachesAresAgent(TestRepositoryCommitFiles.buildFiles(repository, tree).ranBy(projectType));
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
-            files.add(previewOfChangedPolicy(repository, tree, policy, existing, deleted, configured, attachesAresAgent));
+            files.add(previewOfChangedPolicy(repository, tree, policy, existing, deleted, configured, buildTool, attachesAresAgent));
         }
         for (String removedPath : change.removedPolicyPaths()) {
             previewOfRemovedPolicy(repository, tree, PolicyChangeRules.requireValidPolicyPath(removedPath), existingPaths).ifPresent(files::add);
@@ -204,7 +207,7 @@ public class SandboxPolicyService {
      * file that the commit would refuse to write.
      */
     private static SandboxPolicyPreviewDTO.FileDTO previewOfChangedPolicy(Repository repository, RevTree tree, SandboxPolicyChangeDTO.PolicyChangeDTO policy,
-            Map<String, PolicyFile> existing, Set<String> deleted, boolean configured, boolean attachesAresAgent) throws IOException {
+            Map<String, PolicyFile> existing, Set<String> deleted, boolean configured, @Nullable BuildTool buildTool, boolean attachesAresAgent) throws IOException {
         String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
         @Nullable
         String previousPath = policy.previousPolicyPath() == null ? null : PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath());
@@ -219,6 +222,7 @@ public class SandboxPolicyService {
         if (configured) {
             PolicyChanges.requireAgentToStartScanning(path, policy.document().languageConfiguration(), previousLanguageConfiguration, attachesAresAgent);
         }
+        PolicyChanges.requireMatchingBuildTool(path, policy.document().languageConfiguration(), previousLanguageConfiguration, buildTool);
         if (!path.equals(previousPath) && !deleted.contains(path) && TestRepositoryCommitFiles.exists(repository, tree, path)) {
             throw PolicyChangeRules.fileExists(path);
         }
@@ -383,11 +387,13 @@ public class SandboxPolicyService {
         @Nullable
         String frameworkVersion = TestRepositoryCheckout.readAresVersion(root).orElse(null);
         PolicyChanges.ChangedPaths changedPaths = PolicyChanges.changedPaths(root, change, existing);
+        @Nullable
+        BuildTool buildTool = TestRepositoryCheckout.detectBuildTool(root).orElse(null);
         boolean attachesAresAgent = AresAgentDetection.attachesAresAgent(TestRepositoryCheckout.buildFiles(root).ranBy(projectType));
         Map<String, String> rendered = new LinkedHashMap<>();
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
             String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
-            String content = PolicyChanges.render(root, policy, existing, changedPaths.deleted(), attachesAresAgent);
+            String content = PolicyChanges.render(root, policy, existing, changedPaths.deleted(), buildTool, attachesAresAgent);
             requireAccepted(path, content, frameworkVersion);
             rendered.put(path, content);
         }

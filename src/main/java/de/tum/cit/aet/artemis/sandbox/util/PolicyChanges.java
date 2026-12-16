@@ -5,11 +5,13 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -17,6 +19,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
@@ -96,10 +99,12 @@ public final class PolicyChanges {
      * @param policy            the changed policy
      * @param existing          the policy files that active annotations point to, by their path
      * @param deleted           the policy files the change deletes, which make room for the policy
+     * @param buildTool         the build tool the tests repository is built with; null if it cannot be detected
      * @param attachesAresAgent whether the build of the checkout attaches the Ares agent, see {@link AresAgentDetection#attachesAresAgent}
      * @return the content of the policy file
      */
-    public static String render(Path root, SandboxPolicyChangeDTO.PolicyChangeDTO policy, Map<String, PolicyFile> existing, Set<String> deleted, boolean attachesAresAgent) {
+    public static String render(Path root, SandboxPolicyChangeDTO.PolicyChangeDTO policy, Map<String, PolicyFile> existing, Set<String> deleted, @Nullable BuildTool buildTool,
+            boolean attachesAresAgent) {
         String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
         @Nullable
         String previousPath = policy.previousPolicyPath() == null ? null : PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath());
@@ -107,6 +112,7 @@ public final class PolicyChanges {
         String previous = previousPath == null ? null : TestRepositoryCheckout.readPolicyFile(root, previousPath).content();
         @Nullable
         String previousLanguageConfiguration = previousPath == null ? null : requireEditable(previousPath, previous, existing).languageConfiguration();
+        requireMatchingBuildTool(path, policy.document().languageConfiguration(), previousLanguageConfiguration, buildTool);
         if (!path.equals(previousPath) && !deleted.contains(path) && Files.exists(root.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
             throw PolicyChangeRules.fileExists(path);
         }
@@ -148,6 +154,37 @@ public final class PolicyChanges {
                     "sandboxPolicyReadOnly", Map.of("path", path));
         }
         return document;
+    }
+
+    /**
+     * Ares refuses to run a policy whose language configuration names another build tool than the one the tests repository is built with, so every test it
+     * guards fails. A policy that already names the other build tool may keep it, so that the editor can still change the rest of it; only switching to it,
+     * or a new policy with it, is refused. The save and its preview check this alike, so the review never shows a change that the save refuses.
+     *
+     * @param path                          the validated path of the policy
+     * @param languageConfiguration         the language configuration the policy is saved with
+     * @param previousLanguageConfiguration the language configuration of the policy before; null for a new policy
+     * @param buildTool                     the build tool the tests repository is built with; null if it cannot be detected, then nothing is checked
+     */
+    public static void requireMatchingBuildTool(String path, @Nullable String languageConfiguration, @Nullable String previousLanguageConfiguration,
+            @Nullable BuildTool buildTool) {
+        Optional<BuildTool> named = buildToolOf(languageConfiguration);
+        if (buildTool == null || named.isEmpty() || named.get() == buildTool || named.equals(buildToolOf(previousLanguageConfiguration))) {
+            return;
+        }
+        throw PolicyChangeRules.refused(
+                PolicyChangeRules.THE_POLICY + path + " names the build tool " + named.get() + ", but the tests repository is built with " + buildTool + ".",
+                "sandboxPolicyBuildToolMismatch", Map.of("path", path, "buildTool", buildTool.name()));
+    }
+
+    /**
+     * @return the build tool a Java language configuration names, e.g. {@code MAVEN} for {@code JAVA_USING_MAVEN_ARCHUNIT_AND_ASPECTJ}; empty for another one
+     */
+    private static Optional<BuildTool> buildToolOf(@Nullable String languageConfiguration) {
+        if (languageConfiguration == null) {
+            return Optional.empty();
+        }
+        return Arrays.stream(BuildTool.values()).filter(tool -> languageConfiguration.startsWith("JAVA_USING_" + tool.name() + "_")).findFirst();
     }
 
     /**

@@ -242,6 +242,37 @@
                         <fa-icon [icon]="faCircleInfo" [fixedWidth]="true" />
                         <span jhiTranslate="artemisApp.sandbox.activateConfirmation.restore"></span>
                     </div>
+                    @if (pendingUpgradeNotes().length) {
+                        <div data-testid="sandbox-upgrade-notes">
+                            <div class="flex items-center gap-2 font-semibold">
+                                <fa-icon [icon]="faTriangleExclamation" [fixedWidth]="true" class="text-state-warning" />
+                                <span jhiTranslate="artemisApp.sandbox.upgradeConfirmation.notes"></span>
+                            </div>
+                            <ul class="mt-1 list-disc space-y-1 ps-10">
+                                @for (note of pendingUpgradeNotes(); track $index) {
+                                    <li>{{ note }}</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                </div>
+            </ng-template>
+            <tumaet-ui-confirm-dialog [key]="UPGRADE_CONFIRMATION_KEY" />
+            <ng-template #upgradeDetails>
+                <div class="flex flex-col gap-4" data-testid="sandbox-upgrade-details">
+                    @if (pendingUpgradeNotes().length) {
+                        <div data-testid="sandbox-upgrade-notes">
+                            <div class="flex items-center gap-2 font-semibold">
+                                <fa-icon [icon]="faTriangleExclamation" [fixedWidth]="true" class="text-state-warning" />
+                                <span jhiTranslate="artemisApp.sandbox.upgradeConfirmation.notes"></span>
+                            </div>
+                            <ul class="mt-1 list-disc space-y-1 ps-10">
+                                @for (note of pendingUpgradeNotes(); track $index) {
+                                    <li>{{ note }}</li>
+                                }
+                            </ul>
+                        </div>
+                    }
                 </div>
             </ng-template>
             <tumaet-ui-confirm-dialog [key]="DEACTIVATE_CONFIRMATION_KEY" />
