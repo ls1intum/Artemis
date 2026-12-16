@@ -234,8 +234,9 @@ public class SandboxConfigurationService {
      */
     public SandboxConfigurationDTO getConfiguration(Path root) {
         SandboxState state = TestRepositoryCheckout.evaluate(root);
-        return SandboxConfigurationDTO.of(state, TestRepositoryCheckout.readAresVersion(root).orElse(null),
-                versionCompatibilities(state, path -> TestRepositoryCheckout.readPolicyFile(root, path).content()));
+        String frameworkVersion = TestRepositoryCheckout.readAresVersion(root).orElse(null);
+        return SandboxConfigurationDTO.of(state, frameworkVersion, versionCompatibilities(state, path -> TestRepositoryCheckout.readPolicyFile(root, path).content()),
+                upgradeNotes(frameworkVersion));
     }
 
     /**
