@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -303,13 +304,47 @@ public final class SecurityPolicyYaml {
     /**
      * @param reader     reads a policy file with the rules of its Ares version
      * @param treeReader reads the document of a policy file with the same rules
-     * @return whether the rewritten content reads as the original policy with only the list of test classes replaced by the expected one
+     * @return whether the rewritten content reads as the original policy with only the list of test classes replaced by the expected one; false for a
+     *         document with a value that contains itself, e.g. {@code notes: &loop [*loop]}, which cannot be compared without recursing endlessly
      */
     private static boolean readsBackAs(String original, String rewritten, List<String> expectedTestClasses, Function<String, ReadPolicy> reader,
             Function<String, Optional<Object>> treeReader) {
-        Optional<Map<String, Object>> before = treeReader.apply(original).flatMap(document -> copyWithTestClasses(document, expectedTestClasses));
-        Optional<Map<String, Object>> after = treeReader.apply(rewritten).flatMap(document -> copyWithTestClasses(document, expectedTestClasses));
+        Optional<Map<String, Object>> before = treeReader.apply(original).filter(document -> !containsItself(document, new IdentityHashMap<>()))
+                .flatMap(document -> copyWithTestClasses(document, expectedTestClasses));
+        Optional<Map<String, Object>> after = treeReader.apply(rewritten).filter(document -> !containsItself(document, new IdentityHashMap<>()))
+                .flatMap(document -> copyWithTestClasses(document, expectedTestClasses));
         return before.isPresent() && before.equals(after) && reader.apply(rewritten).testClasses().filter(expectedTestClasses::equals).isPresent();
+    }
+
+    /**
+     * Whether a value of a document contains itself, which an alias inside its own anchor creates, e.g. {@code &loop [*loop]}. A value that occurs several
+     * times without containing itself, e.g. {@code [*shared, *shared]}, does not count.
+     *
+     * @param open the collections whose content is being read, by identity
+     */
+    private static boolean containsItself(@Nullable Object value, Map<Object, Boolean> open) {
+        Iterable<?> children;
+        if (value instanceof Map<?, ?> map) {
+            List<Object> entries = new ArrayList<>(map.keySet());
+            entries.addAll(map.values());
+            children = entries;
+        }
+        else if (value instanceof Iterable<?> collection) {
+            children = collection;
+        }
+        else {
+            return false;
+        }
+        if (open.put(value, Boolean.TRUE) != null) {
+            return true;
+        }
+        for (Object child : children) {
+            if (containsItself(child, open)) {
+                return true;
+            }
+        }
+        open.remove(value);
+        return false;
     }
 
     /**
