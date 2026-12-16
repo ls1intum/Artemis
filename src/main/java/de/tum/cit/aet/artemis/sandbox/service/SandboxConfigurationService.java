@@ -205,20 +205,20 @@ public class SandboxConfigurationService {
      */
     public SandboxConfigurationDTO getConfiguration(ProgrammingExercise exercise) {
         if (exercise.getProgrammingLanguage() != ProgrammingLanguage.JAVA) {
-            return SandboxConfigurationDTO.of(new SandboxState(SandboxStatus.INACTIVE, List.of(), List.of(), List.of(), List.of()), null, List.of());
+            return SandboxConfigurationDTO.of(new SandboxState(SandboxStatus.INACTIVE, List.of(), List.of(), List.of(), List.of()), null, List.of(), Map.of());
         }
         LocalVCRepositoryUri testRepositoryUri = testRepositoryUri(exercise);
         String branch = repositoryBranch(exercise);
         try (Repository repository = bareGitRepositoryService.getBareRepository(testRepositoryUri, branch, false); RevWalk revWalk = new RevWalk(repository)) {
             ObjectId head = repository.resolve(Constants.R_HEADS + branch);
             if (head == null) {
-                return SandboxConfigurationDTO.of(new SandboxState(SandboxStatus.INACTIVE, List.of(), List.of(), List.of(), List.of()), null, List.of());
+                return SandboxConfigurationDTO.of(new SandboxState(SandboxStatus.INACTIVE, List.of(), List.of(), List.of(), List.of()), null, List.of(), Map.of());
             }
             RevTree tree = revWalk.parseCommit(head).getTree();
             String frameworkVersion = TestRepositoryCommitFiles.aresVersion(repository, tree).orElse(null);
             SandboxState state = TestRepositoryCommitFiles.evaluate(repository, tree);
             UnaryOperator<@Nullable String> policyContent = path -> TestRepositoryCommitFiles.readPolicyFile(repository, tree, path).content();
-            return SandboxConfigurationDTO.of(state, frameworkVersion, versionCompatibilities(state, policyContent));
+            return SandboxConfigurationDTO.of(state, frameworkVersion, versionCompatibilities(state, policyContent), upgradeNotes(frameworkVersion));
         }
         catch (IOException e) {
             log.error("Could not read the tests repository of exercise {}", exercise.getId(), e);
@@ -266,6 +266,24 @@ public class SandboxConfigurationService {
         }
         boolean unchecked = someFileUnchecked;
         return getFrameworkVersions().selectableVersions().stream().map(version -> checkCompatibility(version, contents, unchecked)).toList();
+    }
+
+    /**
+     * What to check before the exercise moves from its pinned Ares version to each selectable version, see {@link AresCompatibilityManifest#upgradeNotes}.
+     * The notes do not depend on the policy files, so they are reported while the sandbox is inactive as well, e.g. for its activation with a newer version.
+     *
+     * @param frameworkVersion the Ares version the exercise pins now; null if it pins none
+     * @return the notes per selectable version that has any, newest version first
+     */
+    public Map<String, List<String>> upgradeNotes(@Nullable String frameworkVersion) {
+        Map<String, List<String>> notes = new LinkedHashMap<>();
+        for (String version : getFrameworkVersions().selectableVersions()) {
+            List<String> versionNotes = compatibilityManifest.upgradeNotes(frameworkVersion, version);
+            if (!versionNotes.isEmpty()) {
+                notes.put(version, versionNotes);
+            }
+        }
+        return notes;
     }
 
     /**
