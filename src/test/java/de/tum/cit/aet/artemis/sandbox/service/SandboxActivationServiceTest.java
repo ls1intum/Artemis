@@ -1165,9 +1165,10 @@ class SandboxActivationServiceTest {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         int commitsBefore = pushedCommitCount();
 
-        // Deleting the shared policy would leave the annotation of the large test pointing to the deleted file.
+        // Artemis cannot read the large test, so it does not manage the repository; deleting the shared policy would leave its annotation pointing to the
+        // deleted file.
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
-                .matches(exception -> "sandboxSourceTooLarge".equals(exception.getErrorKey()));
+                .matches(exception -> "sandboxUnsupportedRepository".equals(exception.getErrorKey()));
         assertThat(pushedCommitCount()).isEqualTo(commitsBefore);
         assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(CUSTOM_POLICY);
     }
