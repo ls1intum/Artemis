@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -86,6 +87,11 @@ public final class PolicyChangeRules {
             throw new BadRequestAlertException("A changed policy lists a test without a name.", ENTITY_NAME, "sandboxPolicyNoChange");
         }
         String path = requireValidPolicyPath(policy.document().policyPath());
+        // A file name that starts or ends with a space looks like another file in every list. A policy that already has such a name keeps it until it is
+        // renamed, so only a new or a renamed policy is refused.
+        if (!path.equals(policy.previousPolicyPath() == null ? null : requireValidPolicyPath(policy.previousPolicyPath())) && hasPaddedName(path)) {
+            throw invalidPath(path, "has a folder or file name that starts or ends with a space.");
+        }
         List<String> problems = PolicyDocuments.validate(policy.document());
         if (!problems.isEmpty()) {
             throw refused(THE_POLICY + path + " is not valid: " + String.join(" ", problems), "sandboxPolicyInvalid", Map.of("path", path, "details", String.join(" ", problems)));
@@ -106,6 +112,11 @@ public final class PolicyChangeRules {
                 .filter(validPath -> POLICY_FILE_EXTENSIONS.stream().anyMatch(validPath::endsWith))
                 .filter(validPath -> validPath.indexOf('"') < 0 && validPath.indexOf('\\') < 0 && validPath.chars().noneMatch(Character::isISOControl));
         return path.orElseThrow(() -> invalidPath(String.valueOf(policyPath), "is not valid."));
+    }
+
+    private static boolean hasPaddedName(String path) {
+        return Arrays.stream(path.split("/"))
+                .anyMatch(name -> !name.isEmpty() && (Character.isWhitespace(name.charAt(0)) || Character.isWhitespace(name.charAt(name.length() - 1))));
     }
 
     static String requireExistingPolicy(Map<String, PolicyFile> existing, String path) {

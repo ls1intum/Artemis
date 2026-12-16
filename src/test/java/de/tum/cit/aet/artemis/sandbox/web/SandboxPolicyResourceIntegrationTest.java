@@ -225,7 +225,8 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void editorsCanPreviewAChangeButNotSaveIt() throws Exception {
+    void editorsCanPreviewAndSaveAChange() throws Exception {
+        useTheClassPolicyOnly();
         SandboxPoliciesDTO policies = request.get(basePath + "/policies", HttpStatus.OK, SandboxPoliciesDTO.class);
         String headBefore = pushedHead();
 
@@ -237,8 +238,8 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
             assertThat(file.before()).isEqualTo(POLICY);
             assertThat(file.after()).contains("onThisPathAndAllPathsBelow: \"logs/\"");
         });
-        request.putWithResponseBody(basePath + "/policies", addLogsPermission(policies), SandboxPolicySaveResultDTO.class, HttpStatus.FORBIDDEN);
-        assertThat(pushedHead()).isEqualTo(headBefore);
+        SandboxPolicySaveResultDTO result = request.putWithResponseBody(basePath + "/policies", addLogsPermission(policies), SandboxPolicySaveResultDTO.class, HttpStatus.OK);
+        assertThat(pushedHead()).isNotEqualTo(headBefore).isEqualTo(result.policies().baseCommitHash());
     }
 
     @Test
