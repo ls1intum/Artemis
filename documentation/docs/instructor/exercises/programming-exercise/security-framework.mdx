@@ -390,9 +390,13 @@ policy files, so that no test is allowed what only another one needs of the acce
 policy allowed before stays with every test of it. The exception are the test cases that can
 only use the policy of their class, which are the inherited and the overloaded ones: they share one policy, and it
 allows what any of them needs. Artemis refuses an answer that names a test the repository does not have, contains a
-wildcard, allows the whole project directory or the root of the file system, or that the pinned Ares version does
-not accept. It then asks the model once more with these problems, and the suggestion fails without changing
-anything if the second answer is refused as well.
+wildcard, allows the whole project directory or the root of the file system, allows the packages of Ares itself
+(`de.tum.cit.ase.ares`) or a package that contains them, allows more than 100 threads of one class, or that the
+pinned Ares version does not accept. It then asks the model once more with these problems, and the suggestion fails
+without changing anything if the second answer is refused as well. A suggestion that allows a shell, such as `bash`
+or `cmd`, or a package of the JDK internals or of reflection, such as `sun.misc` or `java.lang.reflect`, is not
+refused, because a test may need it, but the dialog lists these accesses as warnings above the tests: check that the
+tests need them before you save.
 
 Nothing is saved by a suggestion. **Review and Save** opens the review of the
 [policy editor](#edit-the-policies-in-the-policy-editor): the changes of every file side by side, the test case
@@ -434,6 +438,8 @@ Each round then:
 It ends when the latest solution build shows no access that Ares 2 blocked, when a suggestion allows nothing that the
 policies do not allow already, or once it saved as many changes as you chose. If the solution build of the last saved
 change still has a blocked access, it checks the saved policies with one more suggestion, which it does not save.
+It also stops without saving a suggestion that carries a warning, for example because it allows a shell: the dialog
+then shows that suggestion, and you review and save it yourself if the tests need these accesses.
 It also ends if a suggestion fails, if a save is refused, if the builds of a saved change have not finished within
 30 minutes, or if the tests repository changes in a way it did not make. If the language model does not answer, for
 example because its provider limits the requests per minute, a round waits two minutes and asks again, at most three

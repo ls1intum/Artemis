@@ -196,6 +196,16 @@ describe('SandboxPolicySuggestionLoopComponent', () => {
         expect(ended).toContain('artemisApp.sandbox.suggestion.failed.INVALID_ANSWER');
     });
 
+    it('asks for a review when an application stopped at a suggestion with warnings', () => {
+        suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running({ state: 'STOPPED', step: undefined, outcome: 'REVIEW_NEEDED', rounds: [{ round: 1 }] })));
+        open();
+
+        const ended = element('sandbox-loop-ended')?.textContent;
+        expect(comp.endSeverity()).toBe('warn');
+        expect(ended).toContain(`${PREFIX}.ended.STOPPED`);
+        expect(ended).toContain(`${PREFIX}.outcome.REVIEW_NEEDED`);
+    });
+
     it('stops a running application before its next step', () => {
         suggestionApi.getPolicySuggestionLoop.mockReturnValue(of(running()));
         open();

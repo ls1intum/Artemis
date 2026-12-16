@@ -147,13 +147,13 @@ class SandboxPolicySuggestionLoopServiceTest {
         List<SandboxPolicySuggestionDTO.BuildDTO> builds = List.of(
                 new SandboxPolicySuggestionDTO.BuildDTO(PolicySuggestionBuild.TEMPLATE, true, false, BASE_COMMIT, null, 2, 2, 0, List.of()),
                 new SandboxPolicySuggestionDTO.BuildDTO(PolicySuggestionBuild.SOLUTION, true, false, BASE_COMMIT, null, 2, blockedInSolution, blockedInSolution, List.of()));
-        return new SandboxPolicySuggestionDTO(state, ZonedDateTime.now(clock), BASE_COMMIT, false, builds, false, List.of(), List.of(), change, List.of(), null, List.of(), List.of());
+        return new SandboxPolicySuggestionDTO(state, ZonedDateTime.now(clock), BASE_COMMIT, false, builds, false, List.of(), List.of(), change, List.of(), null, List.of(),
+                List.of());
     }
 
     private static SandboxPolicySuggestionDTO startedAt(SandboxPolicySuggestionDTO suggestion, ZonedDateTime startedAt, String baseCommitHash) {
         return new SandboxPolicySuggestionDTO(suggestion.state(), startedAt, baseCommitHash, suggestion.outdated(), suggestion.builds(), suggestion.inputTruncated(),
-                suggestion.tests(), suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems(),
-                suggestion.warnings());
+                suggestion.tests(), suggestion.findings(), suggestion.change(), suggestion.assignmentChanges(), suggestion.failure(), suggestion.problems(), suggestion.warnings());
     }
 
     /** Whether the application saved a change, which every test lets create the commit {@link #SAVED}. */
@@ -194,9 +194,8 @@ class SandboxPolicySuggestionLoopServiceTest {
         SandboxPolicySuggestionDTO clean = suggestion(PolicySuggestionState.SUCCEEDED, 0, null);
         List<SandboxPolicySuggestionDTO.BuildDTO> olderBuilds = clean.builds().stream().map(build -> new SandboxPolicySuggestionDTO.BuildDTO(build.build(), build.available(),
                 build.buildFailed(), "a".repeat(40), build.completedAt(), build.testCases(), build.failedTestCases(), build.blockedAccesses(), build.violations())).toList();
-        theSuggestionsAre(
-                new SandboxPolicySuggestionDTO(clean.state(), clean.startedAt(), BASE_COMMIT, false, olderBuilds, false, List.of(), List.of(), null, List.of(), null, List.of(),
-                        List.of()));
+        theSuggestionsAre(new SandboxPolicySuggestionDTO(clean.state(), clean.startedAt(), BASE_COMMIT, false, olderBuilds, false, List.of(), List.of(), null, List.of(), null,
+                List.of(), List.of()));
 
         SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
 
@@ -325,6 +324,20 @@ class SandboxPolicySuggestionLoopServiceTest {
         verify(policyService, times(2)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
         assertThat(loop.rounds()).hasSize(3);
         assertThat(loop.rounds().getLast().savedCommitHash()).isNull();
+    }
+
+    @Test
+    void leavesASuggestionWithWarningsToTheReviewOfTheInstructorInsteadOfSavingIt() {
+        SandboxPolicySuggestionDTO plain = suggestion(PolicySuggestionState.SUCCEEDED, 3, change());
+        theSuggestionsAre(new SandboxPolicySuggestionDTO(plain.state(), plain.startedAt(), plain.baseCommitHash(), false, plain.builds(), false, List.of(), List.of(),
+                plain.change(), List.of(), null, List.of(), List.of("de.example.SortingTest: The command \"bash\" starts a shell.")));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.state()).isEqualTo(PolicySuggestionLoopState.STOPPED);
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REVIEW_NEEDED);
+        assertThat(saved()).isFalse();
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isNull());
     }
 
     @Test
