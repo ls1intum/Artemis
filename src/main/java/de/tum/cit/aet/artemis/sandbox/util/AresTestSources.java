@@ -1,16 +1,10 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -86,28 +80,8 @@ final class AresTestSources {
 
     private static final List<String> ARES_METHOD_MARKERS = List.of("PublicTest", "HiddenTest");
 
-    /**
-     * A Unicode escape: a backslash that an even number of backslashes precedes, one or more u and four hexadecimal digits (JLS 3.3); group 1 is its backslash,
-     * group 2 its digits.
-     */
-    private static final Pattern UNICODE_ESCAPE = Pattern.compile("(?<!\\\\)(?:\\\\\\\\)*+(\\\\)u++([0-9A-Fa-f]{4})");
-
-    /** The digits of the escapes of a quote, a backslash or a line break, which change where a literal ends. */
-    private static final Set<String> LITERAL_ENDING_ESCAPES = Set.of("0022", "0027", "005c", "000a", "000d");
-
-    /** An annotation, with the qualifier of its name, if any, and its simple name. */
-    private static final Pattern ANNOTATION_USE = Pattern.compile(AresPolicyAnnotations.ANNOTATION_START
-            + "((?:\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+\\s*+\\.\\s*+)*+)(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)");
-
-    /** The declaration of an annotation type, with its simple name. */
-    private static final Pattern ANNOTATION_TYPE_DECLARATION = Pattern
-            .compile(AresPolicyAnnotations.ANNOTATION_START + "interface" + END_OF_IDENTIFIER + "\\s*+(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)");
-
-    /** The modifiers that may stand between the annotations of an annotation type and its declaration. */
-    private static final Set<String> ANNOTATION_TYPE_MODIFIERS = Set.of("public", "protected", "private", "abstract", "static", "strictfp");
-
     /** The simple names of the JUnit and Ares annotations that make a method a test; an annotation type that carries one makes a method a test, too. */
-    private static final Set<String> TEST_MARKER_NAMES = Stream.concat(JUNIT_TEST_MARKERS.keySet().stream(), ARES_METHOD_MARKERS.stream()).collect(Collectors.toUnmodifiableSet());
+    static final Set<String> TEST_MARKER_NAMES = Stream.concat(JUNIT_TEST_MARKERS.keySet().stream(), ARES_METHOD_MARKERS.stream()).collect(Collectors.toUnmodifiableSet());
 
     /** An Ares annotation that registers the sandbox, but that the Security Framework does not manage. */
     private static final String UNSUPPORTED_ARES_MARKER = "JupiterAresTest";
@@ -237,7 +211,7 @@ final class AresTestSources {
      *
      * @param shadowing     the qualified names of the top-level types that are named like an Ares or JUnit annotation, see {@link #shadowingTopLevelTypes(String)}
      * @param composedTests the simple names of the annotation types that make a method a test, because they carry a JUnit or Ares test annotation, directly or
-     *                          through another such type, e.g. {@code SortingCase} for {@code @Test @interface SortingCase}, see {@link #composedTestAnnotations}
+     *                          through another such type, e.g. {@code SortingCase} for {@code @Test @interface SortingCase}, see {@link ComposedTestAnnotations#find}
      */
     record RepositoryTypes(Set<String> shadowing, Set<String> composedTests) {
 
@@ -250,7 +224,7 @@ final class AresTestSources {
          */
         static RepositoryTypes of(Collection<String> sources) {
             Set<String> shadowing = sources.stream().flatMap(source -> shadowingTopLevelTypes(source).stream()).collect(Collectors.toUnmodifiableSet());
-            return new RepositoryTypes(shadowing, composedTestAnnotations(sources));
+            return new RepositoryTypes(shadowing, ComposedTestAnnotations.find(sources));
         }
     }
 
@@ -282,7 +256,7 @@ final class AresTestSources {
         Set<String> packageTypes = SHADOWABLE_SIMPLE_NAMES.stream().filter(name -> repositoryTypes.shadowing().contains(qualify(packageName, name))).collect(Collectors.toSet());
         List<Declaration> declarations = topLevelDeclarations(masked, index, depth);
         List<UnsupportedReasonType> problems = new ArrayList<>();
-        if (hasUnreadableUnicodeEscape(source, masked)) {
+        if (ComposedTestAnnotations.hasUnreadableUnicodeEscape(source, masked)) {
             problems.add(UnsupportedReasonType.UNICODE_ESCAPE);
         }
         List<AresPolicyAnnotations.Annotation> annotations = AresPolicyAnnotations.find(source, packageTypes.contains(POLICY));
@@ -433,7 +407,7 @@ final class AresTestSources {
         if (composedTests.isEmpty()) {
             return;
         }
-        Matcher annotation = ANNOTATION_USE.matcher(file.masked());
+        Matcher annotation = ComposedTestAnnotations.ANNOTATION_USE.matcher(file.masked());
         while (annotation.find()) {
             if (!composedTests.contains(annotation.group(2))) {
                 continue;
@@ -446,143 +420,6 @@ final class AresTestSources {
                 addOnce(problems, UnsupportedReasonType.TESTS_IN_NESTED_TYPE);
             }
         }
-    }
-
-    /**
-     * Finds the annotation types of a repository that make a method a test: those that carry a JUnit or Ares test annotation, e.g. {@code SortingCase} in
-     * {@code @Test @interface SortingCase}, and those that carry such an annotation type in turn, in any file. The annotations are read by their simple name,
-     * see {@link #markComposedTests}.
-     *
-     * @param sources the contents of all Java files of the repository
-     * @return the simple names of the annotation types
-     */
-    static Set<String> composedTestAnnotations(Collection<String> sources) {
-        List<String> declaringAnnotationTypes = sources.stream().filter(source -> source.contains("interface")).map(AresPolicyAnnotations::mask)
-                .filter(masked -> ANNOTATION_TYPE_DECLARATION.matcher(masked).find()).toList();
-        // The annotation types each annotation annotates, by its simple name, read in one pass over each file; the test annotations are then followed
-        // through them once, so a long chain of annotation types is not read again for each of its links.
-        Map<String, Set<String>> annotatedBy = new HashMap<>();
-        for (String masked : declaringAnnotationTypes) {
-            Matcher annotation = ANNOTATION_USE.matcher(masked);
-            AnnotatedType run = new AnnotatedType(Optional.empty(), -1);
-            while (annotation.find()) {
-                // The annotations before one declaration annotate the same type, so the declaration is looked for once for all of them.
-                if (annotation.start() >= run.end()) {
-                    run = annotatedAnnotationType(masked, annotation.end());
-                }
-                String name = annotation.group(2);
-                run.type().ifPresent(type -> annotatedBy.computeIfAbsent(name, _ -> new HashSet<>()).add(type));
-            }
-        }
-        Set<String> composedTests = new HashSet<>();
-        Deque<String> markers = new ArrayDeque<>(TEST_MARKER_NAMES);
-        while (!markers.isEmpty()) {
-            for (String type : annotatedBy.getOrDefault(markers.poll(), Set.of())) {
-                if (composedTests.add(type)) {
-                    markers.add(type);
-                }
-            }
-        }
-        return Set.copyOf(composedTests);
-    }
-
-    /**
-     * Java translates every Unicode escape before it reads the code (JLS 3.3), but this class reads the source as written, so an escape in the code or in a
-     * comment, e.g. in the name of a test annotation or as a line break that ends a line comment, may hide what Java reads. In a literal an escape is only
-     * text, unless it writes a character that ends the literal or an escape sequence: a quote, a backslash or a line break.
-     *
-     * @param masked the source masked by {@link AresPolicyAnnotations#mask(String)}
-     */
-    private static boolean hasUnreadableUnicodeEscape(String source, String masked) {
-        if (!source.contains("\\u")) {
-            return false;
-        }
-        String commentsMasked = AresPolicyAnnotations.maskComments(source);
-        Matcher escape = UNICODE_ESCAPE.matcher(source);
-        while (escape.find()) {
-            int backslash = escape.start(1);
-            boolean inCode = masked.charAt(backslash) == '\\';
-            boolean inComment = commentsMasked.charAt(backslash) != '\\';
-            if (inCode || inComment || LITERAL_ENDING_ESCAPES.contains(escape.group(2).toLowerCase(Locale.ROOT))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * The annotation type that a run of annotations annotates.
-     *
-     * @param type the simple name of the annotation type; empty if the annotations annotate no annotation type
-     * @param end  the offset where the run ends: after the name of the type, or where something else than an annotation or a modifier follows
-     */
-    private record AnnotatedType(Optional<String> type, int end) {
-    }
-
-    /**
-     * @param from the offset after the name of an annotation
-     * @return the annotation type the annotation annotates, if it annotates one, and where the annotations before it end; other annotations and modifiers may
-     *         come in between
-     */
-    private static AnnotatedType annotatedAnnotationType(String masked, int from) {
-        int index = from;
-        while (true) {
-            while (index < masked.length() && Character.isWhitespace(masked.charAt(index))) {
-                index++;
-            }
-            if (index >= masked.length()) {
-                return new AnnotatedType(Optional.empty(), masked.length());
-            }
-            char next = masked.charAt(index);
-            if (next == '(') {
-                int end = endOfParentheses(masked, index);
-                if (end < 0) {
-                    return new AnnotatedType(Optional.empty(), masked.length());
-                }
-                index = end;
-            }
-            else if (next == '@') {
-                Matcher declaration = ANNOTATION_TYPE_DECLARATION.matcher(masked).region(index, masked.length());
-                if (declaration.lookingAt()) {
-                    return new AnnotatedType(Optional.of(declaration.group(1)), declaration.end());
-                }
-                Matcher annotation = ANNOTATION_USE.matcher(masked).region(index, masked.length());
-                if (!annotation.lookingAt()) {
-                    return new AnnotatedType(Optional.empty(), index);
-                }
-                index = annotation.end();
-            }
-            else if (Character.isJavaIdentifierStart(next)) {
-                int end = index + 1;
-                while (end < masked.length() && Character.isJavaIdentifierPart(masked.charAt(end))) {
-                    end++;
-                }
-                if (!ANNOTATION_TYPE_MODIFIERS.contains(masked.substring(index, end))) {
-                    return new AnnotatedType(Optional.empty(), index);
-                }
-                index = end;
-            }
-            else {
-                return new AnnotatedType(Optional.empty(), index);
-            }
-        }
-    }
-
-    /**
-     * @return the offset after the parenthesis that closes the one at {@code open}, or -1 if none does
-     */
-    private static int endOfParentheses(String masked, int open) {
-        int depth = 0;
-        for (int index = open; index < masked.length(); index++) {
-            char character = masked.charAt(index);
-            if (character == '(') {
-                depth++;
-            }
-            else if (character == ')' && --depth == 0) {
-                return index + 1;
-            }
-        }
-        return -1;
     }
 
     /**
