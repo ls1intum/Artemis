@@ -402,6 +402,9 @@ class AresAgentDetectionTest {
         // A literal entity in CDATA is text as well.
         String cdata = "<![CDATA[-Dexample=x&#32;-javaagent:]]>${project.build.directory}/ares/ares-agent.jar";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, cdata)))).isFalse();
+        // Surefire splits at spaces only: another space character, e.g. U+2003, stays inside the system property.
+        String emSpace = "-Dexample=x&#x2003;-javaagent:${project.build.directory}/ares/ares-agent.jar";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, emSpace)))).isFalse();
         // A space written as a reference separates the arguments.
         String spaced = "-Dexample=x&#32;-javaagent:${project.build.directory}/ares/ares-agent.jar";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, spaced)))).isTrue();
@@ -416,6 +419,11 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(skipped))).isFalse();
         String execution = "<executions><execution><id>default-test</id><configuration>%s</configuration></execution></executions>";
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(skipped, execution.formatted("<skipTests>false</skipTests>"))))).isTrue();
+        // An execution that overrides the configuration inherits no skip setting, but no argLine of the plugin either, so its tests run without the agent.
+        String overriding = "<executions><execution><id>default-test</id><configuration><skipTests>false</skipTests></configuration></execution>"
+                + "<execution><id>policy-tests</id><phase>test</phase><goals><goal>test</goal></goals><configuration combine.self=\"override\"><includes/></configuration>"
+                + "</execution></executions>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(skipped, overriding)))).isFalse();
         // A default execution bound after test does not run in mvn clean test, so only the execution bound to test counts.
         String laterDefault = "<executions><execution><id>default-test</id><phase>integration-test</phase><configuration><argLine/></configuration></execution>"
                 + "<execution><id>instrumented</id><phase>test</phase><goals><goal>test</goal></goals></execution></executions>";
@@ -557,6 +565,8 @@ class AresAgentDetectionTest {
         // A list in a list or next to other arguments passes its text, and a list right after the name reads an element of the arguments.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs([['-javaagent:ares-agent.jar']])\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(['-javaagent:ares-agent.jar'], '-Xmx1g')\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs((['-javaagent:ares-agent.jar']), '-Xmx1g')\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(((['-javaagent:ares-agent.jar'])))\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs ['-javaagent:ares-agent.jar']\n}\n"))).isFalse();
         String maven = mavenTemplate();
         String inValue = maven.replace("\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"",

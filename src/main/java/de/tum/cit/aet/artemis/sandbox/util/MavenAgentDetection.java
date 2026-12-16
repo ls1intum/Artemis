@@ -226,8 +226,9 @@ final class MavenAgentDetection {
         boolean declaresDefaultExecution = false;
         for (List<Element> parts : executions(plugins.stream().map(Declaration::text).toList())) {
             declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(id.content().strip()));
-            if (runsTestGoal(parts) && !skipsTests(parts, pluginSkips)) {
-                boolean overrides = named(parts, CONFIGURATION).anyMatch(configuration -> MAVEN_OVERRIDING_CONFIGURATION.matcher(configuration.startTag()).find());
+            // An execution that overrides the configuration, e.g. with combine.self="override", inherits none of the plugin, its skip settings included.
+            boolean overrides = named(parts, CONFIGURATION).anyMatch(configuration -> MAVEN_OVERRIDING_CONFIGURATION.matcher(configuration.startTag()).find());
+            if (runsTestGoal(parts) && !skipsTests(parts, overrides ? Set.of() : pluginSkips)) {
                 runs.add((overrides ? property : plugin).under(configuredSettings(parts)));
             }
         }

@@ -626,6 +626,7 @@ export class SandboxPolicyEditorComponent {
     }
 
     private apply(loaded: LoadedPolicies): void {
+        this.closeStaleReview();
         this.setLoaded(loaded);
         this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
         this.deletedPolicies.set([]);
@@ -732,8 +733,21 @@ export class SandboxPolicyEditorComponent {
         }
     }
 
+    /**
+     * Closes a review whose diff no longer shows what Save would send, because newer policies replaced or rebased the draft; a preview of the older draft
+     * that answers late is ignored. The instructor opens the review again to see the change as it is now.
+     */
+    private closeStaleReview(): void {
+        if (this.reviewOpen()) {
+            this.reviewRequests++;
+            this.reviewOpen.set(false);
+            this.reviewPreview.set(undefined);
+        }
+    }
+
     /** Shows the loaded policies and rebases the unsaved changes made until now onto them, including those made while they were loading. */
     private rebaseOnto(loaded: LoadedPolicies, announce: boolean, followScanning = false): void {
+        this.closeStaleReview();
         const previous = this.policies();
         const deleted = this.deletedPolicies();
         const changed = (policy: EditorPolicy) => !!policy.working && (this.summaries().get(policy.id)?.total ?? 0) > 0;
@@ -751,7 +765,9 @@ export class SandboxPolicyEditorComponent {
                 return old && changed(old) ? rebasePolicy(old, file) : editorPolicyOf(file);
             });
         // After library scanning was switched, a new policy follows the language configuration of the committed policies; an ordinary reload keeps its own.
-        const languageConfiguration = followScanning ? files.find((file) => file.document)?.document?.languageConfiguration : undefined;
+        // Without the agent a new policy cannot start scanning, so it follows them only without scanning, like a policy added then.
+        const committed = followScanning ? files.find((file) => file.document)?.document?.languageConfiguration : undefined;
+        const languageConfiguration = committed && !loaded.scanAvailable && committed.endsWith(INSTRUMENTATION) ? committed.replace(ANALYSIS_AND_WEAVING, NOT_SCANNING) : committed;
         const added = previous
             .filter((policy) => isNewPolicy(policy))
             .map((policy) => (policy.working && languageConfiguration ? cloneWith(policy, { working: cloneWith(policy.working, { languageConfiguration }) }) : policy));
@@ -1119,6 +1135,8 @@ export class SandboxPolicyEditorComponent {
     private readPushed(request: SaveRequest): void {
         this.scanRecoveryPending = request.scan !== undefined;
         if (request.scan !== undefined) {
+            // Until the switched policies are read, the editor shows the state from before the switch, so editing waits like for any recovery read.
+            this.recovering.set(true);
             this.reload(false, true);
         } else {
             this.retryLoad();
