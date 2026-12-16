@@ -633,7 +633,7 @@ export class SandboxConfigurationCardComponent {
         }
         const exerciseId = this.loadedExerciseId;
         if (this.failedAfterCommit && exerciseId !== undefined) {
-            this.runOperation(pending.transientPatch, () => this.sandboxApi.resumeProcessing(exerciseId), pending.activation);
+            this.runOperation(pending.transientPatch, () => this.sandboxApi.resumeProcessing(exerciseId), pending.activation, true);
             return;
         }
         this.runOperation(pending.transientPatch, pending.run, pending.activation);
@@ -734,7 +734,7 @@ export class SandboxConfigurationCardComponent {
      * restored version, would change again. On failure, the card shows the version pinned before the change and then the version the repository pins,
      * because a change can fail after its commit, e.g. when the builds cannot start.
      */
-    private runOperation(transientPatch: Partial<SandboxCardState>, run: () => Observable<SandboxConfiguration>, activation = false): void {
+    private runOperation(transientPatch: Partial<SandboxCardState>, run: () => Observable<SandboxConfiguration>, activation = false, resume = false): void {
         const visit = this.visit;
         const exerciseId = this.loadedExerciseId;
         this.operationCount++;
@@ -743,7 +743,8 @@ export class SandboxConfigurationCardComponent {
         this.pendingOperation = { visit, transientPatch, run, activation };
         this.hasFailedOperation.set(false);
         this.failedActivation.set(false);
-        this.failedAfterCommit = false;
+        // A resume of the builds of a committed change stays a resume until it succeeds: the change is in the repository, whatever stopped the resume.
+        this.failedAfterCommit = resume;
         this.patchState(cloneWith(transientPatch, { errorDetail: undefined }));
         run().subscribe({
             next: (configuration) => {
@@ -767,7 +768,7 @@ export class SandboxConfigurationCardComponent {
                 const errorDetail = this.errorDetailOf(error);
                 this.hasFailedOperation.set(true);
                 this.failedActivation.set(activation);
-                this.failedAfterCommit = this.isProcessingFailure(error);
+                this.failedAfterCommit = resume || this.isProcessingFailure(error);
                 this.patchState({ status: statusOnFailure, errorDetail, frameworkVersion: versionBefore });
                 if (exerciseId !== undefined) {
                     this.showRepositoryAfterFailure(exerciseId, operation);

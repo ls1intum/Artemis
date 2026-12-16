@@ -53,7 +53,7 @@
                 "INHERITED_METHOD_POLICY": "{{ location }}: The test class inherits a test method with its own @Policy annotation from another test class, so that test keeps that policy whatever the class is assigned to.",
                 "TEST_CLASS_HIERARCHY_TOO_DEEP": "{{ location }}: The test class extends more than 32 test classes in a row, so Artemis cannot tell which inherited tests it runs.",
                 "SOURCE_TOO_LARGE": "{{ location }}: The Java file is larger than 1 MiB, so Artemis cannot read which tests and policies it holds.",
-                "UNICODE_ESCAPE": "{{ location }}: The Java file writes code or a comment with a Unicode escape such as \\u0054, which Java reads differently than it is written. Write the characters themselves."
+                "UNICODE_ESCAPE": "{{ location }}: The Java file writes code or a comment with a Unicode escape such as \\u0054 or with an invisible character that Java ignores in names, so Java reads it differently than it is written. Write the characters themselves and remove invisible ones."
             },
             "sync": {
                 "loading": "Loading the state of the tests repository…",
