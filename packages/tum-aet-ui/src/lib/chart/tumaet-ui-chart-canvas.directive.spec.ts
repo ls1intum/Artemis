@@ -27,4 +27,17 @@ describe('TumAetUiChartCanvasDirective', () => {
         fixture.detectChanges();
         expect(canvas.getAttribute('aria-hidden')).toBe('true');
     });
+
+    it('is a group while its data points are buttons, since the children of an image are presentational', () => {
+        const interactive = signal(true);
+        const fixture = TestBed.createDirective(TumAetUiChartCanvasDirective, {
+            bindings: [inputBinding('ariaLabel', () => 'Submissions'), inputBinding('interactive', interactive)],
+        });
+        fixture.detectChanges();
+        const canvas = fixture.nativeElement;
+        expect(canvas.getAttribute('role')).toBe('group');
+        interactive.set(false);
+        fixture.detectChanges();
+        expect(canvas.getAttribute('role')).toBe('img');
+    });
 });

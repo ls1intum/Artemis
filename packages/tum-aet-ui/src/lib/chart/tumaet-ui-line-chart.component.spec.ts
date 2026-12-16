@@ -63,6 +63,21 @@ describe('TumAetUiLineChartComponent', () => {
         expect(names).toContain('Average, Week 1: 40');
     });
 
+    it('should stay an image when an interactive chart draws no point buttons', async () => {
+        fixture.componentRef.setInput('ariaLabel', 'Scores');
+        fixture.componentRef.setInput('interactive', true);
+        const canvas = (): SVGSVGElement => fixture.debugElement.query(By.css('svg.tumaet-ui-chart-canvas')).nativeElement;
+
+        await render([{ label: 'Your score', data: [40, 55, 60, 72] }]);
+        expect(canvas().getAttribute('role')).toBe('group');
+
+        await render([{ label: 'Your score', data: [40, 55, 60, 72] }], { points: false });
+        expect(canvas().getAttribute('role')).toBe('img');
+
+        await render([{ label: 'Average', data: [50, 50, 50, 50], referenceLine: true }]);
+        expect(canvas().getAttribute('role')).toBe('img');
+    });
+
     it('should name an interactive point by category alone when there is only one series', async () => {
         fixture.componentRef.setInput('interactive', true);
         await render([{ label: 'Your score', data: [40, 55, 60, 72] }]);

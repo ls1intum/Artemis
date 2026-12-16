@@ -13,6 +13,9 @@ const meta = {
         removable: false,
         removeAriaLabel: 'Remove Machine Learning',
     },
+    argTypes: {
+        removed: { control: false },
+    },
 } satisfies Meta<TumAetUiChipComponent>;
 
 export default meta;
