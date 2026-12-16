@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
@@ -65,7 +67,17 @@ public final class TestRepositoryCommitFiles {
      */
     public static SandboxState evaluate(Repository repository, RevTree tree) throws IOException {
         BuildFiles buildFiles = new BuildFiles(readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null), readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null));
-        return TestRepositoryFiles.evaluate(javaSources(repository, tree), path -> readPolicyFile(repository, tree, path), buildFiles);
+        JavaSources sources = readJavaSources(repository, tree);
+        return TestRepositoryFiles.evaluate(sources.read(), sources.oversized(), path -> readPolicyFile(repository, tree, path), buildFiles);
+    }
+
+    /**
+     * The Java sources of a commit.
+     *
+     * @param read      the content of each source within {@link TestRepositoryFiles#MAX_SOURCE_SIZE}, by its path in the repository
+     * @param oversized the paths of the sources above it, which were not loaded
+     */
+    private record JavaSources(Map<String, String> read, Set<String> oversized) {
     }
 
     /**
@@ -78,6 +90,10 @@ public final class TestRepositoryCommitFiles {
      * @throws IOException if a file of the commit cannot be read
      */
     public static Map<String, String> javaSources(Repository repository, RevTree tree) throws IOException {
+        return readJavaSources(repository, tree).read();
+    }
+
+    private static JavaSources readJavaSources(Repository repository, RevTree tree) throws IOException {
         Map<String, ObjectId> files = new TreeMap<>();
         try (TreeWalk treeWalk = new TreeWalk(repository)) {
             treeWalk.addTree(tree);
@@ -90,12 +106,19 @@ public final class TestRepositoryCommitFiles {
             }
         }
         Map<String, String> javaSources = new TreeMap<>();
+        Set<String> oversized = new TreeSet<>();
         for (Map.Entry<String, ObjectId> file : files.entrySet()) {
             if (TestRepositoryFiles.isJavaSourcePath(file.getKey(), files::containsKey)) {
-                readWithinLimit(repository, file.getValue()).ifPresent(content -> javaSources.put(file.getKey(), content));
+                Optional<String> content = readWithinLimit(repository, file.getValue());
+                if (content.isPresent()) {
+                    javaSources.put(file.getKey(), content.get());
+                }
+                else {
+                    oversized.add(file.getKey());
+                }
             }
         }
-        return javaSources;
+        return new JavaSources(javaSources, oversized);
     }
 
     /**

@@ -28,5 +28,7 @@ public enum UnsupportedReasonType {
     /** The build file does not pin an Ares version through {@code aresVersion} or {@code ares.version}. */
     NO_ARES_VERSION_PINNED,
     /** A Maven profile pins the Ares version, so the version the build uses depends on which profiles are active. */
-    ARES_VERSION_IN_MAVEN_PROFILE
+    ARES_VERSION_IN_MAVEN_PROFILE,
+    /** A Java source is larger than Artemis reads, so it cannot tell which tests and policies the source holds. */
+    SOURCE_TOO_LARGE
 }

@@ -836,7 +836,12 @@ class TestRepositoryFilesTest {
                     + "\\ndependencies { testImplementation d }\\n||true",
             "|<project><!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties></project>|false",
             "|<project><properties><ares.version>2.2.1</ares.version></properties><dependencies><dependency><artifactId> artemis-java-test-sandbox </artifactId>"
-                    + "</dependency></dependencies></project>|true" })
+                    + "</dependency></dependencies></project>|true",
+            "|<project><properties><ares.version>2.2.1</ares.version></properties><dependencies><dependency>"
+                    + "<artifactId><![CDATA[artemis-java-test-sandbox]]></artifactId></dependency></dependencies></project>|true",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = (/* note */ 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\ndependencies { testImplementation legacy }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef deps = [current: 'prefix']\\ndef legacy = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'"
+                    + "\\ndependencies { testImplementation(\"$deps.current['$legacy']\".split(\"'\")[1]) }\\n||true" })
     void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
         Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
         String gradle = gradleBuild == null ? null : gradleBuild.replace("\\n", "\n").replace("\\r", "\r");
@@ -998,6 +1003,9 @@ class TestRepositoryFilesTest {
         // A reference to another property replaces the version of the POM as well, e.g. with next.ares.version = 2.3.0.
         String referencingProfile = profile.replace("<ares.version>2.3.0</ares.version>", "<ares.version>${next.ares.version}</ares.version>");
         assertThat(evaluate(sources, new BuildFiles(null, rootPin + referencingProfile)).unsupportedReasons()).containsExactly(reason);
+        // Maven reads a CDATA section as the text of the element.
+        String cdataProfile = profile.replace("<ares.version>2.3.0</ares.version>", "<ares.version><![CDATA[2.3.0]]></ares.version>");
+        assertThat(evaluate(sources, new BuildFiles(null, rootPin + cdataProfile)).unsupportedReasons()).containsExactly(reason);
         String spacedProperty = profile.replace("<ares.version>2.3.0</ares.version>", "<ares.version >2.3.0</ares.version\n>");
         assertThat(evaluate(sources, new BuildFiles(null, rootPin + spacedProperty)).unsupportedReasons()).containsExactly(reason);
         // A Gradle build that pins the version is the one the exercise uses, and a profile in a comment pins nothing.
@@ -1115,6 +1123,31 @@ class TestRepositoryFilesTest {
     @ValueSource(strings = { "def example = /aresVersion = '2.3.0'/\n", "def example = $/aresVersion = '2.3.0'/$\n", "def example() {\n    return /aresVersion = '2.3.0'/\n}\n" })
     void ignoresAresVersionsInGradleSlashyStrings(String example) {
         assertThat(TestRepositoryFiles.parseAresVersion(example + "ext { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+    }
+
+    @Test
+    void readsTheMavenPinAfterAPluginWithAGreaterThanSignInAnAttribute() {
+        // The > in the quoted value does not end the tag, so the properties after the build section are still those of the project.
+        String pom = "<project><build><plugins><plugin><configuration><target><echo message=\">\"/></target></configuration></plugin></plugins></build>"
+                + "<properties><ares.version>2.2.1</ares.version></properties></project>";
+        assertThat(TestRepositoryFiles.parseAresVersion(null, pom)).contains("2.2.1");
+    }
+
+    @Test
+    void aSlashyStringMayStartAfterALineBreakThatEndsAStatement() {
+        // The line break ends the statement, so the / opens a slashy string whose text is no pin.
+        assertThat(TestRepositoryFiles.parseAresVersion("def n = 1\n/aresVersion = '9.9.9';/\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+        // Within parentheses the expression goes on, so the / divides.
+        assertThat(TestRepositoryFiles.parseAresVersion("def n = (1\n/ 2)\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "'", "\"" })
+    void aLineContinuationWithACarriageReturnStaysInItsString(String quote) {
+        // In a file with CRLF line breaks, the backslash continues the string over the whole line break.
+        String other = "'".equals(quote) ? "\"" : "'";
+        String gradle = "def note = " + quote + "a\\\r\naresVersion = " + other + "9.9.9" + other + quote + "\r\next { aresVersion = '2.2.1' }\r\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(gradle, null)).contains("2.2.1");
     }
 
     @ParameterizedTest
