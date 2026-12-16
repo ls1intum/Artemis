@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -92,6 +94,9 @@ final class MavenAgentDetection {
 
     /** The execution that Maven binds Surefire to by default; a POM that declares it changes its configuration instead of adding another one. */
     private static final String DEFAULT_TEST_EXECUTION = "default-test";
+
+    /** The id Maven gives an execution that declares none. */
+    private static final String DEFAULT_EXECUTION_ID = "default";
 
     /** The goal of Surefire that runs the tests. */
     private static final String SUREFIRE_TEST_GOAL = "test";
@@ -228,7 +233,7 @@ final class MavenAgentDetection {
         });
         List<SurefireSettings> runs = new ArrayList<>();
         boolean declaresDefaultExecution = false;
-        for (List<Element> parts : executions(plugins.stream().map(Declaration::text).toList())) {
+        for (List<Element> parts : mergedExecutions(plugins)) {
             declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(decodeXml(id.content()).strip()));
             // An execution that overrides the configuration, e.g. with combine.self="override", inherits none of the plugin, its skip settings included.
             boolean overrides = named(parts, CONFIGURATION).anyMatch(configuration -> MAVEN_OVERRIDING_CONFIGURATION.matcher(configuration.startTag()).find());
@@ -256,6 +261,61 @@ final class MavenAgentDetection {
         boolean testGoal = named(execution, "goals").flatMap(goals -> named(children(goals.text()), "goal")).map(goal -> decodeXml(goal.content()).strip())
                 .anyMatch(goal -> SUREFIRE_TEST_GOAL.equals(goal) || goal.contains("${"));
         return testGoal && upToTest;
+    }
+
+    /**
+     * The executions of the Surefire declarations as Maven runs them: executions with the same id, e.g. a managed {@code default-test} and one the build
+     * declares, are one execution. Its own settings take the place of the managed ones, e.g. a {@code skipTests} false of the managed {@code skipTests} true,
+     * while a setting that only the managed execution has, e.g. a {@code forkCount} of 0, stays. A configuration that overrides, e.g. with
+     * {@code combine.self="override"}, keeps none of the managed one. Goals of both run.
+     *
+     * @param plugins the declarations of Surefire outside profiles
+     */
+    private static List<List<Element>> mergedExecutions(List<Declaration> plugins) {
+        Map<String, List<Element>> managed = new LinkedHashMap<>();
+        Map<String, List<Element>> applied = new LinkedHashMap<>();
+        for (Declaration declaration : plugins) {
+            for (List<Element> execution : executions(List.of(declaration.text()))) {
+                String id = named(execution, "id").map(element -> decodeXml(element.content()).strip()).findFirst().orElse(DEFAULT_EXECUTION_ID);
+                // Two declarations of one execution in the same section are merged like a managed and an applied one, the later one taking precedence.
+                (declaration.managed() ? managed : applied).merge(id, execution, MavenAgentDetection::mergeExecution);
+            }
+        }
+        List<List<Element>> merged = new ArrayList<>();
+        managed.forEach((id, execution) -> merged.add(applied.containsKey(id) ? mergeExecution(execution, applied.get(id)) : execution));
+        applied.forEach((id, execution) -> {
+            if (!managed.containsKey(id)) {
+                merged.add(execution);
+            }
+        });
+        return merged;
+    }
+
+    /** @return the execution that the inherited one and the own one make up, see {@link #mergedExecutions} */
+    private static List<Element> mergeExecution(List<Element> inherited, List<Element> own) {
+        List<Element> merged = new ArrayList<>(own.stream().filter(element -> !CONFIGURATION.equals(element.name())).toList());
+        // A phase or id of the own execution replaces the inherited one; goals of both run.
+        inherited.stream().filter(element -> "goals".equals(element.name()) || named(own, element.name()).findAny().isEmpty())
+                .filter(element -> !CONFIGURATION.equals(element.name())).forEach(merged::add);
+        Optional<Element> ownConfiguration = named(own, CONFIGURATION).findFirst();
+        Optional<Element> inheritedConfiguration = named(inherited, CONFIGURATION).findFirst();
+        if (ownConfiguration.isPresent() && (inheritedConfiguration.isEmpty() || MAVEN_OVERRIDING_CONFIGURATION.matcher(ownConfiguration.get().startTag()).find())) {
+            merged.add(ownConfiguration.get());
+        }
+        else if (ownConfiguration.isEmpty()) {
+            inheritedConfiguration.ifPresent(merged::add);
+        }
+        else {
+            // Each setting of the own configuration replaces the inherited one of the same name; an empty skip setting, e.g. <skipTests/>, sets nothing.
+            Map<String, Element> settings = new LinkedHashMap<>();
+            children(inheritedConfiguration.get().text()).forEach(setting -> settings.put(setting.name(), setting));
+            children(ownConfiguration.get().text()).stream().filter(setting -> !(SKIP_SETTINGS.contains(setting.name()) && decodeXml(setting.content()).isBlank()))
+                    .forEach(setting -> settings.put(setting.name(), setting));
+            String content = settings.values().stream().map(Element::text).collect(Collectors.joining());
+            String startTag = "<" + CONFIGURATION + ">";
+            merged.add(new Element(CONFIGURATION, startTag, content, startTag + content + "</" + CONFIGURATION + ">"));
+        }
+        return merged;
     }
 
     /** The elements of each execution of the Surefire declarations. */
