@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
@@ -50,6 +52,8 @@ class SandboxPolicySuggestionInputServiceTest {
     private static final String BRANCH = "main";
 
     private static final long PARTICIPATION_ID = 5;
+
+    private static final long SUBMISSION_ID = 41;
 
     private static final long RESULT_ID = 7;
 
@@ -102,6 +106,7 @@ class SandboxPolicySuggestionInputServiceTest {
         result.setCompletionDate(ZonedDateTime.now());
         when(resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(PARTICIPATION_ID)).thenReturn(Optional.of(result));
         ProgrammingSubmission submission = new ProgrammingSubmission();
+        submission.setId(SUBMISSION_ID);
         submission.setBuildFailed(true);
         submission.setCommitHash("c".repeat(40));
         when(programmingSubmissionRepository.findByResultId(RESULT_ID)).thenReturn(Optional.of(submission));
@@ -148,6 +153,21 @@ class SandboxPolicySuggestionInputServiceTest {
 
         when(bareGitRepositoryService.getBareRepository(eq(testsUri), anyString(), anyBoolean())).thenThrow(new GitException("The repository is gone"));
         assertThat(service.testsHeadCommit(exercise)).isEmpty();
+    }
+
+    @Test
+    void readsTheBuildAgainIfItsSubmissionWasBuiltAgainMeanwhile() {
+        theSolutionHasAFailedBuild();
+        // The first read races a rebuild of the submission, whose status and log the submission then keeps.
+        when(programmingSubmissionRepository.existsNewerResultForSubmission(SUBMISSION_ID, RESULT_ID)).thenReturn(true, false);
+
+        BuildOutcome solution = service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast();
+
+        assertThat(solution.available()).isTrue();
+        verify(programmingSubmissionRepository, times(2)).findByResultId(RESULT_ID);
+        // A submission that keeps being built again leaves no build whose status and log belong together.
+        when(programmingSubmissionRepository.existsNewerResultForSubmission(SUBMISSION_ID, RESULT_ID)).thenReturn(true);
+        assertThat(service.collect(exercise, snapshot(new BuildFiles(null, null))).builds().getLast()).isEqualTo(BuildOutcome.none(PolicySuggestionBuild.SOLUTION));
     }
 
     @Test

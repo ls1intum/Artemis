@@ -133,8 +133,9 @@ public final class PolicySuggestionPrompt {
         if (testClass != null) {
             int nested = testClass.indexOf('$');
             String topLevel = nested < 0 ? testClass : testClass.substring(0, nested);
+            // A test case of a nested class is assigned with the class around it, even if that class declares a test case of the same name.
             return structure.testClasses().stream().filter(candidate -> candidate.testClass() && candidate.qualifiedName().equals(topLevel)).findFirst()
-                    .map(found -> hasTestCase(found, method) ? topLevel + PolicyAssignments.METHOD_SEPARATOR + method : topLevel);
+                    .map(found -> nested < 0 && hasTestCase(found, method) ? topLevel + PolicyAssignments.METHOD_SEPARATOR + method : topLevel);
         }
         List<SandboxTestStructureDTO.TestClassDTO> candidates = structure.testClasses().stream().filter(candidate -> candidate.testClass() && hasTestCase(candidate, method))
                 .toList();
