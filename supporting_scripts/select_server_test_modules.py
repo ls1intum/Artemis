@@ -33,7 +33,7 @@ SERVER_DISK_INPUT_FILES = {"documentation/docs/developer/feature-usage-catalogue
 # Keep this allowlist narrow. Every other non-Java path (including CI, Gradle,
 # resources, dependencies and unknown files) invalidates module selection.
 NON_SERVER_PREFIXES = (
-    "documentation/", "src/main/webapp/", "src/test/playwright/", "packages/tum-aet-ui/",
+    "documentation/", "src/main/webapp/", "src/test/playwright/",
 )
 NON_SERVER_FILES = {
     "README.md", "AGENTS.md", "CLAUDE.md", "LICENSE",
