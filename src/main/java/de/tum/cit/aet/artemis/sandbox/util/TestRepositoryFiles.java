@@ -81,16 +81,16 @@ public final class TestRepositoryFiles {
      *         file declares it, so the names are resolved across the whole repository
      */
     static List<AresTestSources.Summary> summaries(Map<String, String> javaSources) {
-        Set<String> shadowingTypes = shadowingTypes(javaSources);
-        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue(), shadowingTypes)).toList();
+        AresTestSources.RepositoryTypes repositoryTypes = repositoryTypes(javaSources);
+        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue(), repositoryTypes)).toList();
     }
 
     /**
      * @param javaSources the Java sources of the repository by their path relative to its root
-     * @return the top-level types of the repository that shadow an Ares or JUnit annotation, see {@link AresTestSources#shadowingTopLevelTypes(String)}
+     * @return the types of the repository that change how the annotations of its files are read, see {@link AresTestSources.RepositoryTypes}
      */
-    static Set<String> shadowingTypes(Map<String, String> javaSources) {
-        return javaSources.values().stream().flatMap(source -> AresTestSources.shadowingTopLevelTypes(source).stream()).collect(Collectors.toSet());
+    static AresTestSources.RepositoryTypes repositoryTypes(Map<String, String> javaSources) {
+        return AresTestSources.RepositoryTypes.of(javaSources.values());
     }
 
     /**
@@ -374,8 +374,8 @@ public final class TestRepositoryFiles {
      */
     public static Map<String, Boolean> annotationStates(Map<String, String> javaSources) {
         Map<String, Boolean> states = new TreeMap<>();
-        Set<String> shadowingTypes = shadowingTypes(javaSources);
-        javaSources.forEach((path, source) -> AresTestSources.relevantType(AresTestSources.analyze(path, source, shadowingTypes))
+        AresTestSources.RepositoryTypes repositoryTypes = repositoryTypes(javaSources);
+        javaSources.forEach((path, source) -> AresTestSources.relevantType(AresTestSources.analyze(path, source, repositoryTypes))
                 .filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable()).ifPresent(type -> {
                     states.put(annotationKey(type.qualifiedName(), null), type.policies().getFirst().isActivated());
                     type.methodPolicies().forEach((method, annotation) -> {

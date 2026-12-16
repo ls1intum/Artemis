@@ -203,9 +203,9 @@ public final class PolicyConflicts {
         Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
         Map<String, PolicyAssignments.TestClass> testClasses = PolicyAssignments.read(javaSources);
         Map<String, Annotations> annotations = new HashMap<>();
-        Set<String> shadowingTypes = TestRepositoryFiles.shadowingTypes(javaSources);
+        AresTestSources.RepositoryTypes repositoryTypes = TestRepositoryFiles.repositoryTypes(javaSources);
         for (PolicyAssignments.TestClass testClass : testClasses.values()) {
-            Map<String, Map<String, String>> arguments = otherArguments(testClass.sourcePath(), javaSources.get(testClass.sourcePath()), shadowingTypes);
+            Map<String, Map<String, String>> arguments = otherArguments(testClass.sourcePath(), javaSources.get(testClass.sourcePath()), repositoryTypes);
             Annotations classAnnotations = new Annotations(testClass.active(), testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.defaultMethods(),
                     testClass.switchedOff(), arguments);
             annotations.put(testClass.qualifiedName(), classAnnotations);
@@ -217,9 +217,9 @@ public final class PolicyConflicts {
      * @return the arguments of the {@code @Policy} annotations of the test class in the file other than its policy file and switch, e.g. {@code withinPath},
      *         by the test method they are on and the empty string for the class
      */
-    private static Map<String, Map<String, String>> otherArguments(String path, String source, Set<String> shadowingTypes) {
+    private static Map<String, Map<String, String>> otherArguments(String path, String source, AresTestSources.RepositoryTypes repositoryTypes) {
         Map<String, Map<String, String>> arguments = new HashMap<>();
-        AresTestSources.relevantType(AresTestSources.analyze(path, source, shadowingTypes)).ifPresent(type -> {
+        AresTestSources.relevantType(AresTestSources.analyze(path, source, repositoryTypes)).ifPresent(type -> {
             type.policies().forEach(annotation -> arguments.put("", AresPolicyAnnotations.otherArguments(annotation)));
             type.methodPolicies().forEach((method, annotation) -> arguments.put(method, AresPolicyAnnotations.otherArguments(annotation)));
         });

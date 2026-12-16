@@ -347,7 +347,7 @@ public final class PolicyAssignments {
      */
     static int assignTestCases(Path repositoryRoot, Collection<TestClass> testClasses) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
-        Set<String> shadowingTypes = TestRepositoryFiles.shadowingTypes(TestRepositoryCheckout.javaSources(root));
+        AresTestSources.RepositoryTypes repositoryTypes = TestRepositoryFiles.repositoryTypes(TestRepositoryCheckout.javaSources(root));
         int changedFiles = 0;
         for (TestClass testClass : testClasses) {
             Path javaFile = root.resolve(testClass.sourcePath()).normalize();
@@ -355,7 +355,7 @@ public final class PolicyAssignments {
                 continue;
             }
             String content = TestRepositoryCheckout.readFile(javaFile);
-            if (TestRepositoryCheckout.writeIfChanged(javaFile, content, assigned(testClass, content, shadowingTypes))) {
+            if (TestRepositoryCheckout.writeIfChanged(javaFile, content, assigned(testClass, content, repositoryTypes))) {
                 changedFiles++;
             }
         }
@@ -368,11 +368,11 @@ public final class PolicyAssignments {
      * @throws de.tum.cit.aet.artemis.core.exception.BadRequestAlertException naming the test class, if its {@code withinPath} cannot be copied to a method, or
      *                                                                            if the rewritten source would be larger than the readers read
      */
-    static String assigned(TestClass testClass, String content, Set<String> shadowingTypes) {
+    static String assigned(TestClass testClass, String content, AresTestSources.RepositoryTypes repositoryTypes) {
         String rewritten;
         try {
             rewritten = AresPolicyAnnotations.assign(testClass.sourcePath(), content, testClass.classPolicyPath(), testClass.methodPolicyPaths(), testClass.keptMethods(),
-                    shadowingTypes);
+                    repositoryTypes);
         }
         catch (AresPolicyAnnotations.UncopyableWithinPathException e) {
             throw PolicyChangeRules.withinPathNotCopyable(testClass.qualifiedName());
