@@ -17,8 +17,6 @@ import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
@@ -31,8 +29,6 @@ import de.tum.cit.aet.artemis.sandbox.domain.SandboxState;
  * commits. Unlike a checkout, it never follows symbolic links.
  */
 public final class TestRepositoryCommitFiles {
-
-    private static final Logger log = LoggerFactory.getLogger(TestRepositoryCommitFiles.class);
 
     private static final String GRADLE_BUILD_FILE = "build.gradle";
 
@@ -206,8 +202,9 @@ public final class TestRepositoryCommitFiles {
      * @param path       a validated policy path
      * @return the policy file in the most recent commit that contained it, if the repository ever had one; its content is null if it exists but cannot be
      *         read, e.g. because it is too large, in which case no older version is looked for
+     * @throws IOException if the history cannot be read; then whether a version exists is unknown, so the caller must not generate one instead
      */
-    public static Optional<PolicyFileContent> findPreviousPolicy(Repository repository, String path) {
+    public static Optional<PolicyFileContent> findPreviousPolicy(Repository repository, String path) throws IOException {
         // Every commit is looked at, newest first, without simplifying the history by the path: a merge that deletes the file is the same as the parent
         // without it, so a walk filtered by the path would follow only that parent and miss the version on the other side of the merge.
         try (RevWalk revWalk = new RevWalk(repository)) {
@@ -217,17 +214,14 @@ public final class TestRepositoryCommitFiles {
             }
             revWalk.sort(RevSort.COMMIT_TIME_DESC);
             revWalk.markStart(revWalk.parseCommit(head));
-            for (RevCommit commit : revWalk) {
+            // next() reports a commit that cannot be read as an IOException, unlike the iterator, which wraps it in an unchecked exception.
+            for (RevCommit commit = revWalk.next(); commit != null; commit = revWalk.next()) {
                 PolicyFileContent policy = readPolicyFile(repository, commit.getTree(), path);
                 // A commit without the file is skipped; any other version is the last one, also if it cannot be read.
                 if (policy.problem() != PolicyFileProblem.MISSING) {
                     return Optional.of(policy);
                 }
             }
-            return Optional.empty();
-        }
-        catch (IOException e) {
-            log.warn("Could not read the policy history of {}, generating a default policy instead", repository.getLocalPath(), e);
             return Optional.empty();
         }
     }
