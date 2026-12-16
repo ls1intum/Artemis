@@ -251,7 +251,22 @@ class PolicyDocumentsTest {
 
         assertThat(parsed.reason()).isNull();
         assertThat(parsed.document()).isNotNull();
-        assertThat(PolicyDocuments.render(parsed.document(), policy)).doesNotContain("theFollowingTestBehaviorIsConfigured");
+        // A document that keeps its values keeps the file as it is; an edit writes it anew, without the empty section.
+        assertThat(PolicyDocuments.render(parsed.document(), policy)).isEqualTo(policy);
+        SandboxPolicyDocumentDTO edited = new SandboxPolicyDocumentDTO(parsed.document().policyPath(), parsed.document().languageConfiguration(),
+                parsed.document().supervisedPackage(), parsed.document().mainClass(), parsed.document().testClasses(), parsed.document().files(), parsed.document().network(),
+                parsed.document().commands(), parsed.document().threads(), List.of(new PackagePermissionDTO("org.example")), parsed.document().timeouts());
+        assertThat(PolicyDocuments.render(edited, policy)).doesNotContain("theFollowingTestBehaviorIsConfigured");
+    }
+
+    @Test
+    void keepsAPolicyAsItIsIfItsValuesDoNotChange() {
+        String policy = TEMPLATE_POLICY.replace("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ", "JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ # chosen by the template");
+        PolicyDocuments.Parsed parsed = PolicyDocuments.parse("SecurityPolicy.yaml", policy, null);
+        assertThat(parsed.document()).isNotNull();
+
+        // A comment behind a value is kept, e.g. when only the assignments of the tests change.
+        assertThat(PolicyDocuments.render(parsed.document(), policy)).isEqualTo(policy);
     }
 
     @Test

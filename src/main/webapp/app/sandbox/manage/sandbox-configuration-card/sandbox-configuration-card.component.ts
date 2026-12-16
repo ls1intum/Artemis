@@ -793,6 +793,12 @@ export class SandboxConfigurationCardComponent {
     protected onPoliciesSaved(configuration: SandboxConfiguration): void {
         // A load that started before the save may answer after it; like after a change of the card, it must not replace what the save committed.
         this.operationCount++;
+        // The save committed on top of a change of the card that failed, and its processing started the builds of the repository as it is now, so the
+        // failure and its Retry, which would repeat the change on top of the save, no longer apply.
+        this.pendingOperation = undefined;
+        this.hasFailedOperation.set(false);
+        this.failedActivation.set(false);
+        this.failedAfterCommit = false;
         this.settle(configuration);
     }
 

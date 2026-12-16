@@ -187,7 +187,7 @@
                                 severity="secondary"
                                 variant="outlined"
                                 size="small"
-                                [disabled]="isSaving() || locked()"
+                                [disabled]="isSaving() || locked() || loading()"
                                 (click)="reload()"
                                 data-testid="sandbox-banner-reload"
                             >
@@ -225,7 +225,7 @@
                                     severity="secondary"
                                     variant="outlined"
                                     size="small"
-                                    [disabled]="isSaving() || locked()"
+                                    [disabled]="isSaving() || locked() || loading()"
                                     (click)="reload()"
                                     data-testid="sandbox-banner-failed-reload"
                                 >

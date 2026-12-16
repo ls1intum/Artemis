@@ -155,7 +155,7 @@ public final class PolicyDocuments {
             return Parsed.readOnly(PolicyReadOnlyReason.UNSUPPORTED_CONTENT);
         }
         // Rewriting must keep everything Ares reads; only formatting and comments may differ.
-        Optional<Object> rendered = SecurityPolicySchema.readTree(render(document.get(), content));
+        Optional<Object> rendered = SecurityPolicySchema.readTree(PolicyFileComments.keep(content, renderWithoutComments(document.get())));
         if (rendered.isEmpty() || !normalized(rendered.get()).equals(normalized(tree.get()))) {
             return Parsed.readOnly(PolicyReadOnlyReason.UNSUPPORTED_CONTENT);
         }
@@ -345,9 +345,21 @@ public final class PolicyDocuments {
      *
      * @param document        the document
      * @param previousContent the current content of the file, whose comments are kept as described in {@link PolicyFileComments}; null for a new file
-     * @return the content of the policy file
+     * @return the content of the policy file; the current content as it is if the document holds the same values, e.g. when only the assignments of its tests
+     *         change, so that nothing of the file is lost, such as a comment behind a value
      */
     public static String render(SandboxPolicyDocumentDTO document, @Nullable String previousContent) {
+        String written = renderWithoutComments(document);
+        if (previousContent != null) {
+            Optional<SandboxPolicyDocumentDTO> previous = Optional.ofNullable(parse(document.policyPath(), previousContent, null).document());
+            if (previous.map(PolicyDocuments::renderWithoutComments).filter(written::equals).isPresent()) {
+                return previousContent;
+            }
+        }
+        return PolicyFileComments.keep(previousContent, written);
+    }
+
+    private static String renderWithoutComments(SandboxPolicyDocumentDTO document) {
         StringBuilder yaml = new StringBuilder();
         yaml.append(VERSION_KEY).append(": 1\n");
         yaml.append(SUPERVISED_CODE_KEY).append(":\n");
@@ -376,7 +388,7 @@ public final class PolicyDocuments {
                 + THREAD_CLASS_KEY + ": " + quote(thread.threadClass()) + "\n");
         appendList(yaml, resources, PACKAGES_KEY, document.packages(), (permission, indent) -> indent + "- " + PACKAGE_IMPORT_KEY + ": " + quote(permission.packageName()) + "\n");
         appendList(yaml, resources, TIMEOUTS_KEY, document.timeouts(), (timeout, indent) -> indent + "- " + TIMEOUT_KEY + ": " + timeout + "\n");
-        return PolicyFileComments.keep(previousContent, yaml.toString());
+        return yaml.toString();
     }
 
     /** Renders one list entry, starting at the given indentation and ending with a line break. */

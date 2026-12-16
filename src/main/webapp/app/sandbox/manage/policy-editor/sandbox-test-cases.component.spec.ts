@@ -259,6 +259,28 @@ describe('SandboxTestCasesComponent', () => {
         expect(changes).toEqual([{ tests: ['de.a.SortingTest#check', 'de.a.SortingTest#other'], extraClasses: [] }]);
     });
 
+    it('keeps a conflict whose removal would change the policy of a subclass that runs the test cases of the class', () => {
+        fixture.componentRef.setInput('policy', {
+            ...policy(['de.a.SortingTest']),
+            assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: ['de.a.SortingTest#a'] }],
+        });
+        // In the newer version, MoreSortingTest extends SortingTest and runs a and b without overriding them.
+        fixture.componentRef.setInput('structure', {
+            testClasses: [
+                { qualifiedName: 'de.a.MoreSortingTest', testCases: [], inheritedCases: ['a', 'b'] },
+                { qualifiedName: 'de.a.SortingTest', testCases: ['a', 'b'], subclassCases: ['a', 'b'] },
+            ],
+        });
+        fixture.detectChanges();
+
+        expect(comp.conflicts().get('de.a.SortingTest')?.blocked).toEqual({
+            key: 'artemisApp.sandbox.editor.tests.conflict.runBySubclasses',
+            params: { testClass: 'SortingTest', testCases: 'a, b' },
+        });
+        (comp as unknown as { keepRemoval(view: unknown): void }).keepRemoval(comp.conflicts().get('de.a.SortingTest'));
+        expect(changes).toEqual([]);
+    });
+
     it('removes and restores the overloaded and inherited test cases of a class together', () => {
         let structureRequests = 0;
         comp.structureRequested.subscribe(() => structureRequests++);

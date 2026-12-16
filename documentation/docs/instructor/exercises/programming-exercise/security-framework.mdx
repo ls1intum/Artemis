@@ -5,8 +5,8 @@ sidebar_label: Security Framework
 last_reviewed: 2026-12-15
 ---
 
-import Callout from "../../../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
+import Callout from '../../../../src/components/Callout/Callout';
+import { CalloutVariant } from '../../../../src/components/Callout/Callout.types';
 
 The Java test templates run the student code inside the [Ares 2](https://ls1intum.github.io/Ares2/) sandbox. This
 page explains what the sandbox restricts, how to read its state on the **Security** card of the exercise settings, and
@@ -27,15 +27,15 @@ Two things in the tests repository control the sandbox:
   describes every key.
 - **The `@Policy` annotation** on each test class, which names the policy file the class enforces:
 
-  ```java
-  @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
-  ```
+    ```java
+    @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+    ```
 
-  With `activated = false` as an additional argument, the test cases of the class run without the sandbox, unless
-  a test method has an active `@Policy` annotation of its own. A test method can carry its own `@Policy` annotation,
-  which Ares applies to that test case instead of the annotation of its class, for example to give a single test its
-  own policy file or to run it without the sandbox. Artemis does not manage a class whose annotation switches the
-  sandbox off while one of its test methods has an active annotation, see [Not Supported](#not-supported).
+    With `activated = false` as an additional argument, the test cases of the class run without the sandbox, unless
+    a test method has an active `@Policy` annotation of its own. A test method can carry its own `@Policy` annotation,
+    which Ares applies to that test case instead of the annotation of its class, for example to give a single test its
+    own policy file or to run it without the sandbox. Artemis does not manage a class whose annotation switches the
+    sandbox off while one of its test methods has an active annotation, see [Not Supported](#not-supported).
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
 the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the
@@ -260,8 +260,10 @@ Each policy shows its file, its name, the supervised code it applies to and two 
 
 - **Allow Resource Access** has a tab for each kind of resource: **File System**, **Network System**,
   **Command System**, **Thread System** and **Import System**. Each row permits exactly one path, endpoint, command,
-  thread class or package, with the actions listed in its **Granted** column. A path also covers every path below it,
-  and a command may only be started with exactly the listed arguments, in this order.
+  thread class or package, with the actions listed in its **Granted** column. A path also covers every path below it.
+  A command may only be started with as many arguments as listed, in this order. Each argument must be the listed
+  one, or a path that ends with the listed path, so `data/input.txt` also permits `/tmp/build/data/input.txt`; an
+  argument `*` permits any argument at its position, and a single argument `*` permits any arguments.
 - **Assign Test Cases** lists the test cases that run under the policy and the test classes the policy declares as
   test code. **Add Test Cases** opens the test classes of the repository: a fully selected class is assigned as a
   whole, so test cases added to it later use the policy too; otherwise only the selected test cases are. Test cases
@@ -269,9 +271,9 @@ Each policy shows its file, its name, the supervised code it applies to and two 
   policy of their class, so you select them together.
 
 The name of a policy determines its file name, for example `StressTests.yaml` for **Stress Tests**.
-**Add Security Policy** creates a new policy next to the existing ones. It starts with the allowed resource accesses of
-the existing policy and declares its helper classes as test code, so the test cases you move to it keep what they used;
-remove what they do not need.
+**Add Security Policy** creates a new policy next to the existing ones. It starts with the allowed resource accesses and
+the helper classes of the first saved policy in the list, with your unsaved changes to it, not with those of the policy
+a test case leaves. Add what the test cases you move to it need, and remove what they do not need.
 **Delete policy**, the trash icon of a policy, deletes it.
 
 Every change stays an unsaved change, marked in the editor, until you save. Ares keeps enforcing the saved policies
@@ -453,8 +455,8 @@ inside the repository; a path that leaves it, points into `.git` or to a directo
 
 <Callout variant={CalloutVariant.warning}>
 
-  Every change you make to the policy affects the next build of every participation. Check the template and
-  solution results after editing it, before students start working.
+Every change you make to the policy affects the next build of every participation. Check the template and
+solution results after editing it, before students start working.
 
 </Callout>
 
