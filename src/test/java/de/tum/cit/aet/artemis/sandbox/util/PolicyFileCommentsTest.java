@@ -164,4 +164,16 @@ class PolicyFileCommentsTest {
         assertThat(PolicyFileComments.keep(previous, written)).isEqualTo("files:\n  # Read access\n  - readAllFiles: true\n    overwriteAllFiles: false\n");
     }
 
+    @Test
+    void keepsTheCommentsOfASectionWhoseKeyIsQuoted() {
+        String previous = """
+                resources:
+                  # Threads of the tests
+                  "regardingThreadCreations": [ ]
+                """;
+
+        assertThat(PolicyFileComments.keep(previous, "resources:\n  regardingThreadCreations: [ ]\n"))
+                .isEqualTo("resources:\n  # Threads of the tests\n  regardingThreadCreations: [ ]\n");
+    }
+
 }

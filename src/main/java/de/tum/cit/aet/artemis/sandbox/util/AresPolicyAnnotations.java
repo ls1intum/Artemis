@@ -32,6 +32,9 @@ final class AresPolicyAnnotations {
 
     private static final String ARES_POLICY = "de.tum.cit.ase.ares.api.Policy";
 
+    /** A single string literal, e.g. {@code "test"}, whose value is the same wherever it is written. */
+    private static final Pattern STRING_LITERAL = Pattern.compile("\"(?:[^\"\\\\\\r\\n]|\\\\.)*+\"");
+
     /**
      * The end of a Java identifier: unlike {@code \b}, it also rejects {@code $} and non-ASCII letters, so {@code @Policy$Tag} or {@code @PolicyÜ} is no
      * {@code @Policy}.
@@ -307,10 +310,11 @@ final class AresPolicyAnnotations {
                 arguments.put(name, argument);
             }
         });
+        // A comment between the name and the argument list stays; without arguments the empty list stays as well, so a line comment cannot swallow the code after it.
         if (arguments.isEmpty()) {
-            return annotation.name();
+            return annotation.beforeArguments().isBlank() ? annotation.name() : annotation.name() + annotation.beforeArguments() + "()";
         }
-        StringJoiner rendered = new StringJoiner(", ", annotation.name() + "(", ")");
+        StringJoiner rendered = new StringJoiner(", ", annotation.name() + annotation.beforeArguments() + "(", ")");
         arguments.values().forEach(argument -> rendered.add(arguments.size() == 1 ? argument.text() : argument.render()));
         return rendered.toString();
     }
@@ -338,19 +342,23 @@ final class AresPolicyAnnotations {
     }
 
     /**
-     * Renders the annotation for a test method, written like the annotation of its class: with the same name and the same {@code withinPath} argument, so
-     * Ares resolves the policy file the same way. Where a type named {@code Policy} in the class shadows the simple name of the class annotation, e.g. an
-     * annotation type declared in the class, the fully qualified name is written instead.
+     * Renders the annotation for a test method, with the same {@code withinPath} argument as the annotation of its class, so Ares resolves the policy file the
+     * same way. It is always written with the fully qualified name: a simple name could refer to another type at the method, e.g. an annotation type that the
+     * class declares or inherits from a superclass in another file, which the analysis of one file cannot see.
      *
      * @param classAnnotation the evaluable annotation of the test class
      * @param policyPath      the validated path of the policy file relative to the repository root, without quotes and backslashes
-     * @param qualified       whether the fully qualified name must be written, because the simple name refers to another type at the method
      * @return the annotation as it should be written
      */
-    static String methodAnnotation(Annotation classAnnotation, String policyPath, boolean qualified) {
-        StringJoiner rendered = new StringJoiner(", ", (qualified ? "@" + ARES_POLICY : classAnnotation.name()) + "(", ")");
+    static String methodAnnotation(Annotation classAnnotation, String policyPath) {
+        StringJoiner rendered = new StringJoiner(", ", "@" + ARES_POLICY + "(", ")");
         rendered.add(VALUE_ARGUMENT + " = " + quote(policyPath));
         Argument withinPath = classAnnotation.arguments().get(WITHIN_PATH_ARGUMENT);
+        // Another expression, e.g. a constant, could mean something else inside the class than at the class annotation, e.g. a field of the class instead of
+        // a static import, so only a literal is copied.
+        if (withinPath != null && !STRING_LITERAL.matcher(withinPath.expression().strip()).matches()) {
+            throw new UncopyableWithinPathException();
+        }
         if (withinPath != null) {
             rendered.add(withinPath.render());
         }
@@ -474,7 +482,6 @@ final class AresPolicyAnnotations {
             Map<String, String> methodPolicyPaths) {
         Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source, type.simpleName());
         String lineSeparator = lineSeparatorOf(source);
-        JavaSourceIndex index = JavaSourceIndex.of(mask(source));
         methodPolicyPaths.forEach((method, target) -> {
             if (type.methodPolicies().containsKey(method)) {
                 return;
@@ -485,7 +492,7 @@ final class AresPolicyAnnotations {
             }
             int lineStart = lineStart(source, offset);
             String indentation = source.substring(lineStart, offset);
-            String annotation = methodAnnotation(classAnnotation, target, index.isShadowedAt("Policy", offset));
+            String annotation = methodAnnotation(classAnnotation, target);
             if (indentation.isBlank()) {
                 edits.replace(lineStart, lineStart, indentation + annotation + lineSeparator);
             }
@@ -855,4 +862,16 @@ final class AresPolicyAnnotations {
     private static void appendLiteralCharacter(StringBuilder masked, char character, boolean maskContent) {
         masked.append(!maskContent || isLineTerminator(character) ? character : ' ');
     }
+
+    /**
+     * The {@code withinPath} of a class annotation that is no string literal, which a method annotation cannot copy, see
+     * {@link #methodAnnotation(Annotation, String)}.
+     */
+    static final class UncopyableWithinPathException extends RuntimeException {
+
+        private UncopyableWithinPathException() {
+            super("The withinPath of the class annotation is no string literal");
+        }
+    }
+
 }

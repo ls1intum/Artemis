@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -124,6 +125,29 @@ public final class PolicyChangeRules {
             }
         }
         return false;
+    }
+
+    /**
+     * @param path    the path of a rendered policy
+     * @param content the rendered policy
+     * @return the policy, if Ares and Artemis read it: at most {@link SecurityPolicyYaml#MAX_POLICY_SIZE} bytes in UTF-8, which text outside ASCII takes more of
+     * @throws BadRequestAlertException if it is larger
+     */
+    public static String requireReadableSize(String path, String content) {
+        if (content.getBytes(StandardCharsets.UTF_8).length > SecurityPolicyYaml.MAX_POLICY_SIZE) {
+            throw refused("The policy " + path + " would be larger than " + SecurityPolicyYaml.MAX_POLICY_SIZE / 1024 + " KiB, which is not read. Split it into several policies.",
+                    "sandboxPolicyTooLarge", Map.of("path", path));
+        }
+        return content;
+    }
+
+    /**
+     * @param testClass the test class whose test cases would get policies of their own
+     * @return the refusal of a split whose method annotations cannot copy the {@code withinPath} of the class annotation, because it is no string literal
+     */
+    static BadRequestAlertException withinPathNotCopyable(String testClass) {
+        return refused("The test cases of " + testClass + " cannot get policies of their own, because the withinPath of its @Policy annotation is no string literal."
+                + " Write it as a literal first.", "sandboxPolicyWithinPathNotLiteral", Map.of("testClass", testClass));
     }
 
     public static BadRequestAlertException fileExists(String path) {
