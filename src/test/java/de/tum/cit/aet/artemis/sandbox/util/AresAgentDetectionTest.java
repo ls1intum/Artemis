@@ -472,6 +472,20 @@ class AresAgentDetectionTest {
         // A fork count that the declared execution sets itself replaces the managed one.
         assertThat(AresAgentDetection
                 .attachesAresAgent(mavenBuild(inAppliedSurefirePlugin(managedInProcess, execution.formatted("<skipTests>false</skipTests><forkCount>1</forkCount>"))))).isTrue();
+        // Maven tells plugins apart by their group too: an agent of another plugin with the artifact id of Surefire does not reach the tests.
+        int surefireStart = maven.lastIndexOf("<plugin>", maven.indexOf("<artifactId>maven-surefire-plugin</artifactId>"));
+        int surefireEnd = maven.indexOf("</plugin>", surefireStart) + "</plugin>".length();
+        String surefireDeclaration = maven.substring(surefireStart, surefireEnd);
+        String withoutArgLine = surefireDeclaration.replaceAll("(?s)<argLine>.*?</argLine>", "");
+        String otherGroup = maven.substring(0, surefireStart) + withoutArgLine + maven.substring(surefireEnd);
+        String managedOther = Matcher.quoteReplacement("<build><pluginManagement><plugins>"
+                + surefireDeclaration.replace("<plugin>", "<plugin><groupId>com.example</groupId>").replace("<groupId>org.apache.maven.plugins</groupId>", "")
+                + "</plugins></pluginManagement>");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(otherGroup.replaceFirst("<build>", managedOther)))).isFalse();
+        // The same declaration with the group of Surefire, or with none, which Maven takes for it, passes the agent.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(otherGroup.replaceFirst("<build>", managedOther.replace("com.example", "org.apache.maven.plugins"))))).isTrue();
+        // A group that a property names may be another plugin.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(otherGroup.replaceFirst("<build>", managedOther.replace("com.example", "\\${plugin.group}"))))).isFalse();
         // A managed configuration that overrides the one of the plugin keeps doing so after the merge, so the execution has no argLine with the agent.
         String managedOverride = maven.replaceFirst("<build>",
                 Matcher.quoteReplacement("<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><executions><execution><id>default-test</id>"
@@ -790,6 +804,12 @@ class AresAgentDetectionTest {
                 .replace(registration, "jvmArgumentProviders.add(freshJvmArguments)")))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(instance, instance + "\ndef freshJvmArguments = objects.newInstance(AresJvmArguments)")
                 .replace("aresJvmArguments.agentJar.from", "freshJvmArguments.agentJar.from").replace(registration, "jvmArgumentProviders.add(freshJvmArguments)")))).isTrue();
+        // The setup of the file has to run: under a condition, or in a method that may never be called, it leaves the file of the instance empty.
+        String setup = "aresJvmArguments.agentJar.from(configurations.aresAgent)";
+        assertThat(gradle).contains(setup);
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(setup, "if (false) {\n    " + setup + "\n}")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(setup, "if (false)\n    " + setup)))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(setup, "def setUpAgent() {\n    " + setup + "\n}")))).isFalse();
         // A filtered or transformed value may hold no provider, and add takes a list as a single element.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.addAll([aresJvmArguments].findAll { false })")))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.add([aresJvmArguments].find { false })")))).isFalse();
