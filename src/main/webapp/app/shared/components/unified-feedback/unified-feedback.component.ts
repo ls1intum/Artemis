@@ -448,6 +448,10 @@ export class UnifiedFeedbackComponent {
     onTitleInput(value: string): void {
         const title = Feedback.withinLength(value, this.displayTitle(), this.TITLE_MAX_LENGTH);
         this.feedbackTitle.set(`${this.nextTitlePrefix()}${title}`);
+        // Without a description, not even an empty one, the saved title would be read as a legacy comment, see Feedback.isTextTitle.
+        if (this.feedbackDetail() == undefined) {
+            this.feedbackDetail.set('');
+        }
     }
 
     onTitleTextareaInput(): void {

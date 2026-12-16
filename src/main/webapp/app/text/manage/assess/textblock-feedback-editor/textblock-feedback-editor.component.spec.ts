@@ -98,6 +98,19 @@ describe('TextBlockFeedbackEditorComponent', () => {
         expect(compiled.querySelector('jhi-points-input')).not.toBeNull();
     });
 
+    it('keeps a title without a description a title after saving and reloading', async () => {
+        await fixture.whenStable();
+        const title = compiled.querySelector('.unified-feedback-title-input') as HTMLTextAreaElement;
+
+        title.value = 'Tutor title';
+        title.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+
+        const reloaded = Feedback.fromServerResponse(JSON.parse(JSON.stringify(component.feedback())));
+        expect(reloaded.detailText).toBe('');
+        expect(Feedback.isTextTitle(reloaded)).toBe(true);
+    });
+
     it('should create', () => {
         expect(component).toBeTruthy();
 
