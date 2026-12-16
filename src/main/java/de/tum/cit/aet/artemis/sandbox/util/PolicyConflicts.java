@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.sandbox.util.PolicyChangeRules.ENTITY_NAME;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -181,15 +182,29 @@ public final class PolicyConflicts {
     private static Set<String> testSignatures(Map<String, AresTestSources.TypeDeclaration> types, String qualifiedName) {
         Set<String> signatures = new HashSet<>();
         Set<String> visited = new HashSet<>();
-        Set<String> overridden = new HashSet<>();
+        List<AresTestSources.TypeDeclaration> subclasses = new ArrayList<>();
         AresTestSources.TypeDeclaration type = types.get(qualifiedName);
         while (type != null && visited.add(type.qualifiedName())) {
             String declaringClass = type.qualifiedName();
-            type.testSignatures().stream().filter(signature -> overridden.add(signature.text()))
+            AresTestSources.TypeDeclaration superclass = type;
+            type.testSignatures().stream().filter(signature -> !isOverridden(superclass, signature, subclasses))
                     .forEach(signature -> signatures.add(declaringClass + PolicyAssignments.METHOD_SEPARATOR + signature.text()));
+            subclasses.add(type);
             type = type.superclass().stream().map(types::get).filter(Objects::nonNull).findFirst().orElse(null);
         }
         return signatures;
+    }
+
+    /**
+     * Whether a subclass overrides the test method, so the classes below it do not run it, like {@link AresTestInheritance} decides it: a subclass declares
+     * a method of the same signature, also without a test annotation, and is in the same package unless the method is public or protected. A signature with
+     * a simple type name that may name different types in the two files counts as not overridden.
+     *
+     * @param subclasses the classes between the class whose tests are read and the type, including the former
+     */
+    private static boolean isOverridden(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature signature, List<AresTestSources.TypeDeclaration> subclasses) {
+        return !signature.dependsOnPackage() && subclasses.stream().anyMatch(subclass -> (signature.visibleInOtherPackages() || subclass.packageName().equals(type.packageName()))
+                && subclass.methodSignatures().stream().anyMatch(method -> method.text().equals(signature.text())));
     }
 
     /**
