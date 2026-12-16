@@ -945,8 +945,9 @@ public final class AresAgentDetection {
                     return false;
                 }
                 // Only a value given on the top level of the build file certainly sets the file: one under a condition, e.g. in if (false) { ... }, or in a
-                // closure or method, which may never be called, may leave it empty.
-                takesValue |= braces.innermostAt(identifier.start()) < 0 && !runsConditionally(code, strings, braces, identifier.start());
+                // closure or method, which may never be called, may leave it empty, and text in a string, e.g. in '''...''', sets nothing. A string still
+                // counts above, since an interpolation in it runs code that may give another value.
+                takesValue |= !strings[identifier.start()] && braces.innermostAt(identifier.start()) < 0 && !runsConditionally(code, strings, braces, identifier.start());
             }
         }
         return takesValue;
