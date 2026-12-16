@@ -433,6 +433,9 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(scanning, tests)), user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyAgentMissing"));
         assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+        // The review refuses it alike, before the instructor confirms the save.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change(loaded, edited(scanning, tests))))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyAgentMissing"));
 
         pushToTests("build.gradle", BUILD_WITH_AGENT);
         SandboxPoliciesDTO withAgent = policyService.getPolicies(exercise());

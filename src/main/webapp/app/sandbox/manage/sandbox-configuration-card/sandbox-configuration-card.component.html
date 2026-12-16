@@ -282,7 +282,7 @@
                     [locked]="((isBusy() || loadFailed()) && !policySaving()) || keepsPolicyDraft()"
                     (configurationChange)="onPoliciesSaved($event)"
                     (configurationStale)="onPolicyConfigurationStale($event)"
-                    (savingChange)="policySaving.set($event)"
+                    (savingChange)="onPolicySavingChange($event)"
                 />
             </div>
         }

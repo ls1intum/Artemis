@@ -1987,6 +1987,9 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(query(element, 'sandbox-retry')).not.toBeNull();
 
         const editor = () => fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance as SandboxPolicyEditorComponent;
+        // The policy save starts after the change of the card failed.
+        editor().savingChange.emit(true);
+        editor().savingChange.emit(false);
         // A save whose processing failed as well keeps the failure of the card.
         editor().configurationStale.emit(false);
         fixture.detectChanges();
@@ -1996,6 +1999,23 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         fixture.detectChanges();
         expect(query(element, 'sandbox-retry')).toBeNull();
         expect(fixture.componentInstance.status()).toBe(SandboxCardStatus.CONFIGURED);
+    });
+
+    it('keeps the failure of a change of the card that failed after the processed policy save started', () => {
+        const element = renderEdit(misconfiguredConfig('MISSING'));
+        const card = fixture.componentInstance as unknown as { onPolicySavingChange(saving: boolean): void };
+        card.onPolicySavingChange(true);
+        card.onPolicySavingChange(false);
+        api.activate.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getConfiguration.mockReturnValue(of(configuredConfig('3.4.1')));
+        fixture.componentInstance.onFrameworkVersionChanged('3.4.1');
+        fixture.detectChanges();
+
+        const editor = fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance as SandboxPolicyEditorComponent;
+        editor.configurationStale.emit(true);
+        fixture.detectChanges();
+
+        expect(query(element, 'sandbox-retry')).not.toBeNull();
     });
 
     it('reads the configuration a policy save changed once a change of the card that ran meanwhile failed to read it', () => {

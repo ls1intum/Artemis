@@ -112,13 +112,24 @@ public final class PolicyChanges {
         if (PolicyChangeRules.liesBelowAFile(root, path, deleted)) {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
-        // A policy that already scans the libraries may keep doing so, so that the editor can still change it; only starting to scan needs the agent.
-        if (PolicyChangeRules.usesInstrumentation(policy.document().languageConfiguration()) && !attachesAresAgent
-                && !PolicyChangeRules.usesInstrumentation(previousLanguageConfiguration)) {
+        requireAgentToStartScanning(path, policy.document().languageConfiguration(), previousLanguageConfiguration, attachesAresAgent);
+        return PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), previous));
+    }
+
+    /**
+     * A policy that already scans the libraries may keep doing so, so that the editor can still change it; only starting to scan needs the agent. The save and
+     * its preview check this alike, so the review never shows a change that the save refuses.
+     *
+     * @param path                          the validated path of the policy
+     * @param languageConfiguration         the language configuration the policy is saved with
+     * @param previousLanguageConfiguration the language configuration of the policy before; null for a new policy
+     * @param attachesAresAgent             whether the build attaches the Ares agent, see {@link AresAgentDetection#attachesAresAgent}
+     */
+    public static void requireAgentToStartScanning(String path, @Nullable String languageConfiguration, @Nullable String previousLanguageConfiguration, boolean attachesAresAgent) {
+        if (PolicyChangeRules.usesInstrumentation(languageConfiguration) && !attachesAresAgent && !PolicyChangeRules.usesInstrumentation(previousLanguageConfiguration)) {
             throw PolicyChangeRules.refused("The build of the tests repository does not attach the Ares agent, which scanning the libraries students use needs.",
                     "sandboxPolicyAgentMissing", Map.of("path", path));
         }
-        return PolicyChangeRules.requireReadableSize(path, PolicyDocuments.render(policy.document(), previous));
     }
 
     /**

@@ -374,6 +374,11 @@ export class SandboxPolicyEditorComponent {
     readonly partiallyScanning = computed(() => this.scanState() === 'some');
     /** The state the scanning switch requests while it is confirmed or saved. */
     readonly pendingScan = signal<boolean | undefined>(undefined);
+    /**
+     * Whether a pushed switch of library scanning still waits for its policies to be read, which the new policies then follow; a read that rebases them
+     * consumes it, also after a conflict or a failed read.
+     */
+    private scanRecoveryPending = false;
     readonly shownScanning = computed(() => this.pendingScan() ?? this.scanning());
     /** Whether a committed policy is read-only: switching library scanning rewrites every policy, so it waits until the policy is fixed. */
     readonly scanBlockedByReadOnly = computed(() => this.committedPolicies().some((policy) => !policy.base));
@@ -573,7 +578,12 @@ export class SandboxPolicyEditorComponent {
                 if (exerciseId === undefined || ownSave || this.isSaving()) {
                     return;
                 }
-                if (this.loaded() && this.totalChanges() > 0) {
+                // While a pushed save waits for its policies to be read, its draft is what was saved; the policies replace it, as the Retry of that read
+                // would, instead of bringing an edit back that someone removed since.
+                if (this.loaded() && this.totalChanges() > 0 && this.scanRecoveryPending) {
+                    // A switch of library scanning saved none of the unsaved changes, so they are rebased onto the switched policies.
+                    this.reload(false, true);
+                } else if (this.loaded() && this.totalChanges() > 0 && !this.recovering() && !this.configurationRefreshPending) {
                     this.reload(false);
                 } else {
                     this.load(exerciseId);
@@ -674,11 +684,14 @@ export class SandboxPolicyEditorComponent {
                 next: (policies) => {
                     if (request === this.loadRequests) {
                         this.endRecovery();
-                        // A conflict or failed reload named the commit the editor was based on, which it no longer is.
-                        if (this.banner()?.kind === 'conflict') {
+                        // A conflict, a failed reload or a refused save that offered Reload named a newer commit than the editor was based on; it is based on
+                        // that commit or a later one now.
+                        const banner = this.banner();
+                        if (banner?.kind === 'conflict' || (banner?.kind === 'failed' && banner.newer)) {
                             this.banner.set(undefined);
                         }
-                        this.rebaseOnto(toLoadedPolicies(policies), announce, followScanning);
+                        this.rebaseOnto(toLoadedPolicies(policies), announce, followScanning || this.scanRecoveryPending);
+                        this.scanRecoveryPending = false;
                         this.loading.set(false);
                         this.loadFailed.set(false);
                     }
@@ -773,7 +786,8 @@ export class SandboxPolicyEditorComponent {
             const kept = this.asNewPolicy(policy, takenNames, (name) => takenPaths.has(policyPathFor(name, undefined, siblingPaths)));
             takenNames.push(kept.name);
             takenPaths.add(policyPathFor(kept.name, undefined, siblingPaths));
-            return kept;
+            // A policy kept as a new one follows a switch of library scanning like any other new policy.
+            return kept.working && languageConfiguration ? cloneWith(kept, { working: cloneWith(kept.working, { languageConfiguration }) }) : kept;
         });
         this.policies.set([...reloaded, ...added, ...orphaned]);
         // A deletion stays staged for the file it names, which is read again, so its committed state is current.
@@ -874,7 +888,13 @@ export class SandboxPolicyEditorComponent {
         };
         // Test cases moved to the new policy usually call the same helper classes as those of the existing policy, which Ares has to treat as test code as
         // well, so the new policy declares them, too; the instructor removes those its test cases do not need.
-        const policy = withAssignment(empty, [], templatePolicy?.extraClasses ?? []);
+        const withHelpers = withAssignment(empty, [], templatePolicy?.extraClasses ?? []);
+        // Without the agent a new policy cannot start scanning the libraries, so it starts with the same checks without scanning, which it can save.
+        const language = withHelpers.working?.languageConfiguration ?? '';
+        const policy =
+            !this.loaded()?.scanAvailable && withHelpers.working && language.endsWith(INSTRUMENTATION)
+                ? cloneWith(withHelpers, { working: cloneWith(withHelpers.working, { languageConfiguration: language.replace(ANALYSIS_AND_WEAVING, NOT_SCANNING) }) })
+                : withHelpers;
         this.policies.update((policies) => [...policies, policy]);
         this.sectionCollapsed.set(false);
         this.clearSettledBanner();
@@ -891,7 +911,9 @@ export class SandboxPolicyEditorComponent {
 
     protected deletePolicy(): void {
         const policy = this.deletingPolicy();
-        if (!policy) {
+        // A confirmation opened before the editor locked, e.g. for a reload, must not change the policies the reload replaces.
+        if (!policy || this.editingDisabled()) {
+            this.deletingPolicyId.set(undefined);
             return;
         }
         this.policies.update((policies) => policies.filter((candidate) => candidate.id !== policy.id));
@@ -1017,6 +1039,7 @@ export class SandboxPolicyEditorComponent {
                     this.recovering.set(false);
                     this.unprocessed.set(undefined);
                     this.pendingScan.set(undefined);
+                    this.scanRecoveryPending = false;
                     if (result.policies && request.scan) {
                         this.rebaseOnto(toLoadedPolicies(result.policies), false, true);
                     } else if (result.policies) {
@@ -1041,7 +1064,8 @@ export class SandboxPolicyEditorComponent {
                         this.unprocessed.set(undefined);
                         this.recovering.set(false);
                         this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.retryConflict`) });
-                        this.retryLoad();
+                        // A switch of library scanning saved none of the unsaved changes, so they are rebased onto the current policies instead.
+                        this.readPushed(request);
                     } else if (error.status === 409) {
                         this.showConflict(exerciseId);
                     } else if (errorKey === 'error.sandboxPolicySavedButNotRead') {
@@ -1093,7 +1117,8 @@ export class SandboxPolicyEditorComponent {
      * they are rebased.
      */
     private readPushed(request: SaveRequest): void {
-        if (request.scan) {
+        this.scanRecoveryPending = request.scan !== undefined;
+        if (request.scan !== undefined) {
             this.reload(false, true);
         } else {
             this.retryLoad();
