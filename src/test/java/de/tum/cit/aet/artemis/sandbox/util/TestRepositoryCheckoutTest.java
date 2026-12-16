@@ -865,7 +865,36 @@ class TestRepositoryCheckoutTest {
                 "package de.example;\n\npublic @interface Policy {\n    boolean activated();\n}\n");
 
         // Only the qualified annotation is Ares', and it is switched on.
-        assertThat(TestRepositoryFiles.annotationStates(sources)).containsEntry("de.example.SortingTest#runs", true);
+        assertThat(TestRepositoryFiles.annotationStates(sources)).containsEntry("de.example.SortingTest#runs()", true);
+    }
+
+    @Test
+    void theAnnotationStatesResolveTheSimpleNamesAcrossTheRepositoryLikeTheEvaluation() {
+        // The helper's @Test is the annotation type of the package, not JUnit's, so the file has a single test class, which is switched off.
+        String source = """
+                package de.example;
+
+                import org.junit.jupiter.api.*;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml", activated = false)
+                class SortingTest {
+
+                    @org.junit.jupiter.api.Test
+                    void runs() {
+                    }
+                }
+
+                class Helper {
+
+                    @Test
+                    void helps() {
+                    }
+                }
+                """;
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", source, "test/de/example/Test.java", "package de.example;\n\npublic @interface Test {\n}\n");
+
+        assertThat(TestRepositoryFiles.annotationStates(sources)).containsEntry("de.example.SortingTest", false);
     }
 
     @Test
