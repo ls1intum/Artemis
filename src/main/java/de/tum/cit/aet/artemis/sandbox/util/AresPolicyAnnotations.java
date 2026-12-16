@@ -384,17 +384,16 @@ final class AresPolicyAnnotations {
      * @return the rewritten source
      */
     static String assign(String path, String source, @Nullable String classPolicyPath, Map<String, String> methodPolicyPaths, Set<String> keptMethods) {
-        return assign(path, source, classPolicyPath, methodPolicyPaths, keptMethods, Set.of());
+        return assign(path, source, classPolicyPath, methodPolicyPaths, keptMethods, AresTestSources.RepositoryTypes.NONE);
     }
 
     /**
      * Like {@link #assign(String, String, String, Map, Set)}, resolving the simple names of annotations across the repository like the evaluation does.
      *
-     * @param repositoryTypes the top-level types of the repository that shadow an Ares or JUnit annotation, see
-     *                            {@link AresTestSources#shadowingTopLevelTypes(String)}
+     * @param repositoryTypes the types of the repository that change how the annotations of the file are read, see {@link AresTestSources.RepositoryTypes}
      */
     static String assign(String path, String source, @Nullable String classPolicyPath, Map<String, String> methodPolicyPaths, Set<String> keptMethods,
-            Set<String> repositoryTypes) {
+            AresTestSources.RepositoryTypes repositoryTypes) {
         AresTestSources.TypeDeclaration type = AresTestSources.relevantType(AresTestSources.analyze(path, source, repositoryTypes))
                 .filter(declaration -> declaration.policies().size() == 1)
                 .orElseThrow(() -> new IllegalArgumentException("The file " + path + " has no test class with one @Policy annotation"));
