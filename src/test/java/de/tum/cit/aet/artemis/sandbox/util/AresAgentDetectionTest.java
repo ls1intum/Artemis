@@ -266,6 +266,11 @@ class AresAgentDetectionTest {
         String reset = variable.replace("def agentJar = configurations.agent", "def agentJar = configurations.agent\nagentJar = files()");
         assertThat(AresAgentDetection.attachesAresAgent(gradle(reset))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(reset.replace("agentJar = files()", "if (false) {\n    agentJar = files()\n}")))).isFalse();
+        // The interpolation has to be the whole path of the JAR; options after = may follow.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(direct.replace("${configurations.agent.singleFile}", "${configurations.agent.singleFile}.bak")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(direct.replace("${configurations.agent.singleFile}", "/opt/${configurations.agent.singleFile}")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(direct.replace("${configurations.agent.singleFile}", "${configurations.agent.singleFile}=verbose")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(variable.replace("${agentJar.singleFile}", "${agentJar.singleFile}.bak")))).isFalse();
         // A compound assignment may remove the file again.
         assertThat(AresAgentDetection
                 .attachesAresAgent(gradle(variable.replace("def agentJar = configurations.agent", "def agentJar = configurations.agent\nagentJar -= configurations.agent"))))
@@ -516,6 +521,9 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inAppliedSurefirePlugin(
                 managedInProcess.replace("<artifactId>maven-surefire-plugin</artifactId><executions>", "<artifactId>maven-surefire&#45;plugin</artifactId><executions>"),
                 execution.formatted("<skipTests>false</skipTests>"))))).isFalse();
+        // Maven decodes combine.self, so an encoded override still keeps the execution from inheriting the agent of the plugin.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven,
+                "<executions><execution><id>default-test</id><configuration combine.self=\"overr&#105;de\"><includes/></configuration></execution></executions>")))).isFalse();
         // A managed configuration that overrides the one of the plugin keeps doing so after the merge, so the execution has no argLine with the agent.
         String managedOverride = maven.replaceFirst("<build>",
                 Matcher.quoteReplacement("<build><pluginManagement><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><executions><execution><id>default-test</id>"
@@ -848,6 +856,9 @@ class AresAgentDetectionTest {
         // A variable that is given a new instance again after the setup of the file holds an instance whose file nobody set up.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "aresJvmArguments = objects.newInstance(AresJvmArguments)\n    " + registration))))
                 .isFalse();
+        // A provider whose argument changes the path of the file passes another file.
+        assertThat(gradle).contains("${agentJar.singleFile.absolutePath}");
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace("${agentJar.singleFile.absolutePath}", "${agentJar.singleFile.absolutePath}.bak")))).isFalse();
         // The setup of the file has to run: under a condition, or in a method that may never be called, it leaves the file of the instance empty.
         String setup = "aresJvmArguments.agentJar.from(configurations.aresAgent)";
         assertThat(gradle).contains(setup);
