@@ -209,6 +209,11 @@ final class GradleArgumentList {
         String before = code.substring(start, bracket).strip();
         boolean first = start == arguments.from();
         boolean assignment = first && ("=".equals(before) || "+=".equals(before));
+        // Parentheses that start a later argument, e.g. jvmArgs('-Xmx1g', ('-javaagent:ares-agent.jar')), group it like those of the first one; a list there
+        // still passes its text.
+        if (kind == '(' && !first && before.endsWith(",")) {
+            return Optional.of(Enclosure.GROUP);
+        }
         if (kind == '{' || !(before.isEmpty() || assignment)) {
             return Optional.empty();
         }
