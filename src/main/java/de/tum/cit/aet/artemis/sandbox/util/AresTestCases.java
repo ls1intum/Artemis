@@ -249,21 +249,23 @@ final class AresTestCases {
          *         {@code java.lang}: a simple name the file does not resolve itself is qualified where {@code java.lang} or a wildcard import of a JDK
          *         package provides it, e.g. {@code check(String)} for {@code check(?String)} and {@code check(java.lang.String)}, and
          *         {@code sorts(java.util.Date)} for {@code sorts(?Date)} with {@code import java.util.*;} and {@code sorts(java.util.Date)}. Types of other
-         *         packages keep their package, e.g. {@code java.sql.Date}. A simple name that may name a type of another wildcard import, whose types are
-         *         unknown, stays simple, and the text then ends with the wildcard imports, e.g. {@code sorts(Date) with example.*}, so the same text with
-         *         {@code import other.*;} is another method. So does a simple name that a type of the package of the file has, which shadows both.
+         *         packages keep their package, e.g. {@code java.sql.Date}. Any other simple name keeps its mark, e.g. {@code ?String} for a type of the
+         *         repository that shadows {@code java.lang.String}, so it stays apart from the type it shadows. If such a name may name a type of a wildcard
+         *         import, whose types are unknown, the text ends with the wildcard imports, e.g. {@code sorts(?Date) with example.*}, so the same text with
+         *         {@code import other.*;} is another method.
          *
-         * @param declaredInPackage whether a type of the package of the file has the simple name
+         * @param shadowed whether a type of the repository may have the simple name where the method is declared, e.g. a type of the package of the file or
+         *                     a member type in scope
          */
-        String simpleText(Predicate<String> declaredInPackage) {
+        String simpleText(Predicate<String> shadowed) {
             boolean unknown = false;
             StringBuilder canonical = new StringBuilder();
             Matcher unresolved = UNRESOLVED_SIMPLE_NAME.matcher(text);
             while (unresolved.find()) {
                 String simpleName = unresolved.group(1);
-                Optional<String> resolved = unresolved.group(2) == null && !declaredInPackage.test(simpleName) ? JdkTypes.resolve(simpleName, wildcardImports) : Optional.empty();
+                Optional<String> resolved = unresolved.group(2) == null && !shadowed.test(simpleName) ? JdkTypes.resolve(simpleName, wildcardImports) : Optional.empty();
                 unknown |= resolved.isEmpty();
-                unresolved.appendReplacement(canonical, Matcher.quoteReplacement(resolved.orElse(simpleName) + Objects.toString(unresolved.group(2), "")));
+                unresolved.appendReplacement(canonical, Matcher.quoteReplacement(resolved.orElse(UNRESOLVED_TYPE + simpleName) + Objects.toString(unresolved.group(2), "")));
             }
             unresolved.appendTail(canonical);
             String simpleText = JAVA_LANG_QUALIFIER.matcher(canonical).replaceAll("");
