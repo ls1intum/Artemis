@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.domain;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -13,10 +14,21 @@ import org.jspecify.annotations.Nullable;
  * @param templateFiles    the Java sources and build files of the template repository, by their path
  * @param solutionFiles    the Java sources and build files of the solution repository, by their path
  * @param testFiles        the Java sources and build files of the tests repository, by their path
+ * @param tooLarge         the paths of the Java sources and build files that are not read because they are too large
  * @param builds           the latest build result of the template and of the solution repository
  */
 public record PolicySuggestionInput(@Nullable String problemStatement, Map<String, String> templateFiles, Map<String, String> solutionFiles, Map<String, String> testFiles,
-        List<BuildOutcome> builds) {
+        TooLargeFiles tooLarge, List<BuildOutcome> builds) {
+
+    /**
+     * The files of each repository that a suggestion does not read because they are larger than the limit of a source.
+     *
+     * @param template the paths in the template repository
+     * @param solution the paths in the solution repository
+     * @param tests    the paths in the tests repository
+     */
+    public record TooLargeFiles(Set<String> template, Set<String> solution, Set<String> tests) {
+    }
 
     /**
      * The latest build result of a repository.

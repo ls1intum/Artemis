@@ -207,22 +207,30 @@ public class SandboxPolicySuggestionService {
     /**
      * Gives back the slot of a start that could not be run. Only the slot this request took is given back, not the one of a suggestion that replaced it
      * meanwhile, and the suggestion it replaced takes its place again in one step, for the rest of its time, so that a refused start does not lose it and no
-     * other start finds the slot empty in between.
+     * other start finds the slot empty in between. It holds the lock of the slot, like {@link #claim}, so that no other start takes the slot between putting
+     * the previous suggestion back and setting its time, which would then be the time of the other start.
      */
     private void giveBack(String key, Claim claim) {
         DistributedMap<String, String> suggestions = suggestions();
         Optional<Duration> rest = Optional.ofNullable(claim.replaced()).flatMap(this::read)
                 .map(previous -> Duration.between(ZonedDateTime.now(), previous.startedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive);
-        if (rest.isEmpty()) {
-            suggestions.remove(key, claim.stored());
+        suggestions.lock(key);
+        try {
+            if (rest.isEmpty()) {
+                suggestions.remove(key, claim.stored());
+            }
+            else if (suggestions.replace(key, claim.stored(), claim.replaced())) {
+                suggestions.refreshTimeToLive(key, rest.get());
+            }
         }
-        else if (suggestions.replace(key, claim.stored(), claim.replaced())) {
-            suggestions.refreshTimeToLive(key, rest.get());
+        finally {
+            suggestions.unlock(key);
         }
     }
 
     /**
-     * Takes the slot of the exercise for a new suggestion, on whichever node the request arrived.
+     * Takes the slot of the exercise for a new suggestion, on whichever node the request arrived. It holds the lock of the slot, so that it does not overlap
+     * with another start or with a refused start that gives its slot back.
      *
      * @return the slot this suggestion took
      * @throws ConflictException if a suggestion of the exercise is running, or if another request took the slot at the same time
@@ -230,18 +238,24 @@ public class SandboxPolicySuggestionService {
     private Claim claim(String key, SandboxPolicySuggestionDTO started) {
         DistributedMap<String, String> suggestions = suggestions();
         String claimed = write(started);
-        String previous = suggestions.putIfAbsent(key, claimed);
-        if (previous == null) {
-            return new Claim(claimed, null);
+        suggestions.lock(key);
+        try {
+            String previous = suggestions.putIfAbsent(key, claimed);
+            if (previous == null) {
+                return new Claim(claimed, null);
+            }
+            boolean running = read(previous).filter(suggestion -> suggestion.state().isRunning() && !isInterrupted(suggestion)).isPresent();
+            // The previous suggestion is replaced in one step, so that no other start finds the slot empty and takes it without knowing the suggestion it would
+            // have to put back. The new one is kept for its own time, not for what is left of the previous one: the time is renewed first, so that the entry
+            // cannot expire between the replacement and the renewal.
+            if (running || !suggestions.refreshTimeToLive(key, TIME_TO_LIVE) || !suggestions.replace(key, previous, claimed)) {
+                throw new ConflictException("A policy suggestion for this exercise is already running.", ENTITY_NAME, "sandboxSuggestionRunning");
+            }
+            return new Claim(claimed, previous);
         }
-        boolean running = read(previous).filter(suggestion -> suggestion.state().isRunning() && !isInterrupted(suggestion)).isPresent();
-        // The previous suggestion is replaced in one step, so that no other start finds the slot empty and takes it without knowing the suggestion it would
-        // have to put back; the new one is then kept for its own time, not for what is left of the previous one.
-        if (running || !suggestions.replace(key, previous, claimed)) {
-            throw new ConflictException("A policy suggestion for this exercise is already running.", ENTITY_NAME, "sandboxSuggestionRunning");
+        finally {
+            suggestions.unlock(key);
         }
-        suggestions.refreshTimeToLive(key, TIME_TO_LIVE);
-        return new Claim(claimed, previous);
     }
 
     /**
