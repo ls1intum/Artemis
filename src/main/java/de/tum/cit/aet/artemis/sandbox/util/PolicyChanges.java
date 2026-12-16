@@ -125,6 +125,7 @@ public final class PolicyChanges {
      * @param path     the validated path of the policy
      * @param content  the content of the policy file; null if it cannot be read
      * @param existing the policy files that active annotations point to, by their path, which include the policy
+     * @return the parsed policy, which the editor can rewrite
      */
     public static SandboxPolicyDocumentDTO requireEditable(String path, @Nullable String content, Map<String, PolicyFile> existing) {
         SandboxPolicyDocumentDTO document = PolicyDocuments.parse(path, content, existing.get(path).problem()).document();
