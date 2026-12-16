@@ -51,5 +51,7 @@ public enum UnsupportedReasonType {
      * A test class extends more test classes in a row than Artemis follows, so it cannot tell which inherited tests the class runs and with which
      * annotations.
      */
-    TEST_CLASS_HIERARCHY_TOO_DEEP
+    TEST_CLASS_HIERARCHY_TOO_DEEP,
+    /** A Java source is larger than Artemis reads, so it cannot tell which tests and policies the source holds. */
+    SOURCE_TOO_LARGE
 }

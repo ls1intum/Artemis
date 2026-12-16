@@ -113,11 +113,27 @@ public final class TestRepositoryFiles {
      * @return the state
      */
     public static SandboxState evaluate(Map<String, String> javaSources, Function<String, PolicyFileContent> reader, BuildFiles buildFiles) {
+        return evaluate(javaSources, Set.of(), reader, buildFiles);
+    }
+
+    /**
+     * Determines the Security Framework state like {@link #evaluate(Map, Function, BuildFiles)}, for a repository with Java sources that were too large to
+     * read. Their tests and policies are unknown, so the repository is {@code UNSUPPORTED}, see {@link UnsupportedReasonType#SOURCE_TOO_LARGE}, rather than
+     * judged by the other sources alone.
+     *
+     * @param javaSources the Java sources of the repository that were read, by their path relative to its root
+     * @param oversized   the paths of the Java sources above {@link #MAX_SOURCE_SIZE}, which were not read
+     * @param reader      reads a policy file of the repository by its validated path
+     * @param buildFiles  the build files at the root of the repository
+     * @return the state
+     */
+    public static SandboxState evaluate(Map<String, String> javaSources, Set<String> oversized, Function<String, PolicyFileContent> reader, BuildFiles buildFiles) {
         List<AresTestSources.Summary> summaries = summaries(javaSources);
         List<AresApiUse> aresApiUses = summaries.stream().flatMap(summary -> summary.aresApis().stream().map(api -> new AresApiUse(summary.path(), api)))
                 .sorted(Comparator.comparing(AresApiUse::location).thenComparing(AresApiUse::api)).toList();
         List<AresTestSources.TypeDeclaration> testClasses = testClasses(summaries);
-        List<UnsupportedReason> reasons = unsupportedReasons(summaries, testClasses, buildFiles);
+        List<UnsupportedReason> reasons = new ArrayList<>(unsupportedReasons(summaries, testClasses, buildFiles));
+        oversized.stream().sorted().forEach(path -> reasons.add(new UnsupportedReason(path, UnsupportedReasonType.SOURCE_TOO_LARGE)));
         if (!reasons.isEmpty()) {
             return new SandboxState(SandboxStatus.UNSUPPORTED, List.of(), List.of(), List.copyOf(reasons), aresApiUses);
         }
