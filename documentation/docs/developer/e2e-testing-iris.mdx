@@ -14,11 +14,9 @@ import irisE2eSequence from './assets/iris_e2e_sequence.png';
 
 ## Background
 
-Iris is Artemis's AI tutor, powered by [Pyris](https://github.com/ls1intum/edutelligence)
-(subdirectory `iris/`), a separate microservice living in a separate repository
-(`ls1intum/edutelligence`). Because Artemis and Pyris evolve independently, the wire contract
-between them (REST endpoints, DTO shapes, the async job/callback protocol) can drift — a PR
-merged in one repo can silently break the other.
+Iris is Artemis's AI tutor. It runs on [Pyris](https://github.com/ls1intum/Pyris), which has
+its own repository. A change to a REST endpoint, DTO, or callback in either repository can
+break the integration.
 
 An earlier test approach stubbed out Pyris itself, which meant it only ever verified
 Artemis's side of a *fake* contract. The current setup instead runs a **real Pyris** build
@@ -33,7 +31,7 @@ This is exercised in two places:
   [Set up Playwright locally](./e2e-testing-playwright.mdx#fast-local-runner-recommended-for-development)
   for the base runner).
 - **Nightly in CI**, via the [`Nightly Iris E2E`](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/nightly-iris-e2e.yml)
-  workflow, which runs Artemis `develop` against the latest edutelligence `main`.
+  workflow, which runs Artemis `develop` against the current Pyris `main` commit.
 
 <Callout variant={CalloutVariant.info}>
 
@@ -49,7 +47,7 @@ This is exercised in two places:
 
 | Component | What it is | Purpose |
 |-----------|-----------|---------|
-| `pyris-app` | Real Pyris, built from `ls1intum/edutelligence` | Runs the actual chat pipeline (LangChain agent, tool calling, activity tracking, streaming) |
+| `pyris-app` | Real Pyris, built from `ls1intum/Pyris` | Runs the actual chat pipeline (LangChain agent, tool calling, activity tracking, streaming) |
 | `weaviate` | Real [Weaviate](./weaviate-setup.mdx) vector database | Required for retrieval and for Pyris's `/health` endpoint to report healthy |
 | `mock-llm` | `src/test/playwright/support/iris-mock-llm/mock_llm.py` (this repo) | The **only** mocked component — a deterministic, OpenAI-compatible HTTP stub |
 | Artemis server/client | The regular fast-runner setup | Unmodified; Iris is turned on via server properties (see below) |
@@ -102,7 +100,7 @@ These behaviors make it possible to exercise more than "the model replies once":
     `openai-python` client silently parses that mismatch as an **empty stream** — no
     exception, no content — so the chat pipeline forwarded an empty answer to Artemis. In the
     UI this looked like the chat staying on "Thinking…" forever and the tool activity chip
-    never appearing. If a future edutelligence change requests streaming somewhere the mock
+    never appearing. If a future Pyris change requests streaming somewhere the mock
     doesn't yet handle, expect the exact same silent-empty-stream failure mode.
 
 </Callout>
@@ -140,18 +138,18 @@ used for every other Playwright suite, with `RUN_IRIS=true` adding:
 3. `server.url` overridden to `http://host.docker.internal:8080` so Pyris's container can
    reach Artemis on the host for status callbacks.
 
-You need the `pyris-e2e:local` image before the first run. The fastest way is to pull the
-image edutelligence's own CI already publishes rather than building it yourself:
+The runner looks for the `pyris-e2e:local` image. From your [Pyris checkout](https://github.com/ls1intum/Pyris),
+pull the image tagged for the commit you want to test, then give it the local tag.
 
 ```bash
-docker pull ghcr.io/ls1intum/edutelligence/iris:latest
-docker tag ghcr.io/ls1intum/edutelligence/iris:latest pyris-e2e:local
+pyris_sha=$(git rev-parse --verify HEAD)
+pyris_image="ghcr.io/ls1intum/pyris:pyris-main-${pyris_sha}"
+docker pull "$pyris_image" && docker tag "$pyris_image" pyris-e2e:local
 ```
 
-See [`src/test/playwright/support/iris-stack/README.md`](https://github.com/ls1intum/Artemis/blob/develop/src/test/playwright/support/iris-stack/README.md)
-for building from source instead (only needed to test an unreleased edutelligence
-branch/PR), manual `docker compose` commands, the full networking summary, and a
-troubleshooting note about stale cached images not picking up local `mock_llm.py` edits.
+If the image is unavailable, build it from that checkout's root with
+`docker build -f Dockerfile -t pyris-e2e:local .`. The [Iris test stack README](https://github.com/ls1intum/Artemis/blob/develop/src/test/playwright/support/iris-stack/README.md)
+also covers manual Compose commands, networking, and rebuilding the mock image after editing `mock_llm.py`.
 
 `./supporting_scripts/e2e/run-e2e-tests-local-fast.sh --stop` tears the whole stack down, including Postgres, the
 server, and the client.
@@ -169,20 +167,15 @@ server, and the client.
 ## CI: the nightly workflow
 
 The [`Nightly Iris E2E`](https://github.com/ls1intum/Artemis/blob/develop/.github/workflows/nightly-iris-e2e.yml)
-workflow runs on a fixed daily schedule (offset from the main nightly suite) and on manual
-`workflow_dispatch`. By default it pulls `ghcr.io/ls1intum/edutelligence/iris:latest` — the
-image edutelligence's own CI publishes on every push to `main` — rather than checking out
-edutelligence and building the image from source, since that published image is already
-built from the exact commit the schedule would otherwise rebuild.
+workflow runs daily and supports manual dispatch. The `pyris_ref` input accepts a branch,
+tag, or commit SHA from `ls1intum/Pyris`. The default is `refs/heads/main`.
 
-Building from source is still available via the `edutelligence_ref` manual-dispatch input,
-for validating an in-progress edutelligence branch or PR (no published image exists for those
-until they're merged).
+For each run, the workflow checks out the selected ref and pulls the image tagged
+`pyris-main-<full SHA>`. It checks that the image's revision label matches the checkout.
+If the pull fails, the workflow builds the root Dockerfile from the same checkout.
 
-On failure, the workflow opens (or comments on, if one is already open) a tracking GitHub
-issue titled "Nightly Iris e2e failed" and uploads the Playwright report plus service logs as
-a workflow artifact — it does not block anything, since `develop` and the edutelligence side
-may have diverged for reasons unrelated to either individual PR.
+The test job uses a mock LLM and uploads the Playwright report and service logs. If it fails,
+a separate job opens or updates the "Nightly Iris e2e failed" tracking issue.
 
 ## Wire-contract coordination
 
