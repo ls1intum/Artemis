@@ -93,7 +93,7 @@ public class FeatureUsageDigestService {
         List<FeatureUsageAreaSummaryDTO> idleAreas = summaries.stream().filter(summary -> summary.useCount() == 0 && summary.availableFeatures() > 0)
                 .sorted(Comparator.comparingLong(FeatureUsageAreaSummaryDTO::previousUseCount).reversed()).limit(MAX_IDLE_AREAS).toList();
         List<FeatureUsageAreaSummaryDTO> busyAreas = summaries.stream().filter(summary -> summary.useCount() > 0)
-                .sorted(Comparator.comparingLong(FeatureUsageAreaSummaryDTO::useCount).reversed()).limit(MAX_AREAS - idleAreas.size()).toList();
+                .sorted(Comparator.comparingLong(FeatureUsageAreaSummaryDTO::useCount).reversed()).limit(MAX_AREAS - (long) idleAreas.size()).toList();
         List<FeatureUsageAreaSummaryDTO> areas = Stream.concat(busyAreas.stream(), idleAreas.stream()).map(area -> comparable ? area : area.withoutPrevious()).toList();
 
         List<FeatureUsageFeatureChangeDTO> changes = overview.features().stream().filter(feature -> feature.status() != FeatureUsageStatus.NOT_AVAILABLE)
@@ -116,7 +116,7 @@ public class FeatureUsageDigestService {
         long useCount = overview.actionCount() + overview.viewCount();
         return new FeatureUsageDigestDTO(DIGEST_WINDOW_IN_DAYS, overview.from(), to, useCount, comparable ? overview.previousUseCount() : 0, overview.availableFeatures(),
                 overview.usedFeatures(), comparable ? overview.previousUsedFeatures() : 0, overview.onlyAutomatic() + overview.unusedFeatures(), comparable,
-                overview.recordingSince(), areas, summaries.size() - areas.size(), risers, fallers, stopped, neverUsed.size(),
+                overview.recordingSince(), areas, summaries.size() - (long) areas.size(), risers, fallers, stopped, neverUsed.size(),
                 neverUsed.stream().limit(MAX_UNUSED_FEATURES_LISTED).toList());
     }
 
