@@ -753,6 +753,78 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeOfThePackageIsQualified() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Payload value)");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/Payload.java").toFile(), "package de.example;\n\nclass Payload {\n}\n", StandardCharsets.UTF_8);
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, the type of the package is written with its package.
+        replaceInSortingTest("void sorts(Payload value)", "void sorts(de.example.Payload value)");
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(de.example.Payload value)"));
+    }
+
+    @Test
+    void aTestMethodWhoseImportedParameterTypeAnInheritedMemberTypeShadowedDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        // The superclass declares a member type Date, which shadows the import of java.util.Date, so sorts(Date) takes a Base.Date.
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.Date;\n")
+                .replace("class SortingTest {", "class SortingTest extends Base {").replace("    @Test\n    void sorts()",
+                        "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Date value)");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/Base.java").toFile(), "package de.example;\n\nclass Base {\n\n    public static class Date {\n    }\n}\n",
+                    StandardCharsets.UTF_8);
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, a method that takes the actual java.util.Date replaces the switched-off one.
+        replaceInSortingTest("void sorts(Date value)", "void sorts(java.util.Date value)");
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(java.util.Date value)"));
+    }
+
+    @Test
+    void aTestMethodWhoseParameterTypeAnotherStaticWildcardImportProvidesDoesNotTakeOverTheStateOfTheReplacedOne() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport static helpers.First.*;\n").replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Value value)");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8);
+            for (String helper : List.of("First", "Second")) {
+                FileUtils.writeStringToFile(checkout.resolve("test/helpers/" + helper + ".java").toFile(),
+                        "package helpers;\n\npublic class " + helper + " {\n\n    public static class Value {\n    }\n}\n", StandardCharsets.UTF_8);
+            }
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, another static wildcard import makes Value name another member type, so another method replaces the switched-off one.
+        replaceInSortingTest("import static helpers.First.*;", "import static helpers.Second.*;");
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
+                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(Value value)"));
+    }
+
+    private void replaceInSortingTest(String text, String replacement) throws Exception {
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            String content = Files.readString(testFile);
+            assertThat(content).contains(text);
+            FileUtils.writeStringToFile(testFile.toFile(), content.replace(text, replacement), StandardCharsets.UTF_8);
+        });
+    }
+
+    @Test
     void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeIsWrittenDifferently() throws Exception {
         String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
                 "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @org.junit.jupiter.params.ParameterizedTest\n"
