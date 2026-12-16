@@ -854,6 +854,25 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void aStartThatFindsNoFreeWorkerGivesBackItsSlotAlsoAfterARequestToStopChangedIt() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 0, null));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        SandboxPolicySuggestionLoopDTO ended = service.start(exercise, COURSE_ID, user, 3);
+        SandboxPolicySuggestionLoopService[] busy = new SandboxPolicySuggestionLoopService[1];
+        // The instructor asks the new application to stop before the executor refuses it, which changes its stored state.
+        busy[0] = service(_ -> {
+            assertThat(busy[0].stop(exercise, null)).hasValueSatisfying(loop -> assertThat(loop.stopRequested()).isTrue());
+            throw new TaskRejectedException("The queue is full");
+        });
+
+        assertThatExceptionOfType(ServiceUnavailableAlertException.class).isThrownBy(() -> busy[0].start(exercise, COURSE_ID, user, 3));
+
+        // No worker ends the refused application, so it does not keep the slot; the application before it is back.
+        assertThat(busy[0].find(exercise)).contains(ended);
+        assertThat(busy[0].isRunning(exercise)).isFalse();
+    }
+
+    @Test
     void savesAtLeastOneAndAtMostFiveChanges() {
         SandboxPolicySuggestionLoopService service = service(queued::add);
 

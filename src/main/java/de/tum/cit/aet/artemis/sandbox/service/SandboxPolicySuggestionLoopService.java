@@ -206,7 +206,7 @@ public class SandboxPolicySuggestionLoopService {
             executor.execute(() -> run(run));
         }
         catch (TaskRejectedException e) {
-            giveBack(key, claim);
+            giveBack(key, claim, now);
             throw new ServiceUnavailableAlertException("Too many automatic applications of policy suggestions are running. Try again later.", ENTITY_NAME,
                     "sandboxSuggestionLoopBusy");
         }
@@ -304,12 +304,23 @@ public class SandboxPolicySuggestionLoopService {
     }
 
     /**
-     * Gives back the slot of a start that found no free worker. Only the slot this request took is given back, and the application it replaced is put back for
-     * the rest of its time, so that a refused start does not lose its rounds.
+     * Gives back the slot of a start that found no free worker. Only the slot this request took is given back, also after a request to stop changed its state
+     * meanwhile, since no worker will end it; the slot of another application that took it since stays. The application it replaced is put back for the rest
+     * of its time, so that a refused start does not lose its rounds.
+     *
+     * @param startedAt when the refused application was started, which identifies its state, also with a request to stop
      */
-    private void giveBack(String key, Claim claim) {
+    private void giveBack(String key, Claim claim, ZonedDateTime startedAt) {
         DistributedMap<String, String> loops = loops();
-        if (!loops.remove(key, claim.stored()) || claim.replaced() == null) {
+        boolean givenBack = false;
+        for (int attempt = 0; attempt < 10 && !givenBack; attempt++) {
+            String current = loops.get(key);
+            if (current == null || read(current).filter(loop -> loop.startedAt().isEqual(startedAt)).isEmpty()) {
+                return;
+            }
+            givenBack = loops.remove(key, current);
+        }
+        if (!givenBack || claim.replaced() == null) {
             return;
         }
         read(claim.replaced()).map(previous -> Duration.between(ZonedDateTime.now(clock), previous.updatedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive)
