@@ -396,11 +396,14 @@ export class HomeComponent implements OnInit, AfterViewChecked, OnDestroy {
      * and clears the password input.
      */
     goBack() {
-        // A sign-in that still waits for a sign-out is not sent once the user went back, e.g. to change the identifier.
+        // A sign-in that still waits for a sign-out is not sent once the user went back, e.g. to change the identifier. This holds for a passkey the user
+        // already selected as well, which waits with its own abort signal; the passkey autofill then starts again for the identifier.
         this.signInAttempt.abort();
+        this.webauthnService.stopConditionalMediation();
         this.currentStage.set(1);
         this.password = '';
         this.mainElementFocused = false;
+        void this.prefillPasskeysIfPossible();
     }
 
     /**
