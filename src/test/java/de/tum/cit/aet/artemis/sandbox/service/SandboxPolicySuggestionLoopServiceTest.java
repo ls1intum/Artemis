@@ -634,7 +634,7 @@ class SandboxPolicySuggestionLoopServiceTest {
         // Both workers were busy for long; the queued application starts only now.
         queued.remove().run();
 
-        verify(suggestionService, never()).start(any(), anyLong(), anyLong());
+        verify(suggestionService, never()).start(any(), anyLong(), anyLong(), anyBoolean());
         verify(policyService, never()).saveAtUnchangedHead(any(), any(), any());
         assertThat(service.find(exercise)).hasValueSatisfying(loop -> assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.INTERRUPTED));
     }
