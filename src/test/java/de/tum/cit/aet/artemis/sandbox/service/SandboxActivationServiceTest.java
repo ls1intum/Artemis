@@ -590,6 +590,27 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aTestMethodThatReplacedASwitchedOffOneOfTheSameNameIsNotSwitchedOffByItsRestoration() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts()");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        activationService.deactivate(exercise, user);
+        // While the sandbox is inactive, another test method of the same name with other parameters replaces the switched-off one.
+        pushCheckoutChange(checkout -> {
+            Path testFile = checkout.resolve("test/de/example/SortingTest.java");
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts()", "void sorts(org.junit.jupiter.api.TestInfo info)"),
+                    StandardCharsets.UTF_8);
+        });
+
+        activationService.activate(exercise, "2.2.1", user);
+
+        // The new method is another test, so its annotation follows the class instead of taking over the state of the removed one.
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(org.junit.jupiter.api.TestInfo info)"));
+    }
+
+    @Test
     void deactivatingDeletesThePolicyFileOfATestMethodAndActivatingRestoresIt() throws Exception {
         String stressPolicy = CUSTOM_POLICY.replace(
                 "    regardingThreadCreations:\n      - createTheFollowingNumberOfThreads: 1\n        ofThisClass: \"java.util.concurrent.ThreadLocalRandom\"\n",

@@ -865,7 +865,7 @@ class TestRepositoryCheckoutTest {
                 "package de.example;\n\npublic @interface Policy {\n    boolean activated();\n}\n");
 
         // Only the qualified annotation is Ares', and it is switched on.
-        assertThat(TestRepositoryFiles.annotationStates(sources)).containsEntry("de.example.SortingTest#runs", true);
+        assertThat(TestRepositoryFiles.annotationStates(sources)).containsEntry("de.example.SortingTest#runs()", true);
     }
 
     @Test
