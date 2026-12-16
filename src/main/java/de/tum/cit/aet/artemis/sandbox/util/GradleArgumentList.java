@@ -171,13 +171,17 @@ final class GradleArgumentList {
         int start = arguments.from();
         boolean inCall = false;
         boolean inList = false;
+        // Grouping parentheses directly in the call, e.g. jvmArgs((['-javaagent:ares-agent.jar']), '-Xmx1g'), keep it the argument of the call.
+        int groups = 0;
         for (Iterator<Integer> outward = open.descendingIterator(); outward.hasNext();) {
             int bracket = outward.next();
             Optional<Enclosure> enclosure = enclosureOf(code, arguments, start, bracket);
-            if (enclosure.isEmpty() || (enclosure.get() == Enclosure.LIST && inList) || !passesItsValue(code, strings, arguments, bracket, enclosure.get(), inCall)) {
+            if (enclosure.isEmpty() || (enclosure.get() == Enclosure.LIST && inList) || !passesItsValue(code, strings, arguments, bracket, enclosure.get(), inCall, groups)) {
                 return false;
             }
-            inCall = enclosure.get() == Enclosure.CALL;
+            boolean group = enclosure.get() == Enclosure.GROUP && inCall;
+            groups = group ? groups + 1 : 0;
+            inCall = enclosure.get() == Enclosure.CALL || group;
             inList |= enclosure.get() == Enclosure.LIST;
             start = bracket + 1;
         }
@@ -219,7 +223,7 @@ final class GradleArgumentList {
      * Whether a bracket passes its value as it is: nothing after its closing bracket transforms the value, and a list in the parentheses of the call is the
      * only argument. The parentheses of the call pass their arguments whatever follows them.
      */
-    private static boolean passesItsValue(String code, boolean[] strings, ArgumentList arguments, int bracket, Enclosure enclosure, boolean inCall) {
+    private static boolean passesItsValue(String code, boolean[] strings, ArgumentList arguments, int bracket, Enclosure enclosure, boolean inCall, int groups) {
         if (enclosure == Enclosure.CALL) {
             return true;
         }
@@ -227,7 +231,23 @@ final class GradleArgumentList {
         if (closing < 0) {
             return false;
         }
-        return enclosure == Enclosure.LIST && inCall ? closesCall(code, closing + 1, arguments.to()) : endsArgument(code, closing + 1, arguments.to());
+        return enclosure == Enclosure.LIST && inCall ? closesCall(code, afterGroups(code, closing + 1, arguments.to(), groups), arguments.to())
+                : endsArgument(code, closing + 1, arguments.to());
+    }
+
+    /** The offset after the given number of parentheses that close groups at the offset, with the space between them; -1 if another character comes first. */
+    private static int afterGroups(String code, int offset, int to, int groups) {
+        int after = offset;
+        for (int closed = 0; closed < groups; closed++) {
+            while (after < to && Character.isWhitespace(code.charAt(after))) {
+                after++;
+            }
+            if (after >= to || code.charAt(after) != ')') {
+                return to;
+            }
+            after++;
+        }
+        return after;
     }
 
     /** The offsets of the brackets that the code between the offsets opens and does not close, outside strings, innermost first. */
