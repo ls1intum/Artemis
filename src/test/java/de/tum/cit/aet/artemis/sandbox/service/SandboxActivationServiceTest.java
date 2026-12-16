@@ -869,11 +869,19 @@ class SandboxActivationServiceTest {
                 "void sorts(Base.Date value)", true, Map.of("Base", "class Base {\n\n    public static class Date {\n    }\n}\n"));
     }
 
-    @Test
-    void aSwitchedOffTestMethodStaysSwitchedOffIfItsInheritedMemberTypeIsQualifiedWithTheSubclass() throws Exception {
-        // First inherits the member type Value of Root, so First.Value and Value both name Root.Value.
-        assertRestoration("class SortingTest extends First {", "void sorts(Value value)", "sorts(Value value)", "sorts(First.Value value)", true,
+    @ParameterizedTest
+    @ValueSource(strings = { "First.Value", "de.example.First.Value" })
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsInheritedMemberTypeIsQualifiedWithTheSubclass(String qualified) throws Exception {
+        // First inherits the member type Value of Root, so First.Value, also written with its package, and Value all name Root.Value.
+        assertRestoration("class SortingTest extends First {", "void sorts(Value value)", "sorts(Value value)", "sorts(" + qualified + " value)", true,
                 Map.of("Root", "class Root {\n\n    public static class Value {\n    }\n}\n", "First", "class First extends Root {\n}\n"));
+    }
+
+    @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffIfItsParameterTypeOfJavaLangIsQualifiedUnderAStaticWildcardImport() throws Exception {
+        // The static import of Math imports no type String, so String is the one of java.lang either way.
+        assertRestoration("import static java.lang.Math.*;\nclass SortingTest {", "void sorts(String value)", "sorts(String value)", "sorts(java.lang.String value)", true,
+                Map.of());
     }
 
     @Test

@@ -27,6 +27,9 @@ final class RestorationKeys {
     private static final Pattern TYPE_NAME = Pattern.compile("!(?<simple>" + IDENTIFIER + ")=(?<imported>" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")*+)!(?<importRest>(?:\\."
             + IDENTIFIER + ")*+)|\\?(?<first>" + IDENTIFIER + ")(?<rest>(?:\\." + IDENTIFIER + ")++)?");
 
+    /** A qualified name in the canonical text of a signature, e.g. {@code de.example.First.Value}. */
+    private static final Pattern QUALIFIED_NAME = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")++");
+
     /** The package {@code java.lang} before a type name in the text of a signature, which every file imports implicitly. */
     private static final Pattern JAVA_LANG_QUALIFIER = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])java\\.lang\\.(?=\\p{javaJavaIdentifierStart})");
 
@@ -59,6 +62,32 @@ final class RestorationKeys {
          *         {@code de.example.Root.Value} for {@code First.Value}; empty if the type is no top-level type of the repository or has no such member type
          */
         Optional<String> memberOf(String qualifiedType, String simpleName);
+
+        /** @return whether the qualified name names a top-level type of the repository, e.g. {@code de.example.First} */
+        boolean isTopLevelType(String qualifiedName);
+    }
+
+    /**
+     * Names each member type of a type of the repository that a qualified name in the text reaches, also one written with its package, e.g.
+     * {@code de.example.First.Value}, by the type that declares it, e.g. {@code de.example.Root.Value}, see {@link #membersThrough}.
+     */
+    private static String throughDeclaringTypes(String text, RepositoryNames names) {
+        StringBuilder canonical = new StringBuilder();
+        Matcher qualified = QUALIFIED_NAME.matcher(text);
+        while (qualified.find()) {
+            String name = qualified.group();
+            String replacement = name;
+            // The longest start of the name that is a top-level type of the repository; what follows it are member types.
+            for (int dot = name.lastIndexOf('.'); dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
+                if (names.isTopLevelType(name.substring(0, dot))) {
+                    replacement = membersThrough(name.substring(0, dot), name.substring(dot), names);
+                    break;
+                }
+            }
+            qualified.appendReplacement(canonical, Matcher.quoteReplacement(replacement));
+        }
+        qualified.appendTail(canonical);
+        return canonical.toString();
     }
 
     /**
@@ -127,7 +156,7 @@ final class RestorationKeys {
             type.appendReplacement(canonical, Matcher.quoteReplacement(replacement));
         }
         type.appendTail(canonical);
-        String simpleText = JAVA_LANG_QUALIFIER.matcher(canonical).replaceAll("");
+        String simpleText = JAVA_LANG_QUALIFIER.matcher(throughDeclaringTypes(canonical.toString(), names)).replaceAll("");
         if (unknown && !signature.wildcardImports().isEmpty()) {
             simpleText += " with " + signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
         }
