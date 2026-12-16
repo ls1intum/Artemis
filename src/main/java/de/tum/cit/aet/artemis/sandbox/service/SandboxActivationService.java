@@ -212,8 +212,8 @@ public class SandboxActivationService {
             return TestRepositoryCheckout.addTestClassesToPolicy(root, policyFile.policyPath(), policyFile.missingTestClasses());
         }
         catch (TestRepositoryCheckout.PolicyTooLargeException e) {
-            throw new BadRequestAlertException("The test classes cannot be added to " + e.policyPath() + ", because the policy would become larger than "
-                    + SecurityPolicyYaml.MAX_POLICY_SIZE / 1024 + " KiB, which Ares does not read. Split the policy first.", ENTITY_NAME, "sandboxPolicyTooLarge");
+            throw refusedFor(e.policyPath(), "The test classes cannot be added to " + e.policyPath() + ", because the policy would become larger than "
+                    + SecurityPolicyYaml.MAX_POLICY_SIZE / 1024 + " KiB, which Ares does not read. Split the policy first.", "sandboxPolicyTooLarge");
         }
     }
 
@@ -362,8 +362,8 @@ public class SandboxActivationService {
             rewrite.run();
         }
         catch (TestRepositoryCheckout.SourceTooLargeException e) {
-            throw new BadRequestAlertException("The sandbox cannot be changed automatically, because the test source " + e.path() + " would become larger than 1 MiB,"
-                    + " which is not read. Split the test class first.", ENTITY_NAME, "sandboxSourceTooLarge");
+            throw refusedFor(e.path(), "The sandbox cannot be changed automatically, because the test source " + e.path() + " would become larger than 1 MiB,"
+                    + " which is not read. Split the test class first.", "sandboxSourceTooLarge");
         }
     }
 
@@ -375,10 +375,21 @@ public class SandboxActivationService {
     private static void requireRewritableSources(Path root) {
         List<String> tooLarge = TestRepositoryCheckout.oversizedPolicySources(root);
         if (!tooLarge.isEmpty()) {
-            throw new BadRequestAlertException(
-                    "The sandbox cannot be changed automatically, because these test sources are larger than 1 MiB and are not read: " + String.join(", ", tooLarge), ENTITY_NAME,
+            throw refusedFor(String.join(", ", tooLarge),
+                    "The sandbox cannot be changed automatically, because these test sources are larger than 1 MiB and are not read: " + String.join(", ", tooLarge),
                     "sandboxSourceTooLarge");
         }
+    }
+
+    /**
+     * A refusal whose translation names the affected file, e.g. the policy that would become too large, so that the client shows it in the language of the
+     * user rather than the message in English.
+     *
+     * @param path the path of the affected file, or of several separated by commas
+     */
+    private static BadRequestAlertException refusedFor(String path, String defaultMessage, String errorKey) {
+        return new BadRequestAlertException(ErrorConstants.PARAMETERIZED_TYPE, defaultMessage, ENTITY_NAME, errorKey,
+                Map.of("message", "error." + errorKey, "params", Map.of("path", path)));
     }
 
     private static BadRequestAlertException policyNotRepairable(PolicyFile policyFile) {
