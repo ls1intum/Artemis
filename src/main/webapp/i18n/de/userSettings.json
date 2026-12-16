@@ -70,6 +70,16 @@
                 "revokeFailure": "Der Agenten-Token konnte nicht widerrufen werden.",
                 "loadTokensFailure": "Die Agenten-Token konnten nicht geladen werden. Bitte lade die Seite neu.",
                 "loadScopesFailure": "Die verfügbaren Berechtigungen konnten nicht geladen werden. Bitte lade die Seite neu.",
+                "mcp": {
+                    "title": "Einen Agenten über MCP verbinden",
+                    "description": "Agenten, die das Model Context Protocol (MCP) unterstützen, können Artemis als Remote-MCP-Server nutzen. Füge die folgende Adresse hinzu und sende ein Agenten-Token im Authorization-Header.",
+                    "urlLabel": "Serveradresse",
+                    "commandLabel": "Beispiel für Claude Code",
+                    "commandHint": "Exportiere dein Token in bash oder zsh zuerst als <code>ARTEMIS_TOKEN</code> oder ersetze <code>$ARTEMIS_TOKEN</code> durch das Token.",
+                    "copyUrl": "Serveradresse kopieren",
+                    "copyCommand": "Befehl kopieren",
+                    "documentation": "Lies die Dokumentation zum Verbinden eines Agenten"
+                },
                 "scopes": {
                     "courses_read": "Kurse lesen",
                     "competencies_read": "Kompetenzen lesen",

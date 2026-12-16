@@ -2,7 +2,7 @@
 id: coding-agents
 title: Working with Coding Agents
 sidebar_label: Coding Agents
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-16
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -106,7 +106,7 @@ folders you need from `/agent-skills/` into the skills folder of your agent:
 Then give the agent the address and the token, for example by exporting `ARTEMIS_URL` and `ARTEMIS_TOKEN` in the
 terminal where it runs. The skills explain how they use them.
 
-## Connect through MCP
+## Connect through MCP {/* #connect-through-mcp */}
 
 Instead of skills and the API description, an agent can use Artemis as an MCP server, the Model Context Protocol that many
 agents and chat applications understand. Artemis offers it at `/api/core/agent/mcp` on your instance, over HTTP, and it
@@ -115,6 +115,8 @@ accepts only agent tokens. In Claude Code you add it like this:
 ```bash
 claude mcp add --transport http artemis "$ARTEMIS_URL/api/core/agent/mcp" --header "Authorization: Bearer $ARTEMIS_TOKEN"
 ```
+
+**Credentials > Agent Tokens** in your user settings shows the address of your instance and this command, ready to copy.
 
 Other agents and applications have their own way to add a remote MCP server; look for the option that takes a server
 address and a bearer token or header.
