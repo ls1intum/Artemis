@@ -80,7 +80,7 @@ const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases
 /**
  * The policy editor of the sandbox card (Objective 2): the security policies of the exercise, which resources each of them permits and which test cases use
  * it. It loads the policies from the tests repository, keeps every change as an unsaved change of a working copy, and saves all of them at once in one commit
- * of the tests repository. Like the sandbox card around it, it is shown to instructors only, who may save.
+ * of the tests repository. The sandbox card around it shows it to instructors only, who may save; an editor of the course sees the card without it.
  */
 @Component({
     selector: 'jhi-sandbox-policy-editor',
