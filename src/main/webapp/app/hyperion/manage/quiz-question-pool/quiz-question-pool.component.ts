@@ -431,16 +431,25 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
      * @param page        the response
      * @param requestedAt the sequence number of the request
      * @param keepTail    whether the loaded questions that a running build pushed beyond the refreshed range stay, see {@link withLoadedTail};
-     *                    a response that holds the whole pool leaves nothing beyond it, so then no loaded question stays that it lacks
+     *                    a response that holds the whole pool leaves nothing beyond it, so then no loaded question stays that it lacks. When more
+     *                    questions are loaded than a refresh reloads and the pool changed, the unrefreshed ones go instead: the next page is asked
+     *                    for by the number of loaded questions, so a question the build added among them would never be loaded
      */
     private applyQuestions(page: PoolQuestionPage, requestedAt: number, keepTail = false): void {
         if (requestedAt < this.appliedQuestionsAt) {
             return;
         }
         this.appliedQuestionsAt = requestedAt;
+        const knownTotal = this.totalQuestionCount();
         this.questions.update((current) => {
             const refreshed = this.keepNewerDecisions(current, page.items, requestedAt);
-            return keepTail && page.items.length < page.totalCount ? withLoadedTail(current, refreshed) : refreshed;
+            if (!keepTail || page.items.length >= page.totalCount) {
+                return refreshed;
+            }
+            if (current.length > MAX_REFRESH_SIZE && poolChanged(current, refreshed, knownTotal, page.totalCount)) {
+                return refreshed;
+            }
+            return withLoadedTail(current, refreshed);
         });
         this.totalQuestionCount.set(page.totalCount);
     }
@@ -1223,6 +1232,14 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
  */
 function followsBuilds(progress: PoolProgress): boolean {
     return progress.running || progress.overnightCoursesAhead !== undefined;
+}
+
+/**
+ * Whether the pool changed since the loaded questions arrived: its size differs, or the refreshed questions are not the loaded ones at their
+ * positions.
+ */
+function poolChanged(current: PoolQuestion[], refreshed: PoolQuestion[], knownTotal: number, total: number): boolean {
+    return total !== knownTotal || refreshed.some((question, index) => question.id !== current[index]?.id);
 }
 
 /**

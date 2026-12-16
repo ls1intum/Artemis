@@ -909,6 +909,35 @@ describe('QuizQuestionPoolComponent', () => {
         expect(component.questions().map((item) => item.id)).toContain(20);
     });
 
+    it('should drop the questions loaded beyond the refresh limit once the pool changed, so that the next page loads a question the build added among them', () => {
+        setupWithBuilds(0);
+        const pool = arrayQuestions(600);
+        const listSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation(pagedOf(pool));
+        component.refresh();
+        for (let page = 1; page < 26; page++) {
+            component.loadMoreQuestions();
+        }
+        expect(component.questions()).toHaveLength(520);
+        vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
+        const ids = () => component.questions().map((item) => item.id);
+
+        // while the pool is unchanged, the questions beyond the 500 a refresh reloads stay
+        component.startBuild();
+        vi.advanceTimersByTime(3000);
+        expect(listSpy).toHaveBeenLastCalledWith(1, { page: 0, size: 500 });
+        expect(component.questions()).toHaveLength(520);
+
+        // the build accepted question 1000 at position 510, beyond the refreshed range: the questions beyond it go
+        pool.splice(509, 0, question(1000, 9, 'Arrays'));
+        vi.advanceTimersByTime(3000);
+        expect(component.questions()).toHaveLength(500);
+
+        // the next page starts right after the refreshed range, so it holds the new question
+        component.loadMoreQuestions();
+        expect(listSpy).toHaveBeenLastCalledWith(1, { page: 25, size: 20 });
+        expect(ids()[509]).toBe(1000);
+    });
+
     it('should drop the loaded questions a refresh that holds the whole pool lacks, such as those of a unit the build deleted', () => {
         setupWithBuilds(0);
         const loaded = [question(1, 9, 'Arrays'), question(2, 10, 'Loops')];
