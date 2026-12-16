@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
 
 class AresAgentDetectionTest {
@@ -254,6 +255,13 @@ class AresAgentDetectionTest {
         // Setup text in a string sets nothing either.
         String inString = variable.replace("def agentJar = configurations.agent", "def agentJar = files()\ndef example = '''\nagentJar.from(configurations.agent)\n'''");
         assertThat(AresAgentDetection.attachesAresAgent(gradle(inString))).isFalse();
+        // A compound assignment may remove the file again.
+        assertThat(AresAgentDetection
+                .attachesAresAgent(gradle(variable.replace("def agentJar = configurations.agent", "def agentJar = configurations.agent\nagentJar -= configurations.agent"))))
+                .isFalse();
+        assertThat(
+                AresAgentDetection.attachesAresAgent(gradle(variable.replace("def agentJar = configurations.agent", "def agentJar = configurations.agent\nagentJar ?= files()"))))
+                .isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(
                 gradle(direct.replace("agent \"de.tum.cit.ase:ares:${aresVersion}:agent\"", "agent(\n        \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n    )")))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(chained))).isTrue();
@@ -525,6 +533,10 @@ class AresAgentDetectionTest {
         String mavenWithoutAgent = mavenWithAgent.replaceAll("<argLine>.*?</argLine>", "");
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithoutAgent))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithAgent))).isTrue();
+        // The project type of the exercise tells which one runs.
+        assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithoutAgent).ranBy(ProjectType.GRADLE_GRADLE))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithoutAgent).ranBy(ProjectType.MAVEN_MAVEN))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(gradleWithAgent, mavenWithAgent).ranBy(ProjectType.MAVEN_MAVEN))).isTrue();
     }
 
     @Test
