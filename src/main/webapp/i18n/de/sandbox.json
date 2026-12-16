@@ -52,7 +52,8 @@
                 "TEST_INTERFACE": "{{ location }}: Ein Interface deklariert Tests oder Ares-Annotationen, die Artemis nicht verwalten kann.",
                 "INHERITED_METHOD_POLICY": "{{ location }}: Die Testklasse erbt von einer anderen Testklasse eine Testmethode mit eigener @Policy-Annotation, sodass dieser Test diese Policy behält, egal welcher Policy die Klasse zugeordnet ist.",
                 "TEST_CLASS_HIERARCHY_TOO_DEEP": "{{ location }}: Die Testklasse erweitert mehr als 32 Testklassen hintereinander, sodass Artemis nicht erkennen kann, welche geerbten Tests sie ausführt.",
-                "SOURCE_TOO_LARGE": "{{ location }}: Die Java-Datei ist größer als 1 MiB, daher kann Artemis nicht lesen, welche Tests und Richtlinien sie enthält."
+                "SOURCE_TOO_LARGE": "{{ location }}: Die Java-Datei ist größer als 1 MiB, daher kann Artemis nicht lesen, welche Tests und Richtlinien sie enthält.",
+                "UNICODE_ESCAPE": "{{ location }}: Die Java-Datei schreibt Code oder einen Kommentar mit einem Unicode-Escape wie \\u0054, den Java anders liest, als er dasteht. Schreibe die Zeichen selbst."
             },
             "sync": {
                 "loading": "Der Zustand des Test-Repositorys wird geladen…",
