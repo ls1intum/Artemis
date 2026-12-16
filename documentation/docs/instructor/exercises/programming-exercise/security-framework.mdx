@@ -129,10 +129,11 @@ never removes an entry, so a class you deleted stays in the list until you remov
 ### Error
 
 If an activation, deactivation or version change fails, the card shows **Error** together with the reason, and
-**Retry** runs the failed operation again. If the change was saved and only its builds did not start, **Retry** starts the
-builds without changing the tests repository again, so it does not undo what another editor changed since. After a failed activation, for example because the pinned version does
-not accept the restored policy, you can also choose another version under **Framework version**: Artemis activates
-the sandbox with it and pins it only if the activation succeeds.
+**Retry** runs the failed operation again. If the change was saved and only its builds did not start, **Retry** starts
+the builds without changing the tests repository again, so it does not undo what another editor changed since. After a
+failed activation, for example because the pinned version does not accept the restored policy, you can also choose
+another version under **Framework version**: Artemis activates the sandbox with it and pins it only if the activation
+succeeds.
 
 A failed **Repair**, **Deactivate** or version change of a **Misconfigured** exercise does not show **Error**. The
 card stays **Misconfigured**, shows the reason and **Retry**, and keeps **Repair** and **Deactivate** available.
