@@ -20,6 +20,8 @@ import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.iris.service.pyris.client.PyrisHttpClient;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.PyrisHealthStatusDTO;
+import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisImageMessageContentDTO;
+import de.tum.cit.aet.artemis.iris.service.pyris.dto.data.PyrisMessageContentBaseDTO;
 
 /**
  * The generator owns the transport, but the body records also serve other Artemis callers. Check the names Jackson actually uses,
@@ -55,6 +57,13 @@ class PyrisOpenApiContractTest {
         }
     }
 
+    @Test
+    void imageContentUsesThePyrisWireNameAndReadsEarlierMessages() {
+        var image = MAPPER.readValue("{\"type\":\"image\",\"imageData\":\"aW1hZ2U=\"}", PyrisMessageContentBaseDTO.class);
+        assertThat(image).isEqualTo(new PyrisImageMessageContentDTO("aW1hZ2U="));
+        assertThat(MAPPER.writeValueAsString(image)).contains("\"pdfFile\":\"aW1hZ2U=\"").doesNotContain("imageData");
+    }
+
     private static JsonNode bodySchema(JsonNode body) {
         return body.required("content").required("application/json").required("schema");
     }
@@ -80,6 +89,10 @@ class PyrisOpenApiContractTest {
             checkFields(document, schema.required("items"), type.getContentType(), request);
             return;
         }
+        if (type.isMapLikeType() && schema.path("additionalProperties").has("$ref")) {
+            checkFields(document, schema.required("additionalProperties"), type.getContentType(), request);
+            return;
+        }
         if (!schema.has("properties")) {
             return;
         }
@@ -88,6 +101,9 @@ class PyrisOpenApiContractTest {
         Map<String, JavaType> fields = context.introspectBeanDescription(type).findProperties().stream()
                 .filter(field -> request ? field.couldSerialize() : field.couldDeserialize())
                 .collect(Collectors.toMap(BeanPropertyDefinition::getName, BeanPropertyDefinition::getPrimaryType));
+        if (!request) {
+            assertThat(schema.required("properties").propertyNames()).as("Response fields read by %s", type).containsAll(fields.keySet());
+        }
         for (var required : schema.path("required")) {
             assertThat(fields).as("Required Pyris fields on %s", type).containsKey(required.asString());
         }
