@@ -190,7 +190,7 @@ public final class PolicyConflicts {
             String declaringClass = type.qualifiedName();
             AresTestSources.TypeDeclaration superclass = type;
             type.testSignatures().stream().filter(signature -> !AresTestInheritance.isOverridden(superclass, signature, subclasses, memberTypes))
-                    .forEach(signature -> signatures.add(declaringClass + PolicyAssignments.METHOD_SEPARATOR + identity(signature)));
+                    .forEach(signature -> signatures.add(declaringClass + PolicyAssignments.METHOD_SEPARATOR + identity(signature, superclass, memberTypes)));
             subclasses.add(type);
             type = type.superclass().stream().map(types::get).filter(Objects::nonNull).findFirst().orElse(null);
         }
@@ -198,15 +198,25 @@ public final class PolicyConflicts {
     }
 
     /**
+     * @param type        the class that declares the test method
+     * @param memberTypes the member types in scope of the types of the repository
      * @return the text of the signature, which names a parameter type that the file does not resolve itself only by its simple name, e.g.
-     *         {@code runs(?Date)}, followed by the wildcard imports of the file, which may provide that type, e.g. {@code runs(?Date) with java.sql.*}: a
-     *         change of these imports alone may replace the test by another one
+     *         {@code runs(?Date)}, followed by the wildcard imports of the file, which may provide that type, e.g. {@code runs(?Date) with java.sql.*}, and
+     *         by the imported names that a member type in scope of the class may shadow, e.g. {@code runs(java.util.Date) shadowing Date} once a superclass
+     *         declares a member type {@code Date}: a change of these imports or member types alone may replace the test by another one
      */
-    private static String identity(AresTestCases.TestSignature signature) {
-        if (!signature.dependsOnPackage() || signature.wildcardImports().isEmpty()) {
-            return signature.text();
+    private static String identity(AresTestCases.TestSignature signature, AresTestSources.TypeDeclaration type, AresTestInheritance.MemberTypes memberTypes) {
+        String identity = signature.text();
+        if (signature.dependsOnPackage() && !signature.wildcardImports().isEmpty()) {
+            identity += " with " + signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
         }
-        return signature.text() + " with " + signature.wildcardImports().stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
+        if (signature.importedNames().isEmpty()) {
+            return identity;
+        }
+        // Where the member types are unknown, e.g. of a supertype outside the repository, any imported name may be shadowed.
+        Set<String> inScope = memberTypes.inScope(type).orElse(signature.importedNames());
+        List<String> shadowed = signature.importedNames().stream().filter(inScope::contains).sorted().toList();
+        return shadowed.isEmpty() ? identity : identity + " shadowing " + String.join(", ", shadowed);
     }
 
     /**
