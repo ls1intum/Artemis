@@ -32,6 +32,7 @@ import { JsonPipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-evaluate/multiple-choice-question/re-evaluate-multiple-choice-question.component';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
@@ -157,13 +158,18 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      *  -> if canceled: close Modal
      */
     save(): void {
+        if (this.onlyCategoriesChanged()) {
+            this.saveCategories();
+            return;
+        }
         const files = new Map<string, File>();
         for (const component of this.reEvaluateDragAndDropQuestionComponents()) {
             component.fileMap.forEach((value, filename) => {
                 files.set(filename, value.file);
             });
         }
-        void this.popupService.open(QuizReEvaluateWarningComponent, this.quizExercise(), files, this.isCourseQuiz()).then((res) => {
+        const includeCategories = this.isCourseQuiz() && this.categoriesChanged();
+        void this.popupService.open(QuizReEvaluateWarningComponent, this.quizExercise(), files, includeCategories).then((res) => {
             res?.onClose.subscribe((confirmed) => {
                 if (confirmed) {
                     this.savedEntity = deepClone(this.quizExercise());
@@ -171,6 +177,48 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
                     this.cacheValidation();
                 }
             });
+        });
+    }
+
+    /**
+     * Whether the categories differ from the saved ones. The order does not matter.
+     */
+    categoriesChanged(): boolean {
+        const sortedCategories = (quizExercise: QuizExercise) => (toCategoryStrings(quizExercise.categories) ?? []).sort();
+        return JSON.stringify(sortedCategories(this.quizExercise())) !== JSON.stringify(sortedCategories(this.savedEntity));
+    }
+
+    /**
+     * Whether the categories of a course quiz are the only change. They do not affect any result, so they are saved
+     * without a re-evaluation, which would recalculate and store the results of all students.
+     */
+    onlyCategoriesChanged(): boolean {
+        if (!this.isCourseQuiz() || !this.categoriesChanged()) {
+            return false;
+        }
+        const withSavedCategories = deepClone(this.quizExercise());
+        withSavedCategories.categories = this.savedEntity.categories;
+        return JSON.stringify(withSavedCategories) === JSON.stringify(this.savedEntity);
+    }
+
+    /**
+     * Saves only the categories, through the endpoint that changes nothing else of the quiz.
+     */
+    private saveCategories(): void {
+        this.isSaving.set(true);
+        const sentQuizExercise = deepClone(this.quizExercise());
+        this.quizExerciseService.updateCategoriesAfterEnd(sentQuizExercise.id!, sentQuizExercise.categories ?? []).subscribe({
+            next: () => {
+                this.isSaving.set(false);
+                this.savedEntity = sentQuizExercise;
+                // savedEntity feeds pendingChanges(); re-run cacheValidation so its signal writes re-render under zoneless.
+                this.cacheValidation();
+                this.alertService.success('artemisApp.quizExercise.edit.saved');
+            },
+            error: (error: HttpErrorResponse) => {
+                this.isSaving.set(false);
+                onError(this.alertService, error);
+            },
         });
     }
 

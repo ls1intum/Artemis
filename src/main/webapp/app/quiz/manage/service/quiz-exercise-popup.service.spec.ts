@@ -73,7 +73,7 @@ describe('QuizExercisePopupService', () => {
             dismissableMask: false,
             showHeader: false,
             ariaLabel: 'artemisApp.quizExercise.re-evaluate.warning.warning',
-            data: { quizExercise, files, isCourseQuiz: true },
+            data: { quizExercise, files, includeCategories: true },
         });
 
         // re-evaluate result navigates to the quiz exercises overview

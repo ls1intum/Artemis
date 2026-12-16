@@ -25,6 +25,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ReEvaluateDragAndDropQuestionComponent } from 'app/quiz/manage/re-evaluate/drag-and-drop-question/re-evaluate-drag-and-drop-question.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'src/test/javascript/spec/helpers/mocks/service/mock-account.service';
+import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { MAX_QUIZ_QUESTION_EXPLANATION_LENGTH_THRESHOLD } from 'app/foundation/constants/input.constants';
 
 describe('QuizExercise Re-evaluate Component', () => {
@@ -361,10 +362,64 @@ describe('QuizExercise Re-evaluate Component', () => {
         expect(comp.pendingChanges()).toBe(true);
         comp.save();
         await Promise.resolve();
-        expect(open).toHaveBeenCalledWith(expect.anything(), comp.quizExercise(), new Map([['diagram.png', file]]), comp.isCourseQuiz());
+        expect(open).toHaveBeenCalledWith(expect.anything(), comp.quizExercise(), new Map([['diagram.png', file]]), false);
         close.next(confirmed);
         expect(comp.pendingChanges()).toBe(!confirmed);
         expect(comp.savedEntity.title).toBe(confirmed ? 'Changed title' : 'Fresh quiz');
         expect(comp.quizIsValid()).toBe(comp.isValidQuiz());
+    });
+
+    describe('Category changes', () => {
+        const initWithCategories = () => {
+            const quiz = new QuizExercise(course, undefined);
+            quiz.id = 456;
+            quiz.title = 'Quiz with categories';
+            quiz.duration = 60;
+            quiz.quizQuestions = [createValidMCQuestion().question];
+            quiz.categories = [new ExerciseCategory('easy', '#00ff00'), new ExerciseCategory('week 1', '#0000ff')];
+            quizServiceFindStub.mockReturnValue(of(quiz).pipe(observeOn(asyncScheduler)));
+            comp.ngOnInit();
+            vi.advanceTimersByTime(0);
+        };
+
+        it('saves only changed categories through the categories endpoint, without a re-evaluation', () => {
+            initWithCategories();
+            const updateCategories = vi.spyOn(quizService, 'updateCategoriesAfterEnd').mockReturnValue(of(undefined));
+            const open = vi.spyOn(comp.popupService, 'open');
+            const newCategories = [new ExerciseCategory('hard', '#ff0000')];
+
+            comp.updateCategories(newCategories);
+            expect(comp.onlyCategoriesChanged()).toBe(true);
+            comp.save();
+
+            expect(updateCategories).toHaveBeenCalledExactlyOnceWith(456, newCategories);
+            expect(open).not.toHaveBeenCalled();
+            expect(comp.pendingChanges()).toBe(false);
+            expect(comp.isSaving()).toBe(false);
+        });
+
+        it('does not count categories in another order as a change', () => {
+            initWithCategories();
+            comp.updateCategories([...comp.quizExercise().categories!].reverse());
+
+            expect(comp.categoriesChanged()).toBe(false);
+            expect(comp.onlyCategoriesChanged()).toBe(false);
+        });
+
+        it('sends changed categories with a re-evaluation when other parts changed as well', async () => {
+            initWithCategories();
+            const updateCategories = vi.spyOn(quizService, 'updateCategoriesAfterEnd');
+            const open = vi.spyOn(comp.popupService, 'open').mockResolvedValue(undefined);
+
+            comp.updateCategories([new ExerciseCategory('hard', '#ff0000')]);
+            comp.quizExercise().title = 'Changed title';
+            comp.cacheValidation();
+            expect(comp.onlyCategoriesChanged()).toBe(false);
+            comp.save();
+            await Promise.resolve();
+
+            expect(updateCategories).not.toHaveBeenCalled();
+            expect(open).toHaveBeenCalledWith(expect.anything(), comp.quizExercise(), new Map(), true);
+        });
     });
 });

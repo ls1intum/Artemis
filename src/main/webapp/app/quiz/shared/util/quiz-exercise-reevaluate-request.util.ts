@@ -32,16 +32,16 @@ import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-r
  * to the defaults the editor assigns, as in the update request.
  *
  * @param quizExercise the saved exercise, with the instructor's corrections applied
- * @param isCourseQuiz whether the quiz belongs to a course rather than an exam; only course quizzes have categories
+ * @param includeCategories whether to send the categories; only for course quizzes, and only if they were changed
  * @returns the request model of the exercise
  */
-export function toQuizExerciseReEvaluate(quizExercise: QuizExercise, isCourseQuiz: boolean): QuizExerciseReEvaluate {
+export function toQuizExerciseReEvaluate(quizExercise: QuizExercise, includeCategories: boolean): QuizExerciseReEvaluate {
     return {
         title: quizExercise.title ?? '',
         includedInOverallScore: quizExercise.includedInOverallScore ?? IncludedInOverallScore.INCLUDED_COMPLETELY,
         randomizeQuestionOrder: quizExercise.randomizeQuestionOrder ?? true,
-        // Categories are only offered for course quizzes; leaving them out keeps the stored ones.
-        categories: isCourseQuiz ? (toCategoryStrings(quizExercise.categories) ?? []) : undefined,
+        // Leaving the categories out keeps the stored ones, so a re-evaluation does not overwrite changes made in the meantime.
+        categories: includeCategories ? (toCategoryStrings(quizExercise.categories) ?? []) : undefined,
         quizQuestions: (quizExercise.quizQuestions ?? []).map((question) => {
             switch (question.type) {
                 case QuizQuestionType.MULTIPLE_CHOICE:

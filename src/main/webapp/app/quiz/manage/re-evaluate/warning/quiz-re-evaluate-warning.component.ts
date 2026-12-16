@@ -27,7 +27,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 })
 export class QuizReEvaluateWarningComponent implements OnInit {
     private dialogRef = inject(TumAetUiDialogRef<boolean>);
-    private dialogConfig = inject(TumAetUiDialogConfig<{ quizExercise: QuizExercise; files: Map<string, File>; isCourseQuiz: boolean }>);
+    private dialogConfig = inject(TumAetUiDialogConfig<{ quizExercise: QuizExercise; files: Map<string, File>; includeCategories: boolean }>);
     private quizExerciseService = inject(QuizExerciseService);
     private quizExerciseEvaluationApi = inject(QuizExerciseEvaluationApi);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
@@ -264,7 +264,7 @@ export class QuizReEvaluateWarningComponent implements OnInit {
         this.busy.set(true);
 
         this.quizExerciseEvaluationApi
-            .reEvaluateQuizExercise(this.quizExercise.id!, toQuizExerciseReEvaluate(this.quizExercise, this.dialogConfig.data!.isCourseQuiz), toNamedFiles(this.files))
+            .reEvaluateQuizExercise(this.quizExercise.id!, toQuizExerciseReEvaluate(this.quizExercise, this.dialogConfig.data!.includeCategories), toNamedFiles(this.files))
             .subscribe({
                 next: () => {
                     this.busy.set(false);

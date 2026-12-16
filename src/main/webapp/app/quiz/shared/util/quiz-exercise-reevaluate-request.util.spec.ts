@@ -25,7 +25,7 @@ describe('toQuizExerciseReEvaluate', () => {
         expect(toQuizExerciseReEvaluate(exercise, true).quizQuestions[0].randomizeOrder).toBe(false);
     });
 
-    it('should send the categories of a course quiz but leave out those of an exam quiz', () => {
+    it('should send the categories only when asked to, so unchanged ones keep the stored categories', () => {
         const exercise = new QuizExercise(undefined, undefined);
         exercise.categories = [];
 
