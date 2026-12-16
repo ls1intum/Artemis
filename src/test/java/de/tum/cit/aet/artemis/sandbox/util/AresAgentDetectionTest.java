@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.regex.Matcher;
 
 import org.junit.jupiter.api.Test;
@@ -112,18 +113,21 @@ class AresAgentDetectionTest {
 
     @Test
     void splitsAnArgLineLikeSurefire() {
-        assertThat(BuildFileSyntax.argLineArguments("  @{argLine} -Dx=1\n \"-Dy=a b\" 'single quoted' &quot;-Dz=c d&quot; &apos;e f&apos; \"\"")).containsExactly("@{argLine}",
-                "-Dx=1", "-Dy=a b", "single quoted", "-Dz=c d", "e f", "");
-        assertThat(BuildFileSyntax.argLineArguments("   ")).isEmpty();
+        // The value as written in the POM is decoded once, as Maven reads it, and then split.
+        assertThat(argumentsOfXml("  @{argLine} -Dx=1\n \"-Dy=a b\" 'single quoted' &quot;-Dz=c d&quot; &apos;e f&apos; \"\"")).containsExactly("@{argLine}", "-Dx=1", "-Dy=a b",
+                "single quoted", "-Dz=c d", "e f", "");
+        assertThat(argumentsOfXml("   ")).isEmpty();
         // A space written as a character reference separates arguments like a literal one, but stays in a quoted argument.
-        assertThat(BuildFileSyntax.argLineArguments("-Dfile.encoding=UTF-8&#32;\"-javaagent:ares-agent.jar\"")).containsExactly("-Dfile.encoding=UTF-8",
-                "-javaagent:ares-agent.jar");
-        assertThat(BuildFileSyntax.argLineArguments("-Dfile.encoding=UTF-8 \"-javaagent:ares-agent.jar\"")).containsExactly("-Dfile.encoding=UTF-8", "-javaagent:ares-agent.jar");
-        assertThat(BuildFileSyntax.argLineArguments("&#x22;-Dy=a&#32;b&#34; -Dz=&lt;&amp;&#1114112;")).containsExactly("-Dy=a b", "-Dz=<&&#1114112;");
+        assertThat(argumentsOfXml("-Dfile.encoding=UTF-8&#32;\"-javaagent:ares-agent.jar\"")).containsExactly("-Dfile.encoding=UTF-8", "-javaagent:ares-agent.jar");
+        assertThat(argumentsOfXml("-Dfile.encoding=UTF-8 \"-javaagent:ares-agent.jar\"")).containsExactly("-Dfile.encoding=UTF-8", "-javaagent:ares-agent.jar");
+        assertThat(argumentsOfXml("&#x22;-Dy=a&#32;b&#34; -Dz=&lt;&amp;&#1114112;")).containsExactly("-Dy=a b", "-Dz=<&&#1114112;");
         // Leading zeros do not change the character a reference stands for.
-        assertThat(BuildFileSyntax.argLineArguments("-Dfile.encoding=UTF-8&#00000032;-javaagent:ares-agent.jar")).containsExactly("-Dfile.encoding=UTF-8",
-                "-javaagent:ares-agent.jar");
-        assertThat(BuildFileSyntax.argLineArguments("-Da&#x0000020;-Db")).containsExactly("-Da", "-Db");
+        assertThat(argumentsOfXml("-Dfile.encoding=UTF-8&#00000032;-javaagent:ares-agent.jar")).containsExactly("-Dfile.encoding=UTF-8", "-javaagent:ares-agent.jar");
+        assertThat(argumentsOfXml("-Da&#x0000020;-Db")).containsExactly("-Da", "-Db");
+    }
+
+    private static List<String> argumentsOfXml(String xmlText) {
+        return BuildFileSyntax.argLineArguments(BuildFileSyntax.decodeXmlReferences(xmlText));
     }
 
     @Test
@@ -378,6 +382,44 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(direct + "def agentArgument = \"-javaagent:${configurations.agent.singleFile}\"\n"))).isFalse();
         // The arguments of jvmArgs may continue on the following lines.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(listed))).isTrue();
+        // A scalar addition passes its literal as one argument, but not as part of a larger expression.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(direct + "test {\n    jvmArgs += \"-javaagent:${configurations.agent.singleFile}\"\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(direct + "test {\n    jvmArgs += '-Da=' + \"-javaagent:${configurations.agent.singleFile}\"\n}\n"))).isFalse();
+    }
+
+    @Test
+    void readsTheArgLineAsMavenDoesOnceAndIgnoresComments() throws IOException {
+        String maven = mavenTemplate();
+        String agent = "\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"";
+        assertThat(maven).contains(agent);
+
+        // A comment inside the option adds nothing to its value.
+        String commented = "\"-javaagent:<!-- the agent -->${project.build.directory}/ares/ares-agent.jar\"";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, commented)))).isTrue();
+        // Maven decodes a reference once: &amp;#32; leaves the text &#32;, no space, so the agent stays inside the system property.
+        String escaped = "-Dexample=x&amp;#32;-javaagent:${project.build.directory}/ares/ares-agent.jar";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, escaped)))).isFalse();
+        // A literal entity in CDATA is text as well.
+        String cdata = "<![CDATA[-Dexample=x&#32;-javaagent:]]>${project.build.directory}/ares/ares-agent.jar";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, cdata)))).isFalse();
+        // A space written as a reference separates the arguments.
+        String spaced = "-Dexample=x&#32;-javaagent:${project.build.directory}/ares/ares-agent.jar";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, spaced)))).isTrue();
+    }
+
+    @Test
+    void surefireSkipsAndPhasesOfThePluginApplyToItsExecutions() throws IOException {
+        String maven = mavenTemplate();
+
+        // A skip setting of the plugin applies to the default execution, unless an execution sets it to false itself.
+        String skipped = inSurefireConfiguration(maven, "<skipTests>true</skipTests>");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(skipped))).isFalse();
+        String execution = "<executions><execution><id>default-test</id><configuration>%s</configuration></execution></executions>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(skipped, execution.formatted("<skipTests>false</skipTests>"))))).isTrue();
+        // A default execution bound after test does not run in mvn clean test, so only the execution bound to test counts.
+        String laterDefault = "<executions><execution><id>default-test</id><phase>integration-test</phase><configuration><argLine/></configuration></execution>"
+                + "<execution><id>instrumented</id><phase>test</phase><goals><goal>test</goal></goals></execution></executions>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, laterDefault)))).isTrue();
     }
 
     @Test

@@ -349,6 +349,18 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(api.savePolicies).not.toHaveBeenCalled();
     });
 
+    it('does not delete a policy whose confirmation was confirmed after the editor locked, e.g. for a reload', () => {
+        create();
+        const count = comp.policies().length;
+        handlers.askDeletePolicy(comp.policies()[0]);
+        fixture.componentRef.setInput('locked', true);
+
+        handlers.deletePolicy();
+
+        expect(comp.policies()).toHaveLength(count);
+        expect(comp.deletedPolicies()).toEqual([]);
+    });
+
     it('refuses to save a new policy to the file of a deleted one, which the save would write and delete at once', () => {
         create();
         handlers.askDeletePolicy(comp.policies()[0]);
@@ -568,7 +580,7 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.editingDisabled()).toBe(false);
     });
 
-    it('asks the card to read the configuration also when Reload reads the policies of a save whose recovery read failed', () => {
+    it('asks the card to read the configuration once the Retry of the failed recovery read reads the policies of the save', () => {
         create();
         editFirstPolicy();
         api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
@@ -576,12 +588,30 @@ describe('SandboxPolicyEditorComponent', () => {
         const stale: boolean[] = [];
         comp.configurationStale.subscribe((processed) => stale.push(processed));
         save();
+        fixture.detectChanges();
         expect(stale).toEqual([]);
 
         api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
-        (comp as unknown as { reload(): void }).reload();
+        element('sandbox-policies-retry')!.click();
 
         expect(stale).toEqual([true]);
+    });
+
+    it('replaces the draft of a pushed save that waits for its policies when a change of the card reads them', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+        api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        save();
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+
+        // A change of the card brings a new configuration; the policies of the newer commit replace the saved draft instead of rebasing it.
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        fixture.componentRef.setInput('configuration', { ...comp.configuration()!, frameworkVersion: '9.9.9' });
+        fixture.detectChanges();
+
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+        expect(comp.totalChanges()).toBe(0);
     });
 
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {
@@ -882,8 +912,11 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyFileExists', newer: { authorName: 'Other Instructor', hash: 'ccccccc' } });
             expect(element('sandbox-banner-failed-newer')?.textContent).toContain('artemisApp.sandbox.editor.banner.failedNewer');
             element('sandbox-banner-failed-reload')!.click();
+            fixture.detectChanges();
             expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
             expect(comp.totalChanges()).toBeGreaterThan(0);
+            // The editor is based on the newer commit now, so the refusal no longer offers Reload.
+            expect(element('sandbox-banner-failed-reload')).toBeNull();
 
             // A refusal without a newer commit only names the reason, also for a save; an unknown author is not named.
             api.savePolicies.mockReturnValue(refused());
@@ -1382,8 +1415,28 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.banner()).toEqual({ kind: 'saved', hash: 'eeeeeee', scan: 'scanOn' });
         });
 
+        it('keeps the unsaved changes when the Retry of a pushed switch of library scanning is refused, and new policies follow the switch', () => {
+            api.getPolicies.mockReturnValue(of({ ...loaded(), scanAvailable: true }));
+            create();
+            handlers.addPolicy();
+            const added = comp.policies()[1].id;
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+            api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(true);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            // Someone pushed meanwhile, so the Retry is refused; the switch saved none of the unsaved changes, so they are rebased, not replaced.
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'error.sandboxPolicyChanged' } })));
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: true }));
+            handlers.retrySave();
+
+            const kept = comp.policies().find((policy) => policy.id === added);
+            expect(kept).toBeDefined();
+            expect(kept?.working?.languageConfiguration).toBe(SCANNING);
+        });
+
         it('keeps the language configuration of a new policy when the policies are only read again', () => {
-            api.getPolicies.mockReturnValue(of(scanned()));
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: true }));
             create();
             handlers.addPolicy();
             expect(comp.policies()[1].working?.languageConfiguration).toBe(SCANNING);
@@ -1399,7 +1452,8 @@ describe('SandboxPolicyEditorComponent', () => {
             api.getPolicies.mockReturnValue(of(scanned()));
             create();
             handlers.addPolicy();
-            expect(comp.policies()[1].working?.languageConfiguration).toBe(SCANNING);
+            // Without the agent a new policy cannot start scanning, so it starts with the same checks without scanning, which it can save.
+            expect(comp.policies()[1].working?.languageConfiguration).toBe('JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ');
             expect(comp.scanDisabled()).toBe(false);
             api.savePolicies.mockReturnValue(of({ policies: loaded('f'.repeat(40)), configuration: configured() }));
 
