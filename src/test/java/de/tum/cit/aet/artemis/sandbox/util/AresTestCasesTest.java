@@ -462,4 +462,14 @@ class AresTestCasesTest {
         assertThat(AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked), Set.of("SortingCase")).values()).extracting(AresTestCases.TestSignature::text)
                 .containsExactly("sorts()");
     }
+
+    @Test
+    void aBoundIsReadInTheScopeThatDeclaresItsTypeVariable() {
+        // T of the class has the bound U of the class, which a type variable U of the method does not shadow, so runs(T) takes a Number.
+        String source = "package de.example;\n\nclass Parent<U extends Number, T extends U> {\n\n    @org.junit.jupiter.api.Test\n"
+                + "    <U extends java.util.Date> void runs(T value) {\n    }\n}\n";
+        String masked = AresPolicyAnnotations.mask(source);
+
+        assertThat(AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked)).values()).extracting(AresTestCases.TestSignature::text).containsExactly("runs(?Number)");
+    }
 }
