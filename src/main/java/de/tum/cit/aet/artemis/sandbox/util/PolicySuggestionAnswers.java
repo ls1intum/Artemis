@@ -62,9 +62,10 @@ public final class PolicySuggestionAnswers {
 
     /**
      * Shells, which can start every other command, by their file name without {@code .exe}. A command counts as a shell if its executable or one of its
-     * arguments is one, so that a shell started through a launcher, e.g. {@code env sh} or {@code busybox sh}, is reported as well.
+     * arguments, or a word of one, is one, so that a shell started through a launcher, e.g. {@code env sh}, {@code busybox sh} or {@code env -S "bash -c make"}, is
+     * reported as well. This is a hint for the review, not a proof: a command without a warning can still start a shell, e.g. through an interpreter.
      */
-    private static final List<String> SHELLS = List.of("sh", "bash", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "cmd", "powershell", "pwsh");
+    private static final List<String> SHELLS = List.of("sh", "ash", "bash", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "cmd", "powershell", "pwsh");
 
     /** The problems reported at most, so that the next request to the model and the error shown to the instructor stay short. */
     static final int MAX_PROBLEMS = 20;
@@ -375,7 +376,9 @@ public final class PolicySuggestionAnswers {
     private static List<String> warnings(List<TestPermissions> tests) {
         List<String> warnings = new ArrayList<>();
         for (TestPermissions test : tests) {
-            test.commands().stream().filter(command -> isShell(command.command()) || command.arguments().stream().anyMatch(PolicySuggestionAnswers::isShell))
+            test.commands().stream()
+                    .filter(command -> isShell(command.command())
+                            || command.arguments().stream().flatMap(argument -> Arrays.stream(argument.strip().split("\\s+"))).anyMatch(PolicySuggestionAnswers::isShell))
                     .forEach(command -> warnings.add(test.test() + ": The command " + quoted(command.command())
                             + " starts a shell, which can run every other command. Check that the test needs it and that its arguments run only what the test needs."));
             // A package that contains an internal one, e.g. jdk or java.lang, permits it as well.

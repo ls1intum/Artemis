@@ -396,7 +396,9 @@ pinned Ares version does not accept. It then asks the model once more with these
 without changing anything if the second answer is refused as well. A suggestion that allows a shell, such as `bash`
 or `cmd`, or a package of the JDK internals or of reflection, such as `sun.misc` or `java.lang.reflect`, is not
 refused, because a test may need it, but the dialog lists these accesses as warnings above the tests: check that the
-tests need them before you save.
+tests need them before you save. A shell is also recognised when a command such as `env` or `busybox` starts it.
+The warnings are only a hint: a suggestion without a warning can still allow more than the tests need, for example a
+shell started by an interpreter, so review every change.
 
 Nothing is saved by a suggestion. **Review and Save** opens the review of the
 [policy editor](#edit-the-policies-in-the-policy-editor): the changes of every file side by side, the test case
