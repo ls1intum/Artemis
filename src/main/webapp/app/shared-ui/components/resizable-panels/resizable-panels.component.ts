@@ -176,7 +176,11 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
         return notice?.map((part) => part.text).join(' ') ?? '';
     });
 
-    readonly panelSizesForSplitter = computed(() => this.savedSizes() ?? this.defaultSizes());
+    /**
+     * The splitter refuses every drag that leaves the left panel below its minimum, so a split below it would freeze the slider and is
+     * widened here. The remembered split stays as the user chose it, for when the minimum takes a smaller share again.
+     */
+    readonly panelSizesForSplitter = computed(() => this.withLeftMinSize(this.savedSizes() ?? ResizablePanelsComponent.DEFAULT_SIZES));
 
     private resizeObserver?: ResizeObserver;
     private hostWidthObserver?: ResizeObserver;
@@ -215,21 +219,6 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
             untracked(() => {
                 if (this._activeSingleIndex() >= len) {
                     this._activeSingleIndex.set(Math.max(0, len - 1));
-                }
-            });
-        });
-
-        // The splitter refuses every drag that leaves the left panel below its minimum, so a remembered split that is
-        // already below it (e.g. saved before the minimum applied) would freeze the slider. Widen it to the minimum.
-        effect(() => {
-            this.effectiveLeftMinSizePercent();
-            untracked(() => {
-                const sizes = this.savedSizes();
-                if (sizes) {
-                    const clamped = this.withLeftMinSize(sizes);
-                    if (clamped !== sizes) {
-                        this.savedSizes.set(clamped);
-                    }
                 }
             });
         });
@@ -308,7 +297,7 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
                 parsed[0] > 0 &&
                 parsed[1] > this.collapseSnapPercent()
             ) {
-                this.savedSizes.set(this.withLeftMinSize(parsed));
+                this.savedSizes.set(parsed);
             }
         } catch {
             // Malformed or unavailable storage (private mode / no window); the in-memory default applies.
