@@ -12,6 +12,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -249,15 +250,23 @@ public final class TestRepositoryCheckout {
      */
     public static int setPolicyAnnotationsActive(Path repositoryRoot, TestRepositoryFiles.AnnotationDecision decision) {
         // The simple name Policy is resolved like the evaluation resolves it: a type of the same package declared in another file shadows the Ares one.
-        AresTestSources.RepositoryTypes repositoryTypes = repositoryTypes(repositoryRoot);
+        List<Path> javaFiles = javaFiles(repositoryRoot);
+        Map<Path, String> contents = new LinkedHashMap<>();
+        javaFiles.forEach(javaFile -> contents.put(javaFile, readFile(javaFile)));
+        AresTestSources.RepositoryTypes repositoryTypes = AresTestSources.RepositoryTypes.of(contents.values());
+        Map<Path, AresTestSources.Summary> summaries = new LinkedHashMap<>();
+        contents.forEach((javaFile, content) -> summaries.put(javaFile,
+                AresTestSources.analyze(repositoryRoot.relativize(javaFile).toString().replace('\\', '/'), content, repositoryTypes)));
+        // A method is identified like the restoration identifies it, see TestRepositoryFiles#annotationStates.
+        Set<String> topLevelTypes = TestRepositoryFiles.topLevelTypeNames(summaries.values());
         int changedFiles = 0;
-        for (Path javaFile : javaFiles(repositoryRoot)) {
-            String content = readFile(javaFile);
+        for (Path javaFile : javaFiles) {
+            String content = contents.get(javaFile);
             String path = repositoryRoot.relativize(javaFile).toString().replace('\\', '/');
-            Optional<AresTestSources.TypeDeclaration> testClass = AresTestSources.relevantType(AresTestSources.analyze(path, content, repositoryTypes));
+            Optional<AresTestSources.TypeDeclaration> testClass = AresTestSources.relevantType(summaries.get(javaFile));
             Map<Integer, String> methodsByOffset = new HashMap<>();
-            testClass.ifPresent(
-                    type -> type.methodPolicies().forEach((method, annotation) -> methodsByOffset.put(annotation.start(), TestRepositoryFiles.methodSignature(type, method))));
+            testClass.ifPresent(type -> type.methodPolicies()
+                    .forEach((method, annotation) -> methodsByOffset.put(annotation.start(), TestRepositoryFiles.methodSignature(type, method, topLevelTypes))));
             String qualifiedName = testClass.map(AresTestSources.TypeDeclaration::qualifiedName).orElse(null);
             String updated = AresPolicyAnnotations.setActive(content, annotation -> decision.isActive(qualifiedName, methodsByOffset.get(annotation.start())),
                     AresTestSources.packageDeclaresPolicy(content, repositoryTypes.shadowing()));
@@ -455,11 +464,6 @@ public final class TestRepositoryCheckout {
     public static List<String> oversizedPolicySources(Path repositoryRoot) {
         return javaFiles(repositoryRoot, true).stream().filter(file -> readFile(file).contains("Policy")).map(file -> repositoryRoot.relativize(file).toString().replace('\\', '/'))
                 .sorted().toList();
-    }
-
-    /** The types of the repository that change how the annotations of its files are read, see {@link AresTestSources.RepositoryTypes}. */
-    private static AresTestSources.RepositoryTypes repositoryTypes(Path repositoryRoot) {
-        return AresTestSources.RepositoryTypes.of(javaFiles(repositoryRoot).stream().map(TestRepositoryCheckout::readFile).toList());
     }
 
     /**
