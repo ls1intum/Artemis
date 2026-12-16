@@ -85,10 +85,10 @@ describe('SandboxPolicyEditorComponent', () => {
         previewPolicies: ReturnType<typeof vi.fn>;
         savePolicies: ReturnType<typeof vi.fn>;
     };
-    let instructor: boolean;
+    let editor: boolean;
 
     beforeEach(() => {
-        instructor = true;
+        editor = true;
         api = {
             getPolicies: vi.fn().mockReturnValue(of(loaded())),
             getTestStructure: vi.fn().mockReturnValue(of({ testClasses: [] })),
@@ -101,7 +101,7 @@ describe('SandboxPolicyEditorComponent', () => {
                 provideRouter([]),
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: SandboxPolicyApi, useValue: api },
-                { provide: AccountService, useValue: { isAtLeastInstructorForExercise: () => instructor } },
+                { provide: AccountService, useValue: { isAtLeastEditorForExercise: () => editor } },
             ],
         });
     });
@@ -788,14 +788,14 @@ describe('SandboxPolicyEditorComponent', () => {
     });
 
     it('shows the policies read-only to users who may not save them', () => {
-        instructor = false;
+        editor = false;
         create();
         comp.sectionCollapsed.set(false);
         fixture.detectChanges();
 
         expect(comp.canSave()).toBe(false);
         expect(comp.editingDisabled()).toBe(true);
-        expect(element('sandbox-policies-save-bar-idle')?.textContent).toContain('artemisApp.sandbox.editor.saveBar.instructorsOnly');
+        expect(element('sandbox-policies-save-bar-idle')?.textContent).toContain('artemisApp.sandbox.editor.saveBar.editorsOnly');
         expect((element('sandbox-policies-add') as HTMLButtonElement).disabled).toBe(true);
     });
 
