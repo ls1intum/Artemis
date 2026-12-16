@@ -37,7 +37,8 @@ import { AssessmentAfterComplaint, ComplaintsForTutorComponent } from 'app/asses
 import { AssessmentComplaintAlertComponent } from 'app/assessment/manage/assessment-complaint-alert/assessment-complaint-alert.component';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ASSESSMENT_NOT_POSSIBLE_EXAM_RUNNING } from 'app/assessment/shared/util/assessment-availability.util';
-import { ApollonEditor, UMLDiagramType } from '@tumaet/apollon';
+import { ApollonEditor } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 import { By } from '@angular/platform-browser';
 import { Location } from '@angular/common';
 import { AthenaService } from 'app/assessment/shared/services/athena.service';

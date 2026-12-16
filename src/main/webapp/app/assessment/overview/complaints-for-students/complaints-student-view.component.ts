@@ -11,6 +11,7 @@ import { ArtemisServerDateService } from 'app/foundation/service/server-date.ser
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
+import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
 import { HttpResponse } from '@angular/common/http';
@@ -69,6 +70,7 @@ export class ComplaintsStudentViewComponent implements OnInit {
 
     /** The result the state above was computed for, by id; undefined until the first initialization. */
     private initializedResult?: { id?: number };
+    private complaintLookup?: Subscription;
 
     constructor() {
         // A host may replace the result while this view stays mounted, as when a newer assessment arrives over the websocket.
@@ -77,6 +79,8 @@ export class ComplaintsStudentViewComponent implements OnInit {
             const resultId = this.result()?.id;
             untracked(() => {
                 if (this.initializedResult && this.initializedResult.id !== resultId) {
+                    // A late answer for the previous result must not show its complaint on the new one
+                    this.complaintLookup?.unsubscribe();
                     this.complaint.set(undefined);
                     this.formComplaintType.set(undefined);
                     this.showSection.set(false);
@@ -130,7 +134,7 @@ export class ComplaintsStudentViewComponent implements OnInit {
 
     loadPotentialComplaint(): void {
         const submissionId = this.submission.id!;
-        (this.forStaff() ? this.complaintService.findBySubmissionIdForAssessment(submissionId) : this.complaintService.findBySubmissionId(submissionId))
+        this.complaintLookup = (this.forStaff() ? this.complaintService.findBySubmissionIdForAssessment(submissionId) : this.complaintService.findBySubmissionId(submissionId))
             .pipe(filter((res) => !!res.body))
             .subscribe((res: HttpResponse<ComplaintDTO>) => {
                 this.complaint.set(this.complaintService.convertComplaintFromServer(res.body!, this.result()));
