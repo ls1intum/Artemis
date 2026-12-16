@@ -118,6 +118,19 @@ class AresTestSourcesTest {
 
     @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsALongHeaderWithoutDotsQuickly() {
+        // A long run of whitespace between the name of the class and its body, without a dot after it, is read once.
+        String source = "package de.example;\n\nclass SortingTest" + " ".repeat(900_000) + "{\n}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(analyze(source).topLevelTypes()).singleElement().satisfies(type -> assertThat(type.superclass()).isEmpty());
+        // Whitespace around the dots of a qualified supertype still belongs to its name.
+        assertThat(analyze("package de.example;\n\nclass SortingTest extends de . example\n  .  BaseTest" + " ".repeat(1000) + "{\n}\n").topLevelTypes()).singleElement()
+                .satisfies(type -> assertThat(type.superclass()).containsExactly("de.example.BaseTest"));
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsAFileWithVeryManyDeclarationsWithoutABodyQuickly() {
         // The body of each declaration is searched only up to the next declaration, so the rest of the file is not read again for each of them.
         String source = "package de.example;\n\n" + "class Broken ".repeat(70_000) + "class SortingTest {\n}\n";
