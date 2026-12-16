@@ -45,8 +45,10 @@
 }
 @if (countCompetencies > 0) {
     <div>
-        @for (competency of filteredCompetencies(); track identify(i, competency); let i = $index) {
-            <jhi-competency-card [competency]="competency" [courseId]="resolvedCourseId()" />
+        @for (filter of [statusFilter()]; track filter) {
+            @for (competency of filteredCompetencies(); track identify(i, competency); let i = $index) {
+                <jhi-competency-card [competency]="competency" [courseId]="resolvedCourseId()" />
+            }
         }
     </div>
 }
@@ -64,8 +66,10 @@
             <span>{{ 'artemisApp.prerequisite.title' | artemisTranslate }}</span>
         </button>
         @if (!isCollapsed) {
-            @for (prerequisite of filteredPrerequisites(); track identify(i, prerequisite); let i = $index) {
-                <jhi-competency-card [competency]="prerequisite" [courseId]="resolvedCourseId()" [isPrerequisite]="true" />
+            @for (filter of [statusFilter()]; track filter) {
+                @for (prerequisite of filteredPrerequisites(); track identify(i, prerequisite); let i = $index) {
+                    <jhi-competency-card [competency]="prerequisite" [courseId]="resolvedCourseId()" [isPrerequisite]="true" />
+                }
             }
         }
     </div>
