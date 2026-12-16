@@ -908,6 +908,42 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void acceptsSplittingASubclassIfItsSuperclassOnlyAddedATestThatTheSubclassOverrides() throws Exception {
+        String moreSortingTestPath = "test/de/example/MoreSortingTest.java";
+        pushToTests(moreSortingTestPath, """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class MoreSortingTest extends SortingTest {
+
+                    @Test
+                    void testQuickSort() {
+                    }
+                }
+                """);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        List<String> testClasses = new ArrayList<>(loadedPolicy(loaded).testClasses());
+        if (!testClasses.contains("de.example.MoreSortingTest")) {
+            testClasses.add("de.example.MoreSortingTest");
+        }
+        // The superclass gets a test that the subclass overrides, so the subclass runs the same tests as before.
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @Test\n    void testQuickSort() {\n    }"));
+        List<String> split = new ArrayList<>(loaded.policies().getFirst().assignedTests());
+        // The subclass is assigned test by test, its inherited tests included.
+        split.remove("de.example.MoreSortingTest");
+        split.addAll(List.of("de.example.MoreSortingTest#testBubbleSort", "de.example.MoreSortingTest#testMergeSort", "de.example.MoreSortingTest#testQuickSort"));
+
+        policyService.save(exercise(), change(loaded, edited(withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", testClasses), split)), user);
+
+        // Saved without a conflict; every test of the subclass is assigned, so the class is assigned as a whole.
+        assertThat(policyService.getPolicies(exercise()).policies().getFirst().assignedTests()).contains("de.example.MoreSortingTest");
+    }
+
+    @Test
     void refusesTheCommitIfSomeonePushesWhileItIsPrepared() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
         SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));

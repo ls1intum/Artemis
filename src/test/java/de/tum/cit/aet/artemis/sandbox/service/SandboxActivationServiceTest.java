@@ -1311,6 +1311,23 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aRetryBuildsTheHeadIfAChangeThatOthersPushedOnTopOfWasNeverBuiltAndItsPendingEntryIsGone() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user))
+                .matches(exception -> "sandboxProcessingFailed".equals(exception.getErrorKey()));
+        // Someone pushes on top of the change, and the processing of that push fails, too, so nothing built the change. Then the pending entry is lost.
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "Edited in the online editor", StandardCharsets.UTF_8));
+        distributedDataProvider.getExpiringMap("sandboxPendingProcessing", Duration.ofDays(7)).clear();
+
+        processingSchedulesTheBuilds();
+        activationService.deactivate(exercise, user);
+
+        // The retry builds the head, which holds the change.
+        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
+    }
+
+    @Test
     void aRepeatedActionDoesNotProcessAChangeWhoseBuildsHaveAResultAlthoughTheirBuildJobsAreGone() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         activationService.deactivate(exercise, user);
