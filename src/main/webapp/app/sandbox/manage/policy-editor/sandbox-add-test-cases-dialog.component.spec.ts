@@ -99,6 +99,23 @@ describe('SandboxAddTestCasesDialogComponent', () => {
         expect(applied[0]).not.toContain('de.a.MathTest');
     });
 
+    it('says that checking every test case a search shows captures them one by one, and does not apply while the editor is locked', () => {
+        // SortingTest is assigned as a whole; unchecking merge leaves bubble, the only test case the search shows.
+        handlers.toggleKeys(['de.a.SortingTest#merge']);
+        comp.search.set('bubble');
+        const checked = comp.view()[0].classes.find((node) => node.qualifiedName === 'de.a.SortingTest')!;
+        expect(checked.allSelected).toBe(true);
+        expect(checked.casesOnly).toBe(true);
+
+        fixture.componentRef.setInput('locked', true);
+        handlers.apply();
+        expect(applied).toEqual([]);
+        fixture.componentRef.setInput('locked', false);
+        handlers.apply();
+        expect(applied[0]).toContain('de.a.SortingTest#bubble');
+        expect(applied[0]).not.toContain('de.a.SortingTest');
+    });
+
     it('says that a fully checked class with a switched-off test case captures only its test cases, not the class as a whole', () => {
         const math = comp.view()[0].classes.find((node) => node.qualifiedName === 'de.a.MathTest')!;
         expect(math.casesOnly).toBe(true);

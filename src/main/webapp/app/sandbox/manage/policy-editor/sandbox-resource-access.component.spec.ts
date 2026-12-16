@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 import { PolicyDocument } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
 import { RowSource, SourcedRow, withRows } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
+import { SandboxPermissionDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-permission-dialog.component';
 import { SandboxResourceAccessComponent } from 'app/sandbox/manage/policy-editor/sandbox-resource-access.component';
 
 const READ = { read: true, overwrite: false, create: false, execute: false, delete: false };
@@ -81,6 +83,17 @@ describe('SandboxResourceAccessComponent', () => {
         handlers.openEdit(comp.activeRows()[1]);
         handlers.onSaved([{ path: 'b2.txt', ...READ }]);
         expect(emitted.at(-1)?.files?.map((file) => file.path)).toEqual(['a.txt', 'b2.txt', 'c.txt', 'd.txt']);
+    });
+
+    it('passes the lock of the editor to an open dialog and changes nothing while locked, e.g. while the editor reloads', () => {
+        handlers.openAdd();
+        fixture.componentRef.setInput('disabled', true);
+        fixture.detectChanges();
+        const dialog = fixture.debugElement.query(By.directive(SandboxPermissionDialogComponent)).componentInstance as SandboxPermissionDialogComponent;
+        expect(dialog.locked()).toBe(true);
+
+        handlers.onSaved([{ path: 'd.txt', ...READ }]);
+        expect(emitted).toEqual([]);
     });
 
     it('deletes a row after confirming and restores it at its committed position', () => {

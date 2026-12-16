@@ -324,6 +324,8 @@ export class SandboxConfigurationCardComponent {
      * the change but does not start the builds, so a load keeps the failure and its Retry.
      */
     private failedAfterCommit = false;
+    /** Whether the policy editor asked to read the configuration again while a change of the card ran; the change or its reconciliation read does so. */
+    private policyRefreshPending = false;
 
     constructor() {
         // An editor that is removed while it saves, e.g. because a reload found the sandbox no longer configured, never reports the end of its save, so the
@@ -672,6 +674,7 @@ export class SandboxConfigurationCardComponent {
                 }
                 this.operationCount++;
                 this.pendingOperation = undefined;
+                this.policyRefreshPending = false;
                 this.settle(configuration);
             },
             error: (error: unknown) => {
@@ -712,6 +715,10 @@ export class SandboxConfigurationCardComponent {
         const load = this.loadCount;
         this.sandboxApi.getConfiguration(exerciseId).subscribe({
             next: (configuration) => {
+                if (visit === this.visit) {
+                    // A refresh the policy editor asked for meanwhile reads no newer state than this read.
+                    this.policyRefreshPending = false;
+                }
                 if (
                     visit === this.visit &&
                     load === this.loadCount &&
@@ -722,8 +729,13 @@ export class SandboxConfigurationCardComponent {
                     this.reconcileAfterFailure(configuration);
                 }
             },
-            // The state from before the change stays shown.
-            error: () => undefined,
+            // The state from before the change stays shown, unless the policy editor asked for a newer one, which a load reads instead.
+            error: () => {
+                if (visit === this.visit && this.policyRefreshPending && !this.isOperationRunning()) {
+                    this.policyRefreshPending = false;
+                    this.loadConfiguration(exerciseId);
+                }
+            },
         });
     }
 
@@ -791,8 +803,11 @@ export class SandboxConfigurationCardComponent {
 
     /** The policy editor saved the policies, which committed this configuration. */
     protected onPoliciesSaved(configuration: SandboxConfiguration): void {
-        // A load that started before the save may answer after it; like after a change of the card, it must not replace what the save committed.
+        // A load that started before the save may answer after it; like after a change of the card, it must not replace what the save committed. A load that
+        // failed before is replaced by the configuration the save brought, so its error no longer applies.
         this.operationCount++;
+        this.loadFailed.set(false);
+        this.policyRefreshPending = false;
         // The save committed on top of a change of the card that failed, and its processing started the builds of the repository as it is now, so the
         // failure and its Retry, which would repeat the change on top of the save, no longer apply.
         this.pendingOperation = undefined;
@@ -803,11 +818,25 @@ export class SandboxConfigurationCardComponent {
     }
 
     /** The policy editor recovered a save whose answer did not bring the configuration, so the card reads it again. */
-    protected onPolicyConfigurationStale(): void {
+    protected onPolicyConfigurationStale(processed: boolean): void {
         const exerciseId = this.loadedExerciseId;
-        if (exerciseId !== undefined && exerciseId === this.programmingExercise().id && !this.isOperationRunning()) {
-            this.loadConfiguration(exerciseId);
+        if (exerciseId === undefined || exerciseId !== this.programmingExercise().id) {
+            return;
         }
+        if (this.isOperationRunning()) {
+            // The change of the card that runs reads the configuration when it ends; until then the request is kept.
+            this.policyRefreshPending = true;
+            return;
+        }
+        if (processed) {
+            // Like after a save whose answer brought the configuration: its processing built the repository as it is now, so a failed change of the card
+            // and its Retry, which would repeat the change on top of the save, no longer apply.
+            this.pendingOperation = undefined;
+            this.hasFailedOperation.set(false);
+            this.failedActivation.set(false);
+            this.failedAfterCommit = false;
+        }
+        this.loadConfiguration(exerciseId);
     }
 
     /** Drops the unsaved changes the policy editor kept after the sandbox stopped being configured. */
