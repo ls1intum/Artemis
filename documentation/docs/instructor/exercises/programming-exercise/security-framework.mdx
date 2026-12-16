@@ -224,6 +224,13 @@ possible, the exercise stays on its previous version and the card shows the erro
 If the repository pins a version that is no longer offered, the selector shows it as no longer supported, and you can
 switch to a supported one while the sandbox is **Configured** or **Misconfigured**.
 
+A newer version can need changes to the policies. For example, Ares 2.2.2 permits only the packages `java.lang` and
+`java.io` without a permission, so a policy that worked with 2.2.1 has to list every other package the code imports,
+such as `java.util`, under `regardingPackageImports`. Before an exercise moves to such a version, the card lists what
+to check and asks you to confirm; **Cancel** keeps the pinned version. The activation confirmation lists the same notes
+for the version it pins. A version that Artemis only knows these notes of, but cannot check the policies against,
+is marked as not verified.
+
 Ares fails every test if the policy uses a field that the pinned version does not know. Artemis therefore checks
 each version against the policy files of the exercise, using a compatibility manifest that lists the fields and
 policy-format versions each Ares release accepts:

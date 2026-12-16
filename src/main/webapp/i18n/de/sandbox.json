@@ -21,7 +21,7 @@
                 "loading": "Der Zustand des Security Frameworks im Test-Repository wird gelesen.",
                 "inactive": "Alle Testklassen laufen ohne Sandbox.",
                 "generating": "Die Sicherheitsrichtlinie wird im Test-Repository gespeichert.",
-                "configured": "Das Test-Repository ist für die Sandbox eingerichtet. Artemis hat die Dateien geprüft, aber noch kein Ares-Build hat bestätigt, dass Ares die Richtlinie akzeptiert.",
+                "configured": "Das Test-Repository ist für die Sandbox eingerichtet. Artemis hat die Dateien geprüft; die Builds der Vorlage und der Lösung zeigen, ob Ares die Richtlinie akzeptiert.",
                 "deleting": "Das Security Framework wird aus dieser Aufgabe entfernt.",
                 "error": "Der letzte Vorgang des Security Frameworks ist fehlgeschlagen. Wiederhole ihn, um die Sicherheitsrichtlinie zu synchronisieren.",
                 "missingTestClasses": "Diese Testklassen fehlen in der Richtlinie und werden wie Code der Studierenden behandelt: {{ classes }}. Beim Hinzufügen wird kein Eintrag entfernt.",
@@ -58,7 +58,7 @@
                 "loading": "Der Zustand des Test-Repositorys wird geladen…",
                 "inactive": "Beim Aktivieren wird die vorherige Richtlinie wiederhergestellt oder eine Standardrichtlinie erzeugt.",
                 "generating": "Richtlinie wird im Test-Repository gespeichert …",
-                "configured": "Richtlinie ist im Test-Repository gespeichert · noch nicht durch einen Ares-Build bestätigt.",
+                "configured": "Richtlinie ist im Test-Repository gespeichert · die Builds der Vorlage und der Lösung zeigen, ob Ares sie akzeptiert.",
                 "deleting": "Die Sicherheitsrichtlinie wird aus dem Test-Repository entfernt …",
                 "error": "Synchronisierung fehlgeschlagen · versuche es erneut.",
                 "misconfigured": "Ares lässt die betroffenen Tests fehlschlagen, bis die Richtlinie repariert oder deaktiviert wird.",
@@ -85,6 +85,12 @@
                 "switchedOff": "Wird abgeschaltet",
                 "reactivate": "Erneutes Aktivieren stellt die letzte Richtlinie aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie.",
                 "confirm": "Deaktivieren"
+            },
+            "upgradeConfirmation": {
+                "header": "Zu Ares {{ version }} wechseln?",
+                "message": "Diese Ares-Version ändert, was die Sicherheitsrichtlinien erlauben müssen. Prüfe die Richtlinien, damit die Builds der Vorlage und der Lösung damit weiterhin erfolgreich sind.",
+                "confirm": "Wechseln",
+                "notes": "Vor dem Wechsel prüfen"
             },
             "retry": "Erneut versuchen",
             "loadError": "Sicherheitsstatus konnte nicht geladen werden.",
@@ -139,7 +145,7 @@
                     },
                     "notEnforced": "Nichts wird durchgesetzt, bevor du speicherst.",
                     "nothing": "Alles ist gespeichert.",
-                    "instructorsOnly": "Nur Lehrende des Kurses können die Sicherheitsrichtlinien ändern.",
+                    "editorsOnly": "Nur Editor:innen und Lehrende des Kurses können die Sicherheitsrichtlinien ändern.",
                     "discard": "Verwerfen",
                     "save": "Richtlinien speichern"
                 },

@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
@@ -169,8 +170,10 @@ public class SandboxPolicyService {
         boolean configured = state.status() == SandboxStatus.CONFIGURED;
         Set<String> deleted = configured ? PolicyChanges.changedPaths(path -> TestRepositoryCommitFiles.readPolicyFile(repository, tree, path), change, existing).deleted()
                 : deletedPolicyFiles(repository, tree, change);
+        @Nullable
+        BuildTool buildTool = TestRepositoryCommitFiles.detectBuildTool(repository, tree).orElse(null);
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
-            files.add(previewOfChangedPolicy(repository, tree, policy, existing, deleted, configured));
+            files.add(previewOfChangedPolicy(repository, tree, policy, existing, deleted, configured, buildTool));
         }
         for (String removedPath : change.removedPolicyPaths()) {
             previewOfRemovedPolicy(repository, tree, PolicyChangeRules.requireValidPolicyPath(removedPath), existingPaths).ifPresent(files::add);
@@ -201,16 +204,19 @@ public class SandboxPolicyService {
      * file that the commit would refuse to write.
      */
     private static SandboxPolicyPreviewDTO.FileDTO previewOfChangedPolicy(Repository repository, RevTree tree, SandboxPolicyChangeDTO.PolicyChangeDTO policy,
-            Map<String, PolicyFile> existing, Set<String> deleted, boolean configured) throws IOException {
+            Map<String, PolicyFile> existing, Set<String> deleted, boolean configured, @Nullable BuildTool buildTool) throws IOException {
         String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
         @Nullable
         String previousPath = policy.previousPolicyPath() == null ? null : PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath());
         @Nullable
         String before = previousPath != null && existing.containsKey(previousPath) ? TestRepositoryCommitFiles.readPolicyFile(repository, tree, previousPath).content() : null;
+        @Nullable
+        String previousLanguageConfiguration = null;
         if (configured && previousPath != null) {
             // Like the commit, the preview refuses to rewrite a policy the editor shows read-only, instead of showing a rewrite that drops part of it.
-            PolicyChanges.requireEditable(previousPath, before, existing);
+            previousLanguageConfiguration = PolicyChanges.requireEditable(previousPath, before, existing).languageConfiguration();
         }
+        PolicyChanges.requireMatchingBuildTool(path, policy.document().languageConfiguration(), previousLanguageConfiguration, buildTool);
         if (!path.equals(previousPath) && !deleted.contains(path) && TestRepositoryCommitFiles.exists(repository, tree, path)) {
             throw PolicyChangeRules.fileExists(path);
         }
@@ -374,10 +380,12 @@ public class SandboxPolicyService {
         @Nullable
         String frameworkVersion = TestRepositoryCheckout.readAresVersion(root).orElse(null);
         PolicyChanges.ChangedPaths changedPaths = PolicyChanges.changedPaths(root, change, existing);
+        @Nullable
+        BuildTool buildTool = TestRepositoryCheckout.detectBuildTool(root).orElse(null);
         Map<String, String> rendered = new LinkedHashMap<>();
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
             String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
-            String content = PolicyChanges.render(root, policy, existing, changedPaths.deleted());
+            String content = PolicyChanges.render(root, policy, existing, changedPaths.deleted(), buildTool);
             requireAccepted(path, content, frameworkVersion);
             rendered.put(path, content);
         }
