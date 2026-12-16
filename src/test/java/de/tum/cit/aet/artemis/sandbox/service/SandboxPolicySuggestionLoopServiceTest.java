@@ -716,6 +716,24 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void recordsThePushedCommitWhenTheRetryOfAPushedChangeIsRefused() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        // The first attempt pushes the change, but its processing fails; another instructor then changes a policy, so the retry is refused.
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
+                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"))
+                .thenThrow(new ConflictException("A policy changed", "sandbox", "sandboxPolicyChanged"));
+        when(inputService.testsHeadCommit(exercise)).thenReturn(Optional.of("d".repeat(40)));
+        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.of(SAVED));
+
+        SandboxPolicySuggestionLoopDTO loop = service(Runnable::run).start(exercise, COURSE_ID, user, 3);
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.REPOSITORY_CHANGED);
+        // The change is in the tests repository, so the round names its commit rather than showing it as unsaved.
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
+        verify(policyService, times(2)).saveAtUnchangedHead(eq(exercise), any(), eq(user));
+    }
+
+    @Test
     void recordsThePushedCommitWhenTheInstructorStopsItWhileItResumesASave() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         SandboxPolicySuggestionLoopService service = service(Runnable::run);

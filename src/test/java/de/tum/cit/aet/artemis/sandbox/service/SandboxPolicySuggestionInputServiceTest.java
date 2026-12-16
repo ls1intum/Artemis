@@ -25,11 +25,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.domain.TestCaseFeedback;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.assessment.repository.TestCaseFeedbackRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
@@ -69,6 +71,8 @@ class SandboxPolicySuggestionInputServiceTest {
 
     private BuildLogEntryService buildLogEntryService;
 
+    private TestCaseFeedbackRepository testCaseFeedbackRepository;
+
     private SandboxPolicySuggestionInputService service;
 
     private ProgrammingExercise exercise;
@@ -79,10 +83,11 @@ class SandboxPolicySuggestionInputServiceTest {
         resultRepository = mock(ResultRepository.class);
         programmingSubmissionRepository = mock(ProgrammingSubmissionRepository.class);
         buildLogEntryService = mock(BuildLogEntryService.class);
+        testCaseFeedbackRepository = mock(TestCaseFeedbackRepository.class);
         SandboxConfigurationService configurationService = mock(SandboxConfigurationService.class);
         when(configurationService.repositoryBranch(any())).thenReturn(BRANCH);
         service = new SandboxPolicySuggestionInputService(bareGitRepositoryService, configurationService, resultRepository, programmingSubmissionRepository,
-                mock(TestCaseFeedbackRepository.class), buildLogEntryService);
+                testCaseFeedbackRepository, buildLogEntryService);
         exercise = mock(ProgrammingExercise.class);
         when(exercise.getProblemStatement()).thenReturn("Sort the numbers.");
     }
@@ -181,6 +186,34 @@ class SandboxPolicySuggestionInputServiceTest {
         // Without a finished build of the commit, there is none to read.
         when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(PARTICIPATION_ID, baseCommit)).thenReturn(Optional.empty());
         assertThat(service.collect(exercise, snapshot, true).builds().getLast()).isEqualTo(BuildOutcome.none(PolicySuggestionBuild.SOLUTION));
+    }
+
+    @Test
+    void aCleanSolutionBuildOfACommitIsNotHiddenByALaterBuildOfAnotherCommit() {
+        // The latest build of the solution is a failed one of another commit, e.g. after a push to the solution repository.
+        theSolutionHasAFailedBuild();
+        String savedCommit = "d".repeat(40);
+        Result ofTheSavedCommit = new Result();
+        ofTheSavedCommit.setId(RESULT_ID + 1);
+        ofTheSavedCommit.setCompletionDate(ZonedDateTime.now().minusMinutes(5));
+        when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(PARTICIPATION_ID, savedCommit)).thenReturn(Optional.of(ofTheSavedCommit));
+        ProgrammingSubmission submission = new ProgrammingSubmission();
+        submission.setId(SUBMISSION_ID + 1);
+        submission.setCommitHash(savedCommit);
+        when(programmingSubmissionRepository.findByResultId(RESULT_ID + 1)).thenReturn(Optional.of(submission));
+        ProgrammingExerciseTestCase testCase = new ProgrammingExerciseTestCase();
+        testCase.setTestClass("SortingTest");
+        testCase.setTestName("sortsNumbers");
+        TestCaseFeedback passed = new TestCaseFeedback();
+        passed.setTestCase(testCase);
+        passed.setPositive(true);
+        when(testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(RESULT_ID + 1)).thenReturn(List.of(passed));
+
+        assertThat(service.solutionBlocksNothingAt(exercise, savedCommit)).isTrue();
+        // The commit of the failed build still needs a suggestion.
+        Optional<Result> failed = resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(PARTICIPATION_ID);
+        when(programmingSubmissionRepository.findLatestResultForParticipationAndCommitHash(PARTICIPATION_ID, "c".repeat(40))).thenReturn(failed);
+        assertThat(service.solutionBlocksNothingAt(exercise, "c".repeat(40))).isFalse();
     }
 
     @Test

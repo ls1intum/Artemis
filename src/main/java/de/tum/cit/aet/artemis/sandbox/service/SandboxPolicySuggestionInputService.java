@@ -129,15 +129,15 @@ public class SandboxPolicySuggestionInputService {
     }
 
     /**
-     * Tells whether the latest solution build is one of a commit of the tests repository that ran tests without an access that Ares blocked, so that the
-     * policies of that commit need no further suggestion.
+     * Tells whether the latest solution build of a commit of the tests repository ran tests without an access that Ares blocked, so that the policies of that
+     * commit need no further suggestion. A later build of another commit, e.g. after a push to the solution repository, does not hide it.
      *
      * @param exercise   the programming exercise, with its solution participation
      * @param commitHash the commit of the tests repository
-     * @return whether the latest solution build is of that commit, did not fail, ran tests and has no blocked access
+     * @return whether the latest solution build of that commit did not fail, ran tests and has no blocked access
      */
     public boolean solutionBlocksNothingAt(ProgrammingExercise exercise, String commitHash) {
-        BuildOutcome solution = latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation(), null);
+        BuildOutcome solution = latestBuild(PolicySuggestionBuild.SOLUTION, exercise.getSolutionParticipation(), commitHash);
         return solution.available() && !solution.buildFailed() && commitHash.equals(solution.commitHash()) && !solution.tests().isEmpty()
                 && solution.tests().stream().allMatch(test -> test.violations().isEmpty());
     }
