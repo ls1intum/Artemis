@@ -33,7 +33,8 @@ public enum UnsupportedReasonType {
     SOURCE_TOO_LARGE,
     /**
      * A Java source writes code or a comment with a Unicode escape, a backslash, a u and four hexadecimal digits, or writes a quote, a backslash or a line
-     * break that way in a literal. Java translates the escapes before it reads the code, so the source may hold tests or annotations that do not show.
+     * break that way in a literal, or its code holds a character that Java ignores in identifiers, e.g. a zero width non-joiner. Java translates the escapes
+     * before it reads the code and leaves out the ignored characters, so the source may hold tests or annotations that do not show.
      */
     UNICODE_ESCAPE
 }
