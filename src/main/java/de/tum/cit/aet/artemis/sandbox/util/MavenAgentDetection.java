@@ -65,6 +65,9 @@ final class MavenAgentDetection {
     /** The artifact of Surefire, which a plugin declares as its own {@code artifactId}, not e.g. as a dependency of another plugin. */
     private static final String MAVEN_SUREFIRE_ARTIFACT = "maven-surefire-plugin";
 
+    /** The group of Surefire, which Maven takes for a plugin that names no group. */
+    private static final String MAVEN_PLUGINS_GROUP = "org.apache.maven.plugins";
+
     /** The configuration of an execution that replaces the configuration of the plugin instead of being merged into it. */
     private static final Pattern MAVEN_OVERRIDING_CONFIGURATION = Pattern.compile("<configuration\\s[^<>]*?combine\\.self\\s*+=\\s*+['\"]override['\"]");
 
@@ -172,6 +175,10 @@ final class MavenAgentDetection {
         boolean[] activated = activatedProfiles(code);
         MavenProperties properties = mavenProperties(code, profiles, activated);
         List<Declaration> plugins = surefirePlugins(code, profiles, activated, false);
+        // A declaration whose group a property names may be another plugin, whose agent Surefire then does not receive.
+        if (plugins.stream().anyMatch(MavenAgentDetection::namesGroupByProperty)) {
+            return false;
+        }
         if (profileMayReplaceAgent(code, profiles, activated, plugins, properties) || startsAnotherProgram(properties, plugins)) {
             return false;
         }
@@ -555,6 +562,20 @@ final class MavenAgentDetection {
     }
 
     /**
+     * Whether a plugin with the artifact id of Surefire is Surefire itself: Maven tells plugins apart by group and artifact id, and takes the group of the Maven
+     * plugins for one that names none. A group that a property names, e.g. {@code ${surefire.group}}, may be either, so it counts as Surefire for what may
+     * remove the agent, but the agent of such a declaration is not credited, see {@link #namesGroupByProperty}.
+     */
+    private static boolean isSurefireGroup(List<Element> plugin) {
+        return named(plugin, "groupId").map(group -> decodeXml(group.content()).strip()).allMatch(group -> MAVEN_PLUGINS_GROUP.equals(group) || group.contains("${"));
+    }
+
+    /** Whether a declaration of Surefire names its group by a property, which leaves open whether it is Surefire. */
+    private static boolean namesGroupByProperty(Declaration declaration) {
+        return named(children(declaration.text()), "groupId").anyMatch(group -> decodeXml(group.content()).contains("${"));
+    }
+
+    /**
      * @param withActiveProfiles whether to include the declarations in profiles that can apply on their own, see {@link #activatedProfiles}
      * @return the declarations of Surefire in the build section of the POM or a profile
      */
@@ -565,6 +586,7 @@ final class MavenAgentDetection {
         elements(MAVEN_PLUGIN_MANAGEMENT, MAVEN_PLUGIN_MANAGEMENT_END, code).forEach(management -> managed.set(management.start(), management.end()));
         return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code).filter(plugin -> builds.get(plugin.start()))
                 .filter(plugin -> named(children(plugin.group()), "artifactId").anyMatch(artifact -> MAVEN_SUREFIRE_ARTIFACT.equals(artifact.content().strip())))
+                .filter(plugin -> isSurefireGroup(children(plugin.group())))
                 .filter(plugin -> !profiles[plugin.start()] || (withActiveProfiles && inActivatedProfile(activated, plugin)))
                 .map(plugin -> new Declaration(plugin.group(), managed.get(plugin.start()))).toList();
     }
