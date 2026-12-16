@@ -405,6 +405,11 @@ public final class TestRepositoryFiles {
                 }
 
                 @Override
+                public Optional<String> memberOf(String qualifiedType, String simpleName) {
+                    return memberTypes.qualifiedMember(qualifiedType, simpleName);
+                }
+
+                @Override
                 public Optional<String> packageType(String simpleName) {
                     return topLevelTypes.contains(packagePrefix + simpleName) ? Optional.of(packagePrefix + simpleName) : Optional.empty();
                 }

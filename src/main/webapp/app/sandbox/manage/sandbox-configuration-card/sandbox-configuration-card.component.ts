@@ -533,7 +533,8 @@ export class SandboxConfigurationCardComponent {
     /** CONFIGURED: adds the test classes that point to a policy file but are missing from it, so Ares does not treat them like student code. */
     onAddMissingTestClasses(): void {
         const exerciseId = this.programmingExercise().id;
-        if (exerciseId !== undefined) {
+        // Adding test classes rewrites the policy files, after which the server would refuse to save the unsaved policy changes.
+        if (exerciseId !== undefined && !this.hasUnsavedPolicyChanges()) {
             this.runOperation({ status: SandboxCardStatus.GENERATING }, () => this.sandboxApi.addMissingTestClasses(exerciseId));
         }
     }
@@ -639,7 +640,18 @@ export class SandboxConfigurationCardComponent {
             this.runOperation(pending.transientPatch, () => this.sandboxApi.resumeProcessing(exerciseId), pending.activation, true);
             return;
         }
+        if (this.retryLockedByPolicyDraft()) {
+            return;
+        }
         this.runOperation(pending.transientPatch, pending.run, pending.activation);
+    }
+
+    /**
+     * Whether Retry waits until the unsaved policy changes are saved or discarded: running the failed change again, e.g. a version change, commits to the
+     * policies the draft is based on, after which the server would refuse to save it. Retry that only starts the builds of a saved change commits nothing.
+     */
+    protected retryLockedByPolicyDraft(): boolean {
+        return this.hasUnsavedPolicyChanges() && !this.failedAfterCommit;
     }
 
     /** Whether an activation can pin the version: it is selectable and does not refuse the policy files. */
