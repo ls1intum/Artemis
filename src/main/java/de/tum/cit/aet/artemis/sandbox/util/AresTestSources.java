@@ -296,7 +296,7 @@ final class AresTestSources {
 
         List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType = new ArrayList<>();
         declarations.forEach(_ -> methodPoliciesByType.add(new LinkedHashMap<>()));
-        Set<Integer> testDeclarations = AresTestCases.uniqueTestDeclarationOffsets(masked, sourceIndex, declarations, depth);
+        Set<Integer> testDeclarations = AresTestCases.uniqueTestDeclarationOffsets(masked, sourceIndex, declarations, depth, repositoryTypes.composedTests());
         List<List<AresPolicyAnnotations.Annotation>> policiesByType = policiesByType(annotations, masked, declarations, depth, testDeclarations, methodPoliciesByType, problems);
         boolean[] registers = new boolean[declarations.size()];
         boolean[] tests = new boolean[declarations.size()];
@@ -310,7 +310,8 @@ final class AresTestSources {
         markJUnitTests(file, depth, tests, problems);
         markComposedTests(file, depth, tests, problems, repositoryTypes.composedTests());
 
-        List<TypeDeclaration> types = typeDeclarations(masked, sourceIndex, packageName, declarations, policiesByType, methodPoliciesByType, registers, tests);
+        List<TypeDeclaration> types = typeDeclarations(masked, sourceIndex, packageName, declarations, policiesByType, methodPoliciesByType, registers, tests,
+                repositoryTypes.composedTests());
         if (types.stream().filter(TypeDeclaration::isRelevant).count() > 1) {
             addOnce(problems, UnsupportedReasonType.MULTIPLE_TOP_LEVEL_TYPES);
         }
@@ -513,9 +514,9 @@ final class AresTestSources {
      */
     private static List<TypeDeclaration> typeDeclarations(String masked, JavaSourceIndex sourceIndex, @Nullable String packageName, List<Declaration> declarations,
             List<List<AresPolicyAnnotations.Annotation>> policiesByType, List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType, boolean[] registers,
-            boolean[] tests) {
+            boolean[] tests, Set<String> composedTests) {
         List<TypeDeclaration> types = new ArrayList<>();
-        NavigableMap<Integer, AresTestCases.TestSignature> signatures = new TreeMap<>(AresTestCases.testSignatures(masked, sourceIndex));
+        NavigableMap<Integer, AresTestCases.TestSignature> signatures = new TreeMap<>(AresTestCases.testSignatures(masked, sourceIndex, composedTests));
         NavigableMap<Integer, AresTestCases.TestSignature> allSignatures = new TreeMap<>(AresTestCases.methodSignatures(masked, sourceIndex));
         // Read once for all declarations, whose bodies then take only the types declared in them.
         NavigableMap<Integer, MatchResult> typeDeclarations = new TreeMap<>();
