@@ -60,7 +60,10 @@ public final class PolicySuggestionAnswers {
     /** Packages of the internals of the JDK and of reflection, through which the student code can get around the checks of the sandbox. */
     private static final List<String> INTERNAL_PACKAGES = List.of("sun", "com.sun", "jdk.internal", "java.lang.reflect", "java.lang.invoke");
 
-    /** Commands that run a shell, which can start every other command, by the file name of the executable without {@code .exe}. */
+    /**
+     * Shells, which can start every other command, by their file name without {@code .exe}. A command counts as a shell if its executable or one of its
+     * arguments is one, so that a shell started through a launcher, e.g. {@code env sh} or {@code busybox sh}, is reported as well.
+     */
     private static final List<String> SHELLS = List.of("sh", "bash", "zsh", "dash", "ksh", "csh", "tcsh", "fish", "cmd", "powershell", "pwsh");
 
     /** The problems reported at most, so that the next request to the model and the error shown to the instructor stay short. */
@@ -372,17 +375,20 @@ public final class PolicySuggestionAnswers {
     private static List<String> warnings(List<TestPermissions> tests) {
         List<String> warnings = new ArrayList<>();
         for (TestPermissions test : tests) {
-            test.commands().stream().filter(command -> isShell(command.command())).forEach(command -> warnings.add(test.test() + ": The command " + quoted(command.command())
-                    + " starts a shell, which can run every other command. Check that the test needs it and that its arguments run only what the test needs."));
-            test.packages().stream().map(PackageAccess::packageName).filter(packageName -> INTERNAL_PACKAGES.stream().anyMatch(internal -> isWithin(packageName, internal)))
+            test.commands().stream().filter(command -> isShell(command.command()) || command.arguments().stream().anyMatch(PolicySuggestionAnswers::isShell))
+                    .forEach(command -> warnings.add(test.test() + ": The command " + quoted(command.command())
+                            + " starts a shell, which can run every other command. Check that the test needs it and that its arguments run only what the test needs."));
+            // A package that contains an internal one, e.g. jdk or java.lang, permits it as well.
+            test.packages().stream().map(PackageAccess::packageName)
+                    .filter(packageName -> INTERNAL_PACKAGES.stream().anyMatch(internal -> isWithin(packageName, internal) || isWithin(internal, packageName)))
                     .forEach(packageName -> warnings.add(test.test() + ": The package " + quoted(packageName)
-                            + " belongs to the internals of the JDK or to reflection, through which code can get around the sandbox."));
+                            + " is or contains internals of the JDK or reflection, through which code can get around the sandbox."));
         }
         return List.copyOf(warnings);
     }
 
     /**
-     * @return whether the executable is a shell, by its file name without the directory and without {@code .exe}, in any case
+     * @return whether the executable or argument names a shell, by its file name without the directory and without {@code .exe}, in any case
      */
     private static boolean isShell(String command) {
         String fileName = command.substring(Math.max(command.lastIndexOf('/'), command.lastIndexOf('\\')) + 1).toLowerCase(Locale.ROOT);
