@@ -20,12 +20,12 @@ final class RestorationKeys {
 
     /**
      * A parameter type in the import-marked text of a signature, see {@link AresTestCases.TestSignature#importMarkedText()}: either one that a single-type
-     * import resolves, e.g. {@code !Date=java.util.Date}, with its simple name and the import as the groups {@code simple} and {@code imported}, or a name that
-     * the file does not resolve, see {@link AresTestCases#UNRESOLVED_TYPE}, with its first name and the rest of a qualified name, e.g. {@code .Inner} in
-     * {@code ?a.Inner}, as the groups {@code first} and {@code rest}.
+     * import resolves, e.g. {@code !Outer=a.Outer!.Inner}, with its simple name, the import and the rest of the name as the groups {@code simple},
+     * {@code imported} and {@code importRest}, or a name that the file does not resolve, see {@link AresTestCases#UNRESOLVED_TYPE}, with its first name and
+     * the rest of a qualified name, e.g. {@code .Inner} in {@code ?a.Inner}, as the groups {@code first} and {@code rest}.
      */
-    private static final Pattern TYPE_NAME = Pattern.compile(
-            "!(?<simple>" + IDENTIFIER + ")=(?<imported>" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")*+)|\\?(?<first>" + IDENTIFIER + ")(?<rest>(?:\\." + IDENTIFIER + ")++)?");
+    private static final Pattern TYPE_NAME = Pattern.compile("!(?<simple>" + IDENTIFIER + ")=(?<imported>" + IDENTIFIER + "(?:\\." + IDENTIFIER + ")*+)!(?<importRest>(?:\\."
+            + IDENTIFIER + ")*+)|\\?(?<first>" + IDENTIFIER + ")(?<rest>(?:\\." + IDENTIFIER + ")++)?");
 
     /** The package {@code java.lang} before a type name in the text of a signature, which every file imports implicitly. */
     private static final Pattern JAVA_LANG_QUALIFIER = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])java\\.lang\\.(?=\\p{javaJavaIdentifierStart})");
@@ -52,6 +52,31 @@ final class RestorationKeys {
 
         /** @return the qualified name of the top-level type of the package of the class with the name; empty if there is none */
         Optional<String> packageType(String simpleName);
+
+        /**
+         * @param qualifiedType a type of the repository, e.g. {@code de.example.First}
+         * @return the qualified name of its member type with the name, also one it inherits, named by the type that declares it, e.g.
+         *         {@code de.example.Root.Value} for {@code First.Value}; empty if the type is no top-level type of the repository or has no such member type
+         */
+        Optional<String> memberOf(String qualifiedType, String simpleName);
+    }
+
+    /**
+     * Resolves the member types that a qualified name names through a type of the repository, e.g. {@code de.example.Root.Value} for {@code Value} through
+     * {@code de.example.First}, which inherits it from {@code Root}, so that the name is the same however the member type is reached.
+     *
+     * @param qualifiedType the type the name starts with
+     * @param rest          the rest of the name, e.g. {@code .Value}; empty for none
+     */
+    private static String membersThrough(String qualifiedType, String rest, RepositoryNames names) {
+        if (rest.isEmpty()) {
+            return qualifiedType;
+        }
+        int next = rest.indexOf('.', 1);
+        String member = next < 0 ? rest.substring(1) : rest.substring(1, next);
+        String after = next < 0 ? "" : rest.substring(next);
+        // A member type of a member type is not read, so the rest after it stays as it is written.
+        return names.memberOf(qualifiedType, member).map(qualifiedMember -> qualifiedMember + after).orElse(qualifiedType + rest);
     }
 
     /**
@@ -85,7 +110,9 @@ final class RestorationKeys {
                 markedImports.add(simpleName);
                 Optional<String> memberType = names.memberType(simpleName);
                 unknown |= names.isMemberType(simpleName) && memberType.isEmpty();
-                replacement = names.isMemberType(simpleName) ? memberType.orElse(AresTestCases.UNRESOLVED_TYPE + simpleName) : type.group("imported");
+                String rest = type.group("importRest");
+                replacement = names.isMemberType(simpleName) ? memberType.orElse(AresTestCases.UNRESOLVED_TYPE + simpleName) + rest
+                        : membersThrough(type.group("imported"), rest, names);
             }
             else {
                 // A member type in scope shadows a type of the package, which shadows java.lang and the wildcard imports; the first name of a qualified name
@@ -95,7 +122,7 @@ final class RestorationKeys {
                 Optional<String> resolved = names.isMemberType(firstName) ? names.memberType(firstName)
                         : names.packageType(firstName).or(() -> JdkTypes.resolve(firstName, signature.wildcardImports()));
                 unknown |= resolved.isEmpty();
-                replacement = resolved.orElse(AresTestCases.UNRESOLVED_TYPE + firstName) + rest;
+                replacement = resolved.map(qualified -> membersThrough(qualified, rest, names)).orElse(AresTestCases.UNRESOLVED_TYPE + firstName + rest);
             }
             type.appendReplacement(canonical, Matcher.quoteReplacement(replacement));
         }
