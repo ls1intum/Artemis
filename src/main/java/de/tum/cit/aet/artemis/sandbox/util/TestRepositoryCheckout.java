@@ -231,8 +231,8 @@ public final class TestRepositoryCheckout {
      * @return the number of files that changed
      */
     public static int setPolicyAnnotationsActive(Path repositoryRoot, Predicate<String> activeForTestClass) {
-        Set<String> shadowingTypes = shadowingTypes(repositoryRoot);
-        return setPolicyAnnotationsActive(repositoryRoot, (path, content) -> AresTestSources.relevantType(AresTestSources.analyze(path, content, shadowingTypes))
+        AresTestSources.RepositoryTypes repositoryTypes = repositoryTypes(repositoryRoot);
+        return setPolicyAnnotationsActive(repositoryRoot, (path, content) -> AresTestSources.relevantType(AresTestSources.analyze(path, content, repositoryTypes))
                 .map(type -> activeForTestClass.test(type.qualifiedName())).orElse(true));
     }
 
@@ -386,8 +386,8 @@ public final class TestRepositoryCheckout {
      */
     static List<String> findTestClasses(Path repositoryRoot) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
-        List<AresTestSources.Summary> summaries = javaSources(root).entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue())).toList();
-        return TestRepositoryFiles.testClasses(summaries).stream().map(AresTestSources.TypeDeclaration::qualifiedName).sorted().toList();
+        // The names resolve across the repository like in the evaluation, see TestRepositoryFiles#summaries.
+        return TestRepositoryFiles.testClasses(TestRepositoryFiles.summaries(javaSources(root))).stream().map(AresTestSources.TypeDeclaration::qualifiedName).sorted().toList();
     }
 
     /**
@@ -445,9 +445,9 @@ public final class TestRepositoryCheckout {
                 .sorted().toList();
     }
 
-    /** The top-level types of the repository that shadow an Ares or JUnit annotation, see {@link AresTestSources#shadowingTopLevelTypes(String)}. */
-    private static Set<String> shadowingTypes(Path repositoryRoot) {
-        return javaFiles(repositoryRoot).stream().flatMap(file -> AresTestSources.shadowingTopLevelTypes(readFile(file)).stream()).collect(Collectors.toSet());
+    /** The types of the repository that change how the annotations of its files are read, see {@link AresTestSources.RepositoryTypes}. */
+    private static AresTestSources.RepositoryTypes repositoryTypes(Path repositoryRoot) {
+        return AresTestSources.RepositoryTypes.of(javaFiles(repositoryRoot).stream().map(TestRepositoryCheckout::readFile).toList());
     }
 
     /**

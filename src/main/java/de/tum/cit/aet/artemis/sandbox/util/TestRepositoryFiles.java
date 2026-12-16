@@ -81,8 +81,8 @@ public final class TestRepositoryFiles {
      *         file declares it, so the names are resolved across the whole repository
      */
     static List<AresTestSources.Summary> summaries(Map<String, String> javaSources) {
-        Set<String> shadowingTypes = javaSources.values().stream().flatMap(source -> AresTestSources.shadowingTopLevelTypes(source).stream()).collect(Collectors.toSet());
-        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue(), shadowingTypes)).toList();
+        AresTestSources.RepositoryTypes repositoryTypes = AresTestSources.RepositoryTypes.of(javaSources.values());
+        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue(), repositoryTypes)).toList();
     }
 
     /**
@@ -120,7 +120,8 @@ public final class TestRepositoryFiles {
      * @return the state
      */
     public static SandboxState evaluate(Map<String, String> javaSources, Set<String> oversized, Function<String, PolicyFileContent> reader, BuildFiles buildFiles) {
-        // A type of the same package shadows an Ares or JUnit annotation that a wildcard import provides, also when another file declares it.
+        // A type of the same package shadows an Ares or JUnit annotation that a wildcard import provides, also when another file declares it, and an annotation
+        // type that carries a JUnit test annotation makes the methods it annotates tests in any file.
         List<AresTestSources.Summary> summaries = summaries(javaSources);
         List<AresApiUse> aresApiUses = summaries.stream().flatMap(summary -> summary.aresApis().stream().map(api -> new AresApiUse(summary.path(), api)))
                 .sorted(Comparator.comparing(AresApiUse::location).thenComparing(AresApiUse::api)).toList();

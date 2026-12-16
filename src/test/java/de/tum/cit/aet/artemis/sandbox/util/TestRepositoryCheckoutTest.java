@@ -146,6 +146,17 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void findsATestClassWhoseTestsAComposedAnnotationOfAnotherFileMarks() throws IOException {
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        FileUtils.writeStringToFile(root.resolve("test/de/example/SortingCase.java").toFile(), "package de.example;\n\n@org.junit.jupiter.api.Test\n@interface SortingCase {\n}\n",
+                StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(root.resolve("test/de/example/OtherTest.java").toFile(), "package de.example;\n\nclass OtherTest {\n\n    @SortingCase\n    void runs() {\n    }\n}\n",
+                StandardCharsets.UTF_8);
+
+        assertThat(TestRepositoryCheckout.findTestClasses(root)).containsExactly("de.example.OtherTest", "de.example.SortingTest");
+    }
+
+    @Test
     void skipsBuildOutputOfTheProjectAndItsModules() throws IOException {
         FileUtils.writeStringToFile(root.resolve("build.gradle").toFile(), "ext {\n    aresVersion = '2.2.1'\n}\n", StandardCharsets.UTF_8);
         FileUtils.writeStringToFile(root.resolve("module/pom.xml").toFile(), "<project/>", StandardCharsets.UTF_8);

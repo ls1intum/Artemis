@@ -292,6 +292,39 @@ class TestRepositoryFilesTest {
         assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "@org.junit.jupiter.api.Test", "@org.junit.jupiter.params.ParameterizedTest @Retention(RetentionPolicy.RUNTIME) public",
+            "@Documented @org.junit.jupiter.api.RepeatedTest(value = 3) @Retention(RetentionPolicy.RUNTIME)" })
+    void aTestThatAComposedJUnitAnnotationOfAnotherFileMarksMakesItsClassATestClass(String metaAnnotations) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/support/SortingCase.java", """
+                package de.example.support;
+
+                import java.lang.annotation.*;
+
+                %s @interface SortingCase {
+                }
+                """.formatted(metaAnnotations));
+        // Composed again in a third file, so the test annotation only reaches the class through two annotation types.
+        writeSource("test/de/example/support/QuickSortingCase.java", "package de.example.support;\n\n@SortingCase\n@interface QuickSortingCase {\n}\n");
+        writeSource("test/de/example/OtherTest.java", """
+                package de.example;
+
+                import de.example.support.*;
+
+                class OtherTest {
+
+                    @QuickSortingCase
+                    void runs() {
+                    }
+                }
+                """);
+
+        // JUnit runs the method without the sandbox, so the repository is not configured.
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+    }
+
     @Test
     void aMarkerTheFileDeclaresItselfDoesNotRegisterAres() throws IOException {
         writeBuildFile();
@@ -841,7 +874,9 @@ class TestRepositoryFilesTest {
                     + "<artifactId><![CDATA[artemis-java-test-sandbox]]></artifactId></dependency></dependencies></project>|true",
             "ext { aresVersion = '2.2.1' }\\ndef legacy = (/* note */ 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\ndependencies { testImplementation legacy }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef deps = [current: 'prefix']\\ndef legacy = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'"
-                    + "\\ndependencies { testImplementation(\"$deps.current['$legacy']\".split(\"'\")[1]) }\\n||true" })
+                    + "\\ndependencies { testImplementation(\"$deps.current['$legacy']\".split(\"'\")[1]) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef legacy = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'"
+                    + "\\ndependencies { testImplementation(\"prefix['$legacy']\".split(\"'\")[1]) }\\n||true" })
     void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
         Map<String, String> sources = Map.of("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
         String gradle = gradleBuild == null ? null : gradleBuild.replace("\\n", "\n").replace("\\r", "\r");
@@ -1137,6 +1172,8 @@ class TestRepositoryFilesTest {
     void aSlashyStringMayStartAfterALineBreakThatEndsAStatement() {
         // The line break ends the statement, so the / opens a slashy string whose text is no pin.
         assertThat(TestRepositoryFiles.parseAresVersion("def n = 1\n/aresVersion = '9.9.9';/\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
+        // A lone carriage return is a line break, too.
+        assertThat(TestRepositoryFiles.parseAresVersion("def n = 1\r/aresVersion = '9.9.9';/\rext { aresVersion = '2.2.1' }\r", null)).contains("2.2.1");
         // Within parentheses the expression goes on, so the / divides.
         assertThat(TestRepositoryFiles.parseAresVersion("def n = (1\n/ 2)\next { aresVersion = '2.2.1' }\n", null)).contains("2.2.1");
     }
