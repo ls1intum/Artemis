@@ -73,7 +73,10 @@ public final class PolicyConflicts {
      * Like {@link #requireUnchangedSince(Repository, String)}, for a commit that need not be the head of the repository, e.g. the head of a branch of a
      * bare repository.
      *
-     * @param head the commit the change is applied to; null for a repository without a commit
+     * @param repository     the checkout or bare repository of the tests
+     * @param head           the commit the change is applied to; null for a repository without a commit
+     * @param baseCommitHash the commit the editor loaded the policies from
+     * @throws IOException if a commit cannot be read
      */
     public static void requireUnchangedSince(Repository repository, @Nullable ObjectId head, String baseCommitHash) throws IOException {
         if (head != null && head.name().equals(baseCommitHash)) {
