@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DelegatingDistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
@@ -257,6 +259,42 @@ class SandboxPolicySuggestionServiceTest {
         assertThat(suggestions().get(KEY)).isNotEqualTo(stale);
         assertThat(jsonMapper.readValue(suggestions().get(KEY), SandboxPolicySuggestionDTO.class)).isEqualTo(found.orElseThrow());
         assertThat(service.find(exercise)).isEqualTo(found);
+    }
+
+    @Test
+    void anInterruptionIsStoredEvenIfAProgressUpdateOfTheWorkerDefeatsItsFirstReplacement() {
+        ZonedDateTime startedAt = ZonedDateTime.now().minus(SandboxPolicySuggestionService.RUNNING_TIMEOUT).minusMinutes(1);
+        String stale = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.COLLECTING, startedAt, BASE_COMMIT, false, List.of(), false, List.of(),
+                List.of(), null, List.of(), null, List.of()));
+        String progressed = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.ASKING_MODEL, startedAt, BASE_COMMIT, false, List.of(), false,
+                List.of(), List.of(), null, List.of(), null, List.of()));
+        suggestions().put(KEY, stale);
+        // The worker stores its progress between the read of the stale state and the replacement of it.
+        AtomicBoolean progressStored = new AtomicBoolean();
+        DistributedMap<String, String> interleaved = new DelegatingDistributedMap<>(suggestions()) {
+
+            @Override
+            public boolean replace(String key, String expectedValue, String replacementValue) {
+                if (progressStored.compareAndSet(false, true)) {
+                    delegate.replace(key, stale, progressed);
+                }
+                return super.replace(key, expectedValue, replacementValue);
+            }
+        };
+        DistributedDataProvider provider = mock(DistributedDataProvider.class);
+        when(provider.getExpiringMap(eq("sandboxPolicySuggestions"), any())).thenAnswer(call -> interleaved);
+        SandboxPolicySuggestionService service = new SandboxPolicySuggestionService(policyService, inputService, modelService, provider, jsonMapper, queued::add);
+
+        Optional<SandboxPolicySuggestionDTO> found = service.find(exercise);
+
+        assertThat(progressStored).isTrue();
+        assertThat(found).hasValueSatisfying(suggestion -> {
+            assertThat(suggestion.state()).isEqualTo(PolicySuggestionState.FAILED);
+            assertThat(suggestion.failure()).isEqualTo(PolicySuggestionFailure.INTERRUPTED);
+        });
+        // The failure replaced the progress, too, so the worker cannot store its result in place of the running state it knows.
+        assertThat(jsonMapper.readValue(suggestions().get(KEY), SandboxPolicySuggestionDTO.class)).isEqualTo(found.orElseThrow());
+        assertThat(suggestions().replace(KEY, progressed, "succeeded")).isFalse();
     }
 
     @Test

@@ -149,16 +149,36 @@ public class SandboxPolicySuggestionService {
      * Ends a suggestion that has been running for longer than {@link #RUNNING_TIMEOUT}. Its failure is stored in place of its running state, so that its
      * worker, which may still be waiting for the model, loses the slot and cannot store a result after the client was told that it failed.
      *
+     * <p>
+     * The failure replaces exactly the state that was read, so a progress update of the worker in between defeats it. The state is then read again, and the
+     * failure replaces the newer running state, until it is stored or the suggestion is no longer running past its time: a result the worker stored, a
+     * suggestion started meanwhile, or none. Each failed attempt means that the worker stored something in between, and a running worker stores only a few
+     * progress updates before it stores its result, so this ends.
+     *
      * @param stored the running state as it was read
-     * @return the failed suggestion; or the state that was stored meanwhile instead, e.g. the result the worker stored just before
+     * @return the failed suggestion as it was stored; or the state that was stored meanwhile instead, e.g. the result the worker stored just before
      */
     private SandboxPolicySuggestionDTO interrupt(String key, String stored, SandboxPolicySuggestionDTO suggestion) {
-        SandboxPolicySuggestionDTO failed = interrupted(suggestion);
         DistributedMap<String, String> suggestions = suggestions();
-        if (suggestions.replace(key, stored, write(failed))) {
-            return failed;
+        String expected = stored;
+        SandboxPolicySuggestionDTO running = suggestion;
+        while (true) {
+            SandboxPolicySuggestionDTO failed = interrupted(running);
+            if (suggestions.replace(key, expected, write(failed))) {
+                return failed;
+            }
+            String current = suggestions.get(key);
+            Optional<SandboxPolicySuggestionDTO> read = read(current);
+            if (read.isEmpty()) {
+                // The suggestion expired meanwhile; the client still learns that it failed.
+                return failed;
+            }
+            if (!isInterrupted(read.get())) {
+                return read.get();
+            }
+            expected = current;
+            running = read.get();
         }
-        return read(suggestions.get(key)).map(current -> isInterrupted(current) ? interrupted(current) : current).orElse(failed);
     }
 
     /**
