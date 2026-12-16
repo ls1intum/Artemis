@@ -768,6 +768,32 @@ class SandboxPolicySuggestionLoopServiceTest {
     }
 
     @Test
+    void recordsThePushedCommitWhenItIsInterruptedWhileItWaitsToResumeASave() {
+        theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
+        SandboxPolicySuggestionLoopService service = service(Runnable::run);
+        // The first attempt pushes the change, but its processing fails; the application is interrupted while it waits for the next attempt.
+        when(policyService.saveAtUnchangedHead(eq(exercise), any(), eq(user))).thenThrow(
+                new InternalServerErrorAlertException("The sandbox change was saved, but the builds could not be started.", "sandboxConfiguration", "sandboxProcessingFailed"));
+        when(policyService.commitOfChange(eq(exercise), any())).thenReturn(Optional.of(SAVED));
+        service.useClockAndPause(clock, _ -> {
+            throw new InterruptedException("The server shuts down");
+        });
+
+        SandboxPolicySuggestionLoopDTO loop;
+        try {
+            loop = service.start(exercise, COURSE_ID, user, 3);
+        }
+        finally {
+            // The application keeps the interruption for the thread that ran it, which is the one of this test.
+            Thread.interrupted();
+        }
+
+        assertThat(loop.outcome()).isEqualTo(PolicySuggestionLoopOutcome.INTERRUPTED);
+        // The change is in the tests repository, so the round names its commit rather than showing it as unsaved.
+        assertThat(loop.rounds()).singleElement().satisfies(round -> assertThat(round.savedCommitHash()).isEqualTo(SAVED));
+    }
+
+    @Test
     void endsWhenAResumedSaveFindsThatTheRepositoryMovedOn() {
         theSuggestionsAre(suggestion(PolicySuggestionState.SUCCEEDED, 1, change()));
         // The first attempt pushes the change, but its processing fails; the second one resumes it after another push moved the head.

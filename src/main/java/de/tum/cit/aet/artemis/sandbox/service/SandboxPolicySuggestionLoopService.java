@@ -508,9 +508,9 @@ public class SandboxPolicySuggestionLoopService {
         try {
             return saveAttempts(run, named);
         }
-        catch (StopRequestedException | RuntimeException e) {
-            // A stop or a refused retry, e.g. after another instructor changed a policy, after a save that pushed the change but could not confirm it, still
-            // records the pushed commit, so the change does not show as unsaved.
+        catch (StopRequestedException | InterruptedException | RuntimeException e) {
+            // A stop, an interruption while it waits for the next attempt or a refused retry, e.g. after another instructor changed a policy, after a save that
+            // pushed the change but could not confirm it, still records the pushed commit, so the change does not show as unsaved.
             if (run.resumedSave) {
                 recordUnconfirmedSave(run);
             }
