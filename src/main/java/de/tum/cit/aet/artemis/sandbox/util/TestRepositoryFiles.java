@@ -391,11 +391,17 @@ public final class TestRepositoryFiles {
         RestorationKeys.RepositoryNames names(AresTestSources.TypeDeclaration type) {
             String packagePrefix = type.packageName().isEmpty() ? "" : type.packageName() + ".";
             Optional<Set<String>> inScope = memberTypes.inScope(type);
+            Optional<Map<String, String>> qualifiedInScope = memberTypes.qualifiedInScope(type);
             return new RestorationKeys.RepositoryNames() {
 
                 @Override
                 public boolean isMemberType(String simpleName) {
                     return inScope.map(names -> names.contains(simpleName)).orElse(true);
+                }
+
+                @Override
+                public Optional<String> memberType(String simpleName) {
+                    return qualifiedInScope.map(names -> names.get(simpleName));
                 }
 
                 @Override
