@@ -104,6 +104,9 @@ final class AresTestCases {
     /** Marks a simple type name in a {@link TestSignature} that may refer to a type of the package, of {@code java.lang} or of a wildcard import. */
     private static final char UNRESOLVED_TYPE = '?';
 
+    /** The qualifier of a type name in the text of a signature, e.g. the {@code java.util.} of {@code java.util.List}. */
+    private static final Pattern TYPE_QUALIFIER = Pattern.compile("\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+\\.(?=\\p{javaJavaIdentifierStart})");
+
     /** The name of an explicit receiver parameter, e.g. {@code runs(SortingTest this)}, which is no formal parameter and so no part of the signature. */
     private static final Pattern RECEIVER_PARAMETER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})this\\s*+$");
 
@@ -195,6 +198,14 @@ final class AresTestCases {
          */
         boolean dependsOnPackage() {
             return text.indexOf(UNRESOLVED_TYPE) >= 0;
+        }
+
+        /**
+         * @return the name with the simple names of the erased parameter types, e.g. {@code check(int,List,String[])}: unlike the text, which tells the
+         *         types apart as far as overriding needs, it is the same for every spelling of a type, e.g. {@code String} and {@code java.lang.String}
+         */
+        String simpleText() {
+            return TYPE_QUALIFIER.matcher(text.replace(String.valueOf(UNRESOLVED_TYPE), "")).replaceAll("");
         }
     }
 

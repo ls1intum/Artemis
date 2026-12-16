@@ -21,7 +21,7 @@
                 "loading": "Reading the Security Framework state of the tests repository.",
                 "inactive": "All test classes run without the sandbox.",
                 "generating": "Saving the security policy to the tests repository.",
-                "configured": "The tests repository is set up for the sandbox. Artemis checked its files, but no Ares build has confirmed yet that Ares accepted the policy.",
+                "configured": "The tests repository is set up for the sandbox. Artemis checked its files; the template and solution builds show whether Ares accepts the policy.",
                 "deleting": "Removing the Security Framework from this exercise.",
                 "error": "The last Security Framework operation failed. Retry it to sync the security policy.",
                 "missingTestClasses": "These test classes are missing in the policy and are treated like student code: {{ classes }}. Adding them never removes an entry.",
@@ -58,7 +58,7 @@
                 "loading": "Loading the state of the tests repository…",
                 "inactive": "Activating restores the previous policy or generates a default one.",
                 "generating": "Saving the policy to the tests repository…",
-                "configured": "Policy saved in the tests repository · not yet confirmed by an Ares build.",
+                "configured": "Policy saved in the tests repository · the template and solution builds show whether Ares accepts it.",
                 "deleting": "Removing the security policy from the tests repository…",
                 "error": "Sync failed · retry the operation.",
                 "misconfigured": "Ares fails the affected tests until the policy is repaired or deactivated.",
@@ -85,6 +85,12 @@
                 "switchedOff": "Switched off",
                 "reactivate": "Activating again restores the last policy from the repository history, or generates a default one.",
                 "confirm": "Deactivate"
+            },
+            "upgradeConfirmation": {
+                "header": "Switch to Ares {{ version }}?",
+                "message": "This Ares version changes what the security policies have to permit. Check the policies, so that the template and solution builds still pass with it.",
+                "confirm": "Switch",
+                "notes": "Check before switching"
             },
             "retry": "Retry",
             "loadError": "Couldn't load the security status.",
@@ -139,7 +145,7 @@
                     },
                     "notEnforced": "Nothing is enforced until you save.",
                     "nothing": "Everything is saved.",
-                    "instructorsOnly": "Only instructors of the course can change the security policies.",
+                    "editorsOnly": "Only editors and instructors of the course can change the security policies.",
                     "discard": "Discard",
                     "review": "Review and Save"
                 },

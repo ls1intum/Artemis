@@ -68,6 +68,22 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(new BuildFiles(null, maven))).isTrue();
     }
 
+    @Test
+    void anAgentDependencyThatIsNeverDeclaredDoesNotCount() throws IOException {
+        String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
+        String declaration = "    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"";
+        assertThat(gradle).contains(declaration);
+
+        // Under a condition that does not hold, in a string, or in a closure that is never called, the declaration leaves the configuration empty.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(declaration, "    if (false) {\n" + declaration + "\n    }")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(declaration, "    def unused = '''\n" + declaration + "\n    '''")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(declaration, "    def later = {\n" + declaration + "\n    }")))).isFalse();
+        // Declared with add on the top level of the build file, it counts.
+        assertThat(
+                AresAgentDetection.attachesAresAgent(gradle(gradle.replace(declaration, "") + "\ndependencies.add('aresAgent', \"de.tum.cit.ase:ares:${aresVersion}:agent\")\n")))
+                .isTrue();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "<forkCount>0</forkCount>", "<forkCount> 0C </forkCount>" })
     void theAgentOfTheArgLineDoesNotCountIfSurefireRunsTheTestsInTheMavenJvm(String forkCount) throws IOException {

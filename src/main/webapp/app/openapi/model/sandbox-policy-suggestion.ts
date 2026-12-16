@@ -27,6 +27,7 @@ export interface SandboxPolicySuggestion {
     assignmentChanges?: Array<SandboxSuggestionAssignmentChange>;
     failure?: SandboxPolicySuggestionFailureEnum;
     problems?: Array<string>;
+    warnings?: Array<string>;
 }
 
 export type SandboxPolicySuggestionStateEnum = 'COLLECTING' | 'ASKING_MODEL' | 'CHECKING' | 'SUCCEEDED' | 'FAILED';
