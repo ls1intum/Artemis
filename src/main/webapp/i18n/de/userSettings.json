@@ -75,7 +75,7 @@
                     "description": "Agenten, die das Model Context Protocol (MCP) unterstützen, können Artemis als Remote-MCP-Server nutzen. Füge die folgende Adresse hinzu und sende ein Agenten-Token im Authorization-Header.",
                     "urlLabel": "Serveradresse",
                     "commandLabel": "Beispiel für Claude Code",
-                    "commandHint": "Exportiere dein Token in bash oder zsh zuerst als <code>ARTEMIS_TOKEN</code> oder ersetze <code>$ARTEMIS_TOKEN</code> durch das Token.",
+                    "commandHint": "Setze <code>ARTEMIS_TOKEN</code> in bash oder zsh so, dass das Token nicht in deiner Shell-Historie landet, zum Beispiel mit <code>read -rs ARTEMIS_TOKEN; export ARTEMIS_TOKEN</code>, und füge das Token auf Nachfrage ein. Tippe das Token nicht in den Befehl.",
                     "copyUrl": "Serveradresse kopieren",
                     "copyCommand": "Befehl kopieren",
                     "documentation": "Lies die Dokumentation zum Verbinden eines Agenten"

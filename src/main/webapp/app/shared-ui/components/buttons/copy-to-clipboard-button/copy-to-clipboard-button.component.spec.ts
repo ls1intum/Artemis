@@ -67,4 +67,33 @@ describe('CopyToClipboardButtonComponent', () => {
         expect(copySpy).toHaveBeenCalledWith('text');
         expect(component.wasCopied()).toBeFalsy();
     });
+
+    it('should clear the copied state when a later copy is refused', () => {
+        const copySpy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+        fixture.detectChanges();
+        const copyButton = fixture.debugElement.nativeElement.querySelector('#copyButton');
+        copyButton.click();
+        expect(component.wasCopied()).toBeTruthy();
+
+        copySpy.mockReturnValue(false);
+        copyButton.click();
+
+        expect(component.wasCopied()).toBeFalsy();
+    });
+
+    it('should keep the copied state for the full time after a repeated copy', () => {
+        vi.useFakeTimers();
+        vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+        fixture.detectChanges();
+        const copyButton = fixture.debugElement.nativeElement.querySelector('#copyButton');
+        copyButton.click();
+        vi.advanceTimersByTime(1500);
+        copyButton.click();
+
+        vi.advanceTimersByTime(1500);
+        expect(component.wasCopied()).toBeTruthy();
+        vi.advanceTimersByTime(600);
+        expect(component.wasCopied()).toBeFalsy();
+        vi.useRealTimers();
+    });
 });

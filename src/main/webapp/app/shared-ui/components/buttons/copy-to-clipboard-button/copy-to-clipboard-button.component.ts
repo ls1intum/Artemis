@@ -23,17 +23,18 @@ export class CopyToClipboardButtonComponent {
 
     wasCopied = signal<boolean>(false);
 
+    private copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
     /**
-     * set wasCopied for 2 seconds, but only if the browser accepted the copy
+     * show the copied state for 2 seconds, but only if the browser accepted the copy; a refused copy clears it
      * @param copied whether the text reached the clipboard, as reported by the CDK
      */
     onCopyFinished = (copied: boolean): void => {
-        if (!copied) {
-            return;
+        clearTimeout(this.copiedTimer);
+        this.copiedTimer = undefined;
+        this.wasCopied.set(copied);
+        if (copied) {
+            this.copiedTimer = setTimeout(() => this.wasCopied.set(false), 2000);
         }
-        this.wasCopied.set(true);
-        setTimeout(() => {
-            this.wasCopied.set(false);
-        }, 2000);
     };
 }

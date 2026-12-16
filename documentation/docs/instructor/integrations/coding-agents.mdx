@@ -170,3 +170,5 @@ in these ways: delete it in the user settings and give the agent the agent token
 - Check what the agent did. Exercises and units it created are unpublished until their release date, which you can change, and your administrator can see
   which token made which request.
 - Do not paste a token into a chat, an issue or a commit.
+- Do not type a token into a command, because the shell history keeps it. In bash or zsh, read it into the environment
+  variable without echoing it: `read -rs ARTEMIS_TOKEN; export ARTEMIS_TOKEN`.
