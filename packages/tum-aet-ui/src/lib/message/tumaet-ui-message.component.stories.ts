@@ -13,6 +13,7 @@ const meta = {
         icon: faCircleInfo,
     },
     argTypes: {
+        dismissed: { control: false },
         icon: {
             control: false,
         },

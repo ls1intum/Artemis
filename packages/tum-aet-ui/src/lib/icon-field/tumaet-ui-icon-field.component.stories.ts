@@ -15,6 +15,9 @@ interface IconFieldStoryArgs {
 const meta = {
     title: 'Forms/Icon Field',
     component: TumAetUiIconFieldComponent,
+    subcomponents: {
+        Input: TumAetUiInputDirective,
+    },
     args: {
         label: 'Search courses',
         placeholder: 'Course name or identifier',

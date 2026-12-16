@@ -12,7 +12,7 @@ export interface ColumnDef<T> {
      *
      * This is a floor, never a cap: the column claims the width whether or not its cells fill it, and the table can
      * only take the space back from a column that declares none. Set it where a cell would otherwise collapse to
-     * nothing, not as a guess at how wide the content wants to be — auto layout already sizes a column to its content
+     * nothing, not as a guess at how wide the content wants to be: auto layout already sizes a column to its content
      * and shares out whatever is left. Floors summing past the available width push the table into its scroller.
      */
     width?: string;

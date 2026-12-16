@@ -39,7 +39,12 @@ const HIDE_BELOW_CLASSES: Record<NonNullable<ColumnDef<unknown>['hideBelow']>, s
     '2xl': 'tumaet:hidden tumaet:2xl:table-cell',
 };
 
-/** Server-driven table whose consumer owns rows and responds to query changes. */
+/**
+ * Complete data table for server-side paging: a search field, sortable column headers and a paginator in a `tumaet-ui-table-layout`.
+ * It never sorts, filters or pages `rows` itself. It emits `dataRequest`, and the consumer answers with the rows of that page and
+ * `totalRecords`. Project further controls into the toolbar, next to the search field, with `[tumAetUiTableToolbar]`. For a table
+ * whose markup the consumer writes, use `table[tumAetUiTable]` instead.
+ */
 @Component({
     selector: 'tumaet-ui-table',
     templateUrl: './tumaet-ui-table.component.html',
@@ -53,7 +58,9 @@ export class TumAetUiTableComponent<T> {
     readonly columns = input.required<ColumnDef<T>[]>();
     /** Rows for the current page. Sorting and filtering are not applied locally. */
     readonly rows = input.required<T[]>();
+    /** Number of records matching the query on the server. When it shrinks below the current page, the table requests the last page. */
     readonly totalRecords = input(0, { transform: numberAttribute });
+    /** Shows a spinner over the rows, disables the paginator and holds back the empty message while a request is pending. */
     readonly loading = input(false, { transform: booleanAttribute });
     /** Optional action template receiving the row as its implicit value. */
     readonly rowActions = input<TemplateRef<{ $implicit: T }> | undefined>(undefined);
@@ -66,18 +73,25 @@ export class TumAetUiTableComponent<T> {
     /** Takes the height of a flex-column parent instead of sizing to its rows; see `tumaet-ui-table-layout`. */
     readonly fill = input(false, { transform: booleanAttribute });
     readonly showSearch = input(true, { transform: booleanAttribute });
+    /** Translation key of the search placeholder, which is also the accessible name of the search field. */
     readonly searchPlaceholder = input('tumAetUi.table.searchPlaceholder');
+    /** Translation key of the text shown when there are no rows and nothing is loading. */
     readonly emptyMessage = input('tumAetUi.table.noResults');
+    /** Initial page size. Once the reader picks another size in the paginator, the table keeps that choice. */
     readonly pageSize = input(50, { transform: numberAttribute });
     readonly pageSizeOptions = input<number[]>([10, 20, 50, 100, 200]);
 
     readonly showRowsPerPage = input(true, { transform: booleanAttribute });
 
     readonly showCurrentPageReport = input(true, { transform: booleanAttribute });
+    /** `field` of the column the first `dataRequest` sorts by, in `initialSortDirection`. Read once after the first render. */
     readonly initialSortField = input<string | undefined>(undefined);
     readonly initialSortDirection = input<TumAetUiSortDirection>('asc');
 
-    /** Requests a zero-based page with the active page size, sort, and search term. */
+    /**
+     * Requests the rows of a zero-based page with the active page size, sort and search term: once after the first render, then on every
+     * change. Sorting, searching and a new page size return to page 0; a search is sent 300 ms after the last keystroke.
+     */
     readonly dataRequest = output<TumAetUiTableQueryEvent>();
 
     protected readonly ACTIONS_COLUMN = ACTIONS_COLUMN;

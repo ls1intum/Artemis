@@ -8,7 +8,14 @@ export interface TumAetUiRadioButtonSelectEvent {
 
 const UNSET = Symbol('tumaet-ui-radio-unset');
 
-/** Native radio control with TUM AET UI styling and Angular forms integration. */
+/**
+ * Native radio control with TUM AET UI styling and Angular forms integration. Render one per option with a shared `name` and bind each
+ * with `[(ngModel)]` to the same property: an option is checked while the property equals its `value`. Inside an `NgForm`, the options
+ * register one control under that `name`, and removing any option removes the control from the form: keep every option rendered, or
+ * bind them with `[ngModelOptions]="{ standalone: true }"`, which leaves the value out of the form. Do not share one `FormControl`
+ * between the options, because the other options are not told when one is selected. It renders no label: point a `<label for>` at
+ * `inputId`, or set `ariaLabel`.
+ */
 @Component({
     selector: 'tumaet-ui-radio-button',
     templateUrl: './tumaet-ui-radio-button.component.html',
@@ -20,7 +27,7 @@ const UNSET = Symbol('tumaet-ui-radio-unset');
 export class TumAetUiRadioButtonComponent implements ControlValueAccessor {
     /** Value written to the containing form when this option is selected. */
     readonly value = input<unknown>();
-    /** Bind the checked state directly when the parent manages a native radio group. */
+    /** Checked state for a parent that manages the group without Angular forms. When set, it takes precedence over the form value. */
     readonly checked = input<boolean>();
 
     /** Native radio-group name. Radios belong together when they share a form owner and name. */
@@ -33,7 +40,7 @@ export class TumAetUiRadioButtonComponent implements ControlValueAccessor {
     /** Accessible name used when no associated label is rendered. */
     readonly ariaLabel = input<string>();
 
-    /** Emits the originating click and selected option value. */
+    /** Emits the originating click and this option's `value` when the user selects it, even if it was selected already. A value written by the form does not emit. */
     readonly selected = output<TumAetUiRadioButtonSelectEvent>();
 
     private readonly cvaValue = signal<unknown>(UNSET);

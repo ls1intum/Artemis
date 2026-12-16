@@ -14,6 +14,11 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
+/**
+ * On/off switch on a native checkbox with the `switch` role. It has no `checked` input: bind its state with `ngModel` or a reactive form,
+ * and listen to `changed` for user toggles. It renders no label: name it with `ariaLabel`, `ariaLabelledBy` or a `<label for>` that points
+ * at `inputId`.
+ */
 @Component({
     selector: 'tumaet-ui-toggle-switch',
     templateUrl: './tumaet-ui-toggle-switch.component.html',
@@ -35,10 +40,16 @@ export class TumAetUiToggleSwitchComponent implements ControlValueAccessor {
 
     readonly inputId = input<string>();
 
+    /**
+     * Accessible name of the switch. A static `aria-label` attribute on the host is forwarded as well, but a bound one is not, so bind this
+     * input for a name that changes, such as a translated one.
+     */
     readonly ariaLabel = input<string>();
 
+    /** Ids of the elements that name the switch. Like `ariaLabel`, it falls back to a static `aria-labelledby` attribute on the host. */
     readonly ariaLabelledBy = input<string>();
 
+    /** Emits the new state when the user toggles the switch. A value written by the form does not emit. */
     readonly changed = output<boolean>();
 
     protected readonly checked = signal(false);

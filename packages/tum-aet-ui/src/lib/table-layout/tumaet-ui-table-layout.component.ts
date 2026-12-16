@@ -27,6 +27,8 @@ function scrollParent(element: HTMLElement): HTMLElement | undefined {
 /**
  * Frame shared by every data table: a sticky toolbar of 40px by default, a body that is the only part that scrolls
  * (with the 30px column header of `table[tumAetUiTable]` stuck to its top) and a sticky footer of at most 40px.
+ * The toolbar never wraps: when it is too wide it scrolls sideways, so let its labels collapse to icons on narrow
+ * screens.
  *
  * ```html
  * <tumaet-ui-table-layout [loading]="loading()">
@@ -75,7 +77,7 @@ export class TumAetUiTableLayoutComponent {
     readonly striped = input(false, { transform: booleanAttribute });
     /** Shows the empty state in the body, under the column header, instead of leaving it blank. Bind it to "no rows and not loading". */
     readonly empty = input(false, { transform: booleanAttribute });
-    /** Translation key of the empty state heading. */
+    /** Translation key of the empty state text. It becomes a heading above `emptyDescription` when that is set. */
     readonly emptyTitle = input('tumAetUi.table.empty');
     /** Optional translation key of a sentence below the heading, for example how to add the first entry. */
     readonly emptyDescription = input<string | undefined>(undefined);

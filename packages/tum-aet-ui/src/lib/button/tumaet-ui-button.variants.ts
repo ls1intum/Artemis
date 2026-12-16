@@ -50,6 +50,7 @@ const SIZE: Record<TumAetUiButtonSize, string> = {
 
 const VARIANTS: Record<TumAetUiButtonVariant, Record<TumAetUiButtonSeverity, string>> = { solid: SOLID, outlined: OUTLINED, text: TEXT };
 
+/** Classes of a kit button, for an element that cannot carry `tumAetUiButton`, such as the host of a consumer's own directive. */
 export function tumAetUiButtonClasses(options: TumAetUiButtonVariantOptions): string {
     return `${BASE} ${VARIANTS[options.variant][options.severity]} ${SIZE[options.size]}`;
 }

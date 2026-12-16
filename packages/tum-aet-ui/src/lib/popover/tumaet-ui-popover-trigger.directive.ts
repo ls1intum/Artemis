@@ -34,6 +34,7 @@ export class TumAetUiPopoverTriggerDirective implements OnDestroy {
     private touchReleasedAt?: number;
     /** The popover this trigger last asked to open or close, which is the one to tell when the trigger goes away. */
     private engagedPopover?: TumAetUiPopoverComponent;
+    /** The `tumaet-ui-popover` to open, usually through its template reference variable: `[tumAetUiPopoverTrigger]="details"`. */
     readonly popover = input.required<TumAetUiPopoverComponent>({ alias: 'tumAetUiPopoverTrigger' });
 
     protected onClick(event: Event): void {

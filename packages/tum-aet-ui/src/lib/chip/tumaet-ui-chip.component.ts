@@ -5,6 +5,10 @@ import { TumAetUiTranslatePipe } from '../i18n/tumaet-ui-translate.pipe';
 
 export type TumAetUiChipSize = 'small';
 
+/**
+ * Compact label for a tag, filter or selected value, with an optional remove button. Give the text as `label` or project it as content;
+ * text longer than the space its container leaves is truncated with an ellipsis.
+ */
 @Component({
     selector: 'tumaet-ui-chip',
     templateUrl: './tumaet-ui-chip.component.html',
@@ -13,14 +17,20 @@ export type TumAetUiChipSize = 'small';
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TumAetUiChipComponent {
+    /** Text of the chip. Without it, the projected content is shown instead. */
     readonly label = input<string>();
 
     readonly removable = input(false, { transform: booleanAttribute });
 
     readonly size = input<TumAetUiChipSize>();
 
+    /** Accessible name of the remove button. Defaults to the package's translated "Remove", so name the item when several chips are shown. */
     readonly removeAriaLabel = input<string>();
 
+    /**
+     * Emits the native event when the remove button is clicked, or when Backspace or Delete is pressed on it. The chip stays rendered: the
+     * consumer removes it from its data.
+     */
     readonly removed = output<Event>();
 
     protected readonly faXmark = faXmark;

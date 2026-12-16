@@ -22,7 +22,7 @@ const meta = {
     render: ({ body, footer, ...componentArgs }) => ({
         props: { ...componentArgs, body, footer },
         template: `
-            <tumaet-ui-card ${argsToTemplate(componentArgs)} style="display: block; width: 24rem;">
+            <tumaet-ui-card ${argsToTemplate(componentArgs)} style="width: 24rem;">
                 <p style="margin: 0;">{{ body }}</p>
                 <small tumAetUiCardFooter style="color: var(--tumaet-ui-muted-color);">{{ footer }}</small>
             </tumaet-ui-card>
