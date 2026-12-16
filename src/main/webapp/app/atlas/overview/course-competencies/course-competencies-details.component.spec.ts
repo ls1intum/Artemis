@@ -28,6 +28,7 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 import dayjs from 'dayjs/esm';
 import { ArtemisTimeAgoPipe } from 'app/foundation/pipes/artemis-time-ago.pipe';
 import { FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
+import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { LectureUnitCompletionEvent } from 'app/lecture/overview/course-lectures/details/course-lecture-details.component';
@@ -197,6 +198,40 @@ describe('CourseCompetenciesDetails', () => {
 
         component.competency.set({ lectureUnitLinks: [new CompetencyLectureUnitLink(new Competency(), new TextUnit(), 1)] } as Competency);
         expect(component.hasLearningMaterial).toBeTruthy();
+    });
+
+    it('should show a mastered competency as mastered even without learning material, like the overview', () => {
+        const competency = { id: 1, lectureUnitLinks: [], userProgress: [{ progress: 100, confidence: 1 } as CompetencyProgress] } as unknown as Competency;
+        vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: competency })));
+        fixture.detectChanges();
+
+        expect(component.hasLearningMaterial).toBe(false);
+        expect(component.showsMastery).toBe(true);
+        expect(fixture.debugElement.query(By.css('[data-testid="competency-mastered-badge"]'))).not.toBeNull();
+        expect(fixture.debugElement.query(By.directive(CompetencyRingsComponent)).componentInstance.noData()).toBe(false);
+    });
+
+    it('should show no mastery for a competency without learning material that is not mastered', () => {
+        const competency = { id: 1, lectureUnitLinks: [], userProgress: [{ progress: 0, confidence: 1 } as CompetencyProgress] } as unknown as Competency;
+        vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: competency })));
+        fixture.detectChanges();
+
+        expect(component.showsMastery).toBe(false);
+        expect(fixture.debugElement.query(By.css('[data-testid="competency-mastered-badge"]'))).toBeNull();
+        expect(fixture.debugElement.query(By.directive(CompetencyRingsComponent)).componentInstance.noData()).toBe(true);
+    });
+
+    it('should give the edit button an accessible name for instructors', () => {
+        const competency = { id: 1, course: { id: 1, isAtLeastInstructor: true } } as unknown as Competency;
+        vi.spyOn(courseCompetencyService, 'findById').mockReturnValue(of(new HttpResponse({ body: competency })));
+        fixture.detectChanges();
+
+        // `*titleBarActions` hands the button to the course title bar, so it is rendered from the template the service received
+        const actionsView = TestBed.inject(CourseTitleBarService).actionsTemplate()!.createEmbeddedView({});
+        actionsView.detectChanges();
+        const editButton = actionsView.rootNodes.flatMap((node: Element) => [node, ...node.querySelectorAll('a')]).find((element) => element.tagName === 'A');
+        expect(editButton?.getAttribute('aria-label')).toBe('entity.action.edit');
+        actionsView.destroy();
     });
 
     it('should show the prerequisite tag only for prerequisites', () => {

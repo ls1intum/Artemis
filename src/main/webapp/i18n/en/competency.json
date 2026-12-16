@@ -19,15 +19,15 @@
             "masteredStudents": "Mastered students",
             "mastered": "Mastered",
             "noMaterial": {
-                "title": "No learning material yet",
-                "description": "Your instructor has not linked exercises or lecture content to this competency yet. You will see them here as soon as they are added.",
-                "progress": "Progress starts once your instructor links exercises or lecture content."
+                "title": "No learning material available",
+                "description": "Exercises and lecture content appear here once they are released.",
+                "progress": "Your progress is shown as soon as learning material is available."
             },
             "status": {
                 "all": "All",
                 "inProgress": "In progress",
                 "notStarted": "Not started",
-                "noMaterial": "No material yet"
+                "noMaterial": "No material available"
             },
             "noCompetenciesWithStatus": "No competencies or prerequisites have this status.",
             "competencies": "Competencies",

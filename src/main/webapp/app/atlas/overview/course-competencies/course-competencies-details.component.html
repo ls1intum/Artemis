@@ -12,6 +12,7 @@
                     tumAetUiButton
                     severity="warn"
                     size="small"
+                    [attr.aria-label]="'entity.action.edit' | artemisTranslate"
                     [routerLink]="['/course-management', courseId(), (competency.type ?? 'competency') + '-management', competency.id, 'edit']"
                 >
                     <fa-icon [icon]="faPencilAlt" />
@@ -32,7 +33,7 @@
                         {{ 'artemisApp.courseCompetency.taxonomies.' + competency.taxonomy | artemisTranslate }}
                     </tumaet-ui-tag>
                 }
-                @if (isMastered && hasLearningMaterial) {
+                @if (isMastered) {
                     <tumaet-ui-tag severity="success" size="sm" data-testid="competency-mastered-badge">{{ 'artemisApp.competency.mastered' | artemisTranslate }}</tumaet-ui-tag>
                 }
                 @if (competency.optional) {
@@ -119,10 +120,10 @@
                     </div>
                     <div class="flex items-center gap-4">
                         <div class="w-28 shrink-0">
-                            <jhi-competency-rings [mastery]="mastery" [threshold]="competency.masteryThreshold ?? 100" [mastered]="isMastered" [noData]="!hasLearningMaterial" />
+                            <jhi-competency-rings [mastery]="mastery" [threshold]="competency.masteryThreshold ?? 100" [mastered]="isMastered" [noData]="!showsMastery" />
                         </div>
                         <div class="flex flex-col gap-1 text-sm">
-                            @if (hasLearningMaterial) {
+                            @if (showsMastery) {
                                 <span>
                                     <span jhiTranslate="artemisApp.competency.mastery"></span> {{ mastery }} %
                                     <jhi-help-icon text="artemisApp.competency.masteryDescription" />
@@ -136,7 +137,7 @@
                             </span>
                         </div>
                     </div>
-                    @if (hasLearningMaterial) {
+                    @if (showsMastery) {
                         <div class="flex flex-col gap-1 text-sm">
                             <div class="flex justify-between">
                                 <span><span jhiTranslate="artemisApp.competency.progress"></span> <jhi-help-icon text="artemisApp.competency.progressDescription" /></span>

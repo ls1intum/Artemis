@@ -237,6 +237,10 @@ export class CourseCompetenciesDetailsComponent implements OnInit, OnDestroy {
         return !!this.competency()?.lectureUnitLinks?.length;
     }
 
+    get showsMastery(): boolean {
+        return this.hasLearningMaterial || this.isMastered;
+    }
+
     get softDueDatePassed(): boolean {
         return dayjs().isAfter(this.competency()?.softDueDate);
     }

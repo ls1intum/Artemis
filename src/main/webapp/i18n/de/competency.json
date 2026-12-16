@@ -19,15 +19,15 @@
             "masteredStudents": "Studierende mit Kompetenz",
             "mastered": "Abgeschlossen",
             "noMaterial": {
-                "title": "Noch kein Lernmaterial",
-                "description": "Deine Lehrkraft hat dieser Kompetenz noch keine Aufgaben oder Vorlesungsinhalte zugeordnet. Du siehst sie hier, sobald sie hinzugefügt werden.",
-                "progress": "Der Fortschritt beginnt, sobald deine Lehrkraft Aufgaben oder Vorlesungsinhalte zuordnet."
+                "title": "Kein Lernmaterial verfügbar",
+                "description": "Aufgaben und Vorlesungsinhalte erscheinen hier, sobald sie freigegeben sind.",
+                "progress": "Dein Fortschritt wird angezeigt, sobald Lernmaterial verfügbar ist."
             },
             "status": {
                 "all": "Alle",
                 "inProgress": "In Bearbeitung",
                 "notStarted": "Nicht begonnen",
-                "noMaterial": "Noch kein Material"
+                "noMaterial": "Kein Material verfügbar"
             },
             "noCompetenciesWithStatus": "Keine Kompetenzen oder Voraussetzungen haben diesen Status.",
             "competencies": "Kompetenzen",
