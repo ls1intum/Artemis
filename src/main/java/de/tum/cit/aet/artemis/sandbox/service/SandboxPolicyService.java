@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -381,7 +380,7 @@ public class SandboxPolicyService {
         // instead of reporting a failed save.
         return readTestRepository(exercise, (repository, head) -> {
             RevCommit commit = head;
-            ObjectId read = ObjectId.fromString(savedCommit(repository, head, committed, change));
+            ObjectId read = ObjectId.fromString(savedCommit(repository, head, committed, change, false));
             if (!read.equals(head)) {
                 try (RevWalk revWalk = new RevWalk(repository)) {
                     commit = revWalk.parseCommit(read);
@@ -405,17 +404,27 @@ public class SandboxPolicyService {
      */
     public String saveAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
         Committed committed = commit(exercise, change, user, true);
-        return readTestRepository(exercise, (repository, head) -> savedCommit(repository, head, committed, change), "sandboxPolicySavedButNotRead");
+        return readTestRepository(exercise, (repository, head) -> savedCommit(repository, head, committed, change, true), "sandboxPolicySavedButNotRead");
     }
 
     /**
-     * Finds the commit that holds a saved change: the commit that carries its fingerprint, also if someone pushed since. A change that wrote what the files
+     * Finds the commit that holds a saved change: the commit this request pushed or recognized, or else the commit that carries its fingerprint, also if
+     * someone pushed since. A change that wrote what the files
      * held already created no commit, so the commit it was checked against holds it. That is only so for a change that was confirmed to write nothing: if the
      * commit of the change is missing, e.g. because someone replaced the history after the push, the commit the change was checked against never held it.
      *
+     * @param inHistory whether the commit has to be in the history of the branch, so that it is found by its fingerprint rather than by its id
      * @throws IOException if the commit of the change is not in the tests repository
      */
-    private static String savedCommit(Repository repository, ObjectId head, Committed committed, SandboxPolicyChangeDTO change) throws IOException {
+    private static String savedCommit(Repository repository, ObjectId head, Committed committed, SandboxPolicyChangeDTO change, boolean inHistory) throws IOException {
+        // The exact commit of the change, kept by its id, so a push or a rewrite of the branch after it does not hide what was saved. A commit that has to be
+        // built, e.g. by an automatic application, has to be in the history of the branch, though, since nothing else builds it.
+        if (committed.commit() != null && !inHistory) {
+            if (!repository.getObjectDatabase().has(ObjectId.fromString(committed.commit()))) {
+                throw new IOException("The commit of the saved change is not in the tests repository");
+            }
+            return committed.commit();
+        }
         Optional<String> applied = appliedCommit(repository, head, committed.fingerprint(), String.valueOf(change.baseCommitHash()));
         if (applied.isPresent()) {
             return applied.get();
@@ -467,8 +476,10 @@ public class SandboxPolicyService {
      * @param fingerprint  the fingerprint of the change, which its commit carries
      * @param validated    the commit the change was checked against; null for an empty repository
      * @param wroteNothing whether the change wrote only what the files held already, so that it created no commit and was not saved by an earlier request
+     * @param commit       the hash of the commit of the change: the one this request pushed or the one an earlier request pushed, which this one recognized;
+     *                         null if the change wrote nothing
      */
-    private record Committed(String fingerprint, @Nullable ObjectId validated, boolean wroteNothing) {
+    private record Committed(String fingerprint, @Nullable ObjectId validated, boolean wroteNothing, @Nullable String commit) {
     }
 
     /**
@@ -478,7 +489,7 @@ public class SandboxPolicyService {
     private Committed applyInCommit(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user, boolean atUnchangedHead, String fingerprint) {
         String baseCommitHash = change.baseCommitHash();
         AtomicReference<ObjectId> validated = new AtomicReference<>();
-        AtomicBoolean savedBefore = new AtomicBoolean();
+        AtomicReference<String> savedBefore = new AtomicReference<>();
         String message = commitMessage(change.commitMessage());
         String created = testRepositoryService.commitToTestRepository(exercise, user, message, POLICY_ACTION, CHANGE_TRAILER + fingerprint + "\n", repository -> {
             try {
@@ -487,7 +498,7 @@ public class SandboxPolicyService {
                 Optional<String> appliedCommit = head == null ? Optional.empty() : appliedCommit(repository, head, fingerprint, baseCommitHash);
                 if (appliedCommit.isPresent()) {
                     PolicyConflicts.requireStillApplied(repository, appliedCommit.get());
-                    savedBefore.set(true);
+                    savedBefore.set(appliedCommit.get());
                     return;
                 }
                 if (atUnchangedHead) {
@@ -499,7 +510,7 @@ public class SandboxPolicyService {
             }
             applyChange(repository, change, baseCommitHash, exercise.getProjectType());
         });
-        return new Committed(fingerprint, validated.get(), created == null && !savedBefore.get());
+        return new Committed(fingerprint, validated.get(), created == null && savedBefore.get() == null, created != null ? created : savedBefore.get());
     }
 
     /**
