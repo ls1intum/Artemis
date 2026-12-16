@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { FeedbackSeverity } from './feedback-severity';
 
 export interface ProgrammingFeedback {
     id?: number;
@@ -20,4 +21,5 @@ export interface ProgrammingFeedback {
     filePath?: string;
     lineStart?: number;
     lineEnd?: number;
+    severity?: FeedbackSeverity;
 }

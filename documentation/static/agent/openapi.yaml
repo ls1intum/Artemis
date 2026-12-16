@@ -1310,6 +1310,10 @@ components:
         visibility: {$ref: '#/components/schemas/Visibility'}
         gradingInstruction: {$ref: '#/components/schemas/GradingInstructionDTO'}
         testCase: {$ref: '#/components/schemas/TestCaseDTO'}
+        severity: {$ref: '#/components/schemas/FeedbackSeverity'}
+    FeedbackSeverity:
+      type: string
+      enum: [high, medium, low]
     FeedbackType:
       type: string
       enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
@@ -1877,8 +1881,29 @@ components:
         buildFailed: {type: boolean}
         results:
           type: array
-          items: {$ref: '#/components/schemas/ResultDTO'}
+          items: {$ref: '#/components/schemas/ResultResponseDTO'}
           maxItems: 10000
+    ResultResponseDTO:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        completionDate: {type: string, format: date-time}
+        successful: {type: boolean}
+        score: {type: number, format: double}
+        rated: {type: boolean}
+        submission: {$ref: '#/components/schemas/SubmissionDTO'}
+        participation: {$ref: '#/components/schemas/ParticipationDTO'}
+        feedbacks:
+          type: array
+          items: {$ref: '#/components/schemas/FeedbackDTO'}
+          maxItems: 10000
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        correctionRound: {type: integer, format: int32}
+        hasComplaint: {type: boolean}
+        exampleResult: {type: boolean}
+        testCaseCount: {type: integer, format: int32}
+        passedTestCaseCount: {type: integer, format: int32}
+        codeIssueCount: {type: integer, format: int32}
     TemplateSolutionParticipationDTO:
       type: object
       properties:

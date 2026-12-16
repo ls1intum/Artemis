@@ -358,8 +358,8 @@ if [ "$SKIP_SERVER" = false ]; then
         done
         if ! docker image inspect "${PYRIS_IMAGE:-pyris-e2e:local}" >/dev/null 2>&1; then
             echo -e "${RED}ERROR: Pyris image ${PYRIS_IMAGE:-pyris-e2e:local} not found.${NC}"
-            echo "Build it first (see src/test/playwright/support/iris-stack/README.md):"
-            echo "  docker build -f iris/Dockerfile -t pyris-e2e:local <edutelligence-repo-root>"
+            echo "Pull or build Pyris first (see src/test/playwright/support/iris-stack/README.md)."
+            echo "From the Pyris repository root: docker build -f Dockerfile -t pyris-e2e:local ."
             exit 1
         fi
         docker compose -f "$IRIS_STACK_COMPOSE" up -d

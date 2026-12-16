@@ -61,9 +61,9 @@ EXTRA_PROSE = ("README.md", "AGENTS.md", "CLAUDE.md", ".github/CONTRIBUTING.md",
 EXTRA_PROSE_DIRS = ("skills",)
 
 # Top-level directories whose paths a page may reference.
-REPO_DIRS = ("src", "documentation", "deployment", "supporting_scripts", ".github", "gradle", "skills", "packages", "config")
+REPO_DIRS = ("src", "documentation", "deployment", "supporting_scripts", ".github", "gradle", "skills", "config")
 # Directories whose files are searched for class names, property names and method names.
-SOURCE_DIRS = ("src", "deployment", "supporting_scripts", ".github", "packages", "gradle", "skills")
+SOURCE_DIRS = ("src", "deployment", "supporting_scripts", ".github", "gradle", "skills")
 SOURCE_SUFFIXES = {".java", ".ts", ".yml", ".yaml", ".properties", ".gradle", ".xml", ".json", ".html", ".py", ".sh", ".kts", ".toml", ".env"}
 SKIP_DIRS = {"node_modules", "build", ".git", "openapi", "i18n", "docs"}
 
@@ -92,7 +92,6 @@ PATH_ALLOWLIST: dict[str, str] = {
     "src/main/resources/config/application-local.yml": "created by the developer, see the setup guide",
     "src/main/resources/config/application-artemis.local.yml": "created by the developer, see the setup guide",
     "deployment/docker/artemis/config/local-secrets.env": "an example name for a file that the reader creates and keeps untracked",
-    "src/public-api.ts": "relative to packages/tum-aet-ui, which the page is about",
     "src/client.js": "a file in the exercise repository that the page describes, not in this repository",
     "config/default.exp": "a file in the exercise repository that the page describes, not in this repository",
 }
