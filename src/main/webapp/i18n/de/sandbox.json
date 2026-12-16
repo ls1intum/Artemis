@@ -103,6 +103,7 @@
             "versionIncompatible": "Version {{ version }} kann nicht festgelegt werden, weil sie diese Teile der Richtlinie nicht akzeptiert: {{ details }}",
             "versionsUnchecked": "Die Kompatibilität der Versionen lässt sich erst prüfen, wenn die Richtliniendatei vorhanden und lesbar ist.",
             "versionLockedByPolicyDraft": "Speichere oder verwirf die ungespeicherten Änderungen der Richtlinien, bevor du die Ares-Version änderst.",
+            "lockedByPolicyDraft": "Speichere oder verwirf zuerst die ungespeicherten Änderungen der Richtlinien.",
             "editor": {
                 "loading": "Wird geladen…",
                 "loadError": "Die Sicherheitsrichtlinien konnten nicht geladen werden.",
