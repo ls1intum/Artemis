@@ -289,7 +289,7 @@ final class GradleArgumentList {
         int open = 0;
         for (int index = bracket; index < to; index++) {
             if (!strings[index]) {
-                open += AresAgentDetection.bracketChange(code.charAt(index));
+                open += GradleBraces.bracketChange(code.charAt(index));
                 if (open == 0) {
                     return index;
                 }
