@@ -28,7 +28,6 @@ import {
     isAIResultAndFailed,
     isAIResultAndTimedOut,
     isAthenaAIResult,
-    isPreliminaryProgrammingAIFeedback,
 } from 'app/exercise/result/result.utils';
 
 import { NavigationEnd, Router } from '@angular/router';
@@ -210,7 +209,7 @@ export class ResultHistoryDropdownComponent {
     }
 
     shouldShowResultScore(result: Result): boolean {
-        return result.score !== undefined && !this.isUnfinishedAthenaFeedback(result) && !isPreliminaryProgrammingAIFeedback(result, this.exercise().type);
+        return result.score !== undefined && !this.isUnfinishedAthenaFeedback(result);
     }
 
     shouldShowResultMetadata(result: Result): boolean {
@@ -249,8 +248,8 @@ export class ResultHistoryDropdownComponent {
             if (result.successful === undefined) {
                 return this.translateService.instant('artemisApp.result.resultString.automaticAIFeedbackInProgress');
             }
-            if (isPreliminaryProgrammingAIFeedback(result, this.exercise().type)) {
-                return this.translateService.instant('artemisApp.result.progressString.aiFeedbackReceived');
+            if (this.exercise().type === ExerciseType.PROGRAMMING && result.successful === true) {
+                return this.translateService.instant('artemisApp.result.resultString.automaticAIFeedbackSuccessful');
             }
         }
 
@@ -265,8 +264,10 @@ export class ResultHistoryDropdownComponent {
         }
 
         const sortedResults = this.sortedHistoryResults();
-        const previousResult = sortedResults.slice(sortedResults.indexOf(result) + 1).find((olderResult) => !isPreliminaryProgrammingAIFeedback(olderResult, this.exercise().type));
+        const currentResultIndex = sortedResults.indexOf(result);
 
+        const compareOfficialScores = this.exercise().type === ExerciseType.PROGRAMMING && !isAthenaAIResult(result);
+        const previousResult = sortedResults.slice(currentResultIndex + 1).find((candidate) => !compareOfficialScores || !isAthenaAIResult(candidate));
         if (!previousResult) {
             return this.translateService.instant(currentScore > 0 ? 'artemisApp.result.progressString.niceProgress' : 'artemisApp.result.progressString.stuck');
         }

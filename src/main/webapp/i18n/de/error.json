@@ -1,5 +1,11 @@
 {
     "error": {
+        "titleInvalid": "Der Titel ist ungültig. Verwende nur Buchstaben, Ziffern, Leerzeichen, Bindestriche und Unterstriche.",
+        "titlePatternInvalid": "Der Titel enthält Zeichen, die nicht erlaubt sind.",
+        "titleLengthInvalid": "Der Titel ist nicht gesetzt oder zu kurz.",
+        "checkoutDirectoriesInvalid": "Das Checkout-Verzeichnis eines Repositorys enthält Zeichen, die nicht erlaubt sind.",
+        "lifetimeTooLong": "Der Token ist länger gültig als erlaubt. Wähle eine kürzere Gültigkeitsdauer.",
+        "tooManyTokens": "Du hast die maximale Anzahl an Tokens erreicht. Widerrufe zuerst einen Token, den du nicht mehr verwendest.",
         "invalidKeyFormat": "SSH-Schlüssel konnte nicht gespeichert werden. Stelle sicher, dass es ein gültiger und unterstützter Schlüssel im richtigen Format ist.",
         "keyNotAccepted": "SSH-Schlüssel konnte nicht gespeichert werden. Der Schlüssel kann nicht hinzugefügt werden. Möglicherweise hast du ihn bereits hinzugefügt, andernfalls verwende einen anderen Schlüssel.",
         "keyLabelTooLong": "SSH-Schlüssel konnte nicht gespeichert werden. Das Label darf maximal 50 Zeichen besitzen.",
@@ -119,6 +125,9 @@
         "concurrentModification": "Die Präsentation wurde geändert, während deine Änderung geprüft wurde. Bitte lade die Seite neu und versuche es erneut.",
         "studentNotInCourse": "Die ausgewählte Person ist keine Studentin oder kein Student dieses Kurses.",
         "maxPointsBelowExistingResult": "Die maximale Punktzahl darf nicht unter einem bereits eingetragenen Ergebnis liegen.",
+        "assessorNotInCourse": "Wer bewertet, muss in diesem Kurs mindestens Tutor:in sein.",
+        "assessorMissing": "Eine bewertete Präsentation braucht eine Person, die bewertet.",
+        "searchTermTooShort": "Der Suchbegriff muss mindestens drei Zeichen lang sein.",
         "pointPrecisionExceeded": "Die Maximalpunkte und Bonuspunkte müssen der im Kurs eingestellten Anzahl an Nachkommastellen entsprechen.",
         "maxScoreInvalid": "Die maximale Punktzahl einer Aufgabe muss größer als 0 sein.",
         "resultPointsExceedMaxPoints": "Die erreichten Punkte dürfen die maximale Punktzahl nicht überschreiten.",
@@ -303,10 +312,6 @@
             "isNull": "Es wurde kein Kompetenzlink übermittelt.",
             "competencyMissing": "Der Kompetenzlink muss eine Kompetenz referenzieren.",
             "courseMissing": "Die referenzierte Kompetenz ist keinem Kurs zugeordnet."
-        },
-        "Exercise": {
-            "titleLengthInvalid": "Der Titel ist nicht gesetzt oder zu kurz.",
-            "titlePatternInvalid": "Der Titel ist ungültig."
         },
         "ModelingExercise": {
             "isNull": "Es wurde keine Modellierungsaufgabe übermittelt.",

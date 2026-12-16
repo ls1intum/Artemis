@@ -86,6 +86,7 @@ describe('ResultHistoryDropdownComponent', () => {
                         result: {
                             resultString: {
                                 automaticAIFeedbackInProgress: 'AI feedback request is being processed',
+                                automaticAIFeedbackSuccessful: 'Feedback',
                                 automaticAIFeedbackSuccessfulTooltip: 'AI-based feedback can include mistakes. Consider checking important information.',
                                 automaticAIFeedbackFailed: 'AI feedback generation failed.',
                                 automaticAIFeedbackFailedTooltip: 'AI feedback generation failed.',
@@ -249,6 +250,33 @@ describe('ResultHistoryDropdownComponent', () => {
             expect(component.getResultFeedbackMessage(result)).toBe('AI feedback request is being processed');
         });
 
+        it('shows completed programming Athena feedback without a score as feedback', () => {
+            fixture.componentRef.setInput('exercise', { type: ExerciseType.PROGRAMMING });
+            const result: Result = { id: 1, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true };
+
+            expect(component.getResultFeedbackMessage(result)).toBe('Feedback');
+        });
+
+        it('shows feedback for a 40% Athena score after an 80% CI result for the same submission', () => {
+            const ci = createResult(1, 80);
+            ci.assessmentType = AssessmentType.AUTOMATIC;
+            const athena: Result = { id: 2, score: 40, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true, submission: ci.submission };
+            fixture.componentRef.setInput('sortedHistoryResults', [athena, ci]);
+
+            expect(component.getResultFeedbackMessage(athena)).toBe('Feedback');
+            expect(component.shouldShowResultScore(athena)).toBe(true);
+        });
+
+        it('compares programming grade progress to the previous official result', () => {
+            fixture.componentRef.setInput('exercise', { type: ExerciseType.PROGRAMMING });
+            const earlierGrade = createResult(1, 30);
+            const ai: Result = { id: 2, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true, score: 90 };
+            const latestGrade = createResult(3, 60);
+            fixture.componentRef.setInput('sortedHistoryResults', [latestGrade, ai, earlierGrade]);
+
+            expect(component.getResultFeedbackMessage(latestGrade)).toBe('artemisApp.result.progressString.niceProgress');
+        });
+
         it('should show failed AI feedback message instead of score progress for failed Athena results', () => {
             const result = { id: 1, score: 0, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: false } as Result;
 
@@ -273,7 +301,7 @@ describe('ResultHistoryDropdownComponent', () => {
             fixture.componentRef.setInput('sortedHistoryResults', [aiFeedback, testResult]);
             fixture.detectChanges();
 
-            expect(component.getResultFeedbackMessage(aiFeedback)).toBe('artemisApp.result.progressString.aiFeedbackReceived');
+            expect(component.getResultFeedbackMessage(aiFeedback)).toBe('Feedback');
         });
 
         it('should show the AI feedback message rather than the build failure for AI feedback on a failed build', () => {
@@ -282,11 +310,11 @@ describe('ResultHistoryDropdownComponent', () => {
             const programmingSub = { buildFailed: true, participation } as unknown as ProgrammingSubmission;
             const aiFeedback = { id: 1, score: 0, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true, submission: programmingSub } as unknown as Result;
 
-            expect(component.getResultFeedbackMessage(aiFeedback)).toBe('artemisApp.result.progressString.aiFeedbackReceived');
+            expect(component.getResultFeedbackMessage(aiFeedback)).toBe('Feedback');
         });
 
         it('should compare a programming test result with the previous test result, skipping AI feedback in between', () => {
-            // The AI feedback copies a score that may be 0; comparing against it would report progress that did not happen.
+            // The AI feedback may score 0; comparing against it would report progress that did not happen.
             const earlierTestResult = createResult(1, 50);
             const aiFeedback = { id: 2, score: 0, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true } as Result;
             const laterTestResult = createResult(3, 50);
@@ -435,6 +463,22 @@ describe('ResultHistoryDropdownComponent', () => {
         });
     });
 
+    describe.each([ExerciseType.PROGRAMMING, ExerciseType.TEXT, ExerciseType.MODELING])('%s AI feedback history', (type) => {
+        it.each([0, 75, 100])('renders the completed score of %s percent alongside the AI indicator', (score) => {
+            const result: Result = { id: 1, score, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true };
+            fixture.componentRef.setInput('exercise', { ...defaultExercise, type });
+            fixture.componentRef.setInput('sortedHistoryResults', [result]);
+            fixture.detectChanges();
+
+            component.resultsPopover()?.open(fixture.nativeElement);
+            fixture.detectChanges();
+
+            const row = document.querySelector<HTMLElement>('[data-testid="result-history-row"]');
+            expect(row?.textContent).toMatch(new RegExp(`(?<![\\d.-])${score}%`));
+            expect(row?.querySelector('[data-testid="ai-feedback-indicator"]')).toBeTruthy();
+        });
+    });
+
     describe('pending Athena feedback display', () => {
         it('should hide score and metadata for unfinished Athena results', () => {
             const result = { id: 1, score: 0, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: undefined } as Result;
@@ -443,18 +487,10 @@ describe('ResultHistoryDropdownComponent', () => {
             expect(component.shouldShowResultMetadata(result)).toBe(false);
         });
 
-        it('should show score and metadata for completed Athena results of non-programming exercises', () => {
-            fixture.componentRef.setInput('exercise', { ...defaultExercise, type: ExerciseType.TEXT });
+        it('should show score and metadata for completed Athena results', () => {
             const result = { id: 1, score: 75, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true } as Result;
 
             expect(component.shouldShowResultScore(result)).toBe(true);
-            expect(component.shouldShowResultMetadata(result)).toBe(true);
-        });
-
-        it('should hide the score but keep the metadata for completed AI feedback on a programming exercise', () => {
-            const result = { id: 1, score: 75, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true } as Result;
-
-            expect(component.shouldShowResultScore(result)).toBe(false);
             expect(component.shouldShowResultMetadata(result)).toBe(true);
         });
 

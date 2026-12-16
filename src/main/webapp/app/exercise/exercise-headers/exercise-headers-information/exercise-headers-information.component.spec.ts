@@ -1,3 +1,5 @@
+import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,8 +27,6 @@ import { MockActivatedRoute } from 'test/helpers/mocks/activated-route/mock-acti
 import { ActivatedRoute } from '@angular/router';
 
 import { MockDialogService } from 'test/helpers/mocks/service/mock-dialog.service';
-import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
-import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { SubmissionType } from 'app/exercise/shared/entities/submission/submission-type.model';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
@@ -48,6 +48,7 @@ describe('ExerciseHeadersInformationComponent', () => {
             imports: [ExerciseHeadersInformationComponent, TumAetUiTooltipDirective],
             providers: [
                 MockProvider(ExerciseService),
+                { provide: ProfileService, useClass: MockProfileService },
                 MockProvider(ComplaintService),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
                 { provide: TumAetUiDialogService, useClass: MockDialogService },
@@ -341,7 +342,7 @@ describe('ExerciseHeadersInformationComponent', () => {
         });
 
         it('should take the points of a selected programming AI feedback from the test result of its submission', () => {
-            // Feedback requested before the first build keeps a copied score of 0, while the tests of that submission later report 60%.
+            // Feedback requested before the first build scores 0, while the tests of that submission later report 60%.
             const earlyAiFeedback = { ...aiFeedback, id: 3, score: 0 };
             const laterTestResult = { ...testResult, id: 4, score: 60 };
             fixture.componentRef.setInput('exercise', { ...baseExercise, type: ExerciseType.PROGRAMMING, maxPoints: 10 });
@@ -364,6 +365,35 @@ describe('ExerciseHeadersInformationComponent', () => {
             expect(component.relevantResult()).toEqual(aiFeedback);
             expect(component.achievedPoints()).toBe(0);
         });
+    });
+
+    it.each([undefined, true, false])('keeps official points while AI feedback has successful=%s and remains selectable', (successful) => {
+        const official: Result = { id: 1, rated: true, score: 80 };
+        const ai: Result = { id: 2, rated: true, score: successful ? 20 : undefined, successful, assessmentType: AssessmentType.AUTOMATIC_ATHENA };
+        fixture.componentRef.setInput('exercise', { ...baseExercise, type: ExerciseType.PROGRAMMING, maxPoints: 10 });
+        fixture.componentRef.setInput('studentParticipation', { submissions: [{ results: [official, ai] }] } as StudentParticipation);
+        fixture.detectChanges();
+
+        expect(component.relevantResult()).toEqual(official);
+        expect(component.achievedPoints()).toBe(8);
+        expect(component.sortedHistoryResults()).toContainEqual(ai);
+
+        component.displayedResult.set(ai);
+        expect(component.relevantResult()).toEqual(ai);
+        expect(component.achievedPoints()).toBe(8);
+
+        fixture.componentRef.setInput('isPractice', true);
+        fixture.detectChanges();
+        expect(component.achievedPoints()).toBe(8);
+    });
+
+    it('keeps a successful text Athena assessment in the official points', () => {
+        const ai: Result = { id: 2, rated: true, score: 60, successful: true, assessmentType: AssessmentType.AUTOMATIC_ATHENA };
+        fixture.componentRef.setInput('exercise', { ...baseExercise, maxPoints: 10 });
+        fixture.componentRef.setInput('studentParticipation', { submissions: [{ results: [ai] }] });
+        fixture.detectChanges();
+        expect(component.relevantResult()).toEqual(ai);
+        expect(component.achievedPoints()).toBe(6);
     });
 
     describe('selected history result', () => {

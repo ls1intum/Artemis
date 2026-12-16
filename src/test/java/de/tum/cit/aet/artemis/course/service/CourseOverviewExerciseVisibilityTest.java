@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.course.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -35,7 +34,6 @@ import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.dto.ExerciseForCourseOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationOverviewRowDTO;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationResultDTO;
-import de.tum.cit.aet.artemis.exercise.dto.ResultOverviewDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseTestRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
@@ -118,7 +116,7 @@ class CourseOverviewExerciseVisibilityTest {
                 Arguments.of(ExerciseType.PROGRAMMING, PAST, FUTURE, null, true, PAST, 20L, true, PAST, AssessmentType.MANUAL, false, false),
                 Arguments.of(ExerciseType.PROGRAMMING, PAST, null, null, true, PAST, 20L, true, null, AssessmentType.SEMI_AUTOMATIC, false, false),
                 Arguments.of(ExerciseType.PROGRAMMING, PAST, PAST, null, true, PAST, 20L, true, PAST, AssessmentType.MANUAL, true, true),
-                Arguments.of(ExerciseType.PROGRAMMING, PAST, FUTURE, null, true, PAST, 20L, true, null, AssessmentType.AUTOMATIC_ATHENA, true, true),
+                Arguments.of(ExerciseType.PROGRAMMING, PAST, FUTURE, null, true, PAST, 20L, true, null, AssessmentType.AUTOMATIC_ATHENA, true, false),
                 Arguments.of(ExerciseType.TEXT, PAST, FUTURE, null, true, PAST, 20L, true, PAST, AssessmentType.MANUAL, false, false),
                 Arguments.of(ExerciseType.TEXT, PAST, null, null, true, PAST, 20L, null, PAST, AssessmentType.MANUAL, false, false),
                 Arguments.of(ExerciseType.TEXT, PAST, null, null, true, PAST, 20L, true, PAST, AssessmentType.MANUAL, true, true));
@@ -131,22 +129,11 @@ class CourseOverviewExerciseVisibilityTest {
 
         var response = service.getCourseExercisesForOverview(course, student);
 
-        // The AI feedback only copies a test score, so the test result is the one shown; the AI feedback is sent along with it
         var submission = response.exercises().iterator().next().studentParticipations().iterator().next().submissions().iterator().next();
-        assertThat(submission.results()).extracting(ResultOverviewDTO::id).containsExactly(19L, 20L);
-    }
-
-    @Test
-    void sendsTheTestResultAlongWithALaterAiFeedbackOfAnAutomaticallyAssessedExercise() {
-        prepare(exercise(ExerciseType.PROGRAMMING, null, null),
-                List.of(row(10L, PAST, true, null, 19L, true, PAST, AssessmentType.AUTOMATIC), row(10L, PAST, true, null, 20L, true, PAST, AssessmentType.AUTOMATIC_ATHENA)));
-
-        var response = service.getCourseExercisesForOverview(course, student);
-
-        // An exercise group card grades by the test result, so it must not get the AI feedback alone
-        var submission = response.exercises().iterator().next().studentParticipations().iterator().next().submissions().iterator().next();
-        assertThat(submission.results()).extracting(ResultOverviewDTO::id, ResultOverviewDTO::assessmentType).containsExactly(tuple(19L, AssessmentType.AUTOMATIC),
-                tuple(20L, AssessmentType.AUTOMATIC_ATHENA));
+        assertThat(submission.results()).singleElement().satisfies(result -> {
+            assertThat(result.id()).isEqualTo(19L);
+            assertThat(result.assessmentType()).isEqualTo(AssessmentType.AUTOMATIC);
+        });
     }
 
     @ParameterizedTest
@@ -154,6 +141,19 @@ class CourseOverviewExerciseVisibilityTest {
     void retainsEarlierAutomaticSubmissionWhileNewerManualAssessmentIsHidden(boolean rated, boolean completed) {
         prepare(exercise(ExerciseType.PROGRAMMING, PAST, FUTURE), List.of(row(10L, PAST.minusHours(1), true, null, 19L, true, PAST, AssessmentType.AUTOMATIC),
                 row(11L, PAST, true, null, 21L, rated, completed ? PAST : null, AssessmentType.SEMI_AUTOMATIC)));
+
+        var response = service.getCourseExercisesForOverview(course, student);
+
+        assertThat(response.exercises().iterator().next().studentParticipations().iterator().next().submissions()).singleElement().satisfies(submission -> {
+            assertThat(submission.id()).isEqualTo(10L);
+            assertThat(submission.results()).singleElement().satisfies(result -> assertThat(result.id()).isEqualTo(19L));
+        });
+    }
+
+    @Test
+    void retainsEarlierCiResultWhileNewerSubmissionHasNoOfficialResult() {
+        prepare(exercise(ExerciseType.PROGRAMMING, null, null),
+                List.of(row(10L, PAST.minusHours(1), true, null, 19L, true, PAST, AssessmentType.AUTOMATIC), row(11L, PAST, true, null, null, null, null, null)));
 
         var response = service.getCourseExercisesForOverview(course, student);
 

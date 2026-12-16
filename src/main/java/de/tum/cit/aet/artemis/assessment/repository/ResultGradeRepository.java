@@ -37,7 +37,6 @@ public interface ResultGradeRepository extends ArtemisJpaRepository<Result, Long
 
     /**
      * Selects grade-relevant result ids before loading their collection graph, so pagination stays in the database.
-     * A requested AI feedback of a programming exercise only copies a test score, so it is never the grade.
      *
      * @param participationId the participation whose results are considered
      * @param pageable        the requested page, with size one for latest-grade publication
@@ -49,9 +48,7 @@ public interface ResultGradeRepository extends ArtemisJpaRepository<Result, Long
             WHERE r.submission.participation.id = :participationId
                 AND r.score IS NOT NULL
                 AND r.completionDate IS NOT NULL
-                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR r.successful = TRUE)
-                AND (TYPE(r.submission.participation.exercise) <> ProgrammingExercise OR r.assessmentType IS NULL
-                    OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
+                AND (r.assessmentType IS NULL OR r.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA OR (TYPE(r.submission.participation.exercise) <> ProgrammingExercise AND r.successful = TRUE))
             ORDER BY r.completionDate DESC, r.id DESC
             """)
     List<Long> findGradeRelevantResultIdsByParticipationId(@Param("participationId") long participationId, Pageable pageable);

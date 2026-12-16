@@ -14,7 +14,6 @@ import { Course } from 'app/course/shared/entities/course.model';
 import { getAllResultsOfAllSubmissions } from 'app/exercise/shared/entities/submission/submission.model';
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { isAthenaAIResult, isPreliminaryProgrammingAIFeedback } from 'app/exercise/result/result.utils';
 import { InformationBox, InformationBoxComponent, InformationBoxLayout } from 'app/shared-ui/information-box/information-box.component';
 import { ComplaintService } from 'app/assessment/shared/services/complaint.service';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
@@ -26,6 +25,7 @@ import { SubmissionResultStatusComponent } from 'app/course/overview/submission-
 import { DifficultyLevelComponent } from 'app/exercise/difficulty-level/difficulty-level.component';
 import { ExerciseCategoriesComponent } from 'app/exercise/exercise-categories/exercise-categories.component';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { isGradeRelevantResult } from 'app/exercise/result/result.utils';
 import { LiveQuizParticipationStatus } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { ResultHistoryDropdownComponent } from './result-history-dropdown/result-history-dropdown.component';
 
@@ -208,8 +208,7 @@ export class ExerciseHeadersInformationComponent {
 
     /** The latest result, used by all result-derived boxes when no previous result is selected in the history dropdown. */
     private readonly latestResult = computed<Result | undefined>(() => {
-        // Preliminary AI feedback on a programming submission is not graded, so the points come from the test results.
-        const results = this.sortedHistoryResults().filter((result) => !isPreliminaryProgrammingAIFeedback(result, this.exercise().type));
+        const results = this.sortedHistoryResults().filter((result) => isGradeRelevantResult(result, this.exercise().type));
         // Practice results are unrated, so in practice mode use the latest result regardless of the rated flag.
         return this.isPractice() ? results.first() : results.filter((result) => result.rated).first();
     });
@@ -217,14 +216,14 @@ export class ExerciseHeadersInformationComponent {
     /** The result the header reflects: the one selected in the history dropdown, falling back to the latest. */
     readonly relevantResult = computed<Result | undefined>(() => this.displayedResult() ?? this.latestResult());
 
-    /** The result the points come from: the relevant result, or for selected preliminary programming AI feedback the latest test result of its submission. */
+    /** The result the points come from: the relevant result, or for selected AI feedback that is not graded the latest graded result of its submission. */
     private readonly gradedResult = computed<Result | undefined>(() => {
         const result = this.relevantResult();
-        if (!result || !isPreliminaryProgrammingAIFeedback(result, this.exercise().type)) {
+        if (!result || isGradeRelevantResult(result, this.exercise().type)) {
             return result;
         }
         const submission = this.studentParticipation()?.submissions?.find((candidate) => candidate.results?.some((submissionResult) => submissionResult.id === result.id));
-        return this.sortedHistoryResults().find((candidate) => !isAthenaAIResult(candidate) && submission?.results?.includes(candidate));
+        return this.sortedHistoryResults().find((candidate) => isGradeRelevantResult(candidate, this.exercise().type) && submission?.results?.includes(candidate));
     });
 
     readonly achievedPoints = computed<number>(() => {
