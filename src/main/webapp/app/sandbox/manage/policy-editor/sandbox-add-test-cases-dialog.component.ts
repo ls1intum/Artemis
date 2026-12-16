@@ -42,6 +42,11 @@ interface ClassNode {
     available: string[];
     /** The label of a policy that captures one of its cases, which a locked class names. */
     lockedBy?: string;
+    /**
+     * Whether checking every test case it shows assigns only those test cases, not the class as a whole: the sandbox is switched off for one of its other
+     * test cases, whose annotation keeps it that way, or the search hides some of its test cases.
+     */
+    casesOnly: boolean;
 }
 
 /** A package of the tree. */
@@ -72,11 +77,6 @@ interface ClassView extends Omit<ClassNode, 'cases'>, SelectionView {
     locked: boolean;
     /** Whether the class lists its test cases one by one; a class without test cases is a case of its own. */
     expandable: boolean;
-    /**
-     * Whether checking every test case it offers assigns only those test cases, not the class as a whole, because the sandbox is switched off for one of
-     * its other test cases, whose annotation keeps it that way.
-     */
-    casesOnly: boolean;
 }
 
 /** A package as the template shows it. */
@@ -116,6 +116,8 @@ export class SandboxAddTestCasesDialogComponent {
     protected readonly faChevronRight = faChevronRight;
 
     readonly visible = model(false);
+    /** Whether the editor is locked, e.g. while it reloads the policies; the dialog keeps the selection, but cannot apply it. */
+    readonly locked = input(false);
     /** The test structure; undefined while it loads. */
     readonly structure = input<SandboxTestStructure | undefined>(undefined);
     /** Whether loading the test structure failed, so the dialog offers to load it again instead of showing an empty tree. */
@@ -180,6 +182,7 @@ export class SandboxAddTestCasesDialogComponent {
                 cases,
                 available: cases.filter((testCase) => !testCase.coveredBy && !testCase.switchedOff).map((testCase) => testCase.key),
                 lockedBy: cases.find((testCase) => testCase.coveredBy)?.coveredBy,
+                casesOnly: !cases.every((testCase) => testCase.switchedOff) && cases.some((testCase) => testCase.switchedOff),
             };
             byPackage.set(packageName, [...(byPackage.get(packageName) ?? []), node]);
         }
@@ -207,6 +210,8 @@ export class SandboxAddTestCasesDialogComponent {
                             available: node.available.filter((key) => cases.some((testCase) => testCase.key === key)),
                             switchedOff: cases.every((testCase) => testCase.switchedOff),
                             lockedBy: cases.find((testCase) => testCase.coveredBy)?.coveredBy,
+                            // Apply compares the checked test cases with the whole class, so checking all shown ones of a filtered class assigns them one by one.
+                            casesOnly: node.casesOnly || cases.length < node.cases.length,
                         });
                     })
                     .filter((node) => node.cases.length > 0);
@@ -233,7 +238,7 @@ export class SandboxAddTestCasesDialogComponent {
                         open: this.isOpen(node.qualifiedName, false),
                         locked: !node.available.length,
                         expandable: node.cases.length > 1 || node.cases[0].key !== node.qualifiedName,
-                        casesOnly: !node.switchedOff && node.cases.some((testCase) => testCase.switchedOff),
+                        casesOnly: node.casesOnly,
                         cases: node.cases.map((testCase) =>
                             cloneWith(testCase, { checked: !!testCase.coveredBy || this.selection().has(testCase.key), change: this.changeOf(testCase.key) }),
                         ),
@@ -434,6 +439,9 @@ export class SandboxAddTestCasesDialogComponent {
 
     /** A fully selected class is assigned as a whole; otherwise its selected cases are. Entries the tree does not show stay. */
     protected apply(): void {
+        if (this.locked()) {
+            return;
+        }
         // While a newer structure loads, the selection is not set up from it yet.
         if (!this.structure() || !this.initialized) {
             return;

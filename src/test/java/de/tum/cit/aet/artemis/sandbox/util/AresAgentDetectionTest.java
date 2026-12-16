@@ -69,6 +69,16 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<!-- " + forkCount + " -->")))).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "<forkCount>&#48;</forkCount>", "<forkCount>&#x30;C</forkCount>", "<forkCount>${zero}</forkCount>", "<forkCount>&unknown;</forkCount>" })
+    void readsTheForkCountAsMavenDecodesIt(String forkCount) throws IOException {
+        String maven = mavenTemplate().replaceFirst("<properties>", "<properties><zero>&#48;</zero>");
+
+        // Maven decodes the character references, also those of a property, so Surefire runs the tests in its own JVM; an entity Artemis does not know may be 0.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, forkCount)))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<forkCount>&#49;</forkCount>")))).isTrue();
+    }
+
     @Test
     void anEmptyArgLineOfAnExecutionClearsTheAgentOfThePlugin() throws IOException {
         String maven = mavenTemplate();

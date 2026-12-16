@@ -456,16 +456,16 @@ describe('SandboxPolicyEditorComponent', () => {
         api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
         api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
 
-        let stale = 0;
-        comp.configurationStale.subscribe(() => stale++);
+        const stale: boolean[] = [];
+        comp.configurationStale.subscribe((processed) => stale.push(processed));
 
         save();
 
         expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.savedButNotRead' });
         expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
         expect(comp.totalChanges()).toBe(0);
-        // The answer did not bring the configuration the save committed, so the card reads it again.
-        expect(stale).toBe(1);
+        // The answer did not bring the configuration the save committed, so the card reads it again; the save was processed.
+        expect(stale).toEqual([true]);
     });
 
     it('translates the save bar and the problems again when the language changes', () => {
@@ -544,7 +544,7 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.banner()).toBeUndefined();
     });
 
-    it('stops offering Retry for a save whose processing failed once the policies changed since, and offers to reload', () => {
+    it('stops offering Retry for a save whose processing failed once the policies changed since, and shows the current policies', () => {
         create();
         editFirstPolicy();
         api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
@@ -560,10 +560,28 @@ describe('SandboxPolicyEditorComponent', () => {
         element('sandbox-banner-retry')!.click();
         fixture.detectChanges();
 
-        // The conflict banner names the newer commit and offers to reload instead of a Retry that cannot succeed.
         expect(element('sandbox-banner-processing-failed')).toBeNull();
-        expect(comp.banner()?.kind).toBe('conflict');
+        // A notice without Retry, since nothing is left to send again.
+        expect(comp.banner()?.kind).toBe('info');
         expect(element('sandbox-banner-retry')).toBeNull();
+        expect(comp.loaded()?.baseCommitHash).toBe('d'.repeat(40));
+        expect(comp.editingDisabled()).toBe(false);
+    });
+
+    it('asks the card to read the configuration also when Reload reads the policies of a save whose recovery read failed', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+        api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        const stale: boolean[] = [];
+        comp.configurationStale.subscribe((processed) => stale.push(processed));
+        save();
+        expect(stale).toEqual([]);
+
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        (comp as unknown as { reload(): void }).reload();
+
+        expect(stale).toEqual([true]);
     });
 
     it('ignores the structure of the previous commit when it answers after the policies of a newer commit were shown', () => {

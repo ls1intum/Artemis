@@ -202,7 +202,7 @@
     <ng-template #footer>
         <span class="sp-mut me-auto self-center text-sm" [jhiTranslate]="isEditing() ? prefix + 'editNote' : prefix + 'addNote'"></span>
         <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" jhiTranslate="entity.action.cancel"></button>
-        <button type="button" tumAetUiButton (click)="save()" [disabled]="grantsNothing() || (submitted() && !canSave())" data-testid="sandbox-permission-save">
+        <button type="button" tumAetUiButton (click)="save()" [disabled]="locked() || grantsNothing() || (submitted() && !canSave())" data-testid="sandbox-permission-save">
             {{ confirmKey() | artemisTranslate }}
         </button>
     </ng-template>

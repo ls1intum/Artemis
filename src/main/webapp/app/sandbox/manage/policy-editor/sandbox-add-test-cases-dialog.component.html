@@ -188,7 +188,13 @@
             }
         </span>
         <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" jhiTranslate="entity.action.cancel"></button>
-        <button type="button" tumAetUiButton [disabled]="!structure() || (!addedCount() && !removedCount())" (click)="apply()" data-testid="sandbox-add-test-cases-apply">
+        <button
+            type="button"
+            tumAetUiButton
+            [disabled]="locked() || !structure() || (!addedCount() && !removedCount())"
+            (click)="apply()"
+            data-testid="sandbox-add-test-cases-apply"
+        >
             {{ prefix + 'apply' | artemisTranslate }}
         </button>
     </ng-template>
