@@ -154,8 +154,9 @@ public final class PolicyDocuments {
         if (document.isEmpty()) {
             return Parsed.readOnly(PolicyReadOnlyReason.UNSUPPORTED_CONTENT);
         }
-        // Rewriting must keep everything Ares reads; only formatting and comments may differ.
-        Optional<Object> rendered = SecurityPolicySchema.readTree(PolicyFileComments.keep(content, renderWithoutComments(document.get())));
+        // Rewriting must keep everything Ares reads; only formatting and comments may differ. The comments do not change what Ares reads, so the rendering without
+        // them is compared: with them, a policy close to the size limit could seem unreadable although an edit that keeps its size can still be saved.
+        Optional<Object> rendered = SecurityPolicySchema.readTree(renderWithoutComments(document.get()));
         if (rendered.isEmpty() || !normalized(rendered.get()).equals(normalized(tree.get()))) {
             return Parsed.readOnly(PolicyReadOnlyReason.UNSUPPORTED_CONTENT);
         }
