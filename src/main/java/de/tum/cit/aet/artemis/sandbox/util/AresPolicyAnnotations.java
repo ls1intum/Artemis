@@ -776,7 +776,7 @@ final class AresPolicyAnnotations {
     /**
      * Replaces only the comments by spaces, keeping every offset, so the values of literals can still be read.
      */
-    private static String maskComments(String source) {
+    static String maskComments(String source) {
         return mask(source, false);
     }
 

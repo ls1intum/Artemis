@@ -184,6 +184,20 @@ class PolicyAssignmentsTest {
     }
 
     @Test
+    void aTestMethodOfAComposedTestAnnotationKeepsTheClassPolicyNextToOneWithItsOwn() {
+        // sorts() is a test through an annotation type of the repository that carries @Test; sortsManyElements() has a policy of its own.
+        String sortingTest = SORTING_TEST.replace("    @Test\n    public void sorts()", "    @SortingCase\n    public void sorts()")
+                .replace("    @Test\n    public void sortsManyElements()", "    @Test\n    @de.tum.cit.ase.ares.api.Policy(\"Stress.yaml\")\n    public void sortsManyElements()");
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", sortingTest, "test/de/example/SortingCase.java",
+                "package de.example;\n\n@org.junit.jupiter.api.Test\n@interface SortingCase {\n}\n");
+
+        assertThat(PolicyAssignments.assignedTestsByPolicy(sources))
+                .isEqualTo(Map.of("SecurityPolicy.yaml", List.of("de.example.SortingTest#sorts"), "Stress.yaml", List.of("de.example.SortingTest#sortsManyElements")));
+        assertThat(PolicyAssignments.testStructure(sources).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals("de.example.SortingTest")).singleElement()
+                .satisfies(testClass -> assertThat(testClass.testCases()).containsExactly("sorts", "sortsManyElements"));
+    }
+
+    @Test
     void aPolicyTypeOfTheOwnPackageInAnotherFileIsNoAresAnnotationOfATestMethod() {
         // The method annotation binds to de.example.Policy, not to the Ares one of the wildcard import (JLS 6.4.1), so the class policy applies to sorts().
         String sortingTest = SORTING_TEST.replace("import org.junit.jupiter.api.Test;", "import org.junit.jupiter.api.Test;\n\nimport de.tum.cit.ase.ares.api.*;")
