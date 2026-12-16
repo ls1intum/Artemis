@@ -2,7 +2,7 @@
 id: jplag-worker
 title: Running JPlag for Plagiarism Checks
 sidebar_label: JPlag
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -168,6 +168,8 @@ Protect the store like the submissions themselves: restrict network access to th
 | No worker is connected | The check ends at once with HTTP 503. |
 
 ## Verify the setup
+
+With the `Redis` provider, the health page of the administration shows the entry JPlag plagiarism workers in the group Integrations. It reads up with the number of live workers and degraded when none is alive, which is the state in which a check ends with HTTP 503. A server that runs the engine itself reports up without a count.
 
 Run a plagiarism check on two similar programming submissions, inspect the highlighted matches, then download and open the native JPlag report. With the `Redis` provider, this command lists the connected workers and the time of their last heartbeat:
 

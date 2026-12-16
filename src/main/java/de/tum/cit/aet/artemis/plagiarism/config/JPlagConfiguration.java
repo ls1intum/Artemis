@@ -55,4 +55,15 @@ public class JPlagConfiguration {
         }
         throw new IllegalStateException("artemis.jplag.mode must be 'embedded', or 'remote' together with the Redis distributed data provider, but is '" + mode + "'");
     }
+
+    /**
+     * Shows on the admin health page whether a JPlag worker is alive.
+     *
+     * @param client the JPlag client of this node
+     * @return the health indicator, named {@code jplagWorker} on the page
+     */
+    @Bean
+    JPlagWorkerHealthIndicator jplagWorkerHealthIndicator(JplagClient client) {
+        return new JPlagWorkerHealthIndicator(client);
+    }
 }

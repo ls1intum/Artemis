@@ -39,6 +39,7 @@
             "redis": "Middleware",
             "weaviate": "Weaviate",
             "websocketClient": "Websocket connection (this browser to the server)",
+            "jplagWorker": "JPlag plagiarism workers",
             "hyperionGenerationCapacity": "Exercise generation workers"
         },
         "table": {
@@ -82,6 +83,7 @@
             "queuedJobs": "Jobs queued",
             "diskSpace": "Disk used",
             "connectedNodes": "Connected nodes",
+            "jplagWorkers": "JPlag workers alive",
             "generationWorkers": "Workers available"
         },
         "history": {

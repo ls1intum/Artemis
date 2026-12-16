@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
@@ -176,8 +177,13 @@ public final class JplagQueue implements JplagClient, AutoCloseable {
         }
     }
 
+    @Override
+    public OptionalInt liveWorkers() {
+        return OptionalInt.of(workers().count(System.currentTimeMillis() - livenessMillis, true, Double.POSITIVE_INFINITY, true));
+    }
+
     private void requireWorker() throws WorkerUnavailableException {
-        if (workers().count(System.currentTimeMillis() - livenessMillis, true, Double.POSITIVE_INFINITY, true) == 0) {
+        if (liveWorkers().getAsInt() == 0) {
             throw new WorkerUnavailableException("No JPlag worker is connected to the distributed data store");
         }
     }

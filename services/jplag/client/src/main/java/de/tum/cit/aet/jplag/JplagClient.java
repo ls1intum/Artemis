@@ -2,6 +2,7 @@ package de.tum.cit.aet.jplag;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.OptionalInt;
 
 /** Runs one JPlag analysis and returns when its result is in place. */
 public interface JplagClient {
@@ -16,4 +17,13 @@ public interface JplagClient {
      * @throws IOException               if the analysis could not be completed before the deadline
      */
     void submit(JobOptions options, Path sources, Path resultFile) throws IOException;
+
+    /**
+     * The workers that are alive and would take a job now.
+     *
+     * @return the number of live workers, or empty when this client runs the analysis itself and has no workers
+     */
+    default OptionalInt liveWorkers() {
+        return OptionalInt.empty();
+    }
 }

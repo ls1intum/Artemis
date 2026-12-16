@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.OptionalInt;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -145,6 +146,19 @@ class JplagQueueTest {
         worker.cancel(true);
         Thread.sleep(LIVENESS.toMillis() + 200);
         assertThrows(WorkerUnavailableException.class, () -> core.submit(OPTIONS, sources, temp.resolve("output")));
+    }
+
+    @Test
+    void countsOnlyTheWorkersThatAreAlive() throws Exception {
+        assertEquals(OptionalInt.of(0), core.liveWorkers());
+        var first = work((options, files, result, remaining) -> Files.copy(files.resolve(SOURCE), result));
+        work((options, files, result, remaining) -> Files.copy(files.resolve(SOURCE), result));
+        assertEquals(OptionalInt.of(2), core.liveWorkers());
+
+        // a worker that is gone stops counting, the other one keeps its heartbeat
+        first.cancel(true);
+        Thread.sleep(LIVENESS.toMillis() + 200);
+        assertEquals(OptionalInt.of(1), core.liveWorkers());
     }
 
     @Test
