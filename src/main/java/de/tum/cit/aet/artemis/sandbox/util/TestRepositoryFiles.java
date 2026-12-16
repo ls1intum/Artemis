@@ -342,7 +342,7 @@ public final class TestRepositoryFiles {
     /**
      * The signature by which an annotation of a test method is restored, e.g. {@code sorts(int)}: a method of the same name with other parameters, e.g. one
      * that replaced it, is another method, which keeps the state of its own annotation rather than taking over the one the earlier method had. The parameter
-     * types are named in a canonical form, see {@link AresTestCases.TestSignature#simpleText}, so writing such a type differently, e.g.
+     * types are named in a canonical form, see {@link RestorationKeys#of}, so writing such a type differently, e.g.
      * {@code java.lang.String} for {@code String}, keeps the state, while a type of another package, e.g. {@code java.sql.Date} for {@code java.util.Date},
      * makes another method.
      *
@@ -352,7 +352,7 @@ public final class TestRepositoryFiles {
      * @return the signature of the method; its name if the class declares no test method of that name
      */
     static String methodSignature(AresTestSources.TypeDeclaration type, String method, RestorationTypes types) {
-        return type.testSignatures().stream().filter(signature -> signature.name().equals(method)).findFirst().map(signature -> signature.simpleText(types.names(type)))
+        return type.testSignatures().stream().filter(signature -> signature.name().equals(method)).findFirst().map(signature -> RestorationKeys.of(signature, types.names(type)))
                 .orElse(method);
     }
 
@@ -380,10 +380,10 @@ public final class TestRepositoryFiles {
          * @return how the repository resolves simple names in the body of the class: the top-level types of its package, and the member types in scope,
          *         also an unknown one of a supertype outside the repository
          */
-        AresTestCases.RepositoryNames names(AresTestSources.TypeDeclaration type) {
+        RestorationKeys.RepositoryNames names(AresTestSources.TypeDeclaration type) {
             String packagePrefix = type.packageName().isEmpty() ? "" : type.packageName() + ".";
             Optional<Set<String>> inScope = memberTypes.inScope(type);
-            return new AresTestCases.RepositoryNames() {
+            return new RestorationKeys.RepositoryNames() {
 
                 @Override
                 public boolean isMemberType(String simpleName) {

@@ -8,7 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -17,7 +16,6 @@ import java.util.function.UnaryOperator;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
@@ -106,17 +104,7 @@ final class AresTestCases {
     private static final Set<String> PRIMITIVE_TYPES = Set.of("boolean", "byte", "char", "short", "int", "long", "float", "double");
 
     /** Marks a simple type name in a {@link TestSignature} that may refer to a type of the package, of {@code java.lang} or of a wildcard import. */
-    private static final char UNRESOLVED_TYPE = '?';
-
-    /**
-     * A name in the text of a signature that the file does not resolve, see {@link #UNRESOLVED_TYPE}: the first group is its first name, the second the rest
-     * of a qualified name, e.g. {@code .Inner} in {@code ?a.Inner}, whose first name may name a type or a package.
-     */
-    private static final Pattern UNRESOLVED_SIMPLE_NAME = Pattern
-            .compile("\\?(\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)((?:\\.\\p{javaJavaIdentifierStart}\\p{javaJavaIdentifierPart}*+)++)?");
-
-    /** The package {@code java.lang} before a type name in the text of a signature, which every file imports implicitly. */
-    private static final Pattern JAVA_LANG_QUALIFIER = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])java\\.lang\\.(?=\\p{javaJavaIdentifierStart})");
+    static final char UNRESOLVED_TYPE = '?';
 
     /** The name of an explicit receiver parameter, e.g. {@code runs(SortingTest this)}, which is no formal parameter and so no part of the signature. */
     private static final Pattern RECEIVER_PARAMETER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})this\\s*+$");
@@ -244,57 +232,6 @@ final class AresTestCases {
         boolean dependsOnPackage() {
             return text.indexOf(UNRESOLVED_TYPE) >= 0;
         }
-
-        /**
-         * @return the text in a canonical form, by which a method is identified across spellings of its parameter types, without the package
-         *         {@code java.lang}: a simple name the file does not resolve itself is qualified where a top-level type of the package of the file, or else
-         *         {@code java.lang} or a wildcard import of a JDK package, provides it, e.g. {@code check(String)} for {@code check(?String)} and
-         *         {@code check(java.lang.String)}, {@code sorts(java.util.Date)} for {@code sorts(?Date)} with {@code import java.util.*;} and
-         *         {@code sorts(java.util.Date)}, and {@code sorts(de.example.Payload)} for {@code sorts(?Payload)} with a type {@code de.example.Payload}.
-         *         Types of other packages keep their package, e.g. {@code java.sql.Date}. A simple name that a member type in scope may have keeps its
-         *         mark, e.g. {@code ?Date}, so it stays apart from the type it shadows. If such a name may name a type of a wildcard import, whose types are
-         *         unknown, the text ends with the wildcard imports, e.g. {@code sorts(?Date) with example.*}, so the same text with {@code import other.*;}
-         *         is another method. A name that an import resolves, but that a member type in scope may shadow, makes the text end with that name, e.g.
-         *         {@code sorts(java.util.Date) shadowing Date}, since the parameter may take the member type instead.
-         *
-         * @param names how the repository resolves simple names where the method is declared
-         */
-        String simpleText(RepositoryNames names) {
-            boolean unknown = false;
-            StringBuilder canonical = new StringBuilder();
-            Matcher unresolved = UNRESOLVED_SIMPLE_NAME.matcher(text);
-            while (unresolved.find()) {
-                String simpleName = unresolved.group(1);
-                Optional<String> resolved = Optional.empty();
-                if (unresolved.group(2) == null && !names.isMemberType(simpleName)) {
-                    resolved = names.packageType(simpleName).or(() -> JdkTypes.resolve(simpleName, wildcardImports));
-                }
-                unknown |= resolved.isEmpty();
-                unresolved.appendReplacement(canonical, Matcher.quoteReplacement(resolved.orElse(UNRESOLVED_TYPE + simpleName) + Objects.toString(unresolved.group(2), "")));
-            }
-            unresolved.appendTail(canonical);
-            String simpleText = JAVA_LANG_QUALIFIER.matcher(canonical).replaceAll("");
-            if (unknown && !wildcardImports.isEmpty()) {
-                simpleText += " with " + wildcardImports.stream().map(imported -> imported + ".*").collect(Collectors.joining(", "));
-            }
-            List<String> shadowedImports = importedNames.stream().filter(names::isMemberType).sorted().toList();
-            return shadowedImports.isEmpty() ? simpleText : simpleText + " shadowing " + String.join(", ", shadowedImports);
-        }
-    }
-
-    /**
-     * How the repository resolves a simple type name in the body of a test class, beyond what its file says, see {@link TestSignature#simpleText}.
-     */
-    interface RepositoryNames {
-
-        /**
-         * @return whether a member type in scope of the class may have the name: its own, also a private one, or one it inherits, also an unknown one of a
-         *         supertype outside the repository
-         */
-        boolean isMemberType(String simpleName);
-
-        /** @return the qualified name of the top-level type of the package of the class with the name; empty if there is none */
-        Optional<String> packageType(String simpleName);
     }
 
     /**
