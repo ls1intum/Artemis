@@ -35,6 +35,9 @@ final class MavenAgentDetection {
     private static final Pattern MAVEN_FORK_COUNT = Pattern.compile("<forkCount" + MAVEN_ATTRIBUTES + ">([^<]*+)</forkCount\\s*+>");
 
     /** A {@code forkCount} of 0, also as {@code 0C}, a multiple of the number of cores: Surefire then runs the tests in the Maven JVM and ignores its {@code argLine}. */
+    /** A character reference or a predefined entity of XML, e.g. {@code &#48;}, {@code &#x30;} or {@code &amp;}, which Maven decodes before it reads a value. */
+    private static final Pattern XML_REFERENCE = Pattern.compile("&(?:#(\\d++)|#x(\\p{XDigit}++)|(lt|gt|amp|quot|apos));");
+
     private static final Pattern IN_PROCESS_FORK_COUNT = Pattern.compile("\\s*+0++(?:\\.0*+)?C?\\s*+");
 
     /** A single profile of a POM, from its start tag to its end tag; see {@link #elements} for searching it. */
@@ -342,7 +345,8 @@ final class MavenAgentDetection {
     /** The {@code argLine} and {@code forkCount} of the configuration among the elements of a plugin or an execution. */
     private static SurefireSettings configuredSettings(List<Element> parts) {
         List<Element> settings = named(parts, CONFIGURATION).flatMap(configuration -> children(configuration.text()).stream()).toList();
-        return new SurefireSettings(named(settings, ARG_LINE).map(Element::content).toList(), named(settings, FORK_COUNT).map(Element::content).toList());
+        return new SurefireSettings(named(settings, ARG_LINE).map(Element::content).map(MavenAgentDetection::decodeXml).toList(),
+                named(settings, FORK_COUNT).map(Element::content).map(MavenAgentDetection::decodeXml).toList());
     }
 
     /** Whether the configuration of a Surefire declaration, or of one of its executions, sets the JVM that runs the tests. */
@@ -370,11 +374,43 @@ final class MavenAgentDetection {
 
     /** @return the value of an {@code argLine} element, empty for a self-closing one */
     private static String argLineValue(MatchResult argLine) {
-        return argLine.group().endsWith("/>") ? "" : argLine.group(1);
+        return argLine.group().endsWith("/>") ? "" : decodeXml(argLine.group(1));
     }
 
     private static Stream<String> settings(String configuration, Pattern setting) {
-        return setting.matcher(configuration).results().map(match -> match.group(1));
+        return setting.matcher(configuration).results().map(match -> decodeXml(match.group(1)));
+    }
+
+    /**
+     * @return the text as Maven reads it, with its character references and predefined entities decoded, e.g. {@code 0} for {@code &#48;}; a reference
+     *         that names no character stays as it is
+     */
+    private static String decodeXml(String text) {
+        if (text.indexOf('&') < 0) {
+            return text;
+        }
+        return XML_REFERENCE.matcher(text).replaceAll(reference -> Matcher.quoteReplacement(decoded(reference).orElse(reference.group())));
+    }
+
+    private static Optional<String> decoded(MatchResult reference) {
+        if (reference.group(3) != null) {
+            return Optional.of(switch (reference.group(3)) {
+                case "lt" -> "<";
+                case "gt" -> ">";
+                case "amp" -> "&";
+                case "quot" -> "\"";
+                default -> "'";
+            });
+        }
+        String digits = reference.group(1) != null ? reference.group(1) : reference.group(2);
+        int radix = reference.group(1) != null ? 10 : 16;
+        try {
+            int codePoint = Integer.parseInt(digits, radix);
+            return Character.isValidCodePoint(codePoint) ? Optional.of(Character.toString(codePoint)) : Optional.empty();
+        }
+        catch (NumberFormatException e) {
+            return Optional.empty();
+        }
     }
 
     /**
@@ -409,9 +445,9 @@ final class MavenAgentDetection {
         if (referencedProperties(forkCount, properties.values()).stream().anyMatch(properties.replaceable()::contains)) {
             return true;
         }
-        // A value Artemis cannot tell may be 0.
-        return withPropertyValues(forkCount, properties.values()).map(value -> MAVEN_PROPERTY_REFERENCE.matcher(value).find() || IN_PROCESS_FORK_COUNT.matcher(value).matches())
-                .orElse(true);
+        // A value Artemis cannot tell may be 0, e.g. one with a reference to an entity Artemis does not know.
+        return withPropertyValues(forkCount, properties.values())
+                .map(value -> MAVEN_PROPERTY_REFERENCE.matcher(value).find() || value.indexOf('&') >= 0 || IN_PROCESS_FORK_COUNT.matcher(value).matches()).orElse(true);
     }
 
     private static boolean passesAresAgent(String argLine, MavenProperties properties) {
@@ -460,7 +496,7 @@ final class MavenAgentDetection {
             }
             if (!profiles[section.start()]) {
                 declared.set(section.start(), section.end());
-                MAVEN_PROPERTY.matcher(section.group(1)).results().forEach(property -> values.put(property.group(1), property.group(2)));
+                MAVEN_PROPERTY.matcher(section.group(1)).results().forEach(property -> values.put(property.group(1), decodeXml(property.group(2))));
                 MAVEN_EMPTY_ELEMENT.matcher(section.group(1)).results().forEach(property -> values.put(property.group(1), ""));
             }
             else if (inActivatedProfile(activated, section)) {

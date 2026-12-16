@@ -446,8 +446,9 @@ few applications at a time; if all of them are busy, Artemis refuses the start a
 ## Edit the Policy by Hand
 
 You can still edit `SecurityPolicy.yaml`, the `@Policy` annotations and the build file yourself, in the online
-editor or through Git, for example for settings the policy editor does not offer. The card and the policy editor
-always show the state of the repository, so they pick up your changes.
+editor or through Git, for example for settings the policy editor does not offer. The card and the policy editor read
+the repository when the exercise form opens and do not notice a change made elsewhere while it is open, for example in
+another tab. Reload the page or open the form again after editing the files by hand, so they show your changes.
 
 A custom policy path such as `@Policy("custom.yaml")` is kept and respected by every operation. The path must stay
 inside the repository; a path that leaves it, points into `.git` or to a directory makes the exercise
