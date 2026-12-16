@@ -62,6 +62,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
@@ -715,31 +716,40 @@ class SandboxActivationServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void aTestMethodWhoseParameterTypeARepositoryTypeShadowedDoesNotTakeOverTheStateOfTheReplacedOne(boolean memberType) throws Exception {
-        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\nimport java.util.*;\n").replace("    @Test\n    void sorts()",
-                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(Date date)");
-        // A type of the package or a member type of the class shadows java.util.Date, so sorts(Date) takes a de.example.Date or a SortingTest.Date.
-        String shadowed = memberType ? withSwitchedOffMethod.replace("class SortingTest {\n", "class SortingTest {\n\n    static class Date {\n    }\n") : withSwitchedOffMethod;
-        assertThat(shadowed.contains("static class Date")).isEqualTo(memberType);
+    @CsvSource({ "Date, package", "Date, member", "Date, privateMember", "String, package", "String, member", "String, privateMember" })
+    void aTestMethodWhoseParameterTypeARepositoryTypeShadowedDoesNotTakeOverTheStateOfTheReplacedOne(String simpleName, String shadowingType) throws Exception {
+        String qualifiedName = "String".equals(simpleName) ? "java.lang.String" : "java.util.Date";
+        // Date comes from a wildcard import, String from java.lang without any.
+        String imports = "Date".equals(simpleName) ? "import java.util.*;\n" : "";
+        String withSwitchedOffMethod = TEST_CLASS.replace("package de.example;\n", "package de.example;\n\n" + imports).replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts(" + simpleName + " value)");
+        // A type of the package or a member type of the class, also a private one, shadows the type of the JDK, so sorts takes a type of the repository.
+        String memberType = switch (shadowingType) {
+            case "member" -> "    static class " + simpleName + " {\n    }\n";
+            case "privateMember" -> "    private static class " + simpleName + " {\n    }\n";
+            default -> "";
+        };
+        String shadowed = withSwitchedOffMethod.replace("class SortingTest {\n", "class SortingTest {\n\n" + memberType);
         pushCheckoutChange(checkout -> {
             FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), shadowed, StandardCharsets.UTF_8);
-            if (!memberType) {
-                FileUtils.writeStringToFile(checkout.resolve("test/de/example/Date.java").toFile(), "package de.example;\n\nclass Date {\n}\n", StandardCharsets.UTF_8);
+            if ("package".equals(shadowingType)) {
+                FileUtils.writeStringToFile(checkout.resolve("test/de/example/" + simpleName + ".java").toFile(), "package de.example;\n\nclass " + simpleName + " {\n}\n",
+                        StandardCharsets.UTF_8);
             }
         });
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         activationService.deactivate(exercise, user);
-        // While the sandbox is inactive, a method that takes a java.util.Date replaces the switched-off one.
+        // While the sandbox is inactive, a method that takes the type of the JDK replaces the switched-off one.
         pushCheckoutChange(checkout -> {
             Path testFile = checkout.resolve("test/de/example/SortingTest.java");
-            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(Date date)", "void sorts(java.util.Date date)"), StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(testFile.toFile(), Files.readString(testFile).replace("void sorts(" + simpleName + " value)", "void sorts(" + qualifiedName + " value)"),
+                    StandardCharsets.UTF_8);
         });
 
         activationService.activate(exercise, "2.2.1", user);
 
-        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(
-                content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(java.util.Date date)"));
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content)
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void sorts(" + qualifiedName + " value)"));
     }
 
     @Test
