@@ -3,6 +3,8 @@ import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ProgrammingExerciseExampleSolutionRepoDownloadComponent } from 'app/programming/shared/actions/example-solution-repo-download/programming-exercise-example-solution-repo-download.component';
 import { signal } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, ChildrenOutletContexts, Router, RouterOutlet, convertToParamMap } from '@angular/router';
@@ -37,6 +39,7 @@ import { DiscussionSectionComponent } from 'app/communication/shared/discussion-
 import { LtiInitializerComponent } from 'app/course/overview/exercise-details/lti-initializer/lti-initializer.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+import { RatingComponent } from 'app/exercise/rating/rating.component';
 import { TeamPracticeHintComponent } from 'app/course/overview/exercise-details/team-practice-hint/team-practice-hint.component';
 
 class ResizeObserverMock {
@@ -536,6 +539,8 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
                 { provide: ActivatedRoute, useValue: { parent: {}, firstChild: undefined } },
                 { provide: TranslateService, useClass: MockTranslateService },
                 ChildrenOutletContexts,
+                provideHttpClient(),
+                provideHttpClientTesting(),
             ],
         })
             .overrideComponent(ExerciseSplitPanelComponent, {
@@ -549,6 +554,7 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
                         TumAetUiPanelComponent,
                         TumAetUiButtonDirective,
                         TumAetUiTooltipDirective,
+                        RatingComponent,
                         MockComponent(ProgrammingExerciseExampleSolutionRepoDownloadComponent),
                         MockComponent(ExerciseHeadersInformationComponent),
                         MockComponent(ProblemStatementComponent),
@@ -604,6 +610,57 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
         const information = fixture.nativeElement.querySelector('jhi-exercise-headers-information');
         expect(information).not.toBeNull();
         expect(hint()!.compareDocumentPosition(information) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('should share the result selected in the information boxes with the title bar and pass it back to them', () => {
+        render({ type: ExerciseType.TEXT }, 'graded');
+        const informationElement = fixture.debugElement.query(By.directive(ExerciseHeadersInformationComponent));
+        const information = informationElement.componentInstance as ExerciseHeadersInformationComponent;
+        const selected = { id: 3 } as Result;
+
+        informationElement.triggerEventHandler('displayedResultChange', selected);
+        expect(fixture.componentInstance.displayedResult()).toBe(selected);
+
+        const other = { id: 4 } as Result;
+        fixture.componentRef.setInput('displayedResult', other);
+        fixture.detectChanges();
+        expect(information.displayedResult()).toBe(other);
+    });
+
+    it('should save the first rating and its update for the assessment opened from the history, and leave the latest one alone', async () => {
+        vi.spyOn(TestBed.inject(AccountService), 'isOwnerOfParticipation').mockReturnValue(true);
+        const http = TestBed.inject(HttpTestingController);
+        const ratingUrl = (resultId: number) => `/api/assessment/results/${resultId}/rating`;
+        const latest = { id: 560, assessmentType: AssessmentType.MANUAL } as Result;
+        const earlier = { id: 559, assessmentType: AssessmentType.MANUAL } as Result;
+        const displayedResult = signal<Result | undefined>(latest);
+        const show = (result: Result) => {
+            displayedResult.set(result);
+            fixture.detectChanges();
+        };
+        const rate = (newValue: number) => fixture.debugElement.query(By.css('star-rating')).triggerEventHandler('rate', { oldValue: 0, newValue });
+
+        fixture.componentRef.setInput('latestTutorAssessment', latest);
+        fixture.componentInstance.onOutletActivate({ submitExercise: () => {}, displayedResult });
+        render({ type: ExerciseType.TEXT }, 'graded');
+        await vi.waitFor(() => {
+            fixture.detectChanges();
+            expect(fixture.debugElement.query(By.directive(RatingComponent))).not.toBeNull();
+        });
+        http.expectOne({ method: 'GET', url: ratingUrl(560) }).flush(4);
+
+        show(earlier);
+        http.expectOne({ method: 'GET', url: ratingUrl(559) }).flush(null);
+        rate(1);
+        http.expectOne({ method: 'POST', url: `${ratingUrl(559)}/1` }).flush(1);
+
+        show(latest);
+        http.expectOne({ method: 'GET', url: ratingUrl(560) }).flush(4);
+        show(earlier);
+        http.expectOne({ method: 'GET', url: ratingUrl(559) }).flush(1);
+        rate(2);
+        http.expectOne({ method: 'PUT', url: `${ratingUrl(559)}/2` }).flush(2);
+        http.verify();
     });
 
     it('should remind the student in the practice view of a team exercise that the work is their own', () => {
