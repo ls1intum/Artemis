@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.notification.domain.course_notifications.NewMentio
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.NewPlagiarismCaseNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.NewPostNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.PlagiarismCaseVerdictNotification;
+import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingBuildDownloadsNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingBuildRunUpdateNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.ProgrammingTestCasesChangedNotification;
 import de.tum.cit.aet.artemis.notification.domain.course_notifications.QuizExerciseStartedNotification;
@@ -71,6 +72,8 @@ public class IgnoreUserCourseNotificationSettingPreset extends UserCourseNotific
                 Map.entry(NewCpcPlagiarismCaseNotification.class,
                         Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, false, NotificationChannelOption.PUSH, false)),
                 Map.entry(NewPlagiarismCaseNotification.class,
+                        Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, false, NotificationChannelOption.PUSH, false)),
+                Map.entry(ProgrammingBuildDownloadsNotification.class,
                         Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, false, NotificationChannelOption.PUSH, false)),
                 Map.entry(ProgrammingBuildRunUpdateNotification.class,
                         Map.of(NotificationChannelOption.EMAIL, false, NotificationChannelOption.WEBAPP, false, NotificationChannelOption.PUSH, false)),
