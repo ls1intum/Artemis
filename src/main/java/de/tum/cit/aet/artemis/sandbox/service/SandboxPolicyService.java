@@ -14,7 +14,6 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -381,7 +380,7 @@ public class SandboxPolicyService {
         // instead of reporting a failed save.
         return readTestRepository(exercise, (repository, head) -> {
             RevCommit commit = head;
-            ObjectId read = ObjectId.fromString(savedCommit(repository, head, committed, change));
+            ObjectId read = ObjectId.fromString(savedCommit(repository, head, committed, change, false));
             if (!read.equals(head)) {
                 try (RevWalk revWalk = new RevWalk(repository)) {
                     commit = revWalk.parseCommit(read);
@@ -405,7 +404,7 @@ public class SandboxPolicyService {
      */
     public String saveAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
         Committed committed = commit(exercise, change, user, true);
-        return readTestRepository(exercise, (repository, head) -> savedCommit(repository, head, committed, change), "sandboxPolicySavedButNotRead");
+        return readTestRepository(exercise, (repository, head) -> savedCommit(repository, head, committed, change, true), "sandboxPolicySavedButNotRead");
     }
 
     /**
@@ -414,11 +413,13 @@ public class SandboxPolicyService {
      * held already created no commit, so the commit it was checked against holds it. That is only so for a change that was confirmed to write nothing: if the
      * commit of the change is missing, e.g. because someone replaced the history after the push, the commit the change was checked against never held it.
      *
+     * @param inHistory whether the commit has to be in the history of the branch, so that it is found by its fingerprint rather than by its id
      * @throws IOException if the commit of the change is not in the tests repository
      */
-    private static String savedCommit(Repository repository, ObjectId head, Committed committed, SandboxPolicyChangeDTO change) throws IOException {
-        // The exact commit of the change, kept by its id, so a push or a rewrite of the branch after it does not hide it.
-        if (committed.commit() != null) {
+    private static String savedCommit(Repository repository, ObjectId head, Committed committed, SandboxPolicyChangeDTO change, boolean inHistory) throws IOException {
+        // The exact commit of the change, kept by its id, so a push or a rewrite of the branch after it does not hide what was saved. A commit that has to be
+        // built, e.g. by an automatic application, has to be in the history of the branch, though, since nothing else builds it.
+        if (committed.commit() != null && !inHistory) {
             if (!repository.getObjectDatabase().has(ObjectId.fromString(committed.commit()))) {
                 throw new IOException("The commit of the saved change is not in the tests repository");
             }
