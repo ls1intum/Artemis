@@ -147,7 +147,7 @@ class AresTestCasesTest {
         // java starts a package, which a member type named java in scope of a class would change, like an import.
         AresTestCases.TestSignature overload = new AresTestCases.TestSignature("check", "check(java.util.Map,int[],?String[])", true, Set.of("java"));
         // List is resolved only through its import, which a member type inherited by a subclass would shadow.
-        AresTestCases.TestSignature sorts = new AresTestCases.TestSignature("sorts", "sorts(java.util.List)", true, Set.of("List"), List.of(), "sorts(!List=java.util.List)");
+        AresTestCases.TestSignature sorts = new AresTestCases.TestSignature("sorts", "sorts(java.util.List)", true, Set.of("List"), List.of(), "sorts(!List=java.util.List!)");
         // The braces in the arguments of an annotation end no member, so the modifier before it still counts.
         AresTestCases.TestSignature sizes = new AresTestCases.TestSignature("sizes", "sizes(int)", true, Set.of());
         assertThat(signatures(source).values()).containsExactlyInAnyOrder(check, overload, sorts, sizes);
@@ -171,7 +171,8 @@ class AresTestCasesTest {
                 """;
 
         // outer is the imported type models.outer, although its name is in lower case like a package, so outer.Inner is models.outer.Inner.
-        AresTestCases.TestSignature runs = new AresTestCases.TestSignature("runs", "runs(models.outer.Inner)", true, Set.of("outer"), List.of(), "runs(!outer=models.outer.Inner)");
+        AresTestCases.TestSignature runs = new AresTestCases.TestSignature("runs", "runs(models.outer.Inner)", true, Set.of("outer"), List.of(),
+                "runs(!outer=models.outer!.Inner)");
         AresTestCases.TestSignature sorts = new AresTestCases.TestSignature("sorts", "sorts(java.util.List)", true, Set.of("java"));
         assertThat(signatures(source).values()).containsExactlyInAnyOrder(runs, sorts);
     }
@@ -304,7 +305,7 @@ class AresTestCasesTest {
                 }
                 """;
 
-        AresTestCases.TestSignature runs = new AresTestCases.TestSignature("runs", "runs(java.util.Date)", true, Set.of("Date"), List.of(), "runs(!Date=java.util.Date)");
+        AresTestCases.TestSignature runs = new AresTestCases.TestSignature("runs", "runs(java.util.Date)", true, Set.of("Date"), List.of(), "runs(!Date=java.util.Date!)");
         assertThat(signatures(source).values()).containsExactly(runs);
     }
 
