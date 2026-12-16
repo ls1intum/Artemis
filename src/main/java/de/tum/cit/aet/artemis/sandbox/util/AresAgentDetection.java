@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -536,7 +537,14 @@ public final class AresAgentDetection {
         if (braces.around(offset).stream().anyMatch(brace -> isConditionalBlock(GradleBraces.blockOpener(code, strings, brace)))) {
             return true;
         }
-        int start = conditionStart(code, strings, code.lastIndexOf('\n', offset - 1) + 1);
+        return hasConditionInStatement(code, strings, conditionStart(code, strings, code.lastIndexOf('\n', offset - 1) + 1), offset);
+    }
+
+    /**
+     * Whether the statement before the offset, read from the start, has a condition: the code outside strings after the last semicolon or brace up to the
+     * offset, e.g. {@code useAres ? } or {@code if (ares) }.
+     */
+    private static boolean hasConditionInStatement(String code, boolean[] strings, int start, int offset) {
         StringBuilder statement = new StringBuilder();
         for (int index = start; index < offset; index++) {
             char character = code.charAt(index);
@@ -756,8 +764,16 @@ public final class AresAgentDetection {
     private static boolean gradleAttachesAresAgent(String code) {
         boolean[] strings = GradleStringSyntax.commentsAndStrings(code);
         GradleBraces braces = GradleBraces.of(code, strings);
-        List<String> configurations = GRADLE_ARES_AGENT.matcher(code).results().filter(declaration -> declaredCertainly(code, strings, braces, declaration.start()))
-                .map(AresAgentDetection::configurationOf).distinct().limit(MAX_GRADLE_DECLARATIONS + 1L).toList();
+        // A configuration counts once, so its further declarations need no check, and each line is read for a condition before it once.
+        Set<String> configurations = new LinkedHashSet<>();
+        Map<Integer, Integer> conditionStarts = new HashMap<>();
+        Matcher declaration = GRADLE_ARES_AGENT.matcher(code);
+        while (declaration.find() && configurations.size() <= MAX_GRADLE_DECLARATIONS) {
+            String configuration = configurationOf(declaration);
+            if (!configurations.contains(configuration) && declaredCertainly(code, strings, braces, conditionStarts, declaration.start())) {
+                configurations.add(configuration);
+            }
+        }
         if (configurations.isEmpty() || configurations.size() > MAX_GRADLE_DECLARATIONS) {
             return false;
         }
@@ -778,16 +794,34 @@ public final class AresAgentDetection {
     /**
      * Whether the dependency declared at the offset is certainly in its configuration: code rather than text in a string, e.g. in a triple-quoted one, on
      * the top level of the build file or directly in its top-level {@code dependencies} block, and under no condition, e.g. not in {@code if (false) { ... }}.
-     * A declaration in a closure or method, which may never run, leaves the configuration empty, so the agent then has no file.
+     * A declaration in a closure or method, which may never run, leaves the configuration empty, so the agent then has no file. A declaration after more
+     * than {@link #MAX_STATEMENT_LENGTH} characters of its statement, which Artemis does not read, does not count either.
      *
-     * @param strings for each character of the build file whether it belongs to a string
+     * @param strings         for each character of the build file whether it belongs to a string
+     * @param conditionStarts for each start of a line read so far, where its statement starts together with a condition on the lines before, see
+     *                            {@link #conditionStart}
      */
-    private static boolean declaredCertainly(String code, boolean[] strings, GradleBraces braces, int offset) {
-        if (strings[offset] || runsConditionally(code, strings, braces, offset)) {
+    private static boolean declaredCertainly(String code, boolean[] strings, GradleBraces braces, Map<Integer, Integer> conditionStarts, int offset) {
+        if (strings[offset]) {
             return false;
         }
-        List<Integer> blocks = braces.around(offset);
-        return blocks.isEmpty() || (blocks.size() == 1 && "dependencies".equals(GradleBraces.blockOpener(code, strings, blocks.getFirst()).strip()));
+        // Only the top level and the top-level dependencies block, neither of which runs under a condition.
+        int block = braces.innermostAt(offset);
+        if (block >= 0 && (braces.innermostAt(block) >= 0 || !"dependencies".equals(GradleBraces.blockOpener(code, strings, block).strip()))) {
+            return false;
+        }
+        // The statement starts after the last semicolon or brace on the line, or with the line together with a condition on the lines before it.
+        int start = offset;
+        while (start > 0 && (strings[start - 1] || "\n;{}".indexOf(code.charAt(start - 1)) < 0)) {
+            if (offset - start >= MAX_STATEMENT_LENGTH) {
+                return false;
+            }
+            start--;
+        }
+        if (start == 0 || code.charAt(start - 1) == '\n') {
+            start = conditionStarts.computeIfAbsent(start, lineStart -> conditionStart(code, strings, lineStart));
+        }
+        return offset - start <= MAX_STATEMENT_LENGTH && !hasConditionInStatement(code, strings, start, offset);
     }
 
     /**

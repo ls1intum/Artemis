@@ -170,6 +170,17 @@ class AresAgentDetectionTest {
         String maven = mavenTemplate();
         int size = 900_000;
 
+        // Many declarations of the agent dependency on one line, each of which a check of its statement and conditions restarting at the line would scan
+        // again, also under a condition without a separator between them and after a long line.
+        String agentDependency = "aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"";
+        assertThat(gradle).contains(agentDependency);
+        String declarations = "aresAgent 'de.tum.cit.ase:ares:2.2.1:agent';".repeat(10_000);
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(agentDependency, declarations)))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(agentDependency, "x ? " + declarations.replace(";", " : 0, x ? ") + " : 0")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(agentDependency, "a".repeat(size / 3) + "else\n" + declarations)))).isFalse();
+        // The certain declaration counts although many others of its configuration come after it.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "x ? " + declarations.replace(";", " : 0, x ? ") + " : 0\n" + call))).isTrue();
+
         // A long identifier or string before the dependency, which a search restarting within it would scan again and again.
         assertThat(AresAgentDetection.attachesAresAgent(gradle("def text = '" + "a".repeat(size) + "'\n" + dependency + call))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle("a".repeat(size) + "\n" + dependency + call))).isTrue();
