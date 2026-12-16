@@ -294,6 +294,24 @@ describe('SandboxAddTestCasesDialogComponent', () => {
         expect(applied[0]).toEqual(['de.gone.OldTest', 'de.a.SortingTest', 'de.a.MathTest#add']);
     });
 
+    it('keeps what was checked while the newer structure fails to load, until a Retry loads it', () => {
+        handlers.toggleKeys(['de.a.MathTest#add']);
+        fixture.componentRef.setInput('structure', undefined);
+        fixture.detectChanges();
+        // The editor shows a failed request as an empty structure.
+        fixture.componentRef.setInput('structure', { testClasses: [] });
+        fixture.componentRef.setInput('structureFailed', true);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('structure', undefined);
+        fixture.componentRef.setInput('structureFailed', false);
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('structure', STRUCTURE);
+        fixture.detectChanges();
+
+        expect([...comp.selection()]).toContain('de.a.MathTest#add');
+    });
+
     it('keeps a class selected as a whole, with the test cases a newer structure adds to it', () => {
         fixture.componentRef.setInput('ownTests', []);
         comp.visible.set(false);

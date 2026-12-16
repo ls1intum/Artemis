@@ -292,10 +292,12 @@ export class SandboxTestCasesComponent {
 
     constructor() {
         // A conflict is resolved with the test cases of its class, and removing or restoring a test case of a class assigned case by case needs to know which
-        // of them are class-bound, so the structure is loaded then.
+        // of them are class-bound, so the structure is loaded then. The open Add Test Cases dialog needs it, too, also when a reload brought the policies of a
+        // newer commit while it was open.
         effect(() => {
             const policy = this.policy();
-            if (policy.assignmentConflicts?.length || [...policy.tests, ...policy.baseTests].some((entry) => entry.includes(TEST_CASE_SEPARATOR))) {
+            const assigning = this.assignOpen();
+            if (assigning || policy.assignmentConflicts?.length || [...policy.tests, ...policy.baseTests].some((entry) => entry.includes(TEST_CASE_SEPARATOR))) {
                 untracked(() => this.structureRequested.emit());
             }
         });
