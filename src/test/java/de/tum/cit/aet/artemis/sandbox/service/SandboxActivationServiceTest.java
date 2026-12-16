@@ -31,6 +31,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
@@ -1178,6 +1183,40 @@ class SandboxActivationServiceTest {
         // A retry does not queue the builds a second time.
         activationService.deactivate(exercise, user);
         verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+    }
+
+    @Test
+    void aRetryDuringTheProcessingOfTheChangeWaitsForItAndDoesNotProcessTheChangeAgain() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        // The processing of the change is held up before it queues the builds, e.g. while it waits for the database.
+        CountDownLatch processing = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        doAnswer(call -> {
+            if (calls.incrementAndGet() == 1) {
+                processing.countDown();
+                assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+            }
+            scheduledCommits.add(call.getArgument(0, String.class));
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> change = executor.submit(() -> activationService.deactivate(exercise, user));
+            assertThat(processing.await(30, TimeUnit.SECONDS)).isTrue();
+            // The instructor retries, e.g. after the request timed out in the client; the change is pushed already, so the retry finds nothing to commit.
+            Future<?> retry = executor.submit(() -> activationService.deactivate(exercise, user));
+            Thread.sleep(300);
+            release.countDown();
+            change.get(30, TimeUnit.SECONDS);
+            retry.get(30, TimeUnit.SECONDS);
+        }
+        finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+
+        verify(localVCPushProcessingService, times(1)).processNewPush(eq(pushedHead()), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
     }
 
     @Test
