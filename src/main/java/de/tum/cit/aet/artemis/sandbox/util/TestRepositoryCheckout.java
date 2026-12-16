@@ -258,7 +258,7 @@ public final class TestRepositoryCheckout {
         contents.forEach((javaFile, content) -> summaries.put(javaFile,
                 AresTestSources.analyze(repositoryRoot.relativize(javaFile).toString().replace('\\', '/'), content, repositoryTypes)));
         // A method is identified like the restoration identifies it, see TestRepositoryFiles#annotationStates.
-        Set<String> topLevelTypes = TestRepositoryFiles.topLevelTypeNames(summaries.values());
+        TestRepositoryFiles.RestorationTypes restorationTypes = TestRepositoryFiles.RestorationTypes.of(summaries.values());
         int changedFiles = 0;
         for (Path javaFile : javaFiles) {
             String content = contents.get(javaFile);
@@ -266,7 +266,7 @@ public final class TestRepositoryCheckout {
             Optional<AresTestSources.TypeDeclaration> testClass = AresTestSources.relevantType(summaries.get(javaFile));
             Map<Integer, String> methodsByOffset = new HashMap<>();
             testClass.ifPresent(type -> type.methodPolicies()
-                    .forEach((method, annotation) -> methodsByOffset.put(annotation.start(), TestRepositoryFiles.methodSignature(type, method, topLevelTypes))));
+                    .forEach((method, annotation) -> methodsByOffset.put(annotation.start(), TestRepositoryFiles.methodSignature(type, method, restorationTypes))));
             String qualifiedName = testClass.map(AresTestSources.TypeDeclaration::qualifiedName).orElse(null);
             String updated = AresPolicyAnnotations.setActive(content, annotation -> decision.isActive(qualifiedName, methodsByOffset.get(annotation.start())),
                     AresTestSources.packageDeclaresPolicy(content, repositoryTypes.shadowing()));
