@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.math.BigDecimal;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,8 +35,11 @@ final class MavenAgentDetection {
     /** The {@code forkCount} of a Surefire configuration or its property; group 1 is its value, e.g. {@code 0}, {@code 1C} or {@code ${test.forks}}. */
     private static final Pattern MAVEN_FORK_COUNT = Pattern.compile("<forkCount" + MAVEN_ATTRIBUTES + ">([^<]*+)</forkCount\\s*+>");
 
-    /** A {@code forkCount} of 0, also as {@code 0C}, a multiple of the number of cores: Surefire then runs the tests in the Maven JVM and ignores its {@code argLine}. */
-    private static final Pattern IN_PROCESS_FORK_COUNT = Pattern.compile("\\s*+0++(?:\\.0*+)?C?\\s*+");
+    /**
+     * A {@code forkCount} Surefire reads as a positive number, also as {@code 1.5C}, a multiple of the number of cores; it then forks the test JVM with its
+     * {@code argLine}. Any other value, e.g. {@code 0}, {@code +0} or {@code 0.0C}, runs the tests in the Maven JVM or is no count Artemis can tell.
+     */
+    private static final Pattern FORK_COUNT_NUMBER = Pattern.compile("\\s*+\\+?+(\\d*+(?:\\.\\d*+)?)(C?)\\s*+");
 
     /** A single profile of a POM, from its start tag to its end tag; see {@link #elements} for searching it. */
     private static final Pattern MAVEN_PROFILE = Pattern.compile("<profile\\s*+>.*?</profile\\s*+>", Pattern.DOTALL);
@@ -218,14 +222,21 @@ final class MavenAgentDetection {
                 && named(children(declaration.text()), CONFIGURATION).anyMatch(configuration -> MAVEN_REPLACING_COMBINATION.matcher(configuration.startTag()).find()));
         SurefireSettings plugin = property.under(plugins.stream().filter(declaration -> !(managedReplaced && declaration.managed()))
                 .map(declaration -> configuredSettings(children(declaration.text()))).reduce(new SurefireSettings(List.of(), List.of()), SurefireSettings::with));
-        // A skip setting of the plugin applies to each execution that does not set it itself, the default one included.
+        // A skip setting of the plugin applies to each execution that does not set it itself, the default one included. A setting of the declaration the
+        // build uses replaces the managed one of the same name, e.g. skipTests false a managed skipTests true.
+        Map<String, Boolean> skipValues = new HashMap<>();
+        plugins.stream().filter(declaration -> declaration.managed() && !managedReplaced).map(Declaration::text).map(MavenAgentDetection::skipSettings).forEach(skipValues::putAll);
+        plugins.stream().filter(declaration -> !declaration.managed()).map(Declaration::text).map(MavenAgentDetection::skipSettings).forEach(skipValues::putAll);
         Set<String> pluginSkips = new HashSet<>();
-        plugins.stream().filter(declaration -> !(managedReplaced && declaration.managed())).map(Declaration::text).map(MavenAgentDetection::skipSettings)
-                .forEach(pluginSkips::addAll);
+        skipValues.forEach((name, skips) -> {
+            if (skips) {
+                pluginSkips.add(name);
+            }
+        });
         List<SurefireSettings> runs = new ArrayList<>();
         boolean declaresDefaultExecution = false;
         for (List<Element> parts : executions(plugins.stream().map(Declaration::text).toList())) {
-            declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(id.content().strip()));
+            declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(decodeXml(id.content()).strip()));
             // An execution that overrides the configuration, e.g. with combine.self="override", inherits none of the plugin, its skip settings included.
             boolean overrides = named(parts, CONFIGURATION).anyMatch(configuration -> MAVEN_OVERRIDING_CONFIGURATION.matcher(configuration.startTag()).find());
             if (runsTestGoal(parts) && !skipsTests(parts, overrides ? Set.of() : pluginSkips)) {
@@ -244,12 +255,12 @@ final class MavenAgentDetection {
      * bound to a later phase, e.g. {@code integration-test}, does not run in that build. A goal or phase that a property names may run.
      */
     private static boolean runsTestGoal(List<Element> execution) {
-        boolean upToTest = named(execution, "phase").map(phase -> phase.content().strip()).allMatch(phase -> phase.contains("${") || PHASES_UP_TO_TEST.contains(phase));
+        boolean upToTest = named(execution, "phase").map(phase -> decodeXml(phase.content()).strip()).allMatch(phase -> phase.contains("${") || PHASES_UP_TO_TEST.contains(phase));
         // The default execution runs the goal test without naming it, unless it is bound to a later phase, e.g. integration-test.
-        if (named(execution, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(id.content().strip()))) {
+        if (named(execution, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(decodeXml(id.content()).strip()))) {
             return upToTest;
         }
-        boolean testGoal = named(execution, "goals").flatMap(goals -> named(children(goals.text()), "goal")).map(goal -> goal.content().strip())
+        boolean testGoal = named(execution, "goals").flatMap(goals -> named(children(goals.text()), "goal")).map(goal -> decodeXml(goal.content()).strip())
                 .anyMatch(goal -> SUREFIRE_TEST_GOAL.equals(goal) || goal.contains("${"));
         return testGoal && upToTest;
     }
@@ -372,7 +383,7 @@ final class MavenAgentDetection {
      * @param pluginSkips the skip settings the configuration of the plugin sets to {@code true}
      */
     private static boolean skipsTests(List<Element> parts, Set<String> pluginSkips) {
-        if (named(parts, "phase").anyMatch(phase -> "none".equals(phase.content().strip()))) {
+        if (named(parts, "phase").anyMatch(phase -> "none".equals(decodeXml(phase.content()).strip()))) {
             return true;
         }
         Map<String, String> own = new HashMap<>();
@@ -381,11 +392,11 @@ final class MavenAgentDetection {
         return SKIP_SETTINGS.stream().anyMatch(name -> "true".equals(own.getOrDefault(name, pluginSkips.contains(name) ? "true" : "false")));
     }
 
-    /** @return the skip settings that the configuration of a Surefire declaration sets to {@code true}, which its executions inherit */
-    private static Set<String> skipSettings(String declaration) {
-        Set<String> skips = new HashSet<>();
-        named(children(declaration), CONFIGURATION).flatMap(configuration -> children(configuration.text()).stream())
-                .filter(setting -> SKIP_SETTINGS.contains(setting.name()) && "true".equals(decodeXml(setting.content()).strip())).forEach(setting -> skips.add(setting.name()));
+    /** @return whether each skip setting that the configuration of a Surefire declaration sets is {@code true}, by its name; its executions inherit them */
+    private static Map<String, Boolean> skipSettings(String declaration) {
+        Map<String, Boolean> skips = new HashMap<>();
+        named(children(declaration), CONFIGURATION).flatMap(configuration -> children(configuration.text()).stream()).filter(setting -> SKIP_SETTINGS.contains(setting.name()))
+                .forEach(setting -> skips.put(setting.name(), "true".equals(decodeXml(setting.content()).strip())));
         return skips;
     }
 
@@ -406,6 +417,15 @@ final class MavenAgentDetection {
 
     private static Stream<String> settings(String configuration, Pattern setting) {
         return setting.matcher(configuration).results().map(match -> decodeXml(match.group(1)));
+    }
+
+    /** Whether Surefire reads the forkCount as a positive number, see {@link #FORK_COUNT_NUMBER}. */
+    private static boolean forks(String forkCount) {
+        Matcher number = FORK_COUNT_NUMBER.matcher(forkCount);
+        if (!number.matches() || number.group(1).isEmpty() || ".".equals(number.group(1)) || (number.group(2).isEmpty() && number.group(1).contains("."))) {
+            return false;
+        }
+        return new BigDecimal(number.group(1)).signum() > 0;
     }
 
     /** @return the text as Maven reads it, with its character references and predefined entities decoded once, e.g. {@code 0} for {@code &#48;} */
@@ -446,8 +466,8 @@ final class MavenAgentDetection {
             return true;
         }
         // A value Artemis cannot tell may be 0, e.g. one with a reference to an entity Artemis does not know.
-        return withPropertyValues(forkCount, properties.values())
-                .map(value -> MAVEN_PROPERTY_REFERENCE.matcher(value).find() || value.indexOf('&') >= 0 || IN_PROCESS_FORK_COUNT.matcher(value).matches()).orElse(true);
+        return withPropertyValues(forkCount, properties.values()).map(value -> MAVEN_PROPERTY_REFERENCE.matcher(value).find() || value.indexOf('&') >= 0 || !forks(value))
+                .orElse(true);
     }
 
     private static boolean passesAresAgent(String argLine, MavenProperties properties) {

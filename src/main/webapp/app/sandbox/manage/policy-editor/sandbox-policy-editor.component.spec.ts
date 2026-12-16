@@ -1473,6 +1473,26 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.policies().find((policy) => policy.id === added)?.working?.languageConfiguration).toBe('JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ');
         });
 
+        it('lets a new policy take the template without scanning when a switch is read and no committed policy is left', () => {
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: true }));
+            create();
+            handlers.addPolicy();
+            const added = comp.policies()[1].id;
+            expect(comp.policies()[1].working?.languageConfiguration).toBe(SCANNING);
+            api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+            api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(false);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            // Someone deleted the last committed policy before the switch was read.
+            api.getPolicies.mockReturnValue(
+                of({ ...loaded('d'.repeat(40), []), scanAvailable: true, newPolicyTemplate: { policyPath: '', languageConfiguration: 'JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ' } }),
+            );
+            handlers.reload();
+
+            expect(comp.policies().find((policy) => policy.id === added)?.working?.languageConfiguration).toBe('JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ');
+        });
+
         it('keeps the language configuration of a new policy when the policies are only read again', () => {
             api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: true }));
             create();
