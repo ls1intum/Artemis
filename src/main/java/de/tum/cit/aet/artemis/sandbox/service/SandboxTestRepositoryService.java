@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.localci.repository.BuildJobRepository;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
@@ -95,6 +96,9 @@ public class SandboxTestRepositoryService {
      * independently of LocalCI: with Jenkins, the processing only asks Jenkins to build, so no local build job or result exists until Jenkins reports back.
      */
     private static final String PROCESSED_MAP = "sandboxProcessedCommits";
+
+    /** The prefix of the name of the lease that the processing of the sandbox commits of an exercise holds, see {@link #processingLease}. */
+    private static final String PROCESSING_LEASE = "sandboxProcessing:";
 
     /** How long a retry can still resume a failed processing from the pending entry, and how long a completed processing is remembered. */
     private static final Duration PENDING_PROCESSING_TIME_TO_LIVE = Duration.ofDays(7);
@@ -241,24 +245,49 @@ public class SandboxTestRepositoryService {
             // processing at the head if the processing of that push fails as well.
             return;
         }
-        if (processingCompleted(exercise, commitHash)) {
-            // An earlier send of the same request created the very same commit, e.g. within the same second, and its processing completed already.
-            pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
-            return;
+        DistributedLock lease = processingLease(exercise);
+        lease.lock();
+        try {
+            if (processingCompleted(exercise, commitHash)) {
+                // An earlier send of the same request created the very same commit, e.g. within the same second, or a retry resumed it while this call
+                // waited for the lease, and its processing completed already.
+                pendingProcessing().remove(pendingProcessingKey(exercise, commitHash));
+                return;
+            }
+            processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user);
         }
-        processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, commitHash, user);
+        finally {
+            lease.unlock();
+        }
     }
 
     /**
      * A retry after the processing of an earlier change failed: the change is already pushed, so the processing is resumed at the head, which contains it.
      */
     private void resumeProcessing(ProgrammingExercise exercise, User user, Repository repository, String branch, String head) throws IOException {
-        Optional<String> unprocessed = unprocessedSandboxCommit(exercise, repository, head);
-        if (unprocessed.isPresent()) {
-            processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, head, user);
-            // The processing of the head built the unprocessed sandbox commit, too.
-            completeProcessing(exercise, unprocessed.get());
+        DistributedLock lease = processingLease(exercise);
+        lease.lock();
+        try {
+            Optional<String> unprocessed = unprocessedSandboxCommit(exercise, repository, head);
+            if (unprocessed.isPresent()) {
+                processPushToTestRepository(exercise, configurationService.testRepositoryUri(exercise), branch, head, user);
+                // The processing of the head built the unprocessed sandbox commit, too.
+                completeProcessing(exercise, unprocessed.get());
+            }
         }
+        finally {
+            lease.unlock();
+        }
+    }
+
+    /**
+     * The lease that the processing of the sandbox commits of an exercise holds, on whichever node it runs: a change and a retry decide whether a commit
+     * still needs processing and then process it while they hold it. Otherwise a retry could find a commit unprocessed and process it, too, while the call
+     * that pushed it has not yet queued its builds, e.g. while it waits for the database. The lease only keeps such duplicates out; the checks of
+     * {@link #unprocessedSandboxCommit} still decide what is processed.
+     */
+    private DistributedLock processingLease(ProgrammingExercise exercise) {
+        return distributedDataProvider.getLock(PROCESSING_LEASE + exercise.getId());
     }
 
     /**
