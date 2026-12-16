@@ -187,6 +187,8 @@ Limit access to the store to Artemis processes and workers. Use TLS across hosts
 
 ## Verify the setup
 
+With the `Redis` provider, the health page of the administration shows the entry JPlag plagiarism workers in the group Integrations. It reads up with the number of live workers and degraded when none is alive, which is the state in which a check ends with HTTP 503. A server that runs the engine itself reports up without a count.
+
 Run a plagiarism check on two similar programming submissions, inspect the highlighted matches, then download and open the native JPlag report. With the `Redis` provider, this command lists the connected workers and the time of their last heartbeat:
 
 ```bash
