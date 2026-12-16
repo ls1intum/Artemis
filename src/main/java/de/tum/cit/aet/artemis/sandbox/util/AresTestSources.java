@@ -94,8 +94,7 @@ final class AresTestSources {
     private static final Set<String> ANNOTATION_TYPE_MODIFIERS = Set.of("public", "protected", "private", "abstract", "static", "strictfp");
 
     /** The simple names of the JUnit and Ares annotations that make a method a test; an annotation type that carries one makes a method a test, too. */
-    private static final Set<String> TEST_MARKER_NAMES = Stream.concat(JUNIT_TEST_MARKERS.keySet().stream(), ARES_METHOD_MARKERS.stream())
-            .collect(Collectors.toUnmodifiableSet());
+    private static final Set<String> TEST_MARKER_NAMES = Stream.concat(JUNIT_TEST_MARKERS.keySet().stream(), ARES_METHOD_MARKERS.stream()).collect(Collectors.toUnmodifiableSet());
 
     /** An Ares annotation that registers the sandbox, but that the Security Framework does not manage. */
     private static final String UNSUPPORTED_ARES_MARKER = "JupiterAresTest";
