@@ -253,8 +253,19 @@ public class SandboxPolicyService {
             previewOfRemovedPolicy(repository, tree, PolicyChangeRules.requireValidPolicyPath(removedPath), existingPaths).ifPresent(files::add);
         }
         List<VersionCheck> checks = files.stream().filter(file -> file.after() != null).map(file -> checkAgainstVersion(file.path(), file.after(), frameworkVersion)).toList();
-        files.addAll(strictAssignments ? PolicyChanges.rewrittenTestClasses(TestRepositoryCommitFiles.javaSources(repository, tree), change)
-                : rewrittenTestClasses(repository, tree, change, configured, existingPaths));
+        if (strictAssignments) {
+            // Every invalid assignment is refused, and, as by the ordinary preview and the commit, a policy that no test would use, also if no test class
+            // needs a rewrite.
+            Map<String, String> javaSources = TestRepositoryCommitFiles.javaSources(repository, tree);
+            List<SandboxPolicyPreviewDTO.FileDTO> rewritten = PolicyChanges.rewrittenTestClasses(javaSources, change);
+            if (configured) {
+                PolicyChanges.requireUsedPolicies(javaSources, rewritten, change, existingPaths);
+            }
+            files.addAll(rewritten);
+        }
+        else {
+            files.addAll(rewrittenTestClasses(repository, tree, change, configured, existingPaths));
+        }
         VersionCheck combined = combined(checks);
         return new SandboxPolicyPreviewDTO(files, frameworkVersion, combined.verdict(), combined.problems());
     }
@@ -380,15 +391,16 @@ public class SandboxPolicyService {
      * @throws ConflictException if the tests repository has another head commit than the one the change was made for, unless the change is saved already
      */
     public String saveAtUnchangedHead(ProgrammingExercise exercise, SandboxPolicyChangeDTO change, User user) {
-        String fingerprint = commit(exercise, change, user, true).fingerprint();
+        Committed committed = commit(exercise, change, user, true);
         return readTestRepository(exercise, (repository, head) -> {
-            Optional<String> applied = appliedCommit(repository, head, fingerprint, String.valueOf(change.baseCommitHash()));
+            Optional<String> applied = appliedCommit(repository, head, committed.fingerprint(), String.valueOf(change.baseCommitHash()));
             if (applied.isPresent()) {
                 return applied.get();
             }
-            // A change that writes what the files hold already creates no commit, so the head is still the commit it was made for, which holds the change.
-            if (head.name().equals(change.baseCommitHash())) {
-                return head.name();
+            // A change that writes what the files hold already creates no commit, so the commit it was checked against, which is the one it was made for,
+            // holds the change, also if someone pushed since.
+            if (committed.validated() != null && committed.validated().name().equals(change.baseCommitHash())) {
+                return committed.validated().name();
             }
             throw new IOException("The commit of the saved change is not in the tests repository");
         }, "sandboxPolicySavedButNotRead");

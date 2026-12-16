@@ -192,16 +192,19 @@ public class SandboxPolicySuggestionService {
 
     /**
      * Gives back the slot of a start that could not be run. Only the slot this request took is given back, not the one of a suggestion that replaced it
-     * meanwhile, and the suggestion it replaced is put back for the rest of its time, so that a refused start does not lose it.
+     * meanwhile, and the suggestion it replaced takes its place again in one step, for the rest of its time, so that a refused start does not lose it and no
+     * other start finds the slot empty in between.
      */
     private void giveBack(String key, Claim claim) {
         DistributedMap<String, String> suggestions = suggestions();
-        if (!suggestions.remove(key, claim.stored()) || claim.replaced() == null) {
-            return;
+        Optional<Duration> rest = Optional.ofNullable(claim.replaced()).flatMap(this::read)
+                .map(previous -> Duration.between(ZonedDateTime.now(), previous.startedAt().plus(TIME_TO_LIVE))).filter(Duration::isPositive);
+        if (rest.isEmpty()) {
+            suggestions.remove(key, claim.stored());
         }
-        Optional<Duration> rest = read(claim.replaced()).map(previous -> Duration.between(ZonedDateTime.now(), previous.startedAt().plus(TIME_TO_LIVE)))
-                .filter(Duration::isPositive);
-        rest.ifPresent(duration -> suggestions.putIfAbsent(key, claim.replaced(), duration));
+        else if (suggestions.replace(key, claim.stored(), claim.replaced())) {
+            suggestions.refreshTimeToLive(key, rest.get());
+        }
     }
 
     /**
@@ -218,10 +221,12 @@ public class SandboxPolicySuggestionService {
             return new Claim(claimed, null);
         }
         boolean running = read(previous).filter(suggestion -> suggestion.state().isRunning() && !isInterrupted(suggestion)).isPresent();
-        // The previous suggestion is removed instead of replaced, so that the new one is kept for its own time and not for what is left of the previous one.
-        if (running || !suggestions.remove(key, previous) || suggestions.putIfAbsent(key, claimed) != null) {
+        // The previous suggestion is replaced in one step, so that no other start finds the slot empty and takes it without knowing the suggestion it would
+        // have to put back; the new one is then kept for its own time, not for what is left of the previous one.
+        if (running || !suggestions.replace(key, previous, claimed)) {
             throw new ConflictException("A policy suggestion for this exercise is already running.", ENTITY_NAME, "sandboxSuggestionRunning");
         }
+        suggestions.refreshTimeToLive(key, TIME_TO_LIVE);
         return new Claim(claimed, previous);
     }
 

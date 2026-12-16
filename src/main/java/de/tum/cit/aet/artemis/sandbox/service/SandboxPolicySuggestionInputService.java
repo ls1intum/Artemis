@@ -58,6 +58,9 @@ public class SandboxPolicySuggestionInputService {
 
     private static final Logger log = LoggerFactory.getLogger(SandboxPolicySuggestionInputService.class);
 
+    /** How often the latest build of a repository is read while its submission keeps being built again, see {@link #latestBuild}. */
+    private static final int BUILD_READS = 3;
+
     private static final String GRADLE_BUILD_FILE = "build.gradle";
 
     private static final String MAVEN_BUILD_FILE = "pom.xml";
@@ -159,14 +162,32 @@ public class SandboxPolicySuggestionInputService {
 
     /**
      * Reads the latest build result of a repository: its test cases with the accesses Ares blocked, and the end of the build log if the build failed before
-     * the tests ran.
+     * the tests ran. If the submission of the result is built again while it is read, it is read again, at most {@link #BUILD_READS} times; after that, there
+     * is no build to read, since the status and the log of the submission may be those of the other build.
      */
     private BuildOutcome latestBuild(PolicySuggestionBuild build, @Nullable ProgrammingExerciseParticipation participation) {
-        Optional<Result> latest = participation == null ? Optional.empty() : resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId());
-        if (latest.isEmpty()) {
+        if (participation == null) {
             return BuildOutcome.none(build);
         }
-        Result result = latest.get();
+        for (int read = 1; read <= BUILD_READS; read++) {
+            Optional<Result> latest = resultRepository.findFirstBySubmissionParticipationIdOrderByCompletionDateDesc(participation.getId());
+            if (latest.isEmpty()) {
+                return BuildOutcome.none(build);
+            }
+            Optional<BuildOutcome> outcome = outcomeOf(build, latest.get());
+            if (outcome.isPresent()) {
+                return outcome.get();
+            }
+        }
+        log.info("The submission of the latest {} build of participation {} was built again during each read, so a policy suggestion reads none", build, participation.getId());
+        return BuildOutcome.none(build);
+    }
+
+    /**
+     * @return the outcome of the build that the result belongs to; empty if its submission has a newer result, because its build status and log, which the
+     *         submission keeps, may then be those of the newer build
+     */
+    private Optional<BuildOutcome> outcomeOf(PolicySuggestionBuild build, Result result) {
         Optional<ProgrammingSubmission> submission = programmingSubmissionRepository.findByResultId(result.getId());
         List<TestOutcome> tests = new ArrayList<>();
         for (TestCaseFeedback feedback : testCaseFeedbackRepository.findWithTestCaseAndMessageByResultId(result.getId())) {
@@ -178,8 +199,12 @@ public class SandboxPolicySuggestionInputService {
         tests.sort(Comparator.comparing((TestOutcome test) -> String.valueOf(test.testClass())).thenComparing(TestOutcome::testName));
         boolean buildFailed = submission.map(ProgrammingSubmission::isBuildFailed).orElse(false);
         String logTail = submission.filter(ProgrammingSubmission::isBuildFailed).map(this::logTail).orElse(null);
-        return new BuildOutcome(build, submission.map(ProgrammingSubmission::getCommitHash).orElse(null), result.getCompletionDate(), true, buildFailed, List.copyOf(tests),
-                logTail);
+        // Checked after the status and the log were read, so that a build that changed them before has a newer result by now.
+        if (submission.isPresent() && programmingSubmissionRepository.existsNewerResultForSubmission(submission.get().getId(), result.getId())) {
+            return Optional.empty();
+        }
+        return Optional.of(new BuildOutcome(build, submission.map(ProgrammingSubmission::getCommitHash).orElse(null), result.getCompletionDate(), true, buildFailed,
+                List.copyOf(tests), logTail));
     }
 
     private @Nullable String logTail(ProgrammingSubmission submission) {

@@ -21,7 +21,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -239,6 +241,85 @@ class SandboxPolicySuggestionServiceTest {
 
         assertThat(suggestions().get(KEY)).isEqualTo(previous);
         assertThat(deadlineOf(KEY)).isBetween(before + Duration.ofMinutes(89).toNanos(), before + Duration.ofMinutes(91).toNanos());
+    }
+
+    @Test
+    void overlappingStartsKeepTheSlotOccupiedSoThatARefusedStartCannotLoseThePreviousSuggestion() throws Exception {
+        String previous = jsonMapper.writeValueAsString(new SandboxPolicySuggestionDTO(PolicySuggestionState.FAILED, ZonedDateTime.now().minusMinutes(30), BASE_COMMIT, false,
+                List.of(), false, List.of(), List.of(), null, List.of(), PolicySuggestionFailure.MODEL_FAILED, List.of()));
+        suggestions().put(KEY, previous);
+        // A second start arrives right after the first one took the slot, and finds no free worker only after the first one finished its start.
+        CountDownLatch secondClaimed = new CountDownLatch(1);
+        CountDownLatch firstStarted = new CountDownLatch(1);
+        AtomicBoolean overlapped = new AtomicBoolean();
+        Thread[] second = new Thread[1];
+        DistributedMap<String, String> interleaved = new DelegatingDistributedMap<>(suggestions()) {
+
+            @Override
+            public boolean remove(String key, String value) {
+                boolean removed = super.remove(key, value);
+                overlap();
+                return removed;
+            }
+
+            @Override
+            public boolean replace(String key, String expectedValue, String replacementValue) {
+                boolean replaced = super.replace(key, expectedValue, replacementValue);
+                overlap();
+                return replaced;
+            }
+
+            private void overlap() {
+                if (overlapped.compareAndSet(false, true)) {
+                    second[0] = Thread.ofVirtual().start(() -> {
+                        try {
+                            serviceWith(this, _ -> {
+                                secondClaimed.countDown();
+                                awaitQuietly(firstStarted);
+                                throw new TaskRejectedException("The queue is full");
+                            }).start(exercise, COURSE_ID, USER_ID);
+                        }
+                        catch (RuntimeException e) {
+                            // The second start is refused, either as running or for lack of a worker.
+                        }
+                        finally {
+                            secondClaimed.countDown();
+                        }
+                    });
+                    awaitQuietly(secondClaimed);
+                }
+            }
+        };
+
+        try {
+            serviceWith(interleaved, queued::add).start(exercise, COURSE_ID, USER_ID);
+        }
+        catch (ConflictException e) {
+            // The first start may lose the slot to the second one.
+        }
+        finally {
+            firstStarted.countDown();
+            second[0].join();
+        }
+
+        // Whichever start took the slot, the exercise still has a suggestion: the running one, or the previous one put back.
+        assertThat(suggestions().get(KEY)).isNotNull();
+    }
+
+    private SandboxPolicySuggestionService serviceWith(DistributedMap<String, String> map, Executor executor) {
+        DistributedDataProvider provider = mock(DistributedDataProvider.class);
+        when(provider.getExpiringMap(eq("sandboxPolicySuggestions"), any())).thenAnswer(_ -> map);
+        return new SandboxPolicySuggestionService(policyService, inputService, modelService, provider, jsonMapper, executor);
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
