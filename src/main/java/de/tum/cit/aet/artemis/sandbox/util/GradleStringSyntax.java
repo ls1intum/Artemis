@@ -116,7 +116,7 @@ final class GradleStringSyntax {
                 }
                 // A line break outside parentheses and brackets ends the statement, so a / at the start of the next line opens a slashy string, as after a
                 // semicolon; within them, the expression goes on, so a / there may still divide.
-                previous = first == '\n' && hiddenNewlines == 0 ? ";" : tokenAfter(previous, content.substring(index, end));
+                previous = (first == '\n' || first == '\r') && hiddenNewlines == 0 ? ";" : tokenAfter(previous, content.substring(index, end));
             }
             else if (marked) {
                 Arrays.fill(comment, index, end, true);

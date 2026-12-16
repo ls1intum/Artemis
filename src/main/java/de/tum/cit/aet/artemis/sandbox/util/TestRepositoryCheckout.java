@@ -245,18 +245,18 @@ public final class TestRepositoryCheckout {
      */
     public static int setPolicyAnnotationsActive(Path repositoryRoot, TestRepositoryFiles.AnnotationDecision decision) {
         // The simple name Policy is resolved like the evaluation resolves it: a type of the same package declared in another file shadows the Ares one.
-        Set<String> shadowingTypes = shadowingTypes(repositoryRoot);
+        AresTestSources.RepositoryTypes repositoryTypes = repositoryTypes(repositoryRoot);
         int changedFiles = 0;
         for (Path javaFile : javaFiles(repositoryRoot)) {
             String content = readFile(javaFile);
             String path = repositoryRoot.relativize(javaFile).toString().replace('\\', '/');
-            Optional<AresTestSources.TypeDeclaration> testClass = AresTestSources.relevantType(AresTestSources.analyze(path, content, shadowingTypes));
+            Optional<AresTestSources.TypeDeclaration> testClass = AresTestSources.relevantType(AresTestSources.analyze(path, content, repositoryTypes));
             Map<Integer, String> methodsByOffset = new HashMap<>();
             testClass.ifPresent(
                     type -> type.methodPolicies().forEach((method, annotation) -> methodsByOffset.put(annotation.start(), TestRepositoryFiles.methodSignature(type, method))));
             String qualifiedName = testClass.map(AresTestSources.TypeDeclaration::qualifiedName).orElse(null);
             String updated = AresPolicyAnnotations.setActive(content, annotation -> decision.isActive(qualifiedName, methodsByOffset.get(annotation.start())),
-                    AresTestSources.packageDeclaresPolicy(content, shadowingTypes));
+                    AresTestSources.packageDeclaresPolicy(content, repositoryTypes.shadowing()));
             // A source the readers skip as too large could no longer be changed back, e.g. the next activation would refuse it.
             if (updated.getBytes(StandardCharsets.UTF_8).length > TestRepositoryFiles.MAX_SOURCE_SIZE) {
                 throw new SourceTooLargeException(path);
@@ -394,8 +394,8 @@ public final class TestRepositoryCheckout {
      */
     static List<String> findTestClasses(Path repositoryRoot) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
-        List<AresTestSources.Summary> summaries = javaSources(root).entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue())).toList();
-        return TestRepositoryFiles.testClasses(summaries).stream().map(AresTestSources.TypeDeclaration::qualifiedName).sorted().toList();
+        // The names resolve across the repository like in the evaluation, see TestRepositoryFiles#summaries.
+        return TestRepositoryFiles.testClasses(TestRepositoryFiles.summaries(javaSources(root))).stream().map(AresTestSources.TypeDeclaration::qualifiedName).sorted().toList();
     }
 
     /**
@@ -453,9 +453,9 @@ public final class TestRepositoryCheckout {
                 .sorted().toList();
     }
 
-    /** The top-level types of the repository that shadow an Ares or JUnit annotation, see {@link AresTestSources#shadowingTopLevelTypes(String)}. */
-    private static Set<String> shadowingTypes(Path repositoryRoot) {
-        return javaFiles(repositoryRoot).stream().flatMap(file -> AresTestSources.shadowingTopLevelTypes(readFile(file)).stream()).collect(Collectors.toSet());
+    /** The types of the repository that change how the annotations of its files are read, see {@link AresTestSources.RepositoryTypes}. */
+    private static AresTestSources.RepositoryTypes repositoryTypes(Path repositoryRoot) {
+        return AresTestSources.RepositoryTypes.of(javaFiles(repositoryRoot).stream().map(TestRepositoryCheckout::readFile).toList());
     }
 
     /**

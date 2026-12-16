@@ -81,8 +81,8 @@ public final class TestRepositoryFiles {
      *         file declares it, so the names are resolved across the whole repository
      */
     static List<AresTestSources.Summary> summaries(Map<String, String> javaSources) {
-        Set<String> shadowingTypes = javaSources.values().stream().flatMap(source -> AresTestSources.shadowingTopLevelTypes(source).stream()).collect(Collectors.toSet());
-        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue(), shadowingTypes)).toList();
+        AresTestSources.RepositoryTypes repositoryTypes = AresTestSources.RepositoryTypes.of(javaSources.values());
+        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue(), repositoryTypes)).toList();
     }
 
     /**
