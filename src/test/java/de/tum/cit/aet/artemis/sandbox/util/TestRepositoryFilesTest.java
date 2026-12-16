@@ -338,6 +338,17 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void aSourceWithACharacterThatJavaIgnoresInIdentifiersIsUnsupported() throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        // Java leaves the zero width non-joiner out of the identifier, so the method is a JUnit test that runs without the sandbox.
+        writeSource("test/de/example/OtherTest.java",
+                "package de.example;\n\nclass OtherTest {\n\n    @org.junit.jupiter.api.Te" + (char) 0x200C + "st\n    void runs() {\n    }\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.UNICODE_ESCAPE, "test/de/example/OtherTest.java");
+    }
+
+    @Test
     void aUnicodeEscapeInTheTextOfALiteralIsRead() throws IOException {
         writeBuildFile();
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
