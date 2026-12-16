@@ -64,11 +64,13 @@ public final class TestRepositoryCheckout {
     /**
      * @param repositoryRoot root of the checked-out exercise-tests repository; it may be relative or contain {@code .} and {@code ..}, e.g. below a relative
      *                           {@code artemis.temp-path}
-     * @return the state of the checkout, see {@link TestRepositoryFiles#evaluate(Map, Function, BuildFiles)}
+     * @return the state of the checkout, see {@link TestRepositoryFiles#evaluate(Map, Set, Function, BuildFiles)}; like the commit of a checkout, it is
+     *         {@code UNSUPPORTED} while a Java source is too large to read
      */
     public static SandboxState evaluate(Path repositoryRoot) {
         Path root = repositoryRoot.toAbsolutePath().normalize();
-        return TestRepositoryFiles.evaluate(javaSources(root), path -> readPolicyFile(root, path), buildFiles(root));
+        Set<String> oversized = javaFiles(root, true).stream().map(file -> root.relativize(file).toString().replace('\\', '/')).collect(Collectors.toSet());
+        return TestRepositoryFiles.evaluate(javaSources(root), oversized, path -> readPolicyFile(root, path), buildFiles(root));
     }
 
     /**

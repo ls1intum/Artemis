@@ -91,6 +91,8 @@ final class GradleStringSyntax {
         String previous = ";";
         // Once a slashy string of a kind is not closed, later ones of that kind are read as code, see endOfInterpolatingString.
         boolean[] unclosedSlashy = new boolean[2];
+        // The parentheses and brackets of code that are open, within which a line break does not end the statement.
+        int hiddenNewlines = 0;
         while (index < content.length()) {
             int end = endOfComment(content, index);
             boolean marked = true;
@@ -105,7 +107,16 @@ final class GradleStringSyntax {
             }
             if (end < 0) {
                 end = endOfCodeToken(content, index);
-                previous = tokenAfter(previous, content.substring(index, end));
+                char first = content.charAt(index);
+                if (first == '(' || first == '[') {
+                    hiddenNewlines++;
+                }
+                else if ((first == ')' || first == ']') && hiddenNewlines > 0) {
+                    hiddenNewlines--;
+                }
+                // A line break outside parentheses and brackets ends the statement, so a / at the start of the next line opens a slashy string, as after a
+                // semicolon; within them, the expression goes on, so a / there may still divide.
+                previous = first == '\n' && hiddenNewlines == 0 ? ";" : tokenAfter(previous, content.substring(index, end));
             }
             else if (marked) {
                 Arrays.fill(comment, index, end, true);
@@ -309,7 +320,16 @@ final class GradleStringSyntax {
         if (string.kind == DOLLAR_SLASHY) {
             return endOfDollarSlashyEscape(content, index, string.interpolating);
         }
-        return content.charAt(index) == '\\' ? index + 2 : -1;
+        return content.charAt(index) == '\\' ? endOfQuotedEscape(content, index) : -1;
+    }
+
+    /**
+     * @param index the offset of a backslash in a quoted string
+     * @return the offset after the escape it starts: the backslash and the next character, or the whole line break of a line continuation, also a
+     *         {@code \r\n} one, so that its {@code \n} does not end a single-quoted string
+     */
+    private static int endOfQuotedEscape(String content, int index) {
+        return content.startsWith("\r\n", index + 1) ? index + 3 : index + 2;
     }
 
     /**
@@ -411,7 +431,7 @@ final class GradleStringSyntax {
         int index = from;
         while (index < content.length()) {
             if (content.charAt(index) == '\\') {
-                index += 2;
+                index = endOfQuotedEscape(content, index);
             }
             else if (content.startsWith(delimiter, index)) {
                 return endOfTripledQuotes(content, index, delimiter);
