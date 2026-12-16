@@ -124,7 +124,7 @@ final class BuildFileSyntax {
     /**
      * The text of a Maven element as written: characters, CDATA sections, whose content is text, and comments, which are no text; see {@link #mavenText}.
      */
-    private static final String MAVEN_ELEMENT_TEXT = "(?:[^<]|<!\\[CDATA\\[.*?]]>|<!--.*?-->)*+";
+    private static final String MAVEN_ELEMENT_TEXT = "(?:[^<]++|<!\\[CDATA\\[.*?]]>|<!--.*?-->)*+";
 
     /** The artifact of a Maven dependency, with its text as written as group 1, see {@link #mavenText}. */
     private static final Pattern MAVEN_ARTIFACT_ID = Pattern.compile("<artifactId\\s*+>(" + MAVEN_ELEMENT_TEXT + ")</artifactId\\s*+>", Pattern.DOTALL);
@@ -139,7 +139,7 @@ final class BuildFileSyntax {
      * A tag of a POM, with a slash as its first group for a closing tag and as its second for one that closes itself. A quoted attribute value is read as a
      * whole, so a {@code >} in it, e.g. in {@code <echo message=">"/>}, does not end the tag.
      */
-    private static final Pattern MAVEN_TAG = Pattern.compile("<(/?)[A-Za-z_][\\w.:-]*+(?:\\s(?:\"[^\"]*+\"|'[^']*+'|[^>\"'])*?)?(/?)>", Pattern.DOTALL);
+    private static final Pattern MAVEN_TAG = Pattern.compile("<(/?)[A-Za-z_][\\w.:-]*+(?:\\s(?:\"[^\"]*+\"|'[^']*+'|[^>\"'/]++|/(?!>))*+)?(/?)>", Pattern.DOTALL);
 
     private static final String MAVEN_COMMENT_START = "<!--";
 
