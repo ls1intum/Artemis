@@ -229,7 +229,8 @@ final class AresTestInheritance {
          */
         private Optional<Set<InheritedMemberType>> combine(AresTestSources.TypeDeclaration type) {
             Set<InheritedMemberType> memberTypes = new HashSet<>();
-            type.memberTypes().forEach(memberType -> memberTypes.add(new InheritedMemberType(memberType.simpleName(), type.packageName(), memberType.visibleInOtherPackages())));
+            type.memberTypes().forEach(memberType -> memberTypes
+                    .add(new InheritedMemberType(memberType.simpleName(), type.packageName(), memberType.visibleInOtherPackages(), !memberType.privateType())));
             int height = 0;
             for (List<String> candidates : type.supertypes()) {
                 Optional<String> supertype = candidates.stream().filter(types::containsKey).findFirst();
@@ -238,7 +239,9 @@ final class AresTestInheritance {
                     return Optional.empty();
                 }
                 height = Math.max(height, heights.get(supertype.get()) + 1);
-                inherited.get().stream().filter(memberType -> memberType.visibleInOtherPackages() || memberType.declaringPackage().equals(type.packageName()))
+                // A private member type is in scope only in the type that declares it.
+                inherited.get().stream()
+                        .filter(memberType -> memberType.inheritable() && (memberType.visibleInOtherPackages() || memberType.declaringPackage().equals(type.packageName())))
                         .forEach(memberTypes::add);
             }
             if (height > MAX_HIERARCHY_DEPTH) {
@@ -251,8 +254,10 @@ final class AresTestInheritance {
 
     /**
      * A member type of a type, with the package of the type that declares it.
+     *
+     * @param inheritable whether a subclass inherits it, i.e. it is not private
      */
-    private record InheritedMemberType(String simpleName, String declaringPackage, boolean visibleInOtherPackages) {
+    private record InheritedMemberType(String simpleName, String declaringPackage, boolean visibleInOtherPackages, boolean inheritable) {
     }
 
     /** @return the test methods of the type, grouped by their name, in the order of their first declaration */
