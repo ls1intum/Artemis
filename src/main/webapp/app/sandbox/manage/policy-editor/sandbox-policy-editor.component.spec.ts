@@ -319,6 +319,18 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(api.savePolicies).not.toHaveBeenCalled();
     });
 
+    it('does not delete a policy whose confirmation was confirmed after the editor locked, e.g. for a reload', () => {
+        create();
+        const count = comp.policies().length;
+        handlers.askDeletePolicy(comp.policies()[0]);
+        fixture.componentRef.setInput('locked', true);
+
+        handlers.deletePolicy();
+
+        expect(comp.policies()).toHaveLength(count);
+        expect(comp.deletedPolicies()).toEqual([]);
+    });
+
     it('refuses to save a new policy to the file of a deleted one, which the save would write and delete at once', () => {
         create();
         handlers.askDeletePolicy(comp.policies()[0]);
