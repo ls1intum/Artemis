@@ -119,6 +119,22 @@ public class SandboxActivationService {
     }
 
     /**
+     * Resumes the processing of a change that was committed and pushed, but whose builds did not start, without changing the tests repository again. A
+     * retry of the change itself would apply it once more to whatever the repository holds now, e.g. deactivate the sandbox again after another editor
+     * activated it; this only processes the latest sandbox commit if its processing has not completed, at the head, which holds it.
+     *
+     * @param exercise the programming exercise
+     * @param user     the acting user
+     * @return the resulting state
+     */
+    public SandboxConfigurationDTO resumeProcessing(ProgrammingExercise exercise, User user) {
+        validateJavaExercise(exercise);
+        return testRepositoryService.changeTestRepository(exercise, user, "Resume the processing of a sandbox change", "resume", _ -> {
+            // Nothing is changed, so no commit is created and only the processing of an earlier change is resumed.
+        });
+    }
+
+    /**
      * Pins another Ares version for an active exercise and commits and pushes the change to the exercise-tests repository.
      *
      * @param exercise         the programming exercise
