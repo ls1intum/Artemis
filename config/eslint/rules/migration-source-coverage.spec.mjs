@@ -7,9 +7,6 @@ import eslintConfig from '../../../eslint.config.mjs';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 function normalizeMigrationPath(p) {
-    if (p.includes('packages/tum-aet-ui/src/lib') || p.includes('packages/tum-aet-ui/dist') || p.includes('fesm2022')) {
-        return '@tumaet/ui-angular';
-    }
     return p
         .replace(/^\.\/app\//, '')
         .replace(/^.*\/app\//, '')
@@ -45,7 +42,7 @@ describe('migration lock consistency', () => {
     const isCovered = (path) => sourcePaths.some((sourcePath) => path === sourcePath || path.startsWith(`${sourcePath}/`));
 
     it('every locked path is scanned by a tailwind @source entry (@source may be a superset)', () => {
-        const uncovered = lockedPaths.filter((path) => path !== '@tumaet/ui-angular' && !isCovered(path));
+        const uncovered = lockedPaths.filter((path) => !isCovered(path));
         expect(uncovered, `locked paths missing from tailwind.css @source (their Tailwind utilities would silently not generate): ${uncovered.join(', ')}`).toEqual([]);
     });
 });
