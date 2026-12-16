@@ -1402,6 +1402,26 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void refusesToSplitAClassWhoseImportedParameterTypeAnotherSuperclassShadowsSinceThePoliciesWereLoaded() throws Exception {
+        for (String base : List.of("FirstBase", "SecondBase")) {
+            pushToTests("test/de/example/" + base + ".java", "package de.example;\n\npublic class " + base + " {\n\n    public static class Date {\n    }\n}\n");
+        }
+        String withDateTest = SORTING_TEST.replace("import org.junit.jupiter.api.Test;\n", "import java.util.Date;\n\nimport org.junit.jupiter.api.Test;\n")
+                .replace("class SortingTest {", "class SortingTest extends FirstBase {").replace("    @Test\n    void testMergeSort() {\n    }",
+                        "    @Test\n    void testMergeSort() {\n    }\n\n    @org.junit.jupiter.params.ParameterizedTest\n    @org.junit.jupiter.params.provider.NullSource\n    void runs(Date value) {\n    }");
+        pushToTests(SORTING_TEST_PATH, withDateTest);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO split = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testBubbleSort", "de.example.StressTest")));
+        // Another superclass declares another member type Date, so runs(Date) takes a SecondBase.Date now: another test, which the review never showed.
+        pushToTests(SORTING_TEST_PATH, withDateTest.replace("extends FirstBase", "extends SecondBase"));
+        String headBefore = pushedHead();
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), split, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
     void aHelperInTheSameFileDoesNotHideATestThatWasReplacedUnderTheSameName() throws Exception {
         // A helper in the file with a method of the signature that later replaces a test of SortingTest.
         String helper = "\nclass Helper {\n\n    @net.jqwik.api.Example\n    void testMergeSort(org.junit.jupiter.api.RepetitionInfo repetition) {\n    }\n}\n";
