@@ -262,7 +262,7 @@ Each policy shows its file, its name, the supervised code it applies to and two 
   **Command System**, **Thread System** and **Import System**. Each row permits exactly one path, endpoint, command,
   thread class or package, with the actions listed in its **Granted** column. A path also covers every path below it.
   A command may only be started with as many arguments as listed, in this order. Each argument must be the listed
-  one, or a path that ends with the listed path, so `data/input.txt` also permits `/tmp/build/data/input.txt`; an
+  one, or a path that ends with the listed path, so `data/input.txt` also permits `build/data/input.txt`; an
   argument `*` permits any argument at its position, and a single argument `*` permits any arguments.
 - **Assign Test Cases** lists the test cases that run under the policy and the test classes the policy declares as
   test code. **Add Test Cases** opens the test classes of the repository: a fully selected class is assigned as a

@@ -210,7 +210,7 @@ public class SandboxPolicySuggestionInputService {
         }
         tests.sort(Comparator.comparing((TestOutcome test) -> String.valueOf(test.testClass())).thenComparing(TestOutcome::testName));
         boolean buildFailed = submission.map(ProgrammingSubmission::isBuildFailed).orElse(false);
-        String logTail = buildFailed ? logTail(submission.get()) : null;
+        String logTail = submission.filter(ProgrammingSubmission::isBuildFailed).map(this::logTail).orElse(null);
         return new BuildOutcome(build, submission.map(ProgrammingSubmission::getCommitHash).orElse(null), result.getCompletionDate(), true, buildFailed, List.copyOf(tests),
                 logTail);
     }
