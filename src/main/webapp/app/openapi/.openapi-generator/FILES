@@ -218,6 +218,7 @@ model/external-submission-result.ts
 model/feedback-affected-student.ts
 model/feedback-analysis-response.ts
 model/feedback-detail.ts
+model/feedback-severity.ts
 model/feedback-type.ts
 model/feedback.ts
 model/generated-assessment-criterion.ts
@@ -542,6 +543,7 @@ model/tutorial-group-summary.ts
 model/type.ts
 model/update-modeling-exercise.ts
 model/update-quiz-exercise.ts
+model/user-name-and-login.ts
 model/user-name.ts
 model/user-public-info.ts
 model/user-role.ts

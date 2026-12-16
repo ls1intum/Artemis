@@ -5358,6 +5358,27 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PresentationAssessmentStatistics'}
+  /api/assessment/courses/{courseId}/presentation-assessments/assessors:
+    get:
+      tags: [presentation-assessment]
+      operationId: searchPresentationAssessors
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: searchTerm
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/UserNameAndLogin'}
   /api/assessment/courses/{courseId}/grading-scale/match-grade-step:
     get:
       tags: [grade-step]
@@ -6792,6 +6813,10 @@ components:
         visibility: {$ref: '#/components/schemas/Visibility'}
         gradingInstruction: {$ref: '#/components/schemas/GradingInstruction'}
         testCase: {$ref: '#/components/schemas/TestCase'}
+        severity: {$ref: '#/components/schemas/FeedbackSeverity'}
+    FeedbackSeverity:
+      type: string
+      enum: [high, medium, low]
     FeedbackType:
       type: string
       enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
@@ -7592,6 +7617,7 @@ components:
           items: {$ref: '#/components/schemas/PresentationRubricRating'}
           maxItems: 20
           minItems: 1
+        assessorLogin: {type: string, maxLength: 50, minLength: 0}
       required: [language, mode, presentationDate, studentLogin]
     PresentationAssessmentMode:
       type: string
@@ -7617,6 +7643,8 @@ components:
         meetingLink: {type: string, maxLength: 1000, minLength: 0}
         remark: {type: string, maxLength: 1000, minLength: 0}
         student: {$ref: '#/components/schemas/PresentationAssessmentStudent'}
+        assessor: {$ref: '#/components/schemas/UserNameAndLogin'}
+        gradeEditedBy: {$ref: '#/components/schemas/UserNameAndLogin'}
       required: [language, mode, presentationDate]
     PresentationAssessmentStudent:
       type: object
@@ -7626,6 +7654,11 @@ components:
         firstName: {type: string}
         lastName: {type: string}
         email: {type: string}
+    UserNameAndLogin:
+      type: object
+      properties:
+        name: {type: string}
+        login: {type: string}
     BonusStrategy:
       type: string
       enum: [GRADES_DISCRETE, GRADES_CONTINUOUS, POINTS]
@@ -8964,6 +8997,7 @@ components:
           items: {$ref: '#/components/schemas/PresentationRubricRating'}
           maxItems: 20
           minItems: 1
+        assessorLogin: {type: string, maxLength: 50, minLength: 0}
       required: [language, mode, presentationDate, studentLogins]
     ComplaintRequest:
       type: object
@@ -10629,6 +10663,7 @@ components:
         filePath: {type: string}
         lineStart: {type: integer, format: int32}
         lineEnd: {type: integer, format: int32}
+        severity: {$ref: '#/components/schemas/FeedbackSeverity'}
     ModelingFeedback:
       type: object
       properties:
