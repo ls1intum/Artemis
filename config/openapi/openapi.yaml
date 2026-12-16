@@ -10424,6 +10424,11 @@ components:
         aresApiUses:
           type: array
           items: {$ref: '#/components/schemas/SandboxAresApiUse'}
+        upgradeNotes:
+          type: object
+          additionalProperties:
+            type: array
+            items: {type: string}
     SandboxPolicyFile:
       type: object
       properties:
