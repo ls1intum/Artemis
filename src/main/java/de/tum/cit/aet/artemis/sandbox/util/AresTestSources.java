@@ -53,12 +53,6 @@ final class AresTestSources {
     /** The modifier {@code private}, which keeps a member type from being inherited. Masked comments and literals cannot contain it. */
     private static final Pattern PRIVATE_MODIFIER = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})private(?!\\p{javaJavaIdentifierPart})");
 
-    /** Separates the names in the clauses {@code extends} and {@code implements} of a type declaration. */
-    private static final Pattern SUPERTYPE_SEPARATOR = Pattern.compile("[\\s,]+");
-
-    /** A dot of a qualified name with the whitespace Java allows around it, e.g. in {@code extends de.example . ParentTest}. */
-    private static final Pattern DOT_WITH_WHITESPACE = Pattern.compile("\\s*+\\.\\s*+");
-
     /** An annotation up to the end of its name, e.g. {@code @A} of {@code @A({1})}. */
     private static final Pattern ANNOTATION_NAME = Pattern.compile(AresPolicyAnnotations.ANNOTATION_START + AresPolicyAnnotations.QUALIFIED_NAME);
 
@@ -758,67 +752,9 @@ final class AresTestSources {
      */
     private static Declaration declaration(String masked, JavaSourceIndex index, MatchResult match, int bodyStart) {
         int bodyEnd = index.closingBracket(bodyStart);
-        Supertypes supertypes = supertypes(masked.substring(match.end(), bodyStart));
+        Supertypes supertypes = Supertypes.of(masked.substring(match.end(), bodyStart));
         return new Declaration(match.start(), bodyStart, bodyEnd < 0 ? masked.length() : bodyEnd, match.group(1).startsWith("@"), "interface".equals(match.group(1)),
                 match.group(2), supertypes.superclass(), supertypes.all());
-    }
-
-    /**
-     * The types a declaration extends or implements, as written, without their annotations and type arguments.
-     *
-     * @param superclass the first type after {@code extends}, which is the superclass of a class; null if there is none
-     * @param all        every type it extends or implements; the record components and the permitted subclasses are none
-     */
-    private record Supertypes(@Nullable String superclass, List<String> all) {
-    }
-
-    /**
-     * Reads both the superclass and the other supertypes from the header, so an annotation, e.g. in {@code extends @Marker ParentTest}, hides neither.
-     *
-     * @param header the part of a type declaration between its name and its body
-     */
-    private static Supertypes supertypes(String header) {
-        String outsideBrackets = outsideBrackets(AresTestCases.withoutAnnotations(header));
-        List<String> names = new ArrayList<>();
-        String superclass = null;
-        String keyword = null;
-        for (String token : SUPERTYPE_SEPARATOR.split(DOT_WITH_WHITESPACE.matcher(outsideBrackets).replaceAll("."))) {
-            if ("permits".equals(token)) {
-                break;
-            }
-            if ("extends".equals(token) || "implements".equals(token)) {
-                keyword = token;
-            }
-            else if (keyword != null && !token.isEmpty()) {
-                superclass = superclass == null && "extends".equals(keyword) ? token : superclass;
-                names.add(token);
-            }
-        }
-        return new Supertypes(superclass, List.copyOf(names));
-    }
-
-    /**
-     * @param header a header without annotations, whose arguments may contain a {@code <} or {@code >}, e.g. {@code Marker<@Flag(1 > 0) Date>}, so the
-     *                   parentheses enclose the record components only
-     * @return the header without its type arguments and record components
-     */
-    private static String outsideBrackets(String header) {
-        StringBuilder outsideBrackets = new StringBuilder();
-        int nesting = 0;
-        for (char character : header.toCharArray()) {
-            if (character == '<' || character == '(') {
-                nesting++;
-            }
-            else if (character == '>' || character == ')') {
-                nesting = Math.max(0, nesting - 1);
-                // The brackets separate tokens, e.g. Parent and implements in extends Parent<String>implements Marker.
-                outsideBrackets.append(nesting == 0 ? " " : "");
-            }
-            else if (nesting == 0) {
-                outsideBrackets.append(character);
-            }
-        }
-        return outsideBrackets.toString();
     }
 
     private static String qualify(@Nullable String packageName, String simpleName) {
