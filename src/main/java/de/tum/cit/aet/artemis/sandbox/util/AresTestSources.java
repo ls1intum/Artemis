@@ -195,12 +195,13 @@ final class AresTestSources {
     }
 
     /**
-     * A member type that a subclass may inherit.
+     * A member type of a type, which is in scope in its body and, unless it is private, in the bodies of the subclasses that inherit it.
      *
      * @param simpleName             the name of the member type
      * @param visibleInOtherPackages whether it is public or protected, or declared in an interface, so a subclass in another package inherits it, too
+     * @param privateType            whether it is private, so no subclass inherits it
      */
-    record MemberType(String simpleName, boolean visibleInOtherPackages) {
+    record MemberType(String simpleName, boolean visibleInOtherPackages, boolean privateType) {
     }
 
     /**
@@ -562,18 +563,17 @@ final class AresTestSources {
 
     /**
      * @param typeDeclarations the matches of {@link AresPolicyAnnotations#TYPE_DECLARATION} in the file, by their offsets
-     * @return the member types that are no private: a type declared directly in the body is a member type; a local type of a method or a type nested in a
-     *         member type is none
+     * @return the member types: a type declared directly in the body is a member type; a local type of a method or a type nested in a member type is none
      */
     private static Set<MemberType> declaredMemberTypes(String masked, NavigableMap<Integer, MatchResult> typeDeclarations, Declaration declaration, int[] depth) {
         Set<MemberType> memberTypes = new HashSet<>();
         for (MatchResult memberType : typeDeclarations.subMap(declaration.bodyStart(), false, declaration.bodyEnd(), false).values()) {
             if (isDeclaredInBody(declaration, memberType.start(), depth)) {
                 String modifiers = masked.substring(AresTestCases.memberStart(masked, memberType.start()), memberType.start());
-                if (!PRIVATE_MODIFIER.matcher(modifiers).find()) {
-                    boolean visible = declaration.interfaceType() || declaration.annotationType() || AresTestCases.VISIBLE_IN_OTHER_PACKAGES.matcher(modifiers).find();
-                    memberTypes.add(new MemberType(memberType.group(2), visible));
-                }
+                // A member type of an interface is implicitly public.
+                boolean privateType = !declaration.interfaceType() && !declaration.annotationType() && PRIVATE_MODIFIER.matcher(modifiers).find();
+                boolean visible = declaration.interfaceType() || declaration.annotationType() || AresTestCases.VISIBLE_IN_OTHER_PACKAGES.matcher(modifiers).find();
+                memberTypes.add(new MemberType(memberType.group(2), visible, privateType));
             }
         }
         return memberTypes;
