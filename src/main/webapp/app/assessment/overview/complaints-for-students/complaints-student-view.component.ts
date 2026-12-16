@@ -96,7 +96,9 @@ export class ComplaintsStudentViewComponent implements OnInit {
         const result = this.result();
         if (participation && result?.completionDate) {
             if (participation.submissions && participation.submissions.length > 0) {
-                this.submission = participation.submissions.sort((a, b) => b.id! - a.id!)[0];
+                // The complaint is looked up by submission, so it has to be the one the result assesses
+                const assessed = participation.submissions.find((submission) => submission.results?.some((submissionResult) => submissionResult.id === result.id));
+                this.submission = assessed ?? participation.submissions.sort((a, b) => b.id! - a.id!)[0];
             }
             if (this.course()?.complaintsEnabled) {
                 this.courseService.getNumberOfAllowedComplaintsInCourse(this.course()!.id!, this.exercise().teamMode).subscribe((allowedComplaints: number) => {

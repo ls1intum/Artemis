@@ -89,11 +89,7 @@
             }
             @if (showComplaintView()) {
                 @defer (on idle) {
-                    <jhi-complaint-student-view
-                        [exercise]="exercise()"
-                        [participation]="gradedStudentParticipation()!"
-                        [result]="resultWithComplaint() ? resultWithComplaint()! : latestRatedResult()!"
-                    />
+                    <jhi-complaint-student-view [exercise]="exercise()" [participation]="gradedStudentParticipation()!" [result]="resultToComplainAbout()!" />
                 }
             }
             @if (showRating()) {

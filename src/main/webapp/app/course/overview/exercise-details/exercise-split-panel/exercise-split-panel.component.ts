@@ -234,7 +234,7 @@ export class ExerciseSplitPanelComponent {
     });
 
     readonly showComplaintView = computed(() => {
-        const result = this.latestRatedResult();
+        const result = this.resultToComplainAbout();
         return (
             this.detailsOfferAssessmentResponses() &&
             !!this.gradedStudentParticipation() &&
@@ -243,11 +243,19 @@ export class ExerciseSplitPanelComponent {
         );
     });
 
-    /** The assessment the student reads, which is an earlier one than the latest if an earlier submission is open. */
-    readonly assessmentToRate = computed(() => {
+    /** The finished tutor assessment the student reads, which is an earlier one than the latest if an earlier submission is open. */
+    private readonly displayedAssessment = computed(() => {
         const displayed = this._submissionComponent()?.displayedResult?.();
         const isTutorAssessment = displayed?.assessmentType === AssessmentType.MANUAL || displayed?.assessmentType === AssessmentType.SEMI_AUTOMATIC;
-        return isTutorAssessment ? displayed : this.latestTutorAssessment();
+        return isTutorAssessment && displayed?.completionDate ? displayed : undefined;
+    });
+
+    readonly assessmentToRate = computed(() => this.displayedAssessment() ?? this.latestTutorAssessment());
+
+    /** Unlike a rating, a complaint needs a rated result. */
+    readonly resultToComplainAbout = computed(() => {
+        const displayed = this.displayedAssessment();
+        return displayed?.rated ? displayed : (this.resultWithComplaint() ?? this.latestRatedResult());
     });
 
     readonly showRating = computed(() => this.detailsOfferAssessmentResponses() && !!this.gradedStudentParticipation() && !!this.assessmentToRate());

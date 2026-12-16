@@ -289,17 +289,35 @@ describe('ExerciseSplitPanelComponent', () => {
         expect(component.showComplaintView()).toBe(false);
     });
 
-    it('should ask for the rating of the assessment on screen, not of a later one', () => {
-        const latest = { id: 3, assessmentType: AssessmentType.MANUAL } as Result;
-        const earlier = { id: 2, assessmentType: AssessmentType.MANUAL } as Result;
+    it('should offer the rating and the complaint for the assessment on screen, not for a later one', () => {
+        const latest = { id: 3, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const earlier = { id: 2, rated: true, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
         const displayedResult = signal<Result | undefined>(earlier);
         fixture.componentRef.setInput('exercise', { id: 1, type: ExerciseType.TEXT } as Exercise);
         fixture.componentRef.setInput('gradedStudentParticipation', { id: 5 } as StudentParticipation);
         fixture.componentRef.setInput('latestTutorAssessment', latest);
+        fixture.componentRef.setInput('latestRatedResult', latest);
         expect(component.assessmentToRate()).toBe(latest);
+        expect(component.resultToComplainAbout()).toBe(latest);
 
         component.onOutletActivate({ submitExercise: () => {}, displayedResult });
         expect(component.assessmentToRate()).toBe(earlier);
+        expect(component.resultToComplainAbout()).toBe(earlier);
+
+        // The assessment of a late submission is not rated, so there is nothing to complain about
+        const late = { ...earlier, rated: false } as Result;
+        displayedResult.set(late);
+        expect(component.assessmentToRate()).toBe(late);
+        expect(component.resultToComplainAbout()).toBe(latest);
+
+        // A complaint about another submission must not hide that this assessment can be complained about
+        fixture.componentRef.setInput('resultWithComplaint', latest);
+        displayedResult.set(earlier);
+        expect(component.resultToComplainAbout()).toBe(earlier);
+
+        displayedResult.set({ ...earlier, completionDate: undefined } as Result);
+        expect(component.assessmentToRate()).toBe(latest);
+        expect(component.resultToComplainAbout()).toBe(latest);
 
         // AI feedback is rated beside the feedback itself
         displayedResult.set({ id: 4, assessmentType: AssessmentType.AUTOMATIC_ATHENA } as Result);
@@ -610,8 +628,8 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
         vi.spyOn(TestBed.inject(AccountService), 'isOwnerOfParticipation').mockReturnValue(true);
         const http = TestBed.inject(HttpTestingController);
         const ratingUrl = (resultId: number) => `/api/assessment/results/${resultId}/rating`;
-        const latest = { id: 560, assessmentType: AssessmentType.MANUAL } as Result;
-        const earlier = { id: 559, assessmentType: AssessmentType.MANUAL } as Result;
+        const latest = { id: 560, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
+        const earlier = { id: 559, completionDate: dayjs(), assessmentType: AssessmentType.MANUAL } as Result;
         const displayedResult = signal<Result | undefined>(latest);
         const show = (result: Result) => {
             displayedResult.set(result);
