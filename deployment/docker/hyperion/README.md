@@ -29,6 +29,12 @@ for other workloads. Keep the worker process in an isolated VM.
 
 ## Offline Java build image (Gradle and Maven)
 
+Generated code builds without network access, so the image contains the pinned dependencies of the canonical harnesses.
+Maven reads them from a read-only repository tail, which ignores an artifact's origin. Gradle reads them from the Maven
+repository `/opt/hyperion/gradle-repository`: the init script `offline-repository.gradle` resolves every Maven repository
+that an exercise declares from it, such as Maven Central, the Gradle Plugin Portal or an instance's Maven Central mirror.
+The image build checks both Gradle cases offline, with and without a mirror.
+
 This image has an independent toolchain version, like the build agents' build images.
 The worker's shipped default is `ghcr.io/ls1intum/artemis-hyperion-sandbox:java25-3`.
 It reuses a cached image or pulls it when missing, then uses the immutable local image ID.

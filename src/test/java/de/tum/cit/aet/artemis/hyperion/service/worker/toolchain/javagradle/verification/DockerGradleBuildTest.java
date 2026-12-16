@@ -544,17 +544,21 @@ class DockerGradleBuildTest {
         });
     }
 
-    @Test
-    void verificationResolvesFromTheImageCacheWhenTheHarnessDeclaresAMavenCentralMirror() throws IOException {
-        // An instance with a Maven Central mirror renders it into the harness before Maven Central. The sandbox has no network, so the build has to use the image's cache.
+    /**
+     * An instance with a Maven Central mirror renders it into the harness before Maven Central and the Gradle Plugin Portal. The sandbox has no network, so every declared
+     * repository has to resolve from the image, whatever its name or URL.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "artemisMavenCentralMirror", "anyOtherRepository" })
+    void verificationResolvesEveryDeclaredRepositoryFromTheImage(String repositoryName) throws IOException {
         String session = sandbox.createSession();
-        workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot("https://maven-central-mirror.invalid/releases"), true);
+        workspace.seedWorkspace(sandbox, session, exercise, Mode.ADAPT, snapshot("https://maven-central-mirror.invalid/releases", repositoryName), true);
         sandbox.copyIn(session, SandboxBuildCommands.PRISTINE_VERIFY_DIR,
                 WorkspaceArchive.buildWorkspaceTarStream(Map.of("verify.sh", commands.verifyScriptContent(exercise)), Map.of()));
 
         var result = build(session, "solution");
 
-        assertThat(result.exitCode()).isZero();
+        assertThat(result.exitCode()).as(result.buildDiagnostic()).isZero();
         assertThat(result.testNames()).isNotEmpty();
     }
 
@@ -877,13 +881,14 @@ class DockerGradleBuildTest {
     }
 
     private WorkspaceSnapshot snapshot() throws IOException {
-        return snapshot(null);
+        return snapshot(null, null);
     }
 
     /**
      * @param mavenCentralMirrorUrl the Maven Central mirror rendered into the harness, or null for an instance without one
+     * @param repositoryName        the name of the mirror repository in the harness, or null for the name of the templates
      */
-    private WorkspaceSnapshot snapshot(@Nullable String mavenCentralMirrorUrl) throws IOException {
+    private WorkspaceSnapshot snapshot(@Nullable String mavenCentralMirrorUrl, @Nullable String repositoryName) throws IOException {
         List<WorkspaceFile> files = new ArrayList<>();
         for (String path : List.of("build.gradle", "settings.gradle", "gradlew", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "gradle/AresReservedPackages.gradle")) {
@@ -897,6 +902,9 @@ class DockerGradleBuildTest {
                 }
                 if (mavenCentralMirrorUrl != null) {
                     text = text.replaceAll("(?m)^[^\\n]*// %maven-central-mirror-(start|stop)%[^\\n]*\\n", "").replace("${mavenCentralMirrorUrl}", mavenCentralMirrorUrl);
+                    if (repositoryName != null) {
+                        text = text.replace("'artemisMavenCentralMirror'", "'" + repositoryName + "'");
+                    }
                 }
                 bytes = text.replace("${exerciseNamePomXml}", "hyperion-readiness").replace("${studentWorkingDirectoryNoSlash}", "assignment/src").getBytes(StandardCharsets.UTF_8);
             }
