@@ -227,6 +227,10 @@ export class SandboxTestCasesComponent {
     }
 
     protected onAssigned(tests: string[]): void {
+        // A dialog opened before the editor locked, e.g. for a reload, must not change the policy the reload replaces.
+        if (this.disabled()) {
+            return;
+        }
         this.assignmentChange.emit({ tests, extraClasses: this.policy().extraClasses });
     }
 
@@ -238,6 +242,10 @@ export class SandboxTestCasesComponent {
     protected onRemoveConfirmed(): void {
         const removing = this.removing();
         const policy = this.policy();
+        if (this.disabled()) {
+            this.removing.set(undefined);
+            return;
+        }
         if (removing?.kind === 'test' && this.waitsForStructure(removing.value)) {
             // The structure failed to load again while the confirmation was open.
             this.removing.set(undefined);
