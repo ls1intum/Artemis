@@ -4,6 +4,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -341,15 +342,28 @@ public final class TestRepositoryFiles {
     /**
      * The signature by which an annotation of a test method is restored, e.g. {@code sorts(int)}: a method of the same name with other parameters, e.g. one
      * that replaced it, is another method, which keeps the state of its own annotation rather than taking over the one the earlier method had. The parameter
-     * types are named without the package {@code java.lang}, so writing such a type differently, e.g. {@code java.lang.String} for {@code String}, keeps
-     * the state, while a type of another package, e.g. {@code java.sql.Date} for {@code java.util.Date}, makes another method.
+     * types are named in a canonical form, see {@link AresTestCases.TestSignature#simpleText}, so writing such a type differently, e.g.
+     * {@code java.lang.String} for {@code String}, keeps the state, while a type of another package, e.g. {@code java.sql.Date} for {@code java.util.Date},
+     * makes another method.
      *
-     * @param type   the test class
-     * @param method the name of a test method of it with a {@code @Policy} annotation, which no other test method of the class has
+     * @param type            the test class
+     * @param method          the name of a test method of it with a {@code @Policy} annotation, which no other test method of the class has
+     * @param repositoryTypes the qualified names of the top-level types of the repository, which shadow the types of {@code java.lang} and of wildcard imports
+     *                            in their package
      * @return the signature of the method; its name if the class declares no test method of that name
      */
-    static String methodSignature(AresTestSources.TypeDeclaration type, String method) {
-        return type.testSignatures().stream().filter(signature -> signature.name().equals(method)).findFirst().map(AresTestCases.TestSignature::simpleText).orElse(method);
+    static String methodSignature(AresTestSources.TypeDeclaration type, String method, Set<String> repositoryTypes) {
+        String packagePrefix = type.packageName().isEmpty() ? "" : type.packageName() + ".";
+        return type.testSignatures().stream().filter(signature -> signature.name().equals(method)).findFirst()
+                .map(signature -> signature.simpleText(simpleName -> repositoryTypes.contains(packagePrefix + simpleName))).orElse(method);
+    }
+
+    /**
+     * @param summaries the analyzed Java sources of a repository
+     * @return the qualified names of their top-level types, see {@link #methodSignature}
+     */
+    static Set<String> topLevelTypeNames(Collection<AresTestSources.Summary> summaries) {
+        return summaries.stream().flatMap(summary -> summary.topLevelTypes().stream()).map(AresTestSources.TypeDeclaration::qualifiedName).collect(Collectors.toUnmodifiableSet());
     }
 
     /**
@@ -368,13 +382,15 @@ public final class TestRepositoryFiles {
      */
     public static Map<String, Boolean> annotationStates(Map<String, String> javaSources) {
         Map<String, Boolean> states = new TreeMap<>();
+        List<AresTestSources.Summary> summaries = summaries(javaSources);
+        Set<String> repositoryTypes = topLevelTypeNames(summaries);
         // The simple name Policy is resolved like the evaluation and the rewriting resolve it: a type of the same package in another file shadows Ares.
-        summaries(javaSources).forEach(
+        summaries.forEach(
                 summary -> AresTestSources.relevantType(summary).filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable()).ifPresent(type -> {
                     states.put(annotationKey(type.qualifiedName(), null), type.policies().getFirst().isActivated());
                     type.methodPolicies().forEach((method, annotation) -> {
                         if (annotation.isEvaluable()) {
-                            states.put(annotationKey(type.qualifiedName(), methodSignature(type, method)), annotation.isActivated());
+                            states.put(annotationKey(type.qualifiedName(), methodSignature(type, method, repositoryTypes)), annotation.isActivated());
                         }
                     });
                 }));
