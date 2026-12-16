@@ -15,9 +15,7 @@ const config: Config = {
 
     customFields: {
         pageTitle: PAGE_TITLE,
-        tumAetUiStorybookIncluded: process.env.ARTEMIS_DOCS_TUM_AET_UI === 'true',
     },
-    staticDirectories: ['static', ...(process.env.ARTEMIS_DOCS_TUM_AET_UI === 'true' ? ['../build/documentation-static'] : [])],
 
     // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
     future: {
@@ -124,8 +122,10 @@ const config: Config = {
                         to: '/developer/tum-aet-ui-reference',
                     },
                     {
-                        from: '/developer/tum-ui/',
-                        to: '../tum-aet-ui/',
+                        // The component reference moved to the repository of the kit. The redirect page forwards the query, so a link to a
+                        // story of the Storybook that this site used to include (`?path=/docs/<story>`) still opens that story.
+                        from: ['/developer/tum-aet-ui/', '/developer/tum-ui/'],
+                        to: 'https://ls1intum.github.io/tum-aet-ui-angular/',
                     },
                 ],
             },

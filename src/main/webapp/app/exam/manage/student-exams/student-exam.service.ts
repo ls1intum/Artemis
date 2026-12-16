@@ -4,6 +4,7 @@ import { Observable, tap } from 'rxjs';
 import { AccountService } from 'app/core/auth/account.service';
 import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-dtos.model';
 import { StudentExamDTO, StudentExamOrDTO } from 'app/exam/shared/entities/student-exam-dto.model';
+import { connectExercisesToExam } from 'app/exam/shared/connect-exercises-to-exam.util';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 
 type EntityResponseType = HttpResponse<StudentExamDTO>;
@@ -24,14 +25,18 @@ export class StudentExamService {
     find(courseId: number, examId: number, studentExamId: number): Observable<HttpResponse<StudentExamWithGradeDTO>> {
         return this.http.get<StudentExamWithGradeDTO>(`${this.resourceUrl}/${courseId}/exams/${examId}/student-exams/${studentExamId}`, { observe: 'response' }).pipe(
             tap((res: HttpResponse<StudentExamWithGradeDTO>) => {
-                this.processStudentExam(res?.body?.studentExam);
-                this.setAccessRightsForExercises(res?.body?.studentExam);
+                const studentExam = res?.body?.studentExam;
+                this.processStudentExam(studentExam);
+                if (studentExam) {
+                    connectExercisesToExam(studentExam);
+                }
+                this.setAccessRightsForExercises(studentExam);
             }),
         );
     }
 
     /**
-     * The exercises of a student exam reference neither their course nor their exam, so they get the access rights of the course of the exam, which
+     * The exercises of a student exam come without the access rights of their course, so they get those of the course of the exam, which
      * {@link processStudentExam} set. The instructor's summary of the student exam needs them to decide whether it may follow the results of the exercises.
      */
     private setAccessRightsForExercises(studentExam?: StudentExam) {

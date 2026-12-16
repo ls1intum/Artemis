@@ -4,8 +4,8 @@
  *
  *   node supporting_scripts/client/type-check/type-check-client.mjs [--project <tsconfig>]
  *
- * The default project is config/client/tsconfig.check.json: the application, its tests, the sources of TUM AET UI and the app of its
- * consumer test. The exit code is 1 when there is a type error or a signal finding.
+ * The default project is config/client/tsconfig.check.json: the application and its tests. The exit code is 1 when there is a type error
+ * or a signal finding.
  */
 import path from 'node:path';
 import { parseArgs } from 'node:util';

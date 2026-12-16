@@ -595,6 +595,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
             case 'reset':
             case 'group':
             case 'groups':
+            case 'members':
             case 'code-editor':
             case 'repository':
             case 'ide':
@@ -635,8 +636,8 @@ export class NavbarComponent implements OnInit, OnDestroy {
                     // - Opening a grading tab should only display the text for grading
                     this.addTranslationAsCrumb(currentPath, 'grading');
                     break;
-                } else if (this.lastRouteUrlSegment === 'code-editor' && segment === 'new') {
-                    // - This route is bogus and needs to be replaced in the future, display no crumb
+                } else if (this.lastRouteUrlSegment === 'code-editor') {
+                    // - The segment behind the code editor is `new` or the type of a repository, which have no page of their own, display no crumb
                     break;
                 } else if (this.lastRouteUrlSegment?.endsWith('-exercises') && segment === 'import') {
                     // - This route is bogus and needs to be replaced in the future, display no crumb
