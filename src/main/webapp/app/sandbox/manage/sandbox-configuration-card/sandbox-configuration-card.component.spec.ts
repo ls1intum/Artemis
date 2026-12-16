@@ -2090,6 +2090,33 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
     });
 
+    it('holds back adding test classes and a Retry that runs a failed version change again while the policy editor has unsaved changes', () => {
+        renderEdit({
+            ...configuredConfig('3.4.1'),
+            policyFiles: [{ policyPath: 'SecurityPolicy.yaml', referencedBy: ['de.x.A', 'de.x.New'], missingTestClasses: ['de.x.New'] }],
+        });
+        const card = fixture.componentInstance;
+        // A version change fails before it commits anything, so Retry would run it again.
+        api.updateFrameworkVersion.mockReturnValue(throwError(() => new Error('VERSION_CHANGE_FAILED')));
+        api.getConfiguration.mockReturnValue(of({ ...configuredConfig('3.4.1'), policyFiles: card.state().policyFiles }));
+        card.onFrameworkVersionChanged('3.2.2');
+        fixture.detectChanges();
+        expect(card.status()).toBe(SandboxCardStatus.ERROR);
+        expect((query(fixture.nativeElement, 'sandbox-retry') as HTMLButtonElement).disabled).toBe(false);
+
+        const editor = fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance as SandboxPolicyEditorComponent;
+        (editor as unknown as { addPolicy(): void }).addPolicy();
+        fixture.detectChanges();
+
+        expect((query(fixture.nativeElement, 'sandbox-retry') as HTMLButtonElement).disabled).toBe(true);
+        expect(query(fixture.nativeElement, 'sandbox-locked-by-draft')).not.toBeNull();
+        api.updateFrameworkVersion.mockClear();
+        card.onRetry();
+        expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
+        card.onAddMissingTestClasses();
+        expect(api.addMissingTestClasses).not.toHaveBeenCalled();
+    });
+
     it('keeps what a policy save committed when a load that started before the save answers after it', () => {
         renderEdit(configuredConfig('3.4.1'));
         const card = fixture.componentInstance;
