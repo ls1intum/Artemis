@@ -622,7 +622,9 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
      * @param page        the response
      * @param requestedAt the sequence number of the request
      * @param keepTail    whether the loaded questions that a running build pushed beyond the refreshed range stay, see {@link withLoadedTail};
-     *                    a response that holds the whole pool leaves nothing beyond it, so then no loaded question stays that it lacks
+     *                    a response that holds the whole pool leaves nothing beyond it, so then no loaded question stays that it lacks. When more
+     *                    questions are loaded than a refresh reloads and the pool changed, the unrefreshed ones go instead: the next page is asked
+     *                    for by the number of loaded questions, so a question the build added among them would never be loaded
      */
     private applyQuestions(page: PoolQuestionPage, requestedAt: number, keepTail = false): void {
         if (requestedAt < this.appliedQuestionsAt) {
@@ -630,9 +632,16 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         }
         this.appliedQuestionsAt = requestedAt;
         const tail = keepTail && this.pendingFilterChange() === undefined;
+        const knownTotal = this.totalQuestionCount();
         this.questions.update((current) => {
             const refreshed = this.keepNewerDecisions(current, page.items, requestedAt);
-            return tail && page.items.length < page.totalCount ? withLoadedTail(current, refreshed) : refreshed;
+            if (!tail || page.items.length >= page.totalCount) {
+                return refreshed;
+            }
+            if (current.length > MAX_REFRESH_SIZE && poolChanged(current, refreshed, knownTotal, page.totalCount)) {
+                return refreshed;
+            }
+            return withLoadedTail(current, refreshed);
         });
         this.totalQuestionCount.set(page.totalCount);
         this.questionCountUnknown.set(false);
@@ -728,7 +737,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Reloads progress and questions, and keeps polling while a build is running.
+     * Reloads progress and questions, and keeps polling while a build is running or the course waits for its next turn in the running overnight run.
      */
     loadPool(courseId: number): void {
         this.isLoading.set(true);
@@ -766,7 +775,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         return;
                     }
                     this.applyProgress(progress);
-                    if (progress.running) {
+                    if (followsBuilds(progress)) {
                         this.startPolling(courseId);
                     }
                 },
@@ -1738,9 +1747,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Polls progress and questions until a progress response reports no running build and the question list requested on it has arrived;
-     * a failed request leaves polling on, so the next tick asks again. A request to poll made while that list or the progress request is
-     * pending, such as a new build, keeps polling on, and a progress response requested before it is ignored.
+     * Polls progress while a build is running or the course waits for its next turn in the running overnight run, and reloads the questions
+     * while a build is running and once after it stopped; while the course only waits, its place in the queue is all that changes. Polling ends
+     * once a progress response reports neither and the question list requested on it has arrived; a failed request leaves polling on, so the
+     * next tick asks again. A request to poll made while that list or the progress request is pending, such as a new build, keeps polling on,
+     * and a progress response requested before it is ignored.
      */
     private startPolling(courseId: number): void {
         this.pollGeneration++;
@@ -1768,11 +1779,15 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     if (generation !== this.pollGeneration) {
                         return;
                     }
+                    const wasRunning = this.isRunning();
                     this.applyProgress(progress);
+                    if (!progress.running && !wasRunning && progress.overnightCoursesAhead !== undefined) {
+                        return;
+                    }
                     this.succeeded(this.reloadQuestions(courseId, this.refreshSize(this.questions().length), true))
                         .pipe(takeUntilDestroyed(this.destroyRef))
                         .subscribe((listLoaded) => {
-                            if (this.isCurrent(courseId) && !progress.running && listLoaded && generation === this.pollGeneration) {
+                            if (this.isCurrent(courseId) && !followsBuilds(progress) && listLoaded && generation === this.pollGeneration) {
                                 this.stopPolling();
                             }
                         });
@@ -1797,6 +1812,22 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 /** Whether two selections hold the same ids, in any order. */
 function sameIds(selected: number[], other: number[]): boolean {
     return selected.length === other.length && selected.every((id) => other.includes(id));
+}
+
+/**
+ * Whether the page follows the course's builds: while one is running, and while the course waits for its next turn in the running overnight
+ * run, between whose turns no build is running.
+ */
+function followsBuilds(progress: PoolProgress): boolean {
+    return progress.running || progress.overnightCoursesAhead !== undefined;
+}
+
+/**
+ * Whether the pool changed since the loaded questions arrived: its size differs, or the refreshed questions are not the loaded ones at their
+ * positions.
+ */
+function poolChanged(current: PoolQuestion[], refreshed: PoolQuestion[], knownTotal: number, total: number): boolean {
+    return total !== knownTotal || refreshed.some((question, index) => question.id !== current[index]?.id);
 }
 
 /**

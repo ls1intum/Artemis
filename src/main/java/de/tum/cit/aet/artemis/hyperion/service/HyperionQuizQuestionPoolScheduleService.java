@@ -372,6 +372,7 @@ public class HyperionQuizQuestionPoolScheduleService {
      * whose turn ended with questions left goes to the back of the queue, and so does a course whose turn found the generator not answering,
      * after which every lane pauses. A lane waits out a pause before it takes the next course, so the courses stay in the published queue while
      * they wait, and checks after the pause whether Smart Quizzes are still on. Lanes share the queue, so a course is built by one lane at a time.
+     * A course that was skipped, for example because its instructors turned overnight generation off during the run, leaves the queue.
      */
     private void runLane(Run run) {
         while (!run.queue().isEmpty() && featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)) {
@@ -463,11 +464,16 @@ public class HyperionQuizQuestionPoolScheduleService {
     }
 
     /**
-     * Builds one turn of a course: plans its missing questions and generates at most {@code schedule-questions-per-turn} of them.
+     * Builds one turn of a course: plans its missing questions and generates at most {@code schedule-questions-per-turn} of them. The course's
+     * settings are read again before every turn, so a course whose instructors turned overnight generation off since the run started is skipped.
      *
      * @return why the turn ended, or empty when the course was skipped or its build failed
      */
     private Optional<HyperionQuizQuestionPoolBuildService.StopReason> buildTurn(long courseId, ZonedDateTime now, ZonedDateTime deadline) {
+        if (!settingsRepository.findByCourseId(courseId).map(entity -> entity.getSettings().poolGenerationEnabled()).orElse(false)) {
+            log.info("Scheduled quiz question pool build of course [{}] skipped: overnight generation was turned off", courseId);
+            return Optional.empty();
+        }
         Optional<Course> course = courseRepository.findById(courseId);
         if (course.isEmpty() || (course.get().getEndDate() != null && course.get().getEndDate().isBefore(now))) {
             return Optional.empty();

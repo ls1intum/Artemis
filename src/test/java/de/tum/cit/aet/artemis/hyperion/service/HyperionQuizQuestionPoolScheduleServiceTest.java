@@ -102,6 +102,9 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
         when(modelService.isConfigured()).thenReturn(true);
         when(featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)).thenReturn(true);
         when(buildService.buildAndRelease(anyLong(), any(), anyLong(), any(), any(), anyInt())).thenReturn(outcome(StopReason.COMPLETED));
+        // the run reads a course's settings again before each turn; unless a test changes them, they are the ones the run started with
+        when(settingsRepository.findByCourseId(anyLong()))
+                .thenAnswer(invocation -> settingsRepository.findAll().stream().filter(entity -> entity.getCourseId().equals(invocation.getArgument(0))).findFirst());
         scheduler = new HyperionQuizQuestionPoolScheduleService(settingsRepository, courseRepository, buildRepository, buildService, modelService, featureToggleService, executor,
                 distributedDataProvider, NIGHTLY, 7, 1, 12, Duration.ZERO);
     }
@@ -287,6 +290,21 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
 
         assertThat(scheduler.buildEnabledPools(now, openDeadline)).isEqualTo(1);
         verify(courseRepository, never()).findById(2L);
+    }
+
+    @Test
+    void buildEnabledPools_givesNoFurtherTurnToACourseWhoseOvernightGenerationWasTurnedOff() {
+        enabledCourses(1L, 2L);
+        when(buildService.buildAndRelease(1L, null, 1L, "lease", openDeadline, 12)).thenAnswer(invocation -> {
+            // doReturn, since calling findByCourseId inside when() would run the default answer above and stub its call of findAll instead
+            doReturn(Optional.of(settings(1L, false))).when(settingsRepository).findByCourseId(1L);
+            return outcome(StopReason.TURN_ENDED);
+        }).thenReturn(outcome(StopReason.COMPLETED));
+
+        assertThat(scheduler.buildEnabledPools(now, openDeadline)).isEqualTo(2);
+        verify(buildService).buildAndRelease(1L, null, 1L, "lease", openDeadline, 12);
+        verify(buildService).buildAndRelease(2L, null, 2L, "lease", openDeadline, 12);
+        verify(buildService).tryStart(1L);
     }
 
     @Test
