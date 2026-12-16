@@ -269,6 +269,23 @@ class AresAgentDetectionTest {
                 .isFalse();
     }
 
+    @Test
+    void aProfileThatCanApplyOnItsOwnAndEnablesASkippedExecutionMayRunTheTestsWithoutTheAgent() throws IOException {
+        String maven = Files.readString(TEMPLATES.resolve(MAVEN_TEMPLATE), StandardCharsets.UTF_8);
+        // An execution that runs the tests in the Maven JVM, which the build skips, so the agent of the plugin still reaches every execution that runs.
+        String skipped = inSurefirePlugin(maven, "<executions><execution><id>plain</id><goals><goal>test</goal></goals>"
+                + "<configuration><skipTests>true</skipTests><forkCount>0</forkCount></configuration></execution></executions>");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(skipped))).isTrue();
+        // A profile that applies by default sets only skipTests false for that execution; Maven merges it by its id and keeps the fork count of 0.
+        String enabling = "<profiles><profile><id>plain</id><activation><activeByDefault>true</activeByDefault></activation><build><plugins><plugin>"
+                + "<groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><executions><execution><id>plain</id>"
+                + "<configuration><skipTests>false</skipTests></configuration></execution></executions></plugin></plugins></build></profile></profiles></project>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(skipped.replace("</project>", enabling)))).isFalse();
+        // The same profile without an activation only applies if the build names it, which the build of the templates does not do.
+        assertThat(AresAgentDetection
+                .attachesAresAgent(mavenBuild(skipped.replace("</project>", enabling.replace("<activation><activeByDefault>true</activeByDefault></activation>", ""))))).isTrue();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "add('aresAgent', \"de.tum.cit.ase:ares:${aresVersion}:agent\")", "dependencies.add(\"aresAgent\", \"de.tum.cit.ase:ares:${aresVersion}:agent\")" })
     void recognizesTheAgentOfTheTemplatesDeclaredWithAdd(String declaration) throws IOException {
