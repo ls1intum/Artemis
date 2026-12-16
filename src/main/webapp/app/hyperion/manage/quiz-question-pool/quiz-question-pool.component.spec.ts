@@ -950,6 +950,45 @@ describe('QuizQuestionPoolComponent', () => {
         expect(progressSpy.mock.calls.length).toBe(progressCallsAtStart + 2);
     });
 
+    it('should keep polling while the course waits for its next overnight turn and reload the questions only while it is built', () => {
+        vi.useFakeTimers();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const progressSpy = vi
+            .spyOn(poolService, 'getProgress')
+            .mockReturnValueOnce(of({ ...progress, overnightCoursesAhead: 2 }))
+            .mockReturnValueOnce(of({ ...progress, overnightCoursesAhead: 1 }))
+            .mockReturnValueOnce(of({ ...progress, running: true }))
+            .mockReturnValueOnce(of({ ...progress, overnightCoursesAhead: 0 }))
+            .mockReturnValueOnce(of({ ...progress, overnightCoursesAhead: 0 }))
+            .mockReturnValue(of(progress));
+        const questionsSpy = vi.spyOn(poolService, 'getQuestions');
+        const questionCalls = () => questionsSpy.mock.calls.length;
+
+        component.loadPool(1);
+        const afterLoad = questionCalls();
+
+        // waiting, one course ahead: only the place in the queue changes
+        vi.advanceTimersByTime(3000);
+        expect(component.progress()?.overnightCoursesAhead).toBe(1);
+        expect(questionCalls()).toBe(afterLoad);
+        // the course's turn
+        vi.advanceTimersByTime(3000);
+        expect(component.isRunning()).toBe(true);
+        expect(questionCalls()).toBe(afterLoad + 1);
+        // the turn ended with questions left: the list is reloaded once, then the course waits again
+        vi.advanceTimersByTime(3000);
+        expect(questionCalls()).toBe(afterLoad + 2);
+        vi.advanceTimersByTime(3000);
+        expect(questionCalls()).toBe(afterLoad + 2);
+        // the run is over: the final list is loaded and polling ends
+        vi.advanceTimersByTime(3000);
+        expect(questionCalls()).toBe(afterLoad + 3);
+        const pollsAtEnd = progressSpy.mock.calls.length;
+        vi.advanceTimersByTime(9000);
+
+        expect(progressSpy.mock.calls.length).toBe(pollsAtEnd);
+    });
+
     it('should ignore a progress response requested before another build started', () => {
         vi.useFakeTimers();
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });

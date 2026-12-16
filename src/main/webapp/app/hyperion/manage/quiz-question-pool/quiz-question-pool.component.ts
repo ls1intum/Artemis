@@ -523,7 +523,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Reloads progress and questions, and keeps polling while a build is running.
+     * Reloads progress and questions, and keeps polling while a build is running or the course waits for its next turn in the running overnight run.
      */
     loadPool(courseId: number): void {
         this.isLoading.set(true);
@@ -551,7 +551,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         return;
                     }
                     this.applyProgress(progress);
-                    if (progress.running) {
+                    if (followsBuilds(progress)) {
                         this.startPolling(courseId);
                     }
                 },
@@ -1155,9 +1155,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Polls progress and questions until a progress response reports no running build and the question list requested on it has arrived;
-     * a failed request leaves polling on, so the next tick asks again. A request to poll made while that list or the progress request is
-     * pending, such as a new build, keeps polling on, and a progress response requested before it is ignored.
+     * Polls progress while a build is running or the course waits for its next turn in the running overnight run, and reloads the questions
+     * while a build is running and once after it stopped; while the course only waits, its place in the queue is all that changes. Polling ends
+     * once a progress response reports neither and the question list requested on it has arrived; a failed request leaves polling on, so the
+     * next tick asks again. A request to poll made while that list or the progress request is pending, such as a new build, keeps polling on,
+     * and a progress response requested before it is ignored.
      */
     private startPolling(courseId: number): void {
         this.pollGeneration++;
@@ -1185,11 +1187,15 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     if (generation !== this.pollGeneration) {
                         return;
                     }
+                    const wasRunning = this.isRunning();
                     this.applyProgress(progress);
+                    if (!progress.running && !wasRunning && progress.overnightCoursesAhead !== undefined) {
+                        return;
+                    }
                     this.succeeded(this.reloadQuestions(courseId, this.refreshSize(this.questions().length), true))
                         .pipe(takeUntilDestroyed(this.destroyRef))
                         .subscribe((listLoaded) => {
-                            if (this.isCurrent(courseId) && !progress.running && listLoaded && generation === this.pollGeneration) {
+                            if (this.isCurrent(courseId) && !followsBuilds(progress) && listLoaded && generation === this.pollGeneration) {
                                 this.stopPolling();
                             }
                         });
@@ -1209,6 +1215,14 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.pollingSubscription?.unsubscribe();
         this.pollingSubscription = undefined;
     }
+}
+
+/**
+ * Whether the page follows the course's builds: while one is running, and while the course waits for its next turn in the running overnight
+ * run, between whose turns no build is running.
+ */
+function followsBuilds(progress: PoolProgress): boolean {
+    return progress.running || progress.overnightCoursesAhead !== undefined;
 }
 
 /**
