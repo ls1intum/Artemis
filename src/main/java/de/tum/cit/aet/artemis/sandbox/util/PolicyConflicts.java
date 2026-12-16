@@ -177,34 +177,24 @@ public final class PolicyConflicts {
      *                          does not count
      * @return the signatures of the test methods the test class runs, e.g. {@code runs(int)}, its own and those of its superclasses in the repository, each
      *         with the class that declares it, so a replaced inherited test counts as a change, too; none if there is no source. A test method of a
-     *         superclass that a subclass overrides is not run as it is written, so a change of it changes no test the class runs.
+     *         superclass that a subclass overrides, see {@link AresTestInheritance#isOverridden(AresTestSources.TypeDeclaration, AresTestCases.TestSignature,
+     *         List, AresTestInheritance.MemberTypes)}, is not run as it is written, so a change of it changes no test the class runs.
      */
     private static Set<String> testSignatures(Map<String, AresTestSources.TypeDeclaration> types, String qualifiedName) {
         Set<String> signatures = new HashSet<>();
         Set<String> visited = new HashSet<>();
         List<AresTestSources.TypeDeclaration> subclasses = new ArrayList<>();
+        AresTestInheritance.MemberTypes memberTypes = new AresTestInheritance.MemberTypes(types);
         AresTestSources.TypeDeclaration type = types.get(qualifiedName);
         while (type != null && visited.add(type.qualifiedName())) {
             String declaringClass = type.qualifiedName();
             AresTestSources.TypeDeclaration superclass = type;
-            type.testSignatures().stream().filter(signature -> !isOverridden(superclass, signature, subclasses))
+            type.testSignatures().stream().filter(signature -> !AresTestInheritance.isOverridden(superclass, signature, subclasses, memberTypes))
                     .forEach(signature -> signatures.add(declaringClass + PolicyAssignments.METHOD_SEPARATOR + signature.text()));
             subclasses.add(type);
             type = type.superclass().stream().map(types::get).filter(Objects::nonNull).findFirst().orElse(null);
         }
         return signatures;
-    }
-
-    /**
-     * Whether a subclass overrides the test method, so the classes below it do not run it, like {@link AresTestInheritance} decides it: a subclass declares
-     * a method of the same signature, also without a test annotation, and is in the same package unless the method is public or protected. A signature with
-     * a simple type name that may name different types in the two files counts as not overridden.
-     *
-     * @param subclasses the classes between the class whose tests are read and the type, including the former
-     */
-    private static boolean isOverridden(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature signature, List<AresTestSources.TypeDeclaration> subclasses) {
-        return !signature.dependsOnPackage() && subclasses.stream().anyMatch(subclass -> (signature.visibleInOtherPackages() || subclass.packageName().equals(type.packageName()))
-                && subclass.methodSignatures().stream().anyMatch(method -> method.text().equals(signature.text())));
     }
 
     /**
