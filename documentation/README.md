@@ -32,8 +32,7 @@ To test the build locally, you can run:
 pnpm run serve
 ```
 
-To build and serve the complete deployed site, including the TUM AET UI Storybook at
-`/developer/tum-aet-ui/`, run from the repository root:
+To build, serve and test the deployed site from the repository root, run:
 
 ```bash
 pnpm install --frozen-lockfile
@@ -42,8 +41,8 @@ pnpm run docs:build
 pnpm run docs:serve
 ```
 
-`pnpm run docs:test` builds the same combined artifact and checks the developer-guide navigation into
-Storybook and back.
+`pnpm run docs:test` builds the site and checks the links and redirects to the TUM AET UI component
+reference, which is published from the repository of the kit.
 
 ## Deployment
 
