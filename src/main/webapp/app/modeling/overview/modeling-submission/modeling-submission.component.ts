@@ -8,8 +8,8 @@ import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExcla
 import { faUpRightAndDownLeftFromCenter } from '@fortawesome/free-solid-svg-icons/faUpRightAndDownLeftFromCenter';
 import { TranslateService } from '@ngx-translate/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
-import { type CollaborationUser, DEFAULT_LABELS, UMLDiagramType, collabColorFromName } from '@tumaet/apollon';
-import { UMLModel, importDiagram } from '@tumaet/apollon/model';
+import { type CollaborationUser, DEFAULT_LABELS, collabColorFromName } from '@tumaet/apollon';
+import { UMLDiagramType, UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Feedback, buildFeedbackTextForReview, checkSubsequentFeedbackInAssessment } from 'app/assessment/shared/entities/feedback.model';
 import { AccountService } from 'app/core/auth/account.service';

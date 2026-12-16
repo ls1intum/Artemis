@@ -9,7 +9,7 @@ import { Participation } from 'app/exercise/shared/entities/participation/partic
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
-import { Observable, of } from 'rxjs';
+import { Observable, Subject, of } from 'rxjs';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
 import { ComplaintsFormComponent } from 'app/assessment/overview/complaint-form/complaints-form.component';
@@ -728,6 +728,24 @@ describe('ComplaintsStudentViewComponent', () => {
         fixture.detectChanges();
 
         expect(lookup).toHaveBeenCalledExactlyOnceWith(7);
+    });
+
+    it('should ignore the complaint of the previous result when it arrives after the result changed', () => {
+        const lateResponse = new Subject<EntityResponseType>();
+        vi.spyOn(complaintService, 'findBySubmissionId').mockReturnValueOnce(lateResponse).mockReturnValue(of());
+        const submissions = [
+            { id: 7, results: [{ id: result.id }] },
+            { id: 8, results: [{ id: 80 }] },
+        ] as Submission[];
+        fixture.componentRef.setInput('exercise', courseExercise);
+        fixture.componentRef.setInput('participation', { ...participation, submissions } as Participation);
+        fixture.detectChanges();
+
+        fixture.componentRef.setInput('result', { ...result, id: 80 } as Result);
+        fixture.detectChanges();
+        lateResponse.next({ body: complaint } as EntityResponseType);
+
+        expect(component.complaint()).toBeUndefined();
     });
 
     it('should set time of complaint invalid without completion date', () => {
